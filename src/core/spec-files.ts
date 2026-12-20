@@ -3,7 +3,7 @@ import { files } from '../io/index.js';
 import * as path from 'path';
 import { installTreeFileGuard, listFilesRecursive, readFileOrNull, removeFile } from '../utils/fs.js';
 import { acquireFileLock, inspectFileLock, releaseFileLock, type FileLockHandle, type FileLockLimits, type FileLockOptions } from '../utils/file-lock.js';
-import { currentHolder, holderIsLocal, parseHolder, pidAlive, type LockHolder } from '../utils/lock-holder.js';
+import { currentHolder, holderIsLocal, parseHolder, pidAlive, serializeHolder, type LockHolder } from '../utils/lock-holder.js';
 import { SpecWriteConflictError } from '../utils/errors.js';
 import { parseYaml, readYamlFile, writeYamlFile } from '../utils/yaml.js';
 
@@ -515,6 +515,33 @@ export function unlockTree(root: string): void {
   const handle = lockHandles.get(key);
   lockHandles.delete(key);
   if (handle !== undefined) releaseFileLock(handle);
+}
+
+/**
+ * spec_file_store.touchTree — renew this process's hold of the write lock of
+ * the spec tree under `root`: when it holds the lock (a hold counted and the
+ * live generation's holder record naming this process), rewrite that holder
+ * record with the time now, so its age restarts, and answer true. Otherwise
+ * write nothing and answer false: a lock another process holds, or one
+ * already ended, is never touched, and a renewal never takes a lock.
+ */
+export function touchTree(root: string): boolean {
+  const key = normalized(path.join(root, '.wai', LOCK_FILE));
+  const handle = (lockHolds.get(key) ?? 0) > 0 ? lockHandles.get(key) : undefined;
+  if (handle === undefined || !holdsLiveGeneration(handle)) return false;
+  // Rewrite the holder record with the time now and the generation's own nonce: its age restarts.
+  files.writeText(handle.lockFile, serializeHolder({ ...currentHolder(Date.now()) }, handle.nonce));
+  return true;
+}
+
+/** Whether a held handle's generation is still live (its lock file there, no end marker) and its holder record names this process. */
+function holdsLiveGeneration(handle: FileLockHandle): boolean {
+  if (!files.exists(handle.lockFile) || files.exists(handle.endFile)) return false;
+  try {
+    return parseHolder(files.readText(handle.lockFile))?.pid === process.pid;
+  } catch {
+    return false;
+  }
 }
 
 /** What a tree's write lock says as it stands, for `wairon doctor` (tree_lock_state). */

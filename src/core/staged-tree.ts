@@ -4,6 +4,9 @@ import { invalidateSpecCache } from './specs.js';
 import {
   buildTreeArchive,
   commitStagedTree,
+  commitStagedDesign as commitDesignSet,
+  restoreDesign,
+  designDigest as digestDesignSet,
   createStagingDir,
   discardStagingDir,
   adoptStagedProjectId,
@@ -203,6 +206,63 @@ function importResultOf(staged: StagedSpecTree, moved: string[], backupPath: str
   if (staged.parts.length > 0) result.parts = staged.parts;
   if (stagingLeftBehind !== undefined) result.stagingLeftBehind = stagingLeftBehind;
   return result;
+}
+
+/**
+ * The second half of a reset, in place of commitStagedSpecTree: swap only the
+ * design set of the staged tree's own root ('.') and its contained parts into
+ * the destination, all or nothing within the process; every other file of the
+ * destination's .wai, and every chained project root the staged copy carries,
+ * is left as it is. Success or failure it drops the cached spec index; on
+ * success it removes the staging directory and answers what was written and
+ * where the backup went (restoreStagedDesign undoes it). A failed swap has been
+ * undone before its CommitFailure is raised unchanged.
+ */
+export function commitStagedDesign(staged: StagedSpecTree): TreeImportResult {
+  // The roots swapped: the own root and each staged part; a chained project root is never named.
+  const roots = ['.', ...staged.parts.filter((p) => p !== '.')];
+  let backupPath: string;
+  // Step 1: a failed swap still drops the cached spec index.
+  try {
+    // Step 2: swap the design set of '.' and of each staged part into place, all or nothing.
+    backupPath = commitDesignSet(staged.stagingDir, staged.destDir, roots);
+  } catch (failure) {
+    // Step 6 (invalidateAfterFailure): the failed swap's undo moved files on disk.
+    invalidateSpecCache();
+    // Step 7: re-raise the CommitFailure unchanged.
+    throw failure;
+  }
+  // Step 3: remove the staging directory with what is left in it (best effort).
+  const gone = discardStagingDir(staged.stagingDir);
+  // Step 4: drop the cached index — the design arrived by moves.
+  invalidateSpecCache();
+  // Step 5: what was written, where the backup went, and a staging directory left behind.
+  return importResultOf(staged, roots, backupPath, gone ? undefined : staged.stagingDir);
+}
+
+/**
+ * Undo a design set commitStagedDesign swapped in, from the backup it
+ * answered: best effort and never raising; drops the cached spec index;
+ * answers each path it could not put back.
+ */
+export function restoreStagedDesign(staged: StagedSpecTree, committed: TreeImportResult): string[] {
+  // Step 1: put the set-aside design set of '.' and each part back from the backup, best effort.
+  const leftovers = committed.backupPath ? restoreDesign(staged.destDir, committed.backupPath, committed.roots) : [];
+  // Step 2: drop the cached index — files moved on disk.
+  invalidateSpecCache();
+  // Step 3: every path that could not be put back.
+  return leftovers;
+}
+
+/**
+ * The digest of the bound project's design set as a reset replaces it (its
+ * own root and its contained parts, never a chained project root).
+ */
+export function designDigest(): string {
+  // Step 1: digest the bound root's design set.
+  const digest = digestDesignSet(getProjectRoot());
+  // Step 2: answer it.
+  return digest;
 }
 
 /**

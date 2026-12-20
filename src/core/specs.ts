@@ -36,7 +36,7 @@ import { readLockRecord, writeLockRecord as persistLockRecord, type LockRecord }
 // published here so the approval portal forwards to this component, never the store.
 export { readLockRecord };
 import { readYamlFile } from '../utils/yaml.js';
-import { forgetSpecDocuments, inspectLock as inspectLockFile, listSpecFiles, lockTree as lockTreeFile, readSpecFile, specFileIdentity, statIdentity, removeSpecFile, unlockTree as unlockTreeFile, writeSpecFile, type TreeLockState } from './spec-files.js';
+import { forgetSpecDocuments, inspectLock as inspectLockFile, listSpecFiles, lockTree as lockTreeFile, readSpecFile, touchTree as touchTreeFile, specFileIdentity, statIdentity, removeSpecFile, unlockTree as unlockTreeFile, writeSpecFile, type TreeLockState } from './spec-files.js';
 // git_source_adapter: a git part is read from the content-addressed fetch cache at its pinned commit (stage 8).
 import * as gitSource from './adapters/git-source.js';
 import * as crypto from 'crypto';
@@ -9715,6 +9715,12 @@ export function unlockTree(): void {
   unlockTreeFile(getProjectRoot());
 }
 
+/** spec_loader.touchTree — renew this process's hold of the bound project's tree write lock, forwarded 1:1 to the file store. */
+export function touchTree(): boolean {
+  // Step 1: renew the write lock under the bound project root.
+  return touchTreeFile(getProjectRoot());
+}
+
 /** spec_loader.inspectLock — the bound project's tree write lock as its file stands, or null. */
 export function inspectLock(): TreeLockState | null {
   return inspectLockFile(getProjectRoot());
@@ -10048,6 +10054,24 @@ export function reviseDebt(change: DebtChange, carryable: string[], dryRun: bool
   return projectConfigRepository.reviseDebt(change, carryable, dryRun);
 }
 
+/**
+ * reviseProject steps 7-8: what refuses the history settings a change states:
+ * logEntries or checkpoints below 1, and log or logEntries under a hosting
+ * server's placement, whose history is the instance audit.
+ */
+function historyProblems(change: ProjectChange): string[] {
+  const history = change.history;
+  if (history === undefined) return [];
+  const problems: string[] = [];
+  const atLeastOne = (value: number | undefined): boolean => value === undefined || (Number.isInteger(value) && value >= 1);
+  if (!atLeastOne(history.logEntries)) problems.push('history.logEntries is at least 1');
+  if (!atLeastOne(history.checkpoints)) problems.push('history.checkpoints is at least 1');
+  if (stagesPlaced() && (history.log !== undefined || history.logEntries !== undefined)) {
+    problems.push("on a hosting server only history.checkpoints applies: a hosted project's history is the instance audit, which follows the instance's audit policy, never a project setting");
+  }
+  return problems;
+}
+
 /** reviseProject step 4: a hosted stage is no branch — it lives in the stage store. */
 function branchedStages(stages: readonly StageDeclaration[]): string[] {
   return stages.filter((s) => s.branch !== undefined).map((s) =>
@@ -10059,8 +10083,16 @@ function branchedStages(stages: readonly StageDeclaration[]): string[] {
  * settings, through the project config Repository. A ladder change (`stages`)
  * is judged first (ProjectConfig.ladderProblems) and refused, writing nothing,
  * naming each problem; the revision then carries one note per stage removed.
+ * History settings are refused, writing nothing, when logEntries or checkpoints
+ * is below 1, and under a hosting server's placement when they state log or
+ * logEntries (a hosted project's history is the instance audit).
  */
 export function reviseProject(change: ProjectChange, dryRun: boolean): ProjectRevision {
+  // Steps 7-8: history settings that cannot be written are refused, writing nothing.
+  const historyRefusals = historyProblems(change);
+  if (historyRefusals.length > 0) {
+    throw new WaironError(`Refusing the history settings at ${getProjectRoot()}: ${historyRefusals.join('; ')}.`);
+  }
   // Step 1: a change that states no ladder is the Repository's alone.
   if (change.stages === undefined) return projectConfigRepository.reviseProject(change, dryRun);
   // Step 2: a git checkout names a branch for every stage. Under a hosting server's stage
@@ -10077,15 +10109,15 @@ export function reviseProject(change: ProjectChange, dryRun: boolean): ProjectRe
   if (problems.length > 0) {
     throw new WaironError(`Refusing the stage ladder change at ${getProjectRoot()}: ${problems.join('; ')}.`);
   }
-  // Step 7: write through the Repository.
+  // Step 9: write through the Repository.
   const revision = projectConfigRepository.reviseProject(change, dryRun);
-  // Step 8: a stage the change removed keeps its versions in the store.
+  // Step 10: a stage the change removed keeps its versions in the store.
   const kept = new Set(change.stages.map((stage) => stage.name));
   const stageNotes = stageLadder(stored ?? {}).filter((stage) => stage.name !== 'dev' && !kept.has(stage.name)).map((stage) =>
     `The stage "${stage.name}" is removed from the ladder: its versions stay in the store, held by no stage, until pruned; no consumer pinning it was looked for (consumers pin stages with the stage pins to come).`);
-  // Steps 9-14: the family's ladders compared with the new one (a ladder change always reaches here).
+  // Steps 11-16: the family's ladders compared with the new one (a ladder change always reaches here).
   const familyNotes = familyLadderNotes(change.stages, inGit);
-  // Step 15: the revision with its stage and family notes.
+  // Step 17: the revision with its stage and family notes.
   return { ...revision, stageNotes: [...stageNotes, ...familyNotes] };
 }
 

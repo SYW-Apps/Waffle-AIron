@@ -1734,7 +1734,7 @@ its `sdd_validate_tree` answer, with an `OLDER SERVER` banner (`olderServer` in 
 content, where the tool has one). Fix it by updating or removing the old install (`where wairon` on Windows,
 `which -a wairon` elsewhere), then reconnect the assistant.
 
-The local server offers 66 tools:
+The local server offers 68 tools:
 
 | Group | Tools |
 |-------|-------|
@@ -1754,6 +1754,7 @@ The local server offers 66 tools:
 | Delegation | `sdd_get_agent_brief` (the live brief for one agent; also served as the `wairon-agent://` resource) |
 | Review and lock | `sdd_review` (an agent reviewer records its verdict and findings on the design as it stands; a subagent or fresh session running the `sdd-review` skill; the review records its session), `sdd_await_review` (wait until the lock may run: the human approved, and an agent review did when the settings ask), `sdd_lock` (lock the approved design: validate as complete, write the lock record, refresh the generated outputs; refuses and says what is missing when it is not approved) |
 | Stages | `sdd_stage_versions` (every stage with the version it holds and its versions, newest first; a read), `sdd_promote_stage` (promote a git-less project's stage, or put back one it held before; with a dry run and an override reason; refused with git and unless dev's lock holds; under approver human it answers its dry run only) |
+| Dev history (git-less) | `sdd_checkpoint` (take, list or remove a checkpoint of dev's design, for a family root its members' too; refused with git, where a checkpoint is a commit), `sdd_reset_dev` (reset dev to a checkpoint or `<stage>@<n>`, all or nothing across the family; refused while dev holds changes no checkpoint holds unless asked to discard; with a dry run; refused with git) |
 | Practices | `sdd_use_practices` (list the practices the loaded packs declare; add or drop practices for this session, which later briefs carry) |
 
 Every tool description ends with its argument names (`Arguments: id, newId, dryRun?.`). Every write

@@ -33,6 +33,7 @@ import { runInit } from '../commands/init.js';
 import { runClone } from '../commands/clone-run.js';
 import { runOriginDiff } from '../commands/origin-run.js';
 import { runStageCheck, runPromote, runStageVersions, runStagePrune, runStageExport, runStageImport } from '../commands/stages.js';
+import { runCheckpoint, runCheckpointList, runCheckpointRemove, runReset } from '../commands/history.js';
 import { WaironError } from '../utils/errors.js';
 import { runGenerate } from '../commands/generate.js';
 import { runList } from '../commands/list.js';
@@ -84,6 +85,15 @@ import { runMethodRename, runMethodRenameParam } from '../commands/method.js';
 // ---------------------------------------------------------------------------
 // CLI definition
 // ---------------------------------------------------------------------------
+
+/**
+ * cli_portal.checkpointList — `wairon checkpoint list`, dispatched to cli_runner.runCheckpointList.
+ * A handler of its own: its command word `list` is also `wairon list`'s.
+ */
+async function checkpointList(): Promise<void> {
+  // Step 1: dispatch `wairon checkpoint list` to cli_runner.runCheckpointList.
+  await runCheckpointList();
+}
 
 /**
  * The `wairon` command tree, built fresh on each call: the binary parses argv with one, and the
@@ -1395,6 +1405,44 @@ export function buildProgram(): Command {
     .description("Put an exported version back into its stage's folder; `wairon promote <stage> --revert <n>` then puts it back into the stage")
     .action(async (file: string) => {
       await runStageImport(file);
+    });
+
+  // ---------------------------------------------------------------------------
+  // dev history: without git, checkpoints of dev's design and a reset of dev to
+  // a checkpoint or a released version (with git: commits and hotfix branches)
+  // ---------------------------------------------------------------------------
+
+  const checkpointCmd = program
+    .command('checkpoint [name]')
+    .description("Take a checkpoint of dev's design in a git-less project (for a family root, every project member's too): the name asked, else the UTC time. Unkept checkpoints beyond history.checkpoints are dropped, oldest first. With git it refuses: a checkpoint is a commit")
+    .option('--keep', 'keep it until removed, outside the cap')
+    .addOption(new Option('--via <agent>', 'the agent running it (sdd_checkpoint passes it)').hideHelp())
+    .action(async (name: string | undefined, opts) => {
+      await runCheckpoint(name, opts.keep === true, opts.via as string | undefined);
+    });
+
+  checkpointCmd
+    .command('list')
+    .description('Every checkpoint, newest first: when, by whom, whether kept, and the projects it holds. A read')
+    .action(checkpointList);
+
+  checkpointCmd
+    .command('remove <name>')
+    .description('Remove one checkpoint, kept or not')
+    .addOption(new Option('--via <agent>', 'the agent running it (sdd_checkpoint passes it)').hideHelp())
+    .action(async (name: string, opts, cmd: Command) => {
+      // `checkpoint` takes --via itself, and parses it wherever it is written.
+      await runCheckpointRemove(name, (opts.via ?? cmd.parent?.opts().via) as string | undefined);
+    });
+
+  program
+    .command('reset <source>')
+    .description("Reset dev's design to a checkpoint (its name) or a released version (<stage>@<number>), for a family root every project member's too, all or nothing: the specs, catalogue, lock record, inputs and the policy of project.yaml come from the source, every other setting stays dev's, and no new approval is owed. Refused while dev holds changes no checkpoint holds (take one, or pass --discard). With git it refuses: cut a hotfix branch from the released version's stage-branch commit")
+    .option('--discard', 'reset even when dev holds changes no checkpoint holds, discarding them')
+    .option('--dry-run', 'judge and answer the reset, write nothing')
+    .addOption(new Option('--via <agent>', 'the agent running it (sdd_reset_dev passes it)').hideHelp())
+    .action(async (source: string, opts) => {
+      await runReset(source, opts.discard === true, opts.dryRun === true, opts.via as string | undefined);
     });
 
   return program;

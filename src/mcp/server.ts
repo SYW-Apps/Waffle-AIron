@@ -110,13 +110,15 @@ import { listConsumers as externalConsumers, diffSurface as surfaceDiff } from '
 // The read-only network tools' workflows (mcp_network_orchestrator).
 import { flows as networkFlows, explain as explainNetworkFlow, declare as declareNetwork } from './network.js';
 import { reviseRules as reviseProjectRules, reviseDebt as reviseProjectDebt, reviseProject as reviseProjectSettings, reviseMember } from './configuration.js';
-import { PackSelectionSchema, TargetConfigSchema, CompositionConfigSchema, StageDeclarationSchema, type PackSelection, type TargetConfig, type CompositionConfig, type StageDeclaration } from '../models/project.js';
+import { PackSelectionSchema, TargetConfigSchema, CompositionConfigSchema, StageDeclarationSchema, HistorySettingsSchema, type PackSelection, type TargetConfig, type CompositionConfig, type StageDeclaration, type HistorySettings } from '../models/project.js';
 import type { NetworkFlow } from './adapters/network.js';
 import type { ExternalUseChange } from '../models/specs.js';
 import type { ProducerStageVersion } from '../models/stages.js';
 import { relationHealth, type ExternalPin, type ExternalAddition, type ExternalRequest, type ExternalStatus } from '../models/specs.js';
 import { validateProject, validateRegistry, validateFamily, measurePackImpact, familyApprovals, adviseExternals, adviseNetwork, stageVersions, stageProducerVersions } from './adapters/validator.js';
 import { promoteStage } from './agent-promote.js';
+import { checkpoint as takeAgentCheckpoint, resetDev as resetAgentDev } from './agent-history.js';
+import type { CheckpointAction } from '../models/history.js';
 import { releaseKeyId } from '../models/stages.js';
 import type { StageHolding } from '../validator/stages.js';
 import { advertiseHostedTools } from './hosting-portal.js';
@@ -4804,10 +4806,10 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     },
   );
 
-  reg<{ name?: string; description?: string; projectType?: string; executionTier?: string; selectPacks?: PackSelection[]; deselectPacks?: string[]; useGlobalPacks?: boolean; targets?: TargetConfig[]; composition?: CompositionConfig; usePractices?: string[]; stages?: StageDeclaration[]; search?: string[]; dryRun?: boolean }>(server,
+  reg<{ name?: string; description?: string; projectType?: string; executionTier?: string; selectPacks?: PackSelection[]; deselectPacks?: string[]; useGlobalPacks?: boolean; targets?: TargetConfig[]; composition?: CompositionConfig; usePractices?: string[]; stages?: StageDeclaration[]; history?: HistorySettings; search?: string[]; dryRun?: boolean }>(server,
     'sdd_configure_project',
     {
-      description: 'Change the bound project\'s own settings in .wai/project.yaml — name, description, projectType, execution tier, packs to select and deselect, useGlobalPacks, targets, composition, the stage ladder (stages; with search folders, a removed or renamed stage names the consumers there that pin it) and the practices selected for the whole project (usePractices; a session picks its own with sdd_use_practices); each only when stated. Members, externals, network and rules have their own tools. Answers the configuration before and after and the parts of the approval the change moves (packs, composition, projectType), which the human re-locks. Use it instead of editing .wai/project.yaml by hand. dryRun writes nothing. A tree-scoped write.',
+      description: 'Change the bound project\'s own settings in .wai/project.yaml — name, description, projectType, execution tier, packs to select and deselect, useGlobalPacks, targets, composition, the stage ladder (stages; with search folders, a removed or renamed stage names the consumers there that pin it), the history settings of dev (history: log, logEntries and checkpoints, the last two at least 1; on a hosting server only checkpoints) and the practices selected for the whole project (usePractices; a session picks its own with sdd_use_practices); each only when stated. Members, externals, network and rules have their own tools. Answers the configuration before and after and the parts of the approval the change moves (packs, composition, projectType), which the human re-locks. Use it instead of editing .wai/project.yaml by hand. dryRun writes nothing. A tree-scoped write.',
       inputSchema: {
         name: z.string().optional().describe('The project\'s human-readable name'),
         description: z.string().optional().describe('The project\'s description'),
@@ -4820,6 +4822,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         composition: CompositionConfigSchema.optional().describe('The composition policy, replacing the stored one'),
         usePractices: z.array(z.string().min(1)).optional().describe('Practice entries to add to practices.use (the whole project), each appended after the entries already there; one already present stays where it is; `!<id>` drops an inherited practice. A practice selection is process and moves nothing the lock approves'),
         stages: z.array(StageDeclarationSchema).optional().describe('The stage ladder, lowest first (the first is dev), replacing the stored one; an empty list removes it. Every stage names its branch in a git repository. Refused for a reorder, a missing or moved dev, a duplicate name or branch, or a part. Configuration outside the approval: no re-lock'),
+        history: HistorySettingsSchema.optional().describe('Dev\'s history settings, each field stated replacing the stored one: log (a git-less local project appends its locks, checkpoints and resets to .wai/.local/history.jsonl; default true), logEntries (how many entries the log keeps; at least 1, default 200) and checkpoints (how many unkept checkpoints are kept; at least 1, default 10). On a hosting server only checkpoints may be stated. Configuration outside the approval: no re-lock'),
         search: z.array(z.string()).optional().describe('Folders holding consumer checkouts (relative to the bound project root or absolute): a ladder change (stages) that removes or renames a stage names the consumers found there that pin it, which would read EXTERNAL_STAGE_UNKNOWN. Without it no consumer is looked for'),
         dryRun: z.boolean().optional().describe('Answer what the change would do and write nothing'),
       },
@@ -5016,6 +5019,54 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         const holdings = stageVersions(true);
         // Step 2.
         return structured(stageLines(holdings).join('\n'), { stages: holdings });
+      } catch (e) {
+        return errMessage(e);
+      }
+    },
+  );
+
+  // ── Dev history: an agent's checkpoints and resets of dev, run through the CLI's own
+  // `wairon checkpoint` and `wairon reset` (the hosted data plane serves them itself). ──
+  reg<{ action: CheckpointAction; name?: string; keep?: boolean }>(server,
+    'sdd_checkpoint',
+    {
+      description: 'Dev\'s checkpoints. take: a named copy of dev\'s design to reset to (for a family root, every project member\'s design too), the name asked or the UTC time, keep to hold it outside the cap (history.checkpoints unkept ones are kept, the oldest dropped); list: every checkpoint, newest first; remove: one by name. Locally it runs `wairon checkpoint` with this agent as the one running it (--via): with git it is refused (a checkpoint is a commit), without git the checkpoints live in .wai/.local/checkpoints/. Never locks and never changes dev.',
+      inputSchema: {
+        action: z.enum(['take', 'list', 'remove']).describe('take, list or remove'),
+        name: z.string().optional().describe('take: the name (absent, the UTC time); remove: the checkpoint to remove (required there)'),
+        keep: z.boolean().optional().describe('take: keep it until removed, outside the cap'),
+      },
+    },
+    async ({ action, name, keep }) => {
+      try {
+        const answer = await takeAgentCheckpoint(server.server.getClientVersion()?.name ?? 'unknown agent', action, name, keep);
+        const head = !answer.succeeded ? 'Refused.' : answer.wrote ? (action === 'take' ? 'Checkpoint taken.' : 'Checkpoint removed.') : 'Nothing was written.';
+        return structured(answer.output ? `${head}\n${answer.output}` : head, answer);
+      } catch (e) {
+        return errMessage(e);
+      }
+    },
+  );
+
+  reg<{ source: string; discard?: boolean; dryRun?: boolean }>(server,
+    'sdd_reset_dev',
+    {
+      description: 'Reset dev to a checkpoint (its name) or a released version (<stage>@<number>): the specs, catalogue, lock record, inputs and the policy fields of project.yaml replaced by the source\'s, for a family root every project member\'s too, all or nothing; every other setting stays dev\'s. The lock comes with it, so no approval is owed. Refused while dev holds changes no checkpoint holds (take one, or pass discard), when the source\'s project id or parts differ, when an alias the source uses is declared differently, and with git (cut a hotfix branch from the released version\'s stage-branch commit instead). Locally it runs `wairon reset` with this agent as the one running it (--via). dryRun writes nothing.',
+      inputSchema: {
+        source: z.string().min(1).describe('A checkpoint\'s name, or <stage>@<number>'),
+        discard: z.boolean().optional().describe('Reset even when dev holds changes no checkpoint holds, discarding them'),
+        dryRun: z.boolean().optional().describe('Answer the reset and write nothing'),
+      },
+    },
+    async ({ source, discard, dryRun }) => {
+      try {
+        // No tree lock here: the child `wairon reset` takes the family's tree locks itself.
+        const answer = await resetAgentDev(server.server.getClientVersion()?.name ?? 'unknown agent', source, discard, dryRun);
+        // Step 9 of mcp_server.create: dev's specs were rewritten by the child, which has answered
+        // and released its locks — the derived agent topology and briefs are stale.
+        if (answer.wrote) listChangedEmitters.get(server)?.();
+        const head = !answer.succeeded ? 'Not reset.' : answer.wrote ? 'Dev was reset.' : 'Dry run only: nothing was written.';
+        return structured(answer.output ? `${head}\n${answer.output}` : head, answer);
       } catch (e) {
         return errMessage(e);
       }

@@ -38,6 +38,8 @@ import { LockRecordUnreadableError, WaironError } from '../utils/errors.js';
 import { computeApprovalId, familyApprovals, resolvedPacks, stageProducerVersions, unpinnedExternals, unrecordedExternalUses, validateProject, type ValidationResult } from '../core/validation.js';
 // The inputs lock is written through the surface portal: pins and recorded packs.
 import { pinExternals, recordPacks } from '../core/surface-portal.js';
+// dev_history_portal.log: the lock entry of a git-less project's history log.
+import { log as logLock } from '../core/dev-history-portal.js';
 import type { ExternalPin } from '../models/specs.js';
 import {
   approvalStamp, upgradeLine, describeApprover, describeApprovalParts, designOnly, ciBlockingIssues, gatePartsProblem, missingTreeSentence, movedParts, lockRatified, lockMembers, membersMoved,
@@ -1048,8 +1050,18 @@ export async function runLock(options: LockOptions, gate: ValidationResult, capt
     writeLockRecord(refreshed.record);
     return refreshed.record;
   }
-  // Step 22: the only file this lock writes.
+  // Step 22: the lock record.
   writeLockRecord(record);
+  // Step 23: log the lock in dev's history (only a git-less project with its history
+  // log on writes it). Best effort: the log never raises, so the lock written stands.
+  logLock({
+    kind: 'lock',
+    at: record.lockedAt,
+    by: record.lockedBy.id,
+    ...(options.via !== undefined ? { via: options.via } : {}),
+    stateId: `${record.stateId.algorithm}:${record.stateId.digest}`,
+  });
+  // Step 24: the written lock record.
   return record;
 }
 

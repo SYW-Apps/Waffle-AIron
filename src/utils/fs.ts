@@ -475,6 +475,43 @@ export function stagesPlaced(): boolean {
   return stagePlacements.length > 0;
 }
 
+/**
+ * A hosting server's checkpoint placement (the checkpoint half of its record
+ * placement): the checkpoint folder of the record holding a root, outside its
+ * tree, or null when none of its records does. Added and removed beside the
+ * stage placement, by the same server; locally none is present and a root's
+ * checkpoints are its own <root>/.wai/.local/checkpoints/.
+ */
+export type CheckpointPlacement = (root: string) => string | null;
+
+const checkpointPlacements: CheckpointPlacement[] = [];
+
+/** Add a hosting server's checkpoint placement to the process; answers it, the handle removeCheckpointPlacement takes. */
+export function addCheckpointPlacement(placement: CheckpointPlacement): CheckpointPlacement {
+  checkpointPlacements.push(placement);
+  return placement;
+}
+
+/** Remove one checkpoint placement (only that one: another running server's stays). */
+export function removeCheckpointPlacement(placement: CheckpointPlacement): void {
+  const at = checkpointPlacements.indexOf(placement);
+  if (at >= 0) checkpointPlacements.splice(at, 1);
+}
+
+/** The checkpoint folder a placement answers for a root (the first that answers one), or null. */
+export function placedCheckpointFolder(root: string): string | null {
+  for (const placement of checkpointPlacements) {
+    const folder = placement(path.resolve(root));
+    if (folder !== null) return path.resolve(folder);
+  }
+  return null;
+}
+
+/** Whether the binding carries a hosting server's record placement (its stage or checkpoint placement). */
+export function recordPlaced(): boolean {
+  return stagePlacements.length > 0 || checkpointPlacements.length > 0;
+}
+
 /** The stage folder a placement answers for a root (the first that answers one), or null. */
 export function placedStageFolder(root: string): string | null {
   for (const placement of stagePlacements) {

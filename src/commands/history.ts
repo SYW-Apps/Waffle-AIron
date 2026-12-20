@@ -1,0 +1,173 @@
+import { logger } from '../utils/logger.js';
+import { WaironError } from '../utils/errors.js';
+import { assertProjectInitialized } from '../config/paths.js';
+import { getProjectRoot } from '../utils/fs.js';
+import { resolveTarget } from './remote.js';
+import { localApprover, takeCheckpoint, listCheckpoints, removeCheckpoint, resetDev } from './adapters/core.js';
+import type { Checkpoint, ResetOutcome } from '../models/history.js';
+
+// ---------------------------------------------------------------------------
+// `wairon checkpoint [name] [--keep] | list | remove <name>` and
+// `wairon reset <checkpoint | stage@version> [--discard] [--dry-run]`
+// (cli_runner_impl runCheckpoint, runCheckpointList, runCheckpointRemove,
+// runReset).
+//
+// Dev's history where no git holds it: a git-less project's checkpoints live
+// in .wai/.local/checkpoints/, and a reset replaces dev's design (for a family
+// root every project member's too) with a checkpoint's or a released
+// version's. With git each refuses, naming git's way. Every refusal is a
+// WaironError, so the portal prints it as one line with exit 1.
+// ---------------------------------------------------------------------------
+
+/** checkpoint_options — the flags of `wairon checkpoint [name]`. */
+export interface CheckpointOptions {
+  /** --keep: keep it until removed, outside the cap. */
+  keep?: boolean;
+  /** --via: the agent running it (sdd_checkpoint passes it). */
+  via?: string;
+}
+
+/** reset_options — the flags of `wairon reset <source>`. */
+export interface ResetOptions {
+  /** --discard: reset even when dev holds changes no checkpoint holds. */
+  discard?: boolean;
+  /** --dry-run: judge and answer the reset, write nothing. */
+  dryRun?: boolean;
+  /** --via: the agent running it (sdd_reset_dev passes it). */
+  via?: string;
+}
+
+/**
+ * An ATTACHED checkout acts on its instance (remote_orchestrator); that
+ * forwarding is not in this build yet, so it refuses rather than act on the
+ * local checkout, which the instance does not read.
+ */
+function refuseAttached(what: string): never {
+  throw new WaironError(`this checkout is attached to a hosted project: ${what} on the instance is not available from this build yet — use the instance's own sdd_checkpoint / sdd_reset_dev, or detach to act on a git-less local project`);
+}
+
+/** One checkpoint as the list prints it: name, when, by whom, kept, its projects. */
+function describeCheckpoint(checkpoint: Checkpoint): string {
+  const via = checkpoint.via !== undefined ? ` via ${checkpoint.via}` : '';
+  const kept = checkpoint.kept ? ' [kept]' : '';
+  const projects = checkpoint.projects.map((p) => (p.alias !== undefined ? `${p.alias} (${p.projectId})` : p.projectId)).join(', ');
+  return `${checkpoint.name}${kept} — taken ${checkpoint.takenAt} by ${checkpoint.takenBy}${via}; holds ${projects}`;
+}
+
+/**
+ * cli_runner.runCheckpoint — take a checkpoint of dev's design, for a family
+ * root its project members' too. Without a name the default is the UTC time.
+ * With git it refuses: a checkpoint is a commit. Prints the checkpoint and the
+ * unkept checkpoints the cap dropped.
+ */
+export async function runCheckpoint(name?: string, keep?: boolean, via?: string): Promise<void> {
+  // Step 1: is this checkout ATTACHED to a hosted project?
+  const target = resolveTarget(getProjectRoot(), {});
+  // Step 2: attached?
+  if (target) {
+    // Steps 3-4: taken on the instance.
+    refuseAttached('taking a checkpoint');
+  }
+  assertProjectInitialized();
+  // Step 5: who takes it: the git author identity, else user@host.
+  const by = localApprover().id;
+  // Step 6: take the checkpoint (with git it refuses, naming that a checkpoint is a commit).
+  const taken = takeCheckpoint({
+    ...(name !== undefined ? { name } : {}),
+    keep: keep === true,
+    by,
+    ...(via !== undefined ? { via } : {}),
+  });
+  // Step 7: the checkpoint, the projects it holds and the names the cap dropped.
+  logger.success(`Took checkpoint ${taken.checkpoint.name}${taken.checkpoint.kept ? ' (kept until removed)' : ''}, by ${by}${via !== undefined ? ` via ${via}` : ''}.`);
+  for (const project of taken.checkpoint.projects) {
+    console.log(`  ${project.alias !== undefined ? `${project.alias} (${project.projectId})` : project.projectId}: ${project.designDigest}`);
+  }
+  if (taken.dropped.length > 0) logger.info(`The cap removed the oldest unkept checkpoint(s): ${taken.dropped.join(', ')}.`);
+}
+
+/**
+ * cli_runner.runCheckpointList — every checkpoint, newest first, with when, by
+ * whom, whether kept, and the projects it holds. Reads only.
+ */
+export async function runCheckpointList(): Promise<void> {
+  // Step 1: is this checkout ATTACHED to a hosted project?
+  const target = resolveTarget(getProjectRoot(), {});
+  // Step 2: attached?
+  if (target) {
+    // Steps 3-4: listed on the instance.
+    refuseAttached('listing checkpoints');
+  }
+  assertProjectInitialized();
+  // Step 5: read the checkpoints.
+  const checkpoints = listCheckpoints();
+  // Step 6: each, newest first; or that there are none.
+  if (checkpoints.length === 0) {
+    logger.info('No checkpoints. Take one with `wairon checkpoint [name]`.');
+    return;
+  }
+  for (const checkpoint of checkpoints) console.log(describeCheckpoint(checkpoint));
+}
+
+/** cli_runner.runCheckpointRemove — remove one checkpoint, kept or not. */
+export async function runCheckpointRemove(name: string, via?: string): Promise<void> {
+  // Step 1: is this checkout ATTACHED to a hosted project?
+  const target = resolveTarget(getProjectRoot(), {});
+  // Step 2: attached?
+  if (target) {
+    // Steps 3-4: removed on the instance.
+    refuseAttached('removing a checkpoint');
+  }
+  assertProjectInitialized();
+  // Step 5: who removes it: the git author identity, else user@host.
+  const by = localApprover().id;
+  // Step 6: remove it (no such checkpoint refuses, naming the ones there are).
+  const removed = removeCheckpoint(name, by, via);
+  // Step 7: the checkpoint removed.
+  logger.success(`Removed checkpoint ${removed.name}${removed.kept ? ' (it was kept)' : ''}.`);
+}
+
+/** What a reset printed: each project and what it was (or would be) reset to. */
+function printReset(outcome: ResetOutcome): void {
+  if (outcome.wrote) logger.success(`Reset dev to ${outcome.source}.`);
+  else logger.info(`Dry run: dev would be reset to ${outcome.source}. Nothing was written.`);
+  for (const project of outcome.projects) {
+    const who = project.alias !== undefined ? `${project.alias} (${project.projectId})` : project.projectId;
+    console.log(`  ${who}: ${project.from}${project.key !== undefined ? ` (release key ${project.key.slice(0, 12)})` : ''}`);
+  }
+  if (outcome.discarded) {
+    logger.warn(outcome.wrote
+      ? 'Dev held changes no checkpoint held: they were discarded (--discard).'
+      : 'Dev holds changes no checkpoint holds: the reset would discard them (--discard).');
+  }
+  if (outcome.wrote) logger.info('The lock record came with the design: no new approval is owed.');
+}
+
+/**
+ * cli_runner.runReset — replace dev's design, for a family root its project
+ * members' too, with a checkpoint's or a released version's. Refused while dev
+ * holds changes no checkpoint holds unless --discard, and wherever the reset
+ * refuses, naming the fix; with git it refuses naming the hotfix-branch flow.
+ */
+export async function runReset(source: string, discard?: boolean, dryRun?: boolean, via?: string): Promise<void> {
+  // Step 1: is this checkout ATTACHED to a hosted project?
+  const target = resolveTarget(getProjectRoot(), {});
+  // Step 2: attached?
+  if (target) {
+    // Steps 3-4: reset on the instance.
+    refuseAttached('resetting dev');
+  }
+  assertProjectInitialized();
+  // Step 5: who resets: the git author identity, else user@host.
+  const by = localApprover().id;
+  // Step 6: reset dev (every refusal names its fix and exits non-zero).
+  const outcome = resetDev({
+    source,
+    discard: discard === true,
+    dryRun: dryRun === true,
+    by,
+    ...(via !== undefined ? { via } : {}),
+  });
+  // Step 7: what each project was, or would be, reset to.
+  printReset(outcome);
+}

@@ -111,3 +111,11 @@ export {
   toMarkdown,
   loadSubsystemSpecs,
 } from '../../core/index.js';
+// `wairon checkpoint [name] | list | remove` and `wairon reset`: dev_history_portal,
+// sdd_core's published face for dev's history (its own module, as the surface portal's).
+export {
+  takeCheckpoint,
+  checkpoints as listCheckpoints,
+  removeCheckpoint,
+  reset as resetDev,
+} from '../../core/dev-history-portal.js';

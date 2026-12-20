@@ -724,6 +724,23 @@ export const StageDeclarationSchema = z.object({
 });
 export type StageDeclaration = z.infer<typeof StageDeclarationSchema>;
 
+/**
+ * history_settings — a project's dev history settings (`history` in
+ * .wai/project.yaml): whether a git-less local project keeps its history log,
+ * how many entries it keeps, and how many unkept checkpoints are kept. A field
+ * left out takes its default (historySettings). Configuration outside the
+ * approval.
+ */
+export const HistorySettingsSchema = z.object({
+  /** Whether a git-less local project appends its locks, checkpoints and resets to .wai/.local/history.jsonl; default true. */
+  log: z.boolean().optional(),
+  /** How many entries the history log keeps, the oldest dropped beyond it; at least 1, default 200. */
+  logEntries: z.number().int().optional(),
+  /** How many unkept checkpoints are kept, the oldest dropped beyond it; at least 1, default 10. */
+  checkpoints: z.number().int().optional(),
+});
+export type HistorySettings = z.infer<typeof HistorySettingsSchema>;
+
 const PracticeEntriesSchema = z.array(z.string().min(1));
 export const PracticeSelectionSchema = z.object({
   /** Inherited from the family: filled when the configuration is loaded, never read from or written to project.yaml. */
@@ -859,6 +876,13 @@ export const ProjectConfigSchema = z.object({
    * approval: the approval identity never reads it.
    */
   stages: z.array(StageDeclarationSchema).optional(),
+
+  /**
+   * Dev's history settings (history_settings): the git-less history log and
+   * the checkpoint cap. Absent: the defaults (historySettings). Configuration
+   * outside the approval; a part has none (it shares its parent's dev).
+   */
+  history: HistorySettingsSchema.optional(),
 
   /**
    * The type/profile of the project, which configures targeted guidelines, rules,
@@ -1052,6 +1076,12 @@ export interface ProjectChange {
    * the approval: no re-lock.
    */
   stages?: StageDeclaration[];
+  /**
+   * Dev's history settings, each field stated replacing the stored one and
+   * each left out kept. logEntries and checkpoints are at least 1; on a
+   * hosting server only checkpoints may be stated. Outside the approval.
+   */
+  history?: HistorySettings;
 }
 
 /** What a ProjectChange did, or with dryRun would do. */
@@ -1904,6 +1934,167 @@ export function declaredMembers(config: Partial<Pick<ProjectConfig, 'members' | 
  */
 export function isPart(config: Pick<ProjectConfig, 'partOf'> | null | undefined): boolean {
   return config?.partOf !== undefined;
+}
+
+// ── project_config dev history ──────────────────────────────────────────────
+
+/** The history settings' defaults: the log on, 200 entries, 10 unkept checkpoints. */
+const HISTORY_DEFAULTS = { log: true, logEntries: 200, checkpoints: 10 } as const;
+
+/**
+ * project_config.historySettings — the history settings in force: `history`
+ * as declared with each field it leaves out at its default (log true,
+ * logEntries 200, checkpoints 10). A count below 1, which only a hand edit can
+ * write, reads as its default.
+ */
+export function historySettings(config: Pick<ProjectConfig, 'history'> | null | undefined): Required<HistorySettings> {
+  const declared = config?.history ?? {};
+  const count = (value: number | undefined, fallback: number): number =>
+    (value !== undefined && Number.isInteger(value) && value >= 1 ? value : fallback);
+  return {
+    log: declared.log ?? HISTORY_DEFAULTS.log,
+    logEntries: count(declared.logEntries, HISTORY_DEFAULTS.logEntries),
+    checkpoints: count(declared.checkpoints, HISTORY_DEFAULTS.checkpoints),
+  };
+}
+
+/**
+ * project_config.withPolicyOf — this configuration with the source's policy
+ * fields in place of its own: projectType, rules, composition, network, the
+ * pack selections (extensions.packs) and the catalogue folder, each taken as
+ * the source states it, set or absent. Every other field stays this
+ * configuration's: what a reset writes as dev's project.yaml.
+ */
+export function withPolicyOf(config: ProjectConfig, source: ProjectConfig): ProjectConfig {
+  const next: ProjectConfig = { ...config };
+  const take = <K extends 'projectType' | 'rules' | 'composition' | 'network' | 'catalogue'>(key: K): void => {
+    if (source[key] === undefined) delete next[key];
+    else next[key] = source[key];
+  };
+  take('projectType');
+  take('rules');
+  take('composition');
+  take('network');
+  take('catalogue');
+  // The pack selections: extensions.packs as the source states it; the rest of extensions stays this configuration's.
+  const extensions = { ...(config.extensions ?? {}) } as Record<string, unknown>;
+  const sourcePacks = (source.extensions as Record<string, unknown> | undefined)?.packs;
+  if (sourcePacks === undefined) delete extensions.packs;
+  else extensions.packs = sourcePacks;
+  // A configuration that declared no extensions keeps declaring none when nothing is selected.
+  if (config.extensions === undefined && Object.keys(extensions).length === 0) delete next.extensions;
+  else next.extensions = extensions as ProjectConfig['extensions'];
+  return next;
+}
+
+/** A catalogue folder lies inside .wai when its project-relative path starts with `.wai/`. */
+function catalogueInsideWai(folder: string): boolean {
+  const normalizedFolder = folder.replace(/\\/g, '/').replace(/^\.\//, '');
+  return normalizedFolder === '.wai' || normalizedFolder.startsWith('.wai/');
+}
+
+/** A `use` list as a set: sorted, each name once. */
+function useSet(use: readonly string[]): string {
+  return JSON.stringify([...new Set(use)].sort());
+}
+
+/** One alias's declaration as a reset compares it: where it points, the stage it reads, its `use` as a set. */
+interface ComparedDeclaration {
+  section: 'members' | 'externals';
+  where: string;
+  stage: string;
+  use: string;
+}
+
+/** Every alias's declaration of a configuration, members and externals alike, as a reset compares them. */
+function comparedDeclarations(config: Partial<Pick<ProjectConfig, 'members' | 'externals'>>): Map<string, ComparedDeclaration> {
+  const out = new Map<string, ComparedDeclaration>();
+  for (const member of declaredMembers(config)) {
+    out.set(member.alias, { section: 'members', where: JSON.stringify(member.source), stage: '', use: useSet(member.use) });
+  }
+  for (const external of declaredExternals({ externals: config.externals ?? {}, ...(config.members ? { members: config.members } : {}) })) {
+    const where = JSON.stringify({
+      project: external.project,
+      path: external.sourcePath, hosted: external.sourceHosted, git: external.sourceGit, ref: external.sourceRef, dir: external.sourceDir,
+    });
+    out.set(external.alias, { section: 'externals', where, stage: external.stage ?? '', use: useSet(external.use) });
+  }
+  return out;
+}
+
+/**
+ * project_config.resetProblems — what refuses resetting this project's dev to
+ * the source, each one sentence naming the difference: another effective
+ * project id; other parts (a part one declares that the other does not, or the
+ * same alias at another path); another specs folder; a catalogue folder the
+ * source names outside .wai that differs from this one's; an alias the source
+ * uses that this configuration declares differently (missing, with another
+ * source, reading another stage, or importing another `use` list, compared as
+ * sets). The aliases the source uses are `used` plus every path external the
+ * source declares. Empty when the reset may be written.
+ *
+ * Parts are read from the configurations alone as their contained members:
+ * whether a contained member is a part or a project is its content's, which no
+ * configuration says, so every contained member is compared both ways. A
+ * contained PROJECT member that one side declares and the other does not is
+ * refused here too; the family check of the reset's sources refuses that same
+ * difference first (the source's projects by id are not the family's).
+ */
+export function resetProblems(config: ProjectConfig, source: ProjectConfig, used: readonly string[]): string[] {
+  const problems: string[] = [];
+  // Another effective project id.
+  const devId = effectiveProjectId(config);
+  const sourceId = effectiveProjectId(source);
+  if (devId !== sourceId) {
+    problems.push(`the source is the project "${sourceId ?? '(no id)'}", dev is "${devId ?? '(no id)'}": a reset never changes a project's id`);
+  }
+  // Other parts: a contained member one side declares that the other does not, or at another path.
+  const devContained = new Map(declaredMembers(config).filter((m) => m.storage === 'contained').map((m) => [m.alias, m.path ?? '']));
+  const sourceContained = new Map(declaredMembers(source).filter((m) => m.storage === 'contained').map((m) => [m.alias, m.path ?? '']));
+  for (const [alias, at] of sourceContained) {
+    if (!devContained.has(alias)) problems.push(`the source declares the part "${alias}" (${at}), which dev does not: declare it in dev first`);
+    else if (devContained.get(alias) !== at) problems.push(`the source stores the part "${alias}" at ${at}, dev at ${devContained.get(alias)}: move it back first`);
+  }
+  for (const [alias, at] of devContained) {
+    if (!sourceContained.has(alias)) problems.push(`dev declares the part "${alias}" (${at}), which the source does not: no archive of the source can reset it`);
+  }
+  // Another specs folder: paths.specsDir stays dev's, so the source's specs would land elsewhere.
+  const specsOf = (c: ProjectConfig): string => String((c.paths as { specsDir?: unknown } | undefined)?.specsDir ?? '.wai/specs');
+  if (specsOf(config) !== specsOf(source)) {
+    problems.push(`the source keeps its specs in ${specsOf(source)}, dev in ${specsOf(config)}: a reset keeps dev's paths, so the source's specs would land elsewhere`);
+  }
+  // A catalogue folder outside .wai the source names that differs from dev's: no archive carries it.
+  const sourceCatalogue = catalogueFolder(source);
+  if (!catalogueInsideWai(sourceCatalogue) && sourceCatalogue !== catalogueFolder(config)) {
+    problems.push(`the source reads its catalogue from ${sourceCatalogue}, outside .wai, and dev from ${catalogueFolder(config)}: no archive carries a folder outside .wai, so it cannot be restored`);
+  }
+  // Every alias the source uses: the ones it pins, its members, and its path externals (read live, never pinned).
+  const sourceDeclarations = comparedDeclarations(source);
+  const devDeclarations = comparedDeclarations(config);
+  const aliases = new Set<string>(used);
+  for (const external of declaredExternals({ externals: source.externals ?? {}, ...(source.members ? { members: source.members } : {}) })) {
+    if (external.sourcePath !== undefined) aliases.add(external.alias);
+  }
+  for (const alias of aliases) {
+    const theirs = sourceDeclarations.get(alias);
+    const ours = devDeclarations.get(alias);
+    if (theirs === undefined) continue; // pinned by the lock but no longer declared: nothing to compare it with
+    if (ours === undefined) {
+      problems.push(`the source uses the alias "${alias}", which dev does not declare: declare it in dev as the source does`);
+      continue;
+    }
+    if (ours.section !== theirs.section) {
+      problems.push(`the source declares "${alias}" under ${theirs.section}, dev under ${ours.section}`);
+    } else if (ours.where !== theirs.where && !(devContained.has(alias) && sourceContained.has(alias))) {
+      // (a contained member at another path is named once, above, as a part)
+      problems.push(`the source declares "${alias}" with another source than dev does`);
+    } else if (ours.stage !== theirs.stage) {
+      problems.push(`the source reads "${alias}" at ${theirs.stage === '' ? 'dev' : `stage ${theirs.stage}`}, dev at ${ours.stage === '' ? 'dev' : `stage ${ours.stage}`}`);
+    } else if (ours.use !== theirs.use) {
+      problems.push(`the source imports another \`use\` list from "${alias}" than dev does: its bare names would not resolve alike under dev's gate`);
+    }
+  }
+  return problems;
 }
 
 /** internalize_destination — where a member's own metadata goes when `member internalize` folds it into its parent (stage 6). */
