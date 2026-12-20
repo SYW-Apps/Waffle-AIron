@@ -2,16 +2,16 @@
   "format": 4,
   "stateId": {
     "algorithm": "sha256+design+policy",
-    "digest": "29ea68d8019ad95c926cea776d8307103cdac26f2617bd3414898d3d7b3399cf"
+    "digest": "15c3e315174780f3c434ccb5fd3f26779ece927e8f9c7bd4dca127dcd718348d"
   },
-  "lockedAt": "2026-12-20T16:52:51.615Z",
+  "lockedAt": "2026-12-20T19:49:34.562Z",
   "lockedBy": {
     "id": "Robbe-Vr <robbe.vrijenhoek@kpnmail.nl>",
     "source": "git"
   },
   "lockedVia": "claude-code",
   "review": {
-    "stateId": "sha256+design+policy:29ea68d8019ad95c926cea776d8307103cdac26f2617bd3414898d3d7b3399cf",
+    "stateId": "sha256+design+policy:15c3e315174780f3c434ccb5fd3f26779ece927e8f9c7bd4dca127dcd718348d",
     "by": "agent",
     "reviewer": {
       "id": "claude-code",
@@ -19,7 +19,7 @@
     },
     "session": "db8b86cf-fde6-4e4d-9275-2bde186863bc",
     "verdict": "approved",
-    "at": "2026-12-20T16:04:41.271Z"
+    "at": "2026-12-20T17:33:05.899Z"
   },
   "validatorVersion": "7.0.0-dev.64",
   "validationResult": {
@@ -664,7 +664,7 @@
     ".wai/specs/implementations/project_config_store_impl.yaml": "32d18b64819fc238ece90c72e1191c960bdfe3c4e26ca70c61a5daeb3e464fc4",
     ".wai/specs/implementations/project_family_index_impl.yaml": "0c22eaa8f48302be4a5eb253f53dde8991e82a97f3040dca78e5cefef11c3509",
     ".wai/specs/implementations/project_index_impl.yaml": "f7ba56ba9f08cee91352bc09e6cc327d7e57be4d1487816f4a648f082cc43519",
-    ".wai/specs/implementations/project_lifecycle_orchestrator_impl.yaml": "bcc137b314757c4f966a8dadff1753ae7cfb46ce8660f5a9c67edfec4f096b09",
+    ".wai/specs/implementations/project_lifecycle_orchestrator_impl.yaml": "6a8c35dfd756ed48e33661a4088e1225f1eb5918abbfb24b77d9434ae92efaee",
     ".wai/specs/implementations/project_ops_orchestrator_impl.yaml": "7a509cee9c9cea6f134aa484e72e74c0f36d68418d8f01e2ae02b5f9d048b072",
     ".wai/specs/implementations/project_policy_orchestrator_impl.yaml": "8a4823ece8000d8da41a5f4d2b00df08a668532928739619d53245223f09b3dd",
     ".wai/specs/implementations/project_policy_portal_impl.yaml": "ad0021b13d677d7c31bc40b91f00a0c8fed408c42519ecf13cfe5aaa58fb3922",
@@ -2115,18 +2115,18 @@
   "parts": {
     "catalogue": "ab8ae6eba25071dfc731fc04110fe9255308b90690e8ad888a0a2f9e1b7dfbbb",
     "composition": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
-    "design": "f551ee5a01b031fe8e51d208696e941561b9482e32167919f0407ef36d99e50f",
+    "design": "ca8b0e220b523dd1cbf37ba6372de3f07bfb12a1a1ae9d8cf85fd9516b28be87",
     "rules": "4a60b488dd62b4e35c19f985d3270f68efb5079a629a91ce3f665cd87a51c0c4",
     "selections": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
   "code": {
     "analyzer": {
       "validatorVersion": "7.0.0-dev.64",
-      "doctrineDigest": "377e4f3cfed0de3e5e34bae8f253d457bb31769924fd65e7dd99167173d1763c",
+      "doctrineDigest": "1c3d76c3000f8e5c8d138a2056efd5b0ce7660d508a6562c11d68649a01f7d4d",
       "grade": "exact"
     },
     "errors": 0,
-    "warnings": 1,
+    "warnings": 0,
     "notices": 126
   }
 }
