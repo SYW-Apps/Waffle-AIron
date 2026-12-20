@@ -473,7 +473,7 @@ methods:
         'on': the source's form
         cases:
           - value: version
-            step: 7
+            step: 9
         defaultStep: 2
       - stepNumber: 2
         description: Read the checkpoints the bound project's store holds
@@ -492,59 +492,70 @@ methods:
         type: throw
         error: no such checkpoint for this family
       - stepNumber: 5
-        description: Read each project's archive the checkpoint names (a file gone refuses naming it)
+        description: For each project of the family, in walk order
+        type: loop
+        loopKind: forEach
+        over: the family's projects
+        endStep: 7
+      - stepNumber: 6
+        description: Renew the family's locks before this project's archive is read (keep-alive)
+        type: call
+        targetComponent: dev_history
+        targetMethod: renewFamily
+      - stepNumber: 7
+        description: Read the project's archive the checkpoint names (a file gone refuses naming it)
         type: call
         targetComponent: checkpoint_store
         targetMethod: archive
-      - stepNumber: 6
+      - stepNumber: 8
         description: >-
           Answer each project of the family with its root, its depth, the checkpoint's name and its
           archive
         type: return
         outcome: plan
-      - stepNumber: 7
+      - stepNumber: 9
         label: version
         description: 'Read the bound project''s configuration: its ladder (ProjectConfig.stageLadder)'
         type: call
         targetComponent: project_config_repository
         targetMethod: load
-      - stepNumber: 8
+      - stepNumber: 10
         description: >-
           For the bound project, then each project member in walk order (a parent's version read
           before its members')
         type: loop
         loopKind: forEach
         over: the bound project, then the family's members
-        endStep: 13
-      - stepNumber: 9
+        endStep: 15
+      - stepNumber: 11
         description: Renew the family's locks before this project's version is read (keep-alive)
         type: call
         targetComponent: dev_history
         targetMethod: renewFamily
-      - stepNumber: 10
+      - stepNumber: 12
         description: >-
           Bind the project's own root for the next calls, restoring the binding afterwards; for a
           member, the key is the one its parent's version records for its project id
           (ReleaseKey.members)
         type: local
-      - stepNumber: 11
+      - stepNumber: 13
         description: 'Read the stage''s record: its history of released versions'
         type: call
         targetComponent: stage_store
         targetMethod: record
-      - stepNumber: 12
+      - stepNumber: 14
         description: >-
           Read the stage folder's versions: the bound project's by its number, a member's newest
           with the recorded key
         type: call
         targetComponent: stage_store
         targetMethod: versions
-      - stepNumber: 13
+      - stepNumber: 15
         description: Read that version's archive
         type: call
         targetComponent: stage_store
         targetMethod: archive
-      - stepNumber: 14
+      - stepNumber: 16
         description: Any project without its released version?
         type: branch
         condition: >-
@@ -553,15 +564,15 @@ methods:
           key, its archive's SHA-256 digest and its record's canonical SHA-256 digest is false); a
           declared member its parent's version records no key for; or a recorded project id no
           member declares
-        onFalseStep: 16
-      - stepNumber: 15
+        onFalseStep: 18
+      - stepNumber: 17
         description: >-
           Refuse naming each project and why: dev holds no versions; the numbers the stage's folder
           holds; put a pruned version back with `wairon stage import`; the member and the key it
           lacks; the family changed since that release (reset to a checkpoint, or promote from dev)
         type: throw
         error: no such released version for this family
-      - stepNumber: 16
+      - stepNumber: 18
         description: >-
           Answer each project with its root, its depth, <stage>@<its number>, its release key and
           its archive
@@ -916,4 +927,4 @@ methods:
         outcome: renewed
 status: complete
 createdAt: '2026-12-19T23:55:55.909Z'
-updatedAt: '2026-12-20T00:41:17.549Z'
+updatedAt: '2026-12-20T00:42:45.289Z'
