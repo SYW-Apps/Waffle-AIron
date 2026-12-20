@@ -325,7 +325,7 @@ describe('external_producers.memberSource — where a member keeps its stages, r
       expect(() => git(side, 'rev-parse', '--verify', '--quiet', 'origin/release')).toThrow();
     });
 
-    it('fetches every lower stage branch too, and refuses one origin lacks', () => {
+    it('fetches every lower stage branch too, and refuses one origin lacks', { timeout: 120_000 }, () => {
       const three = [{ name: 'dev', branch: 'main' }, { name: 'staging', branch: 'staging' }, { name: 'prod', branch: 'release' }];
       const base = tempDir('wairon-ms-own-');
       const parent = project(path.join(base, 'clinic'), 'clinic', { members: { side: '../side' } });

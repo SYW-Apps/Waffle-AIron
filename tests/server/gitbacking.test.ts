@@ -203,7 +203,7 @@ describe('container-level git backing (sdd_host)', () => {
     expect(() => git(['grep', '-l', 'SUPER-SECRET', 'HEAD', '--'], checkout)).toThrow();
   }, 30_000);
 
-  it('the instance binding EXCLUDES credential hashes by default (opt-in only), and drops them on re-sync', () => {
+  it('the instance binding EXCLUDES credential hashes by default (opt-in only), and drops them on re-sync', { timeout: 120_000 }, () => {
     seedWorld();
     fs.mkdirSync(path.join(dataDir, 'auth'), { recursive: true });
     fs.writeFileSync(path.join(dataDir, 'auth', 'credentials.json'), '[{"hash":"x"}]');

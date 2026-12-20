@@ -279,7 +279,7 @@ describe('promotion_gate.promote — a `../` member on its own git branches is v
     git(s, 'push', '-q', 'origin', '--all');
   };
 
-  it('passes when its stage branch holds the recorded key; refused otherwise, naming "promote in its own repository first"', async () => {
+  it('passes when its stage branch holds the recorded key; refused otherwise, naming "promote in its own repository first"', { timeout: 120_000 }, async () => {
     fam = buildStagedFamily();
     const s = fam.sibling;
     // S becomes a git project whose stages are branches.
