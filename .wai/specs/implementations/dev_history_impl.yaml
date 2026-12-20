@@ -395,14 +395,21 @@ methods:
         type: loop
         loopKind: forEach
         over: the hosted-record members of the family read so far
-        endStep: 10
+        endStep: 11
       - stepNumber: 9
+        description: >-
+          Renew the locks of the family's roots read so far (keep-alive under the family's locks, as
+          the walk below does; before lockFamily none is held and each is skipped)
+        type: call
+        targetComponent: dev_history
+        targetMethod: renewFamily
+      - stepNumber: 10
         description: >-
           Open its root through the hosted record lookup the binding carries, as the promotion gate
           opens a hosted member; a record the lookup does not know or the request may not reach is a
           member that cannot be opened (refused below, never named beyond its alias)
         type: local
-      - stepNumber: 10
+      - stepNumber: 11
         description: >-
           Read the project graph at that root, bound with its own root as ceiling: its node joins
           the family after its parent's, and its own members at every depth after it, in walk order
@@ -410,13 +417,13 @@ methods:
         type: call
         targetComponent: spec_loader
         targetMethod: graph
-      - stepNumber: 11
+      - stepNumber: 12
         description: For the bound project and each project member, in walk order
         type: loop
         loopKind: forEach
         over: the bound project and every project member
-        endStep: 13
-      - stepNumber: 12
+        endStep: 14
+      - stepNumber: 13
         description: >-
           Renew the locks of the family's roots read so far (keep-alive when the walk runs under the
           family's locks, as the re-read of a checkpoint and a reset does; before lockFamily no lock
@@ -424,23 +431,24 @@ methods:
         type: call
         targetComponent: dev_history
         targetMethod: renewFamily
-      - stepNumber: 13
+      - stepNumber: 14
         description: >-
           The git repository holding its root, if any (no git process); none counts when the binding
           carries a record placement (a hosting server: its stores are outside every tree)
         type: call
         targetComponent: git_source_adapter
         targetMethod: repositoryRoot
-      - stepNumber: 14
+      - stepNumber: 15
         description: Any project that cannot be checkpointed or reset here?
         type: branch
         condition: >-
-          a project's root lies in a git repository, a member is a git source or (with no record
-          placement) a hosted record, a hosted member the record lookup could not open, a member
-          cannot be opened, or a project declares a part stored outside its root (a `../` or git
-          part)
-        onFalseStep: 16
-      - stepNumber: 15
+          a project's root lies in a git repository, a member is a git source, (with no record
+          placement) a hosted record, (under a record placement) a `../` member, which a hosting
+          server neither reads nor writes (its family reaches another root only by a `hosted:`
+          source), a hosted member the record lookup could not open, a member cannot be opened, or a
+          project declares a part stored outside its root (a `../` or git part)
+        onFalseStep: 17
+      - stepNumber: 16
         description: >-
           Refuse naming each and its fix: with git a checkpoint is a commit and a reset is a hotfix
           branch cut from the released version's stage-branch commit (locked there, promoted from
@@ -449,19 +457,19 @@ methods:
           project's root, which no archive holds (store it inside, or make it a project member)
         type: throw
         error: the family cannot be checkpointed or reset here
-      - stepNumber: 16
+      - stepNumber: 17
         description: Authorized members given, and the family's members not exactly those?
         type: branch
         condition: members were given and the family's project members, by project id, are not exactly them
-        onFalseStep: 18
-      - stepNumber: 17
+        onFalseStep: 19
+      - stepNumber: 18
         description: >-
           Refuse: the family changed since it was authorized, naming each member outside the
           authorized set by its alias and counting each authorized project id no longer declared,
           never naming it
         type: throw
         error: the family differs from the members authorized
-      - stepNumber: 18
+      - stepNumber: 19
         description: >-
           Answer the bound project's node, then each project member's in walk order, each with its
           root directory
@@ -971,4 +979,4 @@ methods:
         outcome: renewed
 status: complete
 createdAt: '2026-12-19T23:55:55.909Z'
-updatedAt: '2026-12-20T12:30:39.864Z'
+updatedAt: '2026-12-20T12:36:04.355Z'

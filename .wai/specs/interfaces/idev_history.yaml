@@ -290,14 +290,14 @@ methods:
       projects' work never reaches the stale age (60 s) a waiting writer in another process breaks a
       lock by. Called first in the body of every loop of this component that can run while the
       family's locks are held, without exception except this method's own loop, which is the
-      renewal: takeCheckpoint's export loop and pruning loop, family's walk (run again under the
-      locks by takeCheckpoint and reset; before lockFamily nothing is held and each root is
-      skipped), held's digest loop, sources' checkpoint-archive loop and released-version loop,
-      prepare's staging loop, apply's swap loop and log loop, discard's and undo's loops,
-      lockFamily's loop (before each next lock is taken, since waiting up to 30 s for it ages the
-      ones already held) and unlockFamily's loop (before each release). Each loop body between two
-      renewals does one project's or one checkpoint's work, far shorter than the stale age. A root
-      whose lock this process does not hold is skipped; never raises.
+      renewal: takeCheckpoint's export loop and pruning loop, family's hosted-member walk and its
+      walk (run again under the locks by takeCheckpoint and reset; before lockFamily nothing is held
+      and each root is skipped), held's digest loop, sources' checkpoint-archive loop and
+      released-version loop, prepare's staging loop, apply's swap loop and log loop, discard's and
+      undo's loops, lockFamily's loop (before each next lock is taken, since waiting up to 30 s for
+      it ages the ones already held) and unlockFamily's loop (before each release). Each loop body
+      between two renewals does one project's or one checkpoint's work, far shorter than the stale
+      age. A root whose lock this process does not hold is skipped; never raises.
     signature: 'renewFamily(roots: list<string>): void'
     returns: void
     params:
@@ -309,4 +309,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-12-19T23:55:28.240Z'
-updatedAt: '2026-12-20T00:46:41.251Z'
+updatedAt: '2026-12-20T12:36:19.226Z'

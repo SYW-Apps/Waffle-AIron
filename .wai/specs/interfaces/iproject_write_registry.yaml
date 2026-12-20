@@ -37,7 +37,9 @@ methods:
         type: string
       - name: stagesTo
         type: string
-        description: 'A re-key''s new id: the record''s stage folder moves there instead of being removed'
+        description: >-
+          A re-key's new id: the record's stage folder and checkpoint folder move there instead of
+          being removed
         optional: true
   - name: register
     description: >-
@@ -89,4 +91,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-07-19T09:00:02.108Z'
-updatedAt: '2026-12-20T00:04:40.428Z'
+updatedAt: '2026-12-20T12:36:16.121Z'
