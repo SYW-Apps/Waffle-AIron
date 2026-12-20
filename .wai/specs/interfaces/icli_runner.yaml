@@ -1242,9 +1242,10 @@ methods:
       a family root its project members' too, with a checkpoint's or a released version's (git-less
       locally, or, attached to a hosted project, on the instance through sdd_reset_dev, which needs
       project:write over the project and each member). Refused while dev holds changes no checkpoint
-      holds unless --discard, and wherever the reset refuses, naming the fix; with git it refuses
-      naming the hotfix-branch flow. Prints what each project was (or, with --dry-run, would be)
-      reset to and exits non-zero on a refusal.
+      holds unless --discard (a --dry-run is not refused for it: it says the reset would discard
+      them), and wherever the reset refuses, naming the fix; with git it refuses naming the
+      hotfix-branch flow. Prints what each project was (or, with --dry-run, would be) reset to and
+      exits non-zero on a refusal.
     signature: 'runReset(source: string, discard?: bool, dryRun?: bool, via?: string): async void'
     returns: async void
     params:
@@ -1265,4 +1266,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-20T00:00:29.596Z'
+updatedAt: '2026-12-20T20:11:04.376Z'

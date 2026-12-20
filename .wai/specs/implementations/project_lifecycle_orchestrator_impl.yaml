@@ -1613,7 +1613,7 @@ methods:
         description: >-
           Append the security-level audit event: checkpoint.taken (the checkpoint's name, kept, the
           names the cap dropped, the members it holds by alias and record) or checkpoint.removed
-          (its name), with the caller and the agent label
+          (its name), with the caller and the via when there is one
         type: call
         targetComponent: audit_repository
         targetMethod: append
@@ -1713,9 +1713,9 @@ methods:
             step: 12
       - stepNumber: 10
         description: >-
-          Append the security-level dev.reset audit event: the caller, the agent label, the source,
-          whether changes no checkpoint held were discarded, and each member reset with it by alias,
-          record and what it was reset to
+          Append the security-level dev.reset audit event: the caller, the via when there is one,
+          the source, whether changes no checkpoint held were discarded, and each member reset with
+          it by alias, record and what it was reset to
         type: call
         targetComponent: audit_repository
         targetMethod: append
@@ -1736,4 +1736,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-12-20T19:59:03.728Z'
+updatedAt: '2026-12-20T20:11:06.842Z'

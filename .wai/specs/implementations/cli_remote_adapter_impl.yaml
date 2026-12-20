@@ -191,8 +191,8 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          POST a tools/call for sdd_checkpoint with action take, the name when given and keep; a
-          refusal is returned verbatim
+          POST a tools/call for sdd_checkpoint with action take, the name when given, keep, and the
+          agent when one runs it; a refusal is returned verbatim
         type: call
         targetComponent: host_http_portal
         targetMethod: handleMcpRequest
@@ -215,8 +215,8 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          POST a tools/call for sdd_checkpoint with action remove and the name; a refusal is
-          returned verbatim
+          POST a tools/call for sdd_checkpoint with action remove, the name, and the agent when one
+          runs it; a refusal is returned verbatim
         type: call
         targetComponent: host_http_portal
         targetMethod: handleMcpRequest
@@ -227,8 +227,8 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          POST a tools/call for sdd_reset_dev with the source, discard and dryRun; a refusal is
-          returned verbatim
+          POST a tools/call for sdd_reset_dev with the source, discard, dryRun, and the agent when
+          one runs it; a refusal is returned verbatim
         type: call
         targetComponent: host_http_portal
         targetMethod: handleMcpRequest
@@ -241,4 +241,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-08-12T18:32:35.043Z'
-updatedAt: '2026-12-19T23:59:01.770Z'
+updatedAt: '2026-12-20T20:11:09.921Z'
