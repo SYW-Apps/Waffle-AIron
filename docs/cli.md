@@ -1052,6 +1052,59 @@ with `wairon stage check`.
 - `wairon stage import <file>` — put an exported version back into its stage's folder; `wairon promote
   <stage> --revert <n>` then puts it back into the stage.
 
+### `wairon checkpoint [name] [--keep]` / `wairon checkpoint list` / `wairon checkpoint remove <name>`
+Dev's history where no git holds it. A checkpoint is a named copy of dev's design (its specs, catalogue,
+`project.yaml`, lock record and inputs) that `wairon reset` can put back. Checkpoints are for **git-less**
+projects (and hosted ones): in a git repository `wairon checkpoint` refuses, because a checkpoint is a
+commit there.
+- `wairon checkpoint [name] [--keep]` — take a checkpoint, kept in `.wai/.local/checkpoints/` (hosted: the
+  server's store). The name is lowercase letters, digits, `.`, `_` and `-`, starts with a letter or digit,
+  is at most 64 characters, and is neither `list` nor `remove` nor a Windows device name (`con`, `nul`,
+  `com1`, …). Without a name it is the UTC time as `YYYYMMDD-HHMMSS`, with `-2`, `-3`, … added when one
+  holds that name already; a name already taken refuses. A family root's checkpoint also holds every
+  project member's design, so one reset brings the family back together; a part, or a member stored inside
+  its parent's root, refuses and names the root to checkpoint. Prints the checkpoint, each project it holds
+  with its design digest, and the checkpoints the cap removed. Unkept checkpoints beyond `history.checkpoints`
+  in `project.yaml` (default 10) are removed, oldest first; `--keep` keeps this one until it is removed,
+  outside the cap.
+- `wairon checkpoint list` — every checkpoint, newest first: its name, whether it is kept, when and by whom
+  it was taken, and the projects it holds. A read.
+- `wairon checkpoint remove <name>` — remove one checkpoint, kept or not. An unknown name refuses and
+  names the checkpoints there are.
+
+While the checkout is attached to a hosted project (`wairon remote attach`), each of these acts on that
+project on the instance. The MCP tool `sdd_checkpoint` does the same (take, list or remove).
+
+### `wairon reset <checkpoint | stage@version> [--discard] [--dry-run]`
+Reset dev's design to a checkpoint (its name) or a released version (`<stage>@<number>`, for example
+`prod@3`; dev itself holds no versions). It replaces the specs, the catalogue, the policy fields of
+`project.yaml` (project type, rules, composition, network, pack selections, catalogue folder), the lock
+record and the inputs (`inputs.lock.yaml` and the pinned snapshots); the rest of `project.yaml` (stages,
+history, externals, members, settings) stays dev's. The lock record comes with the design, so no new
+approval is owed. For a family root every project member is reset too, all or nothing: when one cannot
+be, nothing is written. Resetting a family root to a released version takes each member's newest version
+with the release key the root's version recorded.
+
+Refused, naming the fix, when:
+- dev (for a family root, any member) holds changes no checkpoint holds: take a checkpoint first, or pass
+  `--discard` to drop them;
+- the source's project id, parts or specs folder differ from dev's;
+- an alias the source uses is declared differently in dev's `project.yaml` (missing, another source, another
+  stage or another `use` list);
+- the source is not there (an unknown checkpoint, a stage the ladder lacks, a version the stage's folder
+  no longer holds: put it back with `wairon stage import`), or a checkpoint holds another family than dev's;
+- the project is a part or a contained member (reset the root), or lies in a git repository.
+
+`--dry-run` judges the reset and prints what each project would be reset to, writing nothing. With git a
+reset is a hotfix branch cut from the released version's stage-branch commit. A production fix without
+git: take a checkpoint, reset to the released version, fix, lock, promote, then take a checkpoint of the fix
+(or pass `--discard`), reset to the first checkpoint, and make the fix again in dev. The MCP tool `sdd_reset_dev`
+does the same, with a `dryRun` option.
+
+A git-less project also keeps a log of its locks, checkpoints and resets in `.wai/.local/history.jsonl`.
+In `project.yaml`, `history.log: false` turns it off and `history.logEntries` (default 200) keeps the
+newest entries; `history.checkpoints` (default 10) is the cap above.
+
 ### `wairon doctor [--fix] [-y, --yes] [--global]`
 Health check: flags stale generated guides/skills, an unregistered MCP server,
 unfinished family-migration transactions, spec-tree issues and a tree written by
