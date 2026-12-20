@@ -161,7 +161,15 @@ methods:
       failure releases every lock it took, the last first (release), before it is re-raised, so a
       caller that called it holds nothing then. On success every lock is held and the acted-on
       project's root is bound again. The one acquisition path of a family promotion, checkpoint and
-      reset; release is its pair.
+      reset; release is its pair. Keep-alive: a checkpoint and a reset renew these locks while they
+      work (the core's dev history re-enters and renews them, dev_history.renewFamily). A promotion
+      does not: its long part is the promotion gate's, in another subsystem that never holds or sees
+      these locks, and threading a renewal through it is out of proportion to the risk, which is
+      bounded instead: the stale age (60 s) only lets a waiting writer in ANOTHER process break a
+      lock, and a record's root lives in the server's data directory, written only by the hosting
+      server, whose own requests re-enter the lock in-process rather than break it. Known limit: a
+      process outside the server writing a record's root (an operator's tool over the data
+      directory) while a promotion holds it longer than 60 s could break that hold.
     signature: 'hold(ids: list<string>, projectId: string): void'
     returns: void
     params:
@@ -174,4 +182,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-12-19T02:55:49.478Z'
-updatedAt: '2026-12-20T00:26:44.870Z'
+updatedAt: '2026-12-20T00:35:51.419Z'

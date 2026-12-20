@@ -366,6 +366,14 @@ methods:
       already holds, which a clone's rewrite of its staged copy uses.
     signatureFrom: spec_registry.rewriteInPlace
     effect: write
+  - name: touchTree
+    description: >-
+      Renew this process's hold of the bound project's spec-tree write lock (the keep-alive of a
+      long hold). Pure 1:1 forward to the file store.
+    signature: 'touchTree(): bool'
+    returns: bool
+    params: []
+    effect: io
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-17T21:41:50.673Z'
+updatedAt: '2026-12-20T00:33:02.840Z'

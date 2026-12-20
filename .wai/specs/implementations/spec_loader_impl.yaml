@@ -376,6 +376,13 @@ methods:
         type: call
         targetComponent: spec_registry
         targetMethod: rewriteInPlace
+  - name: touchTree
+    narrative:
+      - stepNumber: 1
+        description: Renew the write lock under the bound project root
+        type: call
+        targetComponent: spec_file_store
+        targetMethod: touchTree
 lint:
   allow:
     - code: UNNARRATED_COMPLEXITY
@@ -393,4 +400,4 @@ lint:
           keyOf; no collaborator component is called
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-17T21:41:20.070Z'
+updatedAt: '2026-12-20T00:33:04.054Z'

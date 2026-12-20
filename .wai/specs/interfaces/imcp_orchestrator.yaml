@@ -865,8 +865,12 @@ methods:
     description: >-
       The sdd_reset_dev tool workflow: run the CLI's own `wairon reset <source> [--discard]
       [--dry-run]` at the bound root, unattended, with this agent as the one running it (--via), so
-      every refusal and the forwarding of an attached checkout to its instance are the CLI's one
-      path; answer whether it succeeded, whether dev was written, and what it printed.
+      every refusal, the family's tree locks and the forwarding of an attached checkout to its
+      instance are the CLI's one path; answer whether it succeeded, whether dev was written, and
+      what it printed. The server takes no tree lock around it (the child takes the family's; one
+      held by the server would make the child wait and time out), and when dev was written the
+      server tells the session its resources and prompts lists changed after the child has answered
+      (mcp_server.create).
     signature: 'resetDev(source: string, discard?: bool, dryRun?: bool): async AgentHistoryResult'
     returns: async AgentHistoryResult
     params:
@@ -884,4 +888,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-20T00:01:52.282Z'
+updatedAt: '2026-12-20T00:34:48.961Z'

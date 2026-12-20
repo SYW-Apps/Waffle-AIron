@@ -8,15 +8,16 @@ description: >-
   and removes checkpoints and resets dev through the core's dev history, the one path the CLI's
   git-less `wairon checkpoint` and `wairon reset` take too, with the project's own root bound. A
   checkpoint and a reset cover the project's whole family subtree: they hold the tree write locks of
-  the project and of every member record the caller authorized, taken in record-id order (as a
-  promotion takes them, so the two never wait on each other) and all released on success and on
-  failure, read the family again under the locks and refuse when it changed, and hand the authorized
-  members' project ids to the core, which refuses a family that differs. A removal holds the
-  project's own tree write lock. Everything done holding the locks runs without yielding to the
-  event loop, as the hosted lock and promotion do. Pre-authorized: the project lifecycle
-  authenticates the caller and resolves its permissions over the project and every member first;
-  nothing here authenticates. The family listing and the release of the locks are the hosted
-  promotion's, shared rather than written twice.
+  the project and of every member record the caller authorized, taken in record-id order through
+  hosted_promotion.hold (as a promotion takes them, so the two never deadlock) and all released on
+  success and on failure, read the family again under the locks and refuse when it changed, and hand
+  the authorized members' project ids to the core, which re-enters the same locks, renews them while
+  it works and refuses a family that differs. A removal holds the project's own tree write lock.
+  Everything done holding the locks runs without yielding to the event loop, as the hosted lock and
+  promotion do. Pre-authorized: the project lifecycle authenticates the caller and resolves its
+  permissions over the project and every member first; nothing here authenticates. The family
+  listing and the taking and release of the locks are the hosted promotion's, shared rather than
+  written twice.
 subsystem: sdd_host
 componentType: Orchestrator
 owns: []
@@ -26,4 +27,4 @@ dependsOn:
   - hosted_promotion
 status: complete
 createdAt: '2026-12-20T00:05:12.732Z'
-updatedAt: '2026-12-20T00:05:12.986Z'
+updatedAt: '2026-12-20T00:34:55.007Z'

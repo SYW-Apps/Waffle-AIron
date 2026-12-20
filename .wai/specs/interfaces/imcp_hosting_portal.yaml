@@ -12,12 +12,13 @@ methods:
       registration through the MCP server supervisor, resources, prompts). Declares its MCP
       capabilities truthfully: resources and prompts advertise listChanged only because the
       long-lived stdio session actually emits list-changed notifications after a successful spec
-      write that alters the agent topology or skill set (the stateless hosted transport advertises
-      none and stays correct-on-poll). A hosted caller may also ask for the seventeen hosted
-      data-plane tools to be advertised in tools/list; they are discovery only, served by the
-      hosting request orchestrator before any call reaches this server. The caller connects the
-      transport: stdio for `wairon mcp serve`, the hosted request's HTTP transport for the data
-      plane.
+      write that alters the agent topology or skill set, and after a reset of dev that wrote
+      (sdd_reset_dev, which rewrites the tree outside the server's lock, through the child CLI's own
+      locks) (the stateless hosted transport advertises none and stays correct-on-poll). A hosted
+      caller may also ask for the seventeen hosted data-plane tools to be advertised in tools/list;
+      they are discovery only, served by the hosting request orchestrator before any call reaches
+      this server. The caller connects the transport: stdio for `wairon mcp serve`, the hosted
+      request's HTTP transport for the data plane.
     signature: 'createMcpServer(options?: mcp_server_options): McpServerInstance'
     returns: McpServerInstance
     params:
@@ -65,4 +66,4 @@ methods:
     params: []
 status: complete
 createdAt: '2026-10-06T19:01:08.252Z'
-updatedAt: '2026-12-19T11:21:50.951Z'
+updatedAt: '2026-12-20T00:34:51.962Z'

@@ -86,31 +86,42 @@ methods:
         targetMethod: unlockTree
       - stepNumber: 9
         description: >-
+          After a successful answer, tell the long-lived stdio session its resources and prompts
+          lists changed (the agent topology and briefs are derived from the specs): after every
+          spec-write tool, which ran inside the server's tree lock, and after sdd_reset_dev when it
+          wrote, which runs OUTSIDE that lock: it rewrites the tree through a child `wairon reset`
+          that takes the family's tree locks itself, so the server never wraps it in its own lock
+          (the child's lockFamily would otherwise wait on the server and time out) and emits the
+          notification only after the child has answered and released them. A checkpoint writes no
+          spec, so it notifies nothing
+        type: local
+      - stepNumber: 10
+        description: >-
           Register tool 'listAgents', which reads the resolved agent registry through the core
           client adapter
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: loadRegistry
-      - stepNumber: 10
+      - stepNumber: 11
         description: >-
           Register tool 'getAgent', which retrieves a single resolved agent's details from the same
           registry
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: loadRegistry
-      - stepNumber: 11
+      - stepNumber: 12
         description: >-
           Register the validation tool, which runs the owner's gate (validateProject) or the family
           run (validateFamily) through the validator client adapter
         type: call
         targetComponent: mcp_validator_adapter
         targetMethod: validateProject
-      - stepNumber: 12
+      - stepNumber: 13
         description: Register loader tools to fetch system, subsystem, and component specs from spec_loader
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: loadSystemSpec
-      - stepNumber: 13
+      - stepNumber: 14
         description: >-
           Resolve the bound root's chaining context through the core adapter; when the root is a
           chained subproject, announce the parent project, the mounting subsystem id, and the
@@ -120,14 +131,14 @@ methods:
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: resolveChainingParent
-      - stepNumber: 14
+      - stepNumber: 15
         description: >-
           Register the member-creating tool, which asks whether the folder a member is created in
           already exists and whether it holds a project configuration
         type: call
         targetComponent: files_adapter
         targetMethod: exists
-      - stepNumber: 15
+      - stepNumber: 16
         description: >-
           Return the bare McpServer instance; the MCP portal mounts its own surface (resources,
           prompts, the hosted-tool advertisement) on it
@@ -339,4 +350,4 @@ lint:
           sdd_use_practices keeps sessionPractices, a SessionPracticeStore, in its handler.
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-18T16:31:15.462Z'
+updatedAt: '2026-12-20T00:34:45.633Z'

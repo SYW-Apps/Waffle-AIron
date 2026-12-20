@@ -28,21 +28,37 @@ methods:
       - stepNumber: 4
         description: 'Everything holding the locks runs guarded: a failure releases them'
         type: try
-        endStep: 17
+        endStep: 21
         catches:
           - error: any failure
-            step: 20
+            step: 24
       - stepNumber: 5
+        description: Read the family again, holding the locks
+        type: call
+        targetComponent: dev_history
+        targetMethod: family
+      - stepNumber: 6
+        description: Did the family change since it was first read?
+        type: branch
+        condition: the projects read now (by project id and root) differ from the ones read before the locks
+        onFalseStep: 8
+      - stepNumber: 7
+        description: >-
+          Refuse, writing nothing: the family changed while its locks were taken (a member added,
+          removed or moved); ask again
+        type: throw
+        error: the family changed
+      - stepNumber: 8
         description: Read the checkpoints the store holds
         type: call
         targetComponent: checkpoint_store
         targetMethod: list
-      - stepNumber: 6
+      - stepNumber: 9
         description: >-
           The name: the one asked, else the UTC time now as YYYYMMDD-HHMMSS, with -2, -3, ...
           appended while a checkpoint holds it
         type: local
-      - stepNumber: 7
+      - stepNumber: 10
         description: A name that cannot be taken?
         type: branch
         condition: >-
@@ -51,23 +67,28 @@ methods:
           subcommand word of `wairon checkpoint` (list, remove) or a Windows device name (con, prn,
           aux, nul, com1-com9, lpt1-lpt9, with or without an extension, in any case), or a
           checkpoint already holds it
-        onFalseStep: 9
-      - stepNumber: 8
+        onFalseStep: 12
+      - stepNumber: 11
         description: >-
           Refuse, writing nothing, naming the rule it breaks, or the checkpoint holding the name
           (remove it first, or choose another)
         type: throw
         error: the checkpoint name cannot be taken
-      - stepNumber: 9
+      - stepNumber: 12
         description: For each project it covers, in walk order
         type: loop
         loopKind: forEach
         over: the projects of the family, the bound project first
-        endStep: 12
-      - stepNumber: 10
+        endStep: 16
+      - stepNumber: 13
+        description: Renew the family's locks before this project's export (keep-alive)
+        type: call
+        targetComponent: dev_history
+        targetMethod: renewFamily
+      - stepNumber: 14
         description: Bind the project's own root for the next calls, restoring the binding afterwards
         type: local
-      - stepNumber: 11
+      - stepNumber: 15
         description: >-
           Pack its tree export: its specs, catalogue (inside .wai), project.yaml, lock record,
           inputs lock, pinned snapshots and contained parts (machine-local state never); its refusal
@@ -75,14 +96,14 @@ methods:
         type: call
         targetComponent: tree_transfer_orchestrator
         targetMethod: exportSpecTree
-      - stepNumber: 12
+      - stepNumber: 16
         description: >-
           Digest its design set, the checkpoint's record of what it holds; the lock held, nothing
           moved between the export and the digest
         type: call
         targetComponent: tree_transfer_orchestrator
         targetMethod: designDigest
-      - stepNumber: 13
+      - stepNumber: 17
         description: >-
           Write the checkpoint: its name, keep, now, the request's by and via, and each project with
           its project id, alias path, digest and archive file (<position>.waitree), beside the
@@ -90,45 +111,45 @@ methods:
         type: call
         targetComponent: checkpoint_store
         targetMethod: write
-      - stepNumber: 14
+      - stepNumber: 18
         description: >-
           Choose the unkept checkpoints beyond history.checkpoints, the new one counted, oldest
           first; a kept one never counts and is never chosen
         type: local
-      - stepNumber: 15
+      - stepNumber: 19
         description: For each checkpoint chosen
         type: loop
         loopKind: forEach
         over: the unkept checkpoints beyond the cap, oldest first
-        endStep: 16
-      - stepNumber: 16
+        endStep: 20
+      - stepNumber: 20
         description: Remove it
         type: call
         targetComponent: checkpoint_store
         targetMethod: remove
-      - stepNumber: 17
+      - stepNumber: 21
         description: >-
           Log a checkpoint_taken entry: the name, the names dropped, now, by and via (best effort: a
           failed append is a diagnostic, never a failure)
         type: call
         targetComponent: dev_history
         targetMethod: log
-      - stepNumber: 18
+      - stepNumber: 22
         description: Release the family's locks
         type: call
         targetComponent: dev_history
         targetMethod: unlockFamily
-      - stepNumber: 19
+      - stepNumber: 23
         description: Answer the checkpoint and the names dropped
         type: return
         outcome: CheckpointTaken
-      - stepNumber: 20
+      - stepNumber: 24
         label: release
         description: On a failure, release the family's locks
         type: call
         targetComponent: dev_history
         targetMethod: unlockFamily
-      - stepNumber: 21
+      - stepNumber: 25
         description: Re-raise the failure as it was
         type: throw
         error: the failure the checkpoint raised
@@ -217,43 +238,59 @@ methods:
       - stepNumber: 3
         description: 'Everything holding the locks runs guarded: a failure releases them'
         type: try
-        endStep: 6
+        endStep: 9
         catches:
           - error: any failure
-            step: 9
+            step: 12
       - stepNumber: 4
+        description: Read the family again, holding the locks
+        type: call
+        targetComponent: dev_history
+        targetMethod: family
+      - stepNumber: 5
+        description: Did the family change since it was first read?
+        type: branch
+        condition: the projects read now (by project id and root) differ from the ones read before the locks
+        onFalseStep: 7
+      - stepNumber: 6
+        description: >-
+          Refuse, writing nothing: the family changed while its locks were taken (a member added,
+          removed or moved); ask again
+        type: throw
+        error: the family changed
+      - stepNumber: 7
         description: Is the family's design as it stands held by one checkpoint?
         type: call
         targetComponent: dev_history
         targetMethod: held
-      - stepNumber: 5
+      - stepNumber: 8
         description: Judge the reset and stage every project's source (its refusals stand)
         type: call
         targetComponent: dev_history
         targetMethod: prepare
-      - stepNumber: 6
+      - stepNumber: 9
         description: >-
           Write it, or answer the dry run; discarded is whether the design as it stood was held by
           no checkpoint
         type: call
         targetComponent: dev_history
         targetMethod: apply
-      - stepNumber: 7
+      - stepNumber: 10
         description: Release the family's locks
         type: call
         targetComponent: dev_history
         targetMethod: unlockFamily
-      - stepNumber: 8
+      - stepNumber: 11
         description: Answer what each project was, or would be, reset to
         type: return
         outcome: ResetOutcome
-      - stepNumber: 9
+      - stepNumber: 12
         label: release
         description: On a failure, release the family's locks
         type: call
         targetComponent: dev_history
         targetMethod: unlockFamily
-      - stepNumber: 10
+      - stepNumber: 13
         description: Re-raise the failure as it was
         type: throw
         error: the failure the reset raised
@@ -408,16 +445,21 @@ methods:
         type: loop
         loopKind: forEach
         over: the family's projects
-        endStep: 4
+        endStep: 5
       - stepNumber: 3
+        description: Renew the family's locks before this project's digest (keep-alive)
+        type: call
+        targetComponent: dev_history
+        targetMethod: renewFamily
+      - stepNumber: 4
         description: Bind the project's own root for the next call, restoring the binding afterwards
         type: local
-      - stepNumber: 4
+      - stepNumber: 5
         description: Digest its design set as it stands
         type: call
         targetComponent: tree_transfer_orchestrator
         targetMethod: designDigest
-      - stepNumber: 5
+      - stepNumber: 6
         description: >-
           Answer whether any checkpoint holds every digest just read by project id and no other
           project (Checkpoint.holds)
@@ -643,30 +685,35 @@ methods:
         type: loop
         loopKind: forEach
         over: the plan's entries
-        endStep: 6
+        endStep: 7
       - stepNumber: 5
+        description: Renew the family's locks before this project's staging (keep-alive)
+        type: call
+        targetComponent: dev_history
+        targetMethod: renewFamily
+      - stepNumber: 6
         description: Bind the project's own root for the next call, restoring the binding afterwards
         type: local
-      - stepNumber: 6
+      - stepNumber: 7
         description: Stage its source in its root and judge it
         type: call
         targetComponent: dev_history
         targetMethod: stage
-      - stepNumber: 7
+      - stepNumber: 8
         description: Any project refused?
         type: branch
         condition: a staging names problems
-        onFalseStep: 10
-      - stepNumber: 8
+        onFalseStep: 11
+      - stepNumber: 9
         description: Throw every staging away
         type: call
         targetComponent: dev_history
         targetMethod: discard
-      - stepNumber: 9
+      - stepNumber: 10
         description: Refuse, writing nothing, naming each project and each of its problems
         type: throw
         error: the reset is refused
-      - stepNumber: 10
+      - stepNumber: 11
         description: Answer the stagings
         type: return
         outcome: stagings
@@ -691,33 +738,38 @@ methods:
       - stepNumber: 4
         description: 'The swaps run guarded: a failure puts back every project already swapped'
         type: try
-        endStep: 7
+        endStep: 8
         catches:
           - error: any failure, a CommitFailure included
-            step: 11
+            step: 12
       - stepNumber: 5
         description: For each staging, the members by their depth, deepest first, then the bound project last
         type: loop
         loopKind: forEach
         over: the stagings, deepest first, the bound project last
-        endStep: 7
+        endStep: 8
       - stepNumber: 6
+        description: Renew the family's locks before this project's swap (keep-alive)
+        type: call
+        targetComponent: dev_history
+        targetMethod: renewFamily
+      - stepNumber: 7
         description: Bind the project's own root for the next call, restoring the binding afterwards
         type: local
-      - stepNumber: 7
+      - stepNumber: 8
         description: >-
           Swap its design set in from its staged copy, and count it as committed with the backup its
           commit answered
         type: call
         targetComponent: tree_transfer_orchestrator
         targetMethod: commitStagedDesign
-      - stepNumber: 8
+      - stepNumber: 9
         description: For each project reset
         type: loop
         loopKind: forEach
         over: the projects reset
-        endStep: 9
-      - stepNumber: 9
+        endStep: 10
+      - stepNumber: 10
         description: >-
           Log a reset entry at the project's own root (bound for the call, then restored): the
           source, whether the design as it stood was discarded, now, by and via (best effort: a
@@ -725,13 +777,13 @@ methods:
         type: call
         targetComponent: dev_history
         targetMethod: log
-      - stepNumber: 10
+      - stepNumber: 11
         description: >-
           Answer what each project was reset to, whether the design as it stood was discarded, wrote
           true
         type: return
         outcome: reset
-      - stepNumber: 11
+      - stepNumber: 12
         label: undo
         description: >-
           Put back every project already swapped, the last first (the one whose swap failed was
@@ -739,12 +791,12 @@ methods:
         type: call
         targetComponent: dev_history
         targetMethod: undo
-      - stepNumber: 12
+      - stepNumber: 13
         description: Throw away every staging not committed
         type: call
         targetComponent: dev_history
         targetMethod: discard
-      - stepNumber: 13
+      - stepNumber: 14
         description: >-
           Raise the failure naming the project whose swap failed and its cause, and every path the
           undo and the discard left behind (none: dev is as it was)
@@ -816,6 +868,26 @@ methods:
         description: Done
         type: return
         outcome: released
+  - name: renewFamily
+    narrative:
+      - stepNumber: 1
+        description: For each project of the family
+        type: loop
+        loopKind: forEach
+        over: the family's projects
+        endStep: 3
+      - stepNumber: 2
+        description: Bind the project's own root for the next call, restoring the binding afterwards
+        type: local
+      - stepNumber: 3
+        description: Renew its spec-tree write lock (one not held is skipped; a failure is noted, never raised)
+        type: call
+        targetComponent: spec_loader
+        targetMethod: touchTree
+      - stepNumber: 4
+        description: Done
+        type: return
+        outcome: renewed
 status: complete
 createdAt: '2026-12-19T23:55:55.909Z'
-updatedAt: '2026-12-20T00:26:38.677Z'
+updatedAt: '2026-12-20T00:34:01.253Z'
