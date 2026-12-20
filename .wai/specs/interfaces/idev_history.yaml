@@ -74,16 +74,17 @@ methods:
       (shared, read live) stay as they are. So the lock stands as it was recorded: no new approval
       is owed, and a reset never locks. Refused, writing nothing, naming each reason and its fix:
       wherever family refuses; while the family's design as it stands is held by no one checkpoint
-      (held), unless discard was asked (take one with `wairon checkpoint`, or pass --discard);
-      wherever sources refuses; and for any project whose source holds another project id, other
-      parts, another specs folder, a catalogue outside .wai other than dev's (it cannot be
-      restored), or uses an alias, its path externals included, that dev declares differently, its
-      `use` imports included (ProjectConfig.resetProblems). With dryRun, the same judgement and
-      answer, nothing written. Otherwise each project's design is swapped in, members deepest first
-      and the bound project last, and a failed swap puts back every project already swapped, the
-      last first, before it is raised naming the project and every path left behind. Each project
-      reset logs a reset entry at its own root (best effort). Answers what each project was reset
-      to.
+      (held), unless discard was asked or it is a dry run (take one with `wairon checkpoint`, or
+      reset with discard); wherever sources refuses; and for any project whose source holds another
+      project id, other parts, another specs folder, a catalogue outside .wai other than dev's (it
+      cannot be restored), or uses an alias, its path externals included, that dev declares
+      differently, its `use` imports included (ProjectConfig.resetProblems). With dryRun, the same
+      judgement and answer, nothing written, except that dev held by no checkpoint is answered, not
+      refused: discarded says the reset would drop it. Otherwise each project's design is swapped
+      in, members deepest first and the bound project last, and a failed swap puts back every
+      project already swapped, the last first, before it is raised naming the project and every path
+      left behind. Each project reset logs a reset entry at its own root (best effort). Answers what
+      each project was reset to.
     signature: 'reset(request: ResetRequest): ResetOutcome'
     returns: ResetOutcome
     params:
@@ -317,4 +318,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-12-19T23:55:28.240Z'
-updatedAt: '2026-12-20T16:03:18.378Z'
+updatedAt: '2026-12-20T19:57:03.572Z'

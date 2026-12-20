@@ -744,15 +744,16 @@ methods:
   - name: prepare
     narrative:
       - stepNumber: 1
-        description: Changes no checkpoint holds, and no discard?
+        description: Changes no checkpoint holds, no discard, and not a dry run?
         type: branch
-        condition: held is false and the request does not ask discard
+        condition: held is false and the request asks neither discard nor a dry run
         onFalseStep: 3
       - stepNumber: 2
         description: >-
           Refuse, writing nothing, naming the projects whose design no checkpoint holds as it
-          stands: take a checkpoint (`wairon checkpoint`, sdd_checkpoint), or pass --discard to drop
-          those changes
+          stands: take a checkpoint (`wairon checkpoint`, sdd_checkpoint), or reset with discard to
+          drop those changes. A dry run is never refused for it: its answer's discarded says the
+          reset would drop them
         type: throw
         error: dev has changes no checkpoint holds
       - stepNumber: 3
@@ -987,4 +988,4 @@ methods:
         outcome: renewed
 status: complete
 createdAt: '2026-12-19T23:55:55.909Z'
-updatedAt: '2026-12-20T15:58:39.711Z'
+updatedAt: '2026-12-20T19:56:57.749Z'

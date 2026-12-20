@@ -1256,15 +1256,17 @@ methods:
         description: >-
           A record the caller may not read is taken out of the answer (its consumer entry, its
           searched id, and its share of the impact note's count) and counted ("and N projects you
-          cannot read"); a readable one stays named, in the impacts and in the refusal's
-          broken-consumer lists alike. Member entries exist only for declarations: an entry for a
-          declared member outside the authorized members (the gate's answer that the family differs
-          from what was authorized) is taken out of the members, by its project id against the
-          authorized set, never by reading the refusal text: the gate already left it out of the
-          text and counted it, and a project id no declaration stands for is never an entry and is
-          already counted in the text, never named, as the gate words a hosted run's refusal (the
-          run names its authorized members). Every other entry stays named. The answer never tells
-          how many projects the server hosts
+          cannot read"), the impact recording how many consumers and how many broken consumers it
+          left out (hiddenConsumers, hiddenBroken) so a reader needs no note text to know how many
+          break; a readable one stays named, in the impacts and in the refusal's broken-consumer
+          lists alike. Member entries exist only for declarations: an entry for a declared member
+          outside the authorized members (the gate's answer that the family differs from what was
+          authorized) is taken out of the members, by its project id against the authorized set,
+          never by reading the refusal text: the gate already left it out of the text and counted
+          it, and a project id no declaration stands for is never an entry and is already counted in
+          the text, never named, as the gate words a hosted run's refusal (the run names its
+          authorized members). Every other entry stays named. The answer never tells how many
+          projects the server hosts
         type: local
       - stepNumber: 13
         description: Was any store written?
@@ -1565,9 +1567,9 @@ methods:
         targetComponent: hosted_dev_history
         targetMethod: checkpoints
       - stepNumber: 7
-        description: Answer them
-        type: return
-        outcome: CheckpointAnswer (list)
+        description: Continue to the member entries the caller may read
+        type: jump
+        toStep: 16
       - stepNumber: 8
         label: remove
         description: >-
@@ -1616,7 +1618,7 @@ methods:
         targetComponent: audit_repository
         targetMethod: append
       - stepNumber: 14
-        description: On a successful append, continue to the answer
+        description: On a successful append, continue to the member entries the caller may read
         type: jump
         toStep: 16
       - stepNumber: 15
@@ -1624,10 +1626,32 @@ methods:
         description: Record the audit append failure as a server diagnostic and continue
         type: local
       - stepNumber: 16
+        label: redact
+        description: For each member entry of each checkpoint the answer carries
+        type: loop
+        loopKind: forEach
+        over: >-
+          every member entry (a project other than the project's own) of every checkpoint the answer
+          carries: listed, taken or removed
+        endStep: 17
+      - stepNumber: 17
+        description: >-
+          Resolve the caller's project:read over the member record of the family subtree holding
+          that project id (a project id no member record of the family holds now is unreadable)
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 18
+        description: >-
+          Leave out each member entry the caller may not read (its project id, alias, digest and
+          archive) and count them on its checkpoint (hiddenProjects), as a promotion's answer leaves
+          out what the caller cannot read; the project's own entry and every readable one stay
+        type: local
+      - stepNumber: 19
         label: answer
         description: >-
-          Answer the CheckpointAnswer: the checkpoint taken with the names dropped, or the
-          checkpoint removed
+          Answer the CheckpointAnswer: the checkpoints listed, the checkpoint taken with the names
+          dropped, or the checkpoint removed
         type: return
         outcome: CheckpointAnswer
   - name: resetDev
@@ -1712,4 +1736,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-12-20T17:30:35.726Z'
+updatedAt: '2026-12-20T19:59:03.728Z'

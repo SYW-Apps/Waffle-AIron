@@ -18,7 +18,8 @@ fields:
     type: bool
     description: >-
       Whether the design as it stood was held by no checkpoint, so the reset (asked with discard)
-      dropped it
+      dropped it; on a dry run, whether it would drop it, discard asked or not, so a caller learns
+      before resetting that discard is needed
     optional: false
   - name: wrote
     type: bool
@@ -27,4 +28,4 @@ fields:
 methods: []
 sourcePath: src/models/history.ts
 createdAt: '2026-12-19T23:52:00.706Z'
-updatedAt: '2026-12-19T23:52:01.344Z'
+updatedAt: '2026-12-20T19:56:53.845Z'

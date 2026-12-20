@@ -185,10 +185,13 @@ methods:
         description: The bundle file's text
   - name: takeRemoteCheckpoint
     description: >-
-      Call sdd_checkpoint (action take) against the bound hosted project with the name and keep: a
-      checkpoint of the hosted dev's design (and its family's) in the instance's checkpoint store;
-      the answer rendered, a refusal returned verbatim.
-    signature: 'takeRemoteCheckpoint(target: remote_target, name?: string, keep: bool): async string'
+      Call sdd_checkpoint (action take) against the bound hosted project with the name, keep and the
+      agent running it when one does: a checkpoint of the hosted dev's design (and its family's) in
+      the instance's checkpoint store, recorded via that agent; the answer rendered, a refusal
+      returned verbatim.
+    signature: >-
+      takeRemoteCheckpoint(target: remote_target, name?: string, keep: bool, agent?: string): async
+      string
     returns: async string
     params:
       - name: target
@@ -200,6 +203,12 @@ methods:
       - name: keep
         type: bool
         description: Keep it until removed
+      - name: agent
+        type: string
+        description: >-
+          The agent running it (the CLI's --via); absent, none is named and the instance records the
+          credential's token label
+        optional: true
   - name: remoteCheckpoints
     description: >-
       Call sdd_checkpoint (action list) against the bound hosted project: its checkpoints, newest
@@ -211,9 +220,10 @@ methods:
         type: remote_target
   - name: removeRemoteCheckpoint
     description: >-
-      Call sdd_checkpoint (action remove) against the bound hosted project: remove one checkpoint; a
-      refusal returned verbatim.
-    signature: 'removeRemoteCheckpoint(target: remote_target, name: string): async string'
+      Call sdd_checkpoint (action remove) against the bound hosted project with the name and the
+      agent running it when one does: remove one checkpoint, recorded via that agent; a refusal
+      returned verbatim.
+    signature: 'removeRemoteCheckpoint(target: remote_target, name: string, agent?: string): async string'
     returns: async string
     params:
       - name: target
@@ -221,14 +231,20 @@ methods:
       - name: name
         type: string
         description: The checkpoint's name
+      - name: agent
+        type: string
+        description: >-
+          The agent running it (the CLI's --via); absent, none is named and the instance records the
+          credential's token label
+        optional: true
   - name: resetRemoteDev
     description: >-
-      Call sdd_reset_dev against the bound hosted project with the source, discard and dryRun: the
-      hosted dev reset to a checkpoint or a released version; the answer rendered, a refusal
-      returned verbatim.
+      Call sdd_reset_dev against the bound hosted project with the source, discard, dryRun and the
+      agent running it when one does: the hosted dev reset to a checkpoint or a released version,
+      recorded via that agent; the answer rendered, a refusal returned verbatim.
     signature: >-
-      resetRemoteDev(target: remote_target, source: string, discard: bool, dryRun: bool): async
-      string
+      resetRemoteDev(target: remote_target, source: string, discard: bool, dryRun: bool, agent?:
+      string): async string
     returns: async string
     params:
       - name: target
@@ -242,6 +258,12 @@ methods:
       - name: dryRun
         type: bool
         description: Answer the reset and write nothing
+      - name: agent
+        type: string
+        description: >-
+          The agent running it (the CLI's --via); absent, none is named and the instance records the
+          credential's token label
+        optional: true
 status: complete
 createdAt: '2026-08-12T18:31:37.284Z'
-updatedAt: '2026-12-19T23:58:57.772Z'
+updatedAt: '2026-12-20T19:59:40.608Z'

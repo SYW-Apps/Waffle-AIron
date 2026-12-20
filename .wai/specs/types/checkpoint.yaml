@@ -41,6 +41,12 @@ fields:
       Every project it holds, its own first, then the family's project members in walk order (a
       parent before its members)
     optional: false
+  - name: hiddenProjects
+    type: int
+    description: >-
+      In a hosted answer only, never stored: how many member entries were left out of projects
+      because the caller may not read their record; absent when none was
+    optional: true
 methods:
   - name: holds
     signature: 'holds(digests: map<string, string>): bool'
@@ -57,4 +63,4 @@ methods:
       reset would lose changes no checkpoint holds
 sourcePath: src/models/history.ts
 createdAt: '2026-12-19T23:51:29.835Z'
-updatedAt: '2026-12-20T00:26:41.135Z'
+updatedAt: '2026-12-20T19:59:09.663Z'

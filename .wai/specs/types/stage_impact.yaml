@@ -54,7 +54,20 @@ fields:
       Every consumer found pinning this project at the stage, each with its incompatible uses; empty
       when none was looked for or found
     optional: false
+  - name: hiddenConsumers
+    type: int
+    description: >-
+      On a hosted answer: how many consumers pinning this project at the stage were left out of
+      consumers because the caller may not read their record; absent elsewhere and when none was
+    optional: true
+  - name: hiddenBroken
+    type: int
+    description: >-
+      On a hosted answer: how many broken consumers were left out of broken because the caller may
+      not read their record, so the consumers that break are broken plus these; absent elsewhere and
+      when none was
+    optional: true
 methods: []
 sourcePath: src/validator/stages.ts
 createdAt: '2026-12-18T10:32:17.077Z'
-updatedAt: '2026-12-19T21:41:12.814Z'
+updatedAt: '2026-12-20T19:56:16.334Z'

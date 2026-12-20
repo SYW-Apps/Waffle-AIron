@@ -70,8 +70,8 @@ methods:
       project's root bound again); the family read again under the locks and refused when it differs
       from the authorized members; the request's members set to their project ids, which the core's
       family must equal. Every refusal of the core's reset stands (changes no checkpoint holds
-      without discard, no such source, another project id, other parts, an alias declared
-      differently). Answers the ResetOutcome.
+      without discard, a dry run excepted, no such source, another project id, other parts, an alias
+      declared differently). Answers the ResetOutcome.
     signature: >-
       reset(projectId: string, request: ResetRequest, members: list<HostedStageMember>):
       ResetOutcome
@@ -110,4 +110,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-12-20T00:05:21.351Z'
-updatedAt: '2026-12-20T00:16:08.953Z'
+updatedAt: '2026-12-20T19:57:06.187Z'

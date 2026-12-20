@@ -458,11 +458,13 @@ methods:
       only reads each member's design (a copy the caller may read anyway); nothing of a member
       changes. The reset that would later write a member's design from that checkpoint needs
       project:write over every member then. `approval` refuses as `no` does: a checkpoint runs no
-      approval request. Who takes or removes it is the caller's authenticated subject, and the agent
-      label is the one the call names, else the caller's token label. A take or a remove that wrote
-      appends a best-effort audit event (checkpoint.taken naming the checkpoint and the names the
-      cap dropped; checkpoint.removed naming it), which follows the instance's audit policy, never a
-      project setting. Answers the CheckpointAnswer.
+      approval request. Who takes or removes it is the caller's authenticated subject, and the via
+      is the agent label the call names, else the caller's token label when it calls with an API
+      key; a web session names neither, so no via is recorded. Every checkpoint the answer carries
+      leaves out each member entry the caller may not read, counted in its hiddenProjects. A take or
+      a remove that wrote appends a best-effort audit event (checkpoint.taken naming the checkpoint
+      and the names the cap dropped; checkpoint.removed naming it), which follows the instance's
+      audit policy, never a project setting. Answers the CheckpointAnswer.
     signature: >-
       checkpoint(credential: string, projectId: string, action: CheckpointAction, name?: string,
       keep?: bool, agent?: string): CheckpointAnswer
@@ -496,11 +498,14 @@ methods:
       a member record reset alone refused). `approval` refuses as `no` does: a reset runs no
       approval request, and none is owed after it, since it restores an approved state with its lock
       record as it was recorded (the approver it names stays the one who approved it). Resets
-      through hosted_dev_history.reset, with the caller's authenticated subject as who resets and
-      the agent label the call names, else the caller's token label. A reset that wrote appends a
-      best-effort security-level audit event (dev.reset: the caller, the agent label, the source,
-      whether changes no checkpoint held were discarded, and each member reset with it by alias and
-      record), which follows the instance's audit policy. Answers the ResetOutcome.
+      through hosted_dev_history.reset, with the caller's authenticated subject as who resets and as
+      via the agent label the call names, else the caller's token label when it calls with an API
+      key; a web session names neither, so no via is recorded. A dry run is never refused for dev
+      holding changes no checkpoint holds: its discarded says the reset would drop them. A reset
+      that wrote appends a best-effort security-level audit event (dev.reset: the caller, the via
+      when there is one, the source, whether changes no checkpoint held were discarded, and each
+      member reset with it by alias and record), which follows the instance's audit policy. Answers
+      the ResetOutcome.
     signature: >-
       resetDev(credential: string, projectId: string, source: string, discard?: bool, dryRun?: bool,
       agent?: string): ResetOutcome
@@ -528,4 +533,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-16T00:08:59.412Z'
-updatedAt: '2026-12-20T00:26:51.886Z'
+updatedAt: '2026-12-20T20:02:46.212Z'
