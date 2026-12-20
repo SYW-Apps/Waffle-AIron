@@ -457,6 +457,38 @@ describe('reconcile: the records follow the family on disk', () => {
     expect(fs.readFileSync(path.join(held, 'numbers.yaml'), 'utf8')).toBe('last: 9\n');
   });
 
+  it('a member rename moves its checkpoint folder to the new id with its stage folder', async () => {
+    const { dev } = seedPeople();
+    const before = path.join(dataDir, 'checkpoints', 'billing');
+    fs.mkdirSync(path.join(before, 'one'), { recursive: true });
+    fs.writeFileSync(path.join(before, 'one', 'checkpoint.yaml'), 'name: one\n');
+    const renamed = await call(dev, 'sdd_rename_project', { newId: 'ledger', project: 'billing' }, 'platform');
+    expect(renamed.isError, renamed.text).toBe(false);
+    expect(recordOf('billing')).toBeUndefined();
+    expect(recordOf('ledger')).toBeDefined();
+    expect(fs.existsSync(before)).toBe(false);
+    expect(fs.readFileSync(path.join(dataDir, 'checkpoints', 'ledger', 'one', 'checkpoint.yaml'), 'utf8')).toBe('name: one\n');
+  });
+
+  it('a member rename whose new id already holds a checkpoint folder is not re-keyed: the old record keeps its stage and checkpoint folders', async () => {
+    const { dev } = seedPeople();
+    const oldStages = path.join(dataDir, 'stages', 'billing');
+    const oldCheckpoints = path.join(dataDir, 'checkpoints', 'billing');
+    const held = path.join(dataDir, 'checkpoints', 'ledger');
+    fs.mkdirSync(oldStages, { recursive: true });
+    fs.writeFileSync(path.join(oldStages, 'numbers.yaml'), 'last: 1\n');
+    fs.mkdirSync(path.join(oldCheckpoints, 'mine'), { recursive: true });
+    fs.mkdirSync(path.join(held, 'theirs'), { recursive: true });
+    const renamed = await call(dev, 'sdd_rename_project', { newId: 'ledger', project: 'billing' }, 'platform');
+    expect(renamed.isError, renamed.text).toBe(false);
+    // Refused re-key: the new id is registered with only its inheritance, the old record stays with its folders.
+    expect(recordOf('ledger')).toBeDefined();
+    expect(recordOf('billing')).toBeDefined();
+    expect(fs.readFileSync(path.join(oldStages, 'numbers.yaml'), 'utf8')).toBe('last: 1\n');
+    expect(fs.readdirSync(oldCheckpoints)).toEqual(['mine']);
+    expect(fs.readdirSync(held)).toEqual(['theirs']);
+    expect(fs.existsSync(path.join(dataDir, 'stages', 'ledger'))).toBe(false);
+  });
   it('a member that left the family and is declared again returns: active, listed with exactly who regains reach, audited', async () => {
     seedPeople();
     const principal = principalOf('u-dev');

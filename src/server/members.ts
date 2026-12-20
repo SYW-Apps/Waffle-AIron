@@ -546,14 +546,20 @@ function projectStageFolder(dataDir: string, id: string): string {
   return path.join(dataDir, 'stages', id);
 }
 
+/** A hosted record's checkpoint folder: <dataDir>/checkpoints/<id>/, outside every project tree and its git repository. */
+function projectCheckpointFolder(dataDir: string, id: string): string {
+  return path.join(dataDir, 'checkpoints', id);
+}
+
 /**
  * Steps 6-12: a member a project rename gave a new id. Its OWN-scope settings
  * and the key entries naming it move to the new id and the old record is
- * deleted, its stage folder moved to the new id's — nothing inherited is
- * stored on it, so nothing else moves. Refused (an operator moves them by
- * hand; the old record is disabled as departed, its stage folder with it)
- * when the new id already holds settings of its own or a stage folder (moving
- * the old one would merge two projects' versions), or either id is also an
+ * deleted, its stage folder and checkpoint folder moved to the new id's —
+ * nothing inherited is stored on it, so nothing else moves. Refused (an
+ * operator moves them by hand; the old record is disabled as departed, its
+ * stage and checkpoint folders with it) when the new id already holds settings
+ * of its own, a stage folder or a checkpoint folder (moving the old one would
+ * merge two projects' versions or checkpoints), or either id is also an
  * organization unit id: the scope remaps are kind-blind.
  */
 function rekey(dataDir: string, world: PermissionWorld, users: HostedUserRecordLike[], m: PlannedMemberRecord): MembershipChange {
@@ -562,6 +568,7 @@ function rekey(dataDir: string, world: PermissionWorld, users: HostedUserRecordL
   // Step 7.
   const unitIds = new Set(world.units.map((u) => u.id));
   const refused = hasOwnSettings(world, users, newId) || files.exists(projectStageFolder(dataDir, newId))
+    || files.exists(projectCheckpointFolder(dataDir, newId))
     || unitIds.has(oldId) || unitIds.has(newId);
   if (refused) {
     // Step 7: refused, it goes straight on to registering the new id.
@@ -581,8 +588,8 @@ function rekey(dataDir: string, world: PermissionWorld, users: HostedUserRecordL
   // Steps 10-11: the key entries naming the old id.
   const keys = listCredentials(dataDir, oldId).filter((k) => k.projects.includes(oldId));
   for (const k of keys) renarrowCredential(dataDir, k.id, [...new Set(k.projects.map((e) => (e === oldId ? newId : e)))]);
-  // Step 12: the old record, its stage folder moved to the new id's (its released versions follow
-  // the project); its children are relocated under the new id as the loop reaches them.
+  // Step 12: the old record, its stage and checkpoint folders moved to the new id's (its released
+  // versions and checkpoints follow the project); its children are relocated under the new id as the loop reaches them.
   removeProjectRecord(dataDir, oldId, newId);
   return { kind: 'renamed', id: newId, previousId: oldId, detail: { ...moved, keys: keys.map((k) => k.id) } };
 }

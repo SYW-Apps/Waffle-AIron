@@ -9,7 +9,8 @@ import * as hostedPromotion from '../../src/server/hosted-promotion.js';
 import * as hostedDevHistory from '../../src/server/hosted-dev-history.js';
 import { checkpoint, resetDev } from '../../src/server/projectlifecycle.js';
 import { dispatchProjectLifecycleTool, mcpChangeChannels, requiredDataPlaneCapability, toolScope } from '../../src/server/request.js';
-import { addCheckpointPlacement, removeCheckpointPlacement, runWithProjectRoot, setProjectRoot, type CheckpointPlacement } from '../../src/utils/fs.js';
+import { addCheckpointPlacement, removeCheckpointPlacement, runWithProjectBinding, runWithProjectRoot, setProjectRoot, type CheckpointPlacement } from '../../src/utils/fs.js';
+import { devHistory } from '../../src/core/dev-history.js';
 import { invalidateSpecCache, loadSystemSpec, saveSystemSpec } from '../../src/core/specs.js';
 import { queryAuditEvents } from '../../src/server/audit.js';
 import { mintUserToken, allow } from './helpers.js';
@@ -252,6 +253,61 @@ describe('hosted dev history of a family', () => {
     expect(trace.events).toEqual(['lock core', 'lock demo', 'lock lib', 'unlock lib', 'unlock demo', 'unlock core']);
   });
 
+  /** A `hosted:` member record "ext" of demo, beside lib. */
+  function hostedExt(): string {
+    const ext = createProjectRecord(dataDir, 'ext').rootPath;
+    fs.mkdirSync(ext, { recursive: true });
+    runWithProjectRoot(ext, () => hostCore.provisionProject('ext'));
+    amendConfig(roots.demo, { members: { lib: 'lib', ext: 'hosted:ext' } });
+    return ext;
+  }
+
+  it('checkpoints and resets a family with a `hosted:` member: the member record is covered, locked and restored with the rest', () => {
+    const ext = hostedExt();
+    const writer = token('u-w', [['project:write', 'demo'], ['project:read', 'demo'], ['project:read', 'ext'], ['project:write', 'ext']]);
+    const answer = checkpoint(cfg, writer, 'demo', 'take', 'before-fix');
+    expect(answer.taken!.checkpoint.projects.map((p) => p.projectId).sort()).toEqual(['core', 'demo', 'ext', 'lib']);
+    expect(answer.taken!.checkpoint.projects.find((p) => p.projectId === 'ext')!.alias).toBe('ext');
+    expect(checkpointsOf('demo')).toEqual(['before-fix']);
+    expect(checkpointsOf('ext')).toEqual([]);
+    expect(trace.events.filter((e) => e.startsWith('lock'))).toEqual(['lock core', 'lock demo', 'lock ext', 'lock lib']);
+    expect(trace.events.filter((e) => e.startsWith('unlock'))).toEqual(['unlock lib', 'unlock ext', 'unlock demo', 'unlock core']);
+    const extBefore = visionOf(ext);
+    const libBefore = visionOf(roots.lib);
+    setVision(ext, 'a change in ext');
+    setVision(roots.lib, 'a change in lib');
+    trace.events = [];
+    const outcome = resetDev(cfg, writer, 'demo', 'before-fix', true, false, 'claude');
+    expect(outcome.wrote).toBe(true);
+    expect(outcome.projects.map((p) => p.projectId).sort()).toEqual(['core', 'demo', 'ext', 'lib']);
+    expect(visionOf(ext)).toBe(extBefore);
+    expect(visionOf(roots.lib)).toBe(libBefore);
+    expect(trace.events.filter((e) => e.startsWith('unlock'))).toEqual(['unlock lib', 'unlock ext', 'unlock demo', 'unlock core']);
+  }, 180_000);
+
+  it('refuses a `hosted:` member the record lookup cannot open, naming its alias only, writing nothing', () => {
+    amendConfig(roots.demo, { members: { lib: 'lib', ghost: 'hosted:secret-record' } });
+    const writer = token('u-w', [['project:write', 'demo'], ['project:read', 'demo']]);
+    let message = '';
+    try { checkpoint(cfg, writer, 'demo', 'take', 'x'); } catch (e) { message = (e as Error).message; }
+    expect(message).toContain('the hosted member "ghost" of this project (demo) cannot be opened');
+    expect(message).not.toContain('secret-record');
+    expect(checkpointsOf('demo')).toEqual([]);
+    expect(trace.events.filter((e) => e.startsWith('lock')).length).toBe(trace.events.filter((e) => e.startsWith('unlock')).length);
+  }, 120_000);
+
+  it('under a record placement a `../` member is refused: a hosting server neither reads nor writes it', () => {
+    const aside = path.resolve(roots.demo, '..', 'aside');
+    fs.mkdirSync(aside, { recursive: true });
+    runWithProjectRoot(aside, () => hostCore.provisionProject('aside'));
+    amendConfig(roots.demo, { members: { lib: 'lib', aside: '../aside' } });
+    // Followed as a node of the family (no record lookup bound), and refused as what it is.
+    expect(() => runWithProjectRoot(roots.demo, () => devHistory.family())).toThrow('the member aside (aside) is a `../` member, which a hosting server neither reads nor writes');
+    // On a hosted request (a record lookup bound) the loader does not open it: refused all the same.
+    const lookup = (): string | null => null;
+    expect(() => runWithProjectBinding(roots.demo, { topRoot: roots.demo, parentReach: true, hostedLookup: lookup }, () => devHistory.family()))
+      .toThrow(/the family cannot be checkpointed or reset here: .*aside/);
+  }, 120_000);
   it('a failure in the core under the locks releases them all and is re-raised as it was', () => {
     const members = hostedPromotion.members(cfg, 'demo');
     expect(() => hostedDevHistory.reset(cfg, 'demo', { source: 'nothing-here', discard: true, dryRun: false, by: 'robbe' }, members)).toThrow(/nothing-here/);

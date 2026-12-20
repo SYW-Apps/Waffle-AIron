@@ -1,6 +1,6 @@
 import * as path from 'path';
 import { createHash } from 'crypto';
-import { getProjectRoot, getRequestParentReach, recordPlaced, runWithProjectRoot } from '../utils/fs.js';
+import { getHostedLookup, getProjectRoot, getRequestParentReach, recordPlaced, runWithProjectBinding, runWithProjectRoot } from '../utils/fs.js';
 import { WaironError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
 import { projectConfigRepository } from '../config/project-config.js';
@@ -182,6 +182,42 @@ function depthOf(node: ProjectNode, nodes: ProjectNode[]): number {
   let depth = 0;
   for (let at: ProjectNode | undefined = node; at?.parent !== undefined; at = byKey.get(at.parent)) depth++;
   return depth;
+}
+
+/**
+ * A hosted member's graph as nodes of the family: its own family (its root,
+ * then its project members at every depth), each key prefixed by `base` (the
+ * hosted member's alias path, made unique) so it is unique and non-empty, its
+ * root's parent the declaring node's key and its mount alias the declaration's.
+ */
+function hostedNodes(sub: ProjectNode[], base: string, parentKey: string, alias: string): ProjectNode[] {
+  const key = (ns: string): string => (ns === '' ? base : `${base}::${ns}`);
+  return familyNodes(sub).map((n) => ({
+    ...n,
+    namespace: key(n.namespace),
+    parent: n.namespace === '' ? parentKey : n.parent !== undefined ? key(n.parent) : parentKey,
+    mountAlias: n.namespace === '' ? alias : n.mountAlias,
+    members: n.members.map(key),
+  }));
+}
+
+/** Whether a member's parent declaration stores it by a `../` path source, read from the parent's own configuration. */
+function storedByPath(node: ProjectNode, nodes: ProjectNode[]): boolean {
+  const parent = nodes.find((n) => n.namespace === node.parent);
+  if (parent === undefined) return false;
+  const config = at(parent.directory, () => projectConfigRepository.load());
+  return declaredMembers(config ?? {}).some((m) => m.alias === node.mountAlias && m.storage === 'path');
+}
+
+/** Where a node's subtree ends in the family read so far: the index after its last descendant. */
+function subtreeEnd(family: ProjectNode[], index: number): number {
+  const inside = new Set([family[index]!.namespace]);
+  let end = index + 1;
+  while (end < family.length && family[end]!.parent !== undefined && inside.has(family[end]!.parent!)) {
+    inside.add(family[end]!.namespace);
+    end++;
+  }
+  return end;
 }
 
 /** Each project of the family as a reset names it: the bound project, else its alias path. */
@@ -410,23 +446,62 @@ export const devHistory: DevHistory = {
     }
     // Step 7: the project graph at the bound root.
     const read = graph();
-    const nodes = read.nodes;
-    const family = familyNodes(nodes);
+    const family = familyNodes(read.nodes);
+    const problems = [...read.problems];
     const refusals: string[] = [];
-    // Step 8: for the bound project and each project member, in walk order.
+    const placed = recordPlaced();
+    // Steps 8-11: under a record placement, each hosted-record member of the family read so far, in walk order.
+    if (placed) {
+      const roots = new Set(family.map((n) => rootKey(n.directory)));
+      for (let i = 0; i < family.length; i++) {
+        const node = family[i]!;
+        for (const external of node.externals) {
+          if (external.role !== 'member' || external.sourceKind !== 'hosted') continue;
+          // Step 9: renew the locks of the family's roots read so far.
+          devHistory.renewFamily(rootsOf(family));
+          // Step 10: its root through the binding's hosted record lookup (never named beyond its alias when it cannot be opened).
+          const lookup = getHostedLookup();
+          const found = lookup !== null && external.hosted !== undefined ? lookup(external.hosted) : null;
+          if (found === null || lookup === null) {
+            refusals.push(`the hosted member "${external.alias}" of ${describeNode(node, family)} cannot be opened: it is unknown or outside this request's reach`);
+            continue;
+          }
+          const memberRoot = path.resolve(found);
+          // The same root reached twice (a cycle, or two declarations of one record) is walked once.
+          if (roots.has(rootKey(memberRoot))) continue;
+          // Step 11: its project graph, bound with its own root as ceiling; its family joins after its parent's.
+          const sub = runWithProjectBinding(memberRoot, { topRoot: memberRoot, parentReach: true, narrowed: true, hostedLookup: lookup }, () => graph());
+          const parentPath = aliasPathOf(node, family);
+          const taken = new Set(family.map((n) => n.namespace));
+          let base = parentPath !== undefined ? `${parentPath}::${external.alias}` : external.alias;
+          for (let n = 2; taken.has(base); n++) base = `${parentPath !== undefined ? `${parentPath}::` : ''}${external.alias}#${n}`;
+          const added = hostedNodes(sub.nodes, base, node.namespace, external.alias);
+          for (const n of added) roots.add(rootKey(n.directory));
+          family.splice(subtreeEnd(family, i), 0, ...added);
+          problems.push(...sub.problems);
+        }
+      }
+    }
+    const nodes = family;
+    // Step 12: for the bound project and each project member, in walk order.
     for (const node of family) {
-      // Step 9: renew the locks of every root of the graph (skipped while none is held).
+      // Step 13: renew the locks of every root of the graph (skipped while none is held).
       devHistory.renewFamily(rootsOf(family));
-      // Step 10: the git repository holding its root (none counts under a record placement).
-      const repository = recordPlaced() ? null : gitSource.repositoryRoot(node.directory);
-      // Step 11: anything about it that cannot be checkpointed or reset here?
+      // Step 14: the git repository holding its root (none counts under a record placement).
+      const repository = placed ? null : gitSource.repositoryRoot(node.directory);
+      // Step 15: anything about it that cannot be checkpointed or reset here?
       if (repository !== null) refusals.push(`${describeNode(node, nodes)} lies in the git repository ${repository}: ${GIT_WAY}`);
+      if (placed && node.parent !== undefined && node.mountAlias !== undefined && storedByPath(node, nodes)) {
+        refusals.push(`${describeNode(node, nodes)} is a \`../\` member, which a hosting server neither reads nor writes: its family reaches another root only by a \`hosted:\` source`);
+      }
       for (const external of node.externals) {
         if (external.role !== 'member') continue;
         if (external.sourceKind === 'git') {
           refusals.push(`the member "${external.alias}" of ${describeNode(node, nodes)} is a git source, which cannot be written here: checkpoint or reset it where it lives`);
-        } else if (external.sourceKind === 'hosted' && !recordPlaced()) {
+        } else if (external.sourceKind === 'hosted' && !placed) {
           refusals.push(`the member "${external.alias}" of ${describeNode(node, nodes)} is a hosted record, which cannot be written here: checkpoint or reset it on its instance`);
+        } else if (external.sourceKind === 'path' && placed) {
+          refusals.push(`the member "${external.alias}" of ${describeNode(node, nodes)} is a \`../\` member, which a hosting server neither reads nor writes: its family reaches another root only by a \`hosted:\` source`);
         }
       }
       for (const part of node.parts) {
@@ -435,23 +510,23 @@ export const devHistory: DevHistory = {
         }
       }
     }
-    for (const problem of read.problems) {
+    for (const problem of problems) {
       if (problem.kind === 'member-absent' || problem.kind === 'part-unavailable' || problem.kind === 'member-refused') {
         refusals.push(`a member cannot be opened: ${problem.detail}`);
       }
     }
     if (refusals.length > 0) {
-      // Step 12: refuse naming each and its fix.
+      // Step 16: refuse naming each and its fix.
       throw new WaironError(`the family cannot be checkpointed or reset here: ${refusals.join('; ')}`);
     }
-    // Step 13: authorized members given, and the family's members not exactly those?
+    // Step 17: authorized members given, and the family's members not exactly those?
     if (members !== undefined) {
       const declared = family.filter((n) => n.namespace !== '');
       const authorized = new Set(members);
       const outside = declared.filter((n) => !authorized.has(idOf(n)));
       const gone = [...authorized].filter((id) => !declared.some((n) => idOf(n) === id));
       if (outside.length > 0 || gone.length > 0) {
-        // Step 14: refuse: the family changed since it was authorized (an id no longer declared is counted, never named).
+        // Step 18: refuse: the family changed since it was authorized (an id no longer declared is counted, never named).
         const parts = [
           ...(outside.length > 0 ? [`members outside the authorized set: ${outside.map((n) => aliasPathOf(n, nodes) ?? idOf(n)).join(', ')}`] : []),
           ...(gone.length > 0 ? [`${gone.length} authorized member(s) no longer declared`] : []),
@@ -459,7 +534,7 @@ export const devHistory: DevHistory = {
         throw new WaironError(`the family changed since it was authorized (${parts.join('; ')}): ask again`);
       }
     }
-    // Step 15: the bound project's node, then each project member's in walk order.
+    // Step 19: the bound project's node, then each project member's in walk order.
     return family;
   },
 
