@@ -69,10 +69,10 @@ export async function checkpoint(
   }
   // Step 3: the CLI's own `wairon checkpoint` for the action, with this client as --via.
   const args = action === 'take'
-    ? ['checkpoint', ...(name !== undefined ? [name] : []), ...(keep === true ? ['--keep'] : []), '--via', client]
+    ? ['checkpoint', ...(keep === true ? ['--keep'] : []), '--via', client, ...(name !== undefined ? ['--', name] : [])]
     : action === 'list'
       ? ['checkpoint', 'list']
-      : ['checkpoint', 'remove', name!, '--via', client];
+      : ['checkpoint', 'remove', '--via', client, '--', name!];
   const ran = runCli(args, options);
   // Step 4: whether it exited zero, whether it wrote, and what it printed.
   const wrote = ran.succeeded && (action === 'take' ? TOOK.test(ran.output) : action === 'remove' ? REMOVED.test(ran.output) : false);
@@ -93,10 +93,12 @@ export async function resetDev(
 ): Promise<AgentHistoryResult> {
   // Step 1: the CLI's own `wairon reset <source>`, with this client as --via.
   const ran = runCli([
-    'reset', source,
+    'reset',
     ...(discard === true ? ['--discard'] : []),
     ...(dryRun === true ? ['--dry-run'] : []),
     '--via', client,
+    // `--` ends the options: a name or source is never read as a flag.
+    '--', source,
   ], options);
   // Step 2: whether it exited zero, whether dev was written, and what it printed.
   return { succeeded: ran.succeeded, wrote: ran.succeeded && dryRun !== true && RESET.test(ran.output), output: ran.output };

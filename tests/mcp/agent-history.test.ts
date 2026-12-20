@@ -20,7 +20,7 @@ describe('sdd_checkpoint', () => {
   it('take runs `wairon checkpoint [name] [--keep]` as the agent and answers that it wrote', async () => {
     const { calls, run } = runner('\u001b[32m✔\u001b[39m  Took checkpoint one.\n  shop: sha256:abc');
     const answer = await checkpoint('claude', 'take', 'one', true, { root: '/p', invocation, run });
-    expect(calls[0]).toEqual({ command: 'node', args: ['cli.js', 'checkpoint', 'one', '--keep', '--via', 'claude'], cwd: '/p' });
+    expect(calls[0]).toEqual({ command: 'node', args: ['cli.js', 'checkpoint', '--keep', '--via', 'claude', '--', 'one'], cwd: '/p' });
     expect(answer).toEqual({ succeeded: true, wrote: true, output: '✔  Took checkpoint one.\n  shop: sha256:abc' });
   });
 
@@ -31,7 +31,7 @@ describe('sdd_checkpoint', () => {
     await expect(checkpoint('claude', 'remove', undefined, undefined, { root: '/p', invocation, run: listed.run })).rejects.toThrow(/needs the checkpoint's name/);
     const removed = runner('Removed checkpoint one.');
     expect(await checkpoint('claude', 'remove', 'one', undefined, { root: '/p', invocation, run: removed.run })).toMatchObject({ wrote: true });
-    expect(removed.calls[0].args).toEqual(['cli.js', 'checkpoint', 'remove', 'one', '--via', 'claude']);
+    expect(removed.calls[0].args).toEqual(['cli.js', 'checkpoint', 'remove', '--via', 'claude', '--', 'one']);
   });
 
   it('answers a refusal as not succeeded, with what the command printed', async () => {
@@ -47,7 +47,7 @@ describe('sdd_reset_dev', () => {
   it('runs `wairon reset <source>` with --discard, --dry-run and --via, and a dry run never wrote', async () => {
     const { calls, run } = runner('Dry run: dev would be reset to one. Nothing was written.');
     const answer = await resetDev('claude', 'one', true, true, { root: '/p', invocation, run });
-    expect(calls[0].args).toEqual(['cli.js', 'reset', 'one', '--discard', '--dry-run', '--via', 'claude']);
+    expect(calls[0].args).toEqual(['cli.js', 'reset', '--discard', '--dry-run', '--via', 'claude', '--', 'one']);
     expect(answer).toMatchObject({ succeeded: true, wrote: false });
   });
 
