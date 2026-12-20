@@ -41,6 +41,7 @@ import {
 } from './devCockpitLogic';
 import { FamilyPanel } from './FamilyPanel';
 import { OriginPanel } from './OriginPanel';
+import { StagesPanel } from './StagesPanel';
 import { UnitSelect } from '../components/UnitSelect';
 import { EMPTY_CLONE_FORM, cloneArgs, cloneProblem, cloneResult, hasOrigin, type CloneForm } from './originLogic';
 import { externalTone } from './familyPanelLogic';
@@ -1205,6 +1206,7 @@ const OPS_TABS = [
   { id: 'producers', label: 'Producers' },
   { id: 'git', label: 'Git' },
   { id: 'transfer', label: 'Transfer' },
+  { id: 'stages', label: 'Stages' },
   { id: 'sharing', label: 'Sharing' },
   { id: 'relations', label: 'Relations' },
 ];
@@ -1394,6 +1396,7 @@ export function ProjectOps() {
         {tab === 'producers' && <ProducersTab projectId={projectId} />}
         {tab === 'git' && <GitTab projectId={projectId} />}
         {tab === 'transfer' && <TransferTab projectId={projectId} />}
+        {tab === 'stages' && <StagesPanel projectId={projectId} />}
         {tab === 'sharing' && <SharingTab projectId={projectId} />}
         {tab === 'origin' && <OriginTab projectId={projectId} />}
         {tab === 'relations' && <FamilyPanel projectId={projectId} actions={false} />}
