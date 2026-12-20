@@ -52,6 +52,11 @@ export class ApprovedViewStore {
     }
   }
 
+  /** Whether a view is kept under the digest. */
+  holds(digest: string): boolean {
+    return files.exists(fileOf(digest));
+  }
+
   /** The view kept under a digest, or null (absent, unreadable or unparsable). */
   view(digest: string): Record<string, unknown> | null {
     try {

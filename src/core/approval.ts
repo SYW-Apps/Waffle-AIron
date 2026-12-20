@@ -158,6 +158,13 @@ function designDigest(kind: LinkedKind | undefined, content: string): string {
   return out;
 }
 
+/** Remember a design digest under its kind and content, and answer it. */
+function memoizedDigest(kind: LinkedKind | undefined, content: string, out: string): string {
+  if (designDigestMemo.size > 20000) designDigestMemo.clear();
+  designDigestMemo.set(`${kind ?? ''}\u0000${content}`, out);
+  return out;
+}
+
 /** The design view of one spec file's content, or null when the file does not parse. */
 function designViewIn(kind: LinkedKind | undefined, content: string): object | null {
   const parsed = parsedSpec(content);
@@ -385,16 +392,23 @@ function ownSpecFiles(root: string): Array<{ key: string; abs: string; kind: Lin
  * gated the tree — this describes a decision, it does not make one.
  */
 export function captureApprovedSpecs(root: string = getProjectRoot()): Record<string, string> {
-  // Steps 1-2: every own spec file, digested as its design view.
+  // Steps 1-2: every own spec file, digested as its design view. A view the store
+  // already holds under its digest is never rewritten, so it is not built again;
+  // a file read for its view is parsed once, for its digest and its view alike.
+  const store = new ApprovedViewStore();
   const out: Record<string, string> = {};
   const views: Record<string, object> = {};
   for (const file of ownSpecFiles(root)) {
-    out[file.key] = designDigest(file.kind, file.content);
+    const memo = designDigestMemo.get(`${file.kind ?? ''}\u0000${file.content}`);
+    if (memo !== undefined && store.holds(memo)) {
+      out[file.key] = memo;
+      continue;
+    }
     const view = designViewIn(file.kind, file.content);
+    out[file.key] = memo ?? (view ? memoizedDigest(file.kind, file.content, viewDigest(view)) : digest(file.content));
     if (view) views[out[file.key]] = keptForm(view);
   }
   // Step 3: keep each view under its digest.
-  const store = new ApprovedViewStore();
   store.keep(views);
   // Steps 4-5: the baselines the views still serve: the record's and the human approval's.
   const named = new Set<string>(Object.values(out));

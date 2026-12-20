@@ -1020,6 +1020,8 @@ function ReviewScreen(props: { onClose: () => void; initialMember?: string }) {
   const memberChoices = reviewableMembers(approval);
   const nav = useNavigate();
   const [lockOpen, setLockOpen] = useState(false);
+  // The member an Approve was served for in this dialog (null: the served project), before the review read shows it.
+  const [approvedHere, setApprovedHere] = useState<{ member?: string } | null>(null);
   const findings = useAsync<Findings>(
     async () => {
       const r = await mcpCall<Findings>(DEV_PROJECT_ID, 'sdd_validate_tree', { all: true });
@@ -1029,15 +1031,18 @@ function ReviewScreen(props: { onClose: () => void; initialMember?: string }) {
     [`project:${DEV_PROJECT_ID}`],
   );
   const moved = parseMoved(reviewMoved(review));
-  const approved = designApproved(review);
-  const canApprove = offersApprove(review);
+  const servedApproval = approvedHere !== null && approvedHere.member === member;
+  const approved = designApproved(review) || servedApproval;
+  const canApprove = offersApprove(review) && !servedApproval;
 
   async function approve() {
-    await post<DesignReview>('/web/dev/review/approve', approveBody(member));
-    // The button stays busy until the screen reads the approved state back, then the toast confirms it:
-    // toasting first left Approve on screen until the slower review read landed.
-    await Promise.all([reload(), memberReview.reload()]);
+    const recorded = await post<DesignReview>('/web/dev/review/approve', approveBody(member));
+    // The Approve response itself says the approval is recorded: the screen shows it now, and the review
+    // read that follows (which also tells what the lock still needs) refreshes in the background.
+    if (recorded.verdict === 'approved') setApprovedHere({ member });
     toast.ok(member ? `Approved ${member}` : 'Approved');
+    // Once the review read lands it is the truth again (a design edited since shows Approve once more).
+    void Promise.all([reload(), memberReview.reload()]).finally(() => setApprovedHere(null));
   }
 
   return (
@@ -1049,7 +1054,7 @@ function ReviewScreen(props: { onClose: () => void; initialMember?: string }) {
         footer={
           <>
             <Button onClick={props.onClose}>Close</Button>
-            {approved && <span className="hint">Approved - the agent locks it.</span>}
+            {approved && <span className="hint">{review && designApproved(review) ? 'Approved - the agent locks it.' : 'Approved.'}</span>}
             {!approved && review && !canApprove && <span className="hint">{missingLine(review)}</span>}
             {canApprove && (
               <AsyncButton variant="primary" action={approve} onError={toast.bad}>
