@@ -379,21 +379,44 @@ methods:
         error: a contained member moves with its root
       - stepNumber: 7
         description: >-
-          Read the project graph at the bound root: every project member at every depth in walk
-          order with its root directory, how its parent's declaration stores it (contained, a `../`
-          sibling, a git source or a hosted record), each node's parts, and the members that cannot
-          be opened (ProjectFamily.problems of kind member-absent, part-unavailable or
-          member-refused, with the loader's reason)
+          Read the project graph at the bound root: every contained and `../` project member at
+          every depth in walk order with its root directory, how its parent's declaration stores it,
+          each node's parts, its referenced members (a git source or a hosted record, externals of
+          role member), and the members that cannot be opened (ProjectFamily.problems of kind
+          member-absent, part-unavailable or member-refused, with the loader's reason)
         type: call
         targetComponent: spec_loader
         targetMethod: graph
       - stepNumber: 8
+        label: hostedMembers
+        description: >-
+          Under a record placement (a hosting server), for each hosted-record member of a node read
+          so far, in walk order (the members its own graph adds included)
+        type: loop
+        loopKind: forEach
+        over: the hosted-record members of the family read so far
+        endStep: 10
+      - stepNumber: 9
+        description: >-
+          Open its root through the hosted record lookup the binding carries, as the promotion gate
+          opens a hosted member; a record the lookup does not know or the request may not reach is a
+          member that cannot be opened (refused below, never named beyond its alias)
+        type: local
+      - stepNumber: 10
+        description: >-
+          Read the project graph at that root, bound with its own root as ceiling: its node joins
+          the family after its parent's, and its own members at every depth after it, in walk order
+          (a hosted member of a hosted member walked the same way)
+        type: call
+        targetComponent: spec_loader
+        targetMethod: graph
+      - stepNumber: 11
         description: For the bound project and each project member, in walk order
         type: loop
         loopKind: forEach
         over: the bound project and every project member
-        endStep: 10
-      - stepNumber: 9
+        endStep: 13
+      - stepNumber: 12
         description: >-
           Renew the locks of the family's roots read so far (keep-alive when the walk runs under the
           family's locks, as the re-read of a checkpoint and a reset does; before lockFamily no lock
@@ -401,22 +424,23 @@ methods:
         type: call
         targetComponent: dev_history
         targetMethod: renewFamily
-      - stepNumber: 10
+      - stepNumber: 13
         description: >-
           The git repository holding its root, if any (no git process); none counts when the binding
           carries a record placement (a hosting server: its stores are outside every tree)
         type: call
         targetComponent: git_source_adapter
         targetMethod: repositoryRoot
-      - stepNumber: 11
+      - stepNumber: 14
         description: Any project that cannot be checkpointed or reset here?
         type: branch
         condition: >-
           a project's root lies in a git repository, a member is a git source or (with no record
-          placement) a hosted record, a member cannot be opened, or a project declares a part stored
-          outside its root (a `../` or git part)
-        onFalseStep: 13
-      - stepNumber: 12
+          placement) a hosted record, a hosted member the record lookup could not open, a member
+          cannot be opened, or a project declares a part stored outside its root (a `../` or git
+          part)
+        onFalseStep: 16
+      - stepNumber: 15
         description: >-
           Refuse naming each and its fix: with git a checkpoint is a commit and a reset is a hotfix
           branch cut from the released version's stage-branch commit (locked there, promoted from
@@ -425,19 +449,19 @@ methods:
           project's root, which no archive holds (store it inside, or make it a project member)
         type: throw
         error: the family cannot be checkpointed or reset here
-      - stepNumber: 13
+      - stepNumber: 16
         description: Authorized members given, and the family's members not exactly those?
         type: branch
         condition: members were given and the family's project members, by project id, are not exactly them
-        onFalseStep: 15
-      - stepNumber: 14
+        onFalseStep: 18
+      - stepNumber: 17
         description: >-
           Refuse: the family changed since it was authorized, naming each member outside the
           authorized set by its alias and counting each authorized project id no longer declared,
           never naming it
         type: throw
         error: the family differs from the members authorized
-      - stepNumber: 15
+      - stepNumber: 18
         description: >-
           Answer the bound project's node, then each project member's in walk order, each with its
           root directory
@@ -947,4 +971,4 @@ methods:
         outcome: renewed
 status: complete
 createdAt: '2026-12-19T23:55:55.909Z'
-updatedAt: '2026-12-20T00:46:27.586Z'
+updatedAt: '2026-12-20T12:30:39.864Z'

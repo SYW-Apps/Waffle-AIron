@@ -340,13 +340,17 @@ lint:
         - external_catalogue.removeExternalSystem
         - review_orchestrator.recordAgentReview
         - mcp_orchestrator.promoteStage
+        - mcp_orchestrator.checkpoint
+        - mcp_orchestrator.resetDev
       reason: >-
         create is the tool registry: the sdd_use_practices handler it registers keeps the session's
         practice entries (mcp_orchestrator.usePractices narrates that write), the sdd_review handler
-        records an agent review (mcp_orchestrator.review narrates it), and the
-        sdd_set_external_system and sdd_remove_external_system handlers write the catalogue
-        (mcp_orchestrator.setExternalSystem and removeExternalSystem narrate them) — not calls
-        create makes. Remove once the registry is split into per-group registration methods.
+        records an agent review (mcp_orchestrator.review narrates it), the sdd_set_external_system
+        and sdd_remove_external_system handlers write the catalogue
+        (mcp_orchestrator.setExternalSystem and removeExternalSystem narrate them), and the
+        sdd_promote_stage, sdd_checkpoint and sdd_reset_dev handlers run
+        mcp_orchestrator.promoteStage, checkpoint and resetDev, which narrate their writes — not
+        calls create makes. Remove once the registry is split into per-group registration methods.
       evidence:
         - >-
           src/mcp/server.ts:3013 `setExternalSystem(entry, dryRun === true)` and :3032
@@ -357,4 +361,4 @@ lint:
           sdd_use_practices keeps sessionPractices, a SessionPracticeStore, in its handler.
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-20T00:41:25.342Z'
+updatedAt: '2026-12-20T12:32:24.729Z'

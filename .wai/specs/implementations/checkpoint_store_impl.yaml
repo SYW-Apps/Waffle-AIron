@@ -84,29 +84,50 @@ methods:
         targetComponent: files_adapter
         targetMethod: makeDir
       - stepNumber: 5
+        description: >-
+          Write the archives and the record, and rename into place; a failure on the way removes the
+          temporary folder
+        type: try
+        endStep: 10
+        catches:
+          - error: a write or the rename failed
+            step: 11
+      - stepNumber: 6
         description: For each archive, in the order of the checkpoint's projects
         type: loop
         loopKind: forEach
         over: each archive
-        endStep: 6
-      - stepNumber: 6
+        endStep: 7
+      - stepNumber: 7
         label: archive
         description: Write it under the file its CheckpointProject names
         type: call
         targetComponent: files_adapter
         targetMethod: writeBytes
-      - stepNumber: 7
+      - stepNumber: 8
         description: Write checkpoint.yaml, the record serialized as YAML
         type: call
         targetComponent: files_adapter
         targetMethod: writeText
-      - stepNumber: 8
-        description: >-
-          Rename the temporary folder into place under the checkpoint's name; a failed write removes
-          the temporary folder before it raises
+      - stepNumber: 9
+        description: Rename the temporary folder into place under the checkpoint's name
         type: call
         targetComponent: files_adapter
         targetMethod: rename
+      - stepNumber: 10
+        description: Answer the checkpoint written
+        type: return
+        outcome: written
+      - stepNumber: 11
+        label: cleanup
+        description: Remove the temporary folder
+        type: call
+        targetComponent: files_adapter
+        targetMethod: remove
+      - stepNumber: 12
+        description: Raise the failure, no checkpoint of that name written
+        type: throw
+        error: the checkpoint could not be written
   - name: remove
     narrative:
       - stepNumber: 1
@@ -121,4 +142,4 @@ methods:
         targetMethod: remove
 status: complete
 createdAt: '2026-12-19T23:53:13.035Z'
-updatedAt: '2026-12-19T23:53:13.238Z'
+updatedAt: '2026-12-20T12:32:16.499Z'
