@@ -92,10 +92,10 @@ methods:
   - name: lockFamily
     description: >-
       Take the tree write locks a checkpoint or a reset holds: the project's and each authorized
-      member record's, in record-id order, each resolved in its own repository scope (a record that
+      member record's, in record-id order, through hosted_promotion.hold (all or none; a record that
       has no root refuses, "Unknown project"); then read the family subtree again holding them
       (hosted_promotion.members) and refuse when it differs from the authorized members (a member
-      nobody authorized could be covered: ask again). A failure releases every lock taken before it
+      nobody authorized could be covered: ask again). A failure releases every lock held before it
       is re-raised. Answers the record ids locked, in the order taken, with the project's own root
       bound again.
     signature: 'lockFamily(projectId: string, members: list<HostedStageMember>): list<string>'
@@ -110,4 +110,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-12-20T00:05:21.351Z'
-updatedAt: '2026-12-20T00:05:32.301Z'
+updatedAt: '2026-12-20T00:16:08.953Z'

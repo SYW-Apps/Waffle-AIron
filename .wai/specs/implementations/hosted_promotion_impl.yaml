@@ -57,54 +57,37 @@ methods:
           that differs from what was authorized and locked
         type: local
       - stepNumber: 8
-        description: 'Everything from the first lock on runs guarded: a failure releases every lock taken'
+        description: >-
+          Take the tree write locks of the records to lock, in record-id order (all or none: a
+          failure there releases what it took and refuses), the project's own root bound again
+        type: call
+        targetComponent: hosted_promotion
+        targetMethod: hold
+        catches: []
+      - stepNumber: 9
+        description: 'Everything holding the locks runs guarded: a failure releases every lock'
         type: try
-        endStep: 16
+        endStep: 13
         catches:
           - error: any failure
-            step: 20
-      - stepNumber: 9
-        description: For each record to lock, in record-id order
-        type: loop
-        loopKind: forEach
-        over: the records to lock, by record id
-        endStep: 12
+            step: 17
       - stepNumber: 10
-        description: Resolve the record's repository scope and bind its own root
-        type: call
-        targetComponent: project_repository
-        targetMethod: repositoryScope
-      - stepNumber: 11
-        description: >-
-          Resolve the record's own root within that scope (a record that has none refuses), the root
-          bound for its lock
-        type: call
-        targetComponent: project_repository
-        targetMethod: existingRoot
-      - stepNumber: 12
-        description: >-
-          Take its tree write lock (a lock, another promotion, a prune or a spec write of it waits
-          until released), counted as taken
-        type: call
-        targetComponent: host_core_adapter
-        targetMethod: lockTree
-      - stepNumber: 13
         description: Read the project's family subtree again, holding the locks
         type: call
         targetComponent: hosted_promotion
         targetMethod: members
-      - stepNumber: 14
+      - stepNumber: 11
         description: Did the family change since it was authorized?
         type: branch
         condition: the members read now differ from the authorized ones
-        onFalseStep: 16
-      - stepNumber: 15
+        onFalseStep: 13
+      - stepNumber: 12
         description: >-
           Refuse: the family changed since the promotion was authorized, so a member nobody
           authorized could move; ask again
         type: throw
         error: the family changed since the promotion was authorized
-      - stepNumber: 16
+      - stepNumber: 13
         description: >-
           Carry out the gated promotion with the run as given (its search left empty: the consumers
           are the listed records): the root with its members, matched by release key, every project
@@ -112,29 +95,29 @@ methods:
         type: call
         targetComponent: host_validator_adapter
         targetMethod: stagePromote
-      - stepNumber: 17
+      - stepNumber: 14
         description: Release every tree write lock taken, the last first (each in a binding of its own)
         type: call
         targetComponent: hosted_promotion
         targetMethod: release
-      - stepNumber: 18
+      - stepNumber: 15
         description: >-
           Name each consumer impact, the root's and each member's, by `hosted:<record id>` of the
           listed record whose root it was read from, leaving out the folder
         type: local
-      - stepNumber: 19
+      - stepNumber: 16
         description: Answer the PromotionOutcome
         type: return
         outcome: PromotionOutcome
-      - stepNumber: 20
+      - stepNumber: 17
         label: release
         description: >-
-          On a failure, release every tree write lock taken so far, the last first (each in a
-          binding of its own)
+          On a failure, release every tree write lock held, the last first (each in a binding of its
+          own)
         type: call
         targetComponent: hosted_promotion
         targetMethod: release
-      - stepNumber: 21
+      - stepNumber: 18
         description: Re-raise the failure as it was
         type: throw
         error: the failure the promotion raised
@@ -393,6 +376,57 @@ methods:
           No rebind is made: each release ran in a binding of its own, so the caller's binding (the
           promoted project's root) is as it was
         type: local
+  - name: hold
+    narrative:
+      - stepNumber: 1
+        description: 'Every lock is taken guarded: a failure releases the ones taken'
+        type: try
+        endStep: 5
+        catches:
+          - error: any failure
+            step: 8
+      - stepNumber: 2
+        description: For each record named, in the order given
+        type: loop
+        loopKind: forEach
+        over: the records named, in order
+        endStep: 5
+      - stepNumber: 3
+        description: Resolve the record's repository scope and bind its own root
+        type: call
+        targetComponent: project_repository
+        targetMethod: repositoryScope
+      - stepNumber: 4
+        description: >-
+          Resolve the record's own root within that scope (a record that has none refuses), the root
+          bound for its lock
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 5
+        description: >-
+          Take its tree write lock (a lock, a promotion, a prune, a checkpoint, a reset or a spec
+          write of it waits until released), counted as taken
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: lockTree
+      - stepNumber: 6
+        description: Bind the acted-on project's own root again
+        type: local
+      - stepNumber: 7
+        description: Every lock is held
+        type: return
+        outcome: held
+      - stepNumber: 8
+        label: release
+        description: On a failure, release the locks taken so far, the last first
+        type: call
+        targetComponent: hosted_promotion
+        targetMethod: release
+      - stepNumber: 9
+        description: 'Re-raise the failure as it was: the caller holds nothing'
+        type: throw
+        error: the failure the locking raised
 status: complete
 createdAt: '2026-12-19T02:56:01.654Z'
-updatedAt: '2026-12-19T21:57:09.855Z'
+updatedAt: '2026-12-20T00:15:41.027Z'

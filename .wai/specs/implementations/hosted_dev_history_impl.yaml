@@ -188,68 +188,49 @@ methods:
           checkpoint, a reset and a promotion of overlapping families never wait on each other
         type: local
       - stepNumber: 4
-        description: 'Everything from the first lock on runs guarded: a failure releases every lock taken'
+        description: >-
+          Take their tree write locks in that order, all or none (a failure there releases what it
+          took and refuses), the project's own root bound again
+        type: call
+        targetComponent: hosted_promotion
+        targetMethod: hold
+      - stepNumber: 5
+        description: 'Holding them, everything runs guarded: a failure releases every lock'
         type: try
-        endStep: 11
+        endStep: 8
         catches:
           - error: any failure
-            step: 14
-      - stepNumber: 5
-        description: For each record to lock, in record-id order
-        type: loop
-        loopKind: forEach
-        over: the records to lock, by record id
-        endStep: 8
+            step: 10
       - stepNumber: 6
-        description: Resolve the record's repository scope and bind its own root
-        type: call
-        targetComponent: project_repository
-        targetMethod: repositoryScope
-      - stepNumber: 7
-        description: Resolve the record's own root within that scope (a record that has none refuses)
-        type: call
-        targetComponent: project_repository
-        targetMethod: existingRoot
-      - stepNumber: 8
-        description: >-
-          Take its tree write lock (a lock, a promotion, a prune, a checkpoint, a reset or a spec
-          write of it waits until released), counted as taken
-        type: call
-        targetComponent: host_core_adapter
-        targetMethod: lockTree
-      - stepNumber: 9
         description: Read the project's family subtree again, holding the locks
         type: call
         targetComponent: hosted_promotion
         targetMethod: members
-      - stepNumber: 10
+      - stepNumber: 7
         description: Did the family change since it was authorized?
         type: branch
         condition: the members read now differ from the authorized ones
-        onFalseStep: 12
-      - stepNumber: 11
+        onFalseStep: 9
+      - stepNumber: 8
         description: >-
           Refuse: the family changed since the action was authorized, so a member nobody authorized
           could be covered; ask again
         type: throw
         error: the family changed since it was authorized
-      - stepNumber: 12
-        description: Bind the project's own root again
-        type: local
-      - stepNumber: 13
+      - stepNumber: 9
         description: Answer the record ids locked, in the order taken
         type: return
         outcome: list<string>
-      - stepNumber: 14
+      - stepNumber: 10
         label: release
-        description: On a failure, release every tree write lock taken so far, the last first
+        description: On a failure, release every tree write lock held, the last first
         type: call
         targetComponent: hosted_promotion
         targetMethod: release
-      - stepNumber: 15
+      - stepNumber: 11
         description: Re-raise the failure as it was
         type: throw
         error: the failure the locking raised
 status: complete
 createdAt: '2026-12-20T00:05:55.686Z'
-updatedAt: '2026-12-20T00:05:55.954Z'
+updatedAt: '2026-12-20T00:16:03.513Z'
