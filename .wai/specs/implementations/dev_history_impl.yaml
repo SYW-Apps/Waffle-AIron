@@ -125,7 +125,9 @@ methods:
         targetComponent: dev_history
         targetMethod: renewFamily
       - stepNumber: 20
-        description: Remove it
+        description: >-
+          Remove it (best effort: a failure is a diagnostic naming it, the checkpoint just taken
+          stands, and the name is not answered as dropped)
         type: call
         targetComponent: checkpoint_store
         targetMethod: remove
@@ -445,16 +447,22 @@ methods:
           a project's root lies in a git repository, a member is a git source, (with no record
           placement) a hosted record, (under a record placement) a `../` member, which a hosting
           server neither reads nor writes (its family reaches another root only by a `hosted:`
-          source), a hosted member the record lookup could not open, a member cannot be opened, or a
-          project declares a part stored outside its root (a `../` or git part)
+          source), a hosted member the record lookup could not open, a member cannot be opened, a
+          project declares a part stored outside its root (a `../` or git part), or two projects of
+          the family share an effective project id (its id, else its key in the family: a checkpoint
+          records each project by it and a reset matches by it, so one would take the other's
+          design)
         onFalseStep: 17
       - stepNumber: 16
         description: >-
           Refuse naming each and its fix: with git a checkpoint is a commit and a reset is a hotfix
           branch cut from the released version's stage-branch commit (locked there, promoted from
           there); a git or hosted member cannot be written here (checkpoint or reset it where it
-          lives); a member that cannot be opened, with the loader's reason; a part outside its
-          project's root, which no archive holds (store it inside, or make it a project member)
+          lives); a `../` member on a hosting server (checkpoint or reset it where it lives, or
+          declare it as a hosted record); a member that cannot be opened, with the loader's reason;
+          a part outside its project's root, which no archive holds (store it inside, or make it a
+          project member); an effective project id two projects share, naming both (the bound
+          project as itself, a member by its alias path) (give each its own id)
         type: throw
         error: the family cannot be checkpointed or reset here
       - stepNumber: 17
@@ -979,4 +987,4 @@ methods:
         outcome: renewed
 status: complete
 createdAt: '2026-12-19T23:55:55.909Z'
-updatedAt: '2026-12-20T12:36:04.355Z'
+updatedAt: '2026-12-20T15:58:39.711Z'

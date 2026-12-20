@@ -21,8 +21,9 @@ methods:
       checkpoint` takes as a subcommand (list, remove); never a Windows device name (con, prn, aux,
       nul, com1-com9, lpt1-lpt9), with or without an extension. Then the unkept checkpoints beyond
       history.checkpoints, the new one counted, are removed oldest first (kept ones never count),
-      and a checkpoint_taken entry naming them is logged (best effort). Answers the checkpoint and
-      the names dropped.
+      best effort: a removal that fails is a diagnostic, the checkpoint just taken stands, and the
+      one not removed is left out of the names dropped; a checkpoint_taken entry naming those
+      dropped is logged (best effort). Answers the checkpoint and the names dropped.
     signature: 'takeCheckpoint(request: CheckpointRequest): CheckpointTaken'
     returns: CheckpointTaken
     params:
@@ -110,18 +111,25 @@ methods:
       The projects a checkpoint or a reset of the bound project covers, the bound project first,
       then every project member of its family at every depth in walk order (a parent before its
       members; parts are their project's own design and travel with its archive), each with its root
-      directory. Refused, naming each and its fix: a part (it shares its parent's dev: checkpoint or
-      reset at the parent); a project member stored inside its parent's root (it moves with its
-      root: checkpoint or reset the root); a project in a git repository, the bound one or a member,
+      directory. Under a record placement (a hosting server) a `hosted:` member is walked too: its
+      root opened through the hosted record lookup the binding carries, its own members after it.
+      Refused, naming each and its fix: a part (it shares its parent's dev: checkpoint or reset at
+      the parent); a project member stored inside its parent's root (it moves with its root:
+      checkpoint or reset the root); a project in a git repository, the bound one or a member,
       unless the binding carries a record placement (with git a checkpoint is a commit, and a reset
       is a hotfix branch cut from the released version's stage-branch commit, locked there and
       promoted from there); a member a git source declares, or, locally, a hosted record (neither
-      can be written here); a member the scan cannot open (absent, unavailable or refused, with the
-      loader's reason); a part stored outside its project's root (a `../` or git part: no archive
-      holds it; store it inside, or make it a project member); and, when the caller names authorized
-      members, a family whose members are not exactly those (a member outside the authorized set
-      named by its alias; an authorized project id no longer declared counted, never named). Writes
-      nothing.
+      can be written here); on a hosting server, a `../` member, which it neither reads nor writes
+      (checkpoint or reset it where it lives, or declare it as a hosted record), and a hosted member
+      the record lookup cannot open (named by its alias only); a member the scan cannot open
+      (absent, unavailable or refused, with the loader's reason); a part stored outside its
+      project's root (a `../` or git part: no archive holds it; store it inside, or make it a
+      project member); two projects sharing an effective project id (its id, else its key in the
+      family: a checkpoint records each project by it and a reset matches by it), naming both, the
+      bound project as itself and a member by its alias path (give each its own id); and, when the
+      caller names authorized members, a family whose members are not exactly those (a member
+      outside the authorized set named by its alias; an authorized project id no longer declared
+      counted, never named). Writes nothing.
     signature: 'family(members?: list<string>): list<ProjectNode>'
     returns: list<ProjectNode>
     params:
@@ -309,4 +317,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-12-19T23:55:28.240Z'
-updatedAt: '2026-12-20T12:36:19.226Z'
+updatedAt: '2026-12-20T16:03:18.378Z'

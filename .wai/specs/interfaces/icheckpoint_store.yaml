@@ -40,7 +40,12 @@ methods:
     description: >-
       Add one checkpoint: its archives and its checkpoint.yaml written into a temporary sibling
       folder that is renamed into place whole, so a checkpoint whose record is readable always has
-      every archive. Refused, writing nothing, when a checkpoint of that name exists.
+      every archive. A name is taken when its folder holds a checkpoint.yaml: refused then, writing
+      nothing. Otherwise the write first clears what a cut-short write or remove left in the
+      checkpoint folder (every temporary folder, and a half-removed folder of that name, which holds
+      no checkpoint.yaml and is never listed). The caller holds the bound project's spec-tree write
+      lock (under it no other write of the checkpoint folder is under way, so clearing a temporary
+      folder never cuts another write short).
     signature: 'write(checkpoint: Checkpoint, archives: list<bytes>): void'
     returns: void
     params:
@@ -66,4 +71,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-12-19T23:52:55.668Z'
-updatedAt: '2026-12-19T23:52:56.252Z'
+updatedAt: '2026-12-20T16:01:18.175Z'
