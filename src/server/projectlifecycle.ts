@@ -1490,13 +1490,17 @@ function readableConsumers(cfg: HostConfig, principal: Principal, outcome: Promo
   const broken = impact.broken.filter(readable);
   const hiddenBroken = impact.broken.length - broken.length;
   const searched = impact.searched.filter(readable);
-  const unread = (n: number): string => (n > 0 ? `, and ${n} project(s) you cannot read` : '');
+  // The readable names, then the unreadable count ("and N ..." after a name, alone without one).
+  const listed = (names: string[], unread: number): string => [
+    ...names.map((n) => `"${n}"`),
+    ...(unread > 0 ? [`${names.length > 0 ? 'and ' : ''}${unread} project(s) you cannot read`] : []),
+  ].join(', ');
   const found = consumers.length === 0 && hidden === 0
     ? 'no consumer there pins this project at the stage'
-    : `${consumers.length} readable consumer(s) pin this project at "${outcome.stage}" (${consumers.map((c) => `"${c.project}"`).join(', ')})${unread(hidden)}`;
+    : `${consumers.length} readable consumer(s) pin this project at "${outcome.stage}" (${listed(consumers.map((c) => c.project), hidden)})`;
   const breaks = broken.length + hiddenBroken === 0
     ? 'none breaks'
-    : `${broken.length + hiddenBroken} break (${broken.map((b) => `"${b}"`).join(', ')}${unread(hiddenBroken)})`;
+    : `${broken.length + hiddenBroken} break (${listed(broken, hiddenBroken)})`;
   const note = `read the ${searched.length} hosted record(s): ${found}${consumers.length + hidden > 0 ? `; ${breaks}` : ''}`;
   // The broken list in the refusal (the root's, or a member's within the family's refusal) follows the same rule.
   const brokenList = `consumers: ${impact.broken.join(', ')}.`;

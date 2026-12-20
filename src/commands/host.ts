@@ -756,7 +756,7 @@ export async function runHostUnit(action: string, options: HostOptions = {}): Pr
 
 // ── wairon host permission <action> ──────────────────────────────────────────
 
-const CAPABILITIES: Capability[] = ['project:read', 'project:create', 'project:write', 'project:admin', 'approval:decide', 'share:create'];
+const CAPABILITIES: Capability[] = ['project:read', 'project:create', 'project:write', 'project:admin', 'approval:decide', 'share:create', 'stage:promote'];
 const PERMISSION_VALUES: PermissionValue[] = ['yes', 'approval', 'no', 'inherit'];
 
 /**

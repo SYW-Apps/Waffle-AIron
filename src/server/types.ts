@@ -24,7 +24,7 @@ export type DisplayRole = 'editor' | 'admin';
 // Hierarchical permission model (roles + assignments + permission rules)
 // ---------------------------------------------------------------------------
 
-/** The six capabilities the hierarchical permission model gates. There is NO
+/** The seven capabilities the hierarchical permission model gates. There is NO
  *  '*' capability: the instance-admin bypass is env-anchored to the built-in
  *  super-admin/master and is never granted through the assignment grid. */
 export type Capability =

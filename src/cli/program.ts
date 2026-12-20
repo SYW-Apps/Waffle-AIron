@@ -830,7 +830,7 @@ export function buildProgram(): Command {
     .command('permission <action>')
     .description('set | list | remove a permission assignment (the subject×scope×capability grid)')
     .option('--user <userId>', 'the subject user id (for set; optional filter for list)')
-    .option('--capability <capability>', 'project:read | project:create | project:write | project:admin | approval:decide')
+    .option('--capability <capability>', 'project:read | project:create | project:write | project:admin | approval:decide | share:create | stage:promote')
     .option('--value <value>', 'yes | approval | no | inherit', 'yes')
     .option('--project <id>', 'anchor the assignment at a project scope')
     .option('--subsystem <id>', 'with --project: anchor at a subsystem of that project (project:write only, yes | no | inherit)')

@@ -93,7 +93,7 @@ describe('stages panel: the impact report', () => {
   });
 
   it('counts a consumer the caller cannot read as breaking, and a member’s consumers too', () => {
-    const hidden = impactSummary({ stage: 'prod', impact: impact({ overridden: false, note: 'read the 0 hosted record(s): ...; 1 break (, and 1 project(s) you cannot read)' }), refusal: 'x' });
+    const hidden = impactSummary({ stage: 'prod', impact: impact({ overridden: false, note: 'read the 0 hosted record(s): ...; 1 break (1 project(s) you cannot read)' }), refusal: 'x' });
     expect(hidden.needsReason).toBe(true);
     const member = impactSummary({
       stage: 'prod',

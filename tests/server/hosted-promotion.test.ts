@@ -14,6 +14,7 @@ import * as hostValidator from '../../src/server/adapters/validator.js';
 import { addStagePlacement, removeStagePlacement, runWithProjectRoot, type StagePlacement } from '../../src/utils/fs.js';
 import { invalidateSpecCache, loadSystemSpec, saveSystemSpec } from '../../src/core/specs.js';
 import { mintUserToken, allow } from './helpers.js';
+import { runHostPermission } from '../../src/commands/host.js';
 import type { HostConfig } from '../../src/server/types.js';
 import type { PromotionOutcome, StageConsumerImpact } from '../../src/models/stages.js';
 import type { StageHolding } from '../../src/validator/stages.js';
@@ -151,7 +152,7 @@ describe('hosted promotion over the request dispatch', () => {
     // The consumers: the hosting server's records, named by hosted id, the unreadable one counted.
     expect(outcome.impact!.consumers.map((c) => [c.project, c.directory])).toEqual([['hosted:web', '']]);
     expect(outcome.impact!.searched).not.toContain('secret');
-    expect(outcome.impact!.note).toMatch(/1 project\(s\) you cannot read/);
+    expect(outcome.impact!.note).toContain('1 readable consumer(s) pin this project at "staging" ("hosted:web", and 1 project(s) you cannot read)');
     // The note counts only the records the caller can read, never the server's whole listing.
     expect(outcome.impact!.note).toContain(`read the ${outcome.impact!.searched.length} hosted record(s)`);
     expect(JSON.stringify(outcome)).not.toContain(dataDir);
@@ -166,6 +167,44 @@ describe('hosted promotion over the request dispatch', () => {
     expect(listed.result?.isError, toolText(listed)).toBeFalsy();
     const stages = (JSON.parse(toolText(listed)) as { stages: StageHolding[] }).stages;
     expect(stages.find((s) => s.stage === 'staging')).toMatchObject({ holds: '1' });
+  }, 60_000);
+
+  it('stage:promote is granted through the admin path (`wairon host permission set`) at a project, never a subsystem, and the grantee promotes', async () => {
+    await lockDemo();
+    const saved = process.env.WAIRON_ADMIN_TOKEN;
+    process.env.WAIRON_ADMIN_TOKEN = 'hosted-promotion-master-credential-0123456789';
+    try {
+      allow(dataDir, 'u-granted', 'project:read', 'project', 'demo');
+      allow(dataDir, 'u-granted', 'project:admin', 'project', 'demo');
+      allow(dataDir, 'u-granted', 'approval:decide', 'project', 'demo');
+      const granted = mintUserToken(dataDir, { id: 'tok-u-granted', userId: 'u-granted', projects: ['*'] });
+      // project:admin does not imply it: refused before the grant.
+      const before = await post(call('sdd_host_promote_stage', { stage: 'staging' }), granted);
+      expect(before.result?.isError).toBe(true);
+      expect(toolText(before)).toMatch(/needs stage:promote/);
+      // A subsystem's setting never reaches a stage: the admin path refuses one there.
+      await expect(runHostPermission('set', { dataDir, user: 'u-granted', capability: 'stage:promote', value: 'yes', project: 'demo', subsystem: 'core' }))
+        .rejects.toThrow(/only project:write/);
+      await runHostPermission('set', { dataDir, user: 'u-granted', capability: 'stage:promote', value: 'yes', project: 'demo' });
+      const after = await post(call('sdd_host_promote_stage', { stage: 'staging', reason: 'granted' }), granted);
+      expect(after.result?.isError, toolText(after)).toBeFalsy();
+      expect((JSON.parse(toolText(after)) as PromotionOutcome).promotion).toMatchObject({ wrote: true, version: { number: 1 } });
+    } finally {
+      if (saved === undefined) delete process.env.WAIRON_ADMIN_TOKEN;
+      else process.env.WAIRON_ADMIN_TOKEN = saved;
+    }
+  }, 60_000);
+
+  it('the impact note names no empty list when the caller may read none of the consumers', async () => {
+    await lockDemo();
+    const blind = token('u-blind', 'yes', 'yes');
+    allow(dataDir, 'u-blind', 'project:read', 'project', 'web', 'no');
+    allow(dataDir, 'u-blind', 'project:read', 'project', 'secret', 'no');
+    const answer = await post(call('sdd_host_promote_stage', { stage: 'staging', dryRun: true }), blind);
+    expect(answer.result?.isError, toolText(answer)).toBeFalsy();
+    const note = (JSON.parse(toolText(answer)) as PromotionOutcome).impact!.note;
+    expect(note).toContain('0 readable consumer(s) pin this project at "staging" (2 project(s) you cannot read)');
+    expect(note).not.toMatch(/\(\)|\(, /);
   }, 60_000);
 
   it('refuses stage:promote resolved approval as it refuses no, writing nothing', async () => {
