@@ -2,16 +2,16 @@
   "format": 4,
   "stateId": {
     "algorithm": "sha256+design+policy",
-    "digest": "909886b182a8c4727fff819c87eb126a0d3b1ab11dba5e54379630b7aa727cda"
+    "digest": "9f1650303f7c80451d80897bd71fc4238ee13dbea60d38693b9e9a8043ebff61"
   },
-  "lockedAt": "2026-12-20T20:22:13.284Z",
+  "lockedAt": "2026-12-20T23:03:18.883Z",
   "lockedBy": {
     "id": "Robbe-Vr <robbe.vrijenhoek@kpnmail.nl>",
     "source": "git"
   },
   "lockedVia": "claude-code",
   "review": {
-    "stateId": "sha256+design+policy:909886b182a8c4727fff819c87eb126a0d3b1ab11dba5e54379630b7aa727cda",
+    "stateId": "sha256+design+policy:9f1650303f7c80451d80897bd71fc4238ee13dbea60d38693b9e9a8043ebff61",
     "by": "agent",
     "reviewer": {
       "id": "claude-code",
@@ -19,7 +19,7 @@
     },
     "session": "db8b86cf-fde6-4e4d-9275-2bde186863bc",
     "verdict": "approved",
-    "at": "2026-12-20T20:13:22.574Z"
+    "at": "2026-12-20T21:14:45.235Z"
   },
   "validatorVersion": "7.0.0-dev.64",
   "validationResult": {
@@ -350,7 +350,7 @@
     ".wai/specs/components/spec_doc_pages.yaml": "12e4e920eb5c56b9bbf9a3b1d236e17ae10a2ab98206b51b1a24c2716a13e5cf",
     ".wai/specs/components/spec_file_store.yaml": "9b15b39658ca0ef66be2fa8272b33c260ccafe36c63b31ea93ec9e7c474602bb",
     ".wai/specs/components/spec_index.yaml": "ca9778f23d1a8bb216040f322dc51812528ba2188906e342bd7833d399ce9e69",
-    ".wai/specs/components/spec_loader.yaml": "ab2d1f2ecb3815d16fbd049151a03f450075a43b384265f0f95b875a6f341d58",
+    ".wai/specs/components/spec_loader.yaml": "7c27b085edf660a497c81c3c81c2432742a327d2266064de530551c7d683b402",
     ".wai/specs/components/spec_maintenance_portal.yaml": "8bcdb49a4e1c8df6f644fa697bace3cfd59a80b8764b1c14943d8919058a255f",
     ".wai/specs/components/spec_registry.yaml": "a9154ea86c21ab8340bac804d4dcfc32080bd688c63186a15e7aad61224f682d",
     ".wai/specs/components/spec_search.yaml": "18f4334cb3f98f5aa6e6522ed607bd237a3d1203494dd550bed1e0c0093d1671",
@@ -736,7 +736,7 @@
     ".wai/specs/implementations/spec_doc_pages_impl.yaml": "58c8a02e802698b6108a1b81ccb6049f743b66e57620f04f05e2acda265236bf",
     ".wai/specs/implementations/spec_file_store_impl.yaml": "b80c730b1447a8a9182421ba54f9ad06a597c3c08884c3a1afcae5e227145b20",
     ".wai/specs/implementations/spec_index_impl.yaml": "14d5b1078424ebbb1bc99bcd3bf23969d188d04d3738e2858dd11bbac92d9f4c",
-    ".wai/specs/implementations/spec_loader_impl.yaml": "bd726cf95bb5c62937f83754664d5db5a9c84b842b0c6c629b21aa605cff15f6",
+    ".wai/specs/implementations/spec_loader_impl.yaml": "effb72e0868a751d8a40bb96c1c4d506171e8cf076d19948567980b6f892836f",
     ".wai/specs/implementations/spec_maintenance_portal_impl.yaml": "708cbc57150b588bec147ae491588eda6d7e74823ef1171bd588c7c6b21e3eda",
     ".wai/specs/implementations/spec_registry_impl.yaml": "a4c7feefd2bd28cac26747d7eec792d618054ed96b35844120e6e979cf45e045",
     ".wai/specs/implementations/spec_search_impl.yaml": "5aa2e029d55427166cbacc614bd4576fcc6e9c24e7bfc2eaa2e7a01ecbcf94cb",
@@ -2115,7 +2115,7 @@
   "parts": {
     "catalogue": "ab8ae6eba25071dfc731fc04110fe9255308b90690e8ad888a0a2f9e1b7dfbbb",
     "composition": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
-    "design": "6d1a13d70ba9e6accc75c1ac6923b73b377b235c0b467f86a495b42a87323aff",
+    "design": "d9e5c4caf705113d48002c8b3f372fd88dbdd078c22e2026cdce14894d621932",
     "rules": "4a60b488dd62b4e35c19f985d3270f68efb5079a629a91ce3f665cd87a51c0c4",
     "selections": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
@@ -2126,7 +2126,7 @@
       "grade": "exact"
     },
     "errors": 0,
-    "warnings": 8,
+    "warnings": 0,
     "notices": 126
   }
 }
