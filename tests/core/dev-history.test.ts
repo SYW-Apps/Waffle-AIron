@@ -275,12 +275,32 @@ describe('reset', () => {
     setVision(root, 'v2');
     bind(root);
     expect(() => reset('one')).toThrow(/dev holds changes no checkpoint holds/);
+    expect(() => reset('one')).toThrow(/or reset with discard to drop those changes/);
     expect(visionOf(root)).toBe('v2');
     const outcome = reset('one', { discard: true });
     expect(outcome).toEqual({ source: 'one', projects: [{ projectId: 'shop', from: 'one' }], discarded: true, wrote: true });
     expect(visionOf(root)).toBe('v1');
     expect(stagingLeft(root)).toEqual([]);
     expect(logLines(root).at(-1)).toMatchObject({ kind: 'reset', source: 'one', discarded: true, by: 'robbe' });
+  });
+
+  it('answers a dry run without --discard on unsaved dev, saying the reset would discard them, and writes nothing', () => {
+    const root = mkTmp();
+    initProject(root, 'shop', 'v1');
+    bind(root);
+    take('one');
+    setVision(root, 'v2');
+    bind(root);
+    const logged = logLines(root).length;
+    const outcome = reset('one', { dryRun: true });
+    expect(outcome).toEqual({ source: 'one', projects: [{ projectId: 'shop', from: 'one' }], discarded: true, wrote: false });
+    expect(visionOf(root)).toBe('v2');
+    expect(stagingLeft(root)).toEqual([]);
+    expect(logLines(root).length).toBe(logged);
+    // A real reset without --discard is still refused.
+    bind(root);
+    expect(() => reset('one')).toThrow(/dev holds changes no checkpoint holds/);
+    expect(visionOf(root)).toBe('v2');
   });
 
   it('resets without --discard when one checkpoint holds dev as it stands', () => {

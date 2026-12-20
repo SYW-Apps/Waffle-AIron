@@ -386,9 +386,9 @@ export async function importAttached(target: RemoteTarget, file: string): Promis
 }
 
 /** remote_orchestrator.checkpointAttached — take a checkpoint of the ATTACHED project's dev on the instance. */
-export async function checkpointAttached(target: RemoteTarget, name: string | undefined = undefined, keep: boolean): Promise<string> {
+export async function checkpointAttached(target: RemoteTarget, name: string | undefined = undefined, keep: boolean, agent?: string): Promise<string> {
   // Step 1: forward to the remote adapter; a refusal surfaces as the adapter's error.
-  return takeRemoteCheckpoint(target, name, keep);
+  return takeRemoteCheckpoint(target, name, keep, agent);
 }
 
 /** remote_orchestrator.checkpointsAttached — the ATTACHED project's checkpoints, newest first. */
@@ -398,15 +398,15 @@ export async function checkpointsAttached(target: RemoteTarget): Promise<string>
 }
 
 /** remote_orchestrator.removeCheckpointAttached — remove a checkpoint of the ATTACHED project. */
-export async function removeCheckpointAttached(target: RemoteTarget, name: string): Promise<string> {
+export async function removeCheckpointAttached(target: RemoteTarget, name: string, agent?: string): Promise<string> {
   // Step 1: forward to the remote adapter; a refusal surfaces as the adapter's error.
-  return removeRemoteCheckpoint(target, name);
+  return removeRemoteCheckpoint(target, name, agent);
 }
 
 /** remote_orchestrator.resetAttached — reset the ATTACHED project's dev on the instance. */
-export async function resetAttached(target: RemoteTarget, source: string, discard: boolean, dryRun: boolean): Promise<string> {
+export async function resetAttached(target: RemoteTarget, source: string, discard: boolean, dryRun: boolean, agent?: string): Promise<string> {
   // Step 1: forward to the remote adapter; a refusal surfaces as the adapter's error.
-  return resetRemoteDev(target, source, discard, dryRun);
+  return resetRemoteDev(target, source, discard, dryRun, agent);
 }
 
 // ── `wairon remote <action>` ────────────────────────────────────────────────

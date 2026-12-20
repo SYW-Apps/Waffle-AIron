@@ -1443,7 +1443,7 @@ export function buildProgram(): Command {
 
   program
     .command('reset <source>')
-    .description("Reset dev's design to a checkpoint (its name) or a released version (<stage>@<number>), for a family root every project member's too, all or nothing: the specs, catalogue, lock record, inputs and the policy of project.yaml come from the source, every other setting stays dev's, and no new approval is owed. Refused while dev holds changes no checkpoint holds (take one, or pass --discard). With git it refuses: cut a hotfix branch from the released version's stage-branch commit")
+    .description("Reset dev's design to a checkpoint (its name) or a released version (<stage>@<number>), for a family root every project member's too, all or nothing: the specs, catalogue, lock record, inputs and the policy of project.yaml come from the source, every other setting stays dev's, and no new approval is owed. Refused while dev holds changes no checkpoint holds (take one, or pass --discard; a --dry-run is not refused for it and says the reset would discard them). With git it refuses: cut a hotfix branch from the released version's stage-branch commit")
     .option('--discard', 'reset even when dev holds changes no checkpoint holds, discarding them')
     .option('--dry-run', 'judge and answer the reset, write nothing')
     .addOption(new Option('--via <agent>', 'the agent running it (sdd_reset_dev passes it)').hideHelp())

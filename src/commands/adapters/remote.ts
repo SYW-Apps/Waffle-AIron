@@ -279,9 +279,9 @@ function checkpointAnswerOf(payload: unknown): CheckpointAnswer | null {
  * bound hosted project with the name and keep; the answer rendered, a refusal
  * raised verbatim.
  */
-export async function takeRemoteCheckpoint(target: RemoteTarget, name: string | undefined = undefined, keep: boolean): Promise<string> {
-  // Step 1: call the hosted checkpoint tool; a refusal rises as the instance worded it.
-  const payload = await callTool(target, 'sdd_checkpoint', { action: 'take', ...(name !== undefined ? { name } : {}), keep });
+export async function takeRemoteCheckpoint(target: RemoteTarget, name: string | undefined = undefined, keep: boolean, agent?: string): Promise<string> {
+  // Step 1: call the hosted checkpoint tool, naming the agent when one runs it; a refusal rises as the instance worded it.
+  const payload = await callTool(target, 'sdd_checkpoint', { action: 'take', ...(name !== undefined ? { name } : {}), keep, ...(agent !== undefined ? { agent } : {}) });
   const taken = checkpointAnswerOf(payload)?.taken;
   if (taken === undefined) return asText(payload);
   const lines = [`Took checkpoint ${taken.checkpoint.name}${taken.checkpoint.kept ? ' (kept until removed)' : ''} on ${target.url}, by ${taken.checkpoint.takenBy}${taken.checkpoint.via !== undefined ? ` via ${taken.checkpoint.via}` : ''}.`];
@@ -303,9 +303,9 @@ export async function remoteCheckpoints(target: RemoteTarget): Promise<string> {
 }
 
 /** cli_remote_adapter.removeRemoteCheckpoint — sdd_checkpoint (action remove) on the bound hosted project; a refusal raised verbatim. */
-export async function removeRemoteCheckpoint(target: RemoteTarget, name: string): Promise<string> {
-  // Step 1: call the hosted checkpoint tool with the name.
-  const payload = await callTool(target, 'sdd_checkpoint', { action: 'remove', name });
+export async function removeRemoteCheckpoint(target: RemoteTarget, name: string, agent?: string): Promise<string> {
+  // Step 1: call the hosted checkpoint tool with the name, and the agent when one runs it.
+  const payload = await callTool(target, 'sdd_checkpoint', { action: 'remove', name, ...(agent !== undefined ? { agent } : {}) });
   const removed = checkpointAnswerOf(payload)?.removed;
   if (removed === undefined) return asText(payload);
   return `Removed checkpoint ${removed.name}${removed.kept ? ' (it was kept)' : ''} on ${target.url}.`;
@@ -316,9 +316,9 @@ export async function removeRemoteCheckpoint(target: RemoteTarget, name: string)
  * project with the source, discard and dryRun; the answer rendered, a refusal
  * raised verbatim.
  */
-export async function resetRemoteDev(target: RemoteTarget, source: string, discard: boolean, dryRun: boolean): Promise<string> {
-  // Step 1: call the hosted reset; a refusal rises as the instance worded it.
-  const payload = await callTool(target, 'sdd_reset_dev', { source, ...(discard ? { discard: true } : {}), ...(dryRun ? { dryRun: true } : {}) });
+export async function resetRemoteDev(target: RemoteTarget, source: string, discard: boolean, dryRun: boolean, agent?: string): Promise<string> {
+  // Step 1: call the hosted reset, naming the agent when one runs it; a refusal rises as the instance worded it.
+  const payload = await callTool(target, 'sdd_reset_dev', { source, ...(discard ? { discard: true } : {}), ...(dryRun ? { dryRun: true } : {}), ...(agent !== undefined ? { agent } : {}) });
   if (typeof payload !== 'object' || payload === null || !Array.isArray((payload as ResetOutcome).projects)) return asText(payload);
   const outcome = payload as ResetOutcome;
   const lines = [outcome.wrote

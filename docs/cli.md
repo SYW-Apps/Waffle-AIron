@@ -1095,7 +1095,8 @@ Refused, naming the fix, when:
   no longer holds: put it back with `wairon stage import`), or a checkpoint holds another family than dev's;
 - the project is a part or a contained member (reset the root), or lies in a git repository.
 
-`--dry-run` judges the reset and prints what each project would be reset to, writing nothing. With git a
+`--dry-run` judges the reset and prints what each project would be reset to, writing nothing. It is not
+refused for changes no checkpoint holds: it says the reset would discard them. With git a
 reset is a hotfix branch cut from the released version's stage-branch commit. A production fix without
 git: take a checkpoint, reset to the released version, fix, lock, promote, then take a checkpoint of the fix
 (or pass `--discard`), reset to the first checkpoint, and make the fix again in dev. The MCP tool `sdd_reset_dev`

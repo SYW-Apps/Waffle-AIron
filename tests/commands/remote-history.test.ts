@@ -54,6 +54,19 @@ describe('the checkpoint tools over the instance', () => {
     expect(calls.requests).toEqual([{ name: 'sdd_checkpoint', args: { action: 'take', keep: false } }]);
   });
 
+  it('names the agent running it when one does, and sends none otherwise', async () => {
+    answer({ action: 'take', taken: { checkpoint, dropped: [] } });
+    await takeRemoteCheckpoint(target, 'one', false, 'claude');
+    answer({ action: 'remove', removed: checkpoint });
+    await removeRemoteCheckpoint(target, 'one', 'claude');
+    await removeRemoteCheckpoint(target, 'one');
+    expect(calls.requests).toEqual([
+      { name: 'sdd_checkpoint', args: { action: 'take', name: 'one', keep: false, agent: 'claude' } },
+      { name: 'sdd_checkpoint', args: { action: 'remove', name: 'one', agent: 'claude' } },
+      { name: 'sdd_checkpoint', args: { action: 'remove', name: 'one' } },
+    ]);
+  });
+
   it('lists the checkpoints (action list), or says there are none', async () => {
     answer({ action: 'list', checkpoints: [] });
     expect(await remoteCheckpoints(target)).toMatch(/No checkpoints on the instance/);
@@ -92,6 +105,12 @@ describe('the reset over the instance', () => {
     expect(text).toMatch(/api \(api\): before-fix/);
   });
 
+  it('names the agent running the reset when one does', async () => {
+    answer({ source: 'one', projects: [{ projectId: 'shop', from: 'one' }], discarded: false, wrote: true });
+    await resetRemoteDev(target, 'one', false, true, 'claude');
+    expect(calls.requests).toEqual([{ name: 'sdd_reset_dev', args: { source: 'one', dryRun: true, agent: 'claude' } }]);
+  });
+
   it('raises a refusal verbatim (the CLI exits non-zero, never printing a reset)', async () => {
     calls.answer = { isError: true, content: [{ type: 'text', text: 'dev holds changes no checkpoint holds: take a checkpoint, or pass --discard' }] };
     await expect(resetRemoteDev(target, 'before-fix', false, false)).rejects.toThrow(/no checkpoint holds/);
@@ -105,11 +124,17 @@ describe('the orchestrator forwards unchanged', () => {
     await checkpointsAttached(target);
     await removeCheckpointAttached(target, 'one');
     await resetAttached(target, 'one', false, true);
+    await checkpointAttached(target, 'one', false, 'claude');
+    await removeCheckpointAttached(target, 'one', 'claude');
+    await resetAttached(target, 'one', false, true, 'claude');
     expect(calls.requests).toEqual([
       { name: 'sdd_checkpoint', args: { action: 'take', name: 'one', keep: false } },
       { name: 'sdd_checkpoint', args: { action: 'list' } },
       { name: 'sdd_checkpoint', args: { action: 'remove', name: 'one' } },
       { name: 'sdd_reset_dev', args: { source: 'one', dryRun: true } },
+      { name: 'sdd_checkpoint', args: { action: 'take', name: 'one', keep: false, agent: 'claude' } },
+      { name: 'sdd_checkpoint', args: { action: 'remove', name: 'one', agent: 'claude' } },
+      { name: 'sdd_reset_dev', args: { source: 'one', dryRun: true, agent: 'claude' } },
     ]);
   });
 });

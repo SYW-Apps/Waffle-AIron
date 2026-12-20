@@ -790,10 +790,10 @@ export const devHistory: DevHistory = {
 
   prepare(request, family, held) {
     const nodes = family;
-    // Step 1: changes no checkpoint holds, and no discard?
-    if (!held && !request.discard) {
-      // Step 2: refuse, writing nothing.
-      throw new WaironError(`dev holds changes no checkpoint holds (${family.map((n) => describeNode(n, nodes)).join(', ')} as it stands is held by no one checkpoint): take a checkpoint first (\`wairon checkpoint\`, sdd_checkpoint), or pass --discard to drop those changes`);
+    // Step 1: changes no checkpoint holds, no discard, and not a dry run?
+    if (!held && !request.discard && !request.dryRun) {
+      // Step 2: refuse, writing nothing (a dry run is never refused for it: its answer's discarded says the reset would drop them).
+      throw new WaironError(`dev holds changes no checkpoint holds (${family.map((n) => describeNode(n, nodes)).join(', ')} as it stands is held by no one checkpoint): take a checkpoint first (\`wairon checkpoint\`, sdd_checkpoint), or reset with discard to drop those changes`);
     }
     // Step 3: what each project is reset to (its refusals stand).
     const plan = devHistory.sources(request, family);

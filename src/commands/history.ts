@@ -57,7 +57,7 @@ export async function runCheckpoint(name?: string, keep?: boolean, via?: string)
   // Step 2: attached?
   if (target) {
     // Steps 3-4: taken on the instance (a refusal rises as the instance worded it).
-    console.log(await checkpointAttached(target, name, keep === true));
+    console.log(await checkpointAttached(target, name, keep === true, via));
     return;
   }
   assertProjectInitialized();
@@ -109,7 +109,7 @@ export async function runCheckpointRemove(name: string, via?: string): Promise<v
   // Step 2: attached?
   if (target) {
     // Steps 3-4: removed on the instance (a refusal rises as the instance worded it).
-    console.log(await removeCheckpointAttached(target, name));
+    console.log(await removeCheckpointAttached(target, name, via));
     return;
   }
   assertProjectInitialized();
@@ -149,7 +149,7 @@ export async function runReset(source: string, discard?: boolean, dryRun?: boole
   // Step 2: attached?
   if (target) {
     // Steps 3-4: reset on the instance; a refusal is never printed as a reset (it rises, exit non-zero).
-    console.log(await resetAttached(target, source, discard === true, dryRun === true));
+    console.log(await resetAttached(target, source, discard === true, dryRun === true, via));
     return;
   }
   assertProjectInitialized();

@@ -94,12 +94,12 @@ describe('wairon checkpoint', () => {
     mocks.resetAttached.mockResolvedValue('Reset dev to one on https://x.');
     await runCheckpoint('one', true, 'claude');
     await runCheckpointList();
-    await runCheckpointRemove('one');
-    await runReset('one', true, false);
-    expect(mocks.checkpointAttached).toHaveBeenCalledWith(target, 'one', true);
+    await runCheckpointRemove('one', 'claude');
+    await runReset('one', true, false, 'claude');
+    expect(mocks.checkpointAttached).toHaveBeenCalledWith(target, 'one', true, 'claude');
     expect(mocks.checkpointsAttached).toHaveBeenCalledWith(target);
-    expect(mocks.removeCheckpointAttached).toHaveBeenCalledWith(target, 'one');
-    expect(mocks.resetAttached).toHaveBeenCalledWith(target, 'one', true, false);
+    expect(mocks.removeCheckpointAttached).toHaveBeenCalledWith(target, 'one', 'claude');
+    expect(mocks.resetAttached).toHaveBeenCalledWith(target, 'one', true, false, 'claude');
     expect(out.join('\n')).toMatch(/Took checkpoint one on https:\/\/x[\s\S]*Reset dev to one on https:\/\/x/);
     expect(mocks.takeCheckpoint).not.toHaveBeenCalled();
     expect(mocks.listCheckpoints).not.toHaveBeenCalled();
