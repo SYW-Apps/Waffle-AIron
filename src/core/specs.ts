@@ -5000,10 +5000,16 @@ export class SpecWorkspace {
     if (bound?.record.parts.some((p) => p.alias === head)) {
       return { alias: head, project: idOf(bound) ?? '', root: '.', source: 'part', problem: `"${head}" is a part of this project: its subsystems are this project's own and it has no L0 of its own — read this project's L0 as "system"` };
     }
-    // A declared external: its L0 is not held here, and deciding its names is a pinned spec read's, so no pin is read.
+    // A declared external: its L0 is not held here. Its pin, as reference_resolver.pins decides it, is read only for the names it lists.
     const declared = bound?.record.config ? declaredExternals(bound.record.config).find((d) => d.alias === head) : undefined;
     if (declared) {
-      return { alias: head, project: declared.project, root: '.', source: 'external', problem: `"${head}" is an external of this project: its L0 is not held here; its exports are read by "${head}::<name>" (a pinned spec read)` };
+      const snapshot = bound ? rootPins(bound).find((p) => p.alias === head)?.snapshot : undefined;
+      const exports = snapshot ? [...snapshot.interfaces.map((e) => e.id), ...(snapshot.exportedTypes ?? []).map((t) => t.id)] : [];
+      const named = !snapshot ? ' — it holds no pin' : exports.length > 0 ? ` — its pin exports (${exports.join(', ')})` : ' — its pin exports nothing';
+      return {
+        alias: head, project: declared.project, root: '.', source: 'external', ...(snapshot ? { exports } : {}),
+        problem: `"${head}" is an external of this project: its L0 is not held here${named}; read each as "${head}::<name>" (a pinned spec read)`,
+      };
     }
     return { alias: head, project: '', root: '.', source: 'unknown', problem: `"${head}" is no member, part or external of this project, so "${id}" names no L0 — this project's own L0 is read as "system"` };
   }
