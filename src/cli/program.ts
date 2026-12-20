@@ -87,6 +87,14 @@ import { runMethodRename, runMethodRenameParam } from '../commands/method.js';
 // ---------------------------------------------------------------------------
 
 /**
+ * cli_portal.domainsList — `wairon domains list`, dispatched to cli_runner.runDomainsList.
+ * A handler of its own: its command word `list` is also `wairon list`'s.
+ */
+async function domainsList(): Promise<void> {
+  await runDomainsList();
+}
+
+/**
  * cli_portal.checkpointList — `wairon checkpoint list`, dispatched to cli_runner.runCheckpointList.
  * A handler of its own: its command word `list` is also `wairon list`'s.
  */
@@ -1162,9 +1170,7 @@ export function buildProgram(): Command {
     .command('list')
     .alias('ls')
     .description('List all tracked domains')
-    .action(async () => {
-      await runDomainsList();
-    });
+    .action(domainsList);
 
   domainsCmd
     .command('scan')
