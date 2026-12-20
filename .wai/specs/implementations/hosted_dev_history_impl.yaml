@@ -5,6 +5,8 @@ description: >-
   root bound; pre-authorized throughout.
 contract: ihosted_dev_history
 sourcePath: src/server/hosted-dev-history.ts
+injectedParams:
+  - cfg
 methods:
   - name: take
     narrative:
@@ -233,4 +235,4 @@ methods:
         error: the failure the locking raised
 status: complete
 createdAt: '2026-12-20T00:05:55.686Z'
-updatedAt: '2026-12-20T00:26:49.074Z'
+updatedAt: '2026-12-20T12:18:22.567Z'

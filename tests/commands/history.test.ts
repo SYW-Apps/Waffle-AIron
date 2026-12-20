@@ -9,13 +9,23 @@ const mocks = vi.hoisted(() => ({
   listCheckpoints: vi.fn(),
   removeCheckpoint: vi.fn(),
   resetDev: vi.fn(),
+  checkpointAttached: vi.fn(),
+  checkpointsAttached: vi.fn(),
+  removeCheckpointAttached: vi.fn(),
+  resetAttached: vi.fn(),
 }));
 
 vi.mock('../../src/config/paths.js', async (importActual) => ({
   ...(await importActual<Record<string, unknown>>()),
   assertProjectInitialized: () => undefined,
 }));
-vi.mock('../../src/commands/remote.js', () => ({ resolveTarget: mocks.resolveTarget }));
+vi.mock('../../src/commands/remote.js', () => ({
+  resolveTarget: mocks.resolveTarget,
+  checkpointAttached: mocks.checkpointAttached,
+  checkpointsAttached: mocks.checkpointsAttached,
+  removeCheckpointAttached: mocks.removeCheckpointAttached,
+  resetAttached: mocks.resetAttached,
+}));
 vi.mock('../../src/commands/adapters/core.js', () => ({
   localApprover: () => ({ id: 'robbe <r@example.com>', source: 'git' }),
   takeCheckpoint: mocks.takeCheckpoint,
@@ -75,14 +85,33 @@ describe('wairon checkpoint', () => {
     expect(out.join('\n')).toMatch(/Removed checkpoint one/);
   });
 
-  it('refuses in an attached checkout without touching the local one', async () => {
-    mocks.resolveTarget.mockReturnValue({ url: 'https://x', project: 'p', token: 't' });
-    await expect(runCheckpoint('one')).rejects.toThrow(/attached to a hosted project/);
-    await expect(runCheckpointList()).rejects.toThrow(/attached/);
-    await expect(runCheckpointRemove('one')).rejects.toThrow(/attached/);
-    await expect(runReset('one')).rejects.toThrow(/attached/);
+  it('forwards to the instance in an attached checkout, never touching the local one', async () => {
+    const target = { url: 'https://x', projectId: 'p', token: 't' };
+    mocks.resolveTarget.mockReturnValue(target);
+    mocks.checkpointAttached.mockResolvedValue('Took checkpoint one on https://x');
+    mocks.checkpointsAttached.mockResolvedValue('one — taken');
+    mocks.removeCheckpointAttached.mockResolvedValue('Removed checkpoint one on https://x.');
+    mocks.resetAttached.mockResolvedValue('Reset dev to one on https://x.');
+    await runCheckpoint('one', true, 'claude');
+    await runCheckpointList();
+    await runCheckpointRemove('one');
+    await runReset('one', true, false);
+    expect(mocks.checkpointAttached).toHaveBeenCalledWith(target, 'one', true);
+    expect(mocks.checkpointsAttached).toHaveBeenCalledWith(target);
+    expect(mocks.removeCheckpointAttached).toHaveBeenCalledWith(target, 'one');
+    expect(mocks.resetAttached).toHaveBeenCalledWith(target, 'one', true, false);
+    expect(out.join('\n')).toMatch(/Took checkpoint one on https:\/\/x[\s\S]*Reset dev to one on https:\/\/x/);
     expect(mocks.takeCheckpoint).not.toHaveBeenCalled();
+    expect(mocks.listCheckpoints).not.toHaveBeenCalled();
+    expect(mocks.removeCheckpoint).not.toHaveBeenCalled();
     expect(mocks.resetDev).not.toHaveBeenCalled();
+  });
+
+  it('lets an attached refusal through as an error, never printed as a reset', async () => {
+    mocks.resolveTarget.mockReturnValue({ url: 'https://x', projectId: 'p', token: 't' });
+    mocks.resetAttached.mockRejectedValue(new Error('Forbidden — caller may not reset this project\'s dev'));
+    await expect(runReset('one')).rejects.toThrow(/may not reset/);
+    expect(out.join('\n')).not.toMatch(/Reset dev to/);
   });
 });
 

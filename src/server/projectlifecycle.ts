@@ -12,6 +12,8 @@ import { appendAuditEvent, effectiveAuditPolicy } from './audit.js';
 import { UnauthenticatedError, ForbiddenError } from './errors.js';
 import * as hostedLock from './hosted-lock.js';
 import * as hostedPromotion from './hosted-promotion.js';
+import * as hostedDevHistory from './hosted-dev-history.js';
+import type { Checkpoint, CheckpointAction, CheckpointAnswer, CheckpointTaken, ResetOutcome } from '../models/history.js';
 import type { PromotionOutcome, PromotionRun, StageVersion } from '../models/stages.js';
 import type { StageHolding } from '../validator/stages.js';
 import * as approvalPolicy from './approval-policy.js';
@@ -1153,7 +1155,7 @@ export function promoteStage(
   // Steps 1-4.
   const principal = requirePromoter(cfg, credential, projectId, 'promote');
   // Step 5: the family authorized before anything of it is read or locked.
-  const members = authorizeFamily(cfg, principal, projectId);
+  const members = authorizeFamily(cfg, principal, projectId, STAGE_PROMOTE_CAPABILITY);
   // Step 6: without an agent label, a decider promotes as the human approver.
   const decide = authorize(cfg.dataDir, principal, APPROVAL_DECIDE_CAPABILITY, 'project', projectId);
   // Step 7.
@@ -1180,7 +1182,8 @@ export function promoteStage(
   const movedMembers = (outcome.members ?? []).filter((m) => m.promotion?.wrote === true);
   // Steps 13-17: a written promotion is audited, best effort.
   if (outcome.promotion?.wrote === true || movedMembers.length > 0) {
-    tryAppendAudit(cfg, buildAuditEvent(principal, 'stage.promoted', 'security', {
+    // stage.reverted when the request names a version to put back, else stage.promoted.
+    tryAppendAudit(cfg, buildAuditEvent(principal, version !== undefined ? 'stage.reverted' : 'stage.promoted', 'security', {
       category: 'project',
       target: projectId,
       projectId,
@@ -1207,50 +1210,230 @@ export function promoteStage(
   return outcome;
 }
 
+/** How a family action's refusals word it, by the permission each member needs. */
+interface FamilyWording {
+  /** The member record acted on alone: "<id> is a member record ...: a contained member <alone> only with its root". */
+  alone: string;
+  /** What the caller is told to act on instead: "<act> "<parent>" (or the root of its family)". */
+  act: string;
+  /** "caller may not <covers>: it needs <permission> over each". */
+  covers: string;
+  /** Why every member needs it. */
+  whole: string;
+}
+
+/** The wording of each family action: a promotion (stage:promote), a checkpoint (project:read) and a reset (project:write). */
+const FAMILY_WORDING: Record<string, FamilyWording> = {
+  [STAGE_PROMOTE_CAPABILITY]: {
+    alone: 'promotes',
+    act: 'promote',
+    covers: 'promote the members this promotion moves',
+    whole: 'promoting the project promotes its whole family subtree with it',
+  },
+  [PROJECT_READ_CAPABILITY]: {
+    alone: 'is checkpointed',
+    act: 'take the checkpoint of',
+    covers: 'read the members this checkpoint copies',
+    whole: 'a checkpoint of the project holds its whole family subtree with it',
+  },
+  [PROJECT_WRITE_CAPABILITY]: {
+    alone: 'is reset',
+    act: 'reset',
+    covers: 'reset the members this reset replaces',
+    whole: 'resetting the project resets its whole family subtree with it',
+  },
+};
+
 /**
- * project_lifecycle_orchestrator.authorizeFamily — promoteStage's family
- * authorization, before anything of the family is read or locked: a member
- * record promoted alone refuses, naming its parent only when the caller may
- * promote or read it; then every project member the promotion may move, at
- * every depth, needs stage:promote over its own record, a refusal naming or
+ * project_lifecycle_orchestrator.authorizeFamily — the family authorization of
+ * every hosted action a family root takes for its whole family (a promotion,
+ * a checkpoint, a reset), before anything of the family is read or locked: a
+ * member record acted on alone refuses, naming its parent only when the caller
+ * may act on or read it; then every project member the action covers, at
+ * every depth, needs the permission over its own record, a refusal naming or
  * counting each by the naming rule. Answers the members, every one
  * authorized. Writes nothing.
  */
-export function authorizeFamily(cfg: HostConfig, principal: Principal, projectId: string): HostedStageMember[] {
+export function authorizeFamily(cfg: HostConfig, principal: Principal, projectId: string, permission: string): HostedStageMember[] {
+  const wording = FAMILY_WORDING[permission] ?? {
+    alone: 'moves',
+    act: 'act on',
+    covers: 'act on the members this action covers',
+    whole: 'acting on the project acts on its whole family subtree with it',
+  };
   // Step 1: every hosted record, for whether another record is the project's parent.
   const parentId = listProjectRecords(cfg.dataDir).find((r) => r.id === projectId)?.parentProjectId;
-  // Steps 2-4: a member record promotes only with its root, naming its parent only to a caller who may promote or read it.
+  // Steps 2-4: a member record moves only with its root, naming its parent only to a caller who may act on or read it.
   if (parentId !== undefined) {
     const nameable = authorize(cfg.dataDir, principal, PROJECT_READ_CAPABILITY, 'project', parentId).value === 'yes'
-      || authorize(cfg.dataDir, principal, STAGE_PROMOTE_CAPABILITY, 'project', parentId).value === 'yes';
+      || authorize(cfg.dataDir, principal, permission, 'project', parentId).value === 'yes';
     throw new Error(nameable
-      ? `"${projectId}" is a member record of "${parentId}": a contained member promotes only with its root — promote "${parentId}" (or the root of its family)`
-      : `"${projectId}" is a member record: a contained member promotes only with its root — promote the root of its family`);
+      ? `"${projectId}" is a member record of "${parentId}": a contained member ${wording.alone} only with its root — ${wording.act} "${parentId}" (or the root of its family)`
+      : `"${projectId}" is a member record: a contained member ${wording.alone} only with its root — ${wording.act} the root of its family`);
   }
-  // Step 5: the project members the promotion may move with it, at every depth (a git-source or `../` member refuses there).
+  // Step 5: the project members the action covers, at every depth (a git-source or `../` member refuses there).
   const members = hostedPromotion.members(cfg, projectId);
-  // Steps 6-8: stage:promote over every member record; for one below a direct member, whether its parent's record may be named.
-  const promotable = new Set<string>();
+  // Steps 6-8: the permission over every member record; for one below a direct member, whether its parent's record may be named.
+  const permitted = new Set<string>();
   const nameable = new Set<string>();
   for (const member of members) {
-    if (authorize(cfg.dataDir, principal, STAGE_PROMOTE_CAPABILITY, 'project', member.recordId).value === 'yes') promotable.add(member.recordId);
+    if (authorize(cfg.dataDir, principal, permission, 'project', member.recordId).value === 'yes') permitted.add(member.recordId);
   }
   for (const member of members) {
     const parent = member.parentRecordId;
-    if (parent === undefined || promotable.has(parent) || authorize(cfg.dataDir, principal, PROJECT_READ_CAPABILITY, 'project', parent).value === 'yes') {
+    if (parent === undefined || permitted.has(parent) || authorize(cfg.dataDir, principal, PROJECT_READ_CAPABILITY, 'project', parent).value === 'yes') {
       nameable.add(member.recordId);
     }
   }
-  // Steps 9-10: a member the caller may not promote refuses, executing nothing, named or counted.
-  const refused = members.filter((m) => !promotable.has(m.recordId));
+  // Steps 9-10: a member the caller may not act on refuses, executing nothing, named or counted.
+  const refused = members.filter((m) => !permitted.has(m.recordId));
   if (refused.length > 0) {
     const named = refused.filter((m) => nameable.has(m.recordId)).map((m) => `"${m.alias}"`);
     const counted = refused.length - named.length;
     const listed = [...named, ...(counted > 0 ? [`and ${counted} member project(s) you cannot read`] : [])].join(', ');
-    throw new ForbiddenError(`caller may not promote the members this promotion moves: it needs stage:promote over each (${listed}); promoting the project promotes its whole family subtree with it`);
+    throw new ForbiddenError(`caller may not ${wording.covers}: it needs ${permission} over each (${listed}); ${wording.whole}`);
   }
   // Step 11: the members, every one authorized.
   return members;
+}
+
+// ── dev history: a hosted project's checkpoints and the reset of its dev ──
+
+/**
+ * sdd_checkpoint on a hosted project: list needs project:read over the
+ * project's own record; take and remove need project:write over it, and take
+ * project:read over every member record of its family subtree too (it copies
+ * each member's design and writes only the project's own checkpoint store).
+ * `approval` refuses as `no` does: a checkpoint runs no approval request. Who
+ * takes or removes it is the caller's subject; the agent label the call
+ * names, else the caller's token label. A take or a remove appends a
+ * security-level audit event, best effort. Answers the CheckpointAnswer.
+ */
+export function checkpoint(
+  cfg: HostConfig,
+  credential: string | null,
+  projectId: string,
+  action: CheckpointAction,
+  name?: string,
+  keep?: boolean,
+  agent?: string,
+): CheckpointAnswer {
+  // Step 1.
+  const principal = requirePrincipal(cfg, credential);
+  // Step 2: project:read to list, project:write to take or remove.
+  const needed = action === 'list' ? PROJECT_READ_CAPABILITY : PROJECT_WRITE_CAPABILITY;
+  const decided = authorize(cfg.dataDir, principal, needed, 'project', projectId);
+  // Steps 3-4: a checkpoint runs no approval request.
+  if (decided.value !== 'yes') {
+    throw new ForbiddenError(`caller may not ${action} this project's checkpoints: it needs ${needed} over it (decided at ${describeDecision(decided)})`);
+  }
+  const by = approverOf(principal.subject).id;
+  const via = agentLabelOf(principal, agent ?? '');
+  let answer: CheckpointAnswer;
+  let members: HostedStageMember[] = [];
+  // Step 5: by action.
+  if (action === 'list') {
+    // Steps 6-7.
+    return { action, checkpoints: hostedDevHistory.checkpoints(cfg, projectId) };
+  } else if (action === 'remove') {
+    if (name === undefined || name.trim() === '') throw new Error('sdd_checkpoint remove needs the checkpoint\'s name (name)');
+    // Steps 8-9.
+    const removed: Checkpoint = hostedDevHistory.remove(cfg, projectId, name, by, via);
+    answer = { action, removed };
+  } else {
+    // Step 10: the family authorized with project:read before anything of it is read or locked.
+    members = authorizeFamily(cfg, principal, projectId, PROJECT_READ_CAPABILITY);
+    // Step 11.
+    const taken: CheckpointTaken = hostedDevHistory.take(cfg, projectId, {
+      ...(name !== undefined && name !== '' ? { name } : {}),
+      keep: keep === true,
+      by,
+      via,
+    }, members);
+    answer = { action, taken };
+  }
+  // Steps 12-15: the audit event, best effort.
+  tryAppendAudit(cfg, answer.taken !== undefined
+    ? buildAuditEvent(principal, 'checkpoint.taken', 'security', {
+      category: 'project',
+      target: projectId,
+      projectId,
+      metadata: JSON.stringify({
+        kind: 'checkpoint:take',
+        by,
+        via,
+        checkpoint: answer.taken.checkpoint.name,
+        kept: answer.taken.checkpoint.kept,
+        dropped: answer.taken.dropped,
+        ...(members.length > 0 ? { members: members.map((m) => ({ alias: m.alias, record: m.recordId })) } : {}),
+      }),
+    })
+    : buildAuditEvent(principal, 'checkpoint.removed', 'security', {
+      category: 'project',
+      target: projectId,
+      projectId,
+      metadata: JSON.stringify({ kind: 'checkpoint:remove', by, via, checkpoint: answer.removed?.name }),
+    }));
+  // Step 16.
+  return answer;
+}
+
+/**
+ * sdd_reset_dev on a hosted project: the caller needs project:write over the
+ * project's own record and over every member record of its family subtree
+ * (a reset replaces each member's dev with it). `approval` refuses as `no`
+ * does. Resets with the caller's subject as who resets and the agent label
+ * the call names, else the caller's token label. A reset that wrote appends a
+ * security-level dev.reset audit event, best effort. Answers the ResetOutcome.
+ */
+export function resetDev(
+  cfg: HostConfig,
+  credential: string | null,
+  projectId: string,
+  source: string,
+  discard?: boolean,
+  dryRun?: boolean,
+  agent?: string,
+): ResetOutcome {
+  // Step 1.
+  const principal = requirePrincipal(cfg, credential);
+  // Step 2.
+  const decided = authorize(cfg.dataDir, principal, PROJECT_WRITE_CAPABILITY, 'project', projectId);
+  // Steps 3-4: a reset runs no approval request.
+  if (decided.value !== 'yes') {
+    throw new ForbiddenError(`caller may not reset this project's dev: it needs project:write over it (decided at ${describeDecision(decided)})`);
+  }
+  // Step 5: the family authorized with project:write before anything of it is read or locked.
+  const members = authorizeFamily(cfg, principal, projectId, PROJECT_WRITE_CAPABILITY);
+  // Step 6: the ResetRequest.
+  const by = approverOf(principal.subject).id;
+  const via = agentLabelOf(principal, agent ?? '');
+  // Step 7.
+  const outcome = hostedDevHistory.reset(cfg, projectId, { source, discard: discard === true, dryRun: dryRun === true, by, via }, members);
+  // Steps 8-12: a reset that wrote is audited, best effort.
+  if (outcome.wrote) {
+    const byProject = new Map(members.map((m) => [m.projectId, m] as const));
+    const reset = outcome.projects.filter((p) => p.alias !== undefined).map((p) => ({
+      alias: p.alias,
+      ...(byProject.has(p.projectId) ? { record: byProject.get(p.projectId)!.recordId } : {}),
+      from: p.from,
+    }));
+    tryAppendAudit(cfg, buildAuditEvent(principal, 'dev.reset', 'security', {
+      category: 'project',
+      target: projectId,
+      projectId,
+      metadata: JSON.stringify({
+        kind: 'dev:reset',
+        by,
+        via,
+        source: outcome.source,
+        discarded: outcome.discarded,
+        ...(reset.length > 0 ? { members: reset } : {}),
+      }),
+    }));
+  }
+  // Step 13.
+  return outcome;
 }
 
 /** promoteStage step 12: each member's impact as the caller may see it, by the same rule as the root's. */

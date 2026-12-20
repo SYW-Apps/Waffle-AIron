@@ -16,8 +16,8 @@ import * as packs from './packs.js';
 import * as backupSchedule from './backup-schedule.js';
 import * as devTreeWatcher from './dev-watcher.js';
 import * as devCockpit from './dev-commands.js';
-import { existingProjectRoot, recordStageFolder } from './projects.js';
-import { addStagePlacement, removeStagePlacement, type StagePlacement } from '../utils/fs.js';
+import { existingProjectRoot, recordCheckpointFolder, recordStageFolder } from './projects.js';
+import { addCheckpointPlacement, addStagePlacement, removeCheckpointPlacement, removeStagePlacement, type CheckpointPlacement, type StagePlacement } from '../utils/fs.js';
 import * as hostValidator from './adapters/validator.js';
 import { bootstrapInstance } from './instance-bootstrap.js';
 import * as identityPortal from './identity-portal.js';
@@ -928,23 +928,42 @@ export function startHostServer(cfg: HostConfig): HostServerHandle {
       console.warn(`[wairon dev] ${tree.root} was written by wairon ${tree.writtenMajor}: the dev page offers the upgrade (or run "${upgradeCommandAt(cfg, tree.root)}" there)`);
     }
   }
-  // Step 6: outside the development server, place the stage stores before anything is
+  // Step 6: outside the development server, place the stage and checkpoint stores before anything is
   // served: every binding in the process then places a root's stage store in its record's
-  // own stage folder. The development server places nothing.
+  // own stage folder and its checkpoint store in its record's own checkpoint folder. The development server places nothing.
   const placement = placeStages(cfg);
   // A start that fails closes whichever listeners it opened and only then removes the placement
   // (serve does both): no placement outlives a server that never ran, and no listener serves without one.
   return serve(cfg, placement);
 }
 
-/** host_server.start step 6: this server's stage placement over its own data directory, added to the process; none in devMode. */
-function placeStages(cfg: HostConfig): StagePlacement | undefined {
+/** A hosting server's record placement: its stage placement and its checkpoint placement, added and removed together. */
+interface RecordPlacement {
+  stages: StagePlacement;
+  checkpoints: CheckpointPlacement;
+}
+
+/**
+ * host_server.start step 6: this server's record placement over its own data directory, added to
+ * the process — a bound root's stage store in its record's stage folder and its checkpoint store in
+ * its record's checkpoint folder; none in devMode.
+ */
+function placeStages(cfg: HostConfig): RecordPlacement | undefined {
   if (cfg.devMode === true) return undefined;
-  return addStagePlacement((root) => recordStageFolder(cfg.dataDir, root));
+  return {
+    stages: addStagePlacement((root) => recordStageFolder(cfg.dataDir, root)),
+    checkpoints: addCheckpointPlacement((root) => recordCheckpointFolder(cfg.dataDir, root)),
+  };
+}
+
+/** Remove this server's own record placement (another running server's stays). */
+function removeRecordPlacement(placement: RecordPlacement): void {
+  removeStagePlacement(placement.stages);
+  removeCheckpointPlacement(placement.checkpoints);
 }
 
 /** host_server.start steps 7-17: the listeners, the development server's watches and the background schedules. */
-function serve(cfg: HostConfig, placement: StagePlacement | undefined): HostServerHandle {
+function serve(cfg: HostConfig, placement: RecordPlacement | undefined): HostServerHandle {
   const dataServer = http.createServer((req, res) => routeData(cfg, req, res));
   const adminServer = http.createServer((req, res) => {
     void routeAdmin(cfg, req, res);
@@ -954,7 +973,7 @@ function serve(cfg: HostConfig, placement: StagePlacement | undefined): HostServ
     let pending = 2;
     const closed = (): void => {
       if (--pending === 0) {
-        if (placement) removeStagePlacement(placement);
+        if (placement) removeRecordPlacement(placement);
         then();
       }
     };
@@ -976,7 +995,7 @@ function serve(cfg: HostConfig, placement: StagePlacement | undefined): HostServ
 /** host_server.start steps 7-17 over the two listeners serve created. */
 function serveListeners(
   cfg: HostConfig,
-  placement: StagePlacement | undefined,
+  placement: RecordPlacement | undefined,
   dataServer: http.Server,
   adminServer: http.Server,
   abandon: (then: () => void) => void,
@@ -1077,7 +1096,7 @@ function serveListeners(
       // stage placement (another running server's stays).
       let open = 2;
       const drained = (): void => {
-        if (--open === 0 && placement) removeStagePlacement(placement);
+        if (--open === 0 && placement) removeRecordPlacement(placement);
       };
       dataServer.close(drained);
       adminServer.close(drained);

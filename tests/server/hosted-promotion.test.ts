@@ -12,7 +12,7 @@ import { createProjectRecord, recordStageFolder } from '../../src/server/project
 import * as hostCore from '../../src/server/adapters/core.js';
 import * as hostValidator from '../../src/server/adapters/validator.js';
 import { addStagePlacement, removeStagePlacement, runWithProjectRoot, type StagePlacement } from '../../src/utils/fs.js';
-import { invalidateSpecCache } from '../../src/core/specs.js';
+import { invalidateSpecCache, loadSystemSpec, saveSystemSpec } from '../../src/core/specs.js';
 import { mintUserToken, allow } from './helpers.js';
 import type { HostConfig } from '../../src/server/types.js';
 import type { PromotionOutcome, StageConsumerImpact } from '../../src/models/stages.js';
@@ -188,6 +188,32 @@ describe('hosted promotion over the request dispatch', () => {
     expect(fs.existsSync(path.join(stageFolder(), 'staging.yaml'))).toBe(false);
     expect(queryAuditEvents(dataDir, { action: 'stage.promoted' })).toEqual([]);
   }, 60_000);
+
+  it('a promotion that puts an earlier version back is audited as stage.reverted, a forward one as stage.promoted', async () => {
+    await lockDemo();
+    const human = token('u-reverter', 'yes', 'yes');
+    expect((await post(call('sdd_host_promote_stage', { stage: 'staging' }), human)).result?.isError).toBeFalsy();
+    // A second approved design, promoted as version 2.
+    runWithProjectRoot(demoRoot, () => {
+      invalidateSpecCache();
+      const system = loadSystemSpec()!;
+      saveSystemSpec({ ...system, vision: 'the second release' });
+      invalidateSpecCache();
+    });
+    const relocked = await post(call('sdd_host_lock_project'), token('u-locker-2', 'no', 'yes'));
+    expect(relocked.result?.isError, toolText(relocked)).toBeFalsy();
+    const second = await post(call('sdd_host_promote_stage', { stage: 'staging' }), human);
+    expect((JSON.parse(toolText(second)) as PromotionOutcome).promotion, toolText(second)).toMatchObject({ wrote: true, version: { number: 2 } });
+    expect(queryAuditEvents(dataDir, { action: 'stage.promoted' })).toHaveLength(2);
+    // Version 1 put back.
+    const reverted = await post(call('sdd_host_promote_stage', { stage: 'staging', version: 1 }), human);
+    expect(reverted.result?.isError, toolText(reverted)).toBeFalsy();
+    expect((JSON.parse(toolText(reverted)) as PromotionOutcome).promotion, toolText(reverted)).toMatchObject({ wrote: true });
+    const [event] = queryAuditEvents(dataDir, { action: 'stage.reverted' });
+    expect(event).toMatchObject({ level: 'security', projectId: 'demo' });
+    expect(JSON.parse(event.metadata!)).toMatchObject({ stage: 'staging', version: 1 });
+    expect(queryAuditEvents(dataDir, { action: 'stage.promoted' })).toHaveLength(2);
+  }, 120_000);
 
   it('prunes only with stage:promote, refusing a held version and auditing the prune', async () => {
     await lockDemo();

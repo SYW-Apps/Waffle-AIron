@@ -36,7 +36,7 @@ vi.mock('../../src/server/project-store.js', async (importOriginal) => {
   };
 });
 
-import { createProjectRecord, listProjectRecords, registerMemberRecord, removeProjectRecord } from '../../src/server/projects.js';
+import { createProjectRecord, listProjectRecords, recordCheckpointFolder, registerMemberRecord, removeProjectRecord } from '../../src/server/projects.js';
 
 // ---------------------------------------------------------------------------
 // project_write_registry create / remove and a hosted record's stage folder
@@ -203,5 +203,108 @@ describe('a hosted record\'s stage folder', () => {
     createProjectRecord(dataDir, 'third');
     removeProjectRecord(dataDir, 'third');
     expect(asideNames()).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// A hosted record's checkpoint folder (<data directory>/checkpoints/<id>/,
+// outside every tree) goes with its record as the stage folder does: set
+// aside then deleted on removal, moved with a re-key (after the stage folder),
+// refused when the re-key's target holds either folder, and renamed back when
+// a removal fails; a leftover is cleared by the next create of its id.
+// ---------------------------------------------------------------------------
+
+describe('a hosted record\'s checkpoint folder', () => {
+  let dataDir: string;
+  const folder = (kind: 'stages' | 'checkpoints', id: string): string => path.join(dataDir, kind, id);
+  const seed = (kind: 'stages' | 'checkpoints', id: string, text: string): void => {
+    fs.mkdirSync(folder(kind, id), { recursive: true });
+    fs.writeFileSync(path.join(folder(kind, id), 'marker.txt'), text);
+  };
+  const marker = (kind: 'stages' | 'checkpoints', id: string): string => fs.readFileSync(path.join(folder(kind, id), 'marker.txt'), 'utf8');
+  const asideNames = (kind: 'stages' | 'checkpoints'): string[] => {
+    const removed = path.join(dataDir, kind, '.removed');
+    return fs.existsSync(removed) ? fs.readdirSync(removed) : [];
+  };
+
+  beforeEach(() => {
+    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-checkpointfolders-'));
+  });
+
+  afterEach(() => {
+    injected.failRename = null;
+    injected.failRemove = null;
+    injected.failUpdate = false;
+    injected.renames = [];
+    try { fs.rmSync(dataDir, { recursive: true, force: true }); } catch { /* windows */ }
+  });
+
+  it('is placed at <data directory>/checkpoints/<record id>/ for the root of an active record, a member\'s derived root included', () => {
+    const root = createProjectRecord(dataDir, 'shop').rootPath;
+    registerMemberRecord(dataDir, { id: 'web', rootPath: '', status: 'active', createdAt: '', parentProjectId: 'shop', memberPath: 'web' });
+    expect(recordCheckpointFolder(dataDir, root)).toBe(folder('checkpoints', 'shop'));
+    expect(recordCheckpointFolder(dataDir, path.join(root, 'web'))).toBe(folder('checkpoints', 'web'));
+    expect(recordCheckpointFolder(dataDir, path.join(dataDir, 'nowhere'))).toBeNull();
+  });
+
+  it('is set aside then deleted with its record, the stage folder first, leaving nothing under either .removed/', () => {
+    createProjectRecord(dataDir, 'shop');
+    seed('stages', 'shop', 'versions');
+    seed('checkpoints', 'shop', 'checkpoints');
+    injected.renames = [];
+    removeProjectRecord(dataDir, 'shop');
+    expect(injected.renames.filter((from) => !from.endsWith('.tmp'))).toEqual([folder('stages', 'shop'), folder('checkpoints', 'shop')]);
+    expect(fs.existsSync(folder('checkpoints', 'shop'))).toBe(false);
+    expect(asideNames('checkpoints')).toEqual([]);
+    expect(asideNames('stages')).toEqual([]);
+  });
+
+  it('moves with a re-key after the stage folder, refused (moving nothing) when the target holds a checkpoint folder', () => {
+    createProjectRecord(dataDir, 'billing');
+    seed('stages', 'billing', 'versions');
+    seed('checkpoints', 'billing', 'checkpoints');
+    seed('checkpoints', 'ledger', 'someone else\'s');
+    injected.renames = [];
+    expect(() => removeProjectRecord(dataDir, 'billing', 'ledger')).toThrow(/cannot move its checkpoint folder to "ledger": a checkpoint folder is already held under that id\. Nothing was removed/);
+    expect(injected.renames).toEqual([]);
+    expect(listProjectRecords(dataDir).map((r) => r.id)).toEqual(['billing']);
+    expect(marker('stages', 'billing')).toBe('versions');
+    expect(fs.existsSync(folder('stages', 'ledger'))).toBe(false);
+    fs.rmSync(folder('checkpoints', 'ledger'), { recursive: true });
+    removeProjectRecord(dataDir, 'billing', 'ledger');
+    expect(listProjectRecords(dataDir)).toEqual([]);
+    expect(marker('stages', 'ledger')).toBe('versions');
+    expect(marker('checkpoints', 'ledger')).toBe('checkpoints');
+    expect(fs.existsSync(folder('checkpoints', 'billing'))).toBe(false);
+  });
+
+  it('a failed checkpoint set-aside refuses the removal, the stage folder already moved renamed back', () => {
+    createProjectRecord(dataDir, 'shop');
+    seed('stages', 'shop', 'versions');
+    seed('checkpoints', 'shop', 'checkpoints');
+    injected.failRename = (from) => from === folder('checkpoints', 'shop');
+    expect(() => removeProjectRecord(dataDir, 'shop')).toThrow(/cannot set its checkpoint folder aside.*Nothing was removed/);
+    expect(listProjectRecords(dataDir).map((r) => r.id)).toEqual(['shop']);
+    expect(marker('stages', 'shop')).toBe('versions');
+    expect(marker('checkpoints', 'shop')).toBe('checkpoints');
+    expect(asideNames('stages')).toEqual([]);
+  });
+
+  it('both are renamed back when the record\'s deletion fails', () => {
+    createProjectRecord(dataDir, 'shop');
+    seed('stages', 'shop', 'versions');
+    seed('checkpoints', 'shop', 'checkpoints');
+    injected.failUpdate = true;
+    expect(() => removeProjectRecord(dataDir, 'shop')).toThrow(/injected update failure/);
+    injected.failUpdate = false;
+    expect(marker('stages', 'shop')).toBe('versions');
+    expect(marker('checkpoints', 'shop')).toBe('checkpoints');
+    expect(asideNames('checkpoints')).toEqual([]);
+  });
+
+  it('left behind is cleared by the next create of its id', () => {
+    seed('checkpoints', 'shop', 'orphaned');
+    createProjectRecord(dataDir, 'shop');
+    expect(fs.existsSync(folder('checkpoints', 'shop'))).toBe(false);
   });
 });

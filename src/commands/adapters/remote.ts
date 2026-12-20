@@ -2,6 +2,7 @@ import { http } from '../../io/index.js';
 import { WaironError } from '../../utils/errors.js';
 import type { TreeExportResult, TreeImportResult } from '../../core/treetransfer.js';
 import { CommitFailure } from '../../core/commit-failure.js';
+import type { Checkpoint, CheckpointAnswer, ResetOutcome } from '../../models/history.js';
 
 // ---------------------------------------------------------------------------
 // cli_remote_adapter — sdd_cli's client hop onto a REMOTE sdd_host instance.
@@ -256,6 +257,84 @@ export async function exportRemoteStage(target: RemoteTarget, stage: string, num
 export async function importRemoteStage(target: RemoteTarget, bundle: string): Promise<string> {
   // Step 1: call the hosted stage import with the bundle as bundleBase64.
   return asText(await callTool(target, 'sdd_host_stage_import', { bundleBase64: Buffer.from(bundle, 'utf8').toString('base64') }));
+}
+
+/** One checkpoint as the instance holds it, rendered: name, kept, when, by whom (and via), its projects. */
+function renderCheckpoint(checkpoint: Checkpoint): string {
+  const via = checkpoint.via !== undefined ? ` via ${checkpoint.via}` : '';
+  const kept = checkpoint.kept ? ' [kept]' : '';
+  const projects = checkpoint.projects.map((p) => (p.alias !== undefined ? `${p.alias} (${p.projectId})` : p.projectId)).join(', ');
+  return `${checkpoint.name}${kept} — taken ${checkpoint.takenAt} by ${checkpoint.takenBy}${via}; holds ${projects}`;
+}
+
+/** A tool's checkpoint answer, or the payload as text when it is none. */
+function checkpointAnswerOf(payload: unknown): CheckpointAnswer | null {
+  return typeof payload === 'object' && payload !== null && typeof (payload as { action?: unknown }).action === 'string'
+    ? payload as CheckpointAnswer
+    : null;
+}
+
+/**
+ * cli_remote_adapter.takeRemoteCheckpoint — sdd_checkpoint (action take) on the
+ * bound hosted project with the name and keep; the answer rendered, a refusal
+ * raised verbatim.
+ */
+export async function takeRemoteCheckpoint(target: RemoteTarget, name: string | undefined = undefined, keep: boolean): Promise<string> {
+  // Step 1: call the hosted checkpoint tool; a refusal rises as the instance worded it.
+  const payload = await callTool(target, 'sdd_checkpoint', { action: 'take', ...(name !== undefined ? { name } : {}), keep });
+  const taken = checkpointAnswerOf(payload)?.taken;
+  if (taken === undefined) return asText(payload);
+  const lines = [`Took checkpoint ${taken.checkpoint.name}${taken.checkpoint.kept ? ' (kept until removed)' : ''} on ${target.url}, by ${taken.checkpoint.takenBy}${taken.checkpoint.via !== undefined ? ` via ${taken.checkpoint.via}` : ''}.`];
+  for (const project of taken.checkpoint.projects) {
+    lines.push(`  ${project.alias !== undefined ? `${project.alias} (${project.projectId})` : project.projectId}: ${project.designDigest}`);
+  }
+  if (taken.dropped.length > 0) lines.push(`The cap removed the oldest unkept checkpoint(s): ${taken.dropped.join(', ')}.`);
+  return lines.join('\n');
+}
+
+/** cli_remote_adapter.remoteCheckpoints — sdd_checkpoint (action list) on the bound hosted project, rendered newest first. */
+export async function remoteCheckpoints(target: RemoteTarget): Promise<string> {
+  // Step 1: call the hosted checkpoint tool and render the checkpoints.
+  const payload = await callTool(target, 'sdd_checkpoint', { action: 'list' });
+  const checkpoints = checkpointAnswerOf(payload)?.checkpoints;
+  if (checkpoints === undefined) return asText(payload);
+  if (checkpoints.length === 0) return 'No checkpoints on the instance. Take one with `wairon checkpoint [name]`.';
+  return checkpoints.map(renderCheckpoint).join('\n');
+}
+
+/** cli_remote_adapter.removeRemoteCheckpoint — sdd_checkpoint (action remove) on the bound hosted project; a refusal raised verbatim. */
+export async function removeRemoteCheckpoint(target: RemoteTarget, name: string): Promise<string> {
+  // Step 1: call the hosted checkpoint tool with the name.
+  const payload = await callTool(target, 'sdd_checkpoint', { action: 'remove', name });
+  const removed = checkpointAnswerOf(payload)?.removed;
+  if (removed === undefined) return asText(payload);
+  return `Removed checkpoint ${removed.name}${removed.kept ? ' (it was kept)' : ''} on ${target.url}.`;
+}
+
+/**
+ * cli_remote_adapter.resetRemoteDev — sdd_reset_dev on the bound hosted
+ * project with the source, discard and dryRun; the answer rendered, a refusal
+ * raised verbatim.
+ */
+export async function resetRemoteDev(target: RemoteTarget, source: string, discard: boolean, dryRun: boolean): Promise<string> {
+  // Step 1: call the hosted reset; a refusal rises as the instance worded it.
+  const payload = await callTool(target, 'sdd_reset_dev', { source, ...(discard ? { discard: true } : {}), ...(dryRun ? { dryRun: true } : {}) });
+  if (typeof payload !== 'object' || payload === null || !Array.isArray((payload as ResetOutcome).projects)) return asText(payload);
+  const outcome = payload as ResetOutcome;
+  const lines = [outcome.wrote
+    ? `Reset dev to ${outcome.source} on ${target.url}.`
+    : `Dry run: dev would be reset to ${outcome.source} on ${target.url}. Nothing was written.`];
+  for (const project of outcome.projects) {
+    const who = project.alias !== undefined ? `${project.alias} (${project.projectId})` : project.projectId;
+    lines.push(`  ${who}: ${project.from}${project.key !== undefined ? ` (release key ${project.key.slice(0, 12)})` : ''}`);
+  }
+  if (outcome.discarded) {
+    lines.push(outcome.wrote
+      ? 'Dev held changes no checkpoint held: they were discarded (--discard).'
+      : 'Dev holds changes no checkpoint holds: the reset would discard them (--discard).');
+  }
+  if (outcome.wrote) lines.push('The lock record came with the design: no new approval is owed.');
+  return lines.join('\n');
 }
 
 /**

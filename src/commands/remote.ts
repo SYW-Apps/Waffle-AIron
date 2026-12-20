@@ -29,6 +29,10 @@ import {
   pruneRemoteStage,
   exportRemoteStage,
   importRemoteStage,
+  takeRemoteCheckpoint,
+  remoteCheckpoints,
+  removeRemoteCheckpoint,
+  resetRemoteDev,
   initializeRemoteProject,
   type RemoteTarget,
 } from './adapters/remote.js';
@@ -379,6 +383,30 @@ export async function importAttached(target: RemoteTarget, file: string): Promis
   const imported = await importRemoteStage(target, bundle);
   // Step 3: the instance's record of the version.
   return imported;
+}
+
+/** remote_orchestrator.checkpointAttached — take a checkpoint of the ATTACHED project's dev on the instance. */
+export async function checkpointAttached(target: RemoteTarget, name: string | undefined = undefined, keep: boolean): Promise<string> {
+  // Step 1: forward to the remote adapter; a refusal surfaces as the adapter's error.
+  return takeRemoteCheckpoint(target, name, keep);
+}
+
+/** remote_orchestrator.checkpointsAttached — the ATTACHED project's checkpoints, newest first. */
+export async function checkpointsAttached(target: RemoteTarget): Promise<string> {
+  // Step 1: forward to the remote adapter.
+  return remoteCheckpoints(target);
+}
+
+/** remote_orchestrator.removeCheckpointAttached — remove a checkpoint of the ATTACHED project. */
+export async function removeCheckpointAttached(target: RemoteTarget, name: string): Promise<string> {
+  // Step 1: forward to the remote adapter; a refusal surfaces as the adapter's error.
+  return removeRemoteCheckpoint(target, name);
+}
+
+/** remote_orchestrator.resetAttached — reset the ATTACHED project's dev on the instance. */
+export async function resetAttached(target: RemoteTarget, source: string, discard: boolean, dryRun: boolean): Promise<string> {
+  // Step 1: forward to the remote adapter; a refusal surfaces as the adapter's error.
+  return resetRemoteDev(target, source, discard, dryRun);
 }
 
 // ── `wairon remote <action>` ────────────────────────────────────────────────

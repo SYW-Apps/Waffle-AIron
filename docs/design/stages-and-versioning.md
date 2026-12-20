@@ -77,7 +77,7 @@ Dev keeps history, never versions:
 
 * **The audit log.** Hosted, the server's audit already records each tool
   call and each hosted lock (`lifecycle.completed`, kind `project:lock`); it
-  gains `project.checkpoint_*` events. Locally,
+  gains `checkpoint.taken`, `checkpoint.removed` and `dev.reset` events. Locally,
   git's log is the history; a project without git keeps a log of locks and
   checkpoints in `.wai/.local/history.jsonl`.
 * **Checkpoints.** A checkpoint is a named copy of dev's design (its specs,
@@ -101,7 +101,7 @@ history:
 
 The defaults are those shown. A solo developer or an agent with no use for a
 log turns it off. Hosted, `checkpoints` applies the same way, but the
-`project.*` events are instance audit and follow the instance's audit policy
+audit events are instance audit and follow the instance's audit policy
 (which the administrator may turn off or shorten), never a project setting: a
 project editor cannot erase who locked.
 
@@ -126,8 +126,10 @@ projects; with git it refuses and
 names the git flow below.
 
 A production fix: checkpoint dev, reset dev to the released version, fix, lock,
-promote up through the stages, then reset dev to the checkpoint and carry the
-fix over.
+promote up through the stages, then take a checkpoint of the fix (or pass
+`discard`: dev then holds the fix, which no checkpoint holds, so the reset is
+refused without one or the other), reset dev to the first checkpoint and carry
+the fix over.
 
 With git, the reset dev is a **hotfix branch**: cut it from the stage-branch
 commit of the released version, so it carries that release's code as well as
@@ -623,7 +625,7 @@ foreign snapshot.
 | MCP (hosted, human twin) | `sdd_host_promote_stage` |
 | Status | `sdd_get_status` and `wairon status` name each stage and its version |
 | Web (hosted) | a Stages panel (versions per stage, promote with the impact report, revert, prune) and checkpoints |
-| Audit (hosted) | `project.checkpoint_taken`, `project.dev_reset`, `project.stage_promoted`, `project.stage_reverted`, `project.version_pruned` |
+| Audit (hosted) | `checkpoint.taken`, `checkpoint.removed`, `dev.reset`, `stage.promoted`, `stage.reverted`, `stage.pruned`, `stage.imported` |
 
 ## 7. Plan
 

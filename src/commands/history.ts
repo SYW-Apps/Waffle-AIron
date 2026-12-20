@@ -1,8 +1,7 @@
 import { logger } from '../utils/logger.js';
-import { WaironError } from '../utils/errors.js';
 import { assertProjectInitialized } from '../config/paths.js';
 import { getProjectRoot } from '../utils/fs.js';
-import { resolveTarget } from './remote.js';
+import { resolveTarget, checkpointAttached, checkpointsAttached, removeCheckpointAttached, resetAttached } from './remote.js';
 import { localApprover, takeCheckpoint, listCheckpoints, removeCheckpoint, resetDev } from './adapters/core.js';
 import type { Checkpoint, ResetOutcome } from '../models/history.js';
 
@@ -15,7 +14,8 @@ import type { Checkpoint, ResetOutcome } from '../models/history.js';
 // Dev's history where no git holds it: a git-less project's checkpoints live
 // in .wai/.local/checkpoints/, and a reset replaces dev's design (for a family
 // root every project member's too) with a checkpoint's or a released
-// version's. With git each refuses, naming git's way. Every refusal is a
+// version's. With git each refuses, naming git's way. An ATTACHED checkout acts
+// on its hosted project on the instance (remote_orchestrator). Every refusal is a
 // WaironError, so the portal prints it as one line with exit 1.
 // ---------------------------------------------------------------------------
 
@@ -37,15 +37,6 @@ export interface ResetOptions {
   via?: string;
 }
 
-/**
- * An ATTACHED checkout acts on its instance (remote_orchestrator); that
- * forwarding is not in this build yet, so it refuses rather than act on the
- * local checkout, which the instance does not read.
- */
-function refuseAttached(what: string): never {
-  throw new WaironError(`this checkout is attached to a hosted project: ${what} on the instance is not available from this build yet — use the instance's own sdd_checkpoint / sdd_reset_dev, or detach to act on a git-less local project`);
-}
-
 /** One checkpoint as the list prints it: name, when, by whom, kept, its projects. */
 function describeCheckpoint(checkpoint: Checkpoint): string {
   const via = checkpoint.via !== undefined ? ` via ${checkpoint.via}` : '';
@@ -65,8 +56,9 @@ export async function runCheckpoint(name?: string, keep?: boolean, via?: string)
   const target = resolveTarget(getProjectRoot(), {});
   // Step 2: attached?
   if (target) {
-    // Steps 3-4: taken on the instance.
-    refuseAttached('taking a checkpoint');
+    // Steps 3-4: taken on the instance (a refusal rises as the instance worded it).
+    console.log(await checkpointAttached(target, name, keep === true));
+    return;
   }
   assertProjectInitialized();
   // Step 5: who takes it: the git author identity, else user@host.
@@ -96,7 +88,8 @@ export async function runCheckpointList(): Promise<void> {
   // Step 2: attached?
   if (target) {
     // Steps 3-4: listed on the instance.
-    refuseAttached('listing checkpoints');
+    console.log(await checkpointsAttached(target));
+    return;
   }
   assertProjectInitialized();
   // Step 5: read the checkpoints.
@@ -115,8 +108,9 @@ export async function runCheckpointRemove(name: string, via?: string): Promise<v
   const target = resolveTarget(getProjectRoot(), {});
   // Step 2: attached?
   if (target) {
-    // Steps 3-4: removed on the instance.
-    refuseAttached('removing a checkpoint');
+    // Steps 3-4: removed on the instance (a refusal rises as the instance worded it).
+    console.log(await removeCheckpointAttached(target, name));
+    return;
   }
   assertProjectInitialized();
   // Step 5: who removes it: the git author identity, else user@host.
@@ -154,8 +148,9 @@ export async function runReset(source: string, discard?: boolean, dryRun?: boole
   const target = resolveTarget(getProjectRoot(), {});
   // Step 2: attached?
   if (target) {
-    // Steps 3-4: reset on the instance.
-    refuseAttached('resetting dev');
+    // Steps 3-4: reset on the instance; a refusal is never printed as a reset (it rises, exit non-zero).
+    console.log(await resetAttached(target, source, discard === true, dryRun === true));
+    return;
   }
   assertProjectInitialized();
   // Step 5: who resets: the git author identity, else user@host.

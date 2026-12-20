@@ -91,6 +91,14 @@ export {
   packVersion,
   unpackVersion,
 } from '../../core/index.js';
+export {
+  // dev_history_portal: the bound project's checkpoints, taken, listed and removed in its record's
+  // checkpoint store, and its dev (its family's with it) reset to a checkpoint or a released version.
+  takeCheckpoint,
+  checkpoints as listCheckpoints,
+  removeCheckpoint,
+  reset as resetDev,
+} from '../../core/dev-history-portal.js';
 
 /** ihost_core_adapter.familyMembers — the bound project's declared members; no validation runs. */
 export function familyMembers(): FamilyMember[] {

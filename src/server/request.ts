@@ -30,11 +30,14 @@ import {
   recordAgentReview,
   readiness,
   promoteStage,
+  checkpoint,
+  resetDev,
   stageVersions,
   pruneStage,
   importStageVersion,
 } from './projectlifecycle.js';
 import type { ReviewVerdict } from '../core/index.js';
+import type { CheckpointAction } from '../models/history.js';
 import * as projectops from './projectops.js';
 import {
   listReachableProjectsForMcp,
@@ -230,6 +233,17 @@ const STAGE_TOOLS = new Set<string>([
   'sdd_host_stage_import',
 ]);
 
+/** The two dev history tools the hosting data plane serves on the BOUND record: sdd_checkpoint
+ *  (take, list or remove a checkpoint in the record's checkpoint store, outside its tree) and
+ *  sdd_reset_dev (dev, and its family's, reset to a checkpoint or a released version). Each is
+ *  gated by the project lifecycle (project:read to list, project:write to take, remove or reset,
+ *  and the family's members by the naming rule). On the local development server they fall
+ *  through to the scoped server, which runs them as the local CLI does. */
+const DEV_HISTORY_TOOLS = new Set<string>([
+  'sdd_checkpoint',
+  'sdd_reset_dev',
+]);
+
 /** The RECORD-level hosted tools: they act on the hosted project RECORD (or its
  *  repository), or answer for that project's relations to other projects. Since
  *  stage 7 a credential bound to a member reaches the member's OWN record-level
@@ -243,6 +257,8 @@ const PROJECT_RECORD_TOOLS = new Set<string>([
   'sdd_await_review',
   // The stage store is the record's, outside its tree.
   ...STAGE_TOOLS,
+  // The checkpoint store is the record's too, and a checkpoint and a reset act on the record's family, as a promotion does.
+  ...DEV_HISTORY_TOOLS,
   ...PROJECT_OPS_TOOLS,
   ...LANDSCAPE_DISCOVERY_TOOLS,
 ]);
@@ -484,6 +500,7 @@ const MUTATING_HOST_TOOLS = new Set([
   'sdd_host_promote_stage', // a stage holds a new version
   'sdd_host_stage_prune',
   'sdd_host_stage_import', // a version is back in the stage store
+  'sdd_reset_dev', // dev's design replaced, the family's with it — every open view is stale
 ]);
 
 /**
@@ -593,8 +610,8 @@ export async function dispatchProjectLifecycleTool(
       LANDSCAPE_DISCOVERY_TOOLS.has(name) ||
       PROJECT_OPS_TOOLS.has(name) ||
       TREE_TRANSFER_TOOLS.has(name) ||
-      // On the local development server the stage tools fall through to the scoped server.
-      (STAGE_TOOLS.has(name) && cfg.devMode !== true)
+      // On the local development server the stage and dev history tools fall through to the scoped server.
+      ((STAGE_TOOLS.has(name) || DEV_HISTORY_TOOLS.has(name)) && cfg.devMode !== true)
     )
   ) {
     return undefined;
@@ -819,6 +836,33 @@ export async function dispatchProjectLifecycleTool(
           value = projectops.openStageUpload(cfg, credential, projectId);
         }
         break;
+      case 'sdd_checkpoint':
+        // Step 61: take, list or remove a checkpoint of the BOUND record's dev; the permissions (project:read
+        // to list, project:write to take or remove, project:read over each family member to take) are
+        // resolved there.
+        value = checkpoint(
+          cfg,
+          credential,
+          projectId,
+          checkpointActionOf(args.action),
+          typeof args.name === 'string' && args.name !== '' ? args.name : undefined,
+          args.keep === true,
+          typeof args.agent === 'string' ? args.agent : undefined,
+        );
+        break;
+      case 'sdd_reset_dev':
+        // Step 63: reset the BOUND record's dev, and its family's, or answer the dry run; project:write over
+        // the record and each family member is resolved there.
+        value = resetDev(
+          cfg,
+          credential,
+          projectId,
+          String(args.source ?? ''),
+          args.discard === true,
+          args.dryRun === true,
+          typeof args.agent === 'string' ? args.agent : undefined,
+        );
+        break;
       default: // 'sdd_host_get_approval_status'
         value = getApprovalStatus(cfg, credential, String(args.requestId ?? ''));
         break;
@@ -828,6 +872,12 @@ export async function dispatchProjectLifecycleTool(
     result = toolErrorResult(err);
   }
   return { jsonrpc: '2.0', id, result };
+}
+
+/** The action sdd_checkpoint names: take, list or remove; anything else, or none, is a malformed call. */
+function checkpointActionOf(value: unknown): CheckpointAction {
+  if (value === 'take' || value === 'list' || value === 'remove') return value;
+  throw new Error('action must be take, list or remove');
 }
 
 /** The version number an export names: a whole number (anything else is a malformed call). */

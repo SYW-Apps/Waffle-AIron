@@ -84,32 +84,28 @@ export function promote(cfg: HostConfig, projectId: string, run: PromotionRun, m
     ? runWithProjectRoot(root, fn)
     : runWithProjectBinding(root, { topRoot: root, parentReach: true, hostedLookup: fallback }, fn));
   return bound(() => runWithHostedRecordListing(listing, () => {
-    const taken: string[] = [];
+    // Step 8: the tree write locks of the records to lock, in record-id order, all or none (a failure
+    // there releases what it took and refuses), the project's own root bound again.
+    hold(cfg, order, projectId);
     let outcome: PromotionOutcome;
-    // Step 8: everything from the first lock on runs guarded.
+    // Step 9: everything holding the locks runs guarded.
     try {
-      // Steps 9-12: each record's tree write lock, in record-id order: its repository scope, its own root
-      // within it (bound for its lock), the lock counted as taken.
-      for (const id of order) {
-        runWithProjectRoot(ownRoot(cfg, id), () => hostCore.lockTree());
-        taken.push(id);
-      }
-      // Step 13: the family subtree read again, holding the locks.
+      // Step 10: the family subtree read again, holding the locks.
       const now = hostedPromotion.members(cfg, projectId);
-      // Steps 14-15: refused when it changed since it was authorized.
+      // Steps 11-12: refused when it changed since it was authorized.
       if (memberKeys(now) !== memberKeys(members)) {
         throw new Error('the family changed since the promotion was authorized, so a member nobody authorized could move: ask again');
       }
-      // Step 16: the gated promotion — the root with its members, every project written or none.
+      // Step 13: the gated promotion — the root with its members, every project written or none.
       outcome = stagePromote(authorized);
     } catch (e) {
-      // Steps 20-21: a failure releases every lock taken, the last first, and is re-raised as it was.
-      release(cfg, taken, projectId);
+      // Steps 17-18: a failure releases every lock held, the last first, and is re-raised as it was.
+      release(cfg, order, projectId);
       throw e;
     }
-    // Step 17: every lock released, the last first (each in a binding of its own).
-    release(cfg, taken, projectId);
-    // Steps 18-19: each consumer named by its hosted record id, the root's and each member's.
+    // Step 14: every lock released, the last first (each in a binding of its own).
+    release(cfg, order, projectId);
+    // Steps 15-16: each consumer named by its hosted record id, the root's and each member's.
     return namedByRecord(outcome, listing);
   }));
 }
@@ -185,6 +181,37 @@ export function release(cfg: HostConfig, ids: string[], _projectId: string): voi
     runWithProjectRoot(root, () => hostCore.unlockTree());
   }
   // Step 4: the promoted project's root is bound again: each release ran in a binding of its own.
+}
+
+/**
+ * hosted_promotion.hold — take the tree write lock of each named record, in
+ * the order given (the caller orders them by record id, so a promotion, a
+ * checkpoint and a reset of overlapping families never deadlock), each with
+ * its own root bound in its own repository scope; a record that has no root
+ * refuses ("Unknown project"). All or none: a failure releases every lock it
+ * took, the last first, before it is re-raised, so the caller holds nothing
+ * then. Each lock is taken in a binding of its own, so the acted-on project's
+ * root is bound again when every lock is held.
+ */
+export function hold(cfg: HostConfig, ids: string[], projectId: string): void {
+  const taken: string[] = [];
+  // Step 1: every lock is taken guarded.
+  try {
+    // Step 2: each record named, in the order given.
+    for (const id of ids) {
+      // Steps 3-4: its repository scope and its own root within it (none refuses), bound for its lock.
+      const root = ownRoot(cfg, id);
+      // Step 5: its tree write lock, counted as taken.
+      runWithProjectRoot(root, () => hostCore.lockTree());
+      taken.push(id);
+    }
+  } catch (e) {
+    // Steps 8-9: a failure releases the locks taken so far, the last first, and is re-raised: the caller holds nothing.
+    release(cfg, taken, projectId);
+    throw e;
+  }
+  // Steps 6-7: every lock is held; each was taken in a binding of its own, so the caller's binding (the acted-on
+  // project's root) is as it was.
 }
 
 /**
