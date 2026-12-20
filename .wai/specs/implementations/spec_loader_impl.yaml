@@ -313,10 +313,11 @@ methods:
       the member's project id; any other name, an unreadable L0 or none at all answers the reason
       instead, naming the names the member's L0 is read by. A part of the bound project answers that
       it has no L0 of its own. A declared external answers that its L0 is not held here, naming the
-      public names its pinned snapshot exports (exports: its exported interfaces and types, read
-      from the alias's snapshot file through the file store; none when it holds no pin), each read
-      by `alias::name` (a pinned spec read); anything else, that the prefix is no member, part or
-      external. It decides no reference: the pin is read only for the names it lists. Never one
+      public names its pin exports (exports: the exported interfaces and types of its snapshot),
+      each read by `alias::name` (a pinned spec read). A pin here is what it is to every pinned
+      read: the alias's snapshot file together with its entry in the inputs lock, both read through
+      the file store, so a snapshot with no lock entry, or none at all, holds no pin and names no
+      exports. It decides no reference: the pin is read only for the names it lists. Never one
       project's L0 under another's id, never cached, never written.
     calls:
       - spec_file_store.read
@@ -402,4 +403,4 @@ lint:
           keyOf; no collaborator component is called
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-20T21:06:08.423Z'
+updatedAt: '2026-12-20T21:09:59.060Z'
