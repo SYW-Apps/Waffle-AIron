@@ -306,12 +306,18 @@ export const devHistory: DevHistory = {
       // Step 18: each unkept checkpoint beyond history.checkpoints, the new one counted, oldest first.
       const unkept = [checkpoint, ...existing].filter((c) => !c.kept).sort((a, b) => (a.takenAt < b.takenAt ? -1 : a.takenAt > b.takenAt ? 1 : a.name < b.name ? -1 : 1));
       const beyond = unkept.length - settings.checkpoints;
-      const dropped = beyond > 0 ? unkept.filter((c) => c !== checkpoint).slice(0, beyond).map((c) => c.name) : [];
-      for (const old of dropped) {
+      const beyondCap = beyond > 0 ? unkept.filter((c) => c !== checkpoint).slice(0, beyond).map((c) => c.name) : [];
+      const dropped: string[] = [];
+      for (const old of beyondCap) {
         // Step 19: renew the family's locks before this checkpoint is removed.
         devHistory.renewFamily(rootsOf(family));
-        // Step 20: remove it.
-        checkpointStore.remove(old);
+        // Step 20: remove it (best effort: a failure is a diagnostic, the checkpoint just taken stands, the name is not dropped).
+        try {
+          checkpointStore.remove(old);
+          dropped.push(old);
+        } catch (err) {
+          logger.warn(`dev history: the checkpoint "${old}" beyond the cap was not removed: ${(err as Error).message}`);
+        }
       }
       // Step 21: log a checkpoint_taken entry (best effort).
       devHistory.log({
@@ -492,7 +498,7 @@ export const devHistory: DevHistory = {
       // Step 15: anything about it that cannot be checkpointed or reset here?
       if (repository !== null) refusals.push(`${describeNode(node, nodes)} lies in the git repository ${repository}: ${GIT_WAY}`);
       if (placed && node.parent !== undefined && node.mountAlias !== undefined && storedByPath(node, nodes)) {
-        refusals.push(`${describeNode(node, nodes)} is a \`../\` member, which a hosting server neither reads nor writes: its family reaches another root only by a \`hosted:\` source`);
+        refusals.push(`${describeNode(node, nodes)} is a \`../\` member, which a hosting server neither reads nor writes (its family reaches another root only by a \`hosted:\` source): checkpoint or reset it where it lives, or declare it as a hosted record`);
       }
       for (const external of node.externals) {
         if (external.role !== 'member') continue;
@@ -501,7 +507,7 @@ export const devHistory: DevHistory = {
         } else if (external.sourceKind === 'hosted' && !placed) {
           refusals.push(`the member "${external.alias}" of ${describeNode(node, nodes)} is a hosted record, which cannot be written here: checkpoint or reset it on its instance`);
         } else if (external.sourceKind === 'path' && placed) {
-          refusals.push(`the member "${external.alias}" of ${describeNode(node, nodes)} is a \`../\` member, which a hosting server neither reads nor writes: its family reaches another root only by a \`hosted:\` source`);
+          refusals.push(`the member "${external.alias}" of ${describeNode(node, nodes)} is a \`../\` member, which a hosting server neither reads nor writes (its family reaches another root only by a \`hosted:\` source): checkpoint or reset it where it lives, or declare it as a hosted record`);
         }
       }
       for (const part of node.parts) {
@@ -514,6 +520,17 @@ export const devHistory: DevHistory = {
       if (problem.kind === 'member-absent' || problem.kind === 'part-unavailable' || problem.kind === 'member-refused') {
         refusals.push(`a member cannot be opened: ${problem.detail}`);
       }
+    }
+    // Two projects of the family sharing an effective project id: a checkpoint records each by it and a reset matches by it.
+    const byId = new Map<string, ProjectNode[]>();
+    for (const node of family) byId.set(idOf(node), [...(byId.get(idOf(node)) ?? []), node]);
+    for (const [id, sharing] of byId) {
+      if (sharing.length < 2) continue;
+      const named = sharing.map((n) => {
+        const alias = aliasPathOf(n, nodes);
+        return alias === undefined ? `this project (${id})` : `the member ${alias}`;
+      });
+      refusals.push(`${named.join(' and ')} share the project id "${id}", by which a checkpoint records each and a reset matches it: give each its own id`);
     }
     if (refusals.length > 0) {
       // Step 16: refuse naming each and its fix.

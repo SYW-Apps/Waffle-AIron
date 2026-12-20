@@ -199,6 +199,43 @@ describe('checkpoints', () => {
     expect(logLines(root).at(-1)).toMatchObject({ kind: 'checkpoint_taken', checkpoint: 'c', dropped: ['a'] });
   });
 
+  it('prunes best effort: a removal that fails leaves the checkpoint taken and the name not dropped', () => {
+    const root = mkTmp();
+    initProject(root, 'shop', 'v1', 'history:\n  checkpoints: 1\n');
+    bind(root);
+    take('a');
+    const remove = vi.spyOn(checkpointStore, 'remove').mockImplementation(() => { throw new Error('EBUSY: the folder is in use'); });
+    try {
+      const second = take('b');
+      expect(remove).toHaveBeenCalledWith('a');
+      expect(second.dropped).toEqual([]);
+      expect(second.checkpoint.name).toBe('b');
+    } finally {
+      remove.mockRestore();
+    }
+    expect(devHistory.checkpoints().map((c) => c.name).sort()).toEqual(['a', 'b']);
+    expect(logLines(root).at(-1)).toMatchObject({ kind: 'checkpoint_taken', checkpoint: 'b', dropped: [] });
+  });
+
+  it('refuses a family where two projects share a project id, naming both, writing nothing', () => {
+    const root = mkTmp();
+    initProject(root, 'shop', 'root v1', 'members:\n  api: services/api\n  web: services/web\n');
+    initProject(path.join(root, 'services', 'api'), 'twin', 'api v1');
+    initProject(path.join(root, 'services', 'web'), 'twin', 'web v1');
+    bind(root);
+    expect(() => take('x')).toThrow(/the family cannot be checkpointed or reset here: .*the member api and the member web share the project id "twin".*give each its own id/);
+    expect(devHistory.checkpoints()).toEqual([]);
+  });
+
+  it('refuses a member sharing the bound project\'s id, naming this project as itself', () => {
+    const root = mkTmp();
+    initProject(root, 'shop', 'root v1', 'members:\n  api: services/api\n');
+    initProject(path.join(root, 'services', 'api'), 'shop', 'api v1');
+    bind(root);
+    expect(() => take('x')).toThrow(/this project \(shop\) and the member api share the project id "shop"/);
+    expect(devHistory.checkpoints()).toEqual([]);
+  });
+
   it('holds every project of a family, its members with their alias', () => {
     const root = mkTmp();
     initProject(root, 'shop', 'root v1', 'members:\n  api: services/api\n');
@@ -440,5 +477,36 @@ describe('the checkpoint store', () => {
     take('one');
     fs.writeFileSync(path.join(root, '.wai', '.local', 'checkpoints', 'one', 'checkpoint.yaml'), 'name: [unclosed\n');
     expect(() => checkpointStore.list()).toThrow(/checkpoints[\\/]one/);
+  });
+
+  it('clears a half-removed checkpoint and a stale temporary folder on the next write of that name', () => {
+    const root = mkTmp();
+    initProject(root, 'shop', 'v1');
+    bind(root);
+    take('one');
+    const dir = path.join(root, '.wai', '.local', 'checkpoints');
+    // A remove cut short after its record went: the folder stays, without checkpoint.yaml.
+    fs.rmSync(path.join(dir, 'one', 'checkpoint.yaml'));
+    // A write cut short before its rename.
+    fs.mkdirSync(path.join(dir, '.writing-one-1-stale'));
+    fs.writeFileSync(path.join(dir, '.writing-one-1-stale', '0.waitree'), 'partial');
+    expect(devHistory.checkpoints()).toEqual([]);
+    const again = take('one');
+    expect(again.checkpoint.name).toBe('one');
+    expect(fs.readdirSync(dir).sort()).toEqual(['one']);
+    expect(fs.existsSync(path.join(dir, 'one', 'checkpoint.yaml'))).toBe(true);
+    expect(devHistory.checkpoints().map((c) => c.name)).toEqual(['one']);
+  });
+
+  it('still refuses a name whose folder holds a checkpoint.yaml, writing nothing', () => {
+    const root = mkTmp();
+    initProject(root, 'shop', 'v1');
+    bind(root);
+    const first = take('one').checkpoint;
+    const dir = path.join(root, '.wai', '.local', 'checkpoints');
+    fs.mkdirSync(path.join(dir, '.writing-other-1-stale'));
+    expect(() => checkpointStore.write({ ...first }, [new Uint8Array([1])])).toThrow(/a checkpoint named "one" exists/);
+    // Refused before any clean-up: the stale temporary folder is still there.
+    expect(fs.readdirSync(dir).sort()).toEqual(['.writing-other-1-stale', 'one']);
   });
 });

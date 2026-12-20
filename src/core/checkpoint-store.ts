@@ -125,8 +125,8 @@ export const checkpointStore = {
     const dir = checkpointsDir();
     const name = segment(checkpoint.name, 'checkpoint name');
     const target = path.join(dir, name);
-    // Step 1: is a checkpoint of that name there?
-    const taken = files.exists(target);
+    // Step 1: is a checkpoint of that name there (its folder holds a checkpoint.yaml)?
+    const taken = files.exists(path.join(target, RECORD));
     // Step 2: taken?
     if (taken) {
       // Step 3: refuse naming it, writing nothing.
@@ -135,22 +135,35 @@ export const checkpointStore = {
     if (archives.length !== checkpoint.projects.length) {
       throw new WaironError(`the checkpoint "${name}" names ${checkpoint.projects.length} project(s) but ${archives.length} archive(s) were given`);
     }
-    // Step 4 (temp): make a temporary sibling folder in the checkpoint folder (the folder made first when absent).
+    // Step 4: list the checkpoint folder (nothing when absent): what a cut-short write or remove left.
+    let entries: string[];
+    try {
+      entries = files.list(dir);
+    } catch (err) {
+      if (!isAbsent(err)) throw err;
+      entries = [];
+    }
+    // Step 5: remove every temporary folder, and the folder of that name (it holds no checkpoint.yaml: half removed).
+    // The writer holds the project's tree lock, so no other write is under way.
+    for (const entry of entries) {
+      if (entry.startsWith(TEMP_PREFIX) || entry === name) files.remove(path.join(dir, entry));
+    }
+    // Step 6 (temp): make a temporary sibling folder in the checkpoint folder (the folder made first when absent).
     makeFolders(dir);
     const temp = path.join(dir, `${TEMP_PREFIX}${name}-${process.pid}-${Date.now().toString(36)}`);
     files.makeDir(temp);
     try {
-      // Step 5: for each archive, in the order of the checkpoint's projects.
+      // Step 8: for each archive, in the order of the checkpoint's projects.
       checkpoint.projects.forEach((project, i) => {
-        // Step 6 (archive): write it under the file its CheckpointProject names.
+        // Step 9 (archive): write it under the file its CheckpointProject names.
         files.writeBytes(path.join(temp, segment(project.archive, 'archive file')), archives[i]);
       });
-      // Step 7: write checkpoint.yaml, the record serialized as YAML.
+      // Step 10: write checkpoint.yaml, the record serialized as YAML.
       files.writeText(path.join(temp, RECORD), serializeYaml(plain(CheckpointSchema.parse(checkpoint))));
-      // Step 8: rename the temporary folder into place under the checkpoint's name.
+      // Step 11: rename the temporary folder into place under the checkpoint's name.
       files.rename(temp, target);
     } catch (err) {
-      // A failed write removes the temporary folder before it raises.
+      // Step 13 (cleanup): a failed write removes the temporary folder; step 14: it raises.
       try { files.remove(temp); } catch { /* left behind: the list skips it */ }
       throw err;
     }
