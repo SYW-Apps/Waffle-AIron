@@ -411,12 +411,13 @@ methods:
       read live and left as it is); an alias the source uses that this configuration declares
       differently: missing, with another source, reading another stage, or importing another `use`
       list (members and externals alike; dev's declarations stay dev's, so a differing `use` would
-      leave the restored specs' bare names unresolved or shadowed under dev's gate; a description is
-      no difference). The aliases the source uses are those `used` names plus every path external (a
-      `../` source) the source's configuration declares, which reads dev live and so has no
-      inputs-lock entry. Empty when the reset may be written. An alias this configuration declares
-      that the source does not use is no problem: nothing in the restored design uses it, so it owes
-      no input.
+      leave the restored specs' bare names unresolved or shadowed under dev's gate; `use` lists
+      compare as sets, so the same names in another order, or a name listed twice, are no
+      difference; a description is no difference). The aliases the source uses are those `used`
+      names plus every path external (a `../` source) the source's configuration declares, which
+      reads dev live and so has no inputs-lock entry. Empty when the reset may be written. An alias
+      this configuration declares that the source does not use is no problem: nothing in the
+      restored design uses it, so it owes no input.
 sourcePath: src/models/project.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-12-20T00:34:11.763Z'
+updatedAt: '2026-12-20T00:41:22.589Z'

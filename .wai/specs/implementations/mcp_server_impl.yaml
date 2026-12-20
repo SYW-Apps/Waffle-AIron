@@ -93,7 +93,14 @@ methods:
           that takes the family's tree locks itself, so the server never wraps it in its own lock
           (the child's lockFamily would otherwise wait on the server and time out) and emits the
           notification only after the child has answered and released them. A checkpoint writes no
-          spec, so it notifies nothing
+          spec, so it notifies nothing. Nothing else is owed after a child's reset: what this server
+          remembers of the documents it read (the read-then-write check) is refreshed by its next
+          write itself, which takes the tree lock (step 7), and that lock expires every workspace's
+          freshness, so the write's scan re-reads each document whose file changed and remembers its
+          new bytes before the write; a document the reset removed has no bytes to lose and is
+          written freely. So a write after a reset is checked against the reset's bytes, never
+          refused for them; only a write of a document it never read in that call, which the reset
+          changed, is refused as any other session's change is, and its rerun reads afresh
         type: local
       - stepNumber: 10
         description: >-
@@ -350,4 +357,4 @@ lint:
           sdd_use_practices keeps sessionPractices, a SessionPracticeStore, in its handler.
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-20T00:34:45.633Z'
+updatedAt: '2026-12-20T00:41:25.342Z'

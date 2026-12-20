@@ -193,8 +193,9 @@ methods:
     effect: io
   - name: discard
     description: >-
-      Throw away each staging not committed, each with its project's root bound; best effort, never
-      raising. Answers each staging directory left behind.
+      Throw away each staging not committed, each with its project's root bound, renewing the
+      family's locks before each (renewFamily over the stagings' roots); best effort, never raising.
+      Answers each staging directory left behind.
     signature: 'discard(stagings: list<ResetStaging>): list<string>'
     returns: list<string>
     params:
@@ -205,8 +206,9 @@ methods:
   - name: undo
     description: >-
       Put back each committed project's design from the backup its commit answered, the last
-      committed first, each with its project's root bound; best effort, never raising, so one that
-      fails never stops the others. Answers each path that could not be put back.
+      committed first, each with its project's root bound, renewing the family's locks before each
+      (renewFamily over the stagings' roots); best effort, never raising, so one that fails never
+      stops the others. Answers each path that could not be put back.
     signature: 'undo(stagings: list<ResetStaging>): list<string>'
     returns: list<string>
     params:
@@ -283,19 +285,25 @@ methods:
     effect: write
   - name: renewFamily
     description: >-
-      The keep-alive of the family's spec-tree write locks: renew each lock this process holds
-      (spec_loader.touchTree), each with its project's root bound, so a hold that spans many
-      projects' exports, stagings and swaps never reaches the stale age (60 s) a waiting writer in
-      another process breaks a lock by. Called at the start of every per-project step of a
-      checkpoint and a reset, each of which is far shorter than that age. A lock not held is
-      skipped; never raises.
-    signature: 'renewFamily(family: list<ProjectNode>): void'
+      The keep-alive of the family's spec-tree write locks: renew each lock this process holds among
+      the roots given (spec_loader.touchTree), each with its root bound, so a hold that spans many
+      projects' exports, digests, stagings, swaps and undos never reaches the stale age (60 s) a
+      waiting writer in another process breaks a lock by. Called at the start of the body of EVERY
+      per-project loop that runs while the family's locks are held (takeCheckpoint's export loop,
+      held's digest loop, sources' released-version loop, prepare's staging loop, apply's swap loop,
+      discard's and undo's loops) and, in lockFamily, before each next lock is taken, since waiting
+      up to 30 s for it ages the ones already held; each loop body between two renewals does one
+      project's work, far shorter than the stale age. A root whose lock this process does not hold
+      is skipped; never raises.
+    signature: 'renewFamily(roots: list<string>): void'
     returns: void
     params:
-      - name: family
-        type: list<ProjectNode>
-        description: The projects whose locks are held
+      - name: roots
+        type: list<string>
+        description: >-
+          The root directories of the family's projects (from family's nodes, or the stagings'
+          entries, one per project of the family)
     effect: io
 status: complete
 createdAt: '2026-12-19T23:55:28.240Z'
-updatedAt: '2026-12-20T00:35:10.657Z'
+updatedAt: '2026-12-20T00:40:23.742Z'
