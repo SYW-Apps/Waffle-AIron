@@ -26,6 +26,7 @@ import type {
   ProjectConfigView,
   TransferLink,
   TreeDelivery,
+  StageVersionDelivery,
   TreeDeliveryKind,
 } from './types.js';
 
@@ -86,6 +87,23 @@ export function openTreeUpload(
   replaceExisting?: boolean,
 ): TransferLink {
   return transferLinks.openUpload(cfg, credential, project, replaceExisting);
+}
+
+/** Forward to transfer_link_orchestrator.deliverStageVersion: one stage version's bundle file inline or as a single-use download link. */
+export function deliverStageVersion(
+  cfg: HostConfig,
+  credential: string | null,
+  project: string,
+  stage: string,
+  number: number,
+  delivery?: TreeDeliveryKind,
+): StageVersionDelivery {
+  return transferLinks.deliverStageVersion(cfg, credential, project, stage, number, delivery);
+}
+
+/** Forward to transfer_link_orchestrator.openStageUpload: a single-use upload link whose PUT puts a stage version bundle back. */
+export function openStageUpload(cfg: HostConfig, credential: string | null, project: string): TransferLink {
+  return transferLinks.openStageUpload(cfg, credential, project);
 }
 
 // ── packs ─────────────────────────────────────────────────────────────────────

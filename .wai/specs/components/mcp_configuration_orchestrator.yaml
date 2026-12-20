@@ -14,6 +14,7 @@ owns: []
 dependsOn:
   - mcp_core_adapter
   - mcp_validator_adapter
+  - mcp_surfaces_adapter
 status: complete
 createdAt: '2026-11-14T16:10:33.236Z'
-updatedAt: '2026-11-29T23:14:26.272Z'
+updatedAt: '2026-12-18T22:32:21.409Z'

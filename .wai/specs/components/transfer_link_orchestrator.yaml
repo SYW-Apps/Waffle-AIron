@@ -18,6 +18,7 @@ dependsOn:
   - transfer_link_store
   - audit_repository
   - project_repository
+  - hosted_promotion
 status: complete
 createdAt: '2026-12-14T18:36:08.567Z'
-updatedAt: '2026-12-14T19:24:58.087Z'
+updatedAt: '2026-12-19T11:18:04.744Z'

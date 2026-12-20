@@ -1,0 +1,36 @@
+kind: value-object
+id: checkpoint_request
+name: CheckpointRequest
+description: >-
+  A request to take a checkpoint of dev's design (`wairon checkpoint [name] [--keep]`,
+  sdd_checkpoint take).
+subsystem: sdd_core
+fields:
+  - name: name
+    type: string
+    description: >-
+      The name asked; absent, the default: the UTC time it is taken (YYYYMMDD-HHMMSS, with -2, -3,
+      ... appended while a checkpoint holds it)
+    optional: true
+  - name: keep
+    type: bool
+    description: Keep it until removed, outside the cap
+    optional: false
+  - name: by
+    type: string
+    description: Who takes it
+    optional: false
+  - name: via
+    type: string
+    description: The agent taking it, when one does
+    optional: true
+  - name: members
+    type: list<string>
+    description: >-
+      On a hosting server: the project ids of the family's members the caller was authorized for;
+      the family must be exactly these. Absent locally
+    optional: true
+methods: []
+sourcePath: src/models/history.ts
+createdAt: '2026-12-19T23:51:48.975Z'
+updatedAt: '2026-12-19T23:51:49.541Z'

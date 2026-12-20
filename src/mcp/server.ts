@@ -110,10 +110,17 @@ import { listConsumers as externalConsumers, diffSurface as surfaceDiff } from '
 // The read-only network tools' workflows (mcp_network_orchestrator).
 import { flows as networkFlows, explain as explainNetworkFlow, declare as declareNetwork } from './network.js';
 import { reviseRules as reviseProjectRules, reviseDebt as reviseProjectDebt, reviseProject as reviseProjectSettings, reviseMember } from './configuration.js';
-import { PackSelectionSchema, TargetConfigSchema, CompositionConfigSchema, type PackSelection, type TargetConfig, type CompositionConfig } from '../models/project.js';
+import { PackSelectionSchema, TargetConfigSchema, CompositionConfigSchema, StageDeclarationSchema, HistorySettingsSchema, type PackSelection, type TargetConfig, type CompositionConfig, type StageDeclaration, type HistorySettings } from '../models/project.js';
 import type { NetworkFlow } from './adapters/network.js';
-import { relationHealth, type ExternalAddition, type ExternalRequest, type ExternalStatus } from '../models/specs.js';
-import { validateProject, validateRegistry, validateFamily, measurePackImpact, familyApprovals, adviseExternals, adviseNetwork } from './adapters/validator.js';
+import type { ExternalUseChange } from '../models/specs.js';
+import type { ProducerStageVersion } from '../models/stages.js';
+import { relationHealth, type ExternalPin, type ExternalAddition, type ExternalRequest, type ExternalStatus } from '../models/specs.js';
+import { validateProject, validateRegistry, validateFamily, measurePackImpact, familyApprovals, adviseExternals, adviseNetwork, stageVersions, stageProducerVersions } from './adapters/validator.js';
+import { promoteStage } from './agent-promote.js';
+import { checkpoint as takeAgentCheckpoint, resetDev as resetAgentDev } from './agent-history.js';
+import type { CheckpointAction } from '../models/history.js';
+import { releaseKeyId } from '../models/stages.js';
+import type { StageHolding } from '../validator/stages.js';
 import { advertiseHostedTools } from './hosting-portal.js';
 import { awaitReview, reviewDesign, lockDesign, listPublishedResources, readPublishedResource } from './orchestrator.js';
 import { of as validationPageOf, checkRequest as validationPageCheck, ValidationPageRefusal } from './validation-page.js';
@@ -517,6 +524,12 @@ const externalPinsOutput = {
     unexported: z.array(z.record(z.string(), z.unknown())),
     detail: z.string().optional(),
   })).describe('One outcome per alias pinned, in declaration order, with its unexported references.'),
+  stages: z.array(z.object({
+    alias: z.string(),
+    stage: z.string(),
+    version: z.string().optional().describe('The version the stage held: its commit, or `v<number>` for a git-less producer.'),
+    problem: z.string().optional().describe('Why no version could be taken (an unknown stage, nothing released yet, a version failing its tests), naming the fix.'),
+  })).optional().describe('For each staged external pinned: its stage and the version it was pinned at, or the version\'s problem.'),
   ...staleServerOutput,
 };
 
@@ -555,6 +568,8 @@ const externalConsumersOutput = {
     names: z.array(z.string()),
     broken: z.array(z.string()).optional(),
     found: z.enum(['search']).optional(),
+    stage: z.string().optional().describe('The stage of this project the consumer pins, when its declaration names one other than dev.'),
+    audience: z.string().optional().describe('The audience the consumer reads this project at (absent for a member).'),
     uses: z.array(z.object({
       publicName: z.string(),
       kind: z.string(),
@@ -593,6 +608,59 @@ const externalUseChangeOutput = {
   pin: z.string().optional().describe('What the location change did to the pin: dropped (a path producer, read live) or re-taken; absent when the location did not change.'),
   ...staleServerOutput,
 };
+
+/** A staged external's version, spelled: its commit, or `v<number>` for a git-less producer. */
+function stageVersionLabel(v: ProducerStageVersion): string | undefined {
+  return v.commit ?? (v.number !== undefined ? `v${v.number}` : undefined);
+}
+
+/** The stage and version one alias was pinned at, or the version's problem, as a line suffix; empty for an unstaged alias. */
+function describeStagePin(versions: ProducerStageVersion[], alias: string): string {
+  const v = versions.find((x) => x.alias === alias);
+  if (v === undefined) return '';
+  return v.problem ? ` [stage ${v.stage}: ${v.problem}]` : ` [stage ${v.stage}${stageVersionLabel(v) ? ` at ${stageVersionLabel(v)}` : ''}]`;
+}
+
+/** mcp_externals_orchestrator.pin, steps 1-2: the version each staged external's stage holds now, then the pin taken from them. */
+function pinResolved(aliases?: string[]): { versions: ProducerStageVersion[]; pins: ExternalPin[] } {
+  const versions = stageProducerVersions();
+  return { versions, pins: pinExternals(aliases, versions) };
+}
+
+/** mcp_externals_orchestrator.status, steps 1-2: each external's status, a staged one against the version its stage holds now. */
+function statusResolved(): ExternalStatus[] {
+  return getExternalsStatus(stageProducerVersions());
+}
+
+/**
+ * mcp_externals_orchestrator.declare, steps 2-5: a staged external the
+ * declaration left unpinned is pinned from the version its stage holds; a
+ * version problem leaves it declared and unpinned, carried with its fix.
+ */
+function pinStaged(addition: ExternalAddition): ExternalAddition {
+  const stage = addition.declaration?.stage;
+  if (!addition.written || stage === undefined || stage === 'dev') return addition;
+  const version = stageProducerVersions().find((v) => v.alias === addition.alias);
+  if (version === undefined || version.problem !== undefined) {
+    return { ...addition, unreachable: `${version?.problem ?? `no version of stage ${stage} could be resolved`}; nothing was pinned` };
+  }
+  return { ...addition, pin: pinExternals([addition.alias], [version])[0] ?? null };
+}
+
+/**
+ * mcp_externals_orchestrator.update, steps 2-5: an external moved to a stage is
+ * pinned from the version that stage holds; a version problem keeps the previous
+ * pin and is carried into the answer with its fix.
+ */
+function pinMoved(change: ExternalUseChange, stage: string): ExternalUseChange {
+  if (!change.written) return change;
+  const version = stageProducerVersions().find((v) => v.alias === change.alias);
+  if (version === undefined || version.problem !== undefined) {
+    return { ...change, pin: `not re-taken: ${version?.problem ?? `no version of stage ${stage} could be resolved`} (the previous pin stays)` };
+  }
+  const pin = pinExternals([change.alias], [version])[0];
+  return { ...change, pin: `${pin?.outcome ?? 'unresolved'} at stage ${stage}${stageVersionLabel(version) ? ` ${stageVersionLabel(version)}` : ''}${pin?.detail ? ` — ${pin.detail}` : ''}` };
+}
 
 /**
  * sdd_add_external's answer, shaped from the addition the surfaces adapter
@@ -687,6 +755,10 @@ const externalStatusesOutput = {
     ),
     pinnedDigest: z.string().optional().describe('The content digest the lock recorded; provenance, never compared here.'),
     pinnedCommit: z.string().optional().describe('The producer commit the lock recorded, for one in another repository; provenance only.'),
+    stage: z.string().optional().describe('The producer\'s stage a staged external pins.'),
+    pinnedVersion: z.string().optional().describe('For a staged external, the version the pin records: its commit, or `v<number>`.'),
+    liveVersion: z.string().optional().describe('For a staged external, the version its stage holds now; drifted when it differs from pinnedVersion.'),
+    overrideReason: z.string().optional().describe('The reason the producer promoted that live version past incompatible consumers.'),
   })).describe('One status per declared external, in declaration order; EXTERNAL_CHECK_UNAVAILABLE marks what could not be compared.'),
   ...staleServerOutput,
 };
@@ -1016,6 +1088,8 @@ const breakingConsumerOutput = z.object({
   names: z.array(z.string()),
   broken: z.array(z.string()).optional(),
   found: z.enum(['search']).optional(),
+  stage: z.string().optional(),
+  audience: z.string().optional(),
   uses: z.array(exportUseOutput).optional(),
 });
 
@@ -1239,6 +1313,43 @@ function externalsSection(advised: ValidationIssue[]): string {
   return `\nExternals (compared live, advisory — the pin still gates):\n${lines.join('\n')}\n`;
 }
 
+/** One line per stage of the ladder, its versions beneath it newest first: what sdd_stage_versions and the status Stages section print. */
+function stageLines(holdings: StageHolding[]): string[] {
+  const lines: string[] = [];
+  for (const [index, stage] of holdings.entries()) {
+    const branch = stage.branch !== undefined ? ` (branch ${stage.branch})` : '';
+    if (index === 0) {
+      lines.push(`- ${stage.stage}${branch}: where specs are locked`);
+      continue;
+    }
+    const held = stage.holds !== undefined ? stage.versions.find((v) => v.version === stage.holds) : undefined;
+    const holds = stage.holds !== undefined ? `holds ${stage.holds}${held ? ` (key ${releaseKeyId(held.key).slice(0, 12)})` : ''}` : 'holds nothing';
+    lines.push(`- ${stage.stage}${branch}: ${holds}`);
+    for (const version of stage.versions) {
+      const when = version.at !== undefined ? ` ${version.at}` : '';
+      const by = version.by !== undefined ? ` by ${version.by}` : '';
+      lines.push(`    ${version.version}${version.version === stage.holds ? ' (held)' : ''} key ${releaseKeyId(version.key).slice(0, 12)}${when}${by}${version.passes ? '' : ` — FAILS: ${version.problems.join('; ')}`}`);
+    }
+    for (const problem of stage.problems) lines.push(`    ! ${problem}`);
+  }
+  return lines;
+}
+
+/**
+ * sdd_get_status' Stages section (mcp_orchestrator getStatus step 8): each stage
+ * of a declared ladder with its branch and the version it holds, read offline
+ * (full false). Nothing for a project with only dev, or when the stages cannot be read.
+ */
+function stagesSection(): string {
+  try {
+    const holdings = stageVersions(false);
+    if (holdings.length <= 1) return '';
+    return `\nStages:\n${stageLines(holdings).join('\n')}\n`;
+  } catch {
+    return '';
+  }
+}
+
 /**
  * sdd_get_status' Catalogue section (mcp_orchestrator getStatus step 7): the
  * bound project\'s catalogue of external systems — each entry's id, kind and
@@ -1429,7 +1540,7 @@ const validationIssueOutput = {
   ),
   advisory: z.boolean().optional().describe(
     'True on a finding reported beside the gate rather than by it — the live comparison of an external with its '
-    + 'producer (EXTERNAL_LIVE_INCOMPATIBLE, EXTERNAL_DRIFTED, EXTERNAL_LIVE_UNCOMPARED). Counted with its severity, '
+    + 'producer (EXTERNAL_LIVE_INCOMPATIBLE, EXTERNAL_DRIFTED, EXTERNAL_LIVE_UNCOMPARED, EXTERNAL_STAGE_UNKNOWN). Counted with its severity, '
     + 'but never part of `valid` or `--ci`: the pin is the reproducible gate.',
   ),
 } satisfies Record<Exclude<keyof ValidationIssue, 'target' | 'unparsed'>, z.ZodTypeAny>; // target and unparsed are internal to the fold (foldUnparsedReferences), never in an answer
@@ -3864,7 +3975,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   reg<{ subsystem?: string; recursive?: boolean; family?: boolean; codes?: string[]; severity?: 'error' | 'warning' | 'notice'; spec?: string; limit?: number; cursor?: string; all?: boolean }>(server,
     'sdd_validate_tree',
     {
-      description: 'Validate the SDD spec tree, checking parent references, contract compatibility, narratives, and component type boundaries. Supports scoping and recursion controls: a project that declares members or externals runs its family by default (every member\'s own gate, and its externals composed against their live producers within the bound root), `recursive: false` asks for the owner\'s gate alone, and `family: true` widens the reach of the walk to producers outside the bound root (a sibling checkout, a member\'s parents) within the request\'s reach. At a member judged by its owner\'s gate alone, the family root\'s network findings on it are listed too, marked advisory (never part of `valid`, whatever their severity), when the root is on disk and in the request\'s reach. Findings come back as structured content too, under the schema this tool declares — errors, warnings and notices already split into three lists (a notice never makes the tree invalid and never fails --ci), each with its code, severity, message and the spec it concerns — so a caller filters them as objects instead of parsing the JSON text block and hoping its shape holds. Externals the run did not compose are also compared with their LIVE producers, offline: those findings (EXTERNAL_LIVE_INCOMPATIBLE, EXTERNAL_DRIFTED, EXTERNAL_LIVE_UNCOMPARED) carry advisory: true and never make the tree invalid — the pin is the gate — and say what moved, who uses it and the fix. The answer is PAGED: `valid`, `totals` and `byCode` describe the whole run, and errors, warnings and notices hold one page (25 findings by default, errors first, then warnings, then notices) with `page.nextCursor` for the next; narrow with `codes`, `severity` or `spec`, or pass `all: true` for every matching finding. Every page reruns the gate.',
+      description: 'Validate the SDD spec tree, checking parent references, contract compatibility, narratives, and component type boundaries. Supports scoping and recursion controls: a project that declares members or externals runs its family by default (every member\'s own gate, and its externals composed against their live producers within the bound root), `recursive: false` asks for the owner\'s gate alone, and `family: true` widens the reach of the walk to producers outside the bound root (a sibling checkout, a member\'s parents) within the request\'s reach. At a member judged by its owner\'s gate alone, the family root\'s network findings on it are listed too, marked advisory (never part of `valid`, whatever their severity), when the root is on disk and in the request\'s reach. Findings come back as structured content too, under the schema this tool declares — errors, warnings and notices already split into three lists (a notice never makes the tree invalid and never fails --ci), each with its code, severity, message and the spec it concerns — so a caller filters them as objects instead of parsing the JSON text block and hoping its shape holds. Externals the run did not compose are also compared with their LIVE producers, offline: those findings (EXTERNAL_LIVE_INCOMPATIBLE, EXTERNAL_DRIFTED, EXTERNAL_LIVE_UNCOMPARED, and EXTERNAL_STAGE_UNKNOWN for a staged external whose producer has no such stage) carry advisory: true and never make the tree invalid — the pin is the gate — and say what moved, who uses it and the fix. The answer is PAGED: `valid`, `totals` and `byCode` describe the whole run, and errors, warnings and notices hold one page (25 findings by default, errors first, then warnings, then notices) with `page.nextCursor` for the next; narrow with `codes`, `severity` or `spec`, or pass `all: true` for every matching finding. Every page reruns the gate.',
       inputSchema: {
         subsystem: z.string().optional().describe('Only validate the specified subsystem (granular)'),
         recursive: z.boolean().optional().describe("At a project that declares members or externals: the family run (true, the default) or the owner's gate alone (false)"),
@@ -4294,7 +4405,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         // and advisory — an Externals section only when one moved, drifted or
         // could not be compared; the pin still gates.
         // Step 7: the cut, unless the whole report was asked for.
-        const text = statusAnswer(asked, { banner, family, network, report: report.text, verdict: verdict.text, externals: externalsSection(adviseExternals()), catalogue: catalogueSection(), practices: practicesSection(sessionPractices.entries()), review: reviewSection(asked === 'full'), version: report.validatorVersion, failed: report.failed === true });
+        const text = statusAnswer(asked, { banner, family, network, report: report.text, verdict: verdict.text, externals: externalsSection(adviseExternals()), stages: stagesSection(), catalogue: catalogueSection(), practices: practicesSection(sessionPractices.entries()), review: reviewSection(asked === 'full'), version: report.validatorVersion, failed: report.failed === true });
         return structured(text, { validatorVersion: report.validatorVersion, report: text, detail: asked });
       } catch (e) {
         return errText(`${banner}${String(e)}`);
@@ -4305,7 +4416,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   reg<{ aliases?: string[] }>(server,
     'sdd_pin_externals',
     {
-      description: 'Pin the bound project\'s declared externals (.wai/project.yaml `externals`) — the named aliases, else all — into .wai/externals/<alias>.yaml and the inputs lock (.wai/inputs.lock.yaml), taking each pin from the producer\'s APPROVED state and recording the signature digest of every member the project\'s references use. A path external is read live and never pinned. Answers one outcome per alias (pinned, unchanged, unresolved, unreachable) with the references that land on no public name of the producer (export them from its L0 to pin them). A tree-scoped write: a producer the request may not read is reported unreachable, never read.',
+      description: 'Pin the bound project\'s declared externals (.wai/project.yaml `externals`) — the named aliases, else all; a staged external from the version its producer\'s stage holds, which is resolved first (a version problem — an unknown stage, nothing released yet — is reported as the outcome and the previous pin stays) — into .wai/externals/<alias>.yaml and the inputs lock (.wai/inputs.lock.yaml), taking each pin from the producer\'s APPROVED state and recording the signature digest of every member the project\'s references use. A path external is read live and never pinned. Answers one outcome per alias (pinned, unchanged, unresolved, unreachable) with the references that land on no public name of the producer (export them from its L0 to pin them). A tree-scoped write: a producer the request may not read is reported unreachable, never read.',
       inputSchema: {
         aliases: z.array(z.string()).optional().describe('The aliases to pin; all declared externals when omitted'),
       },
@@ -4313,11 +4424,13 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     },
     ({ aliases }) => {
       try {
-        const pins = pinExternals(aliases);
+        // Steps 1-2: the version each staged external's stage holds, then the pin from them.
+        const { versions, pins } = pinResolved(aliases);
+        const staged = versions.filter((v) => !aliases?.length || aliases.includes(v.alias));
         const lines = pins.length
-          ? pins.map((p) => `${p.alias} → ${p.project ?? '?'}: ${p.outcome}${p.digest ? `, ${p.usedNames} used name(s)` : ''}${p.unexported.length ? `, ${p.unexported.length} unexported reference(s)` : ''}${p.detail ? ` — ${p.detail}` : ''}`)
+          ? pins.map((p) => `${p.alias} → ${p.project ?? '?'}: ${p.outcome}${p.digest ? `, ${p.usedNames} used name(s)` : ''}${p.unexported.length ? `, ${p.unexported.length} unexported reference(s)` : ''}${p.detail ? ` — ${p.detail}` : ''}${describeStagePin(versions, p.alias)}`)
           : ['This project declares no externals.'];
-        return structured(lines.join('\n'), { pins });
+        return structured(lines.join('\n'), { pins, ...(staged.length ? { stages: staged.map((v) => ({ alias: v.alias, stage: v.stage, ...(v.problem ? { problem: v.problem } : {}), ...(v.problem === undefined && (v.commit ?? v.number) !== undefined ? { version: v.commit ?? `v${v.number}` } : {}) })) } : {}) });
       } catch (e) {
         return errMessage(e);
       }
@@ -4327,16 +4440,17 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   reg<Record<string, never>>(server,
     'sdd_get_externals_status',
     {
-      description: 'Each declared external\'s pin compared with its live producer at signature level — per used member unchanged, changed, renamed (with renamedTo: the name the producer\'s rename trace carries it to), removed or unlocked (used now but not in the lock) — each external\'s health (incompatible | unavailable | drifted | ok), and EXTERNAL_CHECK_UNAVAILABLE for anything that cannot be compared (an unreachable producer, an unexported reference, a producer outside the family), never a pass. Stale only when a used member changed, was renamed or went away. Git producers are fetched: this is the live comparison `wairon externals status` gates on. A tree-scoped read: writes nothing.',
+      description: 'Each declared external\'s pin compared with its live producer at signature level — per used member unchanged, changed, renamed (with renamedTo: the name the producer\'s rename trace carries it to), removed or unlocked (used now but not in the lock) — each external\'s health (incompatible | unavailable | drifted | ok), and EXTERNAL_CHECK_UNAVAILABLE for anything that cannot be compared (an unreachable producer, an unexported reference, a producer outside the family), never a pass, and EXTERNAL_STAGE_UNKNOWN for a staged external whose producer\'s ladder has no such stage. A staged external is compared with the version its stage holds now (stage, pinnedVersion, liveVersion). Stale only when a used member changed, was renamed or went away. Git producers are fetched: this is the live comparison `wairon externals status` gates on. A tree-scoped read: writes nothing.',
       outputSchema: externalStatusesOutput,
     },
     () => {
       try {
-        const statuses = getExternalsStatus();
+        // Steps 1-2: the version each staged external's stage holds now, then the status against it.
+        const statuses = statusResolved();
         const renames = (s: ExternalStatus): string => s.uses.filter((u) => u.state === 'renamed')
           .map((u) => `; ${[u.publicName, u.member].filter(Boolean).join('.')} renamed to ${u.renamedTo}`).join('');
         const lines = statuses.length
-          ? statuses.map((s) => `${s.alias} → ${s.project}: ${s.sourceKind}, ${s.pinned ? 'pinned' : 'not pinned'}, ${s.reachable ? (s.stale ? 'stale' : 'current') : 'unreachable'}${s.drifted ? ', drifted' : ''}, ${relationHealth(s)}${s.detail ? ` — ${s.detail}` : ''}${renames(s)}`)
+          ? statuses.map((s) => `${s.alias} → ${s.project}: ${s.sourceKind}, ${s.pinned ? 'pinned' : 'not pinned'}, ${s.reachable ? (s.stale ? 'stale' : 'current') : 'unreachable'}${s.drifted ? ', drifted' : ''}, ${relationHealth(s)}${s.stage !== undefined ? `, stage ${s.stage} (pinned ${s.pinnedVersion ?? 'none'}, live ${s.liveVersion ?? 'unknown'})` : ''}${s.detail ? ` — ${s.detail}` : ''}${renames(s)}`)
           : ['This project declares no externals.'];
         return structured(lines.join('\n'), { statuses: statuses.map((s) => ({ ...s, health: relationHealth(s) })) });
       } catch (e) {
@@ -4345,7 +4459,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     },
   );
 
-  reg<{ alias: string; source?: string; project?: string; ref?: string; dir?: string; use?: string[]; description?: string; pin?: boolean; dryRun?: boolean }>(server,
+  reg<{ alias: string; source?: string; project?: string; ref?: string; stage?: string; dir?: string; use?: string[]; description?: string; pin?: boolean; dryRun?: boolean }>(server,
     'sdd_add_external',
     {
       description: 'Declare one external of the bound project in .wai/project.yaml — the alias its specs will reference as `alias::name` and where the producer is, in the one location grammar members use (`../sibling`, `hosted:<id>`, `<git url>`, `<git url>#<commit>`; a `#<commit>` fixes the ref the pin follows) — then check it against the producer it reaches (the id it answers to, the `use` names it exports to this project; a contradiction takes the declaration back out) and pin it unless pin is false. Refusals are one sentence naming the accepted form. A producer that cannot be read leaves it declared and unpinned, saying why. Use it instead of editing .wai/project.yaml by hand. A tree-scoped write.',
@@ -4354,6 +4468,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         source: z.string().optional().describe('Where the producer is: `../sibling`, `hosted:<id>`, `<git url>` or `<git url>#<commit>`; omitted, the relative path of the family project on disk that answers to the producer id is written for it'),
         project: z.string().optional().describe('The producer\'s project id when it differs from the alias'),
         ref: z.string().optional().describe('git only: the branch, tag or full commit the pin follows'),
+        stage: z.string().optional().describe('The producer\'s stage to pin (staging, prod), from the version that stage holds: its git branch, or its released version without git; dev, or none, reads its dev design. Refused beside a ref or a `#<ref>` source. An unknown stage or a stage nothing was released to yet leaves the external declared and unpinned, saying so'),
         dir: z.string().optional().describe('git only: the producer\'s root inside the repository'),
         use: z.array(z.string()).optional().describe('Public names to import bare (`*` for all)'),
         description: z.string().optional().describe('What the producer is to this project'),
@@ -4364,7 +4479,9 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     },
     (request) => {
       try {
-        return additionAnswer(request, addExternal(request));
+        // Step 1: declare; steps 2-5: a staged external is pinned from the version its stage holds.
+        const addition = addExternal(request);
+        return additionAnswer(request, request.pin === false ? addition : pinStaged(addition));
       } catch (e) {
         return errMessage(e);
       }
@@ -4395,7 +4512,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     },
   );
 
-  reg<{ alias: string; addUse?: string[]; removeUse?: string[]; source?: string; dryRun?: boolean }>(server,
+  reg<{ alias: string; addUse?: string[]; removeUse?: string[]; source?: string; stage?: string; dryRun?: boolean }>(server,
     'sdd_update_external',
     {
       description: 'Change one declared external field by field: add and remove `use` imports, so this project\'s specs may name the producer\'s public names bare (e.g. so an `implements` of another project\'s trait may spell the producer\'s types as the producer does), and give it a new location without removing and re-adding it. An added name is checked against what the producer exports to this project, a new location against the id its producer answers to; the pin follows a new location (dropped for a path producer, read live; re-taken for a git or hosted one). Refusals are one sentence naming the closest exported names, the audience, or the id. Use it instead of editing .wai/project.yaml by hand. A tree-scoped write.',
@@ -4404,19 +4521,23 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         addUse: z.array(z.string()).optional().describe('Public names to import bare (`*` for all)'),
         removeUse: z.array(z.string()).optional().describe('Names to stop importing'),
         source: z.string().optional().describe('A new location: `../sibling`, `hosted:<id>`, `<git url>` or `<git url>#<commit>`; checked against the id its producer answers to, the pin following it'),
+        stage: z.string().optional().describe('Move the external to this stage of its producer (staging, prod), the pin following from the version that stage holds; `dev` removes the stage (the producer\'s dev design is read again). Refused while its source carries a git ref'),
         dryRun: z.boolean().optional().describe('Answer the resulting list, writing nothing'),
       },
       outputSchema: externalUseChangeOutput,
     },
-    ({ alias, addUse, removeUse, source, dryRun }) => {
+    ({ alias, addUse, removeUse, source, stage, dryRun }) => {
       try {
-        const change = changeExternalUse({
+        const written = changeExternalUse({
           alias,
           ...(addUse !== undefined ? { add: addUse } : {}),
           ...(removeUse !== undefined ? { remove: removeUse } : {}),
           ...(source !== undefined ? { source } : {}),
+          ...(stage !== undefined ? { stage } : {}),
           ...(dryRun ? { dryRun: true } : {}),
         });
+        // Steps 2-5: an external moved to a stage is pinned from the version that stage holds.
+        const change = stage !== undefined && stage !== 'dev' ? pinMoved(written, stage) : written;
         if (change.refusal) return { ...structured(change.refusal, { ...change }), isError: true };
         const moved = [change.added.length ? `+ ${change.added.join(', ')}` : '', change.removed.length ? `- ${change.removed.join(', ')}` : ''].filter(Boolean).join('; ') || 'no change';
         const list = change.use.length ? change.use.join(', ') : '(none)';
@@ -4685,10 +4806,10 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     },
   );
 
-  reg<{ name?: string; description?: string; projectType?: string; executionTier?: string; selectPacks?: PackSelection[]; deselectPacks?: string[]; useGlobalPacks?: boolean; targets?: TargetConfig[]; composition?: CompositionConfig; usePractices?: string[]; dryRun?: boolean }>(server,
+  reg<{ name?: string; description?: string; projectType?: string; executionTier?: string; selectPacks?: PackSelection[]; deselectPacks?: string[]; useGlobalPacks?: boolean; targets?: TargetConfig[]; composition?: CompositionConfig; usePractices?: string[]; stages?: StageDeclaration[]; history?: HistorySettings; search?: string[]; dryRun?: boolean }>(server,
     'sdd_configure_project',
     {
-      description: 'Change the bound project\'s own settings in .wai/project.yaml — name, description, projectType, execution tier, packs to select and deselect, useGlobalPacks, targets, composition and the practices selected for the whole project (usePractices; a session picks its own with sdd_use_practices); each only when stated. Members, externals, network and rules have their own tools. Answers the configuration before and after and the parts of the approval the change moves (packs, composition, projectType), which the human re-locks. Use it instead of editing .wai/project.yaml by hand. dryRun writes nothing. A tree-scoped write.',
+      description: 'Change the bound project\'s own settings in .wai/project.yaml — name, description, projectType, execution tier, packs to select and deselect, useGlobalPacks, targets, composition, the stage ladder (stages; with search folders, a removed or renamed stage names the consumers there that pin it), the history settings of dev (history: log, logEntries and checkpoints, the last two at least 1; on a hosting server only checkpoints) and the practices selected for the whole project (usePractices; a session picks its own with sdd_use_practices); each only when stated. Members, externals, network and rules have their own tools. Answers the configuration before and after and the parts of the approval the change moves (packs, composition, projectType), which the human re-locks. Use it instead of editing .wai/project.yaml by hand. dryRun writes nothing. A tree-scoped write.',
       inputSchema: {
         name: z.string().optional().describe('The project\'s human-readable name'),
         description: z.string().optional().describe('The project\'s description'),
@@ -4700,12 +4821,15 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         targets: z.array(TargetConfigSchema).optional().describe('The output targets, replacing the stored list'),
         composition: CompositionConfigSchema.optional().describe('The composition policy, replacing the stored one'),
         usePractices: z.array(z.string().min(1)).optional().describe('Practice entries to add to practices.use (the whole project), each appended after the entries already there; one already present stays where it is; `!<id>` drops an inherited practice. A practice selection is process and moves nothing the lock approves'),
+        stages: z.array(StageDeclarationSchema).optional().describe('The stage ladder, lowest first (the first is dev), replacing the stored one; an empty list removes it. Every stage names its branch in a git repository. Refused for a reorder, a missing or moved dev, a duplicate name or branch, or a part. Configuration outside the approval: no re-lock'),
+        history: HistorySettingsSchema.optional().describe('Dev\'s history settings, each field stated replacing the stored one: log (a git-less local project appends its locks, checkpoints and resets to .wai/.local/history.jsonl; default true), logEntries (how many entries the log keeps; at least 1, default 200) and checkpoints (how many unkept checkpoints are kept; at least 1, default 10). On a hosting server only checkpoints may be stated. Configuration outside the approval: no re-lock'),
+        search: z.array(z.string()).optional().describe('Folders holding consumer checkouts (relative to the bound project root or absolute): a ladder change (stages) that removes or renames a stage names the consumers found there that pin it, which would read EXTERNAL_STAGE_UNKNOWN. Without it no consumer is looked for'),
         dryRun: z.boolean().optional().describe('Answer what the change would do and write nothing'),
       },
     },
-    ({ dryRun, ...change }) => {
+    ({ dryRun, search, ...change }) => {
       try {
-        const revision = reviseProjectSettings(change, dryRun ?? false);
+        const revision = reviseProjectSettings(change, dryRun ?? false, search);
         const head = !revision.wrote
           ? (dryRun ? 'Dry run: nothing was written.' : 'The configuration already reads that way: nothing was written.')
           : 'Wrote the project settings to .wai/project.yaml.';
@@ -4714,6 +4838,8 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
           revision.approvalMoves.length > 0
             ? `The change moves what the lock approves (${revision.approvalMoves.join(', ')}): the human re-locks.`
             : 'The change moves nothing the lock approves.',
+          ...(revision.stageNotes ?? []),
+          ...(revision.strandedConsumers?.length ? [`Stranded consumers (${revision.strandedConsumers.length}): ${revision.strandedConsumers.map((c) => `${c.project} (${c.alias}, stage ${c.stage}) at ${c.directory}`).join('; ')}.`] : []),
           JSON.stringify({ before: revision.before, after: revision.after }, null, 2),
         ].join('\n');
         return structured(text, { ...revision });
@@ -4854,6 +4980,97 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
       },
     },
     ({ timeoutSeconds }, extra) => awaitReview(timeoutSeconds ?? 3600, SERVER_SESSION_ID, extra),
+  );
+
+  // ── Stages: an agent uses the same tools locally and hosted. On the hosted data plane the
+  // hosting request orchestrator serves them before a call reaches this server; on the local
+  // development server they run here, as the local CLI does. ──
+  reg<{ stage: string; version?: number; dryRun?: boolean; reason?: string }>(server,
+    'sdd_promote_stage',
+    {
+      description: 'Promote a stage — put dev\'s approved design into the next stage as a new version, move the version a stage holds up one stage, or with version put back a version the stage held before. Locally it runs `wairon promote` with this agent as the one running it: in a checkout with git it is refused (a stage is a branch: promote by a pull request gated with `wairon stage check`); without git it is refused unless dev\'s lock holds, is final under the approval setting and owes no input, and no path external reads dev live, and under approver human it answers its dry run and refuses the write (a human runs `wairon promote`); in a checkout attached to a hosted project it promotes on the instance as this agent. On a hosted project it promotes into the project\'s hosted stage store (stage:promote, the hosted approval settings, always as an agent), so an agent uses the same tool locally and hosted. dryRun writes nothing. Never locks or changes dev.',
+      inputSchema: {
+        stage: z.string().describe('The target stage'),
+        version: z.number().int().optional().describe('A revert: the number of a version the stage held before'),
+        dryRun: z.boolean().optional().describe('Answer the promotion and write nothing'),
+        reason: z.string().optional().describe('The override reason, kept with the promotion, to promote past consumers it breaks'),
+      },
+    },
+    async ({ stage, version, dryRun, reason }) => {
+      try {
+        const answer = await promoteStage(server.server.getClientVersion()?.name ?? 'unknown agent', SERVER_SESSION_ID, stage, version, dryRun, reason);
+        const head = answer.promoted ? 'Promoted.' : answer.dryRun ? 'Dry run only: nothing was written.' : 'Not promoted.';
+        return structured(answer.output ? `${head}\n${answer.output}` : head, answer);
+      } catch (e) {
+        return errMessage(e);
+      }
+    },
+  );
+
+  reg<Record<string, never>>(server,
+    'sdd_stage_versions',
+    {
+      description: 'Every stage of the ladder with the version it holds and its versions newest first (git: the stage branch commits where the release key changed, their tests recomputed, the last passing one held; git-less, and every hosted project: the stage store). A read: writes nothing, fetches nothing. On a hosted project it needs project:read.',
+      inputSchema: {},
+    },
+    () => {
+      try {
+        // Step 1: every stage with all its versions, each recomputed.
+        const holdings = stageVersions(true);
+        // Step 2.
+        return structured(stageLines(holdings).join('\n'), { stages: holdings });
+      } catch (e) {
+        return errMessage(e);
+      }
+    },
+  );
+
+  // ── Dev history: an agent's checkpoints and resets of dev, run through the CLI's own
+  // `wairon checkpoint` and `wairon reset` (the hosted data plane serves them itself). ──
+  reg<{ action: CheckpointAction; name?: string; keep?: boolean }>(server,
+    'sdd_checkpoint',
+    {
+      description: 'Dev\'s checkpoints. take: a named copy of dev\'s design to reset to (for a family root, every project member\'s design too), the name asked or the UTC time, keep to hold it outside the cap (history.checkpoints unkept ones are kept, the oldest dropped); list: every checkpoint, newest first; remove: one by name. Locally it runs `wairon checkpoint` with this agent as the one running it (--via): with git it is refused (a checkpoint is a commit), without git the checkpoints live in .wai/.local/checkpoints/. Never locks and never changes dev.',
+      inputSchema: {
+        action: z.enum(['take', 'list', 'remove']).describe('take, list or remove'),
+        name: z.string().optional().describe('take: the name (absent, the UTC time); remove: the checkpoint to remove (required there)'),
+        keep: z.boolean().optional().describe('take: keep it until removed, outside the cap'),
+      },
+    },
+    async ({ action, name, keep }) => {
+      try {
+        const answer = await takeAgentCheckpoint(server.server.getClientVersion()?.name ?? 'unknown agent', action, name, keep);
+        const head = !answer.succeeded ? 'Refused.' : answer.wrote ? (action === 'take' ? 'Checkpoint taken.' : 'Checkpoint removed.') : 'Nothing was written.';
+        return structured(answer.output ? `${head}\n${answer.output}` : head, answer);
+      } catch (e) {
+        return errMessage(e);
+      }
+    },
+  );
+
+  reg<{ source: string; discard?: boolean; dryRun?: boolean }>(server,
+    'sdd_reset_dev',
+    {
+      description: 'Reset dev to a checkpoint (its name) or a released version (<stage>@<number>): the specs, catalogue, lock record, inputs and the policy fields of project.yaml replaced by the source\'s, for a family root every project member\'s too, all or nothing; every other setting stays dev\'s. The lock comes with it, so no approval is owed. Refused while dev holds changes no checkpoint holds (take one, or pass discard), a dry run excepted (its discarded says the reset would drop them), when the source\'s project id or parts differ, when an alias the source uses is declared differently, and with git (cut a hotfix branch from the released version\'s stage-branch commit instead). Locally it runs `wairon reset` with this agent as the one running it (--via). dryRun writes nothing.',
+      inputSchema: {
+        source: z.string().min(1).describe('A checkpoint\'s name, or <stage>@<number>'),
+        discard: z.boolean().optional().describe('Reset even when dev holds changes no checkpoint holds, discarding them'),
+        dryRun: z.boolean().optional().describe('Answer the reset and write nothing'),
+      },
+    },
+    async ({ source, discard, dryRun }) => {
+      try {
+        // No tree lock here: the child `wairon reset` takes the family's tree locks itself.
+        const answer = await resetAgentDev(server.server.getClientVersion()?.name ?? 'unknown agent', source, discard, dryRun);
+        // Step 9 of mcp_server.create: dev's specs were rewritten by the child, which has answered
+        // and released its locks — the derived agent topology and briefs are stale.
+        if (answer.wrote) listChangedEmitters.get(server)?.();
+        const head = !answer.succeeded ? 'Not reset.' : answer.wrote ? 'Dev was reset.' : 'Dry run only: nothing was written.';
+        return structured(answer.output ? `${head}\n${answer.output}` : head, answer);
+      } catch (e) {
+        return errMessage(e);
+      }
+    },
   );
 
   // ── Chained-subproject bind-time announcement ─────────────────────────────

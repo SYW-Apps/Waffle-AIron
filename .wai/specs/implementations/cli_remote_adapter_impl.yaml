@@ -127,8 +127,118 @@ methods:
         auth:
           from: remote_target.token
           note: The resolved bearer credential; gated on project:write over the bound project.
+  - name: promoteRemoteStage
+    narrative:
+      - stepNumber: 1
+        description: >-
+          POST a tools/call with the stage, version, dryRun and reason: sdd_promote_stage naming the
+          agent when an agent label was given (the instance counts it as an agent's promotion, never
+          a human's), else sdd_host_promote_stage; the outcome (a promotion, a dry run, or a refusal
+          naming its fix) is returned verbatim
+        type: call
+        targetComponent: host_http_portal
+        targetMethod: handleMcpRequest
+        auth:
+          from: remote_target.token
+          note: The resolved bearer credential; gated on stage:promote over the bound project
+  - name: remoteStageVersions
+    narrative:
+      - stepNumber: 1
+        description: POST a tools/call for sdd_stage_versions and render its stages
+        type: call
+        targetComponent: host_http_portal
+        targetMethod: handleMcpRequest
+        auth:
+          from: remote_target.token
+          note: The resolved bearer credential; gated on project:read
+  - name: pruneRemoteStage
+    narrative:
+      - stepNumber: 1
+        description: >-
+          POST a tools/call for sdd_host_stage_prune with the stage and numbers; a refusal is
+          returned verbatim
+        type: call
+        targetComponent: host_http_portal
+        targetMethod: handleMcpRequest
+        auth:
+          from: remote_target.token
+          note: The resolved bearer credential; gated on stage:promote over the bound project
+  - name: exportRemoteStage
+    narrative:
+      - stepNumber: 1
+        description: >-
+          POST a tools/call for sdd_host_stage_export with the stage, the number and delivery
+          inline; decode the answer's bundleBase64; a refusal is raised verbatim
+        type: call
+        targetComponent: host_http_portal
+        targetMethod: handleMcpRequest
+        auth:
+          from: remote_target.token
+          note: The resolved bearer credential; gated on project:read over the bound project
+  - name: importRemoteStage
+    narrative:
+      - stepNumber: 1
+        description: >-
+          POST a tools/call for sdd_host_stage_import with the bundle as bundleBase64; a refusal is
+          raised verbatim
+        type: call
+        targetComponent: host_http_portal
+        targetMethod: handleMcpRequest
+        auth:
+          from: remote_target.token
+          note: The resolved bearer credential; gated on stage:promote over the bound project
+  - name: takeRemoteCheckpoint
+    narrative:
+      - stepNumber: 1
+        description: >-
+          POST a tools/call for sdd_checkpoint with action take, the name when given, keep, and the
+          agent when one runs it; a refusal is returned verbatim
+        type: call
+        targetComponent: host_http_portal
+        targetMethod: handleMcpRequest
+        auth:
+          from: remote_target.token
+          note: >-
+            The resolved bearer credential; gated on project:write over the bound project and
+            project:read over each family member
+  - name: remoteCheckpoints
+    narrative:
+      - stepNumber: 1
+        description: POST a tools/call for sdd_checkpoint with action list; render the checkpoints
+        type: call
+        targetComponent: host_http_portal
+        targetMethod: handleMcpRequest
+        auth:
+          from: remote_target.token
+          note: The resolved bearer credential; gated on project:read over the bound project
+  - name: removeRemoteCheckpoint
+    narrative:
+      - stepNumber: 1
+        description: >-
+          POST a tools/call for sdd_checkpoint with action remove, the name, and the agent when one
+          runs it; a refusal is returned verbatim
+        type: call
+        targetComponent: host_http_portal
+        targetMethod: handleMcpRequest
+        auth:
+          from: remote_target.token
+          note: The resolved bearer credential; gated on project:write over the bound project
+  - name: resetRemoteDev
+    narrative:
+      - stepNumber: 1
+        description: >-
+          POST a tools/call for sdd_reset_dev with the source, discard, dryRun, and the agent when
+          one runs it; a refusal is returned verbatim
+        type: call
+        targetComponent: host_http_portal
+        targetMethod: handleMcpRequest
+        auth:
+          from: remote_target.token
+          note: >-
+            The resolved bearer credential; gated on project:write over the bound project and over
+            each family member
 lint:
   allow: []
 status: complete
 createdAt: '2026-08-12T18:32:35.043Z'
-updatedAt: '2026-12-14T19:39:55.798Z'
+updatedAt: '2026-12-20T20:11:09.921Z'

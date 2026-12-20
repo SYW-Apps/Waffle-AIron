@@ -1,0 +1,26 @@
+kind: value-object
+id: project_reset
+name: ProjectReset
+description: 'One project of a reset: the reset project itself, or a project member of its family reset with it.'
+subsystem: sdd_core
+fields:
+  - name: projectId
+    type: string
+    description: The project's effective id
+    optional: false
+  - name: alias
+    type: string
+    description: Its alias path from the reset project; absent for the reset project itself
+    optional: true
+  - name: from
+    type: string
+    description: 'What its design is reset to: the checkpoint''s name, or <stage>@<number> of its own version'
+    optional: false
+  - name: key
+    type: string
+    description: The release key id of the version it is reset to; absent for a checkpoint
+    optional: true
+methods: []
+sourcePath: src/models/history.ts
+createdAt: '2026-12-19T23:51:57.835Z'
+updatedAt: '2026-12-19T23:51:58.453Z'

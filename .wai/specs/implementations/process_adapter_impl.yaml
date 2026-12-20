@@ -27,6 +27,13 @@ methods:
     intent: >-
       Start a program detached with its streams ignored and leave it running, answering once the
       operating system started it (null) or refused it (the reason). Never throws.
+  - name: runBytes
+    narrative: []
+    intent: >-
+      Run a program with arguments (no shell) through execFileSync with no encoding, writing
+      options.input to its standard input when given, and answer its standard output as the raw
+      bytes it wrote, never decoded. Throws as execFileSync does: a non-zero exit, a timeout, a
+      missing program.
 status: draft
 createdAt: '2026-10-31T23:15:28.703Z'
-updatedAt: '2026-11-28T00:19:28.945Z'
+updatedAt: '2026-12-19T21:39:40.285Z'

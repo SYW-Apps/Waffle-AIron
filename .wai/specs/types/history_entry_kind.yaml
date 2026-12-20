@@ -1,0 +1,19 @@
+kind: enum
+id: history_entry_kind
+name: HistoryEntryKind
+description: What one entry of a git-less local project's history log records.
+subsystem: sdd_core
+fields: []
+methods: []
+sourcePath: src/models/history.ts
+values:
+  - name: lock
+    description: 'dev was locked: the lock record written, its identity and approver'
+  - name: checkpoint_taken
+    description: a checkpoint was taken, with the unkept checkpoints the cap dropped
+  - name: checkpoint_removed
+    description: a checkpoint was removed
+  - name: reset
+    description: dev's design was replaced by a checkpoint's or a released version's
+createdAt: '2026-12-19T23:51:12.563Z'
+updatedAt: '2026-12-19T23:51:13.175Z'

@@ -265,6 +265,89 @@ methods:
         optional: true
     guarantees:
       - idempotent
+  - name: referenceSources
+    description: >-
+      Forward to inputs_portal.referenceSources: everything the bound project may read for a
+      cross-project reference, gathered once and complete (own and live tables, aliases with their
+      imports and lock-gated pins, a part's parent excerpt, foreign surface snapshots).
+    signature: 'referenceSources(): ReferenceSources'
+    returns: ReferenceSources
+    params: []
+    effect: read
+  - name: resolveReference
+    description: >-
+      Forward to inputs_portal.resolveReference: one cross-project reference answered by the one
+      reference resolver over every source.
+    signature: 'resolveReference(ref: string, kind?: ExportKind): ReferenceAnswer'
+    returns: ReferenceAnswer
+    params:
+      - name: ref
+        type: string
+      - name: kind
+        type: ExportKind
+        optional: true
+    effect: read
+  - name: resolveWith
+    description: >-
+      Forward to inputs_portal.resolveWith: the pure reference resolver over the sources the
+      validator gathered once (referenceSources). An in-process call that reads nothing, so the rule
+      context resolves every reference without I/O.
+    signature: 'resolveWith(ref: string, sources: ReferenceSources, kind?: ExportKind): ReferenceAnswer'
+    returns: ReferenceAnswer
+    params:
+      - name: ref
+        type: string
+      - name: sources
+        type: ReferenceSources
+      - name: kind
+        type: ExportKind
+        optional: true
+    effect: none
+  - name: designDigestsOf
+    description: >-
+      Forward to approval_portal.designDigestsOf: the design digests of spec texts read from a
+      commit.
+    signatureFrom: approval_portal.designDigestsOf
+    effect: none
+  - name: stageHolding
+    description: 'Forward to stage_portal.holding: what a git-less stage holds now.'
+    signatureFrom: stage_portal.holding
+    effect: read
+  - name: stageVersions
+    description: 'Forward to stage_portal.versions: a git-less stage folder''s versions.'
+    signatureFrom: stage_portal.versions
+    effect: read
+  - name: stagedSources
+    description: >-
+      Forward to spec_tree_portal.stagedSources: where each staged external's producer keeps its
+      stages.
+    signatureFrom: spec_tree_portal.stagedSources
+    effect: io
+  - name: promoteStage
+    description: >-
+      Forward to stage_portal.promote: put a version into a stage through the stage store's
+      workflow, or answer it as a dry run.
+    signatureFrom: stage_portal.promote
+    effect: write
+  - name: readInputsLock
+    description: >-
+      Forward to inputs_portal.readLock: the bound project's inputs lock, or none; with its lock
+      record it gives the project's release key (LockRecord.releaseKey).
+    signatureFrom: inputs_portal.readLock
+    effect: read
+  - name: restoreStage
+    description: >-
+      Forward to stage_portal.restore: put a stage's record of the bound project back as it was
+      before a promotion moved it, a failed family promotion's undo.
+    signatureFrom: stage_portal.restore
+    effect: write
+  - name: memberSource
+    description: >-
+      Forward to spec_tree_portal.memberSource: where a `../` or git project member of the bound
+      project keeps its stages (the cache's full-history mirror of a git source, the same path a
+      staged external's producer is read through).
+    signatureFrom: spec_tree_portal.memberSource
+    effect: io
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-08T18:08:27.320Z'
+updatedAt: '2026-12-19T17:02:04.424Z'

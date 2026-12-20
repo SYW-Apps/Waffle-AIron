@@ -294,6 +294,243 @@ methods:
       - name: request
         type: project_clone_request
     effect: write
+  - name: promoteStage
+    description: >-
+      Promote a hosted project's stage, or revert it, or answer its dry run. Authenticate the
+      caller; they need stage:promote, resolved yes, over the project's own record and over every
+      member record of its family subtree, at every depth, since a family root's promotion moves its
+      whole family with it (`approval` refuses as `no` does: a promotion is an action that runs no
+      approval request). The family is authorized first (authorizeFamily), before anything of it is
+      read or locked: a member record promoted alone is refused (a contained member promotes only
+      with its root), naming its parent only when the caller may promote or read the parent's
+      record, and a family holding a git-source or `../` member is refused (a hosting server neither
+      reads nor moves one). Every name in the refusal and in the outcome follows one rule: a member
+      is named (its alias, which is its parent's configuration, its project id and what happened to
+      it) when it is a direct member or the caller may promote or read its parent's record
+      (stage:promote or project:read over the record HostedStageMember.parentRecordId names,
+      resolved yes), and is otherwise counted ("and N member projects you cannot read"). A member
+      the caller may not promote refuses the promotion, executing nothing, named or counted by that
+      rule. An outcome is produced only after stage:promote resolved yes over every authorized
+      record, so every authorized member's parent is promotable and the outcome names it. Member
+      entries exist only for declarations: an entry for a declared member outside the authorized set
+      (the gate's answer that the family differs from what was authorized) is counted, never named;
+      every other entry stays named. A project id outside the authorized set that no declaration
+      stands for (authorized but no longer in the family, or recorded but no longer a member) is
+      never an entry and appears in the refusal text only as a count, never named. Who promotes is
+      classified by the call, as the lock's is: `agent` is the label of the agent whose MCP call
+      runs it (the data plane's sdd_promote_stage passes it, an attached `wairon promote --via`
+      among them), and that call always counts as an agent; a call with no agent label
+      (sdd_host_promote_stage: the human CLI's attached `wairon promote`, a CI job) counts as the
+      human approver only when the caller also holds approval:decide over the project, and otherwise
+      as an agent under its token's label. Under the project's hosted approval settings naming a
+      human approver, dev's lock must be ratified and an agent's promotion answers its dry run only.
+      The promotion runs through hosted_promotion.promote with the caller's authenticated subject as
+      promoter and the members just authorized. Each consumer the impacts read, the project's and
+      every member's, that the caller may not read (project:read over its record) is counted, never
+      named. A written promotion appends a security-level audit event naming the promoter, the agent
+      label, the stage, the version and any override reason, and each member that moved with its
+      record and version, best-effort.
+    signature: >-
+      promoteStage(credential: string, projectId: string, stage: string, version?: int, dryRun?:
+      bool, reason?: string, agent?: string): PromotionOutcome
+    returns: PromotionOutcome
+    params:
+      - name: credential
+        type: string
+      - name: projectId
+        type: string
+      - name: stage
+        type: string
+        description: The target stage
+      - name: version
+        type: int
+        description: 'A revert: the number of a version the stage held before'
+        optional: true
+      - name: dryRun
+        type: bool
+        description: Answer the promotion and its impact, writing nothing
+        optional: true
+      - name: reason
+        type: string
+        description: The override reason, kept with the promotion, to promote past the consumers it breaks
+        optional: true
+      - name: agent
+        type: string
+        description: The label of the agent whose MCP call runs the promotion; none for the human's tool
+        optional: true
+    effect: write
+  - name: stageVersions
+    description: >-
+      Authenticate the caller, require project:read over the project, and answer every stage of its
+      ladder with the version its stage store holds and all its versions
+      (hosted_promotion.versions).
+    signature: 'stageVersions(credential: string, projectId: string): list<StageHolding>'
+    returns: list<StageHolding>
+    params:
+      - name: credential
+        type: string
+      - name: projectId
+        type: string
+    effect: read
+  - name: pruneStage
+    description: >-
+      Authenticate the caller, require stage:promote over the project's own record (resolved yes),
+      and remove versions a stage does not hold now (hosted_promotion.prune); a held version
+      refuses. Appends a security-level audit event naming the caller, the stage and the numbers
+      removed, best-effort.
+    signature: >-
+      pruneStage(credential: string, projectId: string, stage: string, numbers: list<int>):
+      list<int>
+    returns: list<int>
+    params:
+      - name: credential
+        type: string
+      - name: projectId
+        type: string
+      - name: stage
+        type: string
+        description: The stage whose folder is pruned
+      - name: numbers
+        type: list<int>
+        description: The version numbers to remove
+    effect: lifecycle
+  - name: importStageVersion
+    description: >-
+      Authenticate the caller, require stage:promote over the project's own record (resolved yes;
+      `approval` refuses: an import runs no approval request), and put a stage version bundle the
+      call carries back into the project's stage store, held by no stage
+      (hosted_promotion.unpackVersion), so a promotion with that version puts it back into its
+      stage. Appends a security-level audit event naming the caller, the stage and the number,
+      best-effort.
+    signature: 'importStageVersion(credential: string, projectId: string, bundle: bytes): StageVersion'
+    returns: StageVersion
+    params:
+      - name: credential
+        type: string
+      - name: projectId
+        type: string
+      - name: bundle
+        type: bytes
+        description: The bundle file's bytes, decoded from the call's bundleBase64
+    effect: lifecycle
+  - name: authorizeFamily
+    description: >-
+      The family authorization of every hosted action a family root takes for its whole family (a
+      promotion, a checkpoint, a reset), run once the action's permission over the project resolved
+      yes and before anything of the family is read or locked. A member record acted on alone
+      refuses: a contained member moves only with its root; the refusal names its parent record only
+      when the caller may act on or read it (the permission or project:read over the parent's record
+      resolves yes), and otherwise says only that it is a member record (act on the root of its
+      family). Then the project members the action covers, at every depth of its family subtree
+      (hosted_promotion.members, which itself refuses a family holding a git-source or `../`
+      member), each needing the permission over its own record: a member the caller lacks it over
+      refuses, executing nothing, named by its alias when it has no parentRecordId or the caller may
+      act on or read the record parentRecordId names, and otherwise counted ("and N member projects
+      you cannot read"); acting on the project acts on its whole family subtree with it. Answers the
+      members, every one authorized. Writes nothing.
+    signature: >-
+      authorizeFamily(principal: Principal, projectId: string, permission: string):
+      list<HostedStageMember>
+    returns: list<HostedStageMember>
+    params:
+      - name: principal
+        type: Principal
+        description: The authenticated caller
+      - name: projectId
+        type: string
+        description: The hosted record acted on
+      - name: permission
+        type: string
+        description: >-
+          The permission each member needs: stage:promote for a promotion, project:read for a
+          checkpoint (it copies each member's design), project:write for a reset (it replaces each
+          member's design)
+    effect: read
+  - name: checkpoint
+    description: >-
+      sdd_checkpoint on a hosted project. Authenticate the caller, then by action: list needs
+      project:read over the project's own record and reads its checkpoints
+      (hosted_dev_history.checkpoints); remove needs project:write over it and removes one
+      (hosted_dev_history.remove); take needs project:write over it and project:read over every
+      member record of its family subtree (authorizeFamily with project:read, a member record taking
+      one alone refused), and takes it (hosted_dev_history.take). Why read and not write over the
+      members: a checkpoint writes only the project's own checkpoint store, outside every tree, and
+      only reads each member's design (a copy the caller may read anyway); nothing of a member
+      changes. The reset that would later write a member's design from that checkpoint needs
+      project:write over every member then. `approval` refuses as `no` does: a checkpoint runs no
+      approval request. Who takes or removes it is the caller's authenticated subject, and the via
+      is the agent label the call names, else the caller's token label when it calls with an API
+      key; a web session names neither, so no via is recorded. Every checkpoint the answer carries
+      leaves out each member entry the caller may not read, counted in its hiddenProjects. A take or
+      a remove that wrote appends a best-effort audit event (checkpoint.taken naming the checkpoint
+      and the names the cap dropped; checkpoint.removed naming it), which follows the instance's
+      audit policy, never a project setting. Answers the CheckpointAnswer.
+    signature: >-
+      checkpoint(credential: string, projectId: string, action: CheckpointAction, name?: string,
+      keep?: bool, agent?: string): CheckpointAnswer
+    returns: CheckpointAnswer
+    params:
+      - name: credential
+        type: string
+      - name: projectId
+        type: string
+      - name: action
+        type: CheckpointAction
+        description: take, list or remove
+      - name: name
+        type: string
+        description: 'take: the name (absent, the default); remove: required'
+        optional: true
+      - name: keep
+        type: bool
+        description: 'take: keep it until removed'
+        optional: true
+      - name: agent
+        type: string
+        description: The agent label the call names
+        optional: true
+    effect: write
+  - name: resetDev
+    description: >-
+      sdd_reset_dev on a hosted project. Authenticate the caller; they need project:write over the
+      project's own record and over every member record of its family subtree, at every depth, since
+      a family root's reset replaces each member's dev with it (authorizeFamily with project:write,
+      a member record reset alone refused). `approval` refuses as `no` does: a reset runs no
+      approval request, and none is owed after it, since it restores an approved state with its lock
+      record as it was recorded (the approver it names stays the one who approved it). Resets
+      through hosted_dev_history.reset, with the caller's authenticated subject as who resets and as
+      via the agent label the call names, else the caller's token label when it calls with an API
+      key; a web session names neither, so no via is recorded. A dry run is never refused for dev
+      holding changes no checkpoint holds: its discarded says the reset would drop them. A reset
+      that wrote appends a best-effort security-level audit event (dev.reset: the caller, the via
+      when there is one, the source, whether changes no checkpoint held were discarded, and each
+      member reset with it by alias and record), which follows the instance's audit policy. Answers
+      the ResetOutcome.
+    signature: >-
+      resetDev(credential: string, projectId: string, source: string, discard?: bool, dryRun?: bool,
+      agent?: string): ResetOutcome
+    returns: ResetOutcome
+    params:
+      - name: credential
+        type: string
+      - name: projectId
+        type: string
+      - name: source
+        type: string
+        description: A checkpoint's name, or <stage>@<number>
+      - name: discard
+        type: bool
+        description: Reset even when dev holds changes no checkpoint holds
+        optional: true
+      - name: dryRun
+        type: bool
+        description: Answer the reset and write nothing
+        optional: true
+      - name: agent
+        type: string
+        description: The agent label the call names
+        optional: true
+    effect: write
 status: complete
 createdAt: '2026-07-16T00:08:59.412Z'
-updatedAt: '2026-12-14T07:39:45.627Z'
+updatedAt: '2026-12-20T20:02:46.212Z'

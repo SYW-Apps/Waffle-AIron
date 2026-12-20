@@ -23,8 +23,9 @@ methods:
         label: members
         description: >-
           Read each DIRECT member's own approval state, each project member computed at its own root
-          (depth 1), and each part with its content digest and the commit it was read at. Read for
-          the summary and requireApprovedMembers only: this lock records no member
+          (depth 1) with its own release key (ProjectApproval.releaseKey), and each part with its
+          content digest and the commit it was read at. Read for the summary, requireApprovedMembers
+          and the `members` evidence this lock records: never part of the approval
         type: call
         targetComponent: validator_portal
         targetMethod: familyApprovals
@@ -180,16 +181,19 @@ methods:
           neither the report, which is review working data kept with the review in the checkout, nor
           the review's per-spec digests is committed in the lock file), validatorVersion (provenance
           only), validationResult = the design half's counts (gate.designOnly()), status ready,
-          projectId when there is one, specs = the per-spec design digests, and `code` =
-          gate.analysis without its codes list. No members (each member's own lock is its approval)
-          and no `upgraded` (only `wairon upgrade` writes that)
+          projectId when there is one, specs = the per-spec design digests, `code` = gate.analysis
+          without its codes list, and `members` = each direct PROJECT member's effective project id
+          with its own release key id as read at step 2 (a member with no lock record or no usable
+          id is left out; parts never appear; absent when no member has a key): evidence beside the
+          approval, never the approval (each member's own lock is its approval). No `upgraded` (only
+          `wairon upgrade` writes that)
         type: local
       - stepNumber: 20
         description: >-
           Is the assembled record the same APPROVAL as the record on file: the same identity, specs,
           format, project id and approver? The evidence recorded beside it (lockedAt,
-          validatorVersion, parts, validationResult, code, an `upgraded` trace) is not the approval:
-          when the approval is the same, nothing was approved anew
+          validatorVersion, parts, validationResult, code, members, an `upgraded` trace) is not the
+          approval: when the approval is the same, nothing was approved anew
         type: branch
         condition: a record is on file and is the same approval as the assembled one
         onFalseStep: 22
@@ -197,8 +201,9 @@ methods:
         description: >-
           Keep the record on file, its lockedAt and `upgraded` trace included, and return it, so the
           generated outputs are still refreshed. Write nothing unless evidence recorded beside the
-          approval moved: the code results, the design counts, or parts that do not break down the
-          identity it still matches (rewritten from the identity), each said, every other field
+          approval moved: the code results, the design counts, parts that do not break down the
+          identity it still matches (rewritten from the identity), or the `members` release keys (a
+          member re-locked, a project member added or gone since), each said, every other field
           kept; with none, `.wai/lock.json` is left untouched by this run, as the summary said
         type: return
         outcome: LockRecord
@@ -209,6 +214,15 @@ methods:
         targetComponent: approval_portal
         targetMethod: writeLockRecord
       - stepNumber: 23
+        description: >-
+          Log the lock in dev's history: a lock entry with lockedAt, the approver, the agent that
+          ran it and the identity the record certifies (written only for a git-less project whose
+          history log is on; nothing with git). Best effort: the log never raises, so a failed
+          append is a diagnostic and the lock written stands
+        type: call
+        targetComponent: dev_history_portal
+        targetMethod: log
+      - stepNumber: 24
         description: Return the written lock record
         type: return
         outcome: LockRecord
@@ -604,7 +618,11 @@ methods:
       - stepNumber: 5
         description: >-
           Could the family not be composed: a member it declares with no project on disk, or two
-          members resolving to one id?
+          members resolving to one id? (A member-refused problem is ignored here: its real reporter
+          already refuses the lock — the loader issue (PROJECTPATH_ESCAPE,
+          CIRCULAR_SUBPROJECT_REFERENCE) at step 3, or the member-declarations rule's
+          MEMBER_DECLARATION_INVALID, or MEMBER_KIND_MISMATCH for a hosted source asserted `as:
+          part`, errors the lock's validation refuses.)
         type: branch
         condition: the graph holds a member-absent or id-collision problem
         onFalseStep: 7
@@ -642,7 +660,10 @@ methods:
   - name: refreshInputs
     narrative:
       - stepNumber: 1
-        description: Read the declared hosted and git externals the inputs lock holds no entry for
+        description: >-
+          Read the declared hosted and git externals holding no pin: never pinned, or a lock entry
+          whose snapshot file is missing or unreadable (pinned again from the producer's current
+          approved state, which may differ from the lost one)
         type: call
         targetComponent: validator_portal
         targetMethod: unpinnedExternals
@@ -655,16 +676,24 @@ methods:
         description: Is any external owed?
         type: branch
         condition: an alias is unpinned or used beyond its pin
-        onFalseStep: 5
+        onFalseStep: 6
       - stepNumber: 4
         description: >-
-          Pin exactly those aliases, each from its producer's approved state; every other pin stays
-          as it is. A refused pin (a producer with no approved design, a used member renamed or
-          removed) keeps its previous pin and is kept as an outcome to report
+          Resolve the version each owed staged external's producer holds at its stage now, which the
+          pin takes
+        type: call
+        targetComponent: validator_portal
+        targetMethod: stageProducerVersions
+      - stepNumber: 5
+        description: >-
+          Pin exactly those aliases, each from its producer's approved state (a staged one from the
+          version its stage holds); every other pin stays as it is. A refused pin (a producer with
+          no approved design, a used member renamed or removed, a stage version with a problem)
+          keeps its previous pin and is kept as an outcome to report
         type: call
         targetComponent: surface_portal
         targetMethod: pinExternals
-      - stepNumber: 5
+      - stepNumber: 6
         label: packs
         description: >-
           Resolve the selected packs as they load now: declared and resolved versions, source and
@@ -672,15 +701,52 @@ methods:
         type: call
         targetComponent: validator_portal
         targetMethod: resolvedPacks
-      - stepNumber: 6
+      - stepNumber: 7
         description: Record them in the inputs lock's packs section (a no-op when it already says exactly this)
         type: call
         targetComponent: surface_portal
         targetMethod: recordPacks
-      - stepNumber: 7
+      - stepNumber: 8
         description: Answer the pin outcomes and whether the packs section moved
         type: return
         outcome: InputsRefresh
+  - name: assertDevBranch
+    narrative:
+      - stepNumber: 1
+        description: Read the branch the checkout has checked out
+        type: call
+        targetComponent: git_head_adapter
+        targetMethod: head
+      - stepNumber: 2
+        description: No branch to judge?
+        type: branch
+        condition: no git checkout, or a detached HEAD
+        onFalseStep: 4
+      - stepNumber: 3
+        description: 'Allowed: nothing maps it to a stage'
+        type: return
+        outcome: allowed
+      - stepNumber: 4
+        description: Read the ladder
+        type: call
+        targetComponent: project_config_portal
+        targetMethod: loadProjectConfig
+      - stepNumber: 5
+        description: A branch above dev?
+        type: branch
+        condition: ProjectConfig.stageOfBranch names a stage other than dev
+        onFalseStep: 7
+      - stepNumber: 6
+        description: >-
+          Refuse, writing nothing: name the branch and its stage, and the flow: lock on dev (or on a
+          hotfix branch cut from the released version), then promote by a pull request gated with
+          `wairon stage check`
+        type: throw
+        error: locking happens only in dev
+      - stepNumber: 7
+        description: Allowed
+        type: return
+        outcome: allowed
 lint:
   allow:
     - code: UNDECLARED_EXPORT
@@ -706,4 +772,4 @@ lint:
           src/commands/upgrade.ts:13 and used at upgrade.ts:234, plus lock.ts:193/247/289/302.
 status: complete
 createdAt: '2026-07-24T18:05:34.695Z'
-updatedAt: '2026-12-11T18:37:35.868Z'
+updatedAt: '2026-12-20T00:26:42.083Z'

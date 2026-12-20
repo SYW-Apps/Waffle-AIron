@@ -15,7 +15,7 @@ import { ProjectNotInitializedError, WaironError, YamlSyntaxError } from '../uti
 // commands barrel) so the physical import graph mirrors the declared
 // cli_runner → adapter edges (dependency conformance).
 import { runGenerate } from '../commands/generate.js';
-import { runLock as lockTree, refreshInputs, checkApproval, holdsNoDesign, treeVerdict, NOTHING_TO_APPROVE } from '../commands/lock.js';
+import { runLock as lockTree, refreshInputs, checkApproval, holdsNoDesign, treeVerdict, assertDevBranch, NOTHING_TO_APPROVE } from '../commands/lock.js';
 import type { LockOptions, LockCheckOptions, InputsRefresh } from '../commands/lock.js';
 import { runValidate, validateAsComplete, computeApprovalId } from '../commands/validate.js';
 import { designOnly } from '../models/lock.js';
@@ -101,6 +101,10 @@ async function runLock(options: LockOptions): Promise<void> {
 
   const projectConfig = loadProjectConfig();
   if (!projectConfig) throw new ProjectNotInitializedError();
+
+  // Step 6: refuse, before anything is written (inputs included), on a branch a
+  // stage above dev is — locking happens only in dev.
+  assertDevBranch();
 
   // Steps 6-8: a tree holding the L0 and nothing below it, never approved, has
   // no design to approve — approving it would record an empty design. Said, and

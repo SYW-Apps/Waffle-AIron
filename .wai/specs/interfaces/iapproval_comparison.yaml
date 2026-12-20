@@ -180,6 +180,24 @@ methods:
     guarantees:
       - idempotent
     effect: read
+  - name: digestsOf
+    description: >-
+      The design digest of each spec text handed in, by its approval key: the arithmetic
+      captureApprovedSpecs applies to the files on disk (each text parsed and projected to its
+      design view, canonical form, sha256), applied to texts the caller read elsewhere, such as a
+      commit's objects. A text that does not parse is absent from the answer, which the caller reads
+      as a spec that does not hold. Reads no file.
+    signature: 'digestsOf(files: map<string, string>): map<string, string>'
+    returns: map<string, string>
+    params:
+      - name: files
+        type: map<string, string>
+        description: >-
+          Each own spec file's text, by its approval key (its path relative to the project root, a
+          part's under members/<alias>/)
+    guarantees:
+      - idempotent
+    effect: none
 status: complete
 createdAt: '2026-09-20T15:19:05.602Z'
-updatedAt: '2026-12-13T22:17:41.188Z'
+updatedAt: '2026-12-18T10:37:53.903Z'

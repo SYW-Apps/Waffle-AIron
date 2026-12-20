@@ -291,7 +291,26 @@ methods:
           Read the root's member declarations: project_config.declaredMembers() — each with its one
           source parsed (contained path, `../` sibling path, git at a commit, hosted record) and the
           `as` it asserts if any. An alias declared both as a member and as an external is an
-          alias-conflict problem; a declaration with a problem is recorded and not followed
+          alias-conflict problem, and its member declaration is refused too. A declaration with a
+          problem is routed by one rule, read from the declaration's fault (DeclaredMember.fault, a
+          MemberDeclarationFault: which part of the declaration failed, the alias against the alias
+          grammar, the long-form `path`, a missing source, an inner `..`, the source string, the
+          `as`, a hosted source asserted `as: part`, a git-only field on another source, the alias
+          also under `externals`, the `use`), never by matching its message text: an inner `..` in a
+          contained path is the loader's PROJECTPATH_ESCAPE (cause loader, with that code); a hosted
+          source asserted `as: part` — the one `as` a declaration contradicts by itself, since a
+          hosted source is always a project — is kind-mismatch (cause routed, reported as
+          MEMBER_KIND_MISMATCH); every other declaration problem — `use`, the alias grammar, an
+          unknown `as`, a git source without its commit, a missing, unparseable or doubled source,
+          an absolute path, a deprecated long-form `path` (wairon 5), an alias also declared under
+          `externals` — is cause declaration, reported by the member-declarations rule as
+          MEMBER_DECLARATION_INVALID. An `as` the member's content contradicts is no declaration
+          problem: it is found at step 6 on a followed member, a kind-mismatch there, and never
+          member-refused. A declaration problem is never routed to part-unavailable, which is only a
+          part whose files cannot be read (step 9, 10). Every refused declaration is also recorded
+          as a member-refused family problem (its alias as id, its problem as detail, its cause, and
+          its fault), so the promotion gate refuses the family as members unreadable. The
+          declaration is not followed
         type: local
       - stepNumber: 4
         description: >-
@@ -322,20 +341,21 @@ methods:
           Decide what each followable member is FROM ITS CONTENT (stage 8): its root — the contained
           or sibling directory, or a git member's fetched commit below — declaring an id, holding an
           L0 or carrying a lock (.wai/lock.json) makes it a project; anything else is a part. A
-          hosted source is a project. An asserted `as` the content contradicts is a kind-mismatch
-          problem, and the content still decides. Nothing is inferred and nothing needs writing: an
-          existing member is project-shaped, so it reads as the project it always was. A git PROJECT
-          member is referenced: recorded with the root it was located at and its commit
-          (ScannedProjectRoot.referenced) and nothing of it is read into this root. A `../` sibling
-          PROJECT member is followed below like a contained one (round 8: a folder of the same
-          family on disk, composed live, never through a pin). A path EXTERNAL (`../x`) is followed
-          exactly like a `../` sibling project member: a node of the scan read live from its own
-          root, composed live and never through a pin — whether a sibling is declared as a member or
-          as an external makes no difference to the tree. A git or hosted external is never read by
-          the scan: it is judged through its pin. On a hosted instance (a request bound with a
-          hosted record lookup) a `../` or git source is never read: it is unavailable, since a
-          hosted project reaches another root only by a `hosted:` source — a project there is
-          recorded referenced and unavailable
+          hosted source is a project (one asserted `as: part` was refused at step 3 and never
+          reaches here). An asserted `as` the content contradicts is a kind-mismatch problem on the
+          followed member, never a member-refused one, and the content still decides. Nothing is
+          inferred and nothing needs writing: an existing member is project-shaped, so it reads as
+          the project it always was. A git PROJECT member is referenced: recorded with the root it
+          was located at and its commit (ScannedProjectRoot.referenced) and nothing of it is read
+          into this root. A `../` sibling PROJECT member is followed below like a contained one
+          (round 8: a folder of the same family on disk, composed live, never through a pin). A path
+          EXTERNAL (`../x`) is followed exactly like a `../` sibling project member: a node of the
+          scan read live from its own root, composed live and never through a pin — whether a
+          sibling is declared as a member or as an external makes no difference to the tree. A git
+          or hosted external is never read by the scan: it is judged through its pin. On a hosted
+          instance (a request bound with a hosted record lookup) a `../` or git source is never
+          read: it is unavailable, since a hosted project reaches another root only by a `hosted:`
+          source — a project there is recorded referenced and unavailable
         type: local
       - stepNumber: 7
         label: parts
@@ -355,9 +375,10 @@ methods:
         description: >-
           Materialize the part's pinned commit (its declaration's source.commit) in the fetch cache
           and take the answered directory — a cached commit needs no network, so an offline run
-          reads it exactly as an online one. No pinned commit, or a commit that cannot be fetched
-          (offline, refused, unknown), is a part-unavailable problem naming why, and the part is
-          skipped: never a ref resolved here, never a pass
+          reads it exactly as an online one. A part reaching here always names its commit (a git
+          source without one is refused at step 3 as a declaration problem); a commit that cannot be
+          fetched (offline, refused, unknown) is a part-unavailable problem naming why, and the part
+          is skipped: never a ref resolved here, never a pass
         type: call
         targetComponent: git_source_adapter
         targetMethod: fetch
@@ -427,16 +448,20 @@ methods:
           is PROJECTPATH_ESCAPE, each a loader issue carrying the member's key. A directory already
           on the walk is CIRCULAR_SUBPROJECT_REFERENCE, a loader issue carrying the member's key,
           only when the walk reached this root through member declarations alone: a containment
-          loop. When a path external led the walk to this root (a project, or a member of it, that
-          uses this root as a producer: a member using its own parent), the member is a project the
-          walk already holds, met again through this root's containment of it, and containment is no
-          dependency: it is skipped with no issue and the project is read once (whether the uses
-          loop is project-use-cycles' to judge); a missing one records a member-absent problem in
-          the graph and no loader issue — the family run reports it as MEMBER_NOT_FOUND (stage 4
-          retires SUBPROJECT_NOT_FOUND), and the declaring project's own gate reports its references
-          into the member as unavailable. A project member whose configuration declares PartOf is a
-          kind-mismatch problem. Each is skipped. Otherwise, below the depth bound, walk the member
-          the same way from step 2, as a member of this root declared under its alias
+          loop. A member refused for PROJECTPATH_ESCAPE or CIRCULAR_SUBPROJECT_REFERENCE keeps its
+          loader issue and is also recorded as a member-refused family problem (its alias as id, the
+          loader's reason as detail, cause loader with that loader code), so the family walk sees a
+          declaration it cannot open rather than none. When a path external led the walk to this
+          root (a project, or a member of it, that uses this root as a producer: a member using its
+          own parent), the member is a project the walk already holds, met again through this root's
+          containment of it, and containment is no dependency: it is skipped with no issue and the
+          project is read once (whether the uses loop is project-use-cycles' to judge); a missing
+          one records a member-absent problem in the graph and no loader issue — the family run
+          reports it as MEMBER_NOT_FOUND (stage 4 retires SUBPROJECT_NOT_FOUND), and the declaring
+          project's own gate reports its references into the member as unavailable. A project member
+          whose configuration declares PartOf is a kind-mismatch problem. Each is skipped.
+          Otherwise, below the depth bound, walk the member the same way from step 2, as a member of
+          this root declared under its alias
         type: local
       - stepNumber: 15
         label: tables
@@ -485,63 +510,72 @@ methods:
       - stepNumber: 20
         label: bound
         description: >-
-          Local first; then by form. alias — the first segment is an alias of the referring root: a
-          PART's alias names no namespace (its specs are the root's own), so `part::x` binds nothing
-          and is unresolved with the hint to write the local id; otherwise the name is looked up
-          among the public names of the named producer's resolved L0 table: found, it binds to that
-          entry's canonical target (exported); not found, to the producer's spec of that local id
-          (unexported, lenient until stage 4); an alias whose producer the scan did not read — an
-          external outside the family, or a referenced project member — keeps the text as written
-          (outside). leading `::a::rest` and path `a::rest` (a first segment the root does not
-          declare) are read the stage-2 way, as a member path from the bound root, one alias per
-          segment, the last segment a local id; a path whose first segment walks no member path from
-          the bound root but names exactly one project of the family by its id — the bound root
-          included, as a path written from a root above it reads — walks on from that project, one
-          alias per segment, at any depth, so a deprecated form lands on the same target whichever
-          root the family is loaded from, for its one-release grace; `super::x` climbs one
-          containing project per hop and reads the rest there, local first. A deprecated form
-          landing in the referring root is local; landing in another project it binds like the alias
-          form when the referrer declares that producer, else leniently (undeclared). A first
-          segment that names no alias, no member path and no family project id stays as written
-          (unresolved). Record the form, the binding, the producer, the public name and the rewrite
-          the writer would emit (AuthoredReference)
-        type: local
+          Local first. The deprecated forms are read here, the stage-2 way: leading `::a::rest` and
+          path `a::rest` (a first segment the root does not declare) as a member path from the bound
+          root, one alias per segment, the last segment a local id; a path whose first segment walks
+          no member path from the bound root but names exactly one project of the family by its id
+          (the bound root included) walks on from that project, one alias per segment, at any depth,
+          so a deprecated form lands on the same target whichever root the family is loaded from,
+          for its one-release grace; `super::x` climbs one containing project per hop and reads the
+          rest there, local first. A deprecated form landing in the referring root is local; landing
+          in another project it binds like the alias form when the referrer declares that producer,
+          else leniently (undeclared). Every alias form, and a first segment that is no member path
+          and no family project id, goes to the reference resolver with the referring root's scan
+          sources: its id and own table, its aliases with the live tables the scan resolved and
+          their `use` imports, no pins, no excerpt, no foreign snapshots, not complete. The resolver
+          answers the binding as the gate's resolution would on those sources: a part's alias binds
+          nothing (unresolved, write the local id); a producer the scan read binds exported or
+          unexported; a pinned kind or a producer out of reach stays as written (outside), for the
+          owner's gate to resolve against its pin. Record the form, the binding, the producer, the
+          public name and the rewrite the writer would emit (AuthoredReference)
+        type: call
+        targetComponent: reference_resolver
+        targetMethod: resolve
       - stepNumber: 21
         label: imports
         description: >-
-          Bind every bare name set aside, per root, through the root's imports — local first always
-          held, so an import never shadows a local spec (a NAMED import a local spec hides is
-          IMPORT_SHADOWED_BY_LOCAL, reported by external-declarations; a `*` import hidden by locals
-          binds nothing, as in Rust, and type-ref-scope tells it at each such reference as
-          LOCAL_SHADOWS_IMPORT, a notice). The candidates are the public names each import supplies:
-          a member's or external's resolved L0 table when the scan read the producer (its `use`
-          names, or every name for `*`), compared by nameKey. An explicit name beats a `*` from
-          another import (the ES-module and Rust idiom); exactly one supplier binds it to that
-          entry's canonical target (exported); two explicit suppliers, or two `*` suppliers and no
-          explicit one, bind nothing (ambiguous, IMPORT_AMBIGUOUS); no supplier the scan read, while
-          an import names an external the scan did not read, keeps the name as written (outside —
-          the owner's gate resolves it against that external's pin); otherwise it is unresolved,
-          with the hint naming a declared external or member whose table exports the key without
-          importing it and the `use` line that would. Nothing outside the root's own alias table is
-          ever consulted: no family-wide lookup. Record each as an AuthoredReference of form import
-        type: local
+          Bind every bare name set aside, per root, through the reference resolver with the same
+          scan sources: local first always held by the scan, so an import never shadows a local spec
+          (a NAMED import a local spec hides is IMPORT_SHADOWED_BY_LOCAL, reported by
+          external-declarations; a `*` import hidden by locals binds nothing, as in Rust, and
+          type-ref-scope tells it at each such reference as LOCAL_SHADOWS_IMPORT, a notice). The
+          resolver takes the suppliers from the root's imports only, an explicit name beating a `*`:
+          one supplier binds exported, two bind nothing (ambiguous, IMPORT_AMBIGUOUS), an import of
+          a producer the scan did not read keeps the name as written (outside: the owner's gate
+          resolves it against that alias's pin), otherwise unresolved with the hint naming a
+          declared alias whose table exports the key without importing it and the `use` line that
+          would. Nothing outside the root's own alias table is ever consulted. Record each as an
+          AuthoredReference of form import
+        type: call
+        targetComponent: reference_resolver
+        targetMethod: resolve
       - stepNumber: 22
+        description: >-
+          Per root, read its inputs lock and its .wai/externals snapshot files through the file
+          store, and ask the resolver which of its git and hosted members and externals hold a pin
+          (a snapshot counts only with its lock entry)
+        type: call
+        targetComponent: reference_resolver
+        targetMethod: pins
+      - stepNumber: 23
         label: signatures
         description: >-
           Once every reference of the family is bound, resolve the index's signatures, handing over
           every root's authored references so an `alias::` signature type lands where the scan bound
-          it, and the methods of other projects' export entries a signatureFrom may name — each
-          root's declared externals' pinned entries (read from its own .wai/externals snapshots) and
-          its contained members' live L0 entries, keyed `<namespace>|<alias>::<public
-          name>.<method>`, their named types respelled `<alias>::<public name>` as the referrer
-          writes them: each signatureFrom read with its source's params and returns, each
-          params-bearing contract method and type method given its derived text (a signature type's
-          text is derived on display, never stored); the resolved interfaces and types replace the
-          index's, and the facts are kept on the index as its signatures
+          it, and the methods of other projects' export entries a signatureFrom may name: each
+          root's pinned inputs (its inputs lock and its .wai/externals snapshot files read through
+          the file store, and which of them count as pins decided by reference_resolver.pins: a
+          snapshot counts only with its lock entry) and its contained members' live L0 entries,
+          keyed `<namespace>|<alias>::<public name>.<method>`, their named types respelled
+          `<alias>::<public name>` as the referrer writes them: each signatureFrom read with its
+          source's params and returns, each params-bearing contract method and type method given its
+          derived text (a signature type's text is derived on display, never stored); the resolved
+          interfaces and types replace the index's, and the facts are kept on the index as its
+          signatures
         type: call
         targetComponent: signature_resolver
         targetMethod: resolveTree
-      - stepNumber: 23
+      - stepNumber: 24
         label: respelled-texts
         description: >-
           Drop each stale-text fact whose stored text equals the text the method's params derive as
@@ -551,15 +585,12 @@ methods:
           rewrites together with the text — one cause, reported once. A text that contradicts its
           params as stored stays a stale-text fact
         type: local
-      - stepNumber: 24
+      - stepNumber: 25
         description: >-
           Record per root its key, parent, alias and form, the description its parent's declaration
           gives it, L0, configuration, alias table, tables, spec keys, its parts, and authored
-          references, and the family problems met (its members' part-unavailable and kind-mismatch
-          problems included)
-        type: local
-      - stepNumber: 25
-        description: Answer the recorded roots, bound root first
+          references, and the family problems met (its members' part-unavailable, member-refused and
+          kind-mismatch problems included); answer the recorded roots, bound root first
         type: return
         outcome: ScannedProjectRoot[]
   - name: subsystemPath
@@ -753,4 +784,4 @@ methods:
     symbol: loadGroupSpecs
 status: complete
 createdAt: '2026-07-18T22:57:53.605Z'
-updatedAt: '2026-12-15T01:51:15.533Z'
+updatedAt: '2026-12-19T21:38:55.989Z'

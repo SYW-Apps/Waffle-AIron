@@ -1,7 +1,9 @@
 kind: value-object
 id: transfer_download
 name: TransferDownload
-description: 'A redeemed download link''s answer: the archive kept when the link was issued, and its file name.'
+description: >-
+  A redeemed download link's answer: the file kept when the link was issued (a tree archive or a
+  stage version bundle), its file name and its media type.
 subsystem: sdd_host
 fields:
   - name: archive
@@ -10,7 +12,11 @@ fields:
   - name: suggestedFileName
     type: string
     optional: false
+  - name: contentType
+    type: string
+    description: application/zip for a tree archive, application/yaml for a stage version bundle
+    optional: false
 methods: []
 sourcePath: src/server/types.ts
 createdAt: '2026-12-14T18:36:05.521Z'
-updatedAt: '2026-12-14T18:36:05.861Z'
+updatedAt: '2026-12-19T11:17:12.720Z'

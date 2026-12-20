@@ -77,6 +77,33 @@ export function projectRoot(dataDir: string, id: string): string {
   return path.join(dataDir, 'projects', id);
 }
 
+/** A hosted record's stage folder: <dataDir>/stages/<id>/, outside every project tree and its git repository. */
+function projectStageFolder(dataDir: string, id: string): string {
+  return path.join(dataDir, 'stages', id);
+}
+
+/** A hosted record's checkpoint folder: <dataDir>/checkpoints/<id>/, outside every project tree and its git repository. */
+function projectCheckpointFolder(dataDir: string, id: string): string {
+  return path.join(dataDir, 'checkpoints', id);
+}
+
+/** The two folders a record holds outside its tree, each under its own data-directory folder, moved and set aside with it. */
+type RecordFolderKind = 'stages' | 'checkpoints';
+
+/** The record folder kinds in the order a removal moves them: the stage folder, then the checkpoint folder. */
+const RECORD_FOLDER_KINDS: readonly RecordFolderKind[] = ['stages', 'checkpoints'];
+
+/** The record's folder of one kind: <dataDir>/<kind>/<id>/. */
+function recordFolder(dataDir: string, kind: RecordFolderKind, id: string): string {
+  return kind === 'stages' ? projectStageFolder(dataDir, id) : projectCheckpointFolder(dataDir, id);
+}
+
+/** What a folder kind is called in a refusal. */
+function folderNoun(kind: RecordFolderKind): string {
+  return kind === 'stages' ? 'stage folder' : 'checkpoint folder';
+}
+
+
 // ── Derived roots ───────────────────────────────────────────────────────────
 
 /**
@@ -139,6 +166,46 @@ export function declaredSubsystemIds(dataDir: string, id: string): string[] | nu
   return root ? subsystemIdsAt(root) : null;
 }
 
+/**
+ * project_index.stageFolder (and project_repository.stageFolder, its 1:1
+ * forward) — the stage folder of the active record whose root, resolved as
+ * existingRoot resolves it (a member's down its parent chain), is this one:
+ * <dataDir>/stages/<record id>/. Null when no active record holds the root.
+ * Unscoped by design: the hosting server's stage placement, which places a
+ * root a caller already bound under its reach.
+ */
+export function recordStageFolder(dataDir: string, root: string): string | null {
+  const records = load(dataDir);
+  const wanted = rootKey(root);
+  const holder = records.find((r) => r.status === 'active' && rootKeyOf(derivedRoot(records, r)) === wanted);
+  return holder ? projectStageFolder(dataDir, holder.id) : null;
+}
+
+/**
+ * project_index.checkpointFolder (and project_repository.checkpointFolder, its
+ * 1:1 forward) — the checkpoint folder of the active record whose root,
+ * resolved as existingRoot resolves it (a member's down its parent chain), is
+ * this one: <dataDir>/checkpoints/<record id>/. Null when no active record
+ * holds the root. Unscoped by design: the hosting server's record placement,
+ * which places a root a caller already bound under its reach.
+ */
+export function recordCheckpointFolder(dataDir: string, root: string): string | null {
+  const records = load(dataDir);
+  const wanted = rootKey(root);
+  const holder = records.find((r) => r.status === 'active' && rootKeyOf(derivedRoot(records, r)) === wanted);
+  return holder ? projectCheckpointFolder(dataDir, holder.id) : null;
+}
+
+/** A folder as a comparison key: resolved, and case-folded on Windows. */
+function rootKey(dir: string): string {
+  const resolved = path.resolve(dir);
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+function rootKeyOf(dir: string | null): string | null {
+  return dir ? rootKey(dir) : null;
+}
+
 /** The root of a stored record that exists on disk, or null (a malformed id never traverses out). */
 function rootOnDisk(dataDir: string, id: string): string | null {
   if (!isValidProjectId(id)) return null;
@@ -188,6 +255,12 @@ export function createProjectRecord(dataDir: string, id: string): HostedProjectR
     files.ensureDir(root);
     return [...records, record];
   });
+  // Only once the id is known free: a stage folder or a checkpoint folder no
+  // record holds is cleared, so the new project starts with no versions and no checkpoints.
+  for (const kind of RECORD_FOLDER_KINDS) {
+    const folder = recordFolder(dataDir, kind, id);
+    if (files.exists(folder)) files.remove(folder);
+  }
   return record;
 }
 
@@ -322,31 +395,183 @@ export function listProjectRecords(dataDir: string): HostedProjectRecord[] {
  * Deregister a project. A family root's isolated tree is removed with it, and
  * it is refused while a member record still names it as parent; a member
  * record's directory lies inside its parent's tree and is NEVER removed.
+ * The record's own stage folder and checkpoint folder go with it, the stage
+ * folder then the checkpoint folder: each is set aside before the record is
+ * deleted (a failed rename refuses the removal, deleting nothing, the folder
+ * already moved renamed back) and deleted once the record is gone (best
+ * effort); or, with `stagesTo` (a member's re-key), each is renamed to that
+ * id's first: refused, deleting nothing, when that id already holds a stage or
+ * checkpoint folder. A failed record deletion renames the moved folders back.
  * Idempotent for a missing id.
  */
-export function removeProjectRecord(dataDir: string, id: string): void {
-  if (!load(dataDir).some((r) => r.id === id)) return;
-  let tree: string | undefined;
-  update(dataDir, (records) => {
-    const rec = records.find((r) => r.id === id);
-    if (!rec) return records;
-    if (!rec.parentProjectId) {
-      const members = records.filter((r) => r.parentProjectId === id).map((r) => r.id);
-      if (members.length > 0) {
-        throw new Error(`Project "${id}" still has member record(s) ${members.join(', ')} — remove or detach them first.`);
+export function removeProjectRecord(dataDir: string, id: string, stagesTo?: string): void {
+  const loaded = load(dataDir);
+  if (!loaded.some((r) => r.id === id)) return;
+  // A refusal the update would make is made before any folder moves at all.
+  removalRefusal(loaded, id);
+  // A re-key onto an id that already holds a stage or checkpoint folder is refused before anything moves.
+  if (stagesTo !== undefined) {
+    for (const kind of RECORD_FOLDER_KINDS) {
+      if (files.exists(recordFolder(dataDir, kind, stagesTo))) {
+        throw new Error(`Project "${id}" cannot move its ${folderNoun(kind)} to "${stagesTo}": a ${folderNoun(kind)} is already held under that id. Nothing was removed.`);
       }
-      tree = rec.rootPath;
     }
-    return records.filter((r) => r.id !== id);
-  });
+  }
+  // The folders move first, the stage folder then the checkpoint folder: to stagesTo's id (a re-key), else aside, out of every id's reach.
+  const moved: MovedRecordFolder[] = [];
+  try {
+    for (const kind of RECORD_FOLDER_KINDS) {
+      const to = stagesTo !== undefined ? moveRecordFolder(dataDir, kind, id, stagesTo) : setRecordFolderAside(dataDir, kind, id);
+      if (to !== null) moved.push({ kind, to });
+    }
+  } catch (e) {
+    // A failed rename refuses the removal: the folder already moved goes back.
+    restoreRecordFolders(dataDir, id, moved, e);
+    throw e;
+  }
+  let tree: string | undefined;
+  try {
+    update(dataDir, (records) => {
+      const rec = records.find((r) => r.id === id);
+      if (!rec) return records;
+      removalRefusal(records, id);
+      if (!rec.parentProjectId) tree = rec.rootPath;
+      return records.filter((r) => r.id !== id);
+    });
+  } catch (e) {
+    // A failed or refused update never splits a record from its versions or its checkpoints.
+    restoreRecordFolders(dataDir, id, moved, e);
+    throw e;
+  }
   // The tree goes once the record is gone, outside the lock: a large tree takes
   // longer than any lock is held, and a failed write keeps both.
-  if (tree) {
+  if (tree) bestEffortRemove(tree);
+  if (stagesTo === undefined) {
+    // The set-aside folders go, and any an earlier removal could not delete.
+    for (const folder of moved) bestEffortRemove(folder.to);
+    for (const kind of RECORD_FOLDER_KINDS) removeSetAsideLeftovers(dataDir, kind);
+  }
+}
+
+/** A record folder a removal moved: its kind, and where it now is. */
+interface MovedRecordFolder {
+  kind: RecordFolderKind;
+  to: string;
+}
+
+/**
+ * Rename each moved folder back under the record's id, the last moved first.
+ * One that cannot go back is parked under a name no cleanup deletes, and the
+ * original error, which stands, says where.
+ */
+function restoreRecordFolders(dataDir: string, id: string, moved: MovedRecordFolder[], e: unknown): void {
+  for (const folder of [...moved].reverse()) {
     try {
-      files.remove(tree);
-    } catch {
-      /* best-effort tree removal */
+      files.rename(folder.to, recordFolder(dataDir, folder.kind, id));
+    } catch (back) {
+      const parked = parkRecordFolder(dataDir, folder.kind, id, folder.to);
+      console.warn(`[sdd_host] project "${id}": its ${folderNoun(folder.kind)} could not be renamed back (${back instanceof Error ? back.message : String(back)}); it is kept at ${parked}`);
+      if (e instanceof Error) e.message += ` (its ${folderNoun(folder.kind)} could not be restored and is kept at ${parked})`;
     }
+  }
+}
+
+/** The refusal removing a record meets: a family root still named as parent by member records. Throws it; null effect otherwise. */
+function removalRefusal(records: HostedProjectRecord[], id: string): void {
+  const rec = records.find((r) => r.id === id);
+  if (!rec || rec.parentProjectId) return;
+  const members = records.filter((r) => r.parentProjectId === id).map((r) => r.id);
+  if (members.length > 0) {
+    throw new Error(`Project "${id}" still has member record(s) ${members.join(', ')} — remove or detach them first.`);
+  }
+}
+
+/** The suffix of a folder a failed rename-back parked: the cleanup never deletes it. */
+const RESTORE_FAILED_SUFFIX = '.restore-failed';
+
+/** Rename a record folder that cannot go back under its id to <.removed>/<id>-<time>.restore-failed; answers where it now is (or where it stays, when even that fails). */
+function parkRecordFolder(dataDir: string, kind: RecordFolderKind, id: string, from: string): string {
+  const parked = path.join(setAsideRoot(dataDir, kind), `${id}-${Date.now()}${RESTORE_FAILED_SUFFIX}`);
+  try {
+    files.ensureDir(setAsideRoot(dataDir, kind));
+    files.rename(from, parked);
+    return parked;
+  } catch {
+    return from;
+  }
+}
+
+/** Where a removal sets a kind's folders aside: <data directory>/<stages|checkpoints>/.removed/, a name no project id can take. */
+function setAsideRoot(dataDir: string, kind: RecordFolderKind): string {
+  return path.join(dataDir, kind, '.removed');
+}
+
+/**
+ * A removal's stage or checkpoint folder set aside to <data
+ * directory>/<kind>/.removed/<id>-<time>/ before the record is deleted, so no
+ * later record under the id finds it; null when the record has none. A failed
+ * rename refuses the removal, deleting nothing.
+ */
+function setRecordFolderAside(dataDir: string, kind: RecordFolderKind, id: string): string | null {
+  const folder = recordFolder(dataDir, kind, id);
+  if (!files.exists(folder)) return null;
+  const aside = path.join(setAsideRoot(dataDir, kind), `${id}-${Date.now()}`);
+  try {
+    files.ensureDir(setAsideRoot(dataDir, kind));
+    files.rename(folder, aside);
+  } catch (e) {
+    throw new Error(`Project "${id}" cannot set its ${folderNoun(kind)} aside (${e instanceof Error ? e.message : String(e)}). Nothing was removed.`);
+  }
+  return aside;
+}
+
+/**
+ * How long another removal leaves a set-aside folder alone: one younger may
+ * belong to a removal still in progress, which renames it back if its record
+ * update fails. No removal takes this long.
+ */
+const SET_ASIDE_GRACE_MS = 15 * 60 * 1000;
+
+/** Retry deleting each set-aside folder of a kind an earlier removal left (best effort), past the grace period. */
+function removeSetAsideLeftovers(dataDir: string, kind: RecordFolderKind): void {
+  let names: string[];
+  try {
+    names = files.list(setAsideRoot(dataDir, kind));
+  } catch {
+    return; // none set aside
+  }
+  const now = Date.now();
+  for (const name of names) {
+    const at = /-(\d+)$/.exec(name);
+    // Only <id>-<digits> names are set-aside folders; any other (a parked one) is left alone.
+    if (!at || now - Number(at[1]) < SET_ASIDE_GRACE_MS) continue;
+    bestEffortRemove(path.join(setAsideRoot(dataDir, kind), name));
+  }
+}
+
+/**
+ * A re-key's stage or checkpoint folder move: refused when `stagesTo` already
+ * holds a folder of the kind; answers the folder it now lives at, or null when
+ * the record had none.
+ */
+function moveRecordFolder(dataDir: string, kind: RecordFolderKind, id: string, stagesTo: string): string | null {
+  const target = recordFolder(dataDir, kind, stagesTo);
+  if (files.exists(target)) {
+    throw new Error(`Project "${id}" cannot move its ${folderNoun(kind)} to "${stagesTo}": a ${folderNoun(kind)} is already held under that id. Nothing was removed.`);
+  }
+  const folder = recordFolder(dataDir, kind, id);
+  if (!files.exists(folder)) return null;
+  files.ensureDir(path.dirname(target));
+  files.rename(folder, target);
+  return target;
+}
+
+/** Remove a folder outside any lock; a failure leaves it (a set-aside stage folder left behind is retried by the next removal). */
+function bestEffortRemove(dir: string): void {
+  try {
+    files.remove(dir);
+  } catch {
+    /* best effort */
   }
 }
 

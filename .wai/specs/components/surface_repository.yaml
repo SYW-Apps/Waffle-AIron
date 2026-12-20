@@ -7,7 +7,7 @@ description: >-
   is held in memory, so a CLI that writes a snapshot and a hosted server that reads one always see
   the same files, and a short CLI command reads only what it asks for. Consumers use the facade
   only.
-subsystem: sdd_surfaces
+subsystem: sdd_core
 componentType: Repository
 owns:
   - surface_store
@@ -15,4 +15,4 @@ owns:
 dependsOn: []
 status: complete
 createdAt: '2026-07-10T23:12:15.724Z'
-updatedAt: '2026-10-04T22:34:02.280Z'
+updatedAt: '2026-12-17T21:26:25.226Z'

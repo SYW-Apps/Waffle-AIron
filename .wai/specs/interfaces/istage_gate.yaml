@@ -1,0 +1,237 @@
+id: istage_gate
+name: Stage Gate Interface
+description: >-
+  The versions every stage holds, the held tests behind them, and the version a staged external's
+  producer holds at its stage; the promotion gate's check asks the same tests. Paths read at a
+  commit are the project's own, prefixed with its folder's path in the repository. A gate is built
+  per run (one check, one listing, one resolution of producer versions) over one repository view
+  (RepositoryView), handed to it by whoever builds it: the bound checkout with its ladder, or a
+  producer's repository (the cache's mirror of a git source, or a sibling's own repository) with the
+  producer's folder and ladder. The view says how a stage branch resolves: in a mirror its own refs;
+  when the run fetched every stage branch first (fetched: the promotion gate's check, after its
+  fetch; a source the core fetched) origin/<branch> only, never a local branch; otherwise (nothing
+  fetched: a local listing, a path producer read in place) origin/<branch>, else the local branch.
+  It remembers, for that run only, each commit's key and held verdict, so no commit is judged twice
+  in a run; nothing outlives the run. A stage branch's OWN history is its first-parent commits on no
+  lower stage branch's first-parent history (dev's included); a stage whose branch is not cut yet
+  has none. The branch rule this rests on: no branch ever fast-forwards onto another stage's branch
+  — a promotion into a stage is a merge commit (--no-ff) or a squash, a back-merge into a lower
+  branch (a hotfix merged back into dev) is a merge commit (--no-ff), never a fast-forward, and a
+  new stage's branch is cut from the stage below it, never from a higher release. The promotion
+  gate's check guards the rule at the one moment git shows a break, the push: a commit on a lower
+  branch's first-parent history, or in a higher stage's own history (computed without the checked
+  branch, whose tip is the commit under test), fails it. Known limits: a lower branch fast-forwarded
+  onto a stage branch (a back-merge without --no-ff) cannot be detected afterwards, and that stage's
+  versions stop counting as own; a squash-made (single-parent) promotion taken into a lower branch
+  by a fast-forward likewise cannot be told from that branch's own work; the push that creates a
+  stage branch from the stage below fails the check as a fast-forward (nothing is released until its
+  first promotion); a run of a lower branch's check at any commit at or before the point a higher
+  stage was cut from it (a CI re-run, or a push run still going when the branch was cut) fails the
+  guard, reading that commit as the higher stage's release, since the guard computes the higher
+  stage's own history without the checked branch; a stage inserted by cutting its branch from a
+  higher release fails the guard, and if it is kept anyway that higher stage's versions stay on the
+  new branch's first-parent history for good and stop counting as the higher stage's own; a hotfix
+  branch that merged dev in as a second parent still counts as a hotfix (only its first-parent
+  history is read); a version commit of the stage below whose lock holds but that failed another
+  test of its own check (an admin merge past CI: its key not held below it, an input debt, an
+  unratified lock, a live external, an uncovered impact) still counts as released for the stage
+  above; versions lists it as not held only when its key was not held below it; a stage inserted
+  between two others (cut from the stage below, as the rule asks) holds nothing older than its cut,
+  so the stage above it lists its earlier versions as not held and holds nothing until its next
+  promotion through the new stage. A producer's version is judged by these same tests, so the same
+  limits hold for what a consumer pins.
+component: stage_gate
+methods:
+  - name: versions
+    description: >-
+      Every stage of the ladder with what it holds now and its versions, newest first. Git: per
+      stage above dev, the version commits of its OWN history (origin/<branch> when the checkout has
+      it, else the local branch; nothing is fetched, so status stays offline): own first-parent
+      commits whose recorded release key differs from their first parent's. A stage whose branch
+      neither origin nor the checkout has is not cut yet: it is listed holding nothing, with no
+      problem. The creation point of a stage branch cut from a lower one is that lower branch's
+      commit, so it is never a version: creating a branch promotes nothing, and no check ever gated
+      that commit. A lower branch fast-forwarded onto a stage branch cannot be detected here (see
+      the known limits); the check refuses that fast-forward on its push. Each version commit has
+      its tests recomputed (heldAt and heldBelow); the stage holds the last PASSING version commit
+      at or before the tip: a version commit that fails (an admin merge past the check) is listed
+      with its problems and never held; a code-only merge moves the tip, not the version. With full
+      false (status) each stage's version commits are judged newest first and the walk stops at the
+      first that passes, so status costs one key batch and the first-parent walks per stage plus,
+      usually, one heldAt and one heldBelow; the full recompute is `wairon stage versions` and
+      sdd_stage_versions. Git-less: each stage's record and folder from the stage store. Dev is
+      listed with its branch and no version; a project with no ladder answers dev alone.
+    signature: 'versions(full: bool): list<StageHolding>'
+    returns: list<StageHolding>
+    params:
+      - name: full
+        type: bool
+        description: >-
+          true: every version of every stage with its tests recomputed (`wairon stage versions`,
+          sdd_stage_versions); false: per stage only the version it holds, judged newest first until
+          the first that passes (status)
+    effect: io
+  - name: heldAt
+    description: >-
+      Whether the lock recorded at a commit holds at that commit, judged from git objects and
+      remembered for the run: the commit's blob ids under each own .wai are compared with those at
+      the commit that last wrote .wai/lock.json (the writer); a spec or policy file whose blob id is
+      equal holds by the digest-drift allowance without being read; only the differing files are
+      read, in one batch, and digested (approval_portal.designDigestsOf), and the policy parts are
+      computed (spec_validator.policyPartsOf) only when a policy file differs; LockRecord.heldBy
+      decides. Cost bound per commit: the writer lookup, one batched read of lock, inputs and
+      project.yaml, two tree listings per own root (the project and each contained part), and at
+      most one more batched read; digests only for the files changed since the writer. Own specs are
+      the project's .wai/specs and each part contained in the repository. Known limit until families
+      arrive: a part stored outside the repository (a `../` or git part) makes the lock not held at
+      any commit, naming the part, so a git project with such a part cannot pass the stage check
+      yet.
+    signature: 'heldAt(commit: string): HeldVerdict'
+    returns: HeldVerdict
+    params:
+      - name: commit
+        type: string
+        description: The commit
+    effect: io
+  - name: holder
+    description: >-
+      The newest commit in a ref's first-parent history that records the key and whose lock holds
+      there, or none. The keys of the whole history are read in one batch; the commits recording the
+      key are judged newest first and the walk stops at the first that holds, so on dev, where every
+      commit between two locks records the same key, usually one heldAt runs.
+    signature: 'holder(ref: string, key: ReleaseKey): string?'
+    returns: string?
+    params:
+      - name: ref
+        type: string
+        description: The branch ref (origin/<branch>) or commit to walk
+      - name: key
+        type: ReleaseKey
+        description: The release key
+    effect: io
+  - name: heldBelow
+    description: >-
+      What held a key below for a commit of (or merging into) a stage's branch, as one line, or
+      none. Tests (2) and (3) read the commit's first parent, the branch as it was before this
+      commit; test (1) reads the branch below's current tip, whose own history only grows: (1) the
+      stage below, as releasedAt answers it: for the stage above dev, the newest commit of dev's
+      first-parent history recording the key with its lock holding (origin/<dev>, else the local
+      branch); for a stage higher up, an own version commit of the branch below that records the
+      key, so an own commit that only carries a key on holds nothing and a key locked on dev before
+      that branch was cut is never held by it; (2) for the stage above dev, a hotfix: a parent H
+      other than the first that holds the key, whose fork point (the newest commit of H's
+      first-parent history in the own history of the commit's first parent, or of a stage branch
+      above the target) is a version commit there (its recorded key differs from its own first
+      parent's); since first-parent histories are chains, no commit of H newer than an own-history
+      fork point lies on dev's first-parent history, so a feature branch cut from dev has no fork
+      point and cannot skip dev; (3) when revert is asked, an earlier version commit of the target's
+      own history before this commit recording the key that was itself held below by (1) or (2).
+      Same verdict before and after the merge, on the condition of the branch rule (no branch
+      fast-forwards onto a stage branch): first-parent histories only grow, and under that rule a
+      lower branch's first-parent history never takes in a stage branch's own commits, so own
+      histories only gain newer commits and a held verdict never turns into not held when the commit
+      is merged or the branches move on (a not-held verdict turns held once the branch below
+      releases the key). A fast-forward that breaks the rule is refused by the check on its push.
+    signature: 'heldBelow(stage: string, commit: string, key: ReleaseKey, revert: bool): string?'
+    returns: string?
+    params:
+      - name: stage
+        type: string
+        description: The stage
+      - name: commit
+        type: string
+        description: The commit on (or merging into) the stage's branch
+      - name: key
+        type: ReleaseKey
+        description: The key it records
+      - name: revert
+        type: bool
+        description: Whether a revert to an earlier version counts
+    effect: io
+  - name: keysAt
+    description: >-
+      The release key each commit records (LockRecord.releaseKey: its lock record's stateId with its
+      inputs lock's releaseDigest and, on a family root, the members its lock record keeps), read in
+      one batch for all the commits and remembered for the run; a commit without a readable lock
+      record is absent. Judges nothing.
+    signature: 'keysAt(commits: list<string>): map<string, ReleaseKey>'
+    returns: map<string, ReleaseKey>
+    params:
+      - name: commits
+        type: list<string>
+        description: The commits
+    effect: io
+  - name: releasedAt
+    description: >-
+      The commit of a stage's branch that released the key into the stage, or none (origin/<branch>,
+      else the local branch). Dev releases every key its first-parent history records with its lock
+      holding: the newest such commit. A stage above dev releases a key only at an own version
+      commit: one of the branch's own history (its first-parent commits on no lower stage branch's)
+      whose recorded key differs from its own first parent's, with its lock holding, newest first;
+      an own commit that only carries a key on (a CI commit, a code-only merge) released nothing,
+      and a commit from before the branch was cut is no own commit. Above dev it agrees with
+      versions on which commits are versions; it does not re-judge whether that version was itself
+      held below.
+    signature: 'releasedAt(stage: string, key: ReleaseKey): string?'
+    returns: string?
+    params:
+      - name: stage
+        type: string
+        description: The stage whose branch released the key
+      - name: key
+        type: ReleaseKey
+        description: The release key
+    effect: io
+  - name: producerVersions
+    description: >-
+      The version each staged external of the bound project (its declaration names a stage other
+      than dev) holds at that stage now, for the pin and the live comparison to take (they cannot
+      judge a release themselves). Where the producer keeps its stages comes from the core
+      (stagedSources): with git, a repository holding its stage branches with their history (the
+      cache's mirror of a git source, fetched unless offline; a sibling's own repository, read as
+      origin/<branch>, else its local branch); without git, its ladder and its stage store's record.
+      Each is judged by sourceVersion: with git the newest own version commit of the stage branch
+      that passes the held tests over a gate built on the producer's repository, its folder and its
+      ladder, with the override it committed for that promotion; without git the record's current
+      version. A version is never answered for a producer whose ladder lacks the stage
+      (unknownStage, EXTERNAL_STAGE_UNKNOWN, naming the stages it has), whose stage branch is not
+      cut or maps another stage, whose stage holds no version that passes, or whose stages cannot be
+      read (offline with no mirror, a remote out of reach, an unresolved source): each such external
+      answers its problem.
+    signature: 'producerVersions(offline?: bool): list<ProducerStageVersion>'
+    returns: list<ProducerStageVersion>
+    params:
+      - name: offline
+        type: bool
+        description: >-
+          Read no producer over the network: a git source is judged from the mirror the cache
+          already holds, or answers that it is not compared offline
+        optional: true
+    effect: io
+  - name: sourceVersion
+    description: >-
+      The version one stage holds now where a project keeps its stages (a StagedSource the core
+      found: a staged external's producer, or a `../` or git family member), judged as `versions`
+      judges a stage. With git, over a gate built on the source's repository, its folder and its
+      ladder (a sibling's configuration as checked out; a mirror's read at its default branch),
+      fetching nothing itself (a family member's source comes fetched by memberSource, which fails
+      closed when it cannot fetch; a path producer's sibling is read as its checkout holds it): the
+      newest own version commit of the stage branch that passes the held tests, its release key, and
+      the override the project committed for that promotion
+      (.wai/overrides/<stage>-<ReleaseKey.id>.yaml at the commit) for its reason; the stage branch's
+      own project.yaml must map the stage to that branch too. Without git, the record's current
+      version: its number, its snapshot, its release key and its override reason. No version is
+      answered for a source carrying a problem (answered as the version's), a ladder lacking the
+      stage (unknownStage, EXTERNAL_STAGE_UNKNOWN, naming the stages it has) or naming no branch for
+      it in git, a stage branch not cut yet or mapping another stage, or a stage holding nothing or
+      no version that passes (named with the newest one's problems). A read.
+    signature: 'sourceVersion(source: StagedSource): ProducerStageVersion'
+    returns: ProducerStageVersion
+    params:
+      - name: source
+        type: StagedSource
+        description: Where the project keeps its stages, and the stage asked (StagedSource.stage)
+    effect: io
+status: complete
+createdAt: '2026-12-18T10:40:21.600Z'
+updatedAt: '2026-12-19T21:56:31.478Z'

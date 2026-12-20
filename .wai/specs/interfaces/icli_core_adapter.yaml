@@ -823,6 +823,40 @@ methods:
     guarantees:
       - idempotent
     effect: read
+  - name: pruneStage
+    description: 'Forward to stage_portal.prune: remove versions a git-less stage does not hold now.'
+    signatureFrom: stage_portal.prune
+    effect: lifecycle
+  - name: exportStageVersion
+    description: 'Forward to stage_portal.exportVersion: write one git-less version to a file.'
+    signatureFrom: stage_portal.exportVersion
+    effect: io
+  - name: importStageVersion
+    description: 'Forward to stage_portal.importVersion: put an exported version back into its stage''s folder.'
+    signatureFrom: stage_portal.importVersion
+    effect: lifecycle
+  - name: localApprover
+    description: >-
+      Forward to approval_portal.localApprover: who a promotion on this machine is recorded as made
+      by.
+    signatureFrom: approval_portal.localApprover
+    effect: read
+  - name: takeCheckpoint
+    description: 'Forward to dev_history_portal.takeCheckpoint: take a checkpoint of dev''s design.'
+    signatureFrom: dev_history_portal.takeCheckpoint
+    effect: write
+  - name: listCheckpoints
+    description: 'Forward to dev_history_portal.checkpoints: every checkpoint, newest first.'
+    signatureFrom: dev_history_portal.checkpoints
+    effect: read
+  - name: removeCheckpoint
+    description: 'Forward to dev_history_portal.removeCheckpoint: remove one checkpoint.'
+    signatureFrom: dev_history_portal.removeCheckpoint
+    effect: lifecycle
+  - name: resetDev
+    description: 'Forward to dev_history_portal.reset: reset dev to a checkpoint or a released version.'
+    signatureFrom: dev_history_portal.reset
+    effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-14T07:02:45.715Z'
+updatedAt: '2026-12-19T23:58:41.276Z'

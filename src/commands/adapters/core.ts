@@ -31,6 +31,13 @@ export {
   cloneProject,
   // `wairon origin diff` (approval_portal diffOrigin).
   diffOrigin,
+  // `wairon stage prune|export|import` (stage_portal): a git-less project's released versions.
+  // `wairon promote` writes through the promotion gate (cli_validator_adapter.stagePromote).
+  prune as pruneStage,
+  exportVersion as exportStageVersion,
+  importVersion as importStageVersion,
+  // Who a promotion on this machine is recorded as made by (approval_portal localApprover).
+  localApprover,
   // `wairon host demo` (spec_maintenance_portal seedDemoTree).
   seedDemoTree,
   // `wairon host demo` counts what it seeded (spec_tree_portal buildCanvasDataModel).
@@ -104,3 +111,11 @@ export {
   toMarkdown,
   loadSubsystemSpecs,
 } from '../../core/index.js';
+// `wairon checkpoint [name] | list | remove` and `wairon reset`: dev_history_portal,
+// sdd_core's published face for dev's history (its own module, as the surface portal's).
+export {
+  takeCheckpoint,
+  checkpoints as listCheckpoints,
+  removeCheckpoint,
+  reset as resetDev,
+} from '../../core/dev-history-portal.js';

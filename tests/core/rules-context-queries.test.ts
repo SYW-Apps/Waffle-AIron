@@ -4,6 +4,8 @@ import { emptyExtensions } from '../../src/core/extensions.js';
 import { RulesConfigSchema } from '../../src/models/project.js';
 import type { ProjectFamily, SurfaceContractEntry, SurfaceSnapshot } from '../../src/models/index.js';
 import type { ValidationIssue } from '../../src/core/validation.js';
+import { resolve } from '../../src/core/reference-resolver.js';
+import type { ReferenceSources } from '../../src/models/references.js';
 
 // ---------------------------------------------------------------------------
 // The rule context's shared queries (rule_context): contained-member
@@ -40,8 +42,29 @@ function family(members: [string, string][], owners: [string, string][] = []): P
   };
 }
 
+/**
+ * The reference sources the validator would gather for these overrides: the
+ * pins as lock-gated pinned-kind aliases, the foreign snapshots as given. Every
+ * reference query answers through the one resolver over them (rule_context).
+ */
+function sourcesOf(overrides: Partial<BuildContextOptions>): ReferenceSources {
+  return {
+    ownId: 'S',
+    ownTable: { owner: 'S', level: 'project', entries: [], problems: [] },
+    aliases: (overrides.pinnedExternals ?? []).map((pin) => ({
+      alias: pin.alias, part: false, pinnedKind: true,
+      pin: pin.snapshot ? { entry: { project: pin.project, snapshot: `${pin.alias}.yaml`, digest: 'sha256:pin' } as never, ...pin } : pin,
+      uses: [], section: 'externals' as const,
+    })),
+    foreign: overrides.surfaceSnapshots ?? [],
+    complete: true,
+  };
+}
+
 function context(overrides: Partial<BuildContextOptions> = {}) {
   return buildRuleContext({
+    referenceSources: sourcesOf(overrides),
+    resolveWith: resolve,
     system: { schemaVersion: '1.0.0', name: 'S', vision: 'v', ...stamp } as never,
     subsystems: [],
     components: [],

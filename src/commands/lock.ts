@@ -29,17 +29,20 @@ import {
   type LockRecord,
   type StateId,
 } from '../core/index.js';
-import { effectiveProjectId, projectIdentity } from '../models/project.js';
+import { effectiveProjectId, projectIdentity, stageOfBranch } from '../models/project.js';
+import { gitHead } from '../io/index.js';
 
 import { getProjectRoot, pathExists, readFileOrNull } from '../utils/fs.js';
 import { AI_PATHS } from '../config/paths.js';
 import { LockRecordUnreadableError, WaironError } from '../utils/errors.js';
-import { computeApprovalId, familyApprovals, resolvedPacks, unpinnedExternals, unrecordedExternalUses, validateProject, type ValidationResult } from '../core/validation.js';
+import { computeApprovalId, familyApprovals, resolvedPacks, stageProducerVersions, unpinnedExternals, unrecordedExternalUses, validateProject, type ValidationResult } from '../core/validation.js';
 // The inputs lock is written through the surface portal: pins and recorded packs.
 import { pinExternals, recordPacks } from '../core/surface-portal.js';
+// dev_history_portal.log: the lock entry of a git-less project's history log.
+import { log as logLock } from '../core/dev-history-portal.js';
 import type { ExternalPin } from '../models/specs.js';
 import {
-  approvalStamp, upgradeLine, describeApprover, describeApprovalParts, designOnly, ciBlockingIssues, gatePartsProblem, missingTreeSentence, movedParts, lockRatified,
+  approvalStamp, upgradeLine, describeApprover, describeApprovalParts, designOnly, ciBlockingIssues, gatePartsProblem, missingTreeSentence, movedParts, lockRatified, lockMembers, membersMoved,
   type ApproverIdentity, type CodeAnalysis, type ProjectApproval,
 } from '../models/lock.js';
 import { canonicalize } from '../utils/canonical-json.js';
@@ -355,6 +358,29 @@ function unratifiedVerdict(record: LockRecord): ApprovalCheck {
  */
 export const NOTHING_TO_APPROVE =
   'Nothing approvable yet: the spec tree holds the L0 and nothing below it (no subsystem, no type, no export entry, no member project).';
+
+/**
+ * cli_lock_adapter.assertDevBranch — refuse, writing nothing, a lock on a branch
+ * a stage above dev is: locking happens only in dev, and higher stages only
+ * receive promotions. A detached HEAD, a branch no stage names, dev's branch
+ * and a folder that is no git checkout pass.
+ */
+export function assertDevBranch(): void {
+  // Step 1.
+  const head = gitHead.head(getProjectRoot());
+  // Steps 2-3: no branch to judge.
+  if (head?.branch === undefined) return;
+  // Step 4.
+  const config = loadProjectConfig();
+  if (!config) return;
+  // Steps 5-7.
+  const stage = stageOfBranch(config, head.branch);
+  if (stage === undefined || stage === 'dev') return;
+  throw new WaironError(
+    `Locking happens only in dev: branch "${head.branch}" is the ${stage} stage, and a higher stage only receives promotions. `
+      + `Lock on dev (or on a hotfix branch cut from the released version), then promote by a pull request gated with \`${waironCommand()} stage check ${stage}\`.`,
+  );
+}
 
 /**
  * cli_lock_adapter.holdsNoDesign — whether there is nothing to approve: no
@@ -718,7 +744,7 @@ function summarize(gate: ValidationResult, members: ProjectApproval[], captured:
       if (previous && !sameApprover(previous.lockedBy, me)) {
         logger.info(`Nothing has changed since the last approval (${approvalStamp(previous)}), but you (${describeApprover(me)}) are not its approver: this records YOUR approval of the unchanged design, with a new lockedAt, and refreshes the generated outputs of this project (guides, skills, and agent files when materialized).`);
       } else {
-        const refreshed = previous ? evidenceRefresh(previous, gate, captured) : null;
+        const refreshed = previous ? evidenceRefresh(previous, gate, captured, lockMembers(members)) : null;
         logger.info('Nothing has changed since the last approval — the approval on record stays as it is: its lockedAt is kept, and '
           + (refreshed
             ? `only the evidence recorded beside it is refreshed (${refreshed.what.join('; ')}) — no re-approval. `
@@ -840,20 +866,23 @@ export interface InputsRefresh {
  * report, never a stop. Writes .wai/inputs.lock.yaml and its snapshots only.
  */
 export function refreshInputs(): InputsRefresh {
-  // Step 1: the declared externals the inputs lock holds no entry for.
-  const unpinned = unpinnedExternals();
+  // Step 1: the declared hosted and git externals holding no pin: never pinned,
+  // or a lock entry whose snapshot file is missing or unreadable.
+  const unpinned = unpinnedExternals().map((p) => p.alias);
   // Step 2: the uses of pinned externals their pins do not record.
   const beyond = Object.keys(unrecordedExternalUses());
-  // Steps 3-4: pin exactly the owed aliases; every other pin stays as it is.
+  // Step 3: the owed aliases.
   const owed = [...new Set([...unpinned, ...beyond])];
-  const pins = owed.length > 0 ? pinExternals(owed) : [];
-  // Step 5: the selected packs as they load now.
+  // Steps 4-5: the version each staged external's producer holds at its stage now, which the pin takes; pin exactly the owed aliases, every other pin staying as it is.
+  const versions = owed.length > 0 ? stageProducerVersions() : [];
+  const pins = owed.length > 0 ? pinExternals(owed, versions) : [];
+  // Step 6: the selected packs as they load now.
   const packs = resolvedPacks();
-  // Step 6: recorded (a no-op when the section already says exactly this).
+  // Step 7: recorded (a no-op when the section already says exactly this).
   const file = path.join(getProjectRoot(), '.wai', 'inputs.lock.yaml');
   const before = readFileOrNull(file);
   recordPacks(packs);
-  // Step 7: the section moved exactly when the file did.
+  // Step 8: the section moved exactly when the file did.
   return { pins, packsRecorded: readFileOrNull(file) !== before };
 }
 
@@ -875,6 +904,10 @@ export function assertApprovable(members: ProjectApproval[]): void {
   }
   // A family that could not be composed (a declared member whose directory is gone, two projects
   // answering to one id) has no whole design to approve; --force does not override it.
+  // A member-refused problem is ignored here: its real reporter already refuses the lock — the
+  // loader issue (PROJECTPATH_ESCAPE, CIRCULAR_SUBPROJECT_REFERENCE) above, or the
+  // member-declarations rule's MEMBER_DECLARATION_INVALID, or MEMBER_KIND_MISMATCH for a hosted
+  // source asserted `as: part`, errors the lock's validation refuses.
   const composition = projectFamily().problems.filter((p) => p.kind === 'member-absent' || p.kind === 'id-collision');
   if (composition.length > 0) {
     const named = composition.map((p) => {
@@ -967,6 +1000,7 @@ export async function runLock(options: LockOptions, gate: ValidationResult, capt
   const projectId = config ? effectiveProjectId(config) : null;
   const specs = captureApprovedSpecs(root);
   const lockedBy = carried ? carried.approver : localApprover();
+  const recordedMembers = lockMembers(members);
 
   // Steps 11-13: did any input move while the lock ran — between the capture
   // before validation and now, the confirmation prompt included? Then the
@@ -998,8 +1032,10 @@ export async function runLock(options: LockOptions, gate: ValidationResult, capt
     // Each half of the certified identity on its own: what lets a later check name the one that moved.
     parts: captured.parts ?? {},
     ...(gate.analysis ? { code: withoutCodes(gate.analysis) } : {}),
+    // Step 19: each direct PROJECT member's release key as read at step 2 — evidence beside the approval, never the approval.
+    ...(recordedMembers ? { members: recordedMembers } : {}),
   };
-  // Steps 24-25: the record on file in every field but lockedAt — nothing was
+  // Steps 20-21: the record on file in every field but lockedAt — nothing was
   // approved anew, so the timestamp is kept and nothing is written (a rewrite
   // would only leave .wai/lock.json modified with no change in it).
   let onFile: LockRecord | null = null;
@@ -1008,14 +1044,24 @@ export async function runLock(options: LockOptions, gate: ValidationResult, capt
     // The same approval: the record on file stays — lockedAt included. Only
     // the evidence beside it that moved (the code results, the design counts,
     // parts that are missing or do not break down the identity it still
-    // matches) is refreshed; nothing moved, nothing written.
-    const refreshed = evidenceRefresh(onFile, gate, captured);
+    // matches, the members' release keys) is refreshed; nothing moved, nothing written.
+    const refreshed = evidenceRefresh(onFile, gate, captured, recordedMembers);
     if (!refreshed) return onFile;
     writeLockRecord(refreshed.record);
     return refreshed.record;
   }
-  // Step 21: the only file this lock writes.
+  // Step 22: the lock record.
   writeLockRecord(record);
+  // Step 23: log the lock in dev's history (only a git-less project with its history
+  // log on writes it). Best effort: the log never raises, so the lock written stands.
+  logLock({
+    kind: 'lock',
+    at: record.lockedAt,
+    by: record.lockedBy.id,
+    ...(options.via !== undefined ? { via: options.via } : {}),
+    stateId: `${record.stateId.algorithm}:${record.stateId.digest}`,
+  });
+  // Step 24: the written lock record.
   return record;
 }
 
@@ -1054,8 +1100,8 @@ function assertAgentMayLock(via: string, session: string | undefined, captured: 
 /**
  * Whether two lock records are one APPROVAL: the same identity, specs,
  * format, project id and approver. lockedAt, validatorVersion, parts,
- * validationResult and code are the evidence recorded beside the approval,
- * not the approval.
+ * validationResult, code and members are the evidence recorded beside the
+ * approval, not the approval.
  */
 function sameApproval(a: LockRecord, b: LockRecord): boolean {
   const approval = (r: LockRecord): string => canonicalize({
@@ -1071,11 +1117,12 @@ function sameApproval(a: LockRecord, b: LockRecord): boolean {
 /**
  * The record on file with the evidence recorded BESIDE its approval brought
  * up to date — the code results, the design counts, and parts that are
- * missing or do not break down the identity it still matches — every other
- * field kept (lockedAt, lockedBy, validatorVersion), with what was refreshed
- * named; null when nothing beside the approval moved.
+ * missing or do not break down the identity it still matches, and the
+ * members' release keys — every other field kept (lockedAt, lockedBy,
+ * validatorVersion), with what was refreshed named; null when nothing beside
+ * the approval moved.
  */
-function evidenceRefresh(onFile: LockRecord, gate: ValidationResult, captured: StateId): { record: LockRecord; what: string[] } | null {
+function evidenceRefresh(onFile: LockRecord, gate: ValidationResult, captured: StateId, members: Record<string, string> | undefined): { record: LockRecord; what: string[] } | null {
   const what: string[] = [];
   let record: LockRecord = { ...onFile };
   const code = gate.analysis ? withoutCodes(gate.analysis) : undefined;
@@ -1094,6 +1141,12 @@ function evidenceRefresh(onFile: LockRecord, gate: ValidationResult, captured: S
   if (repair !== null && captured.parts) {
     record = { ...record, parts: captured.parts };
     what.push(`its parts, rewritten from its identity (${repair})`);
+  }
+  // A member re-locked, or a project member added or gone, since: its release keys.
+  if (membersMoved(onFile.members, members)) {
+    const { members: _old, ...rest } = record;
+    record = members ? { ...rest, members } : rest;
+    what.push("the members' release keys");
   }
   return what.length > 0 ? { record, what } : null;
 }

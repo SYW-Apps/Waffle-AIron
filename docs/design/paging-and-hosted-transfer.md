@@ -110,10 +110,38 @@ import. `replaceExisting` is decided when the link is handed out. The `/transfer
 successful upload records its own `project.tree_imported` event and a download
 its own `project.tree_downloaded` event.
 
+### Stage versions
+
+The same links move one released version of a stage: a stage version file,
+the version's record and its design archive as YAML (see
+[stages-and-versioning.md](stages-and-versioning.md) §3.5).
+
+`sdd_host_stage_export` takes the stage, the number and `delivery`, with the
+same three choices and the same 32 KiB limit as the tree export. The answer
+names the stage, the number, the version's release key, the file name
+(`<project>.<stage>.<number>.yaml`), the delivery and why. A download link is
+redeemed on the same `GET /transfer/<token>` route; it answers the file as
+`application/yaml` instead of `application/zip`, and records
+`stage.version_downloaded` instead of `project.tree_downloaded`.
+
+`sdd_host_stage_import` takes the file as `bundleBase64`. Without it the tool
+hands out an upload link on a route of its own, `PUT /transfer/stage/<token>`
+(content type `application/yaml`, the same body cap). The PUT puts the
+version back into the project's stage store, holding the project's tree write
+lock, and answers the version's record. A refusal of the import itself (no
+stage version file, another project's, a version the stage never released)
+answers 400. A tree upload token is no stage upload token, and the reverse: on
+the other route it is not found, and it stays usable on its own. Each import,
+inline or by link, records a security-level `stage.imported` event naming the
+stage and the number.
+
 ### Authority
 
 The tool call is authorized as today: `project:read` to export,
-`project:admin` to import, `approval:decide` to keep approval records.
+`project:admin` to import, `approval:decide` to keep approval records. A stage
+version needs `project:read` to export and `stage:promote` to import, resolved
+yes (`approval` is refused: an import runs no approval request), both when the
+upload link is handed out and when it is redeemed.
 
 At redemption the link's holder is not asked for a credential, but the
 authority is checked again: the subject that asked for the link is resolved
@@ -129,7 +157,8 @@ exists.
 
 A new Store keeps the open links: token digest, operation, project id, the
 asking subject (and an API key's project narrowing), the options decided at
-issue, the expiry, and the kept export archive's file. Redemption removes the
+issue, the expiry, and the kept download's file (a tree archive, or a stage
+version file with its media type). Redemption removes the
 record first, so a link never runs twice, also when two requests race.
 Expired links and their files are pruned whenever a link is issued or
 redeemed.

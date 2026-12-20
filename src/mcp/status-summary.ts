@@ -21,6 +21,8 @@ export interface StatusPieces {
   verdict: string;
   /** The Externals section (empty when no external moved). */
   externals: string;
+  /** The Stages section (empty for a project with only dev). */
+  stages?: string;
   /** The Catalogue section (empty when the catalogue is empty and reads clean). */
   catalogue?: string;
   /** The Practices in force section: slot texts an agent must follow that its skill text does not carry (empty when none). */
@@ -37,7 +39,7 @@ export interface StatusPieces {
 
 /** The whole answer: what `detail: full` returns, and what the tool always answered before. */
 export function fullStatus(p: StatusPieces): string {
-  return `${p.banner}${p.family}${p.network}${p.report}${p.verdict}${p.externals}${p.catalogue ?? ''}${p.practices ?? ''}${p.review ?? ''}\nwairon ${p.version}\n`;
+  return `${p.banner}${p.family}${p.network}${p.report}${p.verdict}${p.externals}${p.stages ?? ''}${p.catalogue ?? ''}${p.practices ?? ''}${p.review ?? ''}\nwairon ${p.version}\n`;
 }
 
 interface Tally {
@@ -127,6 +129,8 @@ export function summarizeStatus(p: StatusPieces): string {
   }
   const externals = p.externals.trim();
   if (externals) body.push('', externals);
+  const stages = (p.stages ?? '').trim();
+  if (stages) body.push('', stages);
   const catalogue = (p.catalogue ?? '').trim();
   if (catalogue) body.push('', catalogue);
   // Whole, never cut: an agent that misses it misses instructions.

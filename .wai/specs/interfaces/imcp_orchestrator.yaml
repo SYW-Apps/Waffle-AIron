@@ -803,6 +803,89 @@ methods:
     guarantees:
       - idempotent
     effect: read
+  - name: promoteStage
+    description: >-
+      The sdd_promote_stage tool workflow: run the CLI's own `wairon promote <stage>` at the bound
+      root, unattended, with this agent as the one running it (--via, --session), so the gates, the
+      dry run, the approval setting and the refusal with git are the CLI's one path; answer what it
+      recorded and printed. Under approver human the CLI answers an agent's promotion as its dry run
+      and refuses the write.
+    signature: >-
+      promoteStage(stage: string, version?: int, dryRun?: bool, reason?: string): async
+      AgentPromotionResult
+    returns: async AgentPromotionResult
+    params:
+      - name: stage
+        type: string
+        description: The target stage
+      - name: version
+        type: int
+        description: 'A revert: the number of a version the stage held before'
+        optional: true
+      - name: dryRun
+        type: bool
+        description: Answer the promotion and write nothing
+        optional: true
+      - name: reason
+        type: string
+        description: The override reason, kept with the promotion
+        optional: true
+    effect: write
+  - name: stageVersions
+    description: >-
+      The sdd_stage_versions tool workflow: every stage with the version it holds and its versions,
+      read through the validator client adapter (offline; nothing is fetched).
+    signature: 'stageVersions(): list<StageHolding>'
+    returns: list<StageHolding>
+    params: []
+    effect: read
+  - name: checkpoint
+    description: >-
+      The sdd_checkpoint tool workflow: run the CLI's own `wairon checkpoint [name] [--keep]`,
+      `wairon checkpoint list` or `wairon checkpoint remove <name>` at the bound root, unattended,
+      with this agent as the one running it (--via), so the refusal with git, the family, the cap
+      and the forwarding of an attached checkout to its instance are the CLI's one path; answer
+      whether it succeeded, whether it wrote, and what it printed.
+    signature: 'checkpoint(action: CheckpointAction, name?: string, keep?: bool): async AgentHistoryResult'
+    returns: async AgentHistoryResult
+    params:
+      - name: action
+        type: CheckpointAction
+        description: take, list or remove
+      - name: name
+        type: string
+        description: 'take: the name (absent, the default); remove: the checkpoint to remove (required there)'
+        optional: true
+      - name: keep
+        type: bool
+        description: 'take: keep it until removed'
+        optional: true
+    effect: write
+  - name: resetDev
+    description: >-
+      The sdd_reset_dev tool workflow: run the CLI's own `wairon reset <source> [--discard]
+      [--dry-run]` at the bound root, unattended, with this agent as the one running it (--via), so
+      every refusal, the family's tree locks and the forwarding of an attached checkout to its
+      instance are the CLI's one path; answer whether it succeeded, whether dev was written, and
+      what it printed. The server takes no tree lock around it (the child takes the family's; one
+      held by the server would make the child wait and time out), and when dev was written the
+      server tells the session its resources and prompts lists changed after the child has answered
+      (mcp_server.create).
+    signature: 'resetDev(source: string, discard?: bool, dryRun?: bool): async AgentHistoryResult'
+    returns: async AgentHistoryResult
+    params:
+      - name: source
+        type: string
+        description: A checkpoint's name, or <stage>@<number>
+      - name: discard
+        type: bool
+        description: Reset even when dev holds changes no checkpoint holds
+        optional: true
+      - name: dryRun
+        type: bool
+        description: Answer the reset and write nothing
+        optional: true
+    effect: write
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-15T03:09:16.247Z'
+updatedAt: '2026-12-20T00:34:48.961Z'

@@ -29,9 +29,10 @@ methods:
           refused: empty, absolute, an inner `..`, and text that is no location at all — braces,
           quotes, whitespace, the YAML of an object pasted as a string) — a git `#<commit>` becoming
           the declaration's ref, which the pin then follows fixed at that commit; `ref` and `dir`
-          only beside a git source; the producer id against the project-id grammar; each `use` entry
-          `*` or a public name. Build the normalized declaration in object form, or the one-sentence
-          refusal naming the accepted form
+          only beside a git source; a `stage` never beside a ref or a `#<ref>` (the stage names the
+          branch), and `dev` dropped as no stage; the producer id against the project-id grammar;
+          each `use` entry `*` or a public name. Build the normalized declaration in object form, or
+          the one-sentence refusal naming the accepted form
         type: local
       - stepNumber: 3
         description: Anything refused?
@@ -158,10 +159,12 @@ methods:
       - stepNumber: 20
         label: kept
         description: >-
-          Pin it now when asked (the default) and the producer was read; an unreadable producer
-          leaves it declared and unpinned, with the reason carried as `unreachable`
+          Pin it now when asked (the default), the producer was read and the declaration names no
+          stage; an unreadable producer leaves it declared and unpinned, with the reason carried as
+          `unreachable`. A staged one is left for the caller to pin at the version its stage holds,
+          which only the stage gate resolves (the answer says it is declared and not pinned yet)
         type: branch
-        condition: request.pin is not false and the producer was read
+        condition: request.pin is not false, the producer was read and the declaration names no stage
         onFalseStep: 22
       - stepNumber: 21
         description: >-
@@ -249,10 +252,11 @@ methods:
         description: >-
           Read the request: the alias must be a declared external; every added and removed entry `*`
           or a public name ([a-z0-9-_]+); a new location through the one location grammar, refused
-          as declare refuses it. Compute the resulting list: the current names in order, minus the
-          removed, plus each added name not already there (`*` covers every name); and the resulting
-          declaration: the current one with the new location in place of the old, every other field
-          kept
+          as declare refuses it; a new stage refused while the resulting source carries a git ref,
+          `dev` removing the stage. Compute the resulting list: the current names in order, minus
+          the removed, plus each added name not already there (`*` covers every name); and the
+          resulting declaration: the current one with the new location and stage in place of the
+          old, every other field kept
         type: local
       - stepNumber: 3
         description: Anything refused?
@@ -335,11 +339,11 @@ methods:
       - stepNumber: 16
         label: drop
         description: >-
-          Names removed, or a new location? The configuration portal only appends imports, so either
-          restates the declaration: take it out and write it back as the resulting declaration —
-          restoring the original one if the restatement is refused
+          Names removed, a new location or a new stage? The configuration portal only appends
+          imports, so any of them restates the declaration: take it out and write it back as the
+          resulting declaration — restoring the original one if the restatement is refused
         type: branch
-        condition: the change removes a name or gives a new location
+        condition: the change removes a name, gives a new location or changes the stage
         onFalseStep: 19
       - stepNumber: 17
         description: Take the declaration out
@@ -363,14 +367,17 @@ methods:
         targetMethod: importNames
       - stepNumber: 20
         label: repin
-        description: Did the location change? The pin follows the location
+        description: Did the location or the stage change? The pin follows both
         type: branch
-        condition: the change gave a new location
+        condition: the change gave a new location or changed the stage
         onFalseStep: 22
       - stepNumber: 21
         description: >-
           Pin the alias again at its new location: a path producer's earlier pin and snapshot are
-          dropped, since it is read live; a git or hosted producer is pinned anew
+          dropped, since it is read live; a git or hosted producer is pinned anew. A staged external
+          is not pinned here (its previous pin stays until the caller pins it at the version its
+          stage holds, which only the stage gate resolves); one whose stage was removed is pinned as
+          an unstaged one is
         type: call
         targetComponent: surface_orchestrator
         targetMethod: pinExternals
@@ -383,4 +390,4 @@ methods:
         outcome: changed
 status: complete
 createdAt: '2026-10-06T10:14:16.933Z'
-updatedAt: '2026-11-28T00:22:06.726Z'
+updatedAt: '2026-12-19T02:49:23.369Z'

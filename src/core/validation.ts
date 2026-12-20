@@ -27,10 +27,14 @@ import type { ExtensionPack } from './extensions.js';
 import type { IssueSeverity } from './rules/types.js';
 import type { StateId } from './statehash.js';
 import type { CodeAnalysis, ProjectApproval } from '../models/lock.js';
-import type { LockedPack, ProjectRelations } from '../models/specs.js';
+import type { LockedPack, PinnedExternal, ProjectRelations } from '../models/specs.js';
 import { WAIRON_VERSION } from '../config/defaults.js';
 import type { MethodImplementation, ReferenceResolution } from '../models/index.js';
 import type { TestsToRevisit } from './source-analysis.js';
+import { StageGate, type StageCheck, type StageHolding } from '../validator/stages.js';
+import { PromotionGate } from '../validator/promotion-gate.js';
+import type { ApprovalApprover } from './approval-settings.js';
+import type { ProducerStageVersion, PromotionOutcome, PromotionRun } from '../models/stages.js';
 
 export type { TestsToRevisit };
 
@@ -387,11 +391,13 @@ export function familyRelations(): ProjectRelations[] {
 }
 
 /**
- * ivalidator_portal.unpinnedExternals — the bound project's declared externals
- * never pinned (family_validator.unpinned): what `wairon lock` refuses to
- * approve over. Writes nothing.
+ * ivalidator_portal.unpinnedExternals — the bound project's declared hosted
+ * and git externals (and referenced git or hosted members) holding no pin,
+ * each with its problem: never pinned, or a lock entry whose snapshot file is
+ * missing or unreadable (family_validator.unpinned). An input debt: `wairon
+ * lock` pins these before it approves. Writes nothing.
  */
-export function unpinnedExternals(): string[] {
+export function unpinnedExternals(): PinnedExternal[] {
   return familyValidator.unpinned();
 }
 
@@ -419,8 +425,8 @@ export function implementsProblem(ref: string): string | null {
 /**
  * ivalidator_portal.adviseExternals — the advisory live comparison of the
  * bound project's externals the run did not compose (family_validator.advise):
- * EXTERNAL_LIVE_INCOMPATIBLE, EXTERNAL_DRIFTED and EXTERNAL_LIVE_UNCOMPARED,
- * every one marked advisory. Plain `validate`, `status` and their MCP twins
+ * EXTERNAL_LIVE_INCOMPATIBLE, EXTERNAL_DRIFTED, EXTERNAL_STAGE_UNKNOWN and
+ * EXTERNAL_LIVE_UNCOMPARED, every one marked advisory. Plain `validate`, `status` and their MCP twins
  * append it beside the gate's own findings; it never decides `valid` or `--ci`.
  */
 export function adviseExternals(composed?: string[]): ValidationIssue[] {
@@ -471,4 +477,32 @@ export function computeApprovalId(): StateId {
 /** ivalidator_portal.resolvedPacks — forwarded to the spec validator. */
 export function resolvedPacks(): Record<string, LockedPack> {
   return specValidator.resolvedPacks();
+}
+
+/** ivalidator_portal.stageCheck — forwarded to the promotion gate: `wairon stage check <stage>`, the CI gate on a stage branch. */
+export function stageCheck(stage: string, by: ApprovalApprover, search?: string[]): StageCheck {
+  return new PromotionGate().check(stage, by, search);
+}
+
+/** ivalidator_portal.stageVersions — forwarded to the stage gate: every stage with what it holds and, with full, all its versions. */
+export function stageVersions(full: boolean): StageHolding[] {
+  return new StageGate().versions(full);
+}
+
+/**
+ * ivalidator_portal.stageProducerVersions — forwarded to the stage gate: the
+ * version each staged external's producer holds at its stage now, for the pin
+ * and the live comparison to take.
+ */
+export function stageProducerVersions(offline?: boolean): ProducerStageVersion[] {
+  return new StageGate().producerVersions(offline);
+}
+
+/**
+ * ivalidator_portal.stagePromote — forwarded to the promotion gate: one gated
+ * promotion into a stage store, for the CLI's git-less `wairon promote` and the
+ * hosted promotion alike.
+ */
+export function stagePromote(run: PromotionRun): PromotionOutcome {
+  return new PromotionGate().promote(run);
 }

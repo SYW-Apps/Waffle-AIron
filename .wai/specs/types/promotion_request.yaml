@@ -1,0 +1,40 @@
+kind: value-object
+id: promotion_request
+name: PromotionRequest
+description: >-
+  One git-less promotion as the caller hands it to the stage store's workflow, after the caller
+  gated it (dev lock holds and is final, no input debt, no path external reading dev live, the
+  impact covered): the target stage, a revert's version, the surface snapshot a new version
+  releases, and who promotes it.
+subsystem: sdd_core
+fields:
+  - name: stage
+    type: string
+    description: The target stage; the version comes from the stage below it in the ladder
+    optional: false
+  - name: version
+    type: int
+    description: 'A revert: the number of a version the target stage held before, to put back'
+    optional: true
+  - name: surface
+    type: SurfaceSnapshot
+    description: >-
+      The project-audience snapshot of dev's design, taken by the caller; read only when dev is
+      promoted (a version moved up keeps its own)
+    optional: true
+  - name: promotedBy
+    type: string
+    description: 'Who promotes: the local approver identity'
+    optional: false
+  - name: via
+    type: string
+    description: The agent running the promotion, when one does
+    optional: true
+  - name: reason
+    type: string
+    description: The override reason, recorded with the version
+    optional: true
+methods: []
+sourcePath: src/models/stages.ts
+createdAt: '2026-12-18T10:33:19.462Z'
+updatedAt: '2026-12-18T10:33:20.034Z'

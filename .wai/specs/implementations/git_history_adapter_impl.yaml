@@ -1,0 +1,185 @@
+id: git_history_adapter_impl
+name: Git History Adapter Implementation
+description: >-
+  src/io/git-history.ts: each method is one git invocation through the process adapter (no shell),
+  run in the checkout's folder, its output parsed; git's own failure is raised as it is, except
+  where the contract answers none.
+contract: igit_history_adapter
+sourcePath: src/io/git-history.ts
+reaches:
+  - git
+methods:
+  - name: fetchBranch
+    narrative:
+      - stepNumber: 1
+        description: Ask git whether the clone is shallow (git rev-parse --is-shallow-repository)
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 2
+        description: >-
+          Ask origin whether it has the branch (git ls-remote --heads origin <branch>); no origin,
+          or a failing call, is raised naming the branch
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 3
+        description: Not cut yet?
+        type: branch
+        condition: origin has no such branch
+        onFalseStep: 6
+      - stepNumber: 4
+        description: >-
+          Prune a stale remote-tracking ref: when refs/remotes/origin/<branch> is still there from
+          before origin deleted the branch, remove it (git update-ref -d
+          refs/remotes/origin/<branch>), so after a fetch origin/<branch> exists exactly when origin
+          has the branch and a stale tip is never read in its place
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 5
+        description: Answer false, fetching nothing (a stale origin/<branch> pruned)
+        type: return
+        outcome: absent
+      - stepNumber: 6
+        description: >-
+          Fetch refs/heads/<branch> from origin into refs/remotes/origin/<branch> (git fetch origin
+          +refs/heads/<branch>:refs/remotes/origin/<branch>), with --unshallow when the clone is
+          shallow so the whole first-parent history is present; a failing fetch is raised naming the
+          branch
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 7
+        description: Answer true
+        type: return
+        outcome: 'true'
+  - name: resolveRef
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Resolve the ref to a commit id (git rev-parse --verify --quiet <ref>^{commit}); a failure
+          answers none
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 2
+        description: Answer the commit, or none
+        type: return
+        outcome: commit or none
+  - name: firstParents
+    narrative:
+      - stepNumber: 1
+        description: >-
+          List the first-parent history (git rev-list --first-parent <commit>), one commit id per
+          line, newest first
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 2
+        description: Answer the ids
+        type: return
+        outcome: commits
+  - name: parents
+    narrative:
+      - stepNumber: 1
+        description: 'Read the commit''s parents (git rev-list --parents -n 1 <commit>): the ids after the first'
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 2
+        description: Answer them in order
+        type: return
+        outcome: parents
+  - name: describe
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the id, author and committer date (git show -s --format=%H%x00%an <%ae>%x00%cI
+          <commit>)
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 2
+        description: Answer them as a GitCommit
+        type: return
+        outcome: commit
+  - name: fileAt
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the blob (git cat-file blob <commit>:<path>) as its raw bytes, lossless whatever its
+          encoding; a path the commit does not have answers none
+        type: call
+        targetComponent: process_adapter
+        targetMethod: runBytes
+      - stepNumber: 2
+        description: Answer the bytes, or none
+        type: return
+        outcome: bytes or none
+  - name: filesAt
+    narrative:
+      - stepNumber: 1
+        description: List the tracked files under the folder (git ls-tree -r --name-only <commit> -- <folder>)
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 2
+        description: Answer the paths
+        type: return
+        outcome: paths
+  - name: lastChange
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Ask for the last commit touching the path (git log -1 --format=%H <commit> -- <path>);
+          empty output answers none
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 2
+        description: Answer the commit, or none
+        type: return
+        outcome: commit or none
+  - name: pathInRepository
+    narrative:
+      - stepNumber: 1
+        description: Ask git for the folder's prefix (git rev-parse --show-prefix)
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 2
+        description: Answer it, empty at the repository root
+        type: return
+        outcome: prefix
+  - name: blobsAt
+    narrative:
+      - stepNumber: 1
+        description: >-
+          List the tracked files under the folder with their blob ids (git ls-tree -r <commit> --
+          <folder>)
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 2
+        description: Answer path to blob id
+        type: return
+        outcome: blobs
+  - name: readObjects
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read every named object in one git process (git cat-file --batch, the names on its
+          standard input) as raw bytes, so each object's size in its header counts the bytes that
+          follow and a blob that is not UTF-8 is answered as it is; a `missing` answer leaves the
+          name out
+        type: call
+        targetComponent: process_adapter
+        targetMethod: runBytes
+      - stepNumber: 2
+        description: Answer name to bytes
+        type: return
+        outcome: objects
+status: complete
+createdAt: '2026-12-18T10:34:56.817Z'
+updatedAt: '2026-12-19T21:39:47.147Z'

@@ -48,23 +48,33 @@ methods:
         targetComponent: migration_core_adapter
         targetMethod: loadProjectConfig
       - stepNumber: 6
+        description: >-
+          With the bound root bound, read its configuration for its stage ladder, to compare with
+          the attached project's
+        type: call
+        targetComponent: migration_core_adapter
+        targetMethod: loadProjectConfig
+      - stepNumber: 7
         description: Read the lock record it carries, for the id its approval recorded
         type: call
         targetComponent: migration_core_adapter
         targetMethod: approvalRecord
-      - stepNumber: 7
+      - stepNumber: 8
         description: >-
           Judge it: no configuration and no L0 is not-a-project; its effective id equal to a family
           project's id is id-collision (PROJECT_ID_COLLISION), naming both
         type: local
-      - stepNumber: 8
+      - stepNumber: 9
         description: >-
           Plan the edits: the member declared in the bound project (alias → path, the description
           given); the attached project's id declared only when it declares none — the id its lock
           approved, else its effective id, never the alias; each of the bound project's
-          requirePolicies the attached project's packs do not meet is a note, not an edit
+          requirePolicies the attached project's packs do not meet is a note, not an edit; and, when
+          the attached project's stage ladder differs from the bound project's (other stages, or
+          another order), a note naming both ladders: the root's promotion promotes its project
+          members into each of its stages, and refuses for a member whose ladder lacks one
         type: local
-      - stepNumber: 9
+      - stepNumber: 10
         description: Answer the plan
         type: return
         outcome: the attach plan
@@ -116,13 +126,15 @@ methods:
           widened to the instance audience, shown as `widen <name> <audience>→instance (used by …)`
           — only those used names, never another; then in the bound project, the member removed and
           an external declared under the same alias (`project` its id when that differs from the
-          alias, its source, its `use` and description); in each collected consumer, its external's
-          source to the member; in the member, each collected external's source. The source is
-          `source.path` relative to the declaring project locally — a path external, read live as a
-          node of the scan and never pinned — and `source.hosted` (the producer's id, which is its
-          hosted record id) with a relocation, a hosted external pinned only when owed — then the
-          member's move to the relocation target is planned too, made after its edits and before
-          that pin. No reference is respelled: the alias is unchanged
+          alias, its source, its `use` and description), and the member's entry (by its project id)
+          dropped from the `members` its lock record keeps beside the approval (evidence, so no
+          re-lock is owed for it; the member keeps its own stages); in each collected consumer, its
+          external's source to the member; in the member, each collected external's source. The
+          source is `source.path` relative to the declaring project locally — a path external, read
+          live as a node of the scan and never pinned — and `source.hosted` (the producer's id,
+          which is its hosted record id) with a relocation, a hosted external pinned only when owed
+          — then the member's move to the relocation target is planned too, made after its edits and
+          before that pin. No reference is respelled: the alias is unchanged
         type: local
       - stepNumber: 8
         description: Answer the plan
@@ -210,7 +222,7 @@ methods:
           - value: detach
             step: 6
           - value: adopt
-            step: 13
+            step: 15
       - stepNumber: 3
         label: attach
         description: Bind the attached project's rehearsal root and declare its id when the plan says so
@@ -225,7 +237,7 @@ methods:
       - stepNumber: 5
         description: Attach written
         type: jump
-        toStep: 18
+        toStep: 20
       - stepNumber: 6
         description: >-
           Bind the member's rehearsal root and widen each planned export of its L0 to the instance
@@ -246,13 +258,25 @@ methods:
         targetComponent: migration_core_adapter
         targetMethod: declareExternal
       - stepNumber: 9
+        description: Read the bound project's lock record in its rehearsal root
+        type: call
+        targetComponent: migration_core_adapter
+        targetMethod: approvalRecord
+      - stepNumber: 10
+        description: >-
+          When it records a `members` entry for the member's project id, write it back without that
+          entry, every other field kept: evidence beside the approval, so the approval is unchanged
+        type: call
+        targetComponent: migration_core_adapter
+        targetMethod: writeLockRecord
+      - stepNumber: 11
         description: >-
           For each planned consumer and for the member itself, bind its rehearsal root and give each
           planned external its source path
         type: call
         targetComponent: migration_core_adapter
         targetMethod: repointExternal
-      - stepNumber: 10
+      - stepNumber: 12
         description: >-
           With a relocation (hosted), move the member's rehearsal image — every file under its
           directory, its own members included — to the relocation target's image, after every edit
@@ -260,7 +284,7 @@ methods:
         type: call
         targetComponent: family_file_adapter
         targetMethod: move
-      - stepNumber: 11
+      - stepNumber: 13
         description: >-
           Last, bind the bound project's rehearsal root again and pin the new external only when it
           is a hosted one (a relocation) owed a pin, reading the member's final state; a path
@@ -268,11 +292,11 @@ methods:
         type: call
         targetComponent: migration_surfaces_adapter
         targetMethod: pinExternals
-      - stepNumber: 12
+      - stepNumber: 14
         description: Detach written
         type: jump
-        toStep: 18
-      - stepNumber: 13
+        toStep: 20
+      - stepNumber: 15
         label: adopt
         description: >-
           Bind the bound project's rehearsal root and drop the external's pin, when it was a git or
@@ -280,34 +304,34 @@ methods:
         type: call
         targetComponent: migration_surfaces_adapter
         targetMethod: unpin
-      - stepNumber: 14
+      - stepNumber: 16
         description: Remove the external
         type: call
         targetComponent: migration_core_adapter
         targetMethod: removeExternal
-      - stepNumber: 15
+      - stepNumber: 17
         description: Declare the member under the same alias with the external's path, `use` and description
         type: call
         targetComponent: migration_core_adapter
         targetMethod: declareMember
-      - stepNumber: 16
+      - stepNumber: 18
         description: >-
           For each planned consumer and for the adoptee, bind its rehearsal root and remove each
           planned redundant source path
         type: call
         targetComponent: migration_core_adapter
         targetMethod: repointExternal
-      - stepNumber: 17
+      - stepNumber: 19
         description: >-
           With a relocation (hosted), last, move the adoptee's rehearsal image from its isolated
           root to the member path's image, after every edit of it
         type: call
         targetComponent: family_file_adapter
         targetMethod: move
-      - stepNumber: 18
+      - stepNumber: 20
         label: restore
         description: Restore the caller's binding
         type: local
 status: complete
 createdAt: '2026-09-30T20:34:06.370Z'
-updatedAt: '2026-11-20T19:39:11.980Z'
+updatedAt: '2026-12-19T13:33:42.049Z'

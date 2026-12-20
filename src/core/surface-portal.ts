@@ -31,6 +31,8 @@ import type {
   PinnedExternal,
   PinnedParent,
   LockedPack,
+  ProducerStageVersion,
+  StageConsumerImpact,
   SurfaceOrigin,
   SurfaceSnapshot,
 } from '../models/index.js';
@@ -65,13 +67,19 @@ export function removeSnapshot(projectName: string): boolean {
   return surfaceOrchestrator.removeSnapshot(projectName);
 }
 
-export function pinExternals(aliases?: string[]): ExternalPin[] {
-  return surfaceOrchestrator.pinExternals(aliases);
+/** isurface_portal.pinExternals — pin the declared externals, a staged one from the version its stage holds as `versions` hands it in. */
+export function pinExternals(aliases?: string[], versions?: ProducerStageVersion[]): ExternalPin[] {
+  return surfaceOrchestrator.pinExternals(aliases, versions);
 }
 
-/** isurface_portal.getExternalsStatus — each declared external's pin against its live producer; offline, no producer is read over the network. */
-export function getExternalsStatus(offline?: boolean): ExternalStatus[] {
-  return surfaceOrchestrator.getExternalsStatus(offline);
+/** isurface_portal.getExternalsStatus — each declared external's pin against its live producer (a staged one's stage version); offline, no producer is read over the network. */
+export function getExternalsStatus(offline?: boolean, versions?: ProducerStageVersion[]): ExternalStatus[] {
+  return surfaceOrchestrator.getExternalsStatus(offline, versions);
+}
+
+/** isurface_portal.stageConsumers — the consumers in the searched folders pinning the bound project at a stage, judged against what a promotion releases. Forwarded to the surface orchestrator. */
+export function stageConsumers(stage: string, search: string[], root?: string, surface?: SurfaceSnapshot): StageConsumerImpact[] {
+  return surfaceOrchestrator.stageConsumers(stage, search, root, surface);
 }
 
 export function listExternals(): ExternalListing[] {

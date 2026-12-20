@@ -7,13 +7,6 @@ contract: ivalidator_surfaces_adapter
 sourcePath: src/core/adapters/validator-surfaces.ts
 simPath: tests/core/validation.test.ts
 methods:
-  - name: listSnapshots
-    narrative:
-      - stepNumber: 1
-        description: Call listSnapshots on the surface portal
-        type: call
-        targetComponent: surface_portal
-        targetMethod: listSnapshots
   - name: listPinnedExternals
     narrative:
       - stepNumber: 1
@@ -24,7 +17,7 @@ methods:
   - name: getExternalsStatus
     narrative:
       - stepNumber: 1
-        description: Call getExternalsStatus on the surface portal, passing `offline` through
+        description: Call getExternalsStatus on the surface portal, passing `offline` and `versions` through
         type: call
         targetComponent: surface_portal
         targetMethod: getExternalsStatus
@@ -63,6 +56,20 @@ methods:
         type: call
         targetComponent: surface_portal
         targetMethod: lockedPacks
+  - name: stageConsumers
+    narrative:
+      - stepNumber: 1
+        description: Call stageConsumers on the surface portal
+        type: call
+        targetComponent: surface_portal
+        targetMethod: stageConsumers
+  - name: exportSurface
+    narrative:
+      - stepNumber: 1
+        description: Call exportSurface on the surface portal
+        type: call
+        targetComponent: surface_portal
+        targetMethod: exportSurface
 status: complete
 createdAt: '2026-07-10T23:16:00.415Z'
-updatedAt: '2026-11-20T00:09:03.133Z'
+updatedAt: '2026-12-19T02:43:30.611Z'

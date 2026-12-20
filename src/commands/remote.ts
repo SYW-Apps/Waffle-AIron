@@ -24,6 +24,15 @@ import {
   validateRemoteTree,
   getRemoteStatus,
   lockRemoteProject,
+  promoteRemoteStage,
+  remoteStageVersions,
+  pruneRemoteStage,
+  exportRemoteStage,
+  importRemoteStage,
+  takeRemoteCheckpoint,
+  remoteCheckpoints,
+  removeRemoteCheckpoint,
+  resetRemoteDev,
   initializeRemoteProject,
   type RemoteTarget,
 } from './adapters/remote.js';
@@ -331,6 +340,73 @@ export async function statusAttached(target: RemoteTarget, subsystem?: string): 
 export async function lockAttached(target: RemoteTarget): Promise<string> {
   // Step 1: forward to the remote adapter.
   return lockRemoteProject(target);
+}
+
+/** remote_orchestrator.promoteAttached — promote the ATTACHED project's stage on the instance, as the agent when one runs it. */
+export async function promoteAttached(
+  target: RemoteTarget,
+  stage: string,
+  version?: number,
+  dryRun?: boolean,
+  reason?: string,
+  agent?: string,
+): Promise<string> {
+  // Step 1: forward to the remote adapter; a refusal surfaces as the adapter's error.
+  return promoteRemoteStage(target, stage, version, dryRun, reason, agent);
+}
+
+/** remote_orchestrator.stageVersionsAttached — the ATTACHED project's stages with their versions. */
+export async function stageVersionsAttached(target: RemoteTarget): Promise<string> {
+  // Step 1: forward to the remote adapter.
+  return remoteStageVersions(target);
+}
+
+/** remote_orchestrator.pruneAttached — prune versions of a stage of the ATTACHED project. */
+export async function pruneAttached(target: RemoteTarget, stage: string, numbers: number[]): Promise<string> {
+  // Step 1: forward to the remote adapter; a refusal surfaces as the adapter's error.
+  return pruneRemoteStage(target, stage, numbers);
+}
+
+/** remote_orchestrator.exportAttached — write one version of a stage of the ATTACHED project to a file, as `wairon stage export` writes it locally. */
+export async function exportAttached(target: RemoteTarget, stage: string, number: number, file: string): Promise<void> {
+  // Step 1: export on the instance, inline; a refusal rises.
+  const bundle = await exportRemoteStage(target, stage, number);
+  // Step 2: write the bundle file's text.
+  files.writeText(file, bundle);
+}
+
+/** remote_orchestrator.importAttached — put a version exported to a file back into the ATTACHED project's stage store; the instance's record of it. */
+export async function importAttached(target: RemoteTarget, file: string): Promise<string> {
+  // Step 1: read the exported file.
+  const bundle = files.readText(file);
+  // Step 2: import it on the instance; a refusal rises.
+  const imported = await importRemoteStage(target, bundle);
+  // Step 3: the instance's record of the version.
+  return imported;
+}
+
+/** remote_orchestrator.checkpointAttached — take a checkpoint of the ATTACHED project's dev on the instance. */
+export async function checkpointAttached(target: RemoteTarget, name: string | undefined = undefined, keep: boolean, agent?: string): Promise<string> {
+  // Step 1: forward to the remote adapter; a refusal surfaces as the adapter's error.
+  return takeRemoteCheckpoint(target, name, keep, agent);
+}
+
+/** remote_orchestrator.checkpointsAttached — the ATTACHED project's checkpoints, newest first. */
+export async function checkpointsAttached(target: RemoteTarget): Promise<string> {
+  // Step 1: forward to the remote adapter.
+  return remoteCheckpoints(target);
+}
+
+/** remote_orchestrator.removeCheckpointAttached — remove a checkpoint of the ATTACHED project. */
+export async function removeCheckpointAttached(target: RemoteTarget, name: string, agent?: string): Promise<string> {
+  // Step 1: forward to the remote adapter; a refusal surfaces as the adapter's error.
+  return removeRemoteCheckpoint(target, name, agent);
+}
+
+/** remote_orchestrator.resetAttached — reset the ATTACHED project's dev on the instance. */
+export async function resetAttached(target: RemoteTarget, source: string, discard: boolean, dryRun: boolean, agent?: string): Promise<string> {
+  // Step 1: forward to the remote adapter; a refusal surfaces as the adapter's error.
+  return resetRemoteDev(target, source, discard, dryRun, agent);
 }
 
 // ── `wairon remote <action>` ────────────────────────────────────────────────

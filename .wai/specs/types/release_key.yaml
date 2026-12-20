@@ -1,0 +1,46 @@
+kind: value-object
+id: release_key
+name: ReleaseKey
+description: >-
+  What a version releases: the approval identity of the design together with the digest of the
+  inputs it was built against (and, for a family root, each project member's own release key). Two
+  versions with one key carry the same design, inputs and members; wherever versions are compared,
+  their keys are. A re-pin that changes a snapshot digest or the uses changes the key, even with no
+  spec edit; a re-pin whose producer only moved (its commit, stage or version) does not, since those
+  provenance fields are left out of the inputs digest.
+subsystem: sdd_core
+fields:
+  - name: stateId
+    type: string
+    description: >-
+      The approval identity the lock records (LockRecord.stateId, algorithm and digest as one
+      string)
+    optional: false
+  - name: inputs
+    type: string
+    description: >-
+      InputsLock.releaseDigest of the inputs.lock.yaml beside that lock; the digest of an empty
+      inputs lock when the project has none
+    optional: false
+  - name: members
+    type: map<string, string>
+    description: >-
+      A family root's only: each direct project member's project id with the id of its own release
+      key, as the root's lock records them (LockRecord.members); each member's own key holds its
+      members in turn, so the key covers the whole family below. Absent when the root's lock records
+      none
+    optional: true
+methods:
+  - name: id
+    signature: 'id(): string'
+    params: []
+    returns: string
+    description: >-
+      The key as one printable digest: sha256 hex over the canonical JSON of stateId, inputs and
+      members (members left out when absent, so a key without members never changes when the field
+      arrives). Used to compare keys and to name an override file
+      (.wai/overrides/<stage>-<id>.yaml).
+    symbol: releaseKeyId
+sourcePath: src/models/stages.ts
+createdAt: '2026-12-18T10:31:56.029Z'
+updatedAt: '2026-12-19T13:29:29.803Z'

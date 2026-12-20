@@ -5,18 +5,26 @@ component: mcp_surfaces_adapter
 methods:
   - name: pinExternals
     description: Forward the externals pin to the surface portal.
-    signature: 'pinExternals(aliases?: list<string>): list<ExternalPin>'
+    signature: 'pinExternals(aliases?: list<string>, versions?: list<ProducerStageVersion>): list<ExternalPin>'
     returns: list<ExternalPin>
     params:
       - name: aliases
         type: list<string>
-        description: The aliases to pin; all when omitted
+        description: The aliases to pin; all declared externals when omitted
+        optional: true
+      - name: versions
+        type: list<ProducerStageVersion>
+        description: The version each staged external's stage holds now, as the stage gate resolved it
         optional: true
   - name: getExternalsStatus
     description: Forward the externals status report to the surface portal.
-    signature: 'getExternalsStatus(): list<ExternalStatus>'
+    signature: 'getExternalsStatus(versions?: list<ProducerStageVersion>): list<ExternalStatus>'
     returns: list<ExternalStatus>
-    params: []
+    params:
+      - name: versions
+        type: list<ProducerStageVersion>
+        description: The version each staged external's stage holds now, as the stage gate resolved it
+        optional: true
   - name: declareExternal
     description: >-
       Forward to surface_portal.declareExternal: declare one external of the bound project
@@ -77,4 +85,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-07-24T18:14:20.548Z'
-updatedAt: '2026-11-27T22:43:13.540Z'
+updatedAt: '2026-12-18T22:30:45.331Z'

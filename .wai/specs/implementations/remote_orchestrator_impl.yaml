@@ -337,6 +337,89 @@ methods:
         type: call
         targetComponent: remote_binding_store
         targetMethod: readCredential
+  - name: promoteAttached
+    narrative:
+      - stepNumber: 1
+        description: Promote on the instance through the remote adapter, carrying a refusal back as such
+        type: call
+        targetComponent: cli_remote_adapter
+        targetMethod: promoteRemoteStage
+  - name: stageVersionsAttached
+    narrative:
+      - stepNumber: 1
+        description: Read the stages through the remote adapter
+        type: call
+        targetComponent: cli_remote_adapter
+        targetMethod: remoteStageVersions
+  - name: pruneAttached
+    narrative:
+      - stepNumber: 1
+        description: Prune on the instance through the remote adapter, carrying a refusal back as such
+        type: call
+        targetComponent: cli_remote_adapter
+        targetMethod: pruneRemoteStage
+  - name: exportAttached
+    narrative:
+      - stepNumber: 1
+        description: Export the version on the instance through the remote adapter, inline (a refusal rises)
+        type: call
+        targetComponent: cli_remote_adapter
+        targetMethod: exportRemoteStage
+      - stepNumber: 2
+        description: Write the bundle file's text to the file
+        type: call
+        targetComponent: files_adapter
+        targetMethod: writeText
+  - name: importAttached
+    narrative:
+      - stepNumber: 1
+        description: Read the exported file
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 2
+        description: Import it on the instance through the remote adapter (a refusal rises)
+        type: call
+        targetComponent: cli_remote_adapter
+        targetMethod: importRemoteStage
+      - stepNumber: 3
+        description: Answer the instance's record of the version
+        type: return
+        outcome: imported
+  - name: checkpointAttached
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Take the checkpoint on the instance through the remote adapter, with the agent running it
+          when one does, carrying a refusal back as such
+        type: call
+        targetComponent: cli_remote_adapter
+        targetMethod: takeRemoteCheckpoint
+  - name: checkpointsAttached
+    narrative:
+      - stepNumber: 1
+        description: List the checkpoints on the instance through the remote adapter
+        type: call
+        targetComponent: cli_remote_adapter
+        targetMethod: remoteCheckpoints
+  - name: removeCheckpointAttached
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Remove the checkpoint on the instance through the remote adapter, with the agent running
+          it when one does, carrying a refusal back as such
+        type: call
+        targetComponent: cli_remote_adapter
+        targetMethod: removeRemoteCheckpoint
+  - name: resetAttached
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Reset dev on the instance through the remote adapter, with the agent running it when one
+          does, carrying a refusal back as such
+        type: call
+        targetComponent: cli_remote_adapter
+        targetMethod: resetRemoteDev
 status: complete
 createdAt: '2026-08-12T18:32:48.928Z'
-updatedAt: '2026-12-14T19:29:15.553Z'
+updatedAt: '2026-12-20T20:02:13.728Z'

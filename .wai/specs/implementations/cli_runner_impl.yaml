@@ -1157,6 +1157,13 @@ methods:
         targetComponent: cli_core_adapter
         targetMethod: loadProjectConfig
       - stepNumber: 6
+        description: >-
+          Refuse before anything is written (inputs included) on a branch that a stage above dev is:
+          locking happens only in dev, and sdd_lock, which runs this lock, is refused alike
+        type: call
+        targetComponent: cli_lock_adapter
+        targetMethod: assertDevBranch
+      - stepNumber: 7
         label: empty-design
         description: >-
           Ask whether there is anything approvable: a tree that holds the L0 and nothing below it
@@ -1165,13 +1172,13 @@ methods:
         type: call
         targetComponent: cli_lock_adapter
         targetMethod: holdsNoDesign
-      - stepNumber: 7
+      - stepNumber: 8
         description: Nothing to approve?
         type: branch
         condition: the tree holds no design and no approval is on record
-        onTrueStep: 8
-        onFalseStep: 9
-      - stepNumber: 8
+        onTrueStep: 9
+        onFalseStep: 10
+      - stepNumber: 9
         label: nothing-to-approve
         description: >-
           Say there is nothing approvable yet — the tree holds the L0 and nothing below it, which
@@ -1180,7 +1187,7 @@ methods:
           design approves nothing) and exit 0: it is not a failure
         type: return
         outcome: nothing to approve
-      - stepNumber: 9
+      - stepNumber: 10
         label: refresh-inputs
         description: >-
           Refresh the owed build inputs BEFORE anything is judged, so the gate validates against the
@@ -1191,7 +1198,7 @@ methods:
         type: call
         targetComponent: cli_lock_adapter
         targetMethod: refreshInputs
-      - stepNumber: 10
+      - stepNumber: 11
         label: capture
         description: >-
           CAPTURE the approval identity (own design and policy) before anything is judged: the
@@ -1201,31 +1208,31 @@ methods:
         type: call
         targetComponent: cli_validator_adapter
         targetMethod: computeApprovalId
-      - stepNumber: 11
+      - stepNumber: 12
         description: >-
           Run the as-complete dry-run gate over the tree; the result carries its code half
           summarized with the analyzer identity
         type: call
         targetComponent: cli_validator_adapter
         targetMethod: validateAsComplete
-      - stepNumber: 12
+      - stepNumber: 13
         description: >-
           Take the design half (ValidationResult.designOnly): what the approval certifies and the
           only findings that may refuse it. Code-conformance findings are recorded beside the
           approval and never refuse it, so a design can be approved before its code exists — CI
           enforces code conformance (`wairon validate --ci`), not the lock
         type: local
-      - stepNumber: 13
+      - stepNumber: 14
         description: The design half found errors (an invalid design is never frozen)
         type: branch
         condition: the design half reported errors
-        onTrueStep: 14
-        onFalseStep: 15
-      - stepNumber: 14
+        onTrueStep: 15
+        onFalseStep: 16
+      - stepNumber: 15
         description: Refuse the lock, printing the blocking findings; nothing was changed
         type: return
         outcome: refused
-      - stepNumber: 15
+      - stepNumber: 16
         description: >-
           Summarize, apply requireApprovedMembers and, when an agent runs the lock, the approval its
           settings require; confirm with the human (skipped under --yes and when an agent runs it),
@@ -1233,24 +1240,24 @@ methods:
         type: call
         targetComponent: cli_lock_adapter
         targetMethod: lockTree
-      - stepNumber: 16
+      - stepNumber: 17
         description: Did the human decline?
         type: branch
         condition: the lock adapter answered no record
-        onTrueStep: 17
-        onFalseStep: 18
-      - stepNumber: 17
+        onTrueStep: 18
+        onFalseStep: 19
+      - stepNumber: 18
         description: 'Cancelled: nothing was changed'
         type: return
         outcome: cancelled
-      - stepNumber: 18
+      - stepNumber: 19
         description: >-
           Refresh THIS project's generated outputs only — never --family: a parent lock writes
           nothing below itself, generated outputs included
         type: call
         targetComponent: cli_runner
         targetMethod: runGenerate
-      - stepNumber: 19
+      - stepNumber: 20
         description: >-
           Print the lock record (written, or, when this run re-recorded nothing, that it left
           .wai/lock.json untouched, as the summary promised: a difference from the committed record,
@@ -2793,6 +2800,19 @@ methods:
           current, and the exit code is unchanged
         type: local
       - stepNumber: 12
+        description: >-
+          Read every stage with the version it holds, offline (nothing is fetched), with full false:
+          each stage's version commits judged newest first until the first that passes
+        type: call
+        targetComponent: cli_validator_adapter
+        targetMethod: stageVersions
+      - stepNumber: 13
+        description: >-
+          When the project declares a ladder, print a Stages section: each stage with its branch and
+          the version it holds (a commit or a number, with its release key), a version failing its
+          recomputed tests marked with its problems; a project with only dev prints none
+        type: local
+      - stepNumber: 14
         description: Done
         type: return
         outcome: printed
@@ -3587,18 +3607,18 @@ methods:
           - value: add
             step: 2
           - value: pin
-            step: 4
+            step: 7
           - value: status
-            step: 6
-          - value: list
-            step: 8
-          - value: remove
             step: 10
+          - value: list
+            step: 13
+          - value: remove
+            step: 15
           - value: use
-            step: 12
+            step: 17
           - value: consumers
-            step: 14
-        defaultStep: 16
+            step: 22
+        defaultStep: 24
       - stepNumber: 2
         label: add
         description: >-
@@ -3609,6 +3629,24 @@ methods:
         targetComponent: cli_surfaces_client_adapter
         targetMethod: declareExternal
       - stepNumber: 3
+        description: 'A staged external is left unpinned by the declaration: pin it here?'
+        type: branch
+        condition: the external was written, --stage named a stage other than dev, and --no-pin was not given
+        onFalseStep: 6
+      - stepNumber: 4
+        description: Resolve the version its producer holds at the stage (a git source's mirror fetched)
+        type: call
+        targetComponent: cli_validator_adapter
+        targetMethod: stageProducerVersions
+      - stepNumber: 5
+        description: >-
+          Pin the new alias from that version; a version problem (an unknown stage, nothing released
+          yet) leaves it declared and unpinned, printed with its fix and exit 2
+        type: call
+        targetComponent: cli_surfaces_client_adapter
+        targetMethod: pinExternals
+      - stepNumber: 6
+        label: printAdded
         description: >-
           Print what was declared (the normalized declaration, the producer id it answers to, the
           pin) or what a dry run would declare — the producer checked in both; on a refusal print
@@ -3618,13 +3656,20 @@ methods:
           — or the JSON answer
         type: return
         outcome: added
-      - stepNumber: 4
+      - stepNumber: 7
+        description: >-
+          Resolve the version each staged external's producer holds at its stage now (a git source's
+          mirror fetched): the pin cannot judge a release itself
+        type: call
+        targetComponent: cli_validator_adapter
+        targetMethod: stageProducerVersions
+      - stepNumber: 8
         label: pin
         description: Pin the named aliases, else every declared external
         type: call
         targetComponent: cli_surfaces_client_adapter
         targetMethod: pinExternals
-      - stepNumber: 5
+      - stepNumber: 9
         description: >-
           Print one line per alias — pinned, unchanged, unresolved, unreachable or refused, with the
           used-name count and each unexported reference (export it from the producer's L0 to pin
@@ -3633,7 +3678,14 @@ methods:
           alias could not be pinned (its previous pin stays)
         type: return
         outcome: pinned
-      - stepNumber: 6
+      - stepNumber: 10
+        description: >-
+          Resolve the version each staged external's producer holds at its stage now: what such an
+          external is compared with
+        type: call
+        targetComponent: cli_validator_adapter
+        targetMethod: stageProducerVersions
+      - stepNumber: 11
         label: status
         description: >-
           Read each external's status against its live producer, fetching git producers (not
@@ -3641,7 +3693,7 @@ methods:
         type: call
         targetComponent: cli_surfaces_client_adapter
         targetMethod: getExternalsStatus
-      - stepNumber: 7
+      - stepNumber: 12
         description: >-
           Print the status table — per alias: source, pinned, reachable, then its health
           (incompatible | not compared | drifted | ok — never `current` beside `unreachable`), the
@@ -3655,20 +3707,20 @@ methods:
           otherwise
         type: return
         outcome: status reported
-      - stepNumber: 8
+      - stepNumber: 13
         label: list
         description: List the declared externals
         type: call
         targetComponent: cli_surfaces_client_adapter
         targetMethod: listExternals
-      - stepNumber: 9
+      - stepNumber: 14
         description: >-
           Print the table — alias, producer id, source kind and relation, audience, pinned digest or
           the problem (a malformed declaration is listed with its problem, never hidden) — or the
           JSON answer
         type: return
         outcome: listed
-      - stepNumber: 10
+      - stepNumber: 15
         label: remove
         description: >-
           Remove the external named by the first argument — its declaration and its pin together
@@ -3676,27 +3728,46 @@ methods:
         type: call
         targetComponent: cli_surfaces_client_adapter
         targetMethod: removeExternal
-      - stepNumber: 11
+      - stepNumber: 16
         description: >-
           Print what was removed (the declaration, the pin) or the one-sentence refusal, exiting 1 —
           or the JSON answer
         type: return
         outcome: removed
-      - stepNumber: 12
+      - stepNumber: 17
         label: use
         description: >-
-          Change the `use` imports of the external named by the first argument: --add and --remove
-          (comma-separated), --dry-run writes nothing
+          Change the external named by the first argument field by field, as sdd_update_external
+          does: --add and --remove (comma-separated) its `use` imports, --source a new location (the
+          pin following it), --stage a move to that stage of its producer (`dev` removes the stage;
+          refused while its source carries a git ref); --dry-run writes nothing
         type: call
         targetComponent: cli_surfaces_client_adapter
         targetMethod: updateExternalUse
-      - stepNumber: 13
+      - stepNumber: 18
+        description: Moved to a stage, and left for this caller to pin?
+        type: branch
+        condition: the change was written and moved the external to a stage other than dev
+        onFalseStep: 21
+      - stepNumber: 19
+        description: Resolve the version its producer holds at the new stage (a git source's mirror fetched)
+        type: call
+        targetComponent: cli_validator_adapter
+        targetMethod: stageProducerVersions
+      - stepNumber: 20
         description: >-
-          Print the resulting `use` list and what moved, or the one-sentence refusal, exiting 1 — or
-          the JSON answer
+          Pin the alias from that version; a version problem (an unknown stage, nothing released
+          yet) keeps its previous pin, printed with its fix and exit 2
+        type: call
+        targetComponent: cli_surfaces_client_adapter
+        targetMethod: pinExternals
+      - stepNumber: 21
+        description: >-
+          Print the resulting `use` list and what moved, the new location and stage with the pin
+          taken, or the one-sentence refusal, exiting 1 — or the JSON answer
         type: return
         outcome: use changed
-      - stepNumber: 14
+      - stepNumber: 22
         label: consumers
         description: >-
           List the projects that consume this project: the family in reach, and with --search the
@@ -3704,7 +3775,7 @@ methods:
         type: call
         targetComponent: cli_surfaces_client_adapter
         targetMethod: listConsumers
-      - stepNumber: 15
+      - stepNumber: 23
         description: >-
           Print one line per consumer — its project, the alias and section it declares this project
           under, the root of one found by the search, the names it uses and the names it still
@@ -3714,7 +3785,7 @@ methods:
           hosted one declares its dependency on its own side); or the JSON answer, `uses` included
         type: return
         outcome: consumers listed
-      - stepNumber: 16
+      - stepNumber: 24
         label: unknown
         description: 'Unknown externals action (supported: add, pin, status, list, remove, use, consumers)'
         type: throw
@@ -4924,6 +4995,466 @@ methods:
         description: Done; nothing was written
         type: return
         outcome: diffed
+  - name: runStageCheck
+    sourcePath: src/commands/stages.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Ask the validator for the stage check of the checkout's HEAD, with --by (human when
+          omitted) and --search
+        type: call
+        targetComponent: cli_validator_adapter
+        targetMethod: stageCheck
+      - stepNumber: 2
+        description: >-
+          Print the report: the stage and commit, the release key, what held it below, each problem
+          with its fix, the .wai files a hotfix merge left over (to remove in the pull request), and
+          the impact note when the check judged one
+        type: local
+      - stepNumber: 3
+        description: Passed?
+        type: branch
+        condition: the check passed
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Exit zero
+        type: return
+        outcome: passed
+      - stepNumber: 5
+        description: >-
+          Exit non-zero so the job fails; branch protection (the check required, admin bypass off)
+          is what makes a failing check block the merge
+        type: return
+        outcome: failed
+  - name: runStageVersions
+    sourcePath: src/commands/stages.ts
+    narrative:
+      - stepNumber: 1
+        description: Is this checkout ATTACHED to a hosted project?
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: resolveTarget
+      - stepNumber: 2
+        description: Attached?
+        type: branch
+        condition: a hosted target resolved
+        onFalseStep: 5
+      - stepNumber: 3
+        description: Read the ATTACHED project's stages on the instance
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: stageVersionsAttached
+      - stepNumber: 4
+        description: Print them
+        type: return
+        outcome: printed
+      - stepNumber: 5
+        label: local
+        description: >-
+          Ask the validator for every stage with what it holds and all its versions, full true
+          (every version's tests recomputed)
+        type: call
+        targetComponent: cli_validator_adapter
+        targetMethod: stageVersions
+      - stepNumber: 6
+        description: >-
+          Print each stage with its branch, the version it holds and its versions newest first (key,
+          when, by), marking a version that fails its recomputed tests with its problems
+        type: return
+        outcome: printed
+  - name: runStagePrune
+    sourcePath: src/commands/stages.ts
+    narrative:
+      - stepNumber: 1
+        description: Is this checkout ATTACHED to a hosted project?
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: resolveTarget
+      - stepNumber: 2
+        description: Attached?
+        type: branch
+        condition: a hosted target resolved
+        onFalseStep: 5
+      - stepNumber: 3
+        description: Prune the ATTACHED project's stage on the instance
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: pruneAttached
+      - stepNumber: 4
+        description: Report the outcome verbatim
+        type: return
+        outcome: pruned or refused
+      - stepNumber: 5
+        label: local
+        description: Is the project a git checkout?
+        type: call
+        targetComponent: git_head_adapter
+        targetMethod: head
+      - stepNumber: 6
+        description: With git?
+        type: branch
+        condition: it is
+        onFalseStep: 8
+      - stepNumber: 7
+        description: 'Refuse: a version is a stage branch commit, and its history is git''s to keep or rewrite'
+        type: throw
+        error: git projects prune with git
+      - stepNumber: 8
+        description: Remove the versions
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: pruneStage
+      - stepNumber: 9
+        description: Print the numbers removed and each skipped
+        type: return
+        outcome: pruned
+  - name: runStageExport
+    sourcePath: src/commands/stages.ts
+    narrative:
+      - stepNumber: 1
+        description: Is this checkout ATTACHED to a hosted project?
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: resolveTarget
+      - stepNumber: 2
+        description: Attached?
+        type: branch
+        condition: a hosted target resolved
+        onFalseStep: 5
+      - stepNumber: 3
+        description: Export the ATTACHED project's version from the instance to the file
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: exportAttached
+      - stepNumber: 4
+        description: Print where it was written
+        type: return
+        outcome: exported from the instance
+      - stepNumber: 5
+        description: Is the project a git checkout?
+        type: call
+        targetComponent: git_head_adapter
+        targetMethod: head
+      - stepNumber: 6
+        description: With git?
+        type: branch
+        condition: it is
+        onFalseStep: 8
+      - stepNumber: 7
+        description: 'Refuse: a git version is its stage branch commit'
+        type: throw
+        error: with git a version is a commit
+      - stepNumber: 8
+        description: Write the version to the file
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: exportStageVersion
+      - stepNumber: 9
+        description: Print where it was written
+        type: return
+        outcome: exported
+  - name: runStageImport
+    sourcePath: src/commands/stages.ts
+    narrative:
+      - stepNumber: 1
+        description: Is this checkout ATTACHED to a hosted project?
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: resolveTarget
+      - stepNumber: 2
+        description: Attached?
+        type: branch
+        condition: a hosted target resolved
+        onFalseStep: 5
+      - stepNumber: 3
+        description: Put the version back into the ATTACHED project's stage store on the instance
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: importAttached
+      - stepNumber: 4
+        description: >-
+          Print the stage and number, and that `wairon promote <stage> --revert <n>` puts it back
+          into the stage
+        type: return
+        outcome: imported on the instance
+      - stepNumber: 5
+        description: Is the project a git checkout?
+        type: call
+        targetComponent: git_head_adapter
+        targetMethod: head
+      - stepNumber: 6
+        description: With git?
+        type: branch
+        condition: it is
+        onFalseStep: 8
+      - stepNumber: 7
+        description: 'Refuse: a git version is its stage branch commit'
+        type: throw
+        error: with git a version is a commit
+      - stepNumber: 8
+        description: Put the version back into its stage's folder
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: importStageVersion
+      - stepNumber: 9
+        description: >-
+          Print the stage and number, and that `wairon promote <stage> --revert <n>` puts it back
+          into the stage
+        type: return
+        outcome: imported
+  - name: runPromote
+    sourcePath: src/commands/stages.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Is this checkout ATTACHED to a hosted project? A hosted project's stages live in its
+          hosted stage store
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: resolveTarget
+      - stepNumber: 2
+        description: Attached?
+        type: branch
+        condition: a hosted target resolved
+        onFalseStep: 5
+      - stepNumber: 3
+        description: >-
+          Promote the ATTACHED project's stage on the instance (stage, --revert, --dry-run,
+          --reason, and --via as the agent, so an agent's promotion stays an agent's there; --search
+          is not used: the instance reads its own records)
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: promoteAttached
+      - stepNumber: 4
+        description: 'Report the outcome verbatim: a refusal is never printed as a promotion'
+        type: return
+        outcome: promoted, dry run or refused
+      - stepNumber: 5
+        label: local
+        description: Is the project a git checkout?
+        type: call
+        targetComponent: git_head_adapter
+        targetMethod: head
+      - stepNumber: 6
+        description: With git?
+        type: branch
+        condition: it is a git checkout
+        onFalseStep: 8
+      - stepNumber: 7
+        description: >-
+          Refuse, writing nothing: with git, promotion is a merge into the stage's branch through a
+          pull request, gated in CI with `wairon stage check <stage> --by human|agent`; wairon
+          writes nothing, it gates
+        type: throw
+        error: with git a stage is a branch
+      - stepNumber: 8
+        label: settings
+        description: 'Read the approval settings in force on this machine: who promotes follows them'
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: approvalSettings
+      - stepNumber: 9
+        description: 'Resolve who promotes: the git author identity, else user@host'
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: localApprover
+      - stepNumber: 10
+        description: >-
+          Carry out the gated promotion: the stage, --revert as the version, the promoter, --via,
+          --reason, --dry-run, requireHuman when the settings name a human approver, and --search
+        type: call
+        targetComponent: cli_validator_adapter
+        targetMethod: stagePromote
+      - stepNumber: 11
+        description: Refused?
+        type: branch
+        condition: the outcome carries a refusal
+        onFalseStep: 13
+      - stepNumber: 12
+        description: Refuse with the outcome's refusal and its fix (exit non-zero)
+        type: throw
+        error: the promotion is refused
+      - stepNumber: 13
+        label: held
+        description: Already released there?
+        type: branch
+        condition: the stage already holds the key (StagePromotion.held)
+        onFalseStep: 15
+      - stepNumber: 14
+        description: Print that the stage already holds this release, naming its version; nothing to do
+        type: return
+        outcome: nothing to do
+      - stepNumber: 15
+        label: only
+        description: Answered only?
+        type: branch
+        condition: the outcome answered only the dry run (PromotionOutcome.answeredOnly)
+        onFalseStep: 17
+      - stepNumber: 16
+        description: >-
+          Print the promotion that would be made, the impact note and why it was not written (for an
+          agent under approver human: a human runs `wairon promote <stage>`)
+        type: return
+        outcome: dry run
+      - stepNumber: 17
+        label: done
+        description: >-
+          Print the stage, the version it holds now and the one it replaced, who promoted it, and
+          the impact note
+        type: return
+        outcome: promoted
+  - name: runCheckpoint
+    sourcePath: src/commands/history.ts
+    narrative:
+      - stepNumber: 1
+        description: Is this checkout ATTACHED to a hosted project?
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: resolveTarget
+      - stepNumber: 2
+        description: Attached?
+        type: branch
+        condition: a hosted target resolved
+        onFalseStep: 5
+      - stepNumber: 3
+        description: >-
+          Take the checkpoint of the ATTACHED project on the instance, passing --via on as the agent
+          running it
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: checkpointAttached
+      - stepNumber: 4
+        description: Report the outcome verbatim
+        type: return
+        outcome: taken or refused
+      - stepNumber: 5
+        description: 'Resolve who takes it: the git author identity, else user@host'
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: localApprover
+      - stepNumber: 6
+        description: >-
+          Take the checkpoint with that identity as who took it and --via as the agent (with git it
+          refuses, naming that a checkpoint is a commit)
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: takeCheckpoint
+      - stepNumber: 7
+        description: Print the checkpoint, the projects it holds and the names the cap dropped
+        type: return
+        outcome: taken
+  - name: runCheckpointList
+    sourcePath: src/commands/history.ts
+    narrative:
+      - stepNumber: 1
+        description: Is this checkout ATTACHED to a hosted project?
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: resolveTarget
+      - stepNumber: 2
+        description: Attached?
+        type: branch
+        condition: a hosted target resolved
+        onFalseStep: 5
+      - stepNumber: 3
+        description: List the ATTACHED project's checkpoints on the instance
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: checkpointsAttached
+      - stepNumber: 4
+        description: Print them verbatim
+        type: return
+        outcome: listed
+      - stepNumber: 5
+        description: Read the checkpoints
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: listCheckpoints
+      - stepNumber: 6
+        description: 'Print each, newest first: name, when, by whom, kept, its projects; or that there are none'
+        type: return
+        outcome: listed
+  - name: runCheckpointRemove
+    sourcePath: src/commands/history.ts
+    narrative:
+      - stepNumber: 1
+        description: Is this checkout ATTACHED to a hosted project?
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: resolveTarget
+      - stepNumber: 2
+        description: Attached?
+        type: branch
+        condition: a hosted target resolved
+        onFalseStep: 5
+      - stepNumber: 3
+        description: >-
+          Remove the checkpoint of the ATTACHED project on the instance, passing --via on as the
+          agent running it
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: removeCheckpointAttached
+      - stepNumber: 4
+        description: Report the outcome verbatim
+        type: return
+        outcome: removed or refused
+      - stepNumber: 5
+        description: 'Resolve who removes it: the git author identity, else user@host'
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: localApprover
+      - stepNumber: 6
+        description: >-
+          Remove it with that identity and --via as the agent (no such checkpoint refuses, naming
+          the ones there are)
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: removeCheckpoint
+      - stepNumber: 7
+        description: Print the checkpoint removed
+        type: return
+        outcome: removed
+  - name: runReset
+    sourcePath: src/commands/history.ts
+    narrative:
+      - stepNumber: 1
+        description: Is this checkout ATTACHED to a hosted project?
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: resolveTarget
+      - stepNumber: 2
+        description: Attached?
+        type: branch
+        condition: a hosted target resolved
+        onFalseStep: 5
+      - stepNumber: 3
+        description: Reset the ATTACHED project's dev on the instance, passing --via on as the agent running it
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: resetAttached
+      - stepNumber: 4
+        description: 'Report the outcome verbatim: a refusal is never printed as a reset (exit non-zero)'
+        type: return
+        outcome: reset or refused
+      - stepNumber: 5
+        description: 'Resolve who resets: the git author identity, else user@host'
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: localApprover
+      - stepNumber: 6
+        description: >-
+          Reset dev with the source, --discard and --dry-run, that identity as who reset and --via
+          as the agent (with git it refuses naming the hotfix-branch flow; every refusal names its
+          fix and exits non-zero)
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: resetDev
+      - stepNumber: 7
+        description: >-
+          Print what each project was, or would be, reset to, and whether changes no checkpoint held
+          were discarded
+        type: return
+        outcome: reset
 lint:
   allow:
     - code: PARAM_TYPE_MISMATCH
@@ -5024,4 +5555,4 @@ lint:
           repair plans, generated files, skills, lock, packs, baselines, plugins, MCP)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-15T02:04:20.611Z'
+updatedAt: '2026-12-20T20:02:28.345Z'

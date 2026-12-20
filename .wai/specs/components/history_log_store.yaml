@@ -1,0 +1,18 @@
+id: history_log_store
+name: History Log Store
+description: >-
+  A git-less local project's history log: .wai/.local/history.jsonl under the bound root, one
+  HistoryEntry per line as JSON, oldest first, machine-local (never committed, never packed by the
+  tree export, carried over a tree import like the stage store). Records dev's locks, checkpoints
+  and resets where no git log does. Read-through: every append reads the file as it is, so an entry
+  another process wrote is kept. A project with git, and a hosted project (whose history is the
+  instance audit), never writes here; the dev history workflow decides that before it appends.
+subsystem: sdd_core
+componentType: Store
+owns: []
+dependsOn:
+  - files_adapter
+durability: read-through
+status: complete
+createdAt: '2026-12-19T23:52:38.007Z'
+updatedAt: '2026-12-19T23:52:38.280Z'

@@ -518,6 +518,72 @@ methods:
     endpoint:
       transport: CLI
       command: wairon origin diff
+  - name: stageCheck
+    description: >-
+      `wairon stage check <stage>`: the CI gate on a stage branch — may this commit be (or was it
+      rightly) merged into the stage.
+    signatureFrom: cli_runner.runStageCheck
+    endpoint:
+      transport: CLI
+      command: wairon stage check
+  - name: promote
+    description: >-
+      `wairon promote <stage>`: promote (or with --revert <n> revert) a git-less project's stage;
+      with git it names the pull request and stage check flow instead.
+    signatureFrom: cli_runner.runPromote
+    endpoint:
+      transport: CLI
+      command: wairon promote
+  - name: stageVersions
+    description: '`wairon stage versions`: every stage with the version it holds and its versions.'
+    signatureFrom: cli_runner.runStageVersions
+    endpoint:
+      transport: CLI
+      command: wairon stage versions
+  - name: stagePrune
+    description: '`wairon stage prune <stage> <version...>`: remove git-less versions a stage does not hold.'
+    signatureFrom: cli_runner.runStagePrune
+    endpoint:
+      transport: CLI
+      command: wairon stage prune
+  - name: stageExport
+    description: '`wairon stage export <stage> <version> <file>`: write one git-less version to a file.'
+    signatureFrom: cli_runner.runStageExport
+    endpoint:
+      transport: CLI
+      command: wairon stage export
+  - name: stageImport
+    description: '`wairon stage import <file>`: put an exported version back into its stage''s folder.'
+    signatureFrom: cli_runner.runStageImport
+    endpoint:
+      transport: CLI
+      command: wairon stage import
+  - name: checkpoint
+    description: '`wairon checkpoint [name] [--keep]`: take a checkpoint of dev''s design.'
+    signatureFrom: cli_runner.runCheckpoint
+    endpoint:
+      transport: CLI
+      command: wairon checkpoint
+  - name: checkpointList
+    description: '`wairon checkpoint list`: every checkpoint, newest first.'
+    signatureFrom: cli_runner.runCheckpointList
+    endpoint:
+      transport: CLI
+      command: wairon checkpoint list
+  - name: checkpointRemove
+    description: '`wairon checkpoint remove <name>`: remove one checkpoint.'
+    signatureFrom: cli_runner.runCheckpointRemove
+    endpoint:
+      transport: CLI
+      command: wairon checkpoint remove
+  - name: reset
+    description: >-
+      `wairon reset <checkpoint | stage@version> [--discard] [--dry-run]`: reset dev to a checkpoint
+      or a released version.
+    signatureFrom: cli_runner.runReset
+    endpoint:
+      transport: CLI
+      command: wairon reset
 status: complete
 createdAt: '2026-10-04T18:13:03.017Z'
-updatedAt: '2026-12-13T22:19:42.710Z'
+updatedAt: '2026-12-19T23:59:52.225Z'

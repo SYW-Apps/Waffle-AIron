@@ -20,6 +20,7 @@ dependsOn:
   - external_producers
   - part_context
   - signature_resolver
+  - reference_reader
 transport: InProcess
 invokedBy:
   kind: entry
@@ -28,4 +29,4 @@ invokedBy:
     re-exports the core barrel) and call the spec-tree reads in their own process
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-10-06T19:13:25.805Z'
+updatedAt: '2026-12-17T21:40:08.775Z'

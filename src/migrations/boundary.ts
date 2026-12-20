@@ -85,6 +85,30 @@ function kindOf(ref: AuthoredReference): WritableSpecKind {
   return kinds.find((k) => core.loadSpec(k as 'component', ref.specId) !== null) ?? kinds[0];
 }
 
+/**
+ * With the member at `dir` bound, the stages above dev that hold a version
+ * now (its stage store's records, or its stage branches, fetched from origin
+ * first, carrying its lock record): each is `stages-held`, since ending its
+ * boundary would leave the versions it released with no project. A read that
+ * fails (a fetch offline or without an origin) is `stages-unread`, naming the
+ * stage branch: nothing is assumed of stages that could not be read. The
+ * member keeps its boundary while any stage holds one; the caller's binding is
+ * back after.
+ */
+function refuseHeldStages(plan: MigrationPlan, project: string, alias: string, dir: string): void {
+  let held: string[];
+  try {
+    held = runWithProjectRoot(dir, () => core.heldStages());
+  } catch (e) {
+    refuse(plan, 'stages-unread', project,
+      `"${alias}"'s released stages could not be read (${e instanceof Error ? e.message : String(e)}), so its boundary is kept rather than ended on a stale view: fetch its stage branches (an origin reachable), then plan again`);
+    return;
+  }
+  if (held.length === 0) return;
+  refuse(plan, 'stages-held', project,
+    `"${alias}"'s stage(s) ${held.join(', ')} hold released versions: a released version stays with the project that released it, which its consumers pin, so the member keeps its boundary while any stage holds a version`);
+}
+
 /** The member of the bound project under an alias, or the refusal that says why there is none. */
 function memberUnder(family: ProjectFamily, bound: string, alias: string, plan: MigrationPlan): ProjectNode | null {
   const member = family.nodes.find((n) => n.parent === bound && n.mountAlias === alias);
@@ -114,21 +138,24 @@ export function planInternalize(family: ProjectFamily, bound: string, request: M
   if (storedAsSibling(family, bound, alias)) return planSiblingInternalize(plan, family, bound, request);
   // Step 1.
   const member = memberUnder(family, bound, alias, plan);
-  // Steps 2-3.
   if (!member) return plan;
-  // Step 4: every other family project consuming the member, its own members included.
+  // Step 2: a project member whose stages above dev hold a version keeps its boundary.
+  refuseHeldStages(plan, member.namespace, alias, member.directory);
+  // Steps 3-4.
+  if (plan.refusals.length > 0) return plan;
+  // Step 5: every other family project consuming the member, its own members included.
   const consumers = consumersOf(family, bound, member);
   if (!plan.whole) refuse(plan, 'family-partial', '', 'the family\'s top is out of this request\'s reach, and a consumer of the member could live there — run from the top project');
   if (plan.refusals.length > 0) return plan;
-  // Steps 5-7: the destination's exports completed with every public name a consumer uses.
+  // Steps 6-8: the destination's exports completed with every public name a consumer uses.
   const exports = completedExports(plan, family, bound, member, consumers);
   if (plan.refusals.length > 0) return plan;
-  // Step 8: the externals the bound project carries.
+  // Step 9: the externals the bound project carries.
   const carried = carriedExternals(family, bound, member);
-  // Step 9: the edits.
+  // Step 10: the edits.
   const destination: InternalizeDestination = { ...(request.destination ?? { home: '' }), exports };
   internalizeEdits(plan, family, bound, member, alias, consumers, destination, carried);
-  // Step 10.
+  // Step 11.
   return plan;
 }
 
@@ -601,9 +628,11 @@ export function planDemote(family: ProjectFamily, bound: string, request: Migrat
   if (!plan.whole) refuse(plan, 'family-partial', '', 'the family\'s top is out of this request\'s reach, and a consumer of the member could live there — run from the top project');
   // Step 3: its configuration, for what the destination must place.
   void (dir !== undefined ? configAt(dir) : null);
-  // Steps 4-5.
+  // Step 4: a member whose stages above dev hold a version keeps its boundary.
+  if (dir !== undefined) refuseHeldStages(plan, member?.namespace ?? alias, alias, dir);
+  // Steps 5-6.
   if (plan.refusals.length > 0) return plan;
-  // Step 6: the core's demote (a member is never pinned, so nothing of it is unpinned).
+  // Step 7: the core's demote (a member is never pinned, so nothing of it is unpinned).
   const destination: InternalizeDestination = request.destination ?? { home: '' };
   edit(plan, bound, 'demote', `demote ${alias}: its project content removed in place${destination.home ? `, its L0 vision to ${destination.home}` : ''}${destination.packs ? `, its packs ${destination.packs === 'adopt' ? 'adopted' : 'dropped'}` : ''}; references across the old boundary become local ids`,
     { root: node.directory, call: 'demoteMember', args: [alias, destination] });
@@ -614,8 +643,9 @@ export function planDemote(family: ProjectFamily, bound: string, request: Migrat
     }
   }
   plan.edits.push({ project: member?.namespace ?? alias, kind: 'delete', detail: `${alias}'s L0, lock, pins and derived outputs end with its boundary: deleted, each listed` });
+  // Step 8: its own approval ends with its boundary.
   if (dir !== undefined && core.approvalRecord(dir)) plan.notes.push(`"${alias}"'s own approval ends with it: its lock is deleted, and ${label(bound)} is re-locked instead.`);
-  // Step 7.
+  // Step 9.
   return plan;
 }
 

@@ -106,6 +106,21 @@ methods:
         type: string
         description: The project root whose tree lock is read
     effect: read
+  - name: touchTree
+    description: >-
+      Renew this process's hold of the write lock of the spec tree under the given project root:
+      rewrite its holder record's time, so the lock reads as fresh again. The keep-alive of a long
+      hold: the stale age (60 s) is what a waiting writer in another process breaks a lock by, so an
+      owner that holds the lock across many writes renews it between them, well inside that age. A
+      lock this process does not hold is left as it is (it answers false); a renewal never takes a
+      lock.
+    signature: 'touchTree(root: string): bool'
+    returns: bool
+    params:
+      - name: root
+        type: string
+        description: The project root whose tree lock this process holds
+    effect: io
 status: complete
 createdAt: '2026-07-18T22:57:53.287Z'
-updatedAt: '2026-11-21T15:56:11.903Z'
+updatedAt: '2026-12-20T00:32:59.240Z'

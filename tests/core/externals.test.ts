@@ -270,8 +270,10 @@ describe('stage 2b — the project graph and declared externals', () => {
     const res = at(f.root, () => validateProject());
     expect(codes(res, 'EXTERNAL_UNDECLARED')).toEqual([]);
     expect(codes(res, 'EXTERNAL_NOT_EXPORTED')).toEqual([]);
-    // Unpinned, the member has nothing to judge it against.
-    expect(codes(at(f.dispatch, () => validateProject()), 'EXTERNAL_CHECK_UNAVAILABLE')).toEqual(['warning @route-planner', 'warning @route-planner-impl']);
+    // Unpinned, the member has nothing to judge it against: said once for the alias, never per reference.
+    const unpinned = at(f.dispatch, () => validateProject());
+    expect(codes(unpinned, 'EXTERNAL_CHECK_UNAVAILABLE')).toEqual([]);
+    expect(codes(unpinned, 'EXTERNAL_UNPINNED')).toEqual(['error @-']);
     const pins = at(f.dispatch, () => pinExternals());
     expect(pins[0].outcome).toBe('pinned');
     // The used member the pinned snapshot cannot carry is named, never pinned.

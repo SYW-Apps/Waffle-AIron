@@ -244,6 +244,25 @@ methods:
     guarantees:
       - idempotent
     effect: read
+  - name: policyPartsOf
+    description: >-
+      The approval identity's policy parts (rules, composition, network, selections, catalogue:
+      every part but design) for a project's files handed in rather than read from the bound root,
+      projected exactly as computeApprovalId projects them, so they compare with a lock record's
+      parts. The files are project.yaml, the catalogue folder's entry files and the own
+      implementation spec files (for the catalogue entries they reach), by path relative to the
+      project root. A project.yaml that fails its schema answers no policy part, as
+      computeApprovalId's gate config is empty then.
+    signature: 'policyPartsOf(files: map<string, string>): map<string, string>'
+    returns: map<string, string>
+    params:
+      - name: files
+        type: map<string, string>
+        description: >-
+          The texts of project.yaml, the catalogue's entry files and the own implementation specs,
+          by path relative to the project root
+    guarantees:
+      - idempotent
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-13T13:49:12.473Z'
+updatedAt: '2026-12-18T10:38:10.865Z'

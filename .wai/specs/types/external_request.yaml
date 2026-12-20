@@ -54,7 +54,13 @@ fields:
     type: bool
     description: Answer what would be declared and pinned, writing nothing
     optional: true
+  - name: stage
+    type: string
+    description: >-
+      The producer's stage to pin (staging, prod); dev, or none, reads its dev design as today.
+      Refused beside a ref or a `#<ref>` source: the stage names the branch.
+    optional: true
 methods: []
 sourcePath: src/models/specs.ts
 createdAt: '2026-10-06T10:07:50.451Z'
-updatedAt: '2026-11-27T22:41:45.869Z'
+updatedAt: '2026-12-18T22:29:55.820Z'

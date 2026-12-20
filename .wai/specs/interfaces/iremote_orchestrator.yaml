@@ -173,6 +173,101 @@ methods:
         type: string
     guarantees:
       - idempotent
+  - name: promoteAttached
+    description: >-
+      Promote a stage of the ATTACHED hosted project (or revert it, or answer the dry run) on the
+      instance, as the agent named when one runs it (`--via`), so an agent's promotion is never
+      counted as the human's; a refusal is reported as such, never as a promotion.
+    signature: >-
+      promoteAttached(target: remote_target, stage: string, version?: int, dryRun?: bool, reason?:
+      string, agent?: string): async string
+    returns: async string
+    params:
+      - name: target
+        type: remote_target
+      - name: stage
+        type: string
+        description: The target stage
+      - name: version
+        type: int
+        description: A revert's version
+        optional: true
+      - name: dryRun
+        type: bool
+        description: Answer only
+        optional: true
+      - name: reason
+        type: string
+        description: The override reason
+        optional: true
+      - name: agent
+        type: string
+        description: The agent running the promotion (`--via`); none for a human
+        optional: true
+  - name: stageVersionsAttached
+    description: Read the ATTACHED hosted project's stages with their versions.
+    signature: 'stageVersionsAttached(target: remote_target): async string'
+    returns: async string
+    params:
+      - name: target
+        type: remote_target
+  - name: pruneAttached
+    description: Prune versions of a stage of the ATTACHED hosted project; a refusal is reported as such.
+    signature: 'pruneAttached(target: remote_target, stage: string, numbers: list<int>): async string'
+    returns: async string
+    params:
+      - name: target
+        type: remote_target
+      - name: stage
+        type: string
+        description: The stage whose folder is pruned
+      - name: numbers
+        type: list<int>
+        description: The version numbers to remove
+  - name: exportAttached
+    description: >-
+      Export one version of a stage of the ATTACHED hosted project to a file: the instance's bundle
+      written as `wairon stage export` writes it locally; a refusal is raised.
+    signature: 'exportAttached(target: remote_target, stage: string, number: int, file: string): async void'
+    returns: async void
+    params:
+      - name: target
+        type: remote_target
+      - name: stage
+        type: string
+        description: The stage whose folder holds the version
+      - name: number
+        type: int
+        description: The version's number
+      - name: file
+        type: string
+        description: The file to write
+  - name: importAttached
+    description: >-
+      Put a version exported to a file back into the ATTACHED hosted project's stage store; answers
+      the instance's record of it, a refusal raised.
+    signature: 'importAttached(target: remote_target, file: string): async string'
+    returns: async string
+    params:
+      - name: target
+        type: remote_target
+      - name: file
+        type: string
+        description: The exported file
+  - name: checkpointAttached
+    description: >-
+      Take a checkpoint of the ATTACHED hosted project's dev on the instance; a refusal is reported
+      as such.
+    signatureFrom: cli_remote_adapter.takeRemoteCheckpoint
+  - name: checkpointsAttached
+    description: List the ATTACHED hosted project's checkpoints.
+    signatureFrom: cli_remote_adapter.remoteCheckpoints
+  - name: removeCheckpointAttached
+    description: Remove a checkpoint of the ATTACHED hosted project; a refusal is reported as such.
+    signatureFrom: cli_remote_adapter.removeRemoteCheckpoint
+  - name: resetAttached
+    description: Reset the ATTACHED hosted project's dev on the instance; a refusal is reported as such.
+    signatureFrom: cli_remote_adapter.resetRemoteDev
 status: complete
 createdAt: '2026-08-12T18:31:56.292Z'
-updatedAt: '2026-12-03T20:14:01.158Z'
+updatedAt: '2026-12-19T23:59:08.098Z'

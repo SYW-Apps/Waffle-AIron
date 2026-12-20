@@ -101,6 +101,7 @@ export interface ProjectConfigRepository extends CloneRepository {
   renameAlias(from: string, to: string): boolean;
   repointExternal(alias: string, project: string | null, source: ExternalSource | null): boolean;
   removeExternal(alias: string): boolean;
+  overwrite(config: ProjectConfig): void;
 }
 
 /** iproject_config_index — the read half of the facade. */
@@ -1282,6 +1283,19 @@ function reviseProjectSettings(config: ProjectConfig, change: ProjectChange, roo
   if (change.useGlobalPacks !== undefined) next = { ...next, extensions: { ...next.extensions, packs: packsOf(next), useGlobalPacks: change.useGlobalPacks } };
   if (change.targets !== undefined) next.targets = change.targets;
   if (change.composition !== undefined) next.composition = change.composition;
+  if (change.stages !== undefined) {
+    // An empty ladder removes the key: the project has only dev again.
+    if (change.stages.length === 0) delete next.stages;
+    else next.stages = change.stages.map((stage) => ({ ...stage }));
+  }
+  if (change.history !== undefined) {
+    // Each field stated replaces the stored one; the section is created when absent and the fields left out are kept.
+    const history = { ...(next.history ?? {}) };
+    if (change.history.log !== undefined) history.log = change.history.log;
+    if (change.history.logEntries !== undefined) history.logEntries = change.history.logEntries;
+    if (change.history.checkpoints !== undefined) history.checkpoints = change.history.checkpoints;
+    next.history = history;
+  }
   if (change.usePractices !== undefined) {
     const use = [...(next.practices?.use ?? [])];
     for (const entry of change.usePractices) if (!use.includes(entry)) use.push(entry);
@@ -1321,6 +1335,12 @@ function registryOver(store: ProjectConfigStore, root: string): ProjectConfigReg
 
   return {
     recordClone(change) { return cloneRegistry.recordClone(change); },
+    // The whole configuration as given, replacing the stored one: the reset's staged copy
+    // written as dev's configuration with its source's policy. The store refuses, naming
+    // the field, a configuration the schema rejects, and then writes nothing.
+    overwrite(config) {
+      store.write(config);
+    },
     create(config) {
       if (store.exists()) {
         throw new WaironError(`A project configuration already exists at ${root}; creating one never overwrites it.`);
@@ -1835,6 +1855,7 @@ export function projectConfigRepositoryOver(adapter: ProjectConfigFsAdapter, roo
     renameAlias(from, to) { return registry.renameAlias(from, to); },
     repointExternal(alias, project, source) { return registry.repointExternal(alias, project, source); },
     removeExternal(alias) { return registry.removeExternal(alias); },
+    overwrite(config) { registry.overwrite(config); },
     recordClone(change) { return cloneRepository.recordClone(change); },
   };
 }
@@ -1887,5 +1908,6 @@ export const projectConfigRepository: ProjectConfigRepository = {
   renameAlias(from, to) { return bound().renameAlias(from, to); },
   repointExternal(alias, project, source) { return bound().repointExternal(alias, project, source); },
   removeExternal(alias) { return bound().removeExternal(alias); },
+  overwrite(config) { bound().overwrite(config); },
   recordClone(change) { return bound().recordClone(change); },
 };

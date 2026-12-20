@@ -38,19 +38,27 @@ methods:
       (signature-level superset, canonical digests). The uses compared are every public name the
       project's references land on or spell — `alias::name` references and bare names bound through
       its `use` imports alike, each method of an implemented extension point too — so a type used
-      only bare is covered. A PATH external (`../x`) carries no pin: it is a sibling checkout read
-      live, like a workspace path dependency, so every run compares its uses with the live producer,
-      and a used method or type that changed, was renamed (the producer's rename trace names the new
-      name, and the message names it) or vanished is EXTERNAL_INCOMPATIBLE (error); it is never
-      drifted or unpinned. A HOSTED or GIT producer is compared as its inputs-lock pin records it: a
-      used member changed, renamed or gone is EXTERNAL_INCOMPATIBLE (error) — pinned or not, a use
-      the pin does not hold included; one with uses never pinned at all is EXTERNAL_UNPINNED
-      (error), and the build owes a pin (inputs); a producer whose canonical contract changed while
-      nothing used changed, or whose pinned snapshot no longer carries what the producer says (a
-      stale abi, transport or role), is EXTERNAL_DRIFTED (notice; prose never drifts); a use that
-      cannot be compared — an unreachable, unfetchable or unreadable producer — is
-      EXTERNAL_CHECK_UNAVAILABLE (warning), never a pass. This is the family run's gate over
-      producers inside its reach; everything else is advise's to report.
+      only bare is covered. An unstaged PATH external (`../x`) carries no pin: it is a sibling
+      checkout read live, like a workspace path dependency, so every run compares its uses with the
+      live producer, and a used method or type that changed, was renamed (the producer's rename
+      trace names the new name, and the message names it) or vanished is EXTERNAL_INCOMPATIBLE
+      (error); it is never drifted or unpinned. A HOSTED or GIT producer, and a STAGED external
+      whatever its source, is compared as its inputs-lock pin records it — a staged one against the
+      version its stage holds now (stage_gate.producerVersions, offline): a used member changed,
+      renamed or gone is EXTERNAL_INCOMPATIBLE (error) — pinned or not, a use the pin does not hold
+      included, and for a staged external naming the stage, the version and the reason its producer
+      recorded for promoting that version past incompatible consumers; one holding no pin (never
+      pinned, or its snapshot file missing or unreadable) is the owner's gate's EXTERNAL_UNPINNED
+      (project-boundaries reports it once per alias, so the composition reports no second one), and
+      the build owes a pin (inputs); a producer whose canonical contract changed while nothing used
+      changed, or whose pinned snapshot no longer carries what the producer says (a stale abi,
+      transport or role), is EXTERNAL_DRIFTED (notice; prose never drifts), and a staged external
+      drifts when its stage holds another version than its pin; a staged external whose producer's
+      ladder lacks its stage is EXTERNAL_STAGE_UNKNOWN (warning), as advise reports it; a use that
+      cannot be compared — an unreachable, unfetchable or unreadable producer, a staged version with
+      another problem — is EXTERNAL_CHECK_UNAVAILABLE (warning), never a pass. This is the family
+      run's gate over producers inside its reach; everything else is advise's to report, in the same
+      words.
     signature: 'compose(project: string): ExternalComposition'
     returns: ExternalComposition
     params:
@@ -73,11 +81,9 @@ methods:
         summary: >-
           A use of an external could not be compared with its producer: unpinned, not in the lock,
           or the producer unreachable
-      - code: EXTERNAL_UNPINNED
-        severity: error
-        summary: >-
-          A project uses an external it never pinned: nothing records what its design is judged
-          against
+      - code: EXTERNAL_STAGE_UNKNOWN
+        severity: warning
+        summary: A staged external names a stage its producer's ladder does not have
   - name: checkMembers
     description: >-
       The family checks over the root's graph. A declared member with no project on disk is
@@ -237,17 +243,20 @@ methods:
       PROJECT member within `depth` levels of its project graph (all levels when omitted) —
       contained ones and referenced ones (a `../`, git or hosted source), opened at their sibling
       checkout or the fetch cache at the pinned commit — each computed at that project's OWN root:
-      its lock record against its own approval identity recomputed there, and its inputs against its
-      own inputs lock (inputs), so the answer about a project is the same whichever root asked
-      (status-agrees). A parent records nothing about its members and reads nothing of theirs but
-      their own records: a member re-locking never moves its parent. A path external (`../x`
-      declared under `externals`) is not a member: it is read live as a node of the scan and the
-      owner's gate judges it for validity only, so it is never answered here as a member approval
-      and never a member debt. Below a selected project that sets composition.requireApprovedMembers
-      the selection reaches one level further, so its member debts are judged from real entries.
-      Each PART of a selected project is answered too, as a part: its state is its declaring
-      project's. A declared member with no project on disk is `never`. Reads each project's own tree
-      once and writes nothing; the caller must gate on reach itself before it asks about a family.
+      its lock record against its own approval identity recomputed there, its inputs against its own
+      inputs lock (inputs), and its release key from the two (LockRecord.releaseKey, carried as
+      ProjectApproval.releaseKey; none without a lock record), so the answer about a project is the
+      same whichever root asked (status-agrees). A parent's own approval holds nothing about its
+      members and reads nothing of theirs but their own records: a member re-locking never moves its
+      parent's approval (the parent's lock records each direct project member's release key beside
+      it, as evidence). A path external (`../x` declared under `externals`) is not a member: it is
+      read live as a node of the scan and the owner's gate judges it for validity only, so it is
+      never answered here as a member approval and never a member debt. Below a selected project
+      that sets composition.requireApprovedMembers the selection reaches one level further, so its
+      member debts are judged from real entries. Each PART of a selected project is answered too, as
+      a part: its state is its declaring project's, with no release key. A declared member with no
+      project on disk is `never`. Reads each project's own tree once and writes nothing; the caller
+      must gate on reach itself before it asks about a family.
     signature: 'approvals(depth?: int): list<ProjectApproval>'
     returns: list<ProjectApproval>
     params:
@@ -288,20 +297,26 @@ methods:
       externals the run did not compose with its LIVE producer within the request's reach, offline
       (no network: a git external's head is not fetched), and report what moved — every finding
       marked advisory, so it is printed and counted but never decides `valid` or `validate --ci`:
-      the pin stays the reproducible gate. Every finding is about one external, which the project
-      declares in its project.yaml and no single spec holds, so it sits on the bound project's L0
-      system spec at the external's alias (its specId and `at`), never on an empty spec id: a
-      consumer of findings always reads where it lands, and the specs that use the external are
-      named in its message. A used member that changed, was renamed or vanished live since the pin
-      is EXTERNAL_LIVE_INCOMPATIBLE (warning), one finding per external naming each moved member and
+      the pin stays the reproducible gate. A staged external's live producer is the version its
+      stage holds now, which the stage gate resolves offline first (stage_gate.producerVersions) and
+      hands to the comparison. Every finding is about one external, which the project declares in
+      its project.yaml and no single spec holds, so it sits on the bound project's L0 system spec at
+      the external's alias (its specId and `at`), never on an empty spec id: a consumer of findings
+      always reads where it lands, and the specs that use the external are named in its message. A
+      used member that changed, was renamed or vanished live since the pin is
+      EXTERNAL_LIVE_INCOMPATIBLE (warning), one finding per external naming each moved member and
       how (changed at signature level; renamed to <new name> per the producer's rename trace; gone
       from its export table), every spec of this project that uses it, every binding module those
       specs' implementations declare (implementation_spec.bindings) — named, never compared live: a
       binding is compared with the pin, so the finding says it draws BINDING_DRIFT once the re-pin
       lands and is where the code follows — and the fix: adapt the uses (follow the rename), then
-      re-pin (`wairon externals pin <alias>`). A producer that moved while nothing used did is
-      EXTERNAL_DRIFTED (notice: re-pin when convenient). A producer that could not be read live —
-      unreachable, unresolved, a git source not fetched offline, a hosted record out of reach — is
+      re-pin (`wairon externals pin <alias>`); for a staged external it names the stage, the version
+      and the reason the producer recorded for promoting it past incompatible consumers. A producer
+      that moved while nothing used did is EXTERNAL_DRIFTED (notice: re-pin when convenient); a
+      staged one drifts when its stage holds another version than the pin. A staged external whose
+      producer's ladder has no such stage is EXTERNAL_STAGE_UNKNOWN (warning), naming the stages it
+      has. A producer that could not be read live — unreachable, unresolved, a git source not
+      fetched offline, a hosted record out of reach, a staged version with another problem — is
       EXTERNAL_LIVE_UNCOMPARED (notice) naming why and the command that compares it (`wairon
       externals status`): honest, never a pass, and never a failure of the owner gate. Each severity
       is the project's own sddRuleSeverity override, else the default. Writes nothing.
@@ -329,6 +344,11 @@ methods:
       - code: EXTERNAL_DRIFTED
         severity: notice
         summary: An external's producer changed since it was pinned, but nothing the project uses changed
+      - code: EXTERNAL_STAGE_UNKNOWN
+        severity: warning
+        summary: >-
+          A staged external names a stage its producer's ladder does not have (advisory: the pin is
+          refused, the live comparison cannot run)
   - name: checkReach
     description: >-
       The reachability and network checks only the family run can make. It composes the family's
@@ -378,12 +398,13 @@ methods:
   - name: unpinned
     description: >-
       The bound project's declared externals and referenced project members with a hosted or git
-      source that the inputs lock holds no entry for: nothing records what its design is judged
+      source that hold no pin, each with its problem: never pinned (no lock entry), or a lock entry
+      whose snapshot file is missing or unreadable. Nothing records what its design is judged
       against. A path external (`../x`) is read live and never pinned, and a part is no producer:
-      both are left out. Read from the bound root's own pins
-      (validator_surfaces_adapter.listPinnedExternals); writes nothing.
-    signature: 'unpinned(): list<string>'
-    returns: list<string>
+      both are left out. Read from the bound root's pinned inputs as the one reference resolver
+      decides them (validator_surfaces_adapter.listPinnedExternals); writes nothing.
+    signature: 'unpinned(): list<PinnedExternal>'
+    returns: list<PinnedExternal>
     params: []
     effect: read
   - name: unrecorded
@@ -449,15 +470,16 @@ methods:
     description: >-
       With one project's root bound: what its build inputs owe beside its approval
       (ProjectApproval.inputs), from its own committed files, so the answer is location-independent.
-      An external or referenced project member with a hosted or git source that the inputs lock
-      holds no entry for is `unpinned`; a use of a pinned one its pin does not record is
-      `unrecorded`, naming each use; a selected pack that cannot load, has no entry in the inputs
-      lock, or whose doctrine digest (approval_identity.packContents) differs from the one recorded
-      is `pack`; and, when the project sets composition.requireApprovedMembers, each direct member
-      project in `members` whose state is not approved is `member`. A path external (`../x`) is read
-      live and never owes a pin. Each debt carries the one sentence a verdict quotes, with the
-      command that clears it (`wairon externals pin <alias>`, `wairon pack sync`, the member's own
-      `wairon lock`). Empty when the inputs hold. Writes nothing.
+      An external or referenced project member with a hosted or git source that holds no pin (never
+      pinned, or its lock entry's snapshot file missing or unreadable) is `unpinned`, its sentence
+      naming the problem; a use of a pinned one its pin does not record is `unrecorded`, naming each
+      use; a selected pack that cannot load, has no entry in the inputs lock, or whose doctrine
+      digest (approval_identity.packContents) differs from the one recorded is `pack`; and, when the
+      project sets composition.requireApprovedMembers, each direct member project in `members` whose
+      state is not approved is `member`. A path external (`../x`) is read live and never owes a pin.
+      Each debt carries the one sentence a verdict quotes, with the command that clears it (`wairon
+      externals pin <alias>`, `wairon pack sync`, the member's own `wairon lock`). Empty when the
+      inputs hold. Writes nothing.
     signature: 'inputs(members: list<ProjectApproval>): list<InputDebt>'
     returns: list<InputDebt>
     params:
@@ -469,4 +491,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-09-28T06:06:08.804Z'
-updatedAt: '2026-12-13T13:42:32.106Z'
+updatedAt: '2026-12-19T13:10:58.027Z'

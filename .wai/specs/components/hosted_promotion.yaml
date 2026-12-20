@@ -1,0 +1,31 @@
+id: hosted_promotion
+name: Hosted Promotion
+description: >-
+  The hosted promotion workflow behind every authorized caller: a hosted project's stages live in
+  its stage store, in the record's own stage folder under the server's data directory (<data
+  directory>/stages/<record id>/), outside the project's tree and its git repository, git-backed or
+  not, where the hosting server's stage placement puts it. This binds the project's own root, holds
+  its tree write lock and those of every project of its family subtree its promotion moves with it,
+  taken in record-id order and all released on success and on failure, the project's own root bound
+  again (the project's lock, promotion, prune and spec writes run one at a time), lists the hosting
+  server's records to the request so the consumer impact reads every hosted project that pins this
+  one or a member at the stage, and carries out the promotion through the promotion gate, the one
+  gated path the CLI's git-less `wairon promote` takes too, handing it the authorized members so it
+  moves no other. It names the members the lifecycle authorizes, and refuses a member record
+  promoted on its own (a contained member moves only with its root). Also the stage listing and the
+  prune. Everything done holding the locks runs without yielding to the event loop, as the hosted
+  lock does: the tree write lock is reentrant within the process, so a yield would let another
+  request of this process in. It names each consumer by its hosted record id, never by a folder on
+  the server's disk. Pre-authorized, like the hosted lock: the project lifecycle authenticates the
+  caller, resolves stage:promote over the project and every member of its subtree and classifies the
+  caller as a human approver or an agent first; nothing here authenticates.
+subsystem: sdd_host
+componentType: Orchestrator
+owns: []
+dependsOn:
+  - project_repository
+  - host_core_adapter
+  - host_validator_adapter
+status: complete
+createdAt: '2026-12-19T02:55:40.691Z'
+updatedAt: '2026-12-19T13:33:51.963Z'

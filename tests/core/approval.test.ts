@@ -9,7 +9,7 @@ import {
   deleteComponentSpec, invalidateSpecCache,
 } from '../../src/core/specs.js';
 import {
-  captureApprovedSpecs, approvalRecord, diffAgainstApproval, diffSize,
+  captureApprovedSpecs, approvalRecord, diffAgainstApproval, diffSize, designDigests, designViews,
   pinOf, approvalVerdict,
 } from '../../src/core/approval.js';
 // The same surface as the CLI sees it: through core_portal, never the module.
@@ -18,6 +18,7 @@ import {
   readLockRecord, writeLockRecord, normalizeApprover,
   type LockRecord,
 } from '../../src/core/lockfile.js';
+import { ApprovedViewStore } from '../../src/core/approved-views.js';
 import { describeApprover, type ApproverIdentity, type ProjectApproval } from '../../src/models/lock.js';
 import { computeApprovalId } from '../../src/core/validation.js';
 import type { SubsystemSpec, ComponentSpec } from '../../src/models/index.js';
@@ -127,6 +128,33 @@ describe('the approval', () => {
     setProjectRoot(null);
     invalidateSpecCache();
     try { if (root) fs.rmSync(root, { recursive: true, force: true }); } catch { /* win locks */ }
+  });
+
+  it('records exactly what the separate digest and view reads give, cold and warm', () => {
+    root = project();
+    const store = new ApprovedViewStore();
+    const viewsDir = path.join(root, '.wai', '.local', 'approved-views');
+    const check = (): void => {
+      // The reference: each spec's digest and kept view read on their own.
+      const digests = designDigests(root);
+      const keys = Object.keys(digests);
+      const views = designViews(keys, root);
+      const specs = captureApprovedSpecs(root);
+      expect(specs).toEqual(Object.fromEntries(keys.map((k) => [k, digests[k].digest])));
+      for (const k of keys) expect(store.view(specs[k])).toEqual(views[k] ?? null);
+    };
+    check(); // cold: no view kept yet
+    const names = fs.readdirSync(viewsDir).sort();
+    check(); // warm: every view held, none rewritten
+    expect(fs.readdirSync(viewsDir).sort()).toEqual(names);
+    // One view lost: it is kept again, byte for byte as the reference reads it.
+    fs.rmSync(path.join(viewsDir, names[0]));
+    check();
+    expect(fs.readdirSync(viewsDir).sort()).toEqual(names);
+    // A spec edited: its new digest and view are recorded.
+    updateSpec('component', 'worker', { description: 'changed worker' } as never);
+    invalidateSpecCache();
+    check();
   });
 
   it('touches NO spec file — it is one record, not a rewrite of the tree', () => {

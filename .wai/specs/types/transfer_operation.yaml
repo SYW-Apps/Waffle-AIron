@@ -1,15 +1,21 @@
 kind: enum
 id: transfer_operation
 name: TransferOperation
-description: What a transfer link does when it is redeemed.
+description: >-
+  What a transfer link does when it is redeemed: download a kept file (a tree archive or a stage
+  version bundle), upload a tree archive, or upload a stage version bundle (stage-upload).
 subsystem: sdd_host
 fields: []
 methods: []
 sourcePath: src/server/types.ts
 values:
   - name: download
-    description: GET answers a kept export archive
+    description: 'Answer the kept file: a tree archive or a stage version bundle'
   - name: upload
-    description: PUT imports the archive sent as the body
+    description: Import the tree archive the PUT carries (PUT /transfer/<token>)
+  - name: stage-upload
+    description: >-
+      Put the stage version bundle the PUT carries back into the project's stage store (PUT
+      /transfer/stage/<token>)
 createdAt: '2026-12-14T18:35:09.975Z'
-updatedAt: '2026-12-14T18:35:10.320Z'
+updatedAt: '2026-12-19T11:31:35.740Z'

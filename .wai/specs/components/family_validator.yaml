@@ -47,6 +47,7 @@ dependsOn:
   - files_adapter
   - approval_identity
   - validation_memo
+  - stage_gate
 status: complete
 createdAt: '2026-09-28T06:05:49.633Z'
-updatedAt: '2026-12-10T21:38:37.014Z'
+updatedAt: '2026-12-18T22:22:51.170Z'

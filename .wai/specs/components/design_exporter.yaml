@@ -6,17 +6,16 @@ description: >-
   tables resolved, the dependencies listed with their pinned digests, and the source stamped with
   the tree's StateId and its approval state. It reads what the loader already resolved (stage 1
   signatures, stage 2 canonical types) and the project graph through the core client adapter, and
-  each dependency's pin through the externals repository, and writes nothing: the surface snapshot's
-  sibling for the whole design, not for the public contract. Pure projection, deterministic over the
-  tree it reads.
+  each dependency's pin as the one reference resolver decides it (a snapshot with its lock entry)
+  through the same adapter, and writes nothing: the surface snapshot's sibling for the whole design,
+  not for the public contract. Pure projection, deterministic over the tree it reads.
 subsystem: sdd_surfaces
 componentType: Orchestrator
 owns: []
 dependsOn:
   - surfaces_core_adapter
-  - externals_repository
 dependencyClass: read
 variant: projector
 status: complete
 createdAt: '2026-10-04T13:53:51.689Z'
-updatedAt: '2026-10-04T17:32:46.518Z'
+updatedAt: '2026-12-17T22:12:47.317Z'

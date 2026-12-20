@@ -390,6 +390,87 @@ methods:
           extracted files counted
         type: return
         outcome: staged
+  - name: commitStagedDesign
+    sourcePath: src/core/staged-tree.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          A failed swap still drops the cached spec index: its undo may have moved files even when
+          it could not finish
+        type: try
+        endStep: 2
+        catches:
+          - error: any commit failure
+            step: 6
+      - stepNumber: 2
+        description: >-
+          Swap the design set of the staged own root ('.') and of each staged part into place, all
+          or nothing within the process; a chained project root the staged copy carries is not
+          named, so it never moves
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: commitStagedDesign
+      - stepNumber: 3
+        description: >-
+          Remove the staging directory with what is left in it (best effort); the discard answers
+          whether it is gone
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: discardStagingDir
+      - stepNumber: 4
+        description: >-
+          Drop the spec repository's cached index: the design arrived by moves, bypassing every save
+          path the cache observes
+        type: call
+        targetComponent: spec_loader
+        targetMethod: invalidateCache
+      - stepNumber: 5
+        description: >-
+          Answer the TreeImportResult: destination, project name, the roots swapped ('.' and the
+          parts), the backup path, and the staging directory when the discard could not remove it
+        type: return
+        outcome: success
+      - stepNumber: 6
+        label: invalidateAfterFailure
+        description: Drop the spec repository's cached index, since the failed swap's undo moved files on disk
+        type: call
+        targetComponent: spec_loader
+        targetMethod: invalidateCache
+      - stepNumber: 7
+        description: Re-raise the CommitFailure unchanged
+        type: throw
+        error: the CommitFailure, unchanged
+  - name: restoreStagedDesign
+    sourcePath: src/core/staged-tree.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Put the set-aside design set of '.' and each part back from the committed backup, best
+          effort
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: restoreDesign
+      - stepNumber: 2
+        description: 'Drop the spec repository''s cached index: files moved on disk'
+        type: call
+        targetComponent: spec_loader
+        targetMethod: invalidateCache
+      - stepNumber: 3
+        description: Answer every path that could not be put back
+        type: return
+        outcome: leftovers
+  - name: designDigest
+    sourcePath: src/core/staged-tree.ts
+    narrative:
+      - stepNumber: 1
+        description: Digest the bound root's design set (its own and its contained parts')
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: designDigest
+      - stepNumber: 2
+        description: Answer it
+        type: return
+        outcome: digest
 status: complete
 createdAt: '2026-08-12T17:26:02.381Z'
-updatedAt: '2026-12-14T19:29:12.752Z'
+updatedAt: '2026-12-19T23:54:22.980Z'

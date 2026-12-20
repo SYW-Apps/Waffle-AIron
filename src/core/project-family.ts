@@ -88,6 +88,22 @@ function describe(node: ProjectNode): string {
     : `"${label}" (member "${node.mountAlias ?? node.namespace}", keyed "${node.namespace}")`;
 }
 
+/**
+ * The scan's problems with each member-refused problem kept once per
+ * declaration (declaring project and alias): a declaration that is both a
+ * declaration problem and an unresolved referenced member is one problem.
+ */
+function oncePerDeclaration(problems: ProjectFamilyProblem[]): ProjectFamilyProblem[] {
+  const seen = new Set<string>();
+  return problems.filter((p) => {
+    if (p.kind !== 'member-refused') return true;
+    const key = `${p.projects[0] ?? ''}|${p.id ?? ''}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 /** The family's identity problems: collisions, id-less members, defaulted members. */
 function identityProblems(nodes: ProjectNode[]): ProjectFamilyProblem[] {
   const problems: ProjectFamilyProblem[] = [];
@@ -299,12 +315,12 @@ export function projectFamilyGraph(): ProjectFamily {
   const owners = new Map<string, string>();
   for (const root of roots) for (const id of root.specIds) if (!owners.has(id)) owners.set(id, root.namespace);
   // Step 10: the family's problems — identity from the nodes, membership and
-  // duplicate keys as the scan met them.
+  // duplicate keys as the scan met them, each refused member declaration once.
   const family: ProjectFamily = {
     nodes,
     owners,
     authoredReferences: [],
-    problems: [...identityProblems(nodes), ...roots.flatMap((r) => r.problems)],
+    problems: [...identityProblems(nodes), ...oncePerDeclaration(roots.flatMap((r) => r.problems))],
     references: [],
   };
   // Steps 11-12: each node's externals, bound to their producers.

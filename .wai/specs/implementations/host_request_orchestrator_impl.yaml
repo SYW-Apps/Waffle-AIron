@@ -70,7 +70,11 @@ methods:
         condition: >-
           the message is not a tools/call, or the called tool is not one of the sdd_host_*
           project-lifecycle or project-ops tools, the hosted landscape tools, sdd_lock,
-          sdd_await_review or sdd_review
+          sdd_await_review, sdd_review, the stage tools (sdd_promote_stage, sdd_host_promote_stage,
+          sdd_stage_versions, sdd_host_stage_prune) or the dev history tools (sdd_checkpoint,
+          sdd_reset_dev); on the local development server the stage and dev history tools are not
+          served here either: they fall through to the scoped server, which runs them as the local
+          CLI does
         onTrueStep: 3
         onFalseStep: 4
       - stepNumber: 3
@@ -123,9 +127,25 @@ methods:
           - value: sdd_lock
             step: 7
           - value: sdd_review
-            step: 50
+            step: 67
           - value: sdd_host_clone_project
             step: 46
+          - value: sdd_promote_stage
+            step: 48
+          - value: sdd_host_promote_stage
+            step: 48
+          - value: sdd_stage_versions
+            step: 50
+          - value: sdd_host_stage_prune
+            step: 52
+          - value: sdd_host_stage_export
+            step: 54
+          - value: sdd_host_stage_import
+            step: 56
+          - value: sdd_checkpoint
+            step: 61
+          - value: sdd_reset_dev
+            step: 63
         defaultStep: 5
       - stepNumber: 5
         description: >-
@@ -137,7 +157,7 @@ methods:
       - stepNumber: 6
         description: Continue to shape the response
         type: jump
-        toStep: 48
+        toStep: 65
       - stepNumber: 7
         description: >-
           Lock the BOUND record - a member's own record when a member is bound, so its review page,
@@ -155,7 +175,7 @@ methods:
       - stepNumber: 8
         description: Continue to shape the response
         type: jump
-        toStep: 48
+        toStep: 65
       - stepNumber: 9
         description: Get the approval-request status, passing the credential and request id
         type: call
@@ -164,7 +184,7 @@ methods:
       - stepNumber: 10
         description: Continue to shape the response
         type: jump
-        toStep: 48
+        toStep: 65
       - stepNumber: 11
         description: >-
           Long-poll for a decision on the caller's approval request (a project:init or project:clone
@@ -176,7 +196,7 @@ methods:
       - stepNumber: 12
         description: Continue to shape the response
         type: jump
-        toStep: 48
+        toStep: 65
       - stepNumber: 13
         label: await_review
         description: >-
@@ -191,7 +211,7 @@ methods:
       - stepNumber: 14
         description: Continue to shape the response
         type: jump
-        toStep: 48
+        toStep: 65
       - stepNumber: 15
         description: Dispatch the reachable-projects discovery with currentProjectId = the bound project
         type: call
@@ -200,7 +220,7 @@ methods:
       - stepNumber: 16
         description: Continue to shape the response
         type: jump
-        toStep: 48
+        toStep: 65
       - stepNumber: 17
         description: >-
           Dispatch the reachable-target interface discovery (currentProjectId = bound project,
@@ -211,7 +231,7 @@ methods:
       - stepNumber: 18
         description: Continue to shape the response (reachable-interfaces path)
         type: jump
-        toStep: 48
+        toStep: 65
       - stepNumber: 19
         description: >-
           Dispatch the visibility-resolved discovery catalog (currentProjectId = the BOUND project;
@@ -222,7 +242,7 @@ methods:
       - stepNumber: 20
         description: Continue to shape the response
         type: jump
-        toStep: 48
+        toStep: 65
       - stepNumber: 21
         description: >-
           Dispatch the contract-grade surface fetch (currentProjectId = the BOUND project;
@@ -233,7 +253,7 @@ methods:
       - stepNumber: 22
         description: Continue to shape the response
         type: jump
-        toStep: 48
+        toStep: 65
       - stepNumber: 23
         description: >-
           Dispatch the per-project pack listing (project = the BOUND project) — project:read gated
@@ -244,7 +264,7 @@ methods:
       - stepNumber: 24
         description: Continue to shape the response
         type: jump
-        toStep: 48
+        toStep: 65
       - stepNumber: 25
         description: >-
           Dispatch the per-project declarative pack install (project = the BOUND project,
@@ -255,7 +275,7 @@ methods:
       - stepNumber: 26
         description: Continue to shape the response
         type: jump
-        toStep: 48
+        toStep: 65
       - stepNumber: 27
         description: >-
           Dispatch the pack/profile compliance evaluation (projectId = the BOUND project) —
@@ -266,7 +286,7 @@ methods:
       - stepNumber: 28
         description: Continue to shape the response
         type: jump
-        toStep: 48
+        toStep: 65
       - stepNumber: 29
         description: >-
           Dispatch the pack/profile policy reconciliation (projectId = the BOUND project) —
@@ -277,7 +297,7 @@ methods:
       - stepNumber: 30
         description: Continue to shape the response
         type: jump
-        toStep: 48
+        toStep: 65
       - stepNumber: 31
         description: >-
           Dispatch the producer projection run (project = the BOUND project, target from arguments)
@@ -288,7 +308,7 @@ methods:
       - stepNumber: 32
         description: Continue to shape the response
         type: jump
-        toStep: 48
+        toStep: 65
       - stepNumber: 33
         description: >-
           Dispatch the deliberate .wai/-scoped commit+push (project = the BOUND project — the data
@@ -300,7 +320,7 @@ methods:
       - stepNumber: 34
         description: Continue to shape the response
         type: jump
-        toStep: 48
+        toStep: 65
       - stepNumber: 35
         description: >-
           Export the BOUND record's tree as a .waitree archive — a member's own tree when a member
@@ -313,7 +333,7 @@ methods:
       - stepNumber: 36
         description: Continue to shape the response
         type: jump
-        toStep: 48
+        toStep: 65
       - stepNumber: 37
         description: Does the call carry the archive inline (archiveBase64)?
         type: branch
@@ -336,7 +356,7 @@ methods:
       - stepNumber: 39
         description: Continue to shape the response
         type: jump
-        toStep: 48
+        toStep: 65
       - stepNumber: 40
         label: open_upload
         description: >-
@@ -349,7 +369,7 @@ methods:
       - stepNumber: 41
         description: Continue to shape the response
         type: jump
-        toStep: 48
+        toStep: 65
       - stepNumber: 42
         label: pack_impact
         description: >-
@@ -363,7 +383,7 @@ methods:
       - stepNumber: 43
         description: Continue to shape the response
         type: jump
-        toStep: 48
+        toStep: 65
       - stepNumber: 44
         label: withdraw_request
         description: >-
@@ -376,7 +396,7 @@ methods:
       - stepNumber: 45
         description: Continue to shape the response
         type: jump
-        toStep: 48
+        toStep: 65
       - stepNumber: 46
         label: host_clone
         description: >-
@@ -389,16 +409,124 @@ methods:
       - stepNumber: 47
         description: Continue to shape the response
         type: jump
-        toStep: 48
+        toStep: 65
       - stepNumber: 48
+        label: stage_promote
+        description: >-
+          Promote the BOUND record's stage (or revert it, or answer the dry run), passing the
+          credential and the stage, version, dryRun and reason from arguments. sdd_promote_stage is
+          the agent's tool: the agent's label is the one its call names, else the caller's token
+          (agent token <id>, or agent), and it always counts as an agent. sdd_host_promote_stage is
+          the human CLI's attached `wairon promote` (and a CI job's) and passes no agent, so a
+          credential holding approval:decide promotes as the human approver
+        type: call
+        targetComponent: project_lifecycle_orchestrator
+        targetMethod: promoteStage
+      - stepNumber: 49
+        description: Continue to shape the response
+        type: jump
+        toStep: 65
+      - stepNumber: 50
+        label: stage_versions
+        description: >-
+          Read every stage of the BOUND record with the version its stage store holds and all its
+          versions, passing the credential
+        type: call
+        targetComponent: project_lifecycle_orchestrator
+        targetMethod: stageVersions
+      - stepNumber: 51
+        description: Continue to shape the response
+        type: jump
+        toStep: 65
+      - stepNumber: 52
+        label: stage_prune
+        description: >-
+          Prune versions of the BOUND record's stage that it does not hold now, passing the
+          credential, the stage and the numbers from arguments
+        type: call
+        targetComponent: project_lifecycle_orchestrator
+        targetMethod: pruneStage
+      - stepNumber: 53
+        description: Continue to shape the response
+        type: jump
+        toStep: 65
+      - stepNumber: 54
+        description: >-
+          Export one version of the BOUND record's stage as its bundle file, passing the credential,
+          the bound record, and the stage, number and delivery from arguments; project:read is
+          resolved there, and the file is delivered inline or by a download link as the delivery
+          argument and its size decide
+        type: call
+        targetComponent: project_ops_orchestrator
+        targetMethod: deliverStageVersion
+      - stepNumber: 55
+        description: Continue to shape the response
+        type: jump
+        toStep: 65
+      - stepNumber: 56
+        description: Does the call carry the bundle inline (bundleBase64)?
+        type: branch
+        condition: bundleBase64 is present
+        onFalseStep: 59
+      - stepNumber: 57
+        description: >-
+          Put the base64-decoded bundle back into the BOUND record's stage store, passing the
+          credential; stage:promote is resolved there
+        type: call
+        targetComponent: project_lifecycle_orchestrator
+        targetMethod: importStageVersion
+      - stepNumber: 58
+        description: Continue to shape the response
+        type: jump
+        toStep: 65
+      - stepNumber: 59
+        description: >-
+          No bundle in the call: hand out a single-use stage upload link for the BOUND record
+          instead, passing the credential; stage:promote is resolved there
+        type: call
+        targetComponent: project_ops_orchestrator
+        targetMethod: openStageUpload
+      - stepNumber: 60
+        description: Continue to shape the response
+        type: jump
+        toStep: 65
+      - stepNumber: 61
+        label: checkpoint
+        description: >-
+          Take, list or remove a checkpoint of the BOUND record's dev, passing the credential and
+          the action, name, keep and the agent label from arguments; the permissions (project:read
+          to list, project:write to take or remove, and project:read over each family member to
+          take) are resolved there
+        type: call
+        targetComponent: project_lifecycle_orchestrator
+        targetMethod: checkpoint
+      - stepNumber: 62
+        description: Continue to shape the response
+        type: jump
+        toStep: 65
+      - stepNumber: 63
+        label: reset_dev
+        description: >-
+          Reset the BOUND record's dev, and its family's, to a checkpoint or a released version (or
+          answer the dry run), passing the credential and the source, discard, dryRun and the agent
+          label from arguments; project:write over the record and each family member is resolved
+          there
+        type: call
+        targetComponent: project_lifecycle_orchestrator
+        targetMethod: resetDev
+      - stepNumber: 64
+        description: Continue to shape the response
+        type: jump
+        toStep: 65
+      - stepNumber: 65
         label: shape
         description: Shape the project-lifecycle or landscape result into the JSON-RPC tool response envelope
         type: local
-      - stepNumber: 49
+      - stepNumber: 66
         description: Return the JSON-RPC tool response envelope the caller sends
         type: return
         outcome: the JSON-RPC tool response envelope
-      - stepNumber: 50
+      - stepNumber: 67
         label: review_record
         description: >-
           Record the agent reviewer's verdict on the BOUND record's design as it stands: the
@@ -412,13 +540,13 @@ methods:
         type: call
         targetComponent: project_lifecycle_orchestrator
         targetMethod: recordAgentReview
-      - stepNumber: 51
+      - stepNumber: 68
         description: >-
           Shape the recorded review's summary (DesignReview.summary, without the per-spec digests
           the store keeps beside it, as the local sdd_review answers it) into the JSON-RPC tool
           response envelope, as the common tail does
         type: local
-      - stepNumber: 52
+      - stepNumber: 69
         description: Return the JSON-RPC tool response envelope the caller sends
         type: return
         outcome: the JSON-RPC tool response envelope
@@ -556,13 +684,19 @@ methods:
         targetMethod: isRetiredPart
       - stepNumber: 16
         description: >-
-          Bind the request-scoped project root together with the request's reach: the family root's
-          root, the readable family roots, and the WRITE REACH — the family roots the request may
-          not write at the project rung, and each subsystem rung met in a family record as its root,
-          subsystem, writable or not, and the rung that decided it. The reach never changes any
-          project's own verdict — validation's owner gate reads only the bound project's own files
-          and pins (stage 4) — it bounds what a family run may compose, what a reach-gated read
-          (externals status, pinning) may open, which members a family migration may write (a
+          Bind the request-scoped project root together with the request's reach. Where its stages
+          live is no part of the request: on a hosting server the binding carries the stage
+          placement the server set at start, which places the bound root's stage store, and any root
+          bound under it, in its own record's stage folder; the local development server (`wairon
+          dev`, devMode) places nothing, so its one record's stages are its own .wai/stages/ or its
+          stage branches exactly as the local CLI reads them. Also bound: the family root's root,
+          the readable family roots, and the WRITE REACH — the family roots the request may not
+          write at the project rung, and each subsystem rung met in a family record as its root,
+          subsystem, writable or not, and the rung that decided it. The hosted record lookup the
+          binding carries answers, for each record the request may read, its root. The reach never
+          changes any project's own verdict — validation's owner gate reads only the bound project's
+          own files and pins (stage 4) — it bounds what a family run may compose, what a reach-gated
+          read (externals status, pinning) may open, which members a family migration may write (a
           migration that would have to write a project outside the writable set refuses
           family-partial, and one that would reshape a project holding a subsystem the request may
           not change refuses subsystem-denied, each named), and which subsystems a spec write may
@@ -784,25 +918,27 @@ lint:
       at: dispatchProjectLifecycleTool
       reason: >-
         dispatchProjectLifecycleTool lists its steps because it IS the hosted data plane's tool
-        table: one guard, one switch over 22 tool names, and one arm per tool — a call to the
+        table: one guard, one switch over 30 tool names, and one arm per tool — a call to the
         orchestrator that owns it, then the jump back to the one envelope-shaping step (sdd_review
-        alone shapes its own envelope, sdd_lock shares sdd_host_lock_project's arm, and
-        sdd_host_import_tree's arm makes one choice of its own: import the archive the call carries,
-        or hand out an upload link). The count is the length of a closed list of tool names, not the
-        size of a job: splitting it by owning orchestrator would invent sub-dispatchers where
-        src/server/request.ts has one switch, and each would need a default arm of its own — today
-        the single default is the sdd_host_initialize_project arm, so the new defaults would be
-        unreachable code deciding what an impossible tool name does. Same shape and same reasoning
-        as cli_runner.runPack and rule_registry.registerBuiltinRules.
+        alone shapes its own envelope, sdd_lock shares sdd_host_lock_project's arm,
+        sdd_promote_stage shares sdd_host_promote_stage's, and sdd_host_import_tree's and
+        sdd_host_stage_import's arms each make one choice of their own: import the file the call
+        carries, or hand out an upload link). The count is the length of a closed list of tool
+        names, not the size of a job: splitting it by owning orchestrator would invent
+        sub-dispatchers where src/server/request.ts has one switch, and each would need a default
+        arm of its own — today the single default is the sdd_host_initialize_project arm, so the new
+        defaults would be unreachable code deciding what an impossible tool name does. Same shape
+        and same reasoning as cli_runner.runPack and rule_registry.registerBuiltinRules.
       evidence:
         - >-
-          dispatchProjectLifecycleTool narrative: 52 steps; guard branch at step 2, switch at step 4
-          with 22 case values and defaultStep 5 (initializeProject)
+          dispatchProjectLifecycleTool narrative: 69 steps; guard branch at step 2, switch at step 4
+          with 30 case values and defaultStep 5 (initializeProject)
         - >-
-          22 call steps, 21 jumps back to the shaping local at step 48; sdd_host_import_tree's arm
-          branches once (step 37: the archive inline, or an upload link at step 40); sdd_review's
-          arm (steps 50-52) shapes and returns its own envelope; sdd_lock and sdd_host_lock_project
-          share step 7
+          30 call steps, 29 jumps back to the shaping local at step 65; sdd_host_import_tree's and
+          sdd_host_stage_import's arms branch once each; sdd_review's arm (steps 67-69) shapes and
+          returns its own envelope; sdd_lock and sdd_host_lock_project share step 7,
+          sdd_promote_stage and sdd_host_promote_stage share step 48; sdd_checkpoint's arm is steps
+          61-62, sdd_reset_dev's 63-64
     - code: EXCESSIVE_NARRATIVE_STEPS
       at: handle
       reason: >-
@@ -833,10 +969,10 @@ lint:
         EXCESSIVE_NARRATIVE_STEPS allow.
       evidence:
         - >-
-          dispatchProjectLifecycleTool narrative: 52 steps; one guard branch (step 2), one switch
-          (step 4) with 22 case values, 22 call steps, 21 jump steps back to the one
-          envelope-shaping local (step 48); 2 branches besides the switch (the guard, and
-          sdd_host_import_tree's inline-or-link choice at step 37)
+          dispatchProjectLifecycleTool narrative: 58 steps; one guard branch (step 2), one switch
+          (step 4) with 26 case values, 25 call steps, 24 jump steps back to the one
+          envelope-shaping local (step 54); 2 branches besides the switch (the guard, and
+          sdd_host_import_tree's inline-or-link choice)
 status: complete
 createdAt: '2026-07-04T12:54:20.000Z'
-updatedAt: '2026-12-14T19:16:39.218Z'
+updatedAt: '2026-12-20T00:08:08.293Z'

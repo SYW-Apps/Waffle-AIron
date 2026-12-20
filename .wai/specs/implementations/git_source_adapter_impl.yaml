@@ -14,13 +14,15 @@ methods:
     narrative: []
     intent: >-
       Compute the entry directory from the cache root, the sha256 of the URL and the commit. When it
-      exists, answer it (plus `dir`). Otherwise initialize a bare temporary repository beside it,
-      fetch exactly that commit at depth one from the URL, check its tree out into the temporary
-      directory, confirm `dir` exists in it, and rename the temporary directory into the entry's
-      place — a concurrent fetch that won the rename is accepted as the same content. Any failure
-      deletes the temporary directory and throws SourceUnavailable with the git error's reason
-      (offline, authentication refused, commit not found, dir missing), so a failed fetch leaves the
-      cache exactly as it was.
+      exists, answer it (plus `dir`). Otherwise initialize a temporary repository beside it and
+      fetch exactly that commit at depth one from the URL; a remote that refuses a commit by id is
+      fetched whole instead (its branches, its remote-tracking branches and its tags, so a commit a
+      local repository reaches only through origin/<branch> is found). Check the commit's tree out
+      into the temporary directory, remove its .git so the entry is content only, confirm `dir`
+      exists in it, and rename the temporary directory into the entry's place — a concurrent fetch
+      that won the rename is accepted as the same content. Any failure deletes the temporary
+      directory and throws SourceUnavailable with the git error's reason (offline, authentication
+      refused, commit not found, dir missing), so a failed fetch leaves the cache exactly as it was.
   - name: resolve
     narrative: []
     intent: >-
@@ -71,6 +73,93 @@ methods:
     intent: >-
       Run `git rev-parse --is-shallow-repository` in the directory, never prompting for credentials,
       and answer whether it printed true; false when git fails (no work tree, no git).
+  - name: mirror
+    narrative:
+      - stepNumber: 1
+        description: >-
+          The mirror's folder is `mirror.git` under the cache folder the URL's sha256 names, beside
+          its commit entries
+        type: local
+      - stepNumber: 2
+        description: Does the folder hold a repository?
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 3
+        description: Fetch from the remote now?
+        type: branch
+        condition: fetch was asked
+        onTrueStep: 5
+        onFalseStep: 4
+      - stepNumber: 4
+        description: Without fetch, answer the folder when it holds a repository, else none, running no git
+        type: return
+        outcome: the folder, or none
+      - stepNumber: 5
+        label: fetching
+        description: Is there a mirror already?
+        type: branch
+        condition: the folder holds a repository
+        onTrueStep: 14
+        onFalseStep: 6
+      - stepNumber: 6
+        description: Make the URL's cache folder
+        type: call
+        targetComponent: files_adapter
+        targetMethod: ensureDir
+      - stepNumber: 7
+        description: Clone it, cleaning up on failure
+        type: try
+        endStep: 8
+        catches:
+          - error: a failing clone or rename
+            step: 10
+      - stepNumber: 8
+        label: cloned
+        description: >-
+          Clone the URL with --mirror into a temporary folder beside the mirror's and rename it into
+          place; a concurrent clone that won the rename is accepted (the temporary folder is then
+          removed)
+        type: call
+        targetComponent: files_adapter
+        targetMethod: rename
+      - stepNumber: 9
+        description: Answer the cloned mirror
+        type: return
+        outcome: the folder
+      - stepNumber: 10
+        label: cleanup
+        description: Remove the temporary folder
+        type: call
+        targetComponent: files_adapter
+        targetMethod: remove
+      - stepNumber: 11
+        description: Is the URL's cache folder now empty?
+        type: call
+        targetComponent: files_adapter
+        targetMethod: list
+      - stepNumber: 12
+        description: >-
+          Remove the URL's cache folder when this clone created it and nothing filled it, so a
+          failed clone leaves no folder behind
+        type: call
+        targetComponent: files_adapter
+        targetMethod: removeEmptyDir
+      - stepNumber: 13
+        description: Throw SourceUnavailable with git's reason
+        type: throw
+        error: SourceUnavailable
+      - stepNumber: 14
+        label: update
+        description: >-
+          Run `git remote update --prune` in the mirror (branches added, moved and removed as the
+          remote has them); a failing update throws SourceUnavailable with git's reason and leaves
+          the mirror as it was
+        type: local
+      - stepNumber: 15
+        description: Answer the updated mirror
+        type: return
+        outcome: the folder
 status: complete
 createdAt: '2026-10-02T20:19:38.761Z'
-updatedAt: '2026-12-09T06:33:53.476Z'
+updatedAt: '2026-12-19T00:36:59.596Z'

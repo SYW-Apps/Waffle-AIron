@@ -239,6 +239,34 @@ methods:
         type: call
         targetComponent: spec_validator
         targetMethod: resolvedPacks
+  - name: stageCheck
+    narrative:
+      - stepNumber: 1
+        description: Forward to the promotion gate
+        type: call
+        targetComponent: promotion_gate
+        targetMethod: check
+  - name: stageVersions
+    narrative:
+      - stepNumber: 1
+        description: Forward to the stage gate
+        type: call
+        targetComponent: stage_gate
+        targetMethod: versions
+  - name: stageProducerVersions
+    narrative:
+      - stepNumber: 1
+        description: Forward to the stage gate, with `offline`
+        type: call
+        targetComponent: stage_gate
+        targetMethod: producerVersions
+  - name: stagePromote
+    narrative:
+      - stepNumber: 1
+        description: Forward to the promotion gate
+        type: call
+        targetComponent: promotion_gate
+        targetMethod: promote
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-13T13:42:04.460Z'
+updatedAt: '2026-12-19T02:44:21.144Z'

@@ -1,14 +1,14 @@
 /**
- * The core barrel publishes its seven portal contracts — and states the rest.
+ * The core barrel publishes its eight portal contracts — and states the rest.
  *
- * `src/core/index.ts` used to carry seventeen `export * from` lines. Sixteen of
+ * `src/core/index.ts` used to carry eightteen `export * from` lines. Sixteen of
  * them republished modules realizing 39 components, so the barrel offered 240
  * runtime names where the contract declares 97: every consumer could reach any
  * member and bypass the facade, which is why the same sdd_cli→sdd_core crossing
  * kept being found one symbol at a time.
  *
  * This suite is the thing that keeps it closed. It does NOT freeze a list of
- * names — it reads the seven portal contracts and compares, so it keeps holding as the
+ * names — it reads the eight portal contracts and compares, so it keeps holding as the
  * contract changes. What it refuses is a name on the public surface that no
  * spec accounts for: not a contract method, not a method of a TYPE the barrel
  * publishes (a method travels with its type), not the shared rule vocabulary,
@@ -49,7 +49,7 @@ function walkYaml(dir: string): string[] {
 }
 
 /**
- * The seven capability portals `src/core/index.ts` realizes (N:1) — core's
+ * The eight capability portals `src/core/index.ts` realizes (N:1) — core's
  * surface split by capability, every one of them published from this file.
  */
 const PORTALS = [
@@ -60,10 +60,11 @@ const PORTALS = [
   'project_config_portal',
   'extension_portal',
   'agent_context_portal',
+  'stage_portal',
 ] as const;
 
 /**
- * The names the seven portal contracts declare, spelled the way the CODE
+ * The names the eight portal contracts declare, spelled the way the CODE
  * spells them: a per-method `symbol` on the implementation wins over the
  * contract's name.
  */
@@ -163,7 +164,7 @@ const RULE_VOCABULARY = new Set(Object.keys(ruleBarrel));
 const PUBLISHED = Object.keys(barrel);
 
 describe('core barrel surface (src/core/index.ts)', () => {
-  it('publishes no name the seven portal contracts do not account for', () => {
+  it('publishes no name the eight portal contracts do not account for', () => {
     const unaccounted = PUBLISHED.filter(
       (name) =>
         !CONTRACT.has(name)
@@ -178,7 +179,7 @@ describe('core barrel surface (src/core/index.ts)', () => {
     ).toEqual([]);
   });
 
-  it('publishes every method the seven portal contracts declare', () => {
+  it('publishes every method the eight portal contracts declare', () => {
     const missing = [...CONTRACT].filter((name) => !PUBLISHED.includes(name)).sort();
     expect(
       missing,

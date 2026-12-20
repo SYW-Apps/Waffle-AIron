@@ -44,7 +44,7 @@ vi.mock('../../src/io/files.js', async (importOriginal) => {
   };
 });
 
-import { routeData } from '../../src/server/http.js';
+import { routeData, withoutServerPaths } from '../../src/server/http.js';
 import { invalidateSpecCache } from '../../src/core/specs.js';
 import { upsertUser } from '../../src/server/users.js';
 import { setProjectRecordStatus, resolveProjectBinding } from '../../src/server/projects.js';
@@ -516,5 +516,14 @@ describe('single-use transfer links', () => {
     expect(resolveProjectBinding(dataDir, narrowed, 'other')).toBeNull();
     upsertUser(dataDir, { id: 'u-gone', subject: subjectOf('u-gone'), status: 'deactivated', createdAt: new Date().toISOString() });
     expect(principalOfSubject(dataDir, subjectOf('u-gone')).authenticated).toBe(false);
+  });
+});
+
+describe('a refusal on a link route names no server path', () => {
+  it('strips absolute windows and posix paths, keeping the refusal\'s meaning', () => {
+    const win = 'C:\\data\\stages\\shop\\staging.yaml is not a valid stage file: bad';
+    expect(withoutServerPaths(win)).toBe('<path> is not a valid stage file: bad');
+    expect(withoutServerPaths('/srv/wairon/stages/shop/staging.yaml is not a valid stage file: bad')).toBe('<path> is not a valid stage file: bad');
+    expect(withoutServerPaths('stage "staging" holds no version 3 (a/b)')).toBe('stage "staging" holds no version 3 (a/b)');
   });
 });

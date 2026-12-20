@@ -190,6 +190,21 @@ fields:
       never by an author. It documents the project's origin, like a member's description, and is not
       part of the approval identity: writing or removing it never re-opens an approval.
     optional: true
+  - name: stages
+    type: list<StageDeclaration>
+    description: >-
+      The stage ladder, lowest first; the lowest is dev. Absent: the project has only dev, and
+      nothing changes for it. In a git repository every stage, dev included, names its branch. A
+      part has none (it shares its parent's). Configuration outside the approval, written with
+      sdd_configure_project or by hand.
+    optional: true
+  - name: history
+    type: HistorySettings
+    description: >-
+      Dev's history settings: the git-less history log and the checkpoint cap. Absent: the defaults
+      (historySettings). Configuration outside the approval, written with sdd_configure_project or
+      by hand; a part has none (it shares its parent's dev).
+    optional: true
 methods:
   - name: declaredPackNames
     signature: 'declaredPackNames(): string[]'
@@ -302,6 +317,107 @@ methods:
       The catalogue folder relative to the project root: `catalogue` when it is set, else
       `.wai/catalogue`.
     symbol: catalogueFolder
+  - name: stageLadder
+    signature: 'stageLadder(): list<StageDeclaration>'
+    params: []
+    returns: list<StageDeclaration>
+    description: 'The ladder in force: `stages` as declared, or a ladder of dev alone (no branch) when none is.'
+  - name: stageOfBranch
+    signature: 'stageOfBranch(branch: string): string?'
+    params:
+      - name: branch
+        type: string
+        description: A git branch name (the part after refs/heads/)
+    returns: string?
+    description: >-
+      The name of the stage whose branch is this branch, or none when no stage names it. A lock
+      refuses on a branch whose stage is above dev.
+  - name: stageBelow
+    signature: 'stageBelow(stage: string): StageDeclaration?'
+    params:
+      - name: stage
+        type: string
+        description: A stage name
+    returns: StageDeclaration?
+    description: >-
+      The stage directly below the named one in the ladder: dev for the second rung. None for dev
+      itself and for a name the ladder does not hold.
+  - name: ladderProblems
+    signature: 'ladderProblems(next: list<StageDeclaration>, inGit: bool): list<string>'
+    params:
+      - name: next
+        type: list<StageDeclaration>
+        description: The ladder a change would write
+      - name: inGit
+        type: bool
+        description: Whether the project is a git checkout
+    returns: list<string>
+    description: >-
+      What refuses a ladder change from this configuration's ladder to next, each one sentence
+      naming the stage: a part declaring stages (a part shares its parent's); a first stage not
+      named dev, or dev missing; a name or a branch used twice; the stages that stay in another
+      order than they had (a reorder is refused); in a git repository, a stage naming no branch.
+      Empty when the change may be written. Removing a stage above dev is not refused: its versions
+      stay in the store, held by no stage, and whether a consumer pins it is not looked for here
+      (the consumer search arrives with stage pins).
+  - name: liveExternals
+    signature: 'liveExternals(): list<string>'
+    params: []
+    returns: list<string>
+    description: >-
+      The aliases of the declared externals that read dev live: every path external (a `../` source)
+      that names no stage above dev. A promotion refuses while any remains, since a release pins
+      everything it consumes.
+  - name: historySettings
+    signature: 'historySettings(): HistorySettings'
+    params: []
+    returns: HistorySettings
+    description: >-
+      The history settings in force: `history` as declared with each field it leaves out at its
+      default (log true, logEntries 200, checkpoints 10).
+  - name: withPolicyOf
+    signature: 'withPolicyOf(source: ProjectConfig): ProjectConfig'
+    params:
+      - name: source
+        type: ProjectConfig
+        description: The configuration a reset's source holds (a checkpoint's or a released version's)
+    returns: ProjectConfig
+    description: >-
+      This configuration with the source's policy fields in place of its own: projectType, rules,
+      composition, network, the pack selections (extensions.packs) and the catalogue folder
+      (catalogue), each taken as the source states it, set or absent. Every other field (name, id,
+      stages, history, externals, members, targets, execution, paths, practices and the rest) stays
+      this configuration's. What a reset writes as dev's project.yaml, so dev keeps its own settings
+      and gets the policy its restored lock record approved.
+  - name: resetProblems
+    signature: 'resetProblems(source: ProjectConfig, used: list<string>): list<string>'
+    params:
+      - name: source
+        type: ProjectConfig
+        description: The configuration a reset's source holds
+      - name: used
+        type: list<string>
+        description: >-
+          The aliases the source's inputs lock pins and the member aliases it declares (its path
+          externals are read from source itself)
+    returns: list<string>
+    description: >-
+      What refuses resetting this project's dev to the source, each one sentence naming the
+      difference: another effective project id; other parts (a part one declares that the other does
+      not, or the same alias at another path); another specs folder (paths.specsDir, which stays
+      dev's, so the source's specs would land elsewhere); a catalogue folder the source names
+      outside .wai that differs from this configuration's (no archive carries a folder outside .wai,
+      so its content cannot be restored; a catalogue outside .wai that both name alike is shared,
+      read live and left as it is); an alias the source uses that this configuration declares
+      differently: missing, with another source, reading another stage, or importing another `use`
+      list (members and externals alike; dev's declarations stay dev's, so a differing `use` would
+      leave the restored specs' bare names unresolved or shadowed under dev's gate; `use` lists
+      compare as sets, so the same names in another order, or a name listed twice, are no
+      difference; a description is no difference). The aliases the source uses are those `used`
+      names plus every path external (a `../` source) the source's configuration declares, which
+      reads dev live and so has no inputs-lock entry. Empty when the reset may be written. An alias
+      this configuration declares that the source does not use is no problem: nothing in the
+      restored design uses it, so it owes no input.
 sourcePath: src/models/project.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-12-12T01:12:13.752Z'
+updatedAt: '2026-12-20T00:41:22.589Z'

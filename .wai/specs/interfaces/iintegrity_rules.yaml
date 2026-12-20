@@ -364,19 +364,19 @@ methods:
       pin is what its gate judges against, and nothing is climbed to find the producer. Every name
       an external's or a member's `use` lists by name must be a public name the producer exports to
       this project — a contained member's live L0 table, an external's pin — compared by nameKey
-      (IMPORT_UNRESOLVED, naming the closest public names; a `use` on an unpinned external is left
-      to the pin's own EXTERNAL_CHECK_UNAVAILABLE), and must not share its nameKey with a spec of
-      the project itself (IMPORT_SHADOWED_BY_LOCAL: the local spec wins every bare reference, so the
-      named import can never take effect and says something false — rename one or drop the import).
-      A `*` import shadowed by locals is no fault of the declaration, as a glob import yields to a
-      local in Rust: this rule reports nothing for it, and type-ref-scope tells it at each reference
-      that resolves to the local (LOCAL_SHADOWS_IMPORT, a notice). One code, one meaning:
-      IMPORT_UNRESOLVED is only a name the producer does not export, IMPORT_SHADOWED_BY_LOCAL only a
-      named import a local spec hides. A malformed `use` entry is the declaration's problem
-      (EXTERNAL_UNRESOLVED for an external, the member's for a member). The findings name no spec:
-      externals and members live in configuration. It reads the bound root's node of the project
-      graph, its alias-conflict problems, the members' export tables, the project's own spec ids and
-      ctx.pinnedExternals.
+      (IMPORT_UNRESOLVED, naming the closest public names; a `use` on an external holding no pin is
+      left to EXTERNAL_UNPINNED, which project-boundaries reports once per alias), and must not
+      share its nameKey with a spec of the project itself (IMPORT_SHADOWED_BY_LOCAL: the local spec
+      wins every bare reference, so the named import can never take effect and says something false
+      — rename one or drop the import). A `*` import shadowed by locals is no fault of the
+      declaration, as a glob import yields to a local in Rust: this rule reports nothing for it, and
+      type-ref-scope tells it at each reference that resolves to the local (LOCAL_SHADOWS_IMPORT, a
+      notice). One code, one meaning: IMPORT_UNRESOLVED is only a name the producer does not export,
+      IMPORT_SHADOWED_BY_LOCAL only a named import a local spec hides. A malformed `use` entry is
+      the declaration's problem (EXTERNAL_UNRESOLVED for an external, the member's for a member).
+      The findings name no spec: externals and members live in configuration. It reads the bound
+      root's node of the project graph, its alias-conflict problems, the members' export tables, the
+      project's own spec ids and ctx.pinnedExternals.
     signature: 'externalDeclarations(ctx: RuleContext): void'
     returns: void
     params:
@@ -433,16 +433,32 @@ methods:
       members are that member's gate's): what a member is follows from its content — an id, an L0 or
       a lock make it a project, anything else a part — and every contradiction is ONE finding,
       MEMBER_KIND_MISMATCH (error), naming the alias and the contradiction: an asserted `as` the
-      content contradicts; a part whose configuration declares project fields (members, externals,
-      rules, extensions, composition, targets) without the id that would make it a project (add the
-      id, or move them to the parent); a non-contained part with no PartOf, or one naming another
-      project (opened alone it could not say what it belongs to); a contained member declaring
-      PartOf; a `use` on a member whose content is a part (its names are already this project's
-      own). A part whose files could not be read — its directory absent, or its git commit not
-      cached and not fetchable (offline, refused, unknown) — is PART_UNAVAILABLE (error): the
-      project's own subsystems are missing, so its verdict cannot be a pass. The member findings
-      name no spec: members live in configuration. It reads the project graph's nodes, the bound
-      root's declared members and its problems.
+      content contradicts (a hosted source asserted `as: part` included); a part whose configuration
+      declares project fields (members, externals, rules, extensions, composition, targets) without
+      the id that would make it a project (add the id, or move them to the parent); a non-contained
+      part with no PartOf, or one naming another project (opened alone it could not say what it
+      belongs to); a contained member declaring PartOf; a `use` on a member whose content is a part
+      (its names are already this project's own). A part whose files could not be read — its
+      directory absent, or its pinned git commit not cached and not fetchable (offline, refused,
+      unknown) — is PART_UNAVAILABLE (error): the project's own subsystems are missing, so its
+      verdict cannot be a pass; a declaration problem is never one. Every other problem of a member
+      declaration itself, which no other ERROR finding covers (its member-refused problem's cause is
+      declaration, recognised from the problem's structure, never its message text), is
+      MEMBER_DECLARATION_INVALID (error), naming the alias and the declaration's own problem with
+      its fix: a malformed `use`, an alias outside the alias grammar, an `as` that is neither part
+      nor project, a git source without its pinned commit, a source missing, unparseable or naming
+      both `path` and `source`, an absolute path, a deprecated long-form `path` (wairon 5: run
+      `wairon upgrade`), an alias also declared under `externals` (whose external side is only the
+      EXTERNAL_UNRESOLVED notice, while the member goes missing). Each such declaration is also
+      recorded as a member-refused family problem, so validate fails, the lock (which refuses a tree
+      with validation errors) refuses, and the promotion gate refuses the family as members
+      unreadable. A declaration the loader refuses (cause loader: an inner `..` as
+      PROJECTPATH_ESCAPE, a containment loop as CIRCULAR_SUBPROJECT_REFERENCE) is the loader
+      issue's, and one routed to kind-mismatch (cause routed: only a hosted source asserted `as:
+      part`) is MEMBER_KIND_MISMATCH's, never reported twice; an `as` the member's content
+      contradicts is found on the followed member as MEMBER_KIND_MISMATCH and is never
+      member-refused. The member findings name no spec: members live in configuration. It reads the
+      project graph's nodes and the bound root's problems.
     signature: 'memberDeclarations(ctx: RuleContext): void'
     returns: void
     params:
@@ -459,8 +475,17 @@ methods:
       - code: PART_UNAVAILABLE
         severity: error
         summary: >-
-          A part's files could not be read (absent directory, unpinned or unfetchable git commit):
-          the project's own subsystems are missing.
+          A part's files could not be read (absent directory, or its pinned git commit not cached
+          and not fetchable): the project's own subsystems are missing. A declaration problem (a git
+          source without its commit) is never this finding but MEMBER_DECLARATION_INVALID.
+      - code: MEMBER_DECLARATION_INVALID
+        severity: error
+        summary: >-
+          A member declaration in project.yaml `members` is itself invalid in a way no other error
+          finding covers (a malformed `use`, an alias outside the grammar, an unknown `as`, a git
+          source without its commit, a missing, unparseable or doubled source, an absolute path, a
+          deprecated long-form `path`, an alias also declared under `externals`): the member is not
+          followed, so the family cannot be composed or promoted.
   - name: signatureSources
     description: >-
       Rule signature-sources. Judges every signatureFrom the loader met, from ctx.signatureFacts
@@ -1250,4 +1275,4 @@ methods:
           holds, or one of its enum's values
 status: complete
 createdAt: '2026-09-14T06:05:51.190Z'
-updatedAt: '2026-12-15T09:15:14.522Z'
+updatedAt: '2026-12-19T19:13:35.320Z'

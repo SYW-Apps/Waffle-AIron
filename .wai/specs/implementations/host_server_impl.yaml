@@ -45,6 +45,23 @@ methods:
         targetMethod: run
       - stepNumber: 6
         description: >-
+          Outside the local development server, place the stage and checkpoint stores before
+          anything is served: every project binding in this process then carries the hosting
+          server's record placement, project_repository.stageFolder and
+          project_repository.checkpointFolder, so a bound root's stage store lives in its record's
+          own stage folder (<data directory>/stages/<record id>/) and its checkpoint store in its
+          record's own checkpoint folder (<data directory>/checkpoints/<record id>/) on every plane
+          (data, admin, web) and for every root bound under it (a member, a path or family
+          producer), and a root no active record holds refuses rather than reading
+          <root>/.wai/stages/ or <root>/.wai/.local/checkpoints/. Each running hosting server adds
+          its own placement over its own data directory: with several in one process, a root is
+          placed by the server whose records hold it, and refused when none does. A start that fails
+          after this step removes the placement it added before it fails, so no placement outlives a
+          server that never ran. The development server places nothing: its stages and checkpoints
+          are the served project's own, read as the CLI reads them
+        type: local
+      - stepNumber: 7
+        description: >-
           Outside the dev server, log one line about the web UI so an operator never meets a bare
           404: when the exposure policy leaves it off, where to turn it on (webUiEnabled in the data
           dir's exposure-policy.json, or the admin UI) and the operator guide; when it is on, how a
@@ -56,10 +73,10 @@ methods:
         type: call
         targetComponent: policy_repository
         targetMethod: listIdentityProviders
-      - stepNumber: 7
+      - stepNumber: 8
         description: Bind the data-plane listener and route /mcp, /healthz, /readyz to the host HTTP portal
         type: local
-      - stepNumber: 8
+      - stepNumber: 9
         description: >-
           Bind the admin-plane listener (separate, loopback-by-default bind); then, when
           adminApiMode is enabled, mount the control-plane routers on it per the resolved exposure
@@ -69,24 +86,24 @@ methods:
           browser admin UI; a surface whose flag is disabled is not mounted and answers
           404/disabled. When adminApiMode is 'disabled', no control-plane router is mounted.
         type: local
-      - stepNumber: 9
+      - stepNumber: 10
         description: Begin accepting connections on both listeners
         type: local
-      - stepNumber: 10
+      - stepNumber: 11
         description: >-
           On the local development server only (devMode), resolve the served project's root, whose
           .wai/ folder the next step watches
         type: call
         targetComponent: project_repository
         targetMethod: existingRoot
-      - stepNumber: 11
+      - stepNumber: 12
         description: >-
           On the local development server only (devMode), start both gates for the served project in
           the background, so the first page finds them remembered instead of waiting for a cold run
         type: call
         targetComponent: host_validator_adapter
         targetMethod: warm
-      - stepNumber: 12
+      - stepNumber: 13
         description: >-
           On the local development server only (devMode), watch the served project's .wai/ folder
           and its code: a `tree` change nudges the served project's realtime channel, so a spec
@@ -99,14 +116,14 @@ methods:
         type: call
         targetComponent: dev_tree_watcher
         targetMethod: watch
-      - stepNumber: 13
+      - stepNumber: 14
         description: >-
           On the local development server only (devMode), name the producers on disk the served
           project reads: its members and the externals it declares by path
         type: call
         targetComponent: dev_cockpit_orchestrator
         targetMethod: producers
-      - stepNumber: 14
+      - stepNumber: 15
         description: >-
           On the local development server only (devMode), stop any earlier producer watch and watch
           the producers' .wai/ folders: a member's change nudges the served project's realtime
@@ -115,14 +132,14 @@ methods:
         type: call
         targetComponent: dev_tree_watcher
         targetMethod: watchProducers
-      - stepNumber: 15
+      - stepNumber: 16
         description: >-
           Start the periodic backup schedule (git-bound project sweep + container-level backing
           sweep, ticking every 60 seconds), passing the running instance's configuration
         type: call
         targetComponent: backup_schedule
         targetMethod: start
-      - stepNumber: 16
+      - stepNumber: 17
         description: Return the running server handle
         type: return
         outcome: running
@@ -144,12 +161,18 @@ methods:
         description: Close the data-plane and admin-plane listeners
         type: local
       - stepNumber: 5
+        description: >-
+          Once drained, remove the record placement this server added (only its own: another running
+          server's stays), so a process with no hosting server left binds stages and checkpoints as
+          a local one again
+        type: local
+      - stepNumber: 6
         description: Stop the background validation thread
         type: call
         targetComponent: host_validator_adapter
         targetMethod: stopBackground
         detach: true
-      - stepNumber: 6
+      - stepNumber: 7
         description: Return once stopped
         type: return
         outcome: stopped
@@ -187,15 +210,17 @@ lint:
       covers:
         - transfer_link_orchestrator.redeemDownload
         - transfer_link_orchestrator.redeemUpload
+        - transfer_link_orchestrator.redeemStageUpload
       reason: >-
-        start hands every data-plane request to host_http_portal's router (step 7, routeData), and
+        start hands every data-plane request to host_http_portal's router (step 8, routeData), and
         the call analysis reads that router as part of start: it does not stop at a function another
-        component names as its router. The two redemptions are the portal's own verbs:
-        host_http_portal_impl.downloadTransfer and uploadTransfer narrate them, and host_http_portal
-        depends on transfer_link_orchestrator. start makes neither call. Moving routeData into a
-        module of its own does not clear it (the listener still calls the router, and the move
-        breaks the declared host_http_portal → host_server edge and the /web and /share mounts), so
-        the fix is in the analysis. Remove once call analysis stops at a component's router.
+        component names as its router. The three redemptions are the portal's own verbs:
+        host_http_portal_impl.downloadTransfer, uploadTransfer and uploadStageVersion narrate them
+        (GET/PUT /transfer/{token} and PUT /transfer/stage/{token}), and host_http_portal depends on
+        transfer_link_orchestrator. start makes none of these calls. Moving routeData into a module
+        of its own does not clear it (the listener still calls the router, and the move breaks the
+        declared host_http_portal → host_server edge and the /web and /share mounts), so the fix is
+        in the analysis. Remove once call analysis stops at a component's router.
       evidence:
         - host_http_portal_impl.downloadTransfer and uploadTransfer step 1/2 narrate those calls
         - >-
@@ -208,6 +233,10 @@ lint:
           A trial move of routeData to src/server/data-plane.ts (2026-12-14) kept the finding,
           reported as reached through routeData, and added UNDECLARED_DEPENDENCY http.ts →
           data-plane.ts plus web/share mount findings
+        - >-
+          host_http_portal_impl.uploadStageVersion narrates
+          transfer_link_orchestrator.redeemStageUpload; src/server/http.ts:359 the PUT
+          /transfer/stage/<token> arm of routeData calls transferLinks.redeemStageUpload
 status: complete
 createdAt: '2026-07-04T12:54:36.977Z'
-updatedAt: '2026-12-14T20:56:47.640Z'
+updatedAt: '2026-12-20T00:04:34.881Z'

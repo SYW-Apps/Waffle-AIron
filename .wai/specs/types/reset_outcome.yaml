@@ -1,0 +1,31 @@
+kind: value-object
+id: reset_outcome
+name: ResetOutcome
+description: >-
+  The answer to a reset of dev: what each project of the family is (or, on a dry run, would be)
+  reset to.
+subsystem: sdd_core
+fields:
+  - name: source
+    type: string
+    description: The source as asked
+    optional: false
+  - name: projects
+    type: list<ProjectReset>
+    description: The reset project first, then each project member reset with it in walk order
+    optional: false
+  - name: discarded
+    type: bool
+    description: >-
+      Whether the design as it stood was held by no checkpoint, so the reset (asked with discard)
+      dropped it; on a dry run, whether it would drop it, discard asked or not, so a caller learns
+      before resetting that discard is needed
+    optional: false
+  - name: wrote
+    type: bool
+    description: 'Whether dev was written: false on a dry run'
+    optional: false
+methods: []
+sourcePath: src/models/history.ts
+createdAt: '2026-12-19T23:52:00.706Z'
+updatedAt: '2026-12-20T19:56:53.845Z'

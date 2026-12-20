@@ -762,6 +762,11 @@ export const callConformanceRule: SddRule = {
     /** Whether the design leaves the route from the component to the callee open: a dependsOn edge to it, or to the pattern that owns it. */
     const routeOpen = (owner: ComponentSpec, calleeId: string): boolean =>
       owner.dependsOn.some(dep => dep === calleeId || (ctx.componentMap.get(dep)?.owns ?? []).includes(calleeId));
+    /** Whether a collaborator the component routes to, other than `calleeId`, declares a contract method under the code name too. */
+    const sharesVerb = (owner: ComponentSpec, calleeId: string, name: string): boolean => {
+      const routes = new Set([...owner.owns, ...owner.dependsOn.flatMap(dep => [dep, ...(ctx.componentMap.get(dep)?.owns ?? [])])]);
+      return [...routes].some(id => id !== calleeId && id !== owner.id && ctx.componentMap.has(id) && contractMethodOf(id, name) !== undefined);
+    };
     /**
      * The calls of a method's own body into other components' contract methods
      * that no claim names, judged by what the method states. Written steps or
@@ -1432,16 +1437,32 @@ export const callConformanceRule: SddRule = {
         // lives in another project is typed — is that target's component for
         // this method: another verb called on it is a call into the same
         // component.
-        const portOf = new Map<string, string>();
+        // A port is told apart by where it is declared, never by the verb's
+        // name alone: a port written in a file another component realizes is
+        // that component's, so a claim on a collaborator sharing the verb name
+        // never takes it; a port no component's file holds is the claim's only
+        // when no other collaborator the method's component routes to declares
+        // that verb. A port two claims would take is no one's — the code does
+        // not say which collaborator it is, so none is picked.
+        const portClaims = new Map<string, Set<string>>();
         for (const ref of new Set([...declared, ...sameBody])) {
           const parsed = parseDeclaredCall(ref);
           if (!parsed) continue;
           const accepted = ctx.componentMap.has(parsed.compId) ? resolveCallTarget(ctx, parsed.compId, parsed.methodName).accepted : new Set([parsed.methodName]);
           for (const { call } of reachedCalls) {
             if (!call.port || !accepted.has(call.name)) continue;
-            for (const t of call.targets) if (t.container !== undefined) portOf.set(`${t.path}#${t.container}`, parsed.compId);
+            for (const t of call.targets) {
+              if (t.container === undefined) continue;
+              const owners = realization.componentsAt(t.path).map(c => c.id).filter(id => id !== component.id);
+              if (owners.length > 0 && !owners.includes(parsed.compId)) continue;
+              if (owners.length === 0 && sharesVerb(component, parsed.compId, call.name)) continue;
+              const key = `${t.path}#${t.container}`;
+              portClaims.set(key, (portClaims.get(key) ?? new Set<string>()).add(parsed.compId));
+            }
           }
         }
+        const portOf = new Map<string, string>();
+        for (const [key, owners] of portClaims) if (owners.size === 1) portOf.set(key, [...owners][0]);
         for (const { call, through, into } of reachedCalls) {
           // A narrative maps the function's OWN statements 1:1: a call written in
           // its own body is a step, while a helper it calls is one statement —

@@ -1,0 +1,114 @@
+id: inputs_portal_impl
+name: Inputs Portal Implementation
+description: Reads go to the data facades and the loader; writes go through the Input Recorder.
+contract: iinputs_portal
+sourcePath: src/core/inputs-portal.ts
+methods:
+  - name: readLock
+    narrative:
+      - stepNumber: 1
+        description: Read the inputs lock
+        type: call
+        targetComponent: externals_repository
+        targetMethod: readLock
+  - name: saveLock
+    narrative:
+      - stepNumber: 1
+        description: Write it through the recorder
+        type: call
+        targetComponent: input_recorder
+        targetMethod: saveLock
+  - name: readPin
+    narrative:
+      - stepNumber: 1
+        description: Read the alias's snapshot file
+        type: call
+        targetComponent: externals_repository
+        targetMethod: readSnapshot
+  - name: savePin
+    narrative:
+      - stepNumber: 1
+        description: Write it through the recorder
+        type: call
+        targetComponent: input_recorder
+        targetMethod: savePin
+  - name: removePin
+    narrative:
+      - stepNumber: 1
+        description: Remove it through the recorder
+        type: call
+        targetComponent: input_recorder
+        targetMethod: removePin
+  - name: readExcerpt
+    narrative:
+      - stepNumber: 1
+        description: Read the parent excerpt
+        type: call
+        targetComponent: externals_repository
+        targetMethod: readExcerpt
+  - name: saveExcerpt
+    narrative:
+      - stepNumber: 1
+        description: Write it through the recorder
+        type: call
+        targetComponent: input_recorder
+        targetMethod: saveExcerpt
+  - name: saveForeignSurface
+    narrative:
+      - stepNumber: 1
+        description: Write it through the recorder
+        type: call
+        targetComponent: input_recorder
+        targetMethod: saveForeignSurface
+  - name: readForeignSurface
+    narrative:
+      - stepNumber: 1
+        description: Read the foreign surface
+        type: call
+        targetComponent: surface_repository
+        targetMethod: getSnapshot
+  - name: listForeignSurfaces
+    narrative:
+      - stepNumber: 1
+        description: List the foreign surfaces
+        type: call
+        targetComponent: surface_repository
+        targetMethod: listSnapshots
+  - name: removeForeignSurface
+    narrative:
+      - stepNumber: 1
+        description: Remove it through the recorder
+        type: call
+        targetComponent: input_recorder
+        targetMethod: removeForeignSurface
+  - name: resolveReference
+    narrative:
+      - stepNumber: 1
+        description: Ask the reference reader, which gathers every source and asks the resolver
+        type: call
+        targetComponent: reference_reader
+        targetMethod: resolveReference
+  - name: pinnedInputs
+    narrative:
+      - stepNumber: 1
+        description: Ask the reference reader for the lock-gated pins
+        type: call
+        targetComponent: reference_reader
+        targetMethod: pinnedInputs
+  - name: referenceSources
+    narrative:
+      - stepNumber: 1
+        description: Ask the reference reader for the gathered sources
+        type: call
+        targetComponent: reference_reader
+        targetMethod: referenceSources
+  - name: resolveWith
+    narrative:
+      - stepNumber: 1
+        description: Ask the pure resolver over the sources handed in
+        type: call
+        targetComponent: reference_resolver
+        targetMethod: resolve
+status: complete
+createdAt: '2026-12-17T21:34:49.892Z'
+updatedAt: '2026-12-17T21:53:28.507Z'

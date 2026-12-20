@@ -58,9 +58,26 @@ methods:
         targetComponent: mcp_core_adapter
         targetMethod: reviseProject
       - stepNumber: 2
+        description: Does the ladder change strand anyone in the searched folders?
+        type: branch
+        condition: search folders were given and the change removes or renames a stage of the ladder
+        onFalseStep: 4
+      - stepNumber: 3
+        description: >-
+          List the consumers in the searched folders, each with the stage it pins this project at,
+          and keep those whose stage the new ladder no longer has as the revision's stranded
+          consumers
+        type: call
+        targetComponent: mcp_surfaces_adapter
+        targetMethod: listConsumers
+      - stepNumber: 4
+        label: answer
         description: >-
           Answer the configuration before and after and the approval parts the change moves, which
-          the human re-locks; as text and structured content
+          the human re-locks (a ladder change moves none), with the stage notes of a ladder change
+          (a removed stage's versions stay; the consumers found pinning a removed stage, each with
+          its alias and folder, or that no folder was searched for them); as text and structured
+          content
         type: return
         outcome: ProjectRevision
   - name: reviseMember
@@ -78,4 +95,4 @@ methods:
         outcome: MemberDescriptionChange
 status: complete
 createdAt: '2026-11-14T16:10:50.103Z'
-updatedAt: '2026-11-29T23:14:23.510Z'
+updatedAt: '2026-12-18T22:32:24.310Z'

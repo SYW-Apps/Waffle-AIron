@@ -66,16 +66,21 @@ methods:
         type: string
   - name: pinExternals
     description: >-
-      Pin the bound project's declared hosted and git externals (the named aliases, else all) from
-      each producer's approved state: snapshots under .wai/externals/ and the entries in
-      .wai/inputs.lock.yaml. A path producer is read live and never pinned. The caller must gate on
-      reach itself.
-    signature: 'pinExternals(aliases?: list<string>): list<ExternalPin>'
+      Pin the bound project's declared hosted and git externals and its staged externals (the named
+      aliases, else all) from each producer's approved state, a staged one from the version its
+      stage holds as `versions` hands it in: snapshots under .wai/externals/ and the entries in
+      .wai/inputs.lock.yaml. An unstaged path producer is read live and never pinned. The caller
+      must gate on reach itself.
+    signature: 'pinExternals(aliases?: list<string>, versions?: list<ProducerStageVersion>): list<ExternalPin>'
     returns: list<ExternalPin>
     params:
       - name: aliases
         type: list<string>
         description: The aliases to pin; all declared externals when omitted
+        optional: true
+      - name: versions
+        type: list<ProducerStageVersion>
+        description: The version each staged external's stage holds now, as the stage gate resolved it
         optional: true
   - name: getExternalsStatus
     description: >-
@@ -83,12 +88,20 @@ methods:
       changed, renamed (named by the producer's rename trace, with the new name) or removed; what
       cannot be compared is EXTERNAL_CHECK_UNAVAILABLE. Offline, no producer is read over the
       network. Writes nothing.
-    signature: 'getExternalsStatus(offline?: bool): list<ExternalStatus>'
+    signature: >-
+      getExternalsStatus(offline?: bool, versions?: list<ProducerStageVersion>):
+      list<ExternalStatus>
     returns: list<ExternalStatus>
     params:
       - name: offline
         type: bool
-        description: Read no producer over the network (default false)
+        description: Read no producer over the network
+        optional: true
+      - name: versions
+        type: list<ProducerStageVersion>
+        description: >-
+          The version each staged external's stage holds now, as the stage gate resolved it: what
+          such an external is compared with
         optional: true
   - name: listExternals
     description: List the bound project's declared externals, how each resolves and what is pinned for it.
@@ -203,6 +216,32 @@ methods:
       (surface_orchestrator.recordPacks). Pure 1:1 forward.
     signatureFrom: surface_orchestrator.recordPacks
     effect: write
+  - name: stageConsumers
+    description: >-
+      Published: the consumers in the searched folders that pin the bound project at a stage, each
+      judged against what a promotion to that stage releases (see
+      surface_orchestrator.stageConsumers) — the impact step of `wairon stage check` and `wairon
+      promote`.
+    signature: >-
+      stageConsumers(stage: string, search: list<string>, root?: string, surface?: SurfaceSnapshot):
+      list<StageConsumerImpact>
+    returns: list<StageConsumerImpact>
+    params:
+      - name: stage
+        type: string
+        description: The stage being promoted to
+      - name: search
+        type: list<string>
+        description: The folders to scan for consumer checkouts
+      - name: root
+        type: string
+        description: 'With git: a folder holding the bound project''s design at the promoted commit'
+        optional: true
+      - name: surface
+        type: SurfaceSnapshot
+        description: 'Without git: the version''s snapshot at project audience'
+        optional: true
+    effect: read
 status: complete
 createdAt: '2026-07-10T23:13:16.280Z'
-updatedAt: '2026-11-27T22:43:11.599Z'
+updatedAt: '2026-12-18T22:26:16.359Z'

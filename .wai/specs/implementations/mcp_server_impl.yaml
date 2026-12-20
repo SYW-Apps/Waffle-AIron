@@ -86,31 +86,49 @@ methods:
         targetMethod: unlockTree
       - stepNumber: 9
         description: >-
+          After a successful answer, tell the long-lived stdio session its resources and prompts
+          lists changed (the agent topology and briefs are derived from the specs): after every
+          spec-write tool, which ran inside the server's tree lock, and after sdd_reset_dev when it
+          wrote, which runs OUTSIDE that lock: it rewrites the tree through a child `wairon reset`
+          that takes the family's tree locks itself, so the server never wraps it in its own lock
+          (the child's lockFamily would otherwise wait on the server and time out) and emits the
+          notification only after the child has answered and released them. A checkpoint writes no
+          spec, so it notifies nothing. Nothing else is owed after a child's reset: what this server
+          remembers of the documents it read (the read-then-write check) is refreshed by its next
+          write itself, which takes the tree lock (step 7), and that lock expires every workspace's
+          freshness, so the write's scan re-reads each document whose file changed and remembers its
+          new bytes before the write; a document the reset removed has no bytes to lose and is
+          written freely. So a write after a reset is checked against the reset's bytes, never
+          refused for them; only a write of a document it never read in that call, which the reset
+          changed, is refused as any other session's change is, and its rerun reads afresh
+        type: local
+      - stepNumber: 10
+        description: >-
           Register tool 'listAgents', which reads the resolved agent registry through the core
           client adapter
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: loadRegistry
-      - stepNumber: 10
+      - stepNumber: 11
         description: >-
           Register tool 'getAgent', which retrieves a single resolved agent's details from the same
           registry
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: loadRegistry
-      - stepNumber: 11
+      - stepNumber: 12
         description: >-
           Register the validation tool, which runs the owner's gate (validateProject) or the family
           run (validateFamily) through the validator client adapter
         type: call
         targetComponent: mcp_validator_adapter
         targetMethod: validateProject
-      - stepNumber: 12
+      - stepNumber: 13
         description: Register loader tools to fetch system, subsystem, and component specs from spec_loader
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: loadSystemSpec
-      - stepNumber: 13
+      - stepNumber: 14
         description: >-
           Resolve the bound root's chaining context through the core adapter; when the root is a
           chained subproject, announce the parent project, the mounting subsystem id, and the
@@ -120,14 +138,14 @@ methods:
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: resolveChainingParent
-      - stepNumber: 14
+      - stepNumber: 15
         description: >-
           Register the member-creating tool, which asks whether the folder a member is created in
           already exists and whether it holds a project configuration
         type: call
         targetComponent: files_adapter
         targetMethod: exists
-      - stepNumber: 15
+      - stepNumber: 16
         description: >-
           Return the bare McpServer instance; the MCP portal mounts its own surface (resources,
           prompts, the hosted-tool advertisement) on it
@@ -237,6 +255,38 @@ methods:
         outcome: either marker present
 lint:
   allow:
+    - code: UNDECLARED_WRITE_CALL
+      at: create
+      covers:
+        - session_practice_store.replace
+        - external_catalogue.setExternalSystem
+        - external_catalogue.removeExternalSystem
+        - review_orchestrator.recordAgentReview
+        - mcp_orchestrator.promoteStage
+        - mcp_orchestrator.checkpoint
+        - mcp_orchestrator.resetDev
+      reason: >-
+        create is the tool registry: the sdd_use_practices handler it registers keeps the session's
+        practice entries (mcp_orchestrator.usePractices narrates that write), the sdd_review handler
+        records an agent review (mcp_orchestrator.review narrates it), the sdd_set_external_system
+        and sdd_remove_external_system handlers write the catalogue
+        (mcp_orchestrator.setExternalSystem and removeExternalSystem narrate them), and the
+        sdd_promote_stage, sdd_checkpoint and sdd_reset_dev handlers run
+        mcp_orchestrator.promoteStage, checkpoint and resetDev, which narrate their writes — not
+        calls create makes. Remove once the registry is split into per-group registration methods.
+      evidence:
+        - >-
+          src/mcp/server.ts:3013 `setExternalSystem(entry, dryRun === true)` and :3032
+          `removeExternalSystem(id, dryRun === true)` are inside the sdd_set_external_system (:3002)
+          / sdd_remove_external_system (:3021) handlers.
+        - >-
+          src/mcp/server.ts:4636-4646 sdd_review handler calls reviewDesign(...); :4562-4566
+          sdd_use_practices keeps sessionPractices, a SessionPracticeStore, in its handler.
+        - >-
+          src/mcp/server.ts:2471 createBareMcpServer (create's symbol); the handlers are closures
+          registered inside it: sdd_set_external_system (:3215), sdd_remove_external_system (:3234),
+          sdd_use_practices (:4885), sdd_review (:4954), sdd_promote_stage (:4989), sdd_checkpoint
+          (:5031), sdd_reset_dev (:5052).
     - code: UNNARRATED_CALL
       at: create
       covers:
@@ -301,6 +351,8 @@ lint:
         - mcp_configuration_orchestrator.reviseDebt
         - mcp_configuration_orchestrator.reviseProject
         - mcp_configuration_orchestrator.reviseMember
+        - mcp_validator_adapter.stageVersions
+        - mcp_orchestrator.promoteStage
       reason: >-
         create is the tool registry: these calls are made by the tool handlers it registers, each
         the tool's own behaviour run when an assistant calls that tool, not calls create makes. Its
@@ -312,28 +364,10 @@ lint:
           src/mcp/server.ts:2258 createBareMcpServer (create's symbol) runs to :4686; the tools are
           registered by reg(server, 'sdd_...', {...}, handler) calls inside it, each handler a
           closure run on tool call (e.g. :4573 sdd_use_practices, :4636 sdd_review).
-    - code: UNDECLARED_WRITE_CALL
-      at: create
-      covers:
-        - session_practice_store.replace
-        - external_catalogue.setExternalSystem
-        - external_catalogue.removeExternalSystem
-        - review_orchestrator.recordAgentReview
-      reason: >-
-        create is the tool registry: the sdd_use_practices handler it registers keeps the session's
-        practice entries (mcp_orchestrator.usePractices narrates that write), the sdd_review handler
-        records an agent review (mcp_orchestrator.review narrates it), and the
-        sdd_set_external_system and sdd_remove_external_system handlers write the catalogue
-        (mcp_orchestrator.setExternalSystem and removeExternalSystem narrate them) — not calls
-        create makes. Remove once the registry is split into per-group registration methods.
-      evidence:
         - >-
-          src/mcp/server.ts:3013 `setExternalSystem(entry, dryRun === true)` and :3032
-          `removeExternalSystem(id, dryRun === true)` are inside the sdd_set_external_system (:3002)
-          / sdd_remove_external_system (:3021) handlers.
-        - >-
-          src/mcp/server.ts:4636-4646 sdd_review handler calls reviewDesign(...); :4562-4566
-          sdd_use_practices keeps sessionPractices, a SessionPracticeStore, in its handler.
+          src/mcp/server.ts:2471 createBareMcpServer (create's symbol); the tools are registered by
+          reg(server, 'sdd_...', {...}, handler) calls inside it, each handler a closure run on tool
+          call (e.g. :4885 sdd_use_practices, :4954 sdd_review).
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-11T12:03:52.464Z'
+updatedAt: '2026-12-20T12:36:29.535Z'

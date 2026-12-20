@@ -18,6 +18,8 @@ dependsOn:
   - extension_orchestrator
   - git_source_adapter
   - files_adapter
+  - reference_reader
+  - git_head_adapter
 lint:
   allow:
     - code: INCOHESIVE_METHODS
@@ -36,4 +38,4 @@ lint:
           './core/index.js'`
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-11T12:06:14.860Z'
+updatedAt: '2026-12-18T10:48:41.945Z'

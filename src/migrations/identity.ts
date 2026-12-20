@@ -147,6 +147,8 @@ export function planRename(family: ProjectFamily, bound: string, request: Migrat
   for (const h of holders) planHolder(plan, family, h, oldId, newId);
   // A reference that names the old id through no alias of its own binds by id: it follows too.
   for (const n of family.nodes) if (!n.aliases.has(oldId) && n.namespace !== target.namespace) respellThrough(plan, family, n.namespace, oldId, newId, target.namespace);
+  // The parent declaring it as a project member: the release key its lock keeps beside its approval, re-keyed.
+  planLockMemberRekey(plan, family, target, oldId, newId);
   // Step 7: the target's own id, and the notes.
   edit(plan, target.namespace, 'id', `${oldId} → ${newId} (${oldId} kept in previousIds)`, { root: target.directory, call: 'renameId', args: [oldId, newId] });
   for (const h of holders.filter((x) => x.external)) planPin(plan, h, oldId, newId);
@@ -165,6 +167,30 @@ export function planRename(family: ProjectFamily, bound: string, request: Migrat
   }
   // Step 8: every project written is re-locked, the renamed one first (the orchestrator lists them).
   return plan;
+}
+
+/**
+ * Step 6 of planRename, for the parent that declares the target as a project
+ * member: when its lock record keeps a `members` entry under the old id, that
+ * entry re-keyed to the new id, its release key kept — evidence beside the
+ * approval, which stays unchanged. The parent is still listed to re-lock (the
+ * renamed member re-locks under a new release key, which the parent's next
+ * release needs), and when that is its only change a note says why. A parent
+ * outside the family read is rewritten by its own next lock.
+ */
+function planLockMemberRekey(plan: MigrationPlan, family: ProjectFamily, target: ProjectNode, oldId: string, newId: string): void {
+  if (target.namespace === '' || target.parent === undefined) return;
+  const parent = familyNode(family, target.parent);
+  if (!parent) return;
+  const recorded = core.approvalRecord(parent.directory)?.members;
+  if (recorded === undefined || ownGet(recorded, oldId) === undefined) return;
+  const onlyChange = !plan.edits.some((e) => e.project === parent.namespace);
+  edit(plan, parent.namespace, 'member', `lock members: ${oldId} → ${newId} in the release keys ${label(parent.namespace)}'s lock keeps beside its approval (evidence: its approval is unchanged)`,
+    { root: parent.directory, call: 'rekeyLockMember', args: [oldId, newId] });
+  // Step 10: a parent whose only change is its re-keyed lock evidence is listed to re-lock too — say why.
+  if (onlyChange) {
+    plan.notes.push(`${label(parent.namespace)} is listed to re-lock although its approval is unchanged: its lock record's \`members\` entry is only re-keyed (${oldId} → ${newId}), but the renamed member re-locks under its new id, so its release key changes, and ${label(parent.namespace)}'s next release needs that entry refreshed to the new key by a re-lock.`);
+  }
 }
 
 /**
@@ -189,7 +215,7 @@ function outsideConsumers(family: ProjectFamily, target: ProjectNode, newId: str
     .map((c) => {
       const where = path.relative(target.directory, c.directory) || '.';
       return c.section === 'members'
-        ? `Outside this family: ${c.project} (${where}) declares this project as its member "${c.alias}" — nothing there is written, and it records nothing about this project: it reads this project's own committed lock, so re-lock this project as "${newId}" at its own root.`
+        ? `Outside this family: ${c.project} (${where}) declares this project as its member "${c.alias}" — nothing there is written, and it records nothing of this project's approval: it reads this project's own committed lock, so re-lock this project as "${newId}" at its own root (the release key its lock keeps beside its approval is rewritten by its next lock).`
         : `Outside this family: ${c.project} (${where}) declares this project as its external "${c.alias}" — nothing there is written. It must rewrite that external's project to "${newId}" and re-pin it (\`wairon externals pin ${c.alias}\` there; its next gate reports the id change).`;
     });
 }
@@ -322,7 +348,7 @@ function repinIntactConsumers(plan: MigrationPlan, family: ProjectFamily, bound:
 // ── write ───────────────────────────────────────────────────────────────────
 
 /** The order the writes run in: references, then the alias tables, then the producer ids, then the id, then the pins. */
-const PHASES = ['rewriteReferences', 'renameAlias', 'repointExternal', 'renameId', 'renamePin', 'pinExternals'];
+const PHASES = ['rewriteReferences', 'renameAlias', 'rekeyLockMember', 'repointExternal', 'renameId', 'renamePin', 'pinExternals'];
 
 /** iidentity_migration.write — make a confirmed rename or alias-rename plan's writes in the rehearsal roots. Idempotent. */
 export function write(plan: MigrationPlan, rehearsal: Rehearsal): void {
@@ -336,16 +362,37 @@ export function write(plan: MigrationPlan, rehearsal: Rehearsal): void {
   }
   // Steps 3-4: each holder's aliases rekeyed and externals repointed.
   for (const e of planned.filter((x) => x.write.call === 'renameAlias')) writeOne(rehearsal, e.write);
+  // Steps 4-5: on a project rename, the parent's lock `members` entry re-keyed (an alias rename writes nothing here).
+  if (plan.request.verb === 'rename') {
+    for (const e of planned.filter((x) => x.write.call === 'rekeyLockMember')) writeOne(rehearsal, e.write);
+  }
+  // Step 6: each holder's externals repointed.
   for (const e of planned.filter((x) => x.write.call === 'repointExternal')) writeOne(rehearsal, e.write);
-  // Steps 5-6: a project rename moves the id.
+  // Steps 7-8: a project rename moves the id.
   if (plan.request.verb === 'rename') {
     for (const e of planned.filter((x) => x.write.call === 'renameId')) writeOne(rehearsal, e.write);
   }
-  // Step 7: last, the pins carried.
+  // Step 9: last, the pins carried.
   for (const e of planned.filter((x) => x.write.call === 'renamePin')) writeOne(rehearsal, e.write);
-  // Step 8: each family consumer's intact pin taken again.
+  // Step 10: each family consumer's intact pin taken again.
   for (const e of planned.filter((x) => x.write.call === 'pinExternals')) writeOne(rehearsal, e.write);
-  // Step 9: every hop was a scoped binding; the caller's is back.
+  // Step 11: every hop was a scoped binding; the caller's is back.
+}
+
+/**
+ * Steps 4-5 of write, under the parent's rehearsal root: its lock record read,
+ * and, when it keeps a `members` entry under the old id, written back with
+ * that entry re-keyed to the new id, the release key and every other field
+ * kept — the approval unchanged.
+ */
+function rekeyLockMember(oldId: string, newId: string): void {
+  // Step 4: the parent's lock record.
+  const record = core.approvalRecord();
+  const key = record?.members !== undefined ? ownGet(record.members, oldId) : undefined;
+  if (!record || key === undefined) return;
+  // Step 5: the entry re-keyed, everything else kept.
+  const { [oldId]: _old, ...rest } = record.members!;
+  core.writeLockRecord({ ...record, members: { ...rest, [newId]: key } });
 }
 
 /** The planned reference edits grouped per spec, in plan order. */
@@ -364,6 +411,7 @@ function writeOne(rehearsal: Rehearsal, w: PlannedWrite): void {
   runWithProjectRoot(rehearsalRoot(rehearsal, w.root), () => {
     switch (w.call) {
       case 'renameAlias': return core.renameAlias(args[0], args[1]);
+      case 'rekeyLockMember': return rekeyLockMember(args[0], args[1]);
       case 'repointExternal': return core.repointExternal(args[0], args[1], args[2]);
       case 'renameId': return core.renameId(args[0], args[1]);
       case 'renamePin': return surfaces.renamePin(args[0], args[1], args[2]);

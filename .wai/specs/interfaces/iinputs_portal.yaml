@@ -1,0 +1,94 @@
+id: iinputs_portal
+name: Inputs Portal Interface
+description: The project's inputs and the one reference resolver, published in-process to the other subsystems.
+component: inputs_portal
+methods:
+  - name: readLock
+    description: The inputs lock, or null when none was written.
+    signature: 'readLock(): InputsLock?'
+    returns: InputsLock?
+    params: []
+    effect: read
+  - name: saveLock
+    description: Replace the inputs lock.
+    signatureFrom: input_recorder.saveLock
+    effect: write
+  - name: readPin
+    description: >-
+      The pinned snapshot file of an alias, or null. The file alone: whether it counts as a pin is
+      pinnedInputs' to say.
+    signature: 'readPin(alias: string): SurfaceSnapshot?'
+    returns: SurfaceSnapshot?
+    params:
+      - name: alias
+        type: string
+    effect: read
+  - name: savePin
+    description: Replace the pinned snapshot file of an alias.
+    signatureFrom: input_recorder.savePin
+    effect: write
+  - name: removePin
+    description: Remove the pinned snapshot file of an alias; whether one existed.
+    signatureFrom: input_recorder.removePin
+    effect: write
+  - name: readExcerpt
+    description: A part's pinned parent excerpt, or null.
+    signature: 'readExcerpt(project: string): ParentExcerpt?'
+    returns: ParentExcerpt?
+    params:
+      - name: project
+        type: string
+        description: The parent's project id
+    effect: read
+  - name: saveExcerpt
+    description: Replace a part's pinned parent excerpt.
+    signatureFrom: input_recorder.saveExcerpt
+    effect: write
+  - name: saveForeignSurface
+    description: Upsert an imported foreign surface snapshot; its stored file name.
+    signatureFrom: input_recorder.saveForeignSurface
+    effect: write
+  - name: readForeignSurface
+    description: The imported foreign surface of a producing project, or null.
+    signature: 'readForeignSurface(projectName: string): SurfaceSnapshot?'
+    returns: SurfaceSnapshot?
+    params:
+      - name: projectName
+        type: string
+    effect: read
+  - name: listForeignSurfaces
+    description: Every imported foreign surface at the bound root.
+    signature: 'listForeignSurfaces(): list<SurfaceSnapshot>'
+    returns: list<SurfaceSnapshot>
+    params: []
+    effect: read
+  - name: removeForeignSurface
+    description: Delete a producing project's imported foreign surface; whether one existed.
+    signatureFrom: input_recorder.removeForeignSurface
+    effect: write
+  - name: resolveReference
+    description: >-
+      Answer one cross-project reference of the bound project through the one reference resolver,
+      over every source.
+    signatureFrom: reference_reader.resolveReference
+    effect: read
+  - name: pinnedInputs
+    description: The bound project's pinned inputs, lock-gated.
+    signatureFrom: reference_reader.pinnedInputs
+    effect: read
+  - name: referenceSources
+    description: >-
+      Everything the bound project may read for a cross-project reference, gathered once and
+      complete, for a caller that resolves many references.
+    signatureFrom: reference_reader.referenceSources
+    effect: read
+  - name: resolveWith
+    description: >-
+      The pure resolver itself, over sources the caller already gathered (referenceSources): for a
+      caller that resolves many references in one run, such as the validator, so each reference
+      costs no read. Reads nothing.
+    signatureFrom: reference_resolver.resolve
+    effect: none
+status: complete
+createdAt: '2026-12-17T21:34:35.593Z'
+updatedAt: '2026-12-17T21:53:27.456Z'

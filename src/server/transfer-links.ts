@@ -4,15 +4,20 @@ import * as transferLinkStore from './transfer-link-store.js';
 import { authenticateCredential, principalOfSubject } from './auth.js';
 import { authorize } from './authorization.js';
 import { resolveProjectBinding } from './projects.js';
+import * as hostedPromotion from './hosted-promotion.js';
+import { releaseKeyId, StageVersionBundleFileSchema, type StageVersion } from '../models/stages.js';
+import { parseYaml } from '../utils/yaml.js';
 import { appendAuditEvent, effectiveAuditPolicy } from './audit.js';
 import { AdminAuthError, ForbiddenError, TransferLinkNotFoundError } from './errors.js';
 import { MAX_BODY_BYTES } from './httpio.js';
+import { describeDecision } from './types.js';
 import type { TreeExportResult, TreeImportResult } from '../core/treetransfer.js';
 import type {
   AuditEvent,
   HostConfig,
   Principal,
   PrincipalSubject,
+  StageVersionDelivery,
   TransferDownload,
   TransferLink,
   TransferLinkRecord,
@@ -24,8 +29,8 @@ import type {
 // ---------------------------------------------------------------------------
 // Transfer Link Orchestrator (sdd_host)
 //
-// Issue and redeem the single-use links that move a hosted project's spec tree
-// outside a tool call. A token is 32 random bytes in base64url; the store keeps
+// Issue and redeem the single-use links that move a hosted project's spec tree,
+// or one of its stage versions, outside a tool call. A token is 32 random bytes in base64url; the store keeps
 // its SHA-256 digest. A link lives 15 minutes. Issuing authenticates the
 // presented credential; redeeming presents none, and evaluates the recorded
 // subject's permissions again, binding the project exactly as a tool call
@@ -39,6 +44,9 @@ const LINK_TTL_MS = 15 * 60 * 1000;
 const INLINE_LIMIT_BASE64 = 32 * 1024;
 
 const ARCHIVE_CONTENT_TYPE = 'application/zip';
+
+/** A stage version bundle file's media type. */
+const BUNDLE_CONTENT_TYPE = 'application/yaml';
 
 /** A freshly minted token and the SHA-256 digest the store keeps. */
 interface MintedToken {
@@ -130,12 +138,12 @@ export function deliverTree(
   return { ...exportDetails(exported), delivery: 'link', reason, download: downloadLink(minted.token, record.expiresAt, exported.suggestedFileName) };
 }
 
-function downloadLink(token: string, expiresAt: string, fileName: string): TransferLink {
+function downloadLink(token: string, expiresAt: string, fileName: string, contentType: string = ARCHIVE_CONTENT_TYPE): TransferLink {
   const linkPath = `/transfer/${token}`;
   return {
     path: linkPath,
     method: 'GET',
-    contentType: ARCHIVE_CONTENT_TYPE,
+    contentType,
     expiresAt,
     howTo: `curl -fsS -o ${fileName} <server-address>${linkPath}`,
   };
@@ -200,11 +208,11 @@ function boundSubject(cfg: HostConfig, record: TransferLinkRecord): Principal {
 }
 
 /** The audit event a successful redemption records: the project, the recorded subject as actor, the link as the door. */
-function redemptionEvent(record: TransferLinkRecord, action: string, metadata: Record<string, unknown>): AuditEvent {
+function redemptionEvent(record: TransferLinkRecord, action: string, metadata: Record<string, unknown>, level: AuditEvent['level'] = 'info'): AuditEvent {
   return {
     id: '',
     timestamp: '',
-    level: 'info',
+    level,
     category: 'project',
     action,
     outcome: 'success',
@@ -235,15 +243,20 @@ export function redeemDownload(cfg: HostConfig, token: string): TransferDownload
   if (authorize(cfg.dataDir, principal, 'project:read', 'project', taken.record.projectId).value !== 'yes') {
     throw new ForbiddenError('the subject that asked for this link may no longer read the project');
   }
-  // Step 13-15: the download's own audit event, best effort.
-  const event = redemptionEvent(taken.record, 'project.tree_downloaded', { door: 'transfer-link' });
+  // Step 13-15: the download's own audit event, named by the kept file, best effort.
+  const bundle = taken.record.contentType === BUNDLE_CONTENT_TYPE;
+  const event = redemptionEvent(taken.record, bundle ? 'stage.version_downloaded' : 'project.tree_downloaded', { door: 'transfer-link' });
   try {
     appendAuditEvent(cfg.dataDir, event, effectiveAuditPolicy(cfg));
   } catch (failure) {
     logAuditFailure(event, failure);
   }
-  // Step 16: the kept archive and its file name.
-  return { archive: taken.archive ?? new Uint8Array(), suggestedFileName: taken.record.suggestedFileName ?? `${taken.record.projectId}.waitree` };
+  // Step 16: the kept file, its file name and its media type.
+  return {
+    archive: taken.archive ?? new Uint8Array(),
+    suggestedFileName: taken.record.suggestedFileName ?? `${taken.record.projectId}.waitree`,
+    contentType: taken.record.contentType ?? ARCHIVE_CONTENT_TYPE,
+  };
 }
 
 /**
@@ -279,4 +292,133 @@ export function redeemUpload(cfg: HostConfig, token: string, archive: Uint8Array
   }
   // Step 18: the import result.
   return result;
+}
+
+/** The bundle's version record, read from its bytes: the details a stage export answers. */
+function bundledVersion(bytes: Uint8Array): StageVersion {
+  return StageVersionBundleFileSchema.parse(parseYaml(Buffer.from(bytes).toString('utf8'), 'bundle')).version;
+}
+
+/**
+ * itransfer_link_orchestrator.deliverStageVersion — export one version of a
+ * stage of the project (project:read over the bound record) and deliver its
+ * bundle file inline as base64, or keep it and answer a single-use download
+ * link answering application/yaml.
+ */
+export function deliverStageVersion(
+  cfg: HostConfig,
+  credential: string | null,
+  project: string,
+  stage: string,
+  number: number,
+  delivery?: TreeDeliveryKind,
+): StageVersionDelivery {
+  // Step 1: authenticate the credential.
+  const principal = authenticateCredential(cfg.dataDir, credential);
+  // Step 2: bind the project exactly as a tool call binds it.
+  const binding = resolveProjectBinding(cfg.dataDir, principal, project);
+  // Steps 3-5: project:read over the bound project; nothing bound reads as not yes.
+  if (!binding || authorize(cfg.dataDir, principal, 'project:read', 'project', binding.projectId).value !== 'yes') {
+    throw new ForbiddenError('exporting a stage version requires project:read over the project');
+  }
+  // Step 6: pack the version from the bound record's stage store.
+  const bytes = hostedPromotion.packVersion(cfg, binding.projectId, stage, number);
+  const version = bundledVersion(bytes);
+  const bundleBase64 = Buffer.from(bytes).toString('base64');
+  const details = {
+    stage: version.stage,
+    number: version.number,
+    releaseKey: releaseKeyId(version.key),
+    suggestedFileName: `${binding.projectId}.${version.stage}.${version.number}.yaml`,
+  };
+  // Step 7: inline when asked, or when unset and within the inline limit.
+  if (delivery === 'inline' || (delivery === undefined && bundleBase64.length <= INLINE_LIMIT_BASE64)) {
+    // Step 8: the bundle inline.
+    const reason = delivery === 'inline' ? 'inline delivery was asked for' : `the base64 bundle is within the inline limit of ${INLINE_LIMIT_BASE64} bytes`;
+    return { ...details, delivery: 'inline', reason, bundleBase64 };
+  }
+  // Steps 9-10: a credential with no subject behind it gets no link.
+  if (hasNoLinkSubject(principal)) {
+    throw new Error('a transfer link needs a credential with a subject behind it — ask for inline delivery instead');
+  }
+  // Step 11: mint the token and assemble the download record.
+  const minted = mintToken();
+  const record: TransferLinkRecord = {
+    ...baseRecord(minted.digest, 'download', binding.projectId, principal),
+    suggestedFileName: details.suggestedFileName,
+    contentType: BUNDLE_CONTENT_TYPE,
+  };
+  // Step 12: keep the record with the bundle file.
+  transferLinkStore.keep(cfg.dataDir, record, bytes);
+  // Step 13: the details without the bytes, and the download link.
+  const reason = delivery === 'link' ? 'link delivery was asked for' : `the base64 bundle is above the inline limit of ${INLINE_LIMIT_BASE64} bytes`;
+  return { ...details, delivery: 'link', reason, download: downloadLink(minted.token, record.expiresAt, details.suggestedFileName, BUNDLE_CONTENT_TYPE) };
+}
+
+/** The stage upload link: PUT /transfer/stage/<token>, the bundle file as the raw body. */
+function stageUploadLink(token: string, expiresAt: string): TransferLink {
+  const linkPath = `/transfer/stage/${token}`;
+  return {
+    path: linkPath,
+    method: 'PUT',
+    contentType: BUNDLE_CONTENT_TYPE,
+    expiresAt,
+    maxBytes: MAX_BODY_BYTES,
+    howTo: `curl -fsS -X PUT -H 'content-type: ${BUNDLE_CONTENT_TYPE}' --data-binary @<bundle-file>.yaml <server-address>${linkPath}`,
+  };
+}
+
+/**
+ * itransfer_link_orchestrator.openStageUpload — hand out an upload link whose
+ * PUT puts the stage version bundle it carries back into the project's stage
+ * store. Requires stage:promote now (yes only) and again at redemption.
+ */
+export function openStageUpload(cfg: HostConfig, credential: string | null, project: string): TransferLink {
+  // Step 1: authenticate the credential.
+  const principal = authenticateCredential(cfg.dataDir, credential);
+  // Steps 2-4: stage:promote over the project, yes only (an import runs no approval request).
+  const promote = authorize(cfg.dataDir, principal, 'stage:promote', 'project', project);
+  if (promote.value !== 'yes') {
+    throw new ForbiddenError(`importing a stage version requires stage:promote over the project (decided at ${describeDecision(promote)})`);
+  }
+  // Steps 5-6: a credential with no subject behind it gets no link.
+  if (hasNoLinkSubject(principal)) {
+    throw new Error('a transfer link needs a credential with a subject behind it — import inline with bundleBase64 instead');
+  }
+  // Step 7: mint the token and assemble the stage-upload record.
+  const minted = mintToken();
+  const record = baseRecord(minted.digest, 'stage-upload', project, principal);
+  // Step 8: keep the record.
+  transferLinkStore.keep(cfg.dataDir, record);
+  // Step 9: the upload link.
+  return stageUploadLink(minted.token, record.expiresAt);
+}
+
+/**
+ * itransfer_link_orchestrator.redeemStageUpload — take the stage upload link
+ * (gone afterwards, whatever follows), re-authorize the recorded subject's
+ * stage:promote now, and put the bundle back into the project's stage store.
+ */
+export function redeemStageUpload(cfg: HostConfig, token: string, bundle: Uint8Array): StageVersion {
+  // Steps 1-3: take the stage-upload record; nothing taken (a tree upload link included) is not found.
+  const taken = transferLinkStore.take(cfg.dataDir, digestOf(token), 'stage-upload');
+  if (!taken) throw new TransferLinkNotFoundError();
+  const record = taken.record;
+  // Steps 4-9: the recorded subject, with the project bound for it.
+  const principal = boundSubject(cfg, record);
+  // Steps 10-12: stage:promote over the project now.
+  if (authorize(cfg.dataDir, principal, 'stage:promote', 'project', record.projectId).value !== 'yes') {
+    throw new ForbiddenError('the subject that asked for this link may no longer import stage versions into the project');
+  }
+  // Step 13: put the bundle back, under the record's tree write lock; refusals rise unchanged.
+  const version = hostedPromotion.unpackVersion(cfg, record.projectId, bundle);
+  // Steps 14-16: the import's own audit event, best effort.
+  const event = redemptionEvent(record, 'stage.imported', { door: 'transfer-link', stage: version.stage, number: version.number }, 'security');
+  try {
+    appendAuditEvent(cfg.dataDir, event, effectiveAuditPolicy(cfg));
+  } catch (failure) {
+    logAuditFailure(event, failure);
+  }
+  // Step 17: the version's record.
+  return version;
 }

@@ -79,6 +79,7 @@ export const externalReachesRule: SddRule = {
         if (ctx.projectOf(sub.id) === project && !sub.id.includes('::')) names.set(nameKey(sub.id), `the project's own subsystem "${sub.id}"`);
       }
       for (const alias of node?.aliases.keys() ?? []) names.set(nameKey(alias), `the project's member or external "${alias}"`);
+      // Step 4: the bound root's declared members too, a member the scan did not follow included.
       if (project === '') for (const member of ctx.declaredMembers ?? []) names.set(nameKey(member.alias), `the project's member "${member.alias}"`);
       for (const external of node?.externals ?? []) names.set(nameKey(external.alias), `the project's declared external "${external.alias}"`);
       ownCodeCache.set(project, names);

@@ -85,9 +85,9 @@ fields:
     type: list<SurfaceSnapshot>
     description: >-
       The foreign surface snapshots (exchanged or authored imports in .wai/surfaces/) the bound root
-      holds, which references into a foreign provider are checked against. Only the bound root's
-      own: no member's snapshots are pooled or consulted (the mount-pool lookup is retired with
-      resolve-through-parent).
+      holds, taken from referenceSources: the last step of the one resolver, for a name no declared
+      alias or import supplies. Only the bound root's own: no member's snapshots are pooled or
+      consulted.
     optional: false
   - name: codeModel
     type: CodeModel
@@ -174,18 +174,19 @@ fields:
     type: list<PinnedExternal>
     description: >-
       The bound project's declared hosted and git externals (and referenced git or hosted members)
-      with their lock entries and pinned snapshots, read by the validator from the project's own
-      .wai/inputs.lock.yaml and .wai/externals files: what a reference into a project outside the
-      scan is judged against. Never the live producer of a hosted or git source. A path producer is
-      never here: it is a node of the scan, read live. Empty on a candidate run.
+      with their lock entries and pinned snapshots, taken from referenceSources: a snapshot counts
+      only with its lock entry, as reference_resolver.pins decides. What a reference into a project
+      outside the scan is judged against. Never the live producer of a hosted or git source. A path
+      producer is never here: it is a node of the scan, read live. Empty on a candidate run.
     optional: false
   - name: declaredMembers
     type: list<DeclaredMember>
     description: >-
       The bound root's declared members (project_config.declaredMembers), read by the validator from
-      its configuration (stage 8), so the member-declarations rule names a member declared with the
-      deprecated long-form `path` without I/O. Absent when the root has no readable configuration,
-      and on a candidate run.
+      its configuration (stage 8), so the external-reaches rule (integrity_rules.externalReaches
+      step 4) counts each member alias of the bound root among the project's own names
+      (EXTERNAL_SYSTEM_IS_OWN_CODE) without I/O, a member the scan did not follow included. Absent
+      when the root has no readable configuration, and on a candidate run.
     optional: true
   - name: signatureFacts
     type: SignatureFacts
@@ -325,6 +326,16 @@ fields:
       The file each grouped subsystem was read from, by subsystem id: the groups rule reports a
       subsystem whose folder is not its group's (GROUP_MISPLACED). Absent with groups
     optional: true
+  - name: referenceSources
+    type: ReferenceSources
+    description: >-
+      Everything the bound project may read for a cross-project reference, gathered once by the
+      validator through the core adapter (reference_reader.referenceSources): own and live export
+      tables, aliases with their `use` imports and lock-gated pins, a part's parent excerpt, foreign
+      surface snapshots. Every reference query of the context answers through the one reference
+      resolver over these sources, so the gate, authoring, signatures and briefs agree. Absent on a
+      candidate run.
+    optional: true
 methods:
   - name: isComponentDraft
     signature: 'isComponentDraft(compId: string): boolean'
@@ -412,12 +423,12 @@ methods:
     description: >-
       The declared contract entry a reference that leaves the bound project lands on, so the
       contract checks (method exposed, capability served, guarantees declared, the Adapter-to-Portal
-      shape) judge it like a local one. A reference whose alias names a declared external is looked
-      up in that alias's pinned snapshot, by public name only; any other reference into a foreign
-      provider is looked up in the bound root's own foreign snapshots, matched by provider, and
-      snapshots of several providers that disagree on the contract make it ambiguous. No member's
-      snapshots are consulted, and a reference resolveCrossProject does not report resolved is never
-      looked up here.
+      shape) judge it like a local one: the reference resolver's answer over referenceSources, as a
+      contract. A declared alias answers through its own source only (its pin, by public name; a
+      contract or a type); a bare name through the imports that may supply it, then the foreign
+      snapshots, which make it ambiguous when providers disagree on the contract. A declared but
+      unpinned alias never falls through to a foreign snapshot. No member's snapshots are consulted,
+      and a reference resolveCrossProject does not report resolved is never looked up here.
   - name: interfaceMethodsOf
     signature: 'interfaceMethodsOf(compId: string): MethodSignature[]'
     returns: list<MethodSignature>
@@ -506,33 +517,34 @@ methods:
     returns: ReferenceResolution?
     description: >-
       The owner's resolution of one reference the scan recorded (the project graph's authored
-      references), before any severity: null for a reference that stays inside the bound project. A
-      reference bound to a contained member or a path producer (a node of the scan, read live) is
-      resolved against that project's live L0 export table (exported: resolved; unexported:
-      missing). A reference bound outside the scan — an alias of a declared hosted or git external,
-      or a path producer whose folder is missing — is resolved against pinnedExternals only: no pin
-      is unavailable, a public name or member the pinned snapshot does not carry is missing, one it
-      carries is resolved. A bare name of form import is resolved by the scan's import binding,
-      completed here for externals outside the scan: the names each such external's `use` supplies
-      are read from its pin (every exported name, closure-only types excluded, for `*`), compared by
-      nameKey, with the same precedence — an explicit name beats a `*`, one supplier resolves, two
-      are ambiguous (IMPORT_AMBIGUOUS), none leaves the name unresolved with a hint. A reference
-      that reaches a project the bound project does not declare, or names a first segment that is
-      neither one of its subsystems, a declared alias nor the provider of a foreign snapshot, is
-      forbidden. A deprecated form that names no alias is unavailable. The result carries the owner,
-      the call site, the canonical target, the import it came through and the digest of the input it
-      was judged against, so every rule that reads it agrees and only project-boundaries reports a
-      non-resolved outcome.
+      references), before any severity: null for a reference that stays inside the bound project. It
+      is the one reference resolver's answer over referenceSources
+      (validator_core_adapter.resolveWith), mapped onto an outcome: a reference the scan bound to a
+      contained member or a path producer (read live) is exported (resolved) or unexported
+      (missing); a reference the scan left outside (an alias of a git or hosted member or external,
+      or an import that may name one) is answered through that alias's pin alone: a name the pin
+      carries is resolved, one it does not is missing, and an alias holding no pin is unpinned,
+      which no rule reports per reference (EXTERNAL_UNPINNED names the alias once). A bare name of
+      form import takes the resolver's import step: an explicit name beats a `*`, one supplier
+      resolves, two are ambiguous (IMPORT_AMBIGUOUS), none leaves it unresolved with the hint. A
+      path producer whose folder is missing, and a deprecated form that names no alias, are
+      unavailable. A reference that reaches a project the bound project does not declare, or names a
+      first segment that is neither one of its subsystems, a declared alias nor the provider of a
+      foreign snapshot, is forbidden. The result carries the owner, the call site, the canonical
+      target, the import it came through and the digest of the input it was judged against, so every
+      rule that reads it agrees and only project-boundaries reports a non-resolved outcome (never
+      unpinned).
   - name: importHint
     signature: 'importHint(name: string): string | null'
     returns: string?
     description: >-
-      For a bare name that resolves nowhere: the declared external or member of the bound project
-      whose table (a member's live one, an external's pin) exports a name with the same nameKey
-      without the project importing it, and the `use` line that would — `externals.shared.use:
-      [waffler-error]`. Null when no declared dependency exports it: the lookup never leaves the
-      project's own alias table. The unresolved-reference rules (UNDEFINED_TYPE_REFERENCE,
-      INVALID_DEPENDENCY_REFERENCE, INVALID_TARGET_COMPONENT_REFERENCE) append it to their message.
+      For a bare name that resolves nowhere: the hint of the reference resolver's unresolved answer
+      over referenceSources, naming the declared external or member whose source (a member's live
+      table, an external's pin) exports a name with the same nameKey without the project importing
+      it, and the `use` line that would: `externals.shared.use: [waffler-error]`. Null when no
+      declared dependency exports it: the lookup never leaves the project's own alias table. The
+      unresolved-reference rules (UNDEFINED_TYPE_REFERENCE, INVALID_DEPENDENCY_REFERENCE,
+      INVALID_TARGET_COMPONENT_REFERENCE) append it to their message.
   - name: severityOf
     signature: 'severityOf(code: string, specId: string): string | undefined'
     returns: string?
@@ -551,10 +563,11 @@ methods:
     returns: string?
     description: >-
       For a dotted type reference `<first>.<name>` whose first segment is an alias the bound project
-      declares (a member or an external) rather than one of its subsystems, and whose supplier
-      exports the name: the `alias::publicName` text it must be written as; null otherwise. The
-      type-reference rules append it to UNDEFINED_TYPE_REFERENCE, so the finding says the project is
-      another project and how to name its type.
+      declares (a member or an external) rather than one of its subsystems, and whose source exports
+      the name as the reference resolver reads it over referenceSources: the `alias::publicName`
+      text it must be written as; null otherwise. The type-reference rules append it to
+      UNDEFINED_TYPE_REFERENCE, so the finding says the project is another project and how to name
+      its type.
   - name: projectOf
     signature: 'projectOf(specId: string): string'
     params:
@@ -629,13 +642,13 @@ methods:
     returns: string?
     description: >-
       For a bare name: the `alias::publicName` that a declared member or external of the bound
-      project supplies for it through a `*` import (its `use` lists `*` and its table exports the
-      name, compared by nameKey; a member's live table, an external's pin), and the `use` line that
-      imports it, as `alias::publicName (<section>.<alias>.use: [*])`; null when no `*` import
-      supplies it. A NAMED import a local spec hides is not counted: that is
-      IMPORT_SHADOWED_BY_LOCAL, an error, already. Read by the type-ref-scope rule to tell that a
-      local type hides a name a glob import brings in. Pure over the alias table the context already
-      holds.
+      project supplies for it through a `*` import (its `use` lists `*` and its source exports the
+      name, compared by nameKey: a member's live table, an external's pin, as the reference resolver
+      reads them over referenceSources), and the `use` line that imports it, as `alias::publicName
+      (<section>.<alias>.use: [*])`; null when no `*` import supplies it. A NAMED import a local
+      spec hides is not counted: that is IMPORT_SHADOWED_BY_LOCAL, an error, already. Read by the
+      type-ref-scope rule to tell that a local type hides a name a glob import brings in. Pure over
+      the sources the context already holds.
   - name: catalogueOf
     signature: 'catalogueOf(specId: string): catalogue_read'
     params:
@@ -722,4 +735,4 @@ methods:
     sourcePath: src/core/rules/request-pipeline.ts
 sourcePath: src/core/rules/types.ts
 createdAt: '2026-07-14T18:57:12.033Z'
-updatedAt: '2026-12-15T10:20:13.055Z'
+updatedAt: '2026-12-19T19:13:20.111Z'

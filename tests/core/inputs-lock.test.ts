@@ -141,7 +141,7 @@ describe('pinExternals — a path producer is read live and never pinned', () =>
     writeShop(shop, { externals: { ledger: { source: { path: '../ledger' } }, remote: { source: { git: 'file:///nowhere.git' } } } });
     bind(shop);
     expect(listPinnedExternals().map((p) => p.alias)).toEqual(['remote']);
-    expect(unpinned()).toEqual(['remote']);
+    expect(unpinned().map((p) => p.alias)).toEqual(['remote']);
   });
 });
 

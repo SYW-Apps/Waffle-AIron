@@ -55,3 +55,21 @@ export {
   // producer's root, whether its design is approved as it stands (a pin requires it).
   diffAgainstApproval,
 } from '../index.js';
+// The project's inputs, read and written through sdd_core's published inputs
+// portal: the inputs lock, the pinned snapshots, a part's parent excerpt and
+// the imported foreign surfaces — and the lock-gated pinned inputs, the one
+// answer to which pin counts.
+export {
+  readLock,
+  saveLock,
+  readPin,
+  savePin,
+  removePin,
+  readExcerpt,
+  saveExcerpt,
+  saveForeignSurface,
+  readForeignSurface,
+  listForeignSurfaces,
+  removeForeignSurface,
+  pinnedInputs,
+} from '../inputs-portal.js';

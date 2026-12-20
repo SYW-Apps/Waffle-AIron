@@ -221,6 +221,83 @@ methods:
         type: call
         targetComponent: project_config_portal
         targetMethod: readCatalogue
+  - name: referenceSources
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core subsystem's published inputs portal
+        type: call
+        targetComponent: inputs_portal
+        targetMethod: referenceSources
+  - name: resolveReference
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core subsystem's published inputs portal
+        type: call
+        targetComponent: inputs_portal
+        targetMethod: resolveReference
+  - name: resolveWith
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core subsystem's published inputs portal
+        type: call
+        targetComponent: inputs_portal
+        targetMethod: resolveWith
+  - name: designDigestsOf
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: designDigestsOf
+  - name: stageHolding
+    narrative:
+      - stepNumber: 1
+        description: Forward to the stage portal
+        type: call
+        targetComponent: stage_portal
+        targetMethod: holding
+  - name: stageVersions
+    narrative:
+      - stepNumber: 1
+        description: Forward to the stage portal
+        type: call
+        targetComponent: stage_portal
+        targetMethod: versions
+  - name: stagedSources
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core portal, with `offline`
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: stagedSources
+  - name: promoteStage
+    narrative:
+      - stepNumber: 1
+        description: Forward to the stage portal
+        type: call
+        targetComponent: stage_portal
+        targetMethod: promote
+  - name: readInputsLock
+    narrative:
+      - stepNumber: 1
+        description: Forward to the inputs portal
+        type: call
+        targetComponent: inputs_portal
+        targetMethod: readLock
+  - name: restoreStage
+    narrative:
+      - stepNumber: 1
+        description: Forward to the stage portal
+        type: call
+        targetComponent: stage_portal
+        targetMethod: restore
+  - name: memberSource
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core portal, with the alias, the stage and `offline`
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: memberSource
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-07T18:29:14.168Z'
+updatedAt: '2026-12-19T17:02:31.465Z'

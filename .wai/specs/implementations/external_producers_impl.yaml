@@ -51,11 +51,13 @@ methods:
         type: loop
         loopKind: forEach
         over: the consumer node's externals and referenced project members
-        endStep: 21
+        endStep: 24
       - stepNumber: 8
-        description: Is the producer in the family?
+        description: >-
+          Is the producer in the family, and read live? A staged one (its declaration names a stage
+          other than dev) never is: it is bound like a pinned producer below
         type: branch
-        condition: the external's sourceKind is family
+        condition: the external's sourceKind is family and it names no stage
         onFalseStep: 11
       - stepNumber: 9
         description: Map the consumer's references into the producer onto the producer's public names
@@ -65,7 +67,7 @@ methods:
       - stepNumber: 10
         description: A family producer is bound
         type: jump
-        toStep: 21
+        toStep: 24
       - stepNumber: 11
         label: outside
         description: >-
@@ -77,27 +79,49 @@ methods:
         targetComponent: spec_loader
         targetMethod: pinnedUsage
       - stepNumber: 12
+        label: staged
+        description: >-
+          Does the declaration name a stage (DeclaredExternal.stage, dev read as none)? A staged
+          producer is bound at the version its stage holds, handed in by the caller (the stage gate
+          resolves it: this component cannot judge a release), and is never read live, whatever its
+          source
+        type: branch
+        condition: the external names a stage
+        onFalseStep: 15
+      - stepNumber: 13
+        description: >-
+          Bind it at the version its stage holds, as `versions` hands it in, or with the reason it
+          cannot be
+        type: call
+        targetComponent: external_producers
+        targetMethod: bindStaged
+      - stepNumber: 14
+        description: A staged producer is bound
+        type: jump
+        toStep: 24
+      - stepNumber: 15
+        label: gitSource
         description: Is the producer in a git repository?
         type: branch
         condition: the producer's source is git
-        onFalseStep: 19
-      - stepNumber: 13
+        onFalseStep: 22
+      - stepNumber: 16
         description: >-
           Offline, an external's live head is unknowable without the network (a referenced member
           keeps its pinned commit, which the cache may already hold)
         type: branch
         condition: offline and the binding is an external
-        onFalseStep: 16
-      - stepNumber: 14
+        onFalseStep: 19
+      - stepNumber: 17
         description: >-
           Bind it without a directory and with the problem "not compared offline — `wairon externals
           status` fetches it": unavailable, never a pass
         type: local
-      - stepNumber: 15
+      - stepNumber: 18
         description: An offline git external is bound
         type: jump
-        toStep: 21
-      - stepNumber: 16
+        toStep: 24
+      - stepNumber: 19
         label: resolveHead
         description: >-
           For an external, resolve its ref's head now: that is the live producer a status compares
@@ -108,7 +132,7 @@ methods:
         type: call
         targetComponent: git_source_adapter
         targetMethod: resolve
-      - stepNumber: 17
+      - stepNumber: 20
         description: >-
           Materialize that commit (served from the cache offline when it is there) and take its
           directory, under the source's dir, as the producer's root; record the commit on the
@@ -116,11 +140,11 @@ methods:
         type: call
         targetComponent: git_source_adapter
         targetMethod: fetch
-      - stepNumber: 18
+      - stepNumber: 21
         description: A git producer is bound
         type: jump
-        toStep: 21
-      - stepNumber: 19
+        toStep: 24
+      - stepNumber: 22
         label: hosted
         description: >-
           For a source.hosted external, ask the request binding's hosted record lookup for the
@@ -134,7 +158,7 @@ methods:
           git_source_adapter.head); a family, contained or same-repository producer records no
           commit and runs no git process
         type: local
-      - stepNumber: 20
+      - stepNumber: 23
         description: >-
           For a `../` sibling or path producer, find the git repository holding it and the
           consumer's (no git process): only a producer in another repository has its work tree's
@@ -142,17 +166,14 @@ methods:
         type: call
         targetComponent: git_source_adapter
         targetMethod: repositoryRoot
-      - stepNumber: 21
+      - stepNumber: 24
         label: bound
         description: >-
           Record the binding: the external, its usage when one was mapped, and whether the family
           was read whole
         type: local
-      - stepNumber: 22
-        description: Restore the caller's binding
-        type: local
-      - stepNumber: 23
-        description: Answer the bindings in declaration order
+      - stepNumber: 25
+        description: Restore the caller's binding and answer the bindings in declaration order
         type: return
         outcome: ExternalBinding[]
   - name: resolveCandidate
@@ -314,15 +335,21 @@ methods:
       - stepNumber: 14
         label: search
         description: >-
-          Searched folders: the project roots outside the family that declare the producer are
-          looked for there
+          Searched roots: the project roots outside the family that declare the producer are looked
+          for there
         type: branch
-        condition: folders were given to search
+        condition: >-
+          folders were given to search, or the hosting server bound its record listing to the
+          request (a hosted promotion judging its impact)
         onFalseStep: 21
       - stepNumber: 15
-        description: A hosted request reads its own project's records, never a folder on the server's disk
+        description: >-
+          A hosted request reads its own project's records, never a folder a caller names on the
+          server's disk
         type: branch
-        condition: the request is a hosted one (a hosted record lookup is bound)
+        condition: >-
+          the request is a hosted one (a hosted record lookup is bound) and folders were given to
+          search
         onFalseStep: 17
       - stepNumber: 16
         description: Refuse the search for a hosted request
@@ -334,30 +361,40 @@ methods:
         type: loop
         loopKind: forEach
         over: >-
-          the project roots in, or directly under, each searched folder — other than the bound root
-          and the roots the family listed
+          locally, the project roots in, or directly under, each searched folder; on a hosted
+          request, the root of each record the hosting server listed, read as a project root and
+          never walked — other than the bound root and the roots the family listed
         endStep: 20
       - stepNumber: 18
-        description: Does it declare the producer as an external, by path or by git — or as a member by a path?
+        description: >-
+          Does it declare the producer as an external, by path, by git or by hosted record — or as a
+          member by a path?
         type: branch
         condition: >-
-          its configuration declares an external whose path source resolves to the bound root, or
-          whose git source names the producer's project id, or a member whose path source resolves
-          to the bound root
+          its configuration declares an external whose path source resolves to the bound root, whose
+          git source names the producer's project id, or (on a hosted request) whose hosted source
+          names the bound project's own record, or a member whose path source resolves to the bound
+          root
         onFalseStep: 17
       - stepNumber: 19
-        description: Read that root's project graph, bound to it, to find its node
+        description: >-
+          Read that root's project graph, bound to it, to find its node. A root whose graph cannot
+          be read (a broken tree) is skipped and the search goes on — on a hosted request without
+          naming its path — so one project's broken tree never stops another project's impact
         type: call
         targetComponent: spec_loader
         targetMethod: graph
       - stepNumber: 20
         label: found
         description: >-
-          Count the public names its specs spell through the alias, each with the methods its
-          references reach (`uses`), and record it as a consumer found by the search (found: search)
-          — for a root that declares it as a member, every project of that root's graph that
-          declares the producer, each with its export usage (spec_loader.exportUsage), as the
-          composing parents are recorded
+          Count its usage and record it as a consumer found by the search (found: search): a
+          producer its scan reads live as a family producer (a path producer naming no stage)
+          through spec_loader.exportUsage against its live table, as resolveDeclared counts one; any
+          other, a staged producer included (the scan binds its references outside, through its
+          alias), through spec_loader.pinnedUsage by the public names its specs spell through the
+          alias, each with the methods its references reach (`uses`) — for a root that declares it
+          as a member, every project of that root's graph that declares the producer, each with its
+          export usage (spec_loader.exportUsage), as the composing parents are recorded
         type: call
         targetComponent: spec_loader
         targetMethod: pinnedUsage
@@ -512,6 +549,343 @@ methods:
         description: Answer one entry per live member, in declaration order
         type: return
         outcome: list<member_revision>
+  - name: bindStaged
+    narrative:
+      - stepNumber: 1
+        description: Is its version a commit to materialize?
+        type: branch
+        condition: versions holds one for the alias with a commit and a repository, and no problem
+        onFalseStep: 4
+      - stepNumber: 2
+        description: >-
+          Materialize the version commit from the repository the version names, under its dir;
+          answer the external with that directory as its root, its stage and its version
+          (stageVersion) recorded. A commit that cannot be fetched answers it without a directory,
+          with the reason
+        type: call
+        targetComponent: git_source_adapter
+        targetMethod: fetch
+      - stepNumber: 3
+        description: Answer the bound external
+        type: return
+        outcome: ResolvedExternal
+      - stepNumber: 4
+        label: noTree
+        description: >-
+          Without git, or from a hosted stage store, answer it with no directory and its version
+          (stageVersion: number, snapshot, override reason); with no version for its alias, or one
+          answering a problem, answer it with no directory and that problem (or that its stage
+          version is not resolved here, naming `wairon externals pin <alias>`)
+        type: return
+        outcome: ResolvedExternal
+  - name: stagedSources
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Remember the bound root — the consumer — and the caller's binding, which every path
+          restores
+        type: local
+      - stepNumber: 2
+        description: >-
+          Read the project graph at the bound root: the consumer's node with its declared externals,
+          each with its stage and its source, and the node of each path producer the scan read, with
+          its configuration
+        type: call
+        targetComponent: spec_loader
+        targetMethod: graph
+      - stepNumber: 3
+        description: For each staged external
+        type: loop
+        loopKind: forEach
+        over: the consumer's declared externals that name a stage other than dev, in declaration order
+        endStep: 14
+      - stepNumber: 4
+        description: A git source?
+        type: branch
+        condition: the external's source is a git url
+        onFalseStep: 7
+      - stepNumber: 5
+        description: >-
+          A git source: its full-history mirror in the cache, fetched unless offline (offline, the
+          mirror the cache holds). The source keeps `mirror: true` and the declaration's dir; an
+          offline read with no mirror cached answers the problem "not compared offline — `wairon
+          externals status` fetches it", and a remote that cannot be reached its reason. Its ladder
+          is left for the gate to read at the mirror's default branch
+        type: call
+        targetComponent: git_source_adapter
+        targetMethod: mirror
+      - stepNumber: 6
+        description: A git source is found
+        type: jump
+        toStep: 14
+      - stepNumber: 7
+        label: root
+        description: >-
+          The producer's root: a path source's (a `../` sibling, or a family producer named by path)
+          as the graph bound it; a hosted source's through the request binding's hosted record
+          lookup. A declaration with a problem, a hosted source outside a hosted server, or a record
+          unknown or outside the request's reach carries that problem
+        type: local
+      - stepNumber: 8
+        description: No root to read?
+        type: branch
+        condition: the source carries a problem
+        onTrueStep: 14
+        onFalseStep: 9
+      - stepNumber: 9
+        label: ladder
+        description: >-
+          Read the producer's configuration for its ladder: as the scan read it when it did, else
+          loaded with the producer's root bound read-only (a staged producer is no node of the
+          graph, so the scan may not have read it); the consumer's binding restored
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: load
+      - stepNumber: 10
+        description: The git repository holding the producer's root, if any (no git process)
+        type: call
+        targetComponent: git_source_adapter
+        targetMethod: repositoryRoot
+      - stepNumber: 11
+        description: Are its stages branches?
+        type: branch
+        condition: >-
+          the binding carries no stage placement (a local request, or the local development server)
+          and the producer's root is in a git repository (on a hosting server every staged producer
+          — hosted, path or family — keeps its stages in its stage store, git-backed or not)
+        onFalseStep: 13
+      - stepNumber: 12
+        description: >-
+          The source is that repository, `mirror: false` (its branches read as origin/<branch>, else
+          local), and the producer's folder in it as dir; a path source with git is found
+        type: jump
+        toStep: 14
+      - stepNumber: 13
+        label: store
+        description: >-
+          Without git, or on a hosting server: bind the producer's root read-only (under a hosting
+          server's stage placement its own record's stage folder follows the root; a root no record
+          holds answers the problem that its stage store cannot be read) and read what its stage
+          store holds for the stage (none when nothing yet); restore the consumer's binding
+        type: call
+        targetComponent: stage_store
+        targetMethod: record
+      - stepNumber: 14
+        label: sourced
+        description: The external's source is recorded
+        type: local
+      - stepNumber: 15
+        description: Restore the caller's binding
+        type: local
+      - stepNumber: 16
+        description: Answer the sources in declaration order
+        type: return
+        outcome: StagedSource[]
+  - name: memberSource
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the bound project's configuration: the member declared under the alias, how it is
+          stored (contained, a `../` sibling, a git source or a hosted record) and its source
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: load
+      - stepNumber: 2
+        description: Not a `../`, git or contained project member?
+        type: branch
+        condition: >-
+          no project member is declared under the alias (none, a part, or a declaration with a
+          problem), or it is hosted
+        onFalseStep: 4
+      - stepNumber: 3
+        description: >-
+          Answer the problem naming why: no project member under that alias; a hosted member is read
+          on its hosting server only
+        type: return
+        outcome: StagedSource with a problem
+      - stepNumber: 4
+        label: git
+        description: A git source?
+        type: branch
+        condition: the member's source is a git url
+        onFalseStep: 7
+      - stepNumber: 5
+        description: >-
+          Take its full-history mirror in the cache, fetched unless offline (offline, the mirror the
+          cache holds). An offline read with no mirror cached answers the problem "not compared
+          offline", and a remote that cannot be reached its reason
+        type: call
+        targetComponent: git_source_adapter
+        targetMethod: mirror
+      - stepNumber: 6
+        description: >-
+          Answer the source: the mirror as repository with `mirror: true`, the member's folder in it
+          as its declaration names it (empty at its root); its ladder is left for the gate to read
+          at the mirror's default branch
+        type: return
+        outcome: StagedSource
+      - stepNumber: 7
+        label: cached
+        description: Its parent read from the fetch cache?
+        type: switch
+        'on': >-
+          whether the bound project (the parent) is a git source read from the fetch cache at its
+          pinned commit (its root is an entry of the core's own fetch-cache folder, decided from
+          where the parent is read, never from repositoryRoot: a cache entry has no .git, and a
+          cache folder inside some other work tree must not change the answer), and if so where the
+          member's declared folder resolves: inside the parent's cache entry and present there
+          (inside), or outside it or absent (outside); a parent not read from the cache (default)
+        cases:
+          - value: inside
+            step: 15
+          - value: outside
+            step: 8
+        defaultStep: 9
+      - stepNumber: 8
+        description: >-
+          Answer the problem refusing it: "<alias>" lies outside <parent>'s pinned commit (a `../`
+          folder resolving beside the cache entry, or a folder the pinned commit does not hold), so
+          it is in no commit its parent releases; declare it by its own git source
+        type: return
+        outcome: StagedSource with a problem
+      - stepNumber: 9
+        label: path
+        description: >-
+          A `../` or contained member: read the project graph at the bound root for its node, with
+          the root its source resolves to (a `../` folder that is not present beside the bound
+          project's root is no node; a contained member's folder is inside it)
+        type: call
+        targetComponent: spec_loader
+        targetMethod: graph
+      - stepNumber: 10
+        description: Its folder not present?
+        type: branch
+        condition: >-
+          the graph holds no node for the member: a `../` folder not checked out beside the parent,
+          or a contained member the parent's working tree does not hold (a sparse or partial
+          checkout)
+        onFalseStep: 12
+      - stepNumber: 11
+        description: >-
+          Answer the problem naming the member and the folder it is declared at: its stages are read
+          from its own folder, which must be present (a `../` member checked out beside its parent,
+          in CI with its whole history; a contained member in the parent's working tree, which the
+          stage check reads as the checked commit's checkout: check out the whole tree); nothing is
+          assumed of a member that is not read
+        type: return
+        outcome: StagedSource with a problem
+      - stepNumber: 12
+        label: ladder
+        description: >-
+          Read the member's configuration with its root bound read-only, for its ladder; the
+          caller's binding restored
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: load
+      - stepNumber: 13
+        description: >-
+          The git repositories holding the member's root and the bound project's root, if any (no
+          git process)
+        type: call
+        targetComponent: git_source_adapter
+        targetMethod: repositoryRoot
+      - stepNumber: 14
+        description: In its parent's own repository?
+        type: branch
+        condition: >-
+          the member's root and the bound project's root (its parent, which declares it) are in the
+          same git repository (the same repository root)
+        onFalseStep: 16
+      - stepNumber: 15
+        label: inParent
+        description: >-
+          Answer the source with inParentRepository true and no repository, ladder or record: the
+          member lies in its parent's own repository, or inside a cached git-source parent's pinned
+          commit, so it has no stage branches of its own to read; it is treated exactly like a
+          contained member of that parent (verified at the checked commit with a parent verified
+          there; travelling with a parent verified on its own branches, as that parent's contained
+          members do)
+        type: return
+        outcome: StagedSource in its parent's repository
+      - stepNumber: 16
+        description: A contained member in a repository of its own?
+        type: branch
+        condition: >-
+          the member is declared contained (inside its parent's root) but its root is in a git
+          repository other than its parent's: a nested repository of its own, a submodule
+        onFalseStep: 18
+      - stepNumber: 17
+        description: >-
+          Answer the problem refusing it: "<alias>" is declared inside its parent but is a nested
+          repository of its own (a submodule), so its design is not in its parent's commits and does
+          not move with its parent's merge, while its own branches are not what a contained member
+          releases with; declare it by its git source (verified on its own branches through the
+          mirror) or as a `../` member, or make it part of its parent's repository
+        type: return
+        outcome: StagedSource with a problem
+      - stepNumber: 18
+        description: Are its stages branches of a repository of its own?
+        type: branch
+        condition: >-
+          the promoting process's binding carries no stage placement (a hosting server's binding
+          places stages; a local run's does not) and the member's root is in a git repository other
+          than the bound project's
+        onFalseStep: 24
+      - stepNumber: 19
+        description: Does its ladder name a branch for the stage?
+        type: branch
+        condition: the member's ladder lacks the stage, or names no branch for it
+        onTrueStep: 23
+        onFalseStep: 20
+      - stepNumber: 20
+        description: >-
+          Unless offline, fetch origin/<branch> of every stage branch of the member's ladder in its
+          repository with its whole first-parent history, the stage's own branch first, as the stage
+          check fetches the root's: the held tests read the lower ones and the hotfix test the
+          higher ones, so none is judged on a stale ref (fetchBranch prunes a stale origin/<branch>
+          of a branch origin lacks). The stage's own branch or a lower one origin lacks fails
+          closed; a higher one origin lacks is not cut yet
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: fetchBranch
+      - stepNumber: 21
+        description: Not read fresh?
+        type: branch
+        condition: >-
+          offline was asked (nothing fetched), a fetch failed (no origin, a remote out of reach), or
+          fetchBranch answered false for the stage's own branch or a lower one (origin does not have
+          it); a higher branch origin does not have is not cut yet and is no problem
+        onFalseStep: 23
+      - stepNumber: 22
+        description: >-
+          Answer the problem, failing closed: "could not read <alias>'s stage branch" with why
+          (offline, no origin, the remote's reason); or that origin has no stage branch <branch> for
+          <alias> (not released: push it first), or no branch <branch> of its lower stage, which the
+          held tests read (push it first); nothing is judged on a stale view
+        type: return
+        outcome: StagedSource with a problem
+      - stepNumber: 23
+        description: >-
+          Answer the source: that repository with `mirror: false`, the member's folder in it as dir,
+          and its ladder. When step 20 fetched its stage branches, `fetched: true` (they are read as
+          origin/<branch> only, just fetched, never as a local branch; a higher branch origin does
+          not have is not cut). A ladder lacking the stage or naming no branch for it (step 19) is
+          answered unfetched: nothing was fetched and `fetched` is not set, so sourceVersion reports
+          unknownStage naming the ladder's stages (or that the stage names no branch)
+        type: return
+        outcome: StagedSource
+      - stepNumber: 24
+        label: store
+        description: >-
+          Without git: with the member's root bound read-only, read what its stage store holds for
+          the stage (none when nothing yet); the caller's binding restored
+        type: call
+        targetComponent: stage_store
+        targetMethod: record
+      - stepNumber: 25
+        description: 'Answer the source: its ladder and its stage store''s record for the stage'
+        type: return
+        outcome: StagedSource
 status: complete
 createdAt: '2026-09-26T17:44:00.485Z'
-updatedAt: '2026-12-07T18:27:07.783Z'
+updatedAt: '2026-12-19T22:00:52.716Z'

@@ -18,11 +18,27 @@ export interface RunOptions {
   timeout?: number;
   stdio?: StdioOptions;
   windowsHide?: boolean;
+  /** Text written to the child's standard input, as UTF-8. */
+  input?: string;
 }
+
+/**
+ * How much output run and runBytes take in by default: 1 GiB. Node's own
+ * default (1 MiB) is far below what a read answers — one `git cat-file
+ * --batch` over a spec tree is many megabytes — and past it the child is
+ * killed and the read fails as ENOBUFS.
+ */
+const OUTPUT_LIMIT = 1024 * 1024 * 1024;
 
 /** Run a program with arguments and answer its standard output as UTF-8 text. Throws as execFileSync does (a non-zero exit, a timeout, a missing program). */
 export function run(command: string, args: readonly string[], options: RunOptions = {}): string {
-  return execFileSync(command, args, { ...options, encoding: 'utf8' });
+  return execFileSync(command, args, { maxBuffer: OUTPUT_LIMIT, ...options, encoding: 'utf8' });
+}
+
+/** Run a program with arguments and answer its standard output as the raw bytes it wrote, never decoded. Throws as execFileSync does (a non-zero exit, a timeout, a missing program). */
+export function runBytes(command: string, args: readonly string[], options: RunOptions = {}): Uint8Array {
+  const out: Buffer = execFileSync(command, args, { maxBuffer: OUTPUT_LIMIT, ...options, encoding: null });
+  return new Uint8Array(out.buffer, out.byteOffset, out.byteLength);
 }
 
 /** Run a command line through the shell and answer its standard output as UTF-8 text. Throws as execSync does. */

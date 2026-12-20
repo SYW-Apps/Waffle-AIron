@@ -4,7 +4,8 @@ import * as os from 'os';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { setProjectRoot } from '../../src/utils/fs.js';
-import { extensionPointMethods, invalidateSpecCache } from '../../src/core/specs.js';
+import { invalidateSpecCache } from '../../src/core/specs.js';
+import { extensionPointMethods } from '../../src/core/reference-reader.js';
 import { renameMethod } from '../../src/core/provision.js';
 import { writeSpec } from '../../src/core/authoring.js';
 import { pinExternals } from '../../src/core/surfaces.js';
@@ -107,7 +108,7 @@ describe('the extension-point casing exemption is per method on rename', () => {
   });
 });
 
-describe('spec_loader.extensionPointMethods', () => {
+describe('reference_reader.extensionPointMethods', () => {
   it('a member entry with no narrowed interface answers every contract of its component', () => {
     planner();
     expect(extensionPointMethods('geo::tile_source')?.sort()).toEqual(['load_tile', 'purge_tiles']);

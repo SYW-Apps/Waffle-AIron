@@ -1421,7 +1421,7 @@ details.adv summary { cursor:pointer; color:var(--dim); font-size:12px; margin-b
   // The permission model's role templates. Built-in reserved roles (e.g.
   // sso-admin) are intrinsic — the server refuses to create/edit/delete them, so
   // only admin-defined roles are listed here.
-  var CAPS = ['project:read', 'project:create', 'project:write', 'project:admin', 'approval:decide'];
+  var CAPS = ['project:read', 'project:create', 'project:write', 'project:admin', 'approval:decide', 'share:create', 'stage:promote'];
   var VALUES = ['yes', 'approval', 'no', 'inherit'];
   function renderRolesPanel(el) {
     el.innerHTML = '<div class="hint">Loading…</div>';

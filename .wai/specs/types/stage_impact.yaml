@@ -1,0 +1,73 @@
+kind: value-object
+id: stage_impact
+name: StageImpact
+description: >-
+  What a promotion to a stage does to the consumers that pin this project at that stage, as the
+  check and the promotion report it: whether consumers were looked for and where, each one found
+  with its incompatible uses, which break, and whether an override covers them. Locally only the
+  --search folders are looked in; on a hosted request the hosting server's records the request
+  binding lists. The note says what was and was not looked at. An impact NOT COVERED (the released
+  design could not be read: a commit that cannot be read, a part stored outside the repository) is
+  lookedFor true, searched empty, no consumer, broken empty and overridden false, its note naming
+  why and whose consumers were not judged: never a pass.
+subsystem: sdd_validator
+fields:
+  - name: lookedFor
+    type: bool
+    description: >-
+      Whether consumers were to be looked for: false only when none was (locally no --search folder,
+      and not a hosted request); true when folders or hosted records were to be read, the impact not
+      covered included
+    optional: false
+  - name: searched
+    type: list<string>
+    description: >-
+      What was read for consumers: the --search folders, or on a hosted request the hosted records
+      listed to it; empty when nothing was read (none looked for, or an impact not covered, whose
+      note names what was not judged)
+    optional: false
+  - name: broken
+    type: list<string>
+    description: >-
+      The consumers with an incompatible use (StageConsumerImpact.broken not empty, an unjudged
+      consumer included), one name each: its project id, told apart by its folder when two broken
+      consumers share one
+    optional: false
+  - name: overridden
+    type: bool
+    description: >-
+      Whether an override covers every broken consumer: true when none is broken (none looked for
+      included); with git a committed override naming each one's project id, without git a reason
+      given to the promotion; false on an impact not covered, which no reason covers
+    optional: false
+  - name: overrideReason
+    type: string
+    description: The reason of the override that covers it, when one does
+    optional: true
+  - name: note
+    type: string
+    description: One sentence saying what was and was not looked at, printed with the report
+    optional: false
+  - name: consumers
+    type: list<StageConsumerImpact>
+    description: >-
+      Every consumer found pinning this project at the stage, each with its incompatible uses; empty
+      when none was looked for or found
+    optional: false
+  - name: hiddenConsumers
+    type: int
+    description: >-
+      On a hosted answer: how many consumers pinning this project at the stage were left out of
+      consumers because the caller may not read their record; absent elsewhere and when none was
+    optional: true
+  - name: hiddenBroken
+    type: int
+    description: >-
+      On a hosted answer: how many broken consumers were left out of broken because the caller may
+      not read their record, so the consumers that break are broken plus these; absent elsewhere and
+      when none was
+    optional: true
+methods: []
+sourcePath: src/validator/stages.ts
+createdAt: '2026-12-18T10:32:17.077Z'
+updatedAt: '2026-12-20T19:56:16.334Z'

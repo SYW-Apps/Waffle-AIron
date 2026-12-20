@@ -1,4 +1,4 @@
-import { files as ioFiles } from '../io/index.js';
+import { files as ioFiles, gitHead } from '../io/index.js';
 import * as path from 'path';
 import { z } from 'zod';
 import { aiPathsAt, WaiPaths } from '../config/paths.js';
@@ -7,7 +7,11 @@ import { projectConfigRepository } from '../config/project-config.js';
 import {
   declaredExternals,
   declaredMembers,
+  type MemberDeclarationFault,
   effectiveProjectId,
+  ladderProblems,
+  type StageDeclaration,
+  stageLadder,
   type MemberKind,
   type MemberStorage,
   type PartOf,
@@ -24,7 +28,7 @@ import {
   type ProjectChange,
   type ProjectRevision,
 } from '../models/project.js';
-import { ensureDir, pathExists, getProjectRoot, renamePath, runWithProjectRoot, getRequestParentReach, currentRootBinding, getHostedLookup, getWriteReach, writeReachPermits, type WriteReach } from '../utils/fs.js';
+import { ensureDir, pathExists, getProjectRoot, renamePath, runWithProjectRoot, getRequestParentReach, currentRootBinding, getHostedLookup, stagesPlaced, getWriteReach, writeReachPermits, type WriteReach } from '../utils/fs.js';
 import { computeStateId, stateIdEquals, type StateId } from './statehash.js';
 import { canonicalize } from '../utils/canonical-json.js';
 import { readLockRecord, writeLockRecord as persistLockRecord, type LockRecord } from './lockfile.js';
@@ -32,7 +36,7 @@ import { readLockRecord, writeLockRecord as persistLockRecord, type LockRecord }
 // published here so the approval portal forwards to this component, never the store.
 export { readLockRecord };
 import { readYamlFile } from '../utils/yaml.js';
-import { forgetSpecDocuments, inspectLock as inspectLockFile, listSpecFiles, lockTree as lockTreeFile, readSpecFile, specFileIdentity, statIdentity, removeSpecFile, unlockTree as unlockTreeFile, writeSpecFile, type TreeLockState } from './spec-files.js';
+import { forgetSpecDocuments, inspectLock as inspectLockFile, listSpecFiles, lockTree as lockTreeFile, readSpecFile, touchTree as touchTreeFile, specFileIdentity, statIdentity, removeSpecFile, unlockTree as unlockTreeFile, writeSpecFile, type TreeLockState } from './spec-files.js';
 // git_source_adapter: a git part is read from the content-addressed fetch cache at its pinned commit (stage 8).
 import * as gitSource from './adapters/git-source.js';
 import * as crypto from 'crypto';
@@ -136,7 +140,9 @@ import {
   keyIn,
   landReference,
   type AuthoredReference,
+  type MemberRefusalCause,
   type ProjectFamily,
+  type ProjectNode,
   type ProjectFamilyProblem,
   type ReadableProject,
   type ReferenceBinding,
@@ -146,11 +152,14 @@ import { projectConfigRepositoryAt } from '../config/project-config.js';
 // The project family index is an owned face of this Repository: the facade
 // forwards its graph 1:1 (spec_loader graph).
 import { projectFamilyGraph } from './project-family.js';
-import type { ExternalConsumer, ImportSection } from '../models/project-family.js';
+import type { ExternalConsumer } from '../models/project-family.js';
 import type { WebGraphModel } from '../server/types.js';
 // The pure signature resolver the scan runs last, once every reference of the
 // family is bound: sourced methods filled, every params-bearing method's text derived.
 import { resolveTree, type SignatureFacts } from './signature-sources.js';
+import * as referenceResolver from './reference-resolver.js';
+import type { AliasSection, AliasSource, ReferenceAnswer, ReferenceSources } from '../models/references.js';
+import { InputsLockSchema, type InputsLock, type PinnedExternal } from '../models/specs.js';
 import { dict, ownGet } from '../utils/own.js';
 
 // ---------------------------------------------------------------------------
@@ -304,7 +313,12 @@ export interface ScannedPart {
   /** sha256:… over its spec documents in canonical form, keyed by their path inside the part (storage-independent). */
   contentDigest?: string;
   availability: PartAvailability;
-  /** Why it is unavailable. */
+  /**
+   * Why it is unavailable: the contained or sibling directory is absent, or the
+   * git commit is not cached and could not be fetched. (A git source with no
+   * pinned commit is a declaration problem, MEMBER_DECLARATION_INVALID, never
+   * an unavailable part.)
+   */
   reason?: string;
 }
 
@@ -615,6 +629,8 @@ interface MemberDeclarationRead {
   description?: string;
   /** Why the declaration is not followed. */
   problem?: string;
+  /** Which part of the declaration failed, read from its structure: what its problem is routed by. */
+  fault?: MemberDeclarationFault;
   /** True for a path external read live as a scan node: judged for validity, never a member. */
   pathExternal?: boolean;
 }
@@ -744,6 +760,7 @@ function memberDeclarationsAt(dir: string): MemberDeclarationRead[] {
     use: member.use,
     ...(member.description !== undefined ? { description: member.description } : {}),
     ...(member.problem ? { problem: member.problem } : {}),
+    ...(member.fault !== undefined ? { fault: member.fault } : {}),
   }));
 }
 
@@ -1557,15 +1574,74 @@ function spelledForReferrer(method: MethodSignature, rename: (name: string) => s
 }
 
 /**
+ * The git and hosted members and externals a root declares, and its staged
+ * externals whatever their source (a staged producer is composed from its pin,
+ * never read live), each with the producer id its declaration names (parts are
+ * no producers).
+ */
+function pinnedKindDeclarations(raw: RawRoot): Record<string, string> {
+  const config = raw.record.config;
+  const declared: Record<string, string> = {};
+  if (!config) return declared;
+  for (const e of declaredExternals(config)) {
+    if (!e.problem && (e.sourceGit !== undefined || e.sourceHosted !== undefined || e.stage !== undefined)) declared[e.alias] = e.project;
+  }
+  for (const m of declaredMembers(config)) {
+    if (m.problem || raw.members.some((d) => d.kind === 'part' && d.alias === m.alias)) continue;
+    if (m.storage === 'git' || m.storage === 'hosted') declared[m.alias] = m.alias;
+  }
+  return declared;
+}
+
+/** A root's inputs lock read through the file store; null when absent or unreadable (a scan never fails on it). */
+function readRootInputsLock(raw: RawRoot): InputsLock | null {
+  const file = path.join(aiPathsAt(raw.dir).root(), 'inputs.lock.yaml');
+  try {
+    if (!ioFiles.exists(file)) return null;
+    const parsed = InputsLockSchema.safeParse(readYamlFile(file) ?? {});
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A root's pinned snapshot file of one alias read through the file store; absent when missing or unreadable. */
+function readRootSnapshot(raw: RawRoot, alias: string): SurfaceSnapshot | undefined {
+  const file = path.join(aiPathsAt(raw.dir).root(), 'externals', `${alias}.yaml`);
+  try {
+    return ioFiles.exists(file) ? SurfaceSnapshotSchema.parse(readYamlFile(file)) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Step 22: per root, its inputs lock and its .wai/externals snapshot files,
+ * and which of its git and hosted members and externals hold a pin, as
+ * reference_resolver.pins decides it (a snapshot counts only with its lock
+ * entry).
+ */
+function rootPins(raw: RawRoot): PinnedExternal[] {
+  const declared = pinnedKindDeclarations(raw);
+  const snapshots: Record<string, SurfaceSnapshot> = {};
+  for (const alias of Object.keys(declared)) {
+    const snapshot = readRootSnapshot(raw, alias);
+    if (snapshot) snapshots[alias] = snapshot;
+  }
+  return referenceResolver.pins(declared, readRootInputsLock(raw), snapshots);
+}
+
+/**
  * The methods of other projects' export entries a signatureFrom may name, per
  * referring root: `<namespace>|<alias>::<public name>.<method>` → the method,
  * its named types written as the referrer spells them (`<alias>::<public
- * name>`). A declared external's entries come from the root's own pinned
- * snapshot (.wai/externals/<alias>.yaml); a contained member's from its live
- * L0 table. A method that names a source of its own is left out: sources do
- * not chain.
+ * name>`). A pinned input's entries come from the root's own pinned snapshot
+ * (.wai/externals/<alias>.yaml), counted only as reference_resolver.pins
+ * decided (a snapshot with its lock entry); a contained member's from its
+ * live L0 table. A method that names a source of its own is left out: sources
+ * do not chain.
  */
-function exportMethodsOf(raws: RawRoot[]): Map<string, MethodSignature> {
+function exportMethodsOf(raws: RawRoot[], pinsOf: ReadonlyMap<string, PinnedExternal[]>): Map<string, MethodSignature> {
   const out = new Map<string, MethodSignature>();
   const byKey = new Map(raws.map((r) => [r.record.namespace, r] as const));
   const last = (id: string): string => id.split('::').pop()!.split('.').pop()!;
@@ -1588,25 +1664,16 @@ function exportMethodsOf(raws: RawRoot[]): Map<string, MethodSignature> {
         }
       }
     }
-    // A declared external's pinned entries.
-    const config = raw.record.config;
-    if (!config) continue;
-    for (const declared of declaredExternals(config)) {
-      if (declared.problem || raw.record.aliases.has(declared.alias)) continue;
-      let snapshot: SurfaceSnapshot;
-      try {
-        const file = path.join(aiPathsAt(raw.dir).root(), 'externals', `${declared.alias}.yaml`);
-        if (!ioFiles.exists(file)) continue;
-        snapshot = SurfaceSnapshotSchema.parse(readYamlFile(file));
-      } catch {
-        continue;
-      }
+    // A pinned input's entries: only a snapshot with its lock entry counts (step 22).
+    for (const pin of pinsOf.get(ns) ?? []) {
+      const snapshot = pin.snapshot;
+      if (!pin.entry || !snapshot || raw.record.aliases.has(pin.alias)) continue;
       const publicOf = new Map((snapshot.exportedTypes ?? []).map((t) => [t.type, t.id] as const));
       const closure = new Set(snapshot.types.map((t) => t.id));
-      const rename = (name: string): string => (closure.has(name) ? `${declared.alias}::${publicOf.get(name) ?? last(name)}` : name);
+      const rename = (name: string): string => (closure.has(name) ? `${pin.alias}::${publicOf.get(name) ?? last(name)}` : name);
       for (const entry of snapshot.interfaces) {
         for (const method of entry.methods) {
-          out.set(`${ns}|${declared.alias}::${entry.id}.${method.name}`, spelledForReferrer(method as MethodSignature, rename));
+          out.set(`${ns}|${pin.alias}::${entry.id}.${method.name}`, spelledForReferrer(method as MethodSignature, rename));
         }
       }
     }
@@ -1666,30 +1733,51 @@ function resolveFamilyTables(raws: RawRoot[]): void {
 }
 
 /**
+ * Steps 20-21: the scan sources of one root, as the reference resolver reads
+ * them: its id and own L0 table, and each alias it declares (a part; a member
+ * or external with the live table the scan resolved, or a pinned kind) with
+ * its `use` imports. No pins, no excerpt, no foreign snapshots, not complete:
+ * a pinned kind or a producer out of reach stays outside, for the owner's
+ * gate to resolve against its pin.
+ */
+function scanSources(raw: RawRoot, raws: RawRoot[]): ReferenceSources {
+  const config = raw.record.config;
+  const source = (alias: string, pinnedKind: boolean, uses: string[], section: AliasSection): AliasSource => {
+    const part = raw.members.some((m) => m.kind === 'part' && m.alias === alias);
+    const key = part || pinnedKind ? undefined : raw.record.aliases.get(alias);
+    const table = key === undefined ? undefined : raws.find((r) => r.record.namespace === key)?.record.exports;
+    return { alias, part, pinnedKind: !part && pinnedKind, ...(table ? { table } : {}), uses: part ? [] : uses, section };
+  };
+  const aliases = config ? [
+    ...declaredMembers(config).filter((m) => !m.problem).map((m) => source(m.alias, m.storage === 'git' || m.storage === 'hosted', m.use, 'members')),
+    ...declaredExternals(config).filter((e) => !e.problem).map((e) => source(e.alias, e.sourceGit !== undefined || e.sourceHosted !== undefined || e.stage !== undefined, e.use, 'externals')),
+  ] : [];
+  return { ownId: idOf(raw) ?? '', ownTable: raw.record.exports, aliases, foreign: [], complete: false };
+}
+
+/** What binding one authored reference answers: the value kept in memory, and the reference recorded. */
+interface BoundAuthored {
+  value: string;
+  reference?: Omit<AuthoredReference, 'specId' | 'position'>;
+}
+
+/**
  * Step 13: bind one reference with `::` written in `raw` — local first, then
  * by form — and say what it bound to, the value the loader keeps in memory,
- * and the text the writer would emit for it.
+ * and the text the writer would emit for it. Every alias form goes to the
+ * reference resolver with the root's scan sources (step 20).
  */
 function bindAuthored(
   raw: RawRoot,
   raws: RawRoot[],
   readables: ReadableProject[],
   authored: string,
-): { value: string; reference?: Omit<AuthoredReference, 'specId' | 'position'> } {
+  sources: ReferenceSources = scanSources(raw, raws),
+): BoundAuthored {
   const key = raw.record.namespace;
-  // A PART's alias names no namespace (stage 8): its specs are this root's own.
-  const first = authored.split('::')[0];
-  if (raw.members.some((m) => m.kind === 'part' && m.alias === first)) {
-    const local = authored.slice(first.length + 2);
-    return {
-      value: authored,
-      reference: {
-        authored, form: 'alias', binding: 'unresolved', resolved: authored,
-        hint: `"${first}" is a part of this project, so its specs are this project's own: write the local id "${local}"`,
-      },
-    };
-  }
   const landing = landReference(readables, authored, key);
+  // Step 20: the alias form, answered by the reference resolver over the scan sources.
+  if (landing.form === 'alias') return aliasBinding(raw, authored, referenceResolver.resolve(authored, sources));
   if (landing.kind === 'outside' || landing.kind === 'unresolved') {
     return { value: authored, reference: { authored, form: landing.form, binding: landing.kind, resolved: authored } };
   }
@@ -1698,17 +1786,6 @@ function bindAuthored(
   const producer = raws.find((r) => r.record.namespace === landing.project)!;
   const target = keyIn(landing.project, landing.name);
   const entries = producer.record.exports.entries;
-  if (landing.form === 'alias') {
-    const entry = entries.find((e) => e.publicName === landing.name);
-    const resolved = (entry && exportedKey(entry)) ?? target;
-    return {
-      value: resolved,
-      reference: {
-        authored, form: 'alias', binding: entry ? 'exported' : 'unexported', resolved, producer: landing.project,
-        ...(entry ? { publicName: entry.publicName } : {}), rewrite: authored,
-      },
-    };
-  }
   if (landing.project === key) {
     return { value: target, reference: { authored, form: landing.form, binding: 'local', resolved: target, producer: key, rewrite: landing.name } };
   }
@@ -1727,88 +1804,62 @@ function bindAuthored(
   };
 }
 
-/** One `use` import of a root: the alias, the producer the scan read (absent for one it did not), and what it imports. */
-interface ImportSupplier {
-  alias: string;
-  /** Where the alias is declared, for the `use` line a hint names. */
-  section: ImportSection;
-  producer?: RawRoot;
-  /** Whether it imports every public name (`*`). */
-  star: boolean;
-  /** The nameKeys it imports by name. */
-  names: Set<string>;
-}
-
-/** Every alias the root declares with its `use` imports — members and externals alike. */
-function importSuppliers(raw: RawRoot, raws: RawRoot[]): ImportSupplier[] {
-  const config = raw.record.config;
-  if (!config) return [];
-  const producerOf = (alias: string): RawRoot | undefined => {
-    const key = raw.record.aliases.get(alias);
-    return key === undefined ? undefined : raws.find((r) => r.record.namespace === key);
-  };
-  const supplier = (alias: string, section: ImportSupplier['section'], use: string[]): ImportSupplier => ({
-    alias, section, producer: producerOf(alias), star: use.includes('*'), names: new Set(use.filter((u) => u !== '*').map(nameKey)),
-  });
-  return [
-    // A part supplies nothing: its names are the root's own (stage 8).
-    ...declaredMembers(config).filter((m) => !m.problem && !raw.members.some((d) => d.kind === 'part' && d.alias === m.alias))
-      .map((m) => supplier(m.alias, 'members', m.use)),
-    ...declaredExternals(config).filter((e) => !e.problem).map((e) => supplier(e.alias, 'externals', e.use)),
-  ];
-}
-
-/** The public name of a kind a producer's L0 table exports under a nameKey, if any. */
-function exportedUnder(producer: RawRoot, key: string, kind: 'component' | 'type'): ResolvedExport | undefined {
-  return producer.record.exports.entries.find((e) => e.kind === kind && nameKey(e.publicName) === key);
+/** The producer key an answer landed in: the referring root itself for the own step, else the key its alias names. */
+function answerProducerKey(raw: RawRoot, answer: ReferenceAnswer): string | undefined {
+  if (answer.source === 'own') return raw.record.namespace;
+  return answer.alias !== undefined ? raw.record.aliases.get(answer.alias) : undefined;
 }
 
 /**
- * Step 14 for one bare name: bind it through the root's imports. An explicit
- * name beats a `*`; exactly one supplier binds it (exported), two are
- * ambiguous; none the scan read, while an import names an external it did not
- * read, keeps it as written (outside: the owner's gate resolves it against the
- * pin); otherwise it is unresolved, with a hint naming a declared alias whose
- * table exports the key without importing it. Nothing outside the root's own
- * alias table is ever consulted.
+ * Step 20 for one alias form: a producer the scan read binds exported (to its
+ * entry's canonical target) or unexported (to its spec of that local id); a
+ * part's alias, a pinned kind or a producer out of reach keeps the text as
+ * written (unresolved with the hint, or outside).
  */
-function bindImport(raw: RawRoot, suppliers: ImportSupplier[], p: PendingReference): { value: string; reference: AuthoredReference } {
-  const key = nameKey(p.authored);
-  const kind = p.position === 'type' ? 'type' : 'component';
-  const local = keyIn(raw.record.namespace, p.authored);
-  const base = { specId: p.specKey, position: p.position, authored: p.authored, form: 'import' as const };
-  const supplies = (s: ImportSupplier): boolean => s.star || s.names.has(key);
-  const found = (s: ImportSupplier): ResolvedExport | undefined => (s.producer ? exportedUnder(s.producer, key, kind) : undefined);
-  const explicit = suppliers.filter((s) => s.names.has(key) && (!s.producer || found(s)));
-  const pool = explicit.length > 0 ? explicit : suppliers.filter((s) => s.star && (!s.producer || found(s)));
-  const read = pool.filter((s) => s.producer);
-  const unread = pool.filter((s) => !s.producer);
-  if (read.length + unread.length > 1 && (explicit.length > 0 || read.length > 1)) {
-    return { value: local, reference: { ...base, binding: 'ambiguous', resolved: local, importedVia: pool.map((s) => s.alias).join(', ') } };
-  }
-  if (read.length === 1 && unread.length === 0) {
-    const s = read[0];
-    const entry = found(s)!;
-    const target = exportedKey(entry) ?? local;
+function aliasBinding(raw: RawRoot, authored: string, answer: ReferenceAnswer): BoundAuthored {
+  const producer = answerProducerKey(raw, answer);
+  if ((answer.binding === 'exported' || answer.binding === 'unexported') && producer !== undefined) {
+    const name = authored.slice(authored.indexOf('::') + 2);
+    const resolved = (answer.export && exportedKey(answer.export)) ?? keyIn(producer, name);
     return {
-      value: target,
+      value: resolved,
       reference: {
-        ...base, binding: 'exported', resolved: target, producer: s.producer!.record.namespace, publicName: entry.publicName,
-        rewrite: p.authored, importedVia: `${s.alias} (${s.names.has(key) ? 'by name' : 'by *'})`,
+        authored, form: 'alias', binding: answer.binding, resolved, producer,
+        ...(answer.binding === 'exported' && answer.publicName ? { publicName: answer.publicName } : {}), rewrite: authored,
       },
     };
   }
-  if (unread.length > 0) {
-    return { value: local, reference: { ...base, binding: 'outside', resolved: local, importedVia: unread.map((s) => s.alias).join(', ') } };
+  return { value: authored, reference: { authored, form: 'alias', binding: answer.binding, resolved: authored, ...(answer.hint ? { hint: answer.hint } : {}) } };
+}
+
+/**
+ * Step 21 for one bare name: bound through the reference resolver with the
+ * root's scan sources, the suppliers taken from its imports only (an explicit
+ * name beating a `*`): one supplier binds exported, two are ambiguous, an
+ * import of a producer the scan did not read keeps it as written (outside),
+ * otherwise it is unresolved with the hint the resolver gives.
+ */
+function bindImport(raw: RawRoot, sources: ReferenceSources, p: PendingReference): { value: string; reference: AuthoredReference } {
+  const local = keyIn(raw.record.namespace, p.authored);
+  const base = { specId: p.specKey, position: p.position, authored: p.authored, form: 'import' as const };
+  const answer = referenceResolver.resolve(p.authored, sources, p.position === 'type' ? 'type' : 'component');
+  const producer = answerProducerKey(raw, answer);
+  if (answer.binding === 'exported' && answer.source === 'live' && producer !== undefined) {
+    const target = (answer.export && exportedKey(answer.export)) ?? local;
+    const key = nameKey(p.authored);
+    const byName = sources.aliases.some((a) => a.alias === answer.alias && a.uses.some((u) => u !== '*' && nameKey(u) === key));
+    return {
+      value: target,
+      reference: {
+        ...base, binding: 'exported', resolved: target, producer, ...(answer.publicName ? { publicName: answer.publicName } : {}),
+        rewrite: p.authored, importedVia: `${answer.alias} (${byName ? 'by name' : 'by *'})`,
+      },
+    };
   }
-  const hinted = suppliers.find((s) => !supplies(s) && found(s));
-  const entry = hinted ? found(hinted) : undefined;
+  const via = answer.providers?.join(', ') ?? answer.alias;
   return {
     value: local,
-    reference: {
-      ...base, binding: 'unresolved', resolved: local,
-      ...(hinted && entry ? { hint: `${hinted.section}.${hinted.alias}.use: [${entry.publicName}]` } : {}),
-    },
+    reference: { ...base, binding: answer.binding, resolved: local, ...(via ? { importedVia: via } : {}), ...(answer.hint ? { hint: answer.hint } : {}) },
   };
 }
 
@@ -1891,18 +1942,19 @@ function canonicalizeRootTypes(raws: RawRoot[]): TypeSpellingFacts {
 
 function bindRootReferences(raw: RawRoot, raws: RawRoot[], readables: ReadableProject[]): void {
   const bound = new Map<string, Map<string, string>>();
+  // Steps 20-21: the root's scan sources, gathered once for every reference it writes.
+  const sources = scanSources(raw, raws);
   for (const p of raw.pending) {
-    const { value, reference } = bindAuthored(raw, raws, readables, p.authored);
+    const { value, reference } = bindAuthored(raw, raws, readables, p.authored, sources);
     if (reference) raw.record.authoredReferences.push({ specId: p.specKey, position: p.position, ...reference });
     if (p.raw) continue;
     const perSpec = bound.get(p.specKey) ?? new Map<string, string>();
     perSpec.set(`${p.position}|${p.authored}`, value);
     bound.set(p.specKey, perSpec);
   }
-  // Step 14: every bare name set aside, bound through the root's imports.
-  const suppliers = importSuppliers(raw, raws);
+  // Step 21: every bare name set aside, bound through the resolver over the root's imports.
   for (const p of raw.pendingImports) {
-    const { value, reference } = bindImport(raw, suppliers, p);
+    const { value, reference } = bindImport(raw, sources, p);
     raw.record.authoredReferences.push(reference);
     if (p.raw || reference.binding !== 'exported') continue;
     const perSpec = bound.get(p.specKey) ?? new Map<string, string>();
@@ -3657,12 +3709,12 @@ export class SpecWorkspace {
     // Steps 9-11: phase two, every root's tables, producers before consumers.
     resolveFamilyTables(raws);
     // The text each params-bearing method's params derive as the file spells
-    // them, read before step 18 respells them (step 23 compares against it).
+    // them, read before step 18 respells them (step 24 compares against it).
     const writtenTexts = writtenSignatureTexts(raws);
     // Step 18: before any reference is bound, every root's type positions read
     // under the grammar — respelled in memory, the stored spellings kept as facts.
     const typeSpellings = canonicalizeRootTypes(raws);
-    // Steps 12-13: phase three, every reference with `::` bound.
+    // Steps 19-21: phase three, every reference bound through the reference resolver.
     raws.forEach((raw) => bindRootReferences(raw, raws, readables));
     // Steps 14-15: the index, every root's specs under their keys.
     const index = emptyIndex();
@@ -3676,17 +3728,19 @@ export class SpecWorkspace {
       for (const kind of Object.keys(index.paths) as (keyof SpecIndex['paths'])[]) Object.assign(index.paths[kind], raw.index.paths[kind]);
       Object.assign(index.duplicates, raw.index.duplicates);
     }
-    // Step 22: once every reference of the family is bound, its signatures —
+    // Step 22: per root, the pins a signatureFrom may name, as the resolver decides them.
+    const pinsOf = new Map(raws.map((raw) => [raw.record.namespace, rootPins(raw)] as const));
+    // Step 23: once every reference of the family is bound, its signatures —
     // sourced methods filled, every params-bearing method's text derived; the
     // facts kept on the index, the one place the stored form stays visible.
     // Every root's authored references go with them, so an `alias::` signature
     // type lands where the scan bound it, as every other type reference does.
     // Other projects' export entries a signatureFrom may name (`alias::name.method`):
-    // each root's pinned externals and its contained members' live L0 entries.
-    const signatures = resolveTree(index.interfaces, index.components, index.types, raws.flatMap((r) => r.record.authoredReferences), exportMethodsOf(raws));
+    // each root's pinned inputs and its contained members' live L0 entries.
+    const signatures = resolveTree(index.interfaces, index.components, index.types, raws.flatMap((r) => r.record.authoredReferences), exportMethodsOf(raws, pinsOf));
     index.interfaces = signatures.interfaces;
     index.types = signatures.types;
-    // Step 23: a stored text stale only because its params are stored in alias
+    // Step 24: a stored text stale only because its params are stored in alias
     // spellings is the type-spelling facts' to report, not a second finding.
     index.signatures = {
       ...signatures.facts,
@@ -3719,6 +3773,9 @@ export class SpecWorkspace {
     if (config) {
       for (const declared of declaredExternals(config)) {
         if (!declared.problem) this.scanVisitedInputFiles.push(path.join(aiPathsAt(dir).root(), 'externals', `${declared.alias}.yaml`));
+      }
+      for (const declared of declaredMembers(config)) {
+        if (!declared.problem && (declared.storage === 'git' || declared.storage === 'hosted')) this.scanVisitedInputFiles.push(path.join(aiPathsAt(dir).root(), 'externals', `${declared.alias}.yaml`));
       }
     }
     // The bound root's configuration keys its schema does not know: the parse
@@ -3844,14 +3901,16 @@ export class SpecWorkspace {
    * The path externals of a root the scan follows, each as the member
    * declaration it reads as: usable declarations whose folder exists and is not
    * already read by this scan. A missing folder is left unread — its
-   * references are judged unavailable (EXTERNAL_CHECK_UNAVAILABLE).
+   * references are judged unavailable (EXTERNAL_CHECK_UNAVAILABLE). A staged
+   * path external is not followed: like a git one, it is composed from its pin
+   * at the version its stage holds, never read live.
    */
   private pathExternalsOf(raw: RawRoot, raws: readonly RawRoot[]): MemberDeclarationRead[] {
     const config = raw.record.config;
     if (!config || getHostedLookup() !== null) return [];
     const out: MemberDeclarationRead[] = [];
     for (const decl of declaredExternals(config)) {
-      if (decl.problem || decl.sourcePath === undefined || raw.memberKeys.has(decl.alias)) continue;
+      if (decl.problem || decl.sourcePath === undefined || decl.stage !== undefined || raw.memberKeys.has(decl.alias)) continue;
       const dir = path.resolve(raw.dir, decl.sourcePath);
       const key = chainDirKey(dir);
       if (raws.some((r) => chainDirKey(r.dir) === key) || !ioFiles.exists(dir)) continue;
@@ -3871,13 +3930,8 @@ export class SpecWorkspace {
    */
   private followableMember(raw: RawRoot, decl: MemberDeclarationRead, ancestors: ReadonlySet<string>, raws: readonly RawRoot[]): string | null {
     const memberKey = keyIn(raw.record.namespace, decl.alias);
-    const absolute = path.isAbsolute(decl.path) || path.win32.isAbsolute(decl.path);
-    if (decl.problem && !absolute) {
-      if (decl.problem.includes('`externals`')) {
-        raw.record.problems.push({ kind: 'alias-conflict', id: decl.alias, projects: [raw.record.namespace], detail: decl.problem });
-      }
-      return null;
-    }
+    // A declaration with a problem was routed at step 3 and is never followed.
+    if (decl.problem) return null;
     const childDir = path.resolve(raw.dir, decl.path);
     // A `../` sibling leaves the root by its declaration: only a contained path is held to it.
     if (decl.storage !== 'path' && projectPathEscapesRoot(raw.dir, decl.path, childDir)) {
@@ -3887,6 +3941,7 @@ export class SpecWorkspace {
         message: `Subproject path "${decl.path}" declared by member "${memberKey}" escapes the root of the project declaring it, "${raw.dir}" (resolves to "${childDir}"); absolute, ../-escaping and link-escaping paths are rejected. Skipping this subproject.`,
         specId: memberKey,
       });
+      this.refusedMember(raw, decl.alias, `its path "${decl.path}" escapes the root of the project declaring it (PROJECTPATH_ESCAPE)`, 'loader', 'PROJECTPATH_ESCAPE');
       return null;
     }
     if (ancestors.has(chainDirKey(childDir))) {
@@ -3901,6 +3956,7 @@ export class SpecWorkspace {
         message: `Circular reference detected: Member "${memberKey}" refers to subproject "${childDir}" which is already loaded.`,
         specId: memberKey,
       });
+      this.refusedMember(raw, decl.alias, `it refers to "${childDir}", which is already on the walk: a containment loop (CIRCULAR_SUBPROJECT_REFERENCE)`, 'loader', 'CIRCULAR_SUBPROJECT_REFERENCE');
       return null;
     }
     // A project this scan already read through another route (a path external naming the
@@ -3961,6 +4017,16 @@ export class SpecWorkspace {
   /** A family problem the scan met at this root about one of its members. */
   private memberProblem(raw: RawRoot, kind: 'part-unavailable' | 'kind-mismatch', alias: string, detail: string): void {
     raw.record.problems.push({ kind, id: alias, projects: [raw.record.namespace], detail });
+  }
+
+  /**
+   * A member declaration the scan refused or skipped, recorded as a
+   * member-refused family problem with its cause — once per declaration — so
+   * the family walk sees a declaration it cannot open rather than none.
+   */
+  private refusedMember(raw: RawRoot, alias: string, detail: string, cause: MemberRefusalCause, loaderCode?: string, fault?: MemberDeclarationFault): void {
+    if (raw.record.problems.some((p) => p.kind === 'member-refused' && p.id === alias)) return;
+    raw.record.problems.push({ kind: 'member-refused', id: alias, projects: [raw.record.namespace], detail, cause, ...(loaderCode ? { loaderCode } : {}), ...(fault ? { fault } : {}) });
   }
 
   /**
@@ -4056,33 +4122,37 @@ export class SpecWorkspace {
   }
 
   /**
-   * A member declaration the location grammar rejects or that contradicts
-   * itself: an inner `..` is refused as an escape; a hosted part or a bad
-   * `as` is a kind-mismatch; a declaration nothing can read is a part that is
-   * unavailable, unless it asserts a project — never silently passed over. An
-   * alias conflict and an absolute path are reported when it is followed.
+   * Step 3: one routing rule for a member declaration with a problem, read
+   * from which part of the declaration failed (its structure), never from the
+   * problem's words: an inner `..` is the loader's PROJECTPATH_ESCAPE (cause
+   * loader); a hosted source asserted `as: part` is a kind-mismatch (cause
+   * routed); every other problem is cause declaration, which the
+   * member-declarations rule reports as MEMBER_DECLARATION_INVALID. Never a
+   * part-unavailable. Each is also recorded as a member-refused family problem,
+   * and the declaration is not followed.
    */
   private reportDeclarationProblem(raw: RawRoot, decl: MemberDeclarationRead): void {
     const problem = decl.problem!;
     const memberKey = keyIn(raw.record.namespace, decl.alias);
-    if (problem.includes('inner `..`')) {
+    if (decl.fault === 'escape') {
       this.loaderIssues.push({
         severity: 'error',
         code: 'PROJECTPATH_ESCAPE',
         message: `Member "${memberKey}": ${problem.replace(/^the member "[^"]*": /, '')}; skipping it.`,
         specId: memberKey,
       });
+      this.refusedMember(raw, decl.alias, problem, 'loader', 'PROJECTPATH_ESCAPE', decl.fault);
       return;
     }
-    if (/asserts `as: |hosted record asserted/.test(problem)) {
+    if (decl.fault === 'hosted-part') {
       this.memberProblem(raw, 'kind-mismatch', decl.alias, problem);
+      this.refusedMember(raw, decl.alias, problem, 'routed', undefined, decl.fault);
       return;
     }
-    if (problem.includes('`externals`') || problem.includes('`use`') || problem.includes('breaks [a-z0-9-_]+') || decl.as === 'project') return;
-    if (decl.storage === 'contained' && problem.includes('absolute path')) return; // refused as an escape when followed
-    decl.kind = 'part';
-    this.memberProblem(raw, 'part-unavailable', decl.alias, problem);
-    raw.record.parts.push({ alias: decl.alias, storage: decl.storage === 'hosted' ? 'contained' : decl.storage, partOf: null, subsystems: [], specIds: [], availability: 'unavailable', reason: problem });
+    if (decl.fault === 'externals') {
+      raw.record.problems.push({ kind: 'alias-conflict', id: decl.alias, projects: [raw.record.namespace], detail: problem });
+    }
+    this.refusedMember(raw, decl.alias, problem, 'declaration', undefined, decl.fault);
   }
 
   /**
@@ -4413,8 +4483,8 @@ export class SpecWorkspace {
     for (const [alias, memberKey] of raw.memberKeys) raw.record.aliases.set(alias, memberKey);
     if (!raw.record.config) return;
     for (const decl of declaredExternals(raw.record.config)) {
-      // A git or hosted external is never read by the scan: it is judged through its pin, whatever else answers to its id.
-      if (decl.problem || raw.record.aliases.has(decl.alias) || decl.sourceGit !== undefined || decl.sourceHosted !== undefined) continue;
+      // A git, hosted or staged external is never read by the scan: it is judged through its pin, whatever else answers to its id.
+      if (decl.problem || raw.record.aliases.has(decl.alias) || decl.sourceGit !== undefined || decl.sourceHosted !== undefined || decl.stage !== undefined) continue;
       const others = raws.filter((r) => r !== raw);
       let producer: RawRoot | undefined;
       if (decl.sourcePath !== undefined) {
@@ -4867,25 +4937,6 @@ export class SpecWorkspace {
   }
 
   /**
-   * spec_loader.readPinnedSpec — an EXTERNAL's spec read by `alias::name` from
-   * the pinned snapshot the bound project holds of it: the contract entry (a
-   * component or an interface asked for, or no kind) or the exported type (a
-   * type). Null when the alias is no declared external (a member's alias is
-   * read under its key instead), its pin is absent or unreadable, or the pin
-   * holds no such public name. Read-only, never cached.
-   */
-  readPinnedSpec(kind: string | undefined, id: string): PinnedSpecRead | null {
-    const at = id.indexOf('::');
-    const pin = at > 0 ? this.pinnedSnapshotOf(id.slice(0, at)) : null;
-    if (!pin) return null;
-    const name = id.slice(at + 2);
-    const entry = kind === 'type' ? undefined : pin.snapshot.interfaces.find((e) => e.id === name);
-    if (entry) return { ...pin.base, kind: 'interface', id: name, spec: entry };
-    const definition = kind === undefined || kind === 'type' ? pinnedTypeDefinition(pin.snapshot, name) : undefined;
-    return definition ? { ...pin.base, kind: 'type', id: name, ...definition } : null;
-  }
-
-  /**
    * spec_loader.readProjectSystem — the L0 a system id names, and the one
    * place that decides it. A bare id names this project's own L0 when it is
    * `system`, the L0's name or the project id. An `alias::name` (or
@@ -4893,9 +4944,10 @@ export class SpecWorkspace {
    * as stored (its export table included), when the name is `system`, the
    * member's L0 name or its project id. Otherwise it answers the reason no L0
    * answers — a name the L0 does not go by, a part (whose subsystems are this
-   * project's own, under this project's L0), an external (its pin records the
-   * names it exports, never its L0), or a prefix that is no alias — and never
-   * one project's L0 under another's id. Read-only, never cached.
+   * project's own, under this project's L0), an external (its L0 is not held
+   * here; its exports are read by `alias::name`, a pinned spec read, so no pin
+   * is read here), or a prefix that is no alias — and never one project's L0
+   * under another's id. Read-only, never cached.
    */
   readProjectSystem(id: string): ProjectSystemRead {
     this.scanAll();
@@ -4948,37 +5000,18 @@ export class SpecWorkspace {
     if (bound?.record.parts.some((p) => p.alias === head)) {
       return { alias: head, project: idOf(bound) ?? '', root: '.', source: 'part', problem: `"${head}" is a part of this project: its subsystems are this project's own and it has no L0 of its own — read this project's L0 as "system"` };
     }
-    const pin = this.pinnedSnapshotOf(head);
-    if (pin) {
-      const exports = [...pin.snapshot.interfaces.map((e) => e.id), ...(pin.snapshot.exportedTypes ?? []).map((x) => x.id)];
-      return {
-        alias: head, project: pin.base.project, root: pin.base.file, source: 'external', exports,
-        problem: `"${head}" is an external of this project: its L0 is not held here — the pin (${pin.base.file}) records only the names it exports${exports.length ? ` (${exports.join(', ')})` : ''}; read each as "${head}::<name>"`,
-      };
-    }
+    // A declared external: its L0 is not held here. Its pin, as reference_resolver.pins decides it, is read only for the names it lists.
     const declared = bound?.record.config ? declaredExternals(bound.record.config).find((d) => d.alias === head) : undefined;
     if (declared) {
-      return { alias: head, project: declared.project, root: '.', source: 'external', problem: `"${head}" is an external of this project with no readable pin: its L0 is not held here, and its exported names are read once it is pinned (wairon externals pin ${head})` };
+      const snapshot = bound ? rootPins(bound).find((p) => p.alias === head)?.snapshot : undefined;
+      const exports = snapshot ? [...snapshot.interfaces.map((e) => e.id), ...(snapshot.exportedTypes ?? []).map((t) => t.id)] : [];
+      const named = !snapshot ? ' — it holds no pin' : exports.length > 0 ? ` — its pin exports (${exports.join(', ')})` : ' — its pin exports nothing';
+      return {
+        alias: head, project: declared.project, root: '.', source: 'external', ...(snapshot ? { exports } : {}),
+        problem: `"${head}" is an external of this project: its L0 is not held here${named}; read each as "${head}::<name>" (a pinned spec read)`,
+      };
     }
     return { alias: head, project: '', root: '.', source: 'unknown', problem: `"${head}" is no member, part or external of this project, so "${id}" names no L0 — this project's own L0 is read as "system"` };
-  }
-
-  /** The pinned snapshot of the bound project's external `alias` — none for a member's alias, an undeclared one, or an absent or unreadable pin. */
-  private pinnedSnapshotOf(alias: string): { snapshot: SurfaceSnapshot; base: Omit<PinnedSpecRead, 'kind' | 'id' | 'spec'> } | null {
-    this.scanAll();
-    const root = this.cachedRawRoots[0];
-    const config = root?.record.config;
-    if (!root || !config || root.record.aliases.has(alias)) return null;
-    const declared = declaredExternals(config).find((d) => d.alias === alias && !d.problem);
-    const file = path.join(aiPathsAt(root.dir).root(), 'externals', `${alias}.yaml`);
-    if (!declared || !pathExists(file)) return null;
-    try {
-      const snapshot = SurfaceSnapshotSchema.parse(readSpecFile(file));
-      const rel = path.relative(root.dir, file).split(path.sep).join('/');
-      return { snapshot, base: { alias, project: declared.project, file: rel, ...(snapshot.stateId !== undefined ? { stateId: snapshot.stateId } : {}) } };
-    } catch {
-      return null;
-    }
   }
 
   // -------------------------------------------------------------------------
@@ -9678,89 +9711,20 @@ export function lockTree(): void {
   registryLockSpecTree();
 }
 
-/** The definition a pinned snapshot holds for the type it exports under `name`, from its type closure. */
-function pinnedTypeDefinition(snapshot: SurfaceSnapshot, name: string): { spec: unknown; carriedBy?: string[] } | undefined {
-  // An exported type by its public name.
-  const exported = (snapshot.exportedTypes ?? []).find((t) => t.id === name);
-  if (exported) {
-    const def = snapshot.types.find((t) => t.id === exported.type);
-    return def ? { spec: def } : undefined;
-  }
-  // Else a type the pinned shapes carry (a record a contract answers with): by
-  // its closure id, or by the local segment of exactly one closure id — the
-  // pin holds it, so a reader is given it, with the names that carry it.
-  const segment = (id: string): string => (id.includes('::') ? id.slice(id.lastIndexOf('::') + 2) : id);
-  const bySegment = snapshot.types.filter((t) => segment(t.id) === name);
-  const def = snapshot.types.find((t) => t.id === name) ?? (bySegment.length === 1 ? bySegment[0] : undefined);
-  if (!def) return undefined;
-  const byId = new Map(snapshot.types.map((d) => [d.id, d] as const));
-  const tokens = (text: string | undefined): string[] => (text ?? '').match(/[A-Za-z0-9_][A-Za-z0-9_-]*(?:::[A-Za-z0-9_-]+)*/g) ?? [];
-  const reaches = (start: string[]): boolean => {
-    const seen = new Set<string>();
-    const queue = [...start];
-    while (queue.length > 0) {
-      const next = byId.get(queue.shift()!);
-      if (!next || seen.has(next.id)) continue;
-      if (next.id === def.id) return true;
-      seen.add(next.id);
-      for (const f of next.fields) queue.push(...tokens(f.type));
-      for (const p of next.params ?? []) queue.push(...tokens(p.type));
-      queue.push(...tokens(next.returns));
-    }
-    return false;
-  };
-  const carriedBy = [
-    ...snapshot.interfaces.filter((e) => reaches(e.methods.flatMap((m) => [...(m.params ?? []).map((p) => p.type), m.returns ?? ''].flatMap(tokens)))).map((e) => e.id),
-    ...(snapshot.exportedTypes ?? []).filter((t) => reaches([t.type])).map((t) => t.id),
-  ];
-  return { spec: def, carriedBy };
-}
-
-/** spec_loader.readPinnedSpec — an external's spec read by `alias::name` from its pinned snapshot; null when none holds it. */
 /** spec_loader.readProjectSystem — the L0 a system id names (this project's, or a member's read from its root), or why none answers. */
 export function readProjectSystem(id: string): ProjectSystemRead {
   return current().readProjectSystem(id);
 }
 
-export function readPinnedSpec(kind: string | undefined, id: string): PinnedSpecRead | null {
-  return current().readPinnedSpec(kind, id);
-}
-
-/**
- * spec_loader.extensionPointMethods — the method names an `alias::name`
- * extension point declares, or null when the reference resolves to none. A
- * member alias: its live L0 export table's entry under the public name, which
- * must be exported with role implement, then that entry's contract — the
- * narrowed interface it names, else every contract of its component. A
- * declared external: the contract entry under that public name in its pinned
- * snapshot, exported with role implement. Null for anything else: an alias
- * that is neither, an absent or unreadable pin, no such entry, or one not
- * exported with role implement. The bound root's foreign surface snapshots are
- * not read (a disclosed limit: such a point answers null). Never cached.
- */
-export function extensionPointMethods(ref: string): string[] | null {
-  const at = ref.indexOf('::');
-  if (at <= 0) return null;
-  const alias = ref.slice(0, at);
-  const name = ref.slice(at + 2);
-  const key = graph().nodes.find((n) => n.namespace === '')?.aliases.get(alias);
-  if (key !== undefined && key !== '') {
-    const entry = resolveProjectExports(key).entries.find((e) => e.kind === 'component' && e.publicName === name);
-    if (!entry || entry.role !== 'implement' || !entry.component) return null;
-    return loadInterfaceSpecs()
-      .filter((i) => i.component === entry.component && (entry.interface === undefined || i.id === entry.interface))
-      .flatMap((i) => i.methods.map((m) => m.name));
-  }
-  const pinned = current().readPinnedSpec('interface', ref);
-  if (!pinned || pinned.kind !== 'interface') return null;
-  const contract = pinned.spec as { role?: string; methods?: { name?: unknown }[] };
-  if (contract.role !== 'implement') return null;
-  return (contract.methods ?? []).map((m) => m.name).filter((n): n is string => typeof n === 'string');
-}
-
 /** spec_loader.unlockTree — release the bound project's tree write lock. */
 export function unlockTree(): void {
   unlockTreeFile(getProjectRoot());
+}
+
+/** spec_loader.touchTree — renew this process's hold of the bound project's tree write lock, forwarded 1:1 to the file store. */
+export function touchTree(): boolean {
+  // Step 1: renew the write lock under the bound project root.
+  return touchTreeFile(getProjectRoot());
 }
 
 /** spec_loader.inspectLock — the bound project's tree write lock as its file stands, or null. */
@@ -10096,9 +10060,132 @@ export function reviseDebt(change: DebtChange, carryable: string[], dryRun: bool
   return projectConfigRepository.reviseDebt(change, carryable, dryRun);
 }
 
-/** core_orchestrator.reviseProject — one change to the bound project's own settings, through the project config Repository. */
+/**
+ * reviseProject steps 7-8: what refuses the history settings a change states:
+ * logEntries or checkpoints below 1, and log or logEntries under a hosting
+ * server's placement, whose history is the instance audit.
+ */
+function historyProblems(change: ProjectChange): string[] {
+  const history = change.history;
+  if (history === undefined) return [];
+  const problems: string[] = [];
+  const atLeastOne = (value: number | undefined): boolean => value === undefined || (Number.isInteger(value) && value >= 1);
+  if (!atLeastOne(history.logEntries)) problems.push('history.logEntries is at least 1');
+  if (!atLeastOne(history.checkpoints)) problems.push('history.checkpoints is at least 1');
+  if (stagesPlaced() && (history.log !== undefined || history.logEntries !== undefined)) {
+    problems.push("on a hosting server only history.checkpoints applies: a hosted project's history is the instance audit, which follows the instance's audit policy, never a project setting");
+  }
+  return problems;
+}
+
+/** reviseProject step 4: a hosted stage is no branch — it lives in the stage store. */
+function branchedStages(stages: readonly StageDeclaration[]): string[] {
+  return stages.filter((s) => s.branch !== undefined).map((s) =>
+    `the stage "${s.name}" names the branch "${s.branch}": a hosted project's stages live in its stage store, never on a branch`);
+}
+
+/**
+ * core_orchestrator.reviseProject — one change to the bound project's own
+ * settings, through the project config Repository. A ladder change (`stages`)
+ * is judged first (ProjectConfig.ladderProblems) and refused, writing nothing,
+ * naming each problem; the revision then carries one note per stage removed.
+ * History settings are refused, writing nothing, when logEntries or checkpoints
+ * is below 1, and under a hosting server's placement when they state log or
+ * logEntries (a hosted project's history is the instance audit).
+ */
 export function reviseProject(change: ProjectChange, dryRun: boolean): ProjectRevision {
-  return projectConfigRepository.reviseProject(change, dryRun);
+  // Steps 7-8: history settings that cannot be written are refused, writing nothing.
+  const historyRefusals = historyProblems(change);
+  if (historyRefusals.length > 0) {
+    throw new WaironError(`Refusing the history settings at ${getProjectRoot()}: ${historyRefusals.join('; ')}.`);
+  }
+  // Step 1: a change that states no ladder is the Repository's alone.
+  if (change.stages === undefined) return projectConfigRepository.reviseProject(change, dryRun);
+  // Step 2: a git checkout names a branch for every stage. Under a hosting server's stage
+  // placement it counts as none: that project's stages live in its stage store.
+  const hostedStages = stagesPlaced();
+  const inGit = !hostedStages && gitHead.head(getProjectRoot()) !== undefined;
+  // Step 3: the configuration as stored, for the ladder in force.
+  const stored = projectConfigRepository.load();
+  // Steps 4-6: judge the ladder change; refuse it whole.
+  const problems = [
+    ...(stored === null ? [] : ladderProblems(stored, change.stages, inGit)),
+    ...(hostedStages ? branchedStages(change.stages) : []),
+  ];
+  if (problems.length > 0) {
+    throw new WaironError(`Refusing the stage ladder change at ${getProjectRoot()}: ${problems.join('; ')}.`);
+  }
+  // Step 9: write through the Repository.
+  const revision = projectConfigRepository.reviseProject(change, dryRun);
+  // Step 10: a stage the change removed keeps its versions in the store.
+  const kept = new Set(change.stages.map((stage) => stage.name));
+  const stageNotes = stageLadder(stored ?? {}).filter((stage) => stage.name !== 'dev' && !kept.has(stage.name)).map((stage) =>
+    `The stage "${stage.name}" is removed from the ladder: its versions stay in the store, held by no stage, until pruned; no consumer pinning it was looked for (consumers pin stages with the stage pins to come).`);
+  // Steps 11-16: the family's ladders compared with the new one (a ladder change always reaches here).
+  const familyNotes = familyLadderNotes(change.stages, inGit);
+  // Step 17: the revision with its stage and family notes.
+  return { ...revision, stageNotes: [...stageNotes, ...familyNotes] };
+}
+
+/**
+ * reviseProject steps 10-14: a note for each project member counted as
+ * contained (stored inside the bound root, or a `../` member in its own git
+ * repository) whose ladder differs from the new one, and for the parent when
+ * this project is a member stored inside that parent's root whose ladder
+ * differs: each stage one lacks that the other has, and in git each stage on
+ * another branch. A note, never a refusal.
+ */
+function familyLadderNotes(ladder: StageDeclaration[], inGit: boolean): string[] {
+  const root = path.resolve(getProjectRoot());
+  // Step 10: the project graph — the bound root's contained and `../` project members.
+  let members: ProjectNode[];
+  try {
+    members = graph().nodes.filter((n) => n.parent === '' && !n.pathExternal);
+  } catch {
+    members = [];
+  }
+  // Step 11: the repositories holding this root and each `../` member's root.
+  const repository = gitSource.repositoryRoot(root);
+  const counted = members.filter((n) => isWithin(root, n.directory) || (repository !== null && sameDir(gitSource.repositoryRoot(n.directory), repository)));
+  // Step 12: a parent that declares this project inside its own root.
+  const parent = resolveChainingParent();
+  const notes: string[] = [];
+  // Steps 13-14: each such project's ladder, read with its root bound, compared with the new one.
+  for (const member of counted) {
+    const differences = ladderDifferences(ladder, ladderAt(member.directory), inGit);
+    if (differences.length > 0) notes.push(`The member "${member.mountAlias}" moves with this project, but its ladder differs from the new one: ${differences.join('; ')}. Change its ladder to match, at its own root — \`wairon stage check\` fails a member whose ladder differs, and a promotion refuses a member lacking a stage.`);
+  }
+  if (parent !== null) {
+    const differences = ladderDifferences(ladder, ladderAt(parent.parentRoot), inGit);
+    if (differences.length > 0) notes.push(`This project is the member "${parent.alias}" stored inside its parent at ${parent.parentRoot}, which it moves with, but the new ladder differs from the parent's: ${differences.join('; ')}. Change one ladder to match, each at its own root.`);
+  }
+  return notes;
+}
+
+/** A project's ladder, read with its root bound read-only; the caller's binding restored. */
+function ladderAt(directory: string): StageDeclaration[] {
+  return stageLadder(runWithProjectRoot(directory, () => projectConfigRepository.load()) ?? {});
+}
+
+/** Each stage one ladder lacks that the other has, and in git each stage mapped to another branch. */
+function ladderDifferences(mine: StageDeclaration[], theirs: StageDeclaration[], inGit: boolean): string[] {
+  const out: string[] = [];
+  for (const stage of mine) {
+    const other = theirs.find((s) => s.name === stage.name);
+    if (!other) out.push(`it lacks the stage "${stage.name}"`);
+    else if (inGit && other.branch !== stage.branch) out.push(`its stage "${stage.name}" is the branch "${other.branch ?? '(none)'}", not "${stage.branch ?? '(none)'}"`);
+  }
+  for (const stage of theirs) {
+    if (!mine.some((s) => s.name === stage.name)) out.push(`it has the stage "${stage.name}", which the new ladder lacks`);
+  }
+  return out;
+}
+
+/** Whether two directories are the same, case-folded where the filesystem folds case. */
+function sameDir(a: string | null, b: string): boolean {
+  if (a === null) return false;
+  const fold = (d: string) => (process.platform === 'win32' ? path.resolve(d).toLowerCase() : path.resolve(d));
+  return fold(a) === fold(b);
 }
 
 /** Record the profile selection hosted policy applied. */

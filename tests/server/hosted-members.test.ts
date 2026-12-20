@@ -60,7 +60,7 @@ import type {
 
 const MASTER = 'stage7-master-credential-value-0123456789';
 const ENV_KEYS = ['HOME', 'USERPROFILE', 'APPDATA', 'WAIRON_ADMIN_TOKEN', 'WAIRON_DATA_DIR'] as const;
-const CAPABILITIES: Capability[] = ['project:read', 'project:create', 'project:write', 'project:admin', 'approval:decide', 'share:create'];
+const CAPABILITIES: Capability[] = ['project:read', 'project:create', 'project:write', 'project:admin', 'approval:decide', 'share:create', 'stage:promote'];
 const MEMBERS = ['billing', 'payments', 'docs'];
 
 let base: string;

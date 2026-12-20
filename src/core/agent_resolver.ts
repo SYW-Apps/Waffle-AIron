@@ -37,7 +37,7 @@ import {
 } from './specs.js';
 // The practice selection with the entries the project's family passes down.
 import { practiceSelection } from './practice-selection.js';
-import { ComponentSpec, callClaims, implementationSourceFiles, statesCalls, typeSourceFiles, type GroupSpec, type ImplementationSpec, type InterfaceSpec, type PortalAuth, type PortalGuard, type TypeSpec } from '../models/specs.js';
+import { ComponentSpec, callClaims, implementationSourceFiles, statesCalls, typeSourceFiles, type GroupSpec, type ImplementationSpec, type InterfaceSpec, type PortalAuth, type PortalGuard, type TypeSpec, type PinnedExternal } from '../models/specs.js';
 import { fieldTypeRefs, methodTypeRefs, resolveTypeRef, typeMatchesRef } from '../models/type-references.js';
 import { parseTypeExpression, writtenTypeRefs } from '../models/type-grammar.js';
 import { languageOfSourcePath } from '../models/code-model.js';
@@ -45,6 +45,8 @@ import { methodCodeNames, siblingIndex } from '../models/method-names.js';
 import { implementsChain } from './rules/read-model.js';
 import { typeMappingFor } from '../models/type-dialects.js';
 import { readYamlFile } from '../utils/yaml.js';
+// reference_reader: the bound project's pins as the one reference resolver decides them.
+import { pinnedInputs } from './reference-reader.js';
 import { loadProjectVariants, composeVariantGuidance, type VariantDef } from './variants.js';
 import { loadProjectExtensions, type LoadedInstructionBlock } from './extensions.js';
 import { blockReaches } from '../models/pack-instructions.js';
@@ -797,7 +799,7 @@ export function composeAgentBrief(agentId: string, sessionPractices?: readonly s
       ? `\nThe binding modules these implementations name are the one place the code spells the producer's names — keep them exactly as ${source} (\`validate\` compares them with it and reports a stale name, parameter or field as BINDING_DRIFT, with the rename to follow): ${bindings.map((b) => `\`${b}\``).join(', ')}.${tagNote}\n`
       : `\nWhen the code reaches a producer through a hand-written binding module (a typed binding to a native library, a client stub), name it on the implementation as \`bindings\` — code linkage, no re-lock — so \`validate\` compares it with ${comparedWith}.${tagNote}\n`;
     instructions = `${instructions.trimEnd()}\n\n## Externals used\n\nThese components reach other projects through \`alias::name\`; code against the pinned snapshot (for a member project, its live L0 export table), never the producer's source:\n\n${externals.map(describeExternal).join('\n')}\n${bindingNote}`;
-    readPaths = [...new Set([...readPaths, ...externals.map((e) => e.pin)])];
+    readPaths = [...new Set([...readPaths, ...externals.filter((e) => e.pinned).map((e) => e.pin)])];
   }
 
   // The resource axis, resolved from the same live topology as the rest of the
@@ -1757,6 +1759,12 @@ function externalsUsedBy(record: AgentRecord): ExternalUse[] {
     names.add(ref.slice(cut + 2));
     byAlias.set(alias, names);
   }
+  // Step 15: the bound project's pins, lock-gated — read once, only when an alias is no live project.
+  let pins: Map<string, PinnedExternal> | undefined;
+  const pinOf = (alias: string): PinnedExternal | undefined => {
+    pins ??= new Map(pinnedInputs().map((p) => [p.alias, p]));
+    return pins.get(alias);
+  };
   const out: ExternalUse[] = [];
   for (const [alias, names] of [...byAlias].sort(([a], [b]) => a.localeCompare(b))) {
     const node = liveNodeOf(alias);
@@ -1770,17 +1778,15 @@ function externalsUsedBy(record: AgentRecord): ExternalUse[] {
       out.push({ alias, names: spelled, pin: system, pinned: true, bindings: new Map(), member: { id: node.id ?? node.namespace, system, ...(node.pathExternal ? { pathExternal: { root: path.relative(root, node.directory).replace(/\\/g, '/') || '.' } } : {}) } });
       continue;
     }
+    // A pinned snapshot counts only with its lock entry; an alias without one is named as unpinned.
     const pin = `.wai/externals/${alias}.yaml`;
+    const held = pinOf(alias);
+    const snapshot = held?.entry && !held.problem ? held.snapshot : undefined;
     const bindings = new Map<string, { transport?: string; abi?: string }>();
-    let pinned = false;
-    try {
-      const doc = readYamlFile(path.join(root, pin)) as { interfaces?: Array<{ id?: string; transport?: string; abi?: string }> } | null;
-      pinned = !!doc;
-      for (const entry of doc?.interfaces ?? []) {
-        if (entry.id && names.has(entry.id)) bindings.set(entry.id, { transport: entry.transport, abi: entry.abi });
-      }
-    } catch { /* no pin on disk: named as unpinned */ }
-    out.push({ alias, names: [...names].sort(), pin, pinned, bindings });
+    for (const entry of snapshot?.interfaces ?? []) {
+      if (entry.id && names.has(entry.id)) bindings.set(entry.id, { transport: entry.transport, abi: entry.abi });
+    }
+    out.push({ alias, names: [...names].sort(), pin, pinned: snapshot !== undefined, bindings });
   }
   return out;
 }

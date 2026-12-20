@@ -1,0 +1,24 @@
+id: checkpoint_store
+name: Checkpoint Store
+description: >-
+  The bound project's checkpoints, held in its checkpoint folder: a git-less local project's
+  .wai/.local/checkpoints/ (machine-local: never committed, never packed by the tree export, carried
+  over a tree import like the stage store; also on the local development server, which places
+  nothing), or, on a hosting server, the folder the hosting server's record placement answers for
+  the bound root: its record's <data directory>/checkpoints/<record id>/, outside the project's tree
+  and its git repository (so no commit, merge or import touches it, and the data directory's backups
+  carry it), created, set aside and moved with the record as its stage folder is. A root no
+  placement answers a folder for refuses rather than reading <root>/.wai/.local/checkpoints/. In the
+  folder: one folder per checkpoint, named by it, holding checkpoint.yaml (a Checkpoint) beside one
+  design archive per project it holds (<n>.waitree, named in its CheckpointProject). Read-through:
+  every read is a read of the files. A local git project keeps nothing here: its checkpoints are
+  commits.
+subsystem: sdd_core
+componentType: Store
+owns: []
+dependsOn:
+  - files_adapter
+durability: read-through
+status: complete
+createdAt: '2026-12-19T23:52:42.035Z'
+updatedAt: '2026-12-19T23:52:42.288Z'

@@ -532,11 +532,24 @@ methods:
       Forward to transfer_link_orchestrator.deliverTree: export the project's spec tree
       (project:read upstream) inline or as a single-use download link.
     signatureFrom: transfer_link_orchestrator.deliverTree
+    effect: lifecycle
   - name: openTreeUpload
     description: >-
       Forward to transfer_link_orchestrator.openUpload: a single-use upload link whose PUT imports
       an archive into the project (project:admin upstream).
     signatureFrom: transfer_link_orchestrator.openUpload
+    effect: lifecycle
+  - name: deliverStageVersion
+    description: >-
+      Forward to transfer_link_orchestrator.deliverStageVersion: export one version of a stage of
+      the project as its bundle file (project:read resolved there) inline or as a single-use
+      download link.
+    signatureFrom: transfer_link_orchestrator.deliverStageVersion
+  - name: openStageUpload
+    description: >-
+      Forward to transfer_link_orchestrator.openStageUpload: a single-use upload link whose PUT puts
+      a stage version bundle back into the project's stage store (stage:promote resolved there).
+    signatureFrom: transfer_link_orchestrator.openStageUpload
 status: complete
 createdAt: '2026-07-16T15:30:37.725Z'
-updatedAt: '2026-12-14T18:36:46.683Z'
+updatedAt: '2026-12-19T11:24:14.463Z'

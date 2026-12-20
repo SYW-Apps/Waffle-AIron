@@ -144,6 +144,17 @@ methods:
     returns: InputsRefresh
     params: []
     effect: write
+  - name: assertDevBranch
+    description: >-
+      Refuse, writing nothing, a lock on a branch that a stage above dev is
+      (ProjectConfig.stageOfBranch on the checkout's HEAD branch): locking happens only in dev, and
+      higher stages only receive promotions. Names the branch, its stage and the flow (lock on dev
+      or on a hotfix branch, then promote through a pull request). A detached HEAD, a branch no
+      stage names, dev's branch and a folder that is no git checkout pass. `wairon lock` asks it
+      before anything is written, and sdd_lock, which runs that lock, is refused with it.
+    signature: 'assertDevBranch(): void'
+    returns: void
+    params: []
 status: complete
 createdAt: '2026-07-24T18:05:14.406Z'
-updatedAt: '2026-12-03T16:57:20.866Z'
+updatedAt: '2026-12-18T10:45:40.470Z'

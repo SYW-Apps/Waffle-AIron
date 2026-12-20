@@ -139,6 +139,40 @@ methods:
       - name: entry
         type: string
         description: One entry of a mint request's projects narrowing.
+  - name: stageFolder
+    description: >-
+      The stage folder of the active hosted record whose root this is — a member record's root
+      derived from its parent's root and memberPath: <data directory>/stages/<record id>/, outside
+      every project tree, where that record's stage store lives. Null when no active record holds
+      the root. Unscoped by design: the hosting server's stage placement, which places a root a
+      caller already bound under its reach, never a resolution a request selector reaches. The one
+      owner of where a record's stages live.
+    signature: 'stageFolder(root: string): string?'
+    returns: string?
+    params:
+      - name: root
+        type: string
+        description: An absolute project root, compared as the records' roots are resolved
+    guarantees:
+      - idempotent
+    effect: read
+  - name: checkpointFolder
+    description: >-
+      The checkpoint folder of the active hosted record whose root this is — a member record's root
+      derived from its parent's root and memberPath: <data directory>/checkpoints/<record id>/,
+      outside every project tree, where that record's checkpoint store lives. Null when no active
+      record holds the root. Unscoped by design, like stageFolder: the hosting server's record
+      placement, which places a root a caller already bound under its reach. The one owner of where
+      a record's checkpoints live.
+    signature: 'checkpointFolder(root: string): string?'
+    returns: string?
+    params:
+      - name: root
+        type: string
+        description: An absolute project root, compared as the records' roots are resolved
+    guarantees:
+      - idempotent
+    effect: read
 status: complete
 createdAt: '2026-07-19T09:00:02.404Z'
-updatedAt: '2026-10-19T06:11:12.902Z'
+updatedAt: '2026-12-20T00:04:22.423Z'

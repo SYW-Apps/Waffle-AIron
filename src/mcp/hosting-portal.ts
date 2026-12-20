@@ -17,7 +17,7 @@ export type RegisterTool = <Args extends Record<string, unknown>>(
 ) => void;
 
 // ---------------------------------------------------------------------------
-// mcp_hosting_portal.advertiseHostedTools — ONE method for the seventeen sdd_host_* and
+// mcp_hosting_portal.advertiseHostedTools — ONE method for the twenty-three sdd_host_* and
 // sdd_landscape_* entries, because publishing a discovery list is one job.
 // Execution is intercepted upstream by the hosting request orchestrator, which
 // owns their contracts; these registrations exist so an MCP client can FIND the
@@ -135,6 +135,36 @@ export function advertiseHostedTools(server: McpServer, options: McpServerOption
       inputSchema: {
         archiveBase64: z.string().optional().describe('The .waitree archive bytes, base64-encoded. Omit it for large archives: the tool then answers an upload link (PUT, raw body, single-use, 15 minutes) that imports it'),
         replaceExisting: z.boolean().optional().describe('Replace a tree already present (backed up first); without it an occupied destination is refused'),
+      },
+    }, hostedStub);
+    reg<{ stage: string; version?: number; dryRun?: boolean; reason?: string }>(server, 'sdd_host_promote_stage', {
+      description: 'Hosted stages (the human\'s promotion: an attached `wairon promote`, a CI job): promote the BOUND project\'s stage in its hosted stage store — put dev\'s approved design into the next stage as a new version, move the version a stage holds up one stage, or with version put back a version the stage held before. Requires stage:promote over the project, resolved yes. A credential holding approval:decide promotes as the human approver; any other counts as an agent under its token\'s label, so under a human approver it answers its dry run only. Refused unless dev\'s lock holds (ratified under a human approver) and owes no input. Each consumer a promotion breaks is named by its hosted record when you may read it, counted otherwise; a reason promotes past them. dryRun writes nothing. Agents use sdd_promote_stage.',
+      inputSchema: {
+        stage: z.string().describe('The target stage'),
+        version: z.number().int().optional().describe('A revert: the number of a version the stage held before'),
+        dryRun: z.boolean().optional().describe('Answer the promotion and its impact, writing nothing'),
+        reason: z.string().optional().describe('The override reason, kept with the promotion, to promote past the consumers it breaks'),
+      },
+    }, hostedStub);
+    reg<{ stage: string; numbers: number[] }>(server, 'sdd_host_stage_prune', {
+      description: 'Hosted stages: remove versions the BOUND project\'s stage does not hold now from its hosted stage store. Requires stage:promote over the project, resolved yes. A version the stage holds refuses the prune, removing nothing; a number the stage\'s folder does not hold is skipped. Answers the numbers removed.',
+      inputSchema: {
+        stage: z.string().describe('The stage whose folder is pruned'),
+        numbers: z.array(z.number().int()).describe('The version numbers to remove'),
+      },
+    }, hostedStub);
+    reg<{ stage: string; number: number; delivery?: 'inline' | 'link' }>(server, 'sdd_host_stage_export', {
+      description: "Hosted stages: export one version of the BOUND project's stage from its hosted stage store as a stage version bundle file (its record and its design archive, YAML), answered with its stage, number and release key, and the bytes either inline as base64 or behind a download link (see delivery). Take it before a prune, to put the version back later with sdd_host_stage_import. Requires project:read over the project. A link is single-use and expires in 15 minutes; fetching it removes it. Refused when the stage's folder does not hold the version.",
+      inputSchema: {
+        stage: z.string().describe("The stage whose folder holds the version"),
+        number: z.number().int().describe("The version's number"),
+        delivery: z.enum(['inline', 'link']).optional().describe("inline: the bundle as base64 in the answer. link: the bundle is kept, and the answer carries a single-use download link (valid 15 minutes, application/yaml) instead of the bytes. Unset: inline when the base64 bundle is at most 32 KiB, link above it; the answer says which was chosen and why."),
+      },
+    }, hostedStub);
+    reg<{ bundleBase64?: string }>(server, 'sdd_host_stage_import', {
+      description: "Hosted stages: put a version exported with sdd_host_stage_export back into the BOUND project's hosted stage store, held by no stage (sdd_host_promote_stage with its version then puts it back into the stage): given as base64 in bundleBase64, or, without it, the answer is a single-use upload link (valid 15 minutes) whose PUT with the bundle file as the raw body performs the import. Requires stage:promote over the project, resolved yes, at issue and at redemption. Only a version the stage released is put back — its history must record its number, release key, archive digest and record digest — so an edited archive, record or surface snapshot, a borrowed key, a number the stage never held and another project's bundle are refused, as is a number the folder holds with another release key; a version already there is answered as it is.",
+      inputSchema: {
+        bundleBase64: z.string().optional().describe("The bundle file's bytes, base64-encoded. Omit it for large bundles: the tool then answers an upload link (PUT /transfer/stage/<token>, raw body, single-use, 15 minutes) that imports it"),
       },
     }, hostedStub);
   }

@@ -43,10 +43,11 @@ methods:
       path: /view/diagram
   - name: downloadTransfer
     description: >-
-      Redeem a download link: answer the kept .waitree archive (application/zip, attachment with its
-      file name). No bearer: the token in the path is the capability. 404 for an unknown, used or
-      expired token or a project that no longer binds; 403 when the subject that asked for it may no
-      longer read the project.
+      Redeem a download link: answer the kept file as an attachment with its file name, in its media
+      type (application/zip for a .waitree archive, application/yaml for a stage version bundle). No
+      bearer: the token in the path is the capability. 404 for an unknown, used or expired token or
+      a project that no longer binds; 403 when the subject that asked for it may no longer read the
+      project.
     signature: 'downloadTransfer(request: HttpRequest): HttpResponse'
     returns: HttpResponse
     endpoint:
@@ -67,6 +68,20 @@ methods:
       transport: HTTP
       method: PUT
       path: /transfer/{token}
+  - name: uploadStageVersion
+    description: >-
+      Redeem a stage upload link: put the raw body (a stage version bundle file, bounded by the data
+      plane's body cap, 413 above it) back into the link's project's stage store, held by no stage,
+      and answer the version's record as JSON. No bearer: the token in the path is the capability.
+      404 for an unknown, used or expired token (a tree upload link included) or a project that no
+      longer binds; 403 when the subject that asked for it may no longer import stage versions; any
+      refusal of the import itself 400.
+    signature: 'uploadStageVersion(request: HttpRequest): HttpResponse'
+    returns: HttpResponse
+    endpoint:
+      transport: HTTP
+      method: PUT
+      path: /transfer/stage/{token}
 status: complete
 createdAt: '2026-07-04T12:49:28.895Z'
-updatedAt: '2026-12-14T19:25:10.205Z'
+updatedAt: '2026-12-19T11:31:29.495Z'

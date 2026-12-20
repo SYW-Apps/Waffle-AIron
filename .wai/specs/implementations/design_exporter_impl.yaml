@@ -201,11 +201,12 @@ methods:
         targetMethod: resolveProjectExports
       - stepNumber: 5
         description: >-
-          Read the externals lock for each dependency's pinned digest; a lock that is absent or
-          cannot be read pins nothing
+          Read the pinned inputs for each dependency's pinned digest, as the one reference resolver
+          decides them: an alias holding no pin (never pinned, or its snapshot file missing or
+          unreadable) is listed with no digest, as the gate calls it unpinned
         type: call
-        targetComponent: externals_repository
-        targetMethod: readLock
+        targetComponent: surfaces_core_adapter
+        targetMethod: pinnedInputs
       - stepNumber: 6
         description: >-
           List the dependencies: each externals binding (alias, project id, role, the used public
@@ -218,4 +219,4 @@ methods:
     symbol: dependencies
 status: complete
 createdAt: '2026-10-04T13:54:26.399Z'
-updatedAt: '2026-12-08T17:59:45.386Z'
+updatedAt: '2026-12-17T22:12:48.226Z'

@@ -1,6 +1,7 @@
 import * as path from 'path';
 import type { ExportUsage, ExportUse } from './exports.js';
-import type { DeclaredExternal } from './project.js';
+import type { DeclaredExternal, MemberDeclarationFault } from './project.js';
+import type { ProducerStageVersion } from './stages.js';
 // TYPE-ONLY: a part is recorded by the scan that read it (spec_index), and the graph carries it as read.
 import type { ScannedPart, WritableSpecKind } from '../core/specs.js';
 
@@ -24,8 +25,12 @@ import type { ScannedPart, WritableSpecKind } from '../core/specs.js';
  */
 export type ReferenceForm = 'alias' | 'import' | 'leading' | 'super' | 'path';
 
-/** What a reference bound to. `ambiguous`: two imports supply one bare name. */
-export type ReferenceBinding = 'exported' | 'unexported' | 'undeclared' | 'outside' | 'unresolved' | 'local' | 'ambiguous';
+/**
+ * What a reference bound to. `ambiguous`: two imports supply one bare name.
+ * `unpinned`: at the owner's gate, an alias of a pinned kind that holds no pin
+ * (EXTERNAL_UNPINNED names the alias once; never a foreign snapshot).
+ */
+export type ReferenceBinding = 'exported' | 'unexported' | 'undeclared' | 'outside' | 'unresolved' | 'local' | 'ambiguous' | 'unpinned';
 
 /**
  * authored_reference — a reference as its author wrote it, recorded by the scan
@@ -62,8 +67,11 @@ export interface AuthoredReference {
   hint?: string;
 }
 
-/** How the owner's gate resolved one cross-project reference. */
-export type ResolutionOutcome = 'resolved' | 'missing' | 'ambiguous' | 'unavailable' | 'forbidden';
+/**
+ * How the owner's gate resolved one cross-project reference. `unpinned`: a git
+ * or hosted alias holding no pin — never a pass, never reported per reference.
+ */
+export type ResolutionOutcome = 'resolved' | 'missing' | 'ambiguous' | 'unavailable' | 'forbidden' | 'unpinned';
 
 /**
  * reference_resolution — how one cross-project reference was resolved by the
@@ -151,6 +159,19 @@ export interface ResolvedExternal {
   role: ExternalRole;
   /** git: the commit the directory holds — a member's pinned commit, an external's ref head when resolved. */
   commit?: string;
+  /**
+   * The producer's stage a staged external pins (DeclaredExternal.stage). A
+   * staged path producer is bound like a pinned one: composed from its pin,
+   * never read live.
+   */
+  stage?: string;
+  /**
+   * A staged external's version as it was handed in and bound
+   * (external_producers.bindStaged): with git its commit's provenance, without
+   * git its number, snapshot and override reason, or its problem. What the pin
+   * and the live comparison read the stage's version from.
+   */
+  stageVersion?: ProducerStageVersion;
 }
 
 /** Where a family node's id came from. */
@@ -212,7 +233,15 @@ export interface ProjectImport {
 }
 
 /** What a family identity or membership problem is. */
-export type FamilyProblemKind = 'id-collision' | 'no-id' | 'defaulted' | 'member-absent' | 'alias-conflict' | 'duplicate-spec' | 'part-unavailable' | 'kind-mismatch';
+export type FamilyProblemKind = 'id-collision' | 'no-id' | 'defaulted' | 'member-absent' | 'alias-conflict' | 'duplicate-spec' | 'part-unavailable' | 'kind-mismatch' | 'member-refused';
+
+/**
+ * member_refusal_cause — why a member declaration was refused or skipped (a
+ * member-refused problem), so each is reported by exactly one error finding:
+ * the loader issue (loader), the kind-mismatch its route raises (routed), or
+ * the member-declarations rule's MEMBER_DECLARATION_INVALID (declaration).
+ */
+export type MemberRefusalCause = 'loader' | 'routed' | 'declaration';
 
 /**
  * project_family_problem — a fact about the family's identities and membership
@@ -220,7 +249,7 @@ export type FamilyProblemKind = 'id-collision' | 'no-id' | 'defaulted' | 'member
  */
 export interface ProjectFamilyProblem {
   kind: FamilyProblemKind;
-  /** The colliding id; the alias to declare (defaulted); the alias (member-absent, alias-conflict); the key (duplicate-spec). */
+  /** The colliding id; the alias to declare (defaulted); the alias (member-absent, member-refused, alias-conflict); the key (duplicate-spec). */
   id?: string;
   /** The keys of the projects concerned ('' is the bound root). */
   projects: string[];
@@ -228,6 +257,12 @@ export interface ProjectFamilyProblem {
   detail: string;
   /** A duplicate-spec of two types of different subsystems: the two `subsystem::id` addresses, the kept one first. */
   qualifiedIds?: string[];
+  /** member-refused only: why the declaration was refused (loader, routed, declaration). */
+  cause?: MemberRefusalCause;
+  /** member-refused with cause loader: the loader issue's code (PROJECTPATH_ESCAPE, CIRCULAR_SUBPROJECT_REFERENCE). */
+  loaderCode?: string;
+  /** member-refused only, when the declaration itself failed: which part of it (DeclaredMember.fault), what the member-declarations rule picks the fix from. */
+  fault?: MemberDeclarationFault;
 }
 
 /** project_family — the project graph of one scan. */
@@ -279,6 +314,10 @@ export interface ExternalConsumer {
   found?: 'search';
   /** What its specs use, method-granular: each public name with the members its references reach; absent when it uses nothing. */
   uses?: ExportUse[];
+  /** The bound project's stage the consumer pins it at, when its declaration names one other than dev. */
+  stage?: string;
+  /** The audience it reads the bound project at (an external's ceiling: instance for a git source; absent for a member). */
+  audience?: string;
 }
 
 /**
@@ -399,9 +438,17 @@ function familyExternal(alias: string, project: string, consumer: ProjectNode, p
  * landing on a family project (which must answer to the declared id) or on a
  * directory outside the family (audience instance), else the one family
  * project answering to the declared id (audience project). Pure, so a
- * declaration not yet written binds exactly as the written one will.
+ * declaration not yet written binds exactly as the written one will. A staged
+ * declaration carries its stage (dev already read as none), so the producers
+ * workflow binds it at its stage's version, never live.
  */
 export function bindDeclaredExternal(declared: DeclaredExternal, consumer: ProjectNode, nodes: readonly ProjectNode[]): ResolvedExternal {
+  const bound = bindDeclaredSource(declared, consumer, nodes);
+  return declared.stage !== undefined && !declared.problem ? { ...bound, stage: declared.stage } : bound;
+}
+
+/** bindExternal without the stage: where the declaration's source lands. */
+function bindDeclaredSource(declared: DeclaredExternal, consumer: ProjectNode, nodes: readonly ProjectNode[]): ResolvedExternal {
   const unresolved = (problem: string): ResolvedExternal => ({ alias: declared.alias, project: declared.project, sourceKind: 'unresolved', audience: 'instance', problem, role: 'external' });
   if (declared.problem) return unresolved(declared.problem);
   // A hosted record id is resolved by external_producers through the hosting server's record lookup.

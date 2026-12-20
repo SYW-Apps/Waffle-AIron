@@ -325,6 +325,20 @@ methods:
         type: call
         targetComponent: transfer_link_orchestrator
         targetMethod: openUpload
+  - name: deliverStageVersion
+    narrative:
+      - stepNumber: 1
+        description: Forward to the transfer link orchestrator
+        type: call
+        targetComponent: transfer_link_orchestrator
+        targetMethod: deliverStageVersion
+  - name: openStageUpload
+    narrative:
+      - stepNumber: 1
+        description: Forward to the transfer link orchestrator
+        type: call
+        targetComponent: transfer_link_orchestrator
+        targetMethod: openStageUpload
 status: complete
 createdAt: '2026-07-16T15:31:04.418Z'
-updatedAt: '2026-12-14T18:36:48.018Z'
+updatedAt: '2026-12-19T11:24:23.548Z'

@@ -24,7 +24,7 @@ export type DisplayRole = 'editor' | 'admin';
 // Hierarchical permission model (roles + assignments + permission rules)
 // ---------------------------------------------------------------------------
 
-/** The six capabilities the hierarchical permission model gates. There is NO
+/** The seven capabilities the hierarchical permission model gates. There is NO
  *  '*' capability: the instance-admin bypass is env-anchored to the built-in
  *  super-admin/master and is never granted through the assignment grid. */
 export type Capability =
@@ -33,7 +33,8 @@ export type Capability =
   | 'project:write'
   | 'project:admin'
   | 'approval:decide'
-  | 'share:create';
+  | 'share:create'
+  | 'stage:promote';
 
 /** A three-valued permission plus `inherit`. The values ARE the approval flow:
  *  `yes` = act directly, `approval` = create an approval request, `no` = deny
@@ -1759,8 +1760,12 @@ export interface TreeBehind {
 // outside a tool call.
 // ---------------------------------------------------------------------------
 
-/** transfer_operation — what a transfer link does when it is redeemed. */
-export type TransferOperation = 'download' | 'upload';
+/**
+ * transfer_operation — what a transfer link does when it is redeemed: download
+ * a kept file (a tree archive or a stage version bundle), upload a tree
+ * archive, or upload a stage version bundle (stage-upload).
+ */
+export type TransferOperation = 'download' | 'upload' | 'stage-upload';
 
 /** transfer_link_record — one open transfer link. The token itself is never stored, only its SHA-256 digest. */
 export interface TransferLinkRecord {
@@ -1779,6 +1784,8 @@ export interface TransferLinkRecord {
   suggestedFileName?: string;
   /** 15 minutes after issue; past it the link is gone. */
   expiresAt: string;
+  /** download only: the kept file's media type — absent for a tree archive (application/zip), application/yaml for a stage version bundle. */
+  contentType?: string;
 }
 
 /** transfer_link_taken — a link taken out of the store for redemption, with its kept archive for a download. */
@@ -1803,7 +1810,7 @@ export interface TransferLink {
   howTo: string;
 }
 
-/** tree_delivery_kind — how an exported archive reaches the caller of sdd_host_export_tree. */
+/** tree_delivery_kind — how an exported file reaches the caller of sdd_host_export_tree or sdd_host_stage_export. */
 export type TreeDeliveryKind = 'inline' | 'link';
 
 /** tree_delivery — what sdd_host_export_tree answers: the archive's details, and the archive inline or a download link. */
@@ -1824,8 +1831,42 @@ export interface TreeDelivery {
   download?: TransferLink;
 }
 
-/** transfer_download — a redeemed download link's answer. */
+/** transfer_download — a redeemed download link's answer: the kept file (a tree archive or a stage version bundle), its file name and its media type. */
 export interface TransferDownload {
   archive: Uint8Array;
   suggestedFileName: string;
+  /** application/zip for a tree archive, application/yaml for a stage version bundle. */
+  contentType: string;
+}
+
+/** stage_version_delivery — what sdd_host_stage_export answers: the version's details, and its bundle file inline as base64 or a download link. */
+export interface StageVersionDelivery {
+  stage: string;
+  number: number;
+  /** The version's release key (its id), so the caller can tell which design the file holds. */
+  releaseKey: string;
+  suggestedFileName: string;
+  delivery: TreeDeliveryKind;
+  /** Why that delivery: asked, within the inline limit, or above it. */
+  reason: string;
+  /** inline only: the bundle file as base64. */
+  bundleBase64?: string;
+  /** link only: where to fetch the bundle file, once. */
+  download?: TransferLink;
+}
+
+/**
+ * hosted_stage_member — one project member below a hosted family root, at any
+ * depth, that the root's promotion may move with it, as the hosted promotion
+ * names it to be authorized and locked.
+ */
+export interface HostedStageMember {
+  /** The member's alias in its parent's `members`. */
+  alias: string;
+  /** The hosted record holding the member: a member record below the root, or the top-level record a `hosted:` member names. */
+  recordId: string;
+  /** The member's effective project id, what the promotion gate's family is matched against. */
+  projectId: string;
+  /** The hosted record of the project that declares it; absent for a direct member of the promoted project. */
+  parentRecordId?: string;
 }

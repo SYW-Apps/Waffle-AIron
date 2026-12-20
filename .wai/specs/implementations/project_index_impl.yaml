@@ -188,6 +188,24 @@ methods:
     calls:
       - project_store.read
     symbol: assertMintableNarrowingEntry
+  - name: stageFolder
+    narrative: []
+    intent: >-
+      Loads the persisted set, resolves each active record's root as existingRoot does (a member's
+      down its parent chain), and returns <data directory>/stages/<id>/ of the record whose resolved
+      root equals the given root; null when none does.
+    calls:
+      - project_store.read
+    symbol: recordStageFolder
+  - name: checkpointFolder
+    narrative: []
+    intent: >-
+      Loads the persisted set, resolves each active record's root as existingRoot does (a member's
+      down its parent chain), and returns <data directory>/checkpoints/<id>/ of the record whose
+      resolved root equals the given root; null when none does.
+    calls:
+      - project_store.read
+    symbol: recordCheckpointFolder
 status: complete
 createdAt: '2026-07-19T09:00:19.960Z'
-updatedAt: '2026-12-07T18:28:14.233Z'
+updatedAt: '2026-12-20T00:04:23.913Z'

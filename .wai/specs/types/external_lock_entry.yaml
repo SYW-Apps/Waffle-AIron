@@ -9,7 +9,7 @@ description: >-
   project member (pinned exactly as an external), or, in a non-contained part's lock, the part's
   parent (whose snapshot is a ParentExcerpt). An external or member entry is taken from the
   producer's approved state, never from unapproved live specs.
-subsystem: sdd_surfaces
+subsystem: sdd_core
 fields:
   - name: project
     type: string
@@ -39,16 +39,28 @@ fields:
   - name: commit
     type: string
     description: >-
-      The producer's commit at pin time, recorded for a git producer only: the fetched commit of a
-      git source (an external's ref head; a referenced project's pinned commit). A hosted producer
-      and a part's parent record none. Provenance for a reader and the base an `externals status`
-      reports `ahead` against; never compared by a verdict.
+      The producer's commit at pin time: for a staged external with git (a git or path source), the
+      version commit its stage branch held; for an unstaged git source, the fetched commit (an
+      external's ref head; a referenced project's pinned commit). An unstaged path producer, a
+      hosted producer and a part's parent record none. Provenance and the base an `externals status`
+      reports `ahead` against; for a staged external also the version a live comparison compares, so
+      a code-only merge into the stage branch moves nothing.
     optional: true
   - name: role
     type: string
     description: external | member | parent. Absent reads as external (every entry written before stage 8).
     optional: true
+  - name: stage
+    type: string
+    description: The producer's stage the pin was taken from, for a staged external only.
+    optional: true
+  - name: version
+    type: int
+    description: >-
+      The number of the version a git-less producer's stage held when the pin was taken
+      (StageVersion.number); a git producer's version is its commit.
+    optional: true
 methods: []
 sourcePath: src/models/specs.ts
 createdAt: '2026-09-26T17:46:57.120Z'
-updatedAt: '2026-11-20T00:05:37.392Z'
+updatedAt: '2026-12-18T22:11:39.715Z'

@@ -408,8 +408,68 @@ methods:
         description: Add the field view
         optional: true
     effect: read
+  - name: lockTree
+    description: >-
+      Forward to spec_tree_portal.lockTree: take the bound project's tree write lock (reentrant
+      within the process), so a hosted lock, promotion, prune and spec write of one project run one
+      at a time.
+    signatureFrom: spec_tree_portal.lockTree
+    effect: io
+  - name: unlockTree
+    description: 'Forward to spec_tree_portal.unlockTree: release the bound project''s tree write lock.'
+    signatureFrom: spec_tree_portal.unlockTree
+    effect: io
+  - name: pruneStage
+    description: 'Forward to stage_portal.prune: remove versions a stage of the bound project does not hold now.'
+    signatureFrom: stage_portal.prune
+    effect: lifecycle
+  - name: packVersion
+    description: >-
+      Forward to stage_portal.packVersion: one version of a stage of the bound project as the bytes
+      of a StageVersionBundle file.
+    signature: 'packVersion(stage: string, number: int): bytes'
+    returns: bytes
+    params:
+      - name: stage
+        type: string
+        description: The stage
+      - name: number
+        type: int
+        description: The version's number
+    effect: read
+  - name: unpackVersion
+    description: >-
+      Forward to stage_portal.unpackVersion: put a version back into the bound project's stage store
+      from a bundle's bytes.
+    signature: 'unpackVersion(bundle: bytes): StageVersion'
+    returns: StageVersion
+    params:
+      - name: bundle
+        type: bytes
+        description: The bundle file's bytes
+    effect: lifecycle
+  - name: takeCheckpoint
+    description: >-
+      Forward to dev_history_portal.takeCheckpoint: take a checkpoint of the bound project's dev
+      into its record's checkpoint store.
+    signatureFrom: dev_history_portal.takeCheckpoint
+    effect: write
+  - name: listCheckpoints
+    description: 'Forward to dev_history_portal.checkpoints: the bound project''s checkpoints, newest first.'
+    signatureFrom: dev_history_portal.checkpoints
+    effect: read
+  - name: removeCheckpoint
+    description: 'Forward to dev_history_portal.removeCheckpoint: remove one checkpoint of the bound project.'
+    signatureFrom: dev_history_portal.removeCheckpoint
+    effect: lifecycle
+  - name: resetDev
+    description: >-
+      Forward to dev_history_portal.reset: reset the bound project's dev, and its family's, to a
+      checkpoint or a released version.
+    signatureFrom: dev_history_portal.reset
+    effect: write
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-04T12:50:17.546Z'
-updatedAt: '2026-12-14T07:14:13.951Z'
+updatedAt: '2026-12-20T00:04:54.424Z'

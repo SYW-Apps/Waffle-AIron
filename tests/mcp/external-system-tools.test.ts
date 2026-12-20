@@ -58,7 +58,7 @@ describe('sdd_set_external_system and sdd_remove_external_system', () => {
     const names = (await client.listTools()).tools.map((t) => t.name);
     expect(names).toContain('sdd_set_external_system');
     expect(names).toContain('sdd_remove_external_system');
-    expect(names).toHaveLength(64);
+    expect(names).toHaveLength(68);
   });
 
   it('adds, re-adds unchanged, updates and dry-runs an entry', async () => {

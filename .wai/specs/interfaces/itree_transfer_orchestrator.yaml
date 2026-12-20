@@ -11,12 +11,14 @@ methods:
     description: >-
       Pack the bound project's spec tree — its own .wai, the .wai of every chained subproject, and
       the .wai of every contained part (marked as a part in the envelope) — into a .waitree archive,
-      stamped with the tree's current content state. Throws when the bound root holds no spec tree,
-      rather than returning an empty archive that would look like a successful export of nothing.
-      Refuses, naming every mount it would leave out and why (escaping its project, missing on disk,
-      cyclic, nested too deep, or holding no spec tree), rather than returning an archive that looks
-      complete but is not — unless allowPartial is set, in which case the archive is built and the
-      result lists what was skipped.
+      stamped with the tree's current content state. A git-less project's stage store (.wai/stages/)
+      is never packed: the archive is also what a released version holds, and a version never holds
+      versions. Throws when the bound root holds no spec tree, rather than returning an empty
+      archive that would look like a successful export of nothing. Refuses, naming every mount it
+      would leave out and why (escaping its project, missing on disk, cyclic, nested too deep, or
+      holding no spec tree), rather than returning an archive that looks complete but is not —
+      unless allowPartial is set, in which case the archive is built and the result lists what was
+      skipped.
     signature: 'exportSpecTree(includeDerived?: bool, allowPartial?: bool): TreeExportResult'
     returns: TreeExportResult
     params:
@@ -123,6 +125,51 @@ methods:
       - name: relativePath
         type: string
         description: The part's project-relative path in the staged tree
+  - name: commitStagedDesign
+    description: >-
+      The second half of a reset, in place of commitStagedSpecTree: swap only the design set of the
+      staged tree's own root and its contained parts into the destination, all or nothing within the
+      process. The design set is exactly what a tree archive carries of a project's design, all
+      inside its .wai: project.yaml as the caller merged it in the staged copy, the specs folder,
+      the catalogue folder when it lies inside .wai (one outside .wai is shared, read live and never
+      moved), the lock record, the inputs lock and the pinned snapshots; every other file of the
+      destination's .wai is left as it is, and the chained project roots the staged copy also
+      carries are never moved (each is reset from its own source). Success or failure, it drops the
+      spec repository's cached index; on success it removes the staging directory and answers what
+      was written and where the backup went, which restoreStagedDesign undoes. A failed swap is
+      undone before its CommitFailure is raised unchanged.
+    signature: 'commitStagedDesign(staged: staged_spec_tree): result<TreeImportResult, commit_failure>'
+    returns: result<TreeImportResult, commit_failure>
+    params:
+      - name: staged
+        type: staged_spec_tree
+    effect: write
+  - name: restoreStagedDesign
+    description: >-
+      Undo a design set commitStagedDesign swapped in, from the backup it answered: the undo of a
+      family reset whose later commit failed. Best effort and never raising; drops the spec
+      repository's cached index; answers each path it could not put back.
+    signature: 'restoreStagedDesign(staged: staged_spec_tree, committed: TreeImportResult): list<string>'
+    returns: list<string>
+    params:
+      - name: staged
+        type: staged_spec_tree
+        description: 'The staged tree that was committed: its destination and its parts'
+      - name: committed
+        type: TreeImportResult
+        description: 'What its commit answered: the backup'
+    effect: write
+  - name: designDigest
+    description: >-
+      The digest of the bound project's design set as a reset replaces it (its own root and its
+      contained parts, never a chained project root): what a checkpoint records for each project it
+      holds, and what tells whether dev as it stands is held by one.
+    signature: 'designDigest(): string'
+    returns: string
+    params: []
+    guarantees:
+      - idempotent
+    effect: read
 status: complete
 createdAt: '2026-08-12T17:24:29.791Z'
-updatedAt: '2026-12-12T02:28:19.439Z'
+updatedAt: '2026-12-20T00:24:58.707Z'

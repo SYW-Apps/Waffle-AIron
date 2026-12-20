@@ -563,22 +563,35 @@ methods:
     description: >-
       `wairon externals <action> [alias…]`: add (`externals add <alias> [<source>]`: declare one
       external in .wai/project.yaml from the one location grammar members use, `../sibling` |
-      `hosted:<id>` | `<git url>[#<commit>]`, with --project, --ref, --dir, --use, --description,
-      --no-pin and --dry-run; refused in one sentence naming the accepted form, checked against the
-      producer it reaches, pinned by default when the producer is hosted or git; exit 1 on a
-      refusal), pin (pin the named declared hosted and git externals, else all, each from its
-      producer's approved state, into .wai/externals/ and .wai/inputs.lock.yaml, printing each
-      alias's outcome and its unexported references; a path external is reported as read live, never
-      pinned; exit 1 when an alias could not be pinned: unresolved, unreachable, a producer with no
-      approved design, or refused over a used member the producer renamed or removed, because its
-      previous pin stays and nothing new was recorded), status (each external's pin compared with
-      its live producer at signature level: unchanged, changed, renamed, removed, unlocked, or
-      unavailable with EXTERNAL_CHECK_UNAVAILABLE; a CI gate on the LIVE producer for teams that
-      want one: exit 1 when any external is incompatible, 2 when nothing is incompatible but
-      something could not be compared (never a pass), 0 otherwise, from external_status.health), and
-      list (the declared externals, how each resolves, and what is pinned; a malformed declaration
-      listed with its problem, never hidden). `--json` prints the structured answer instead of the
-      table, with the same exit code. A pin refreshes a build input and never moves the approval.
+      `hosted:<id>` | `<git url>[#<commit>]`, with --project, --ref, --dir, --stage, --use,
+      --description, --no-pin and --dry-run; --stage names the producer's stage to pin (refused
+      beside --ref or a `#<ref>`; dev reads its dev design); refused in one sentence naming the
+      accepted form, checked against the producer it reaches, pinned by default when the producer is
+      hosted or git or the external is staged (a staged one from the version its stage holds,
+      resolved first); exit 1 on a refusal), pin (pin the named declared hosted, git and staged
+      externals, else all, each from its producer's approved state — a staged one from the version
+      its stage holds, which the stage gate resolves first, fetching a git producer's full-history
+      mirror — into .wai/externals/ and .wai/inputs.lock.yaml, printing each alias's outcome, its
+      stage and version, and its unexported references; an unstaged path external is reported as
+      read live, never pinned; exit 1 when an alias could not be pinned: unresolved, unreachable, a
+      producer with no approved design, a stage version with a problem (an unknown stage, nothing
+      released yet, a version failing its tests), or refused over a used member the producer renamed
+      or removed, because its previous pin stays and nothing new was recorded), status (each
+      external's pin compared with its live producer at signature level — a staged one with the
+      version its stage holds now, naming the pinned and the live version: unchanged, changed,
+      renamed, removed, unlocked, or unavailable with EXTERNAL_CHECK_UNAVAILABLE; a CI gate on the
+      LIVE producer for teams that want one: exit 1 when any external is incompatible, 2 when
+      nothing is incompatible but something could not be compared (never a pass), 0 otherwise, from
+      external_status.health), list (the declared externals, how each resolves, its stage, and what
+      is pinned; a malformed declaration listed with its problem, never hidden), remove (the
+      declaration and its pin together), use (`externals use <alias>`: the twin of
+      sdd_update_external, one declared external changed field by field: --add and --remove its
+      `use` imports, --source a new location, the pin following it, --stage a move to another stage
+      of its producer, pinned from the version that stage holds, `dev` removing the stage; --dry-run
+      writes nothing; exit 1 on a refusal, 2 when the moved external could not be pinned) and
+      consumers (the projects that consume this one, --search for those outside the family).
+      `--json` prints the structured answer instead of the table, with the same exit code. A pin
+      refreshes a build input and never moves the approval.
     signature: 'runExternals(action: string, aliases: list<string>, options?: ExternalsOptions): async void'
     returns: async void
     params:
@@ -1082,6 +1095,175 @@ methods:
     params:
       - name: options
         type: origin_command_options
+  - name: runStageCheck
+    description: >-
+      `wairon stage check <stage> [--by human|agent] [--search <folder>...]`: the CI gate on a stage
+      branch, run on the pull request (CI checking out the merge result, GitHub's default
+      pull_request ref) and on the push. `wairon stage check dev` is the fast-forward guard alone,
+      run on pushes to dev. Print the report (the key, what held it below, each problem with its
+      fix, the .wai files a hotfix merge left over, the impact note) and exit non-zero when it
+      fails. --by is explicit because a CI runner has no ~/.wairon/approval.json; it defaults to
+      human.
+    signature: 'runStageCheck(stage: string, by?: ApprovalApprover, search?: list<string>): async void'
+    returns: async void
+    params:
+      - name: stage
+        type: string
+        description: The stage whose branch is checked
+      - name: by
+        type: ApprovalApprover
+        description: '--by, default human'
+        optional: true
+      - name: search
+        type: list<string>
+        description: '--search folders for the impact step'
+        optional: true
+  - name: runPromote
+    description: >-
+      `wairon promote <stage> [--revert <n>] [--dry-run] [--reason <text>] [--search <folder>...]`:
+      the promotion where a stage store holds the stages. In a checkout ATTACHED to a hosted project
+      it promotes on the instance (sdd_host_promote_stage: stage:promote, the hosted approval
+      settings, the instance's own records as consumers), reporting a refusal as such. Otherwise,
+      with git it refuses and names the flow: a stage is a branch, so promote by a pull request into
+      the stage's branch, gated in CI with `wairon stage check <stage>`. Without git it carries out
+      the promotion gate's one gated path (from dev: the dev lock holds and is final under the
+      approval setting on this machine, no input debt, no path external reading dev live; dev's
+      surface snapshot; the store's dry run; the impact over --search; the write unless a dry run
+      was asked or the approval setting makes an agent's promotion a dry run). sdd_promote_stage
+      runs it with --via and --session.
+    signature: 'runPromote(stage: string, options: PromoteOptions): async void'
+    returns: async void
+    params:
+      - name: stage
+        type: string
+        description: The target stage
+      - name: options
+        type: PromoteOptions
+        description: '--revert, --dry-run, --reason, --search, --via, --session'
+  - name: runStageVersions
+    description: >-
+      `wairon stage versions`: every stage with the version it holds and its versions newest first
+      (git: commits with their tests recomputed; git-less: the store; attached to a hosted project:
+      the instance's stage store). Reads only; fetches nothing.
+    signature: 'runStageVersions(): async void'
+    returns: async void
+    params: []
+  - name: runStagePrune
+    description: >-
+      `wairon stage prune <stage> <version...>`: remove versions a stage does not hold now from a
+      stage store (git-less locally, or, attached to a hosted project, on the instance through
+      sdd_host_stage_prune, which needs stage:promote). With git it refuses: git projects prune with
+      git.
+    signature: 'runStagePrune(stage: string, numbers: list<int>): async void'
+    returns: async void
+    params:
+      - name: stage
+        type: string
+        description: The stage
+      - name: numbers
+        type: list<int>
+        description: The version numbers
+  - name: runStageExport
+    description: >-
+      `wairon stage export <stage> <version> <file>`: write one git-less version to a file (attached
+      to a hosted project: the instance's version, through sdd_host_stage_export, which needs
+      project:read). With git it refuses: a version is a commit.
+    signature: 'runStageExport(stage: string, number: int, file: string): async void'
+    returns: async void
+    params:
+      - name: stage
+        type: string
+        description: The stage
+      - name: number
+        type: int
+        description: The version's number
+      - name: file
+        type: string
+        description: The file to write
+  - name: runStageImport
+    description: >-
+      `wairon stage import <file>`: put an exported version back into its stage's folder, held by no
+      stage (`wairon promote <stage> --revert <n>` then reverts to it); attached to a hosted
+      project, into the instance's stage store through sdd_host_stage_import, which needs
+      stage:promote. With git it refuses: a version is a commit.
+    signature: 'runStageImport(file: string): async void'
+    returns: async void
+    params:
+      - name: file
+        type: string
+        description: The exported file
+  - name: runCheckpoint
+    description: >-
+      `wairon checkpoint [name] [--keep]`: take a checkpoint of dev's design, for a family root its
+      project members' too (git-less locally, or, in a checkout ATTACHED to a hosted project, on the
+      instance through sdd_checkpoint, which needs project:write over the project and project:read
+      over each member). Without a name the default is the UTC time. With git it refuses: a
+      checkpoint is a commit. Prints the checkpoint and any unkept checkpoints the cap dropped.
+    signature: 'runCheckpoint(name?: string, keep?: bool, via?: string): async void'
+    returns: async void
+    params:
+      - name: name
+        type: string
+        description: The checkpoint's name
+        optional: true
+      - name: keep
+        type: bool
+        description: '--keep: keep it until removed, outside the cap'
+        optional: true
+      - name: via
+        type: string
+        description: '--via: the agent running it (sdd_checkpoint passes it), recorded beside who took it'
+        optional: true
+  - name: runCheckpointList
+    description: >-
+      `wairon checkpoint list`: every checkpoint, newest first, with when, by whom, whether kept,
+      and the projects it holds (attached: the instance's, through sdd_checkpoint, which needs
+      project:read). Reads only.
+    signature: 'runCheckpointList(): async void'
+    returns: async void
+    params: []
+  - name: runCheckpointRemove
+    description: >-
+      `wairon checkpoint remove <name>`: remove one checkpoint, kept or not (attached: on the
+      instance through sdd_checkpoint, which needs project:write).
+    signature: 'runCheckpointRemove(name: string, via?: string): async void'
+    returns: async void
+    params:
+      - name: name
+        type: string
+        description: The checkpoint's name
+      - name: via
+        type: string
+        description: '--via: the agent running it (sdd_checkpoint passes it)'
+        optional: true
+  - name: runReset
+    description: >-
+      `wairon reset <checkpoint | stage@version> [--discard] [--dry-run]`: replace dev's design, for
+      a family root its project members' too, with a checkpoint's or a released version's (git-less
+      locally, or, attached to a hosted project, on the instance through sdd_reset_dev, which needs
+      project:write over the project and each member). Refused while dev holds changes no checkpoint
+      holds unless --discard (a --dry-run is not refused for it: it says the reset would discard
+      them), and wherever the reset refuses, naming the fix; with git it refuses naming the
+      hotfix-branch flow. Prints what each project was (or, with --dry-run, would be) reset to and
+      exits non-zero on a refusal.
+    signature: 'runReset(source: string, discard?: bool, dryRun?: bool, via?: string): async void'
+    returns: async void
+    params:
+      - name: source
+        type: string
+        description: A checkpoint's name, or <stage>@<number>
+      - name: discard
+        type: bool
+        description: '--discard'
+        optional: true
+      - name: dryRun
+        type: bool
+        description: '--dry-run'
+        optional: true
+      - name: via
+        type: string
+        description: '--via: the agent running it (sdd_reset_dev passes it), recorded beside who reset'
+        optional: true
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-13T22:19:33.401Z'
+updatedAt: '2026-12-20T20:11:04.376Z'

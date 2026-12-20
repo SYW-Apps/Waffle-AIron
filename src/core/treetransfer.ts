@@ -10,9 +10,11 @@ import type {
   TreeRootSource,
 } from '@wairon/sdk';
 import * as YAML from 'yaml';
-import { effectiveProjectId } from '../models/project.js';
+import { createHash } from 'crypto';
+import { declaredMembers, effectiveProjectId, ProjectConfigSchema } from '../models/project.js';
 import { aiPathsAt } from '../config/paths.js';
-import { pathExists, listFilesRecursive } from '../utils/fs.js';
+import { pathExists, listFilesRecursive, readFileOrNull } from '../utils/fs.js';
+import { canonicalize } from '../utils/canonical-json.js';
 import type { ChainedRootSkipReason } from './specs.js';
 import { CommitFailure } from './commit-failure.js';
 
@@ -206,16 +208,19 @@ export function commitStagedTree(stagingDir: string, destDir: string, roots: str
   try {
     // Steps 3-6: first set aside every existing tree, decided per root.
     for (const rootRel of taking) setAsideRoot(root, backupDir, rootRel, created, setAside);
-    // Steps 7-9: then move each staged root into place.
-    for (const rootRel of taking) moveStagedRoot(stagingDir, root, rootRel, created, committed);
-    // Step 10: every root is in place.
+    // Steps 7-10: then move each staged root into place, its set-aside stage store copied in.
+    for (const rootRel of taking) {
+      moveStagedRoot(stagingDir, root, rootRel, created, committed);
+      if (setAside.includes(rootRel)) keepStageStore(backupDir, root, rootRel);
+    }
+    // Step 11: every root is in place.
   } catch (cause) {
-    // Step 12 (rollback): undo what was done, best effort, never raising.
+    // Step 13 (rollback): undo what was done, best effort, never raising.
     const leftovers = undoMoves(root, backupDir, committed, setAside, created);
-    // Step 13: raise the CommitFailure — the original failure as its cause.
+    // Step 14: raise the CommitFailure — the original failure as its cause.
     throw new CommitFailure(cause, leftovers);
   }
-  // Step 11: the backup directory path, or '' when nothing was set aside.
+  // Step 12: the backup directory path, or '' when nothing was set aside.
   return setAside.length > 0 ? backupDir : '';
 }
 
@@ -249,6 +254,267 @@ function moveStagedRoot(stagingDir: string, root: string, rootRel: string, creat
   // Step 9: move the staged root into position and record it as committed.
   files.rename(staged, target);
   committed.push(rootRel);
+}
+
+/** The project's own state a set-aside tree holds that no archive carries: its stage store, history log and checkpoint store. */
+const OWN_STATE = [['stages'], ['.local', 'history.jsonl'], ['.local', 'checkpoints']];
+
+/**
+ * Step 10 for one root that was set aside: when its backup holds a
+ * .wai/stages/ folder, a .wai/.local/history.jsonl or a
+ * .wai/.local/checkpoints/ folder, copy each into the .wai now in place. A
+ * stage store, a history log and a checkpoint store are the project's own,
+ * never a design's, and no archive carries one. A copy, not a move: the backup
+ * keeps its own, so an undo that removes the committed root loses no version,
+ * entry or checkpoint.
+ */
+function keepStageStore(backupDir: string, root: string, rootRel: string): void {
+  for (const segments of OWN_STATE) {
+    const kept = path.join(backupDir, relativeOf(rootRel), '.wai', ...segments);
+    if (!files.exists(kept)) continue;
+    files.copy(kept, path.join(root, relativeOf(rootRel), '.wai', ...segments), { recursive: true });
+  }
+}
+
+// ── a reset's design set: commitStagedDesign, restoreDesign, designDigest ─────
+
+/** A reader of one file's text: null when it is absent. */
+type TextReader = (file: string) => string | null;
+
+/** The policy fields of a project.yaml a design set carries: what its lock approves of the configuration. */
+const POLICY_FIELDS = ['projectType', 'rules', 'composition', 'network', 'catalogue'] as const;
+
+/** A project-relative folder as a POSIX path without a leading `./`. */
+function posixRelative(folder: string): string {
+  let rel = folder.replace(/\\/g, '/');
+  while (rel.startsWith('./')) rel = rel.slice(2);
+  // Trailing slashes trimmed by a loop: an end-anchored regex backtracks on long runs of '/'.
+  while (rel.endsWith('/')) rel = rel.slice(0, -1);
+  return rel;
+}
+
+/** Whether a project-relative folder lies inside .wai (and is not .wai itself). */
+function insideWai(folder: string): boolean {
+  const rel = posixRelative(folder);
+  return rel.startsWith('.wai/') && !rel.split('/').includes('..');
+}
+
+/** A root's configuration as its raw document, or null when it has none or it does not parse. */
+function rawConfigOf(rootDir: string, read: TextReader): Record<string, unknown> | null {
+  const text = read(path.join(rootDir, '.wai', 'project.yaml'));
+  if (text === null) return null;
+  try {
+    const parsed = YAML.parse(text, { customTags: ['timestamp'] }) as unknown;
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The design items of one root, project-relative to that root, as its
+ * configuration places them: project.yaml, the specs folder and the catalogue
+ * folder when each lies inside .wai (one outside .wai is shared, read live and
+ * never moved), the lock record, the inputs lock and the pinned snapshots.
+ */
+function designItemsOf(config: Record<string, unknown> | null): string[] {
+  const specs = posixRelative(String((config?.paths as { specsDir?: unknown } | undefined)?.specsDir ?? '.wai/specs'));
+  const catalogue = posixRelative(typeof config?.catalogue === 'string' ? config.catalogue : '.wai/catalogue');
+  const items = ['.wai/project.yaml'];
+  if (insideWai(specs)) items.push(specs);
+  if (insideWai(catalogue) && catalogue !== specs) items.push(catalogue);
+  items.push('.wai/lock.json', '.wai/inputs.lock.yaml', '.wai/externals');
+  return items;
+}
+
+/**
+ * The contained parts of a root: each contained member, declared in its
+ * configuration, whose folder holds a .wai and no project content (no L0, no
+ * lock record, no declared id) — the parts the tree export packs with it.
+ */
+function containedPartsOf(rootDir: string, config: Record<string, unknown> | null, read: TextReader): string[] {
+  if (config === null) return [];
+  const parts: string[] = [];
+  for (const member of declaredMembers(config as never)) {
+    if (member.problem !== undefined || member.storage !== 'contained' || member.path === undefined) continue;
+    const memberDir = path.resolve(rootDir, member.path);
+    const rel = path.relative(rootDir, memberDir);
+    if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) continue;
+    if (!files.exists(path.join(memberDir, '.wai'))) continue;
+    const memberConfig = rawConfigOf(memberDir, read);
+    const memberSpecs = posixRelative(String((memberConfig?.paths as { specsDir?: unknown } | undefined)?.specsDir ?? '.wai/specs'));
+    const project = files.exists(path.join(memberDir, memberSpecs, '.index.yaml'))
+      || files.exists(path.join(memberDir, '.wai', 'lock.json'))
+      || memberConfig?.id !== undefined;
+    if (!project) parts.push(rel.split(path.sep).join('/'));
+  }
+  return parts;
+}
+
+/**
+ * Swap only the DESIGN SET of each named staged root into place, all or
+ * nothing within the process: each named root's live design items are set
+ * aside into one timestamped backup under .wai-backups/ (at their relative
+ * paths), then each staged design item is moved into place. Nothing else in
+ * .wai is touched, the spec tree's write lock included; a root not named is
+ * never moved. A failed move undoes what was done, best effort, and raises a
+ * CommitFailure with the original cause and every path left behind. Answers
+ * the backup folder.
+ */
+export function commitStagedDesign(stagingDir: string, destDir: string, roots: string[]): string {
+  const root = path.resolve(destDir);
+  const backupDir = path.join(root, BACKUP_DIR, timestampSlug());
+  const read: TextReader = (file) => (files.exists(file) ? files.readText(file) : null);
+  /** Each item set aside: where it was and where the backup holds it. */
+  const setAside: Array<{ live: string; kept: string }> = [];
+  /** Each item moved into place. */
+  const committed: string[] = [];
+  const created: string[] = [];
+  try {
+    // First set aside every named root's live design set, at the paths its live configuration names.
+    const plans = roots.map((rootRel) => {
+      const liveDir = path.join(root, relativeOf(rootRel));
+      const stagedDir = path.join(stagingDir, relativeOf(rootRel));
+      return {
+        rootRel,
+        liveDir,
+        stagedDir,
+        liveItems: designItemsOf(rawConfigOf(liveDir, read)),
+        stagedItems: designItemsOf(rawConfigOf(stagedDir, read)),
+      };
+    });
+    for (const plan of plans) {
+      for (const item of plan.liveItems) {
+        const live = path.join(plan.liveDir, item);
+        if (!files.exists(live)) continue;
+        const kept = path.join(backupDir, relativeOf(plan.rootRel), item);
+        ensureDirRecording(path.dirname(kept), created);
+        files.rename(live, kept);
+        setAside.push({ live, kept });
+      }
+    }
+    // Then move each staged design item into place, at the paths the staged configuration names.
+    for (const plan of plans) {
+      for (const item of plan.stagedItems) {
+        const staged = path.join(plan.stagedDir, item);
+        if (!files.exists(staged)) continue;
+        const target = path.join(plan.liveDir, item);
+        ensureDirRecording(path.dirname(target), created);
+        files.rename(staged, target);
+        committed.push(target);
+      }
+    }
+  } catch (cause) {
+    // Undo what was done, every action best effort: committed items removed, set-aside items moved back, created folders removed.
+    const leftovers: string[] = [];
+    for (const target of [...committed].reverse()) {
+      try { files.remove(target); } catch { leftovers.push(target); }
+    }
+    for (const { live, kept } of [...setAside].reverse()) {
+      try { files.rename(kept, live); } catch { leftovers.push(kept); }
+    }
+    leftovers.push(...removeCreatedFolders(created));
+    throw new CommitFailure(cause, leftovers);
+  }
+  return backupDir;
+}
+
+/**
+ * Put back a design set commitStagedDesign swapped in, from its backup, every
+ * action best effort and never raising: each named root's design items now in
+ * place are removed (the commit set aside every one that existed, so one the
+ * backup lacks was absent before), then each set-aside item is moved back.
+ * Answers every path it could not remove or move back.
+ */
+export function restoreDesign(destDir: string, backupDir: string, roots: string[]): string[] {
+  const root = path.resolve(destDir);
+  const left: string[] = [];
+  for (const rootRel of roots) {
+    const liveDir = path.join(root, relativeOf(rootRel));
+    const keptDir = path.join(backupDir, relativeOf(rootRel));
+    let items: string[];
+    try {
+      // The items at the paths the configuration in place names, and at the ones the set-aside configuration named.
+      items = [...new Set([...designItemsOf(rawConfigOf(liveDir, readFileOrNull)), ...designItemsOf(rawConfigOf(keptDir, readFileOrNull))])];
+    } catch {
+      items = designItemsOf(null);
+    }
+    for (const item of items) {
+      const placed = path.join(liveDir, item);
+      if (!files.exists(placed)) continue;
+      try { files.remove(placed); } catch { left.push(placed); }
+    }
+    for (const item of items) {
+      const kept = path.join(keptDir, item);
+      if (!files.exists(kept)) continue;
+      try { files.rename(kept, path.join(liveDir, item)); } catch { left.push(kept); }
+    }
+  }
+  return left;
+}
+
+/**
+ * The SHA-256 digest of a project root's design set as a reset replaces it:
+ * for the root and each contained part, the files of its specs folder and its
+ * catalogue folder when each lies inside .wai, its lock record, inputs lock and
+ * pinned snapshots, each by its project-relative POSIX path (sorted) and
+ * bytes, then the policy fields of each project.yaml (projectType, rules,
+ * composition, network, extensions.packs, catalogue) in canonical JSON. A root
+ * with no .wai digests the empty set. Answers sha256:<hex>.
+ */
+export function designDigest(root: string): string {
+  root = path.resolve(root);
+  const read: TextReader = (file) => (files.exists(file) ? files.readText(file) : null);
+  const hash = createHash('sha256');
+  const rootConfig = rawConfigOf(root, read);
+  const roots = files.exists(path.join(root, '.wai')) ? ['.', ...containedPartsOf(root, rootConfig, read)] : [];
+  const fileEntries: Array<{ rel: string; abs: string }> = [];
+  const policies: Array<{ root: string; policy: unknown }> = [];
+  for (const rootRel of roots) {
+    const dir = path.join(root, relativeOf(rootRel));
+    const config = rootRel === '.' ? rootConfig : rawConfigOf(dir, read);
+    // Every item but project.yaml contributes its files; project.yaml its policy fields alone.
+    for (const item of designItemsOf(config).filter((i) => i !== '.wai/project.yaml')) {
+      collectFiles(path.join(dir, item), (abs) => fileEntries.push({ rel: posixRelative(path.relative(root, abs)), abs }));
+    }
+    if (config !== null) policies.push({ root: rootRel, policy: policyOf(config) });
+  }
+  fileEntries.sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));
+  for (const entry of fileEntries) {
+    hash.update(`${entry.rel}\0`);
+    hash.update(files.readBytes(entry.abs));
+    hash.update('\0');
+  }
+  for (const { root: rootRel, policy } of policies) hash.update(`${rootRel}\0${canonicalize(policy)}\0`);
+  return `sha256:${hash.digest('hex')}`;
+}
+
+/** The policy fields of a configuration, as the schema reads them (defaults filled), so an absent field and its default digest alike. */
+function policyOf(raw: Record<string, unknown>): Record<string, unknown> {
+  const parsed = ProjectConfigSchema.safeParse(raw);
+  const config = (parsed.success ? parsed.data : raw) as Record<string, unknown>;
+  const policy: Record<string, unknown> = {};
+  for (const field of POLICY_FIELDS) if (config[field] !== undefined) policy[field] = config[field];
+  // No extensions and extensions with no packs select the same packs: none.
+  policy.packs = (config.extensions as { packs?: unknown } | undefined)?.packs ?? [];
+  return policy;
+}
+
+/** Every file under a path (the path itself when it is a file), depth first; nothing when it is absent. */
+function collectFiles(at: string, add: (file: string) => void): void {
+  if (!files.exists(at)) return;
+  let entries;
+  try {
+    entries = files.listEntries(at);
+  } catch {
+    add(at);
+    return;
+  }
+  for (const entry of entries) {
+    const child = path.join(at, entry.name);
+    if (entry.isDirectory()) collectFiles(child, add);
+    else if (entry.isFile()) add(child);
+  }
 }
 
 /**

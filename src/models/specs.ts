@@ -1,4 +1,6 @@
+import { createHash } from 'crypto';
 import { z } from 'zod';
+import { canonicalize } from '../utils/canonical-json.js';
 // The zod 3 wording of refused values, set before any parse (models/zod-messages.ts).
 import './zod-messages';
 import { INVISIBLE_CHARACTERS, MAX_IDENTIFIER_LENGTH } from './identifiers.js';
@@ -2859,6 +2861,10 @@ export const ExternalLockEntrySchema = z.object({
   commit: z.string().optional(),
   /** external | member | parent (stage 8); absent reads as external. */
   role: z.string().optional(),
+  /** The producer's stage the pin was taken from, for a staged external only. */
+  stage: z.string().optional(),
+  /** The number of the version a git-less producer's stage held at pin time (StageVersion.number); a git producer's version is its commit. */
+  version: z.number().int().optional(),
 });
 export type ExternalLockEntry = z.infer<typeof ExternalLockEntrySchema>;
 
@@ -2896,6 +2902,31 @@ export const InputsLockSchema = z.object({
   packs: z.record(z.string(), LockedPackSchema).default({}),
 });
 export type InputsLock = z.infer<typeof InputsLockSchema>;
+
+/** An external's lock entry without its provenance: the commit it was pinned at and, once externals pin stages, its stage and version. */
+function withoutProvenance(entry: ExternalLockEntry): Record<string, unknown> {
+  const { commit: _commit, stage: _stage, version: _version, ...rest } = entry;
+  return rest;
+}
+
+/**
+ * inputs_lock.releaseDigest — the inputs half of a release key: sha256 hex over
+ * this inputs lock as canonical JSON (keys sorted at every depth, no
+ * whitespace), with its provenance fields left out: each external's and the
+ * parent's `commit` (and `stage` and `version`), and each pack's `source`.
+ * Line endings, and a producer that moved or promoted without changing its
+ * surface, never change it; a re-pin that changes a snapshot digest or the uses
+ * does. Pure.
+ */
+export function releaseDigest(inputs: InputsLock): string {
+  const read = InputsLockSchema.parse(inputs);
+  const body = {
+    externals: Object.fromEntries(Object.entries(read.externals).map(([alias, entry]) => [alias, withoutProvenance(entry)])),
+    ...(read.parent !== undefined ? { parent: withoutProvenance(read.parent) } : {}),
+    packs: Object.fromEntries(Object.entries(read.packs).map(([name, { source: _source, ...rest }]) => [name, rest])),
+  };
+  return createHash('sha256').update(canonicalize(body)).digest('hex');
+}
 
 /**
  * parent_excerpt — the pinned slice of a parent that a part opened alone is
@@ -3011,6 +3042,8 @@ export interface ExternalRequest {
   pin?: boolean;
   /** Answer what would be declared, writing nothing. */
   dryRun?: boolean;
+  /** The producer's stage to pin (staging, prod); dev, or none, reads its dev design. Refused beside a ref or a `#<ref>` source: the stage names the branch. */
+  stage?: string;
 }
 
 /**
@@ -3075,6 +3108,8 @@ export interface ExternalUseRequest {
   source?: string;
   /** Answer what the `use` would become, writing nothing. */
   dryRun?: boolean;
+  /** Move the external to this stage of its producer; `dev` removes the stage. Refused while its source carries a git ref. */
+  stage?: string;
 }
 
 /**
@@ -3146,6 +3181,14 @@ export interface ExternalStatus {
    * producer was not read or nothing carried moved.
    */
   staleFacts?: string[];
+  /** The producer's stage a staged external pins. */
+  stage?: string;
+  /** For a staged external, the version the pin records: its commit, or `v<number>` for a git-less producer. */
+  pinnedVersion?: string;
+  /** For a staged external, the version its stage holds now, spelled as pinnedVersion; drifted when it differs. */
+  liveVersion?: string;
+  /** The reason the producer recorded for promoting that live version past incompatible consumers. */
+  overrideReason?: string;
 }
 
 /** ok | drifted | incompatible | unavailable — a relation's health in one word. */

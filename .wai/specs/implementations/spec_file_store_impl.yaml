@@ -157,6 +157,14 @@ methods:
       is alive (a REMOTE holder - another host or PID namespace - is taken as alive), and whether
       the next write would reclaim it by the same rule lockTree waits by. An ended highest
       generation, or none, is no lock. Writes and removes nothing.
+  - name: touchTree
+    sourcePath: src/core/spec-files.ts
+    narrative: []
+    intent: >-
+      When this process holds the tree's lock (its hold count above zero and the live generation's
+      holder record naming this process), rewrites that holder record with the time now, through the
+      generation lock primitive, so its age restarts; answers true. Otherwise writes nothing and
+      answers false: a lock another process holds, or one already ended, is never touched.
 lint:
   allow:
     - code: UNDECLARED_DEPENDENCY
@@ -187,4 +195,4 @@ lint:
           (:205, :237, :315), a plain utils module, not a server portal.
 status: complete
 createdAt: '2026-07-18T22:57:53.471Z'
-updatedAt: '2026-12-11T12:03:56.577Z'
+updatedAt: '2026-12-20T00:33:00.491Z'

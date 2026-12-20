@@ -57,14 +57,18 @@ methods:
     description: >-
       Forward to the core portal: the bound project's declared externals and its referenced project
       members (a `../`, git or hosted source), each bound to its producer (family, source.path, git,
-      hosted), with the project's references into each by public name. The surfaces plane never
-      walks the family itself.
-    signature: 'resolveExternals(offline?: bool): list<ExternalBinding>'
+      hosted), with the project's references into each by public name; a staged external at the
+      version `versions` hands in. The surfaces plane never walks the family itself.
+    signature: 'resolveExternals(offline?: bool, versions?: list<ProducerStageVersion>): list<ExternalBinding>'
     returns: list<ExternalBinding>
     params:
       - name: offline
         type: bool
-        description: Read no producer over the network (see external_producers.resolveDeclared)
+        description: Read no producer over the network
+        optional: true
+      - name: versions
+        type: list<ProducerStageVersion>
+        description: The version each staged external's stage holds now, as the stage gate resolved it
         optional: true
   - name: excerptParent
     description: >-
@@ -252,6 +256,118 @@ methods:
     params: []
     guarantees:
       - idempotent
+  - name: readLock
+    description: >-
+      Forward to inputs_portal.readLock: the bound project's inputs lock (.wai/inputs.lock.yaml), or
+      null when none was written.
+    signature: 'readLock(): InputsLock?'
+    returns: InputsLock?
+    params: []
+    effect: read
+  - name: saveLock
+    description: 'Forward to inputs_portal.saveLock: replace the bound project''s inputs lock.'
+    signature: 'saveLock(lock: InputsLock): void'
+    returns: void
+    params:
+      - name: lock
+        type: InputsLock
+    effect: write
+  - name: readPin
+    description: >-
+      Forward to inputs_portal.readPin: the pinned snapshot file for an alias
+      (.wai/externals/<alias>.yaml), or null. The file alone: whether it counts as a pin is the lock
+      entry's to say (pinnedInputs).
+    signature: 'readPin(alias: string): SurfaceSnapshot?'
+    returns: SurfaceSnapshot?
+    params:
+      - name: alias
+        type: string
+    effect: read
+  - name: savePin
+    description: 'Forward to inputs_portal.savePin: replace the pinned snapshot file for an alias.'
+    signature: 'savePin(alias: string, snapshot: SurfaceSnapshot): void'
+    returns: void
+    params:
+      - name: alias
+        type: string
+      - name: snapshot
+        type: SurfaceSnapshot
+    effect: write
+  - name: removePin
+    description: >-
+      Forward to inputs_portal.removePin: remove the pinned snapshot file for an alias; whether one
+      existed.
+    signature: 'removePin(alias: string): bool'
+    returns: bool
+    params:
+      - name: alias
+        type: string
+    effect: write
+  - name: readExcerpt
+    description: >-
+      Forward to inputs_portal.readExcerpt: a part's pinned parent excerpt, or null when never
+      pinned or unreadable.
+    signature: 'readExcerpt(project: string): ParentExcerpt?'
+    returns: ParentExcerpt?
+    params:
+      - name: project
+        type: string
+        description: The parent's project id
+    effect: read
+  - name: saveExcerpt
+    description: 'Forward to inputs_portal.saveExcerpt: replace a part''s pinned parent excerpt.'
+    signature: 'saveExcerpt(excerpt: ParentExcerpt): void'
+    returns: void
+    params:
+      - name: excerpt
+        type: ParentExcerpt
+    effect: write
+  - name: saveForeignSurface
+    description: >-
+      Forward to inputs_portal.saveForeignSurface: upsert an imported foreign surface snapshot
+      (.wai/surfaces/); its stored file name.
+    signature: 'saveForeignSurface(snapshot: SurfaceSnapshot): string'
+    returns: string
+    params:
+      - name: snapshot
+        type: SurfaceSnapshot
+    effect: write
+  - name: readForeignSurface
+    description: >-
+      Forward to inputs_portal.readForeignSurface: the imported foreign surface of a producing
+      project, or null.
+    signature: 'readForeignSurface(projectName: string): SurfaceSnapshot?'
+    returns: SurfaceSnapshot?
+    params:
+      - name: projectName
+        type: string
+    effect: read
+  - name: listForeignSurfaces
+    description: >-
+      Forward to inputs_portal.listForeignSurfaces: every imported foreign surface at the bound
+      root.
+    signature: 'listForeignSurfaces(): list<SurfaceSnapshot>'
+    returns: list<SurfaceSnapshot>
+    params: []
+    effect: read
+  - name: removeForeignSurface
+    description: >-
+      Forward to inputs_portal.removeForeignSurface: delete a producing project's imported foreign
+      surface; whether one existed.
+    signature: 'removeForeignSurface(projectName: string): bool'
+    returns: bool
+    params:
+      - name: projectName
+        type: string
+    effect: write
+  - name: pinnedInputs
+    description: >-
+      Forward to inputs_portal.pinnedInputs: the bound project's pinned inputs, lock-gated (a
+      snapshot counts only with its lock entry).
+    signature: 'pinnedInputs(): list<PinnedExternal>'
+    returns: list<PinnedExternal>
+    params: []
+    effect: read
 status: complete
 createdAt: '2026-07-10T23:14:05.167Z'
-updatedAt: '2026-12-08T18:08:31.701Z'
+updatedAt: '2026-12-18T22:16:11.675Z'

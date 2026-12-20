@@ -1,0 +1,16 @@
+id: stage_portal
+name: Stage Portal
+description: >-
+  sdd_core's published face for a git-less project's released versions: what each stage holds and
+  its versions, and the promotion, revert, prune, export and import that change them, every write
+  routed through the Stage Recorder. The CLI's stage workflows and the validator's stage reads reach
+  the stage store here.
+subsystem: sdd_core
+componentType: Portal
+owns: []
+dependsOn:
+  - stage_recorder
+transport: InProcess
+status: complete
+createdAt: '2026-12-18T10:37:05.619Z'
+updatedAt: '2026-12-18T10:37:05.904Z'

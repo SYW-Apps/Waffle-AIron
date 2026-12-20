@@ -253,17 +253,22 @@ methods:
         type: local
       - stepNumber: 14
         description: >-
-          Read the optional per-agent project guidance file (.wai/agents/<agentId>.md) — live, so a
-          user edit applies on the next fetch
+          Read the optional per-agent project guidance file (.wai/agents/<agentId>.md), live, so a
+          user edit applies on the next fetch; when guidance exists, append it to the rendered
+          instructions under an attributed '## Project guidance' section, so the user's delta stays
+          legible AS a delta over the inferred brief
         type: call
         targetComponent: template_source_adapter
         targetMethod: loadAgentOverride
       - stepNumber: 15
         description: >-
-          When guidance exists, append it to the rendered instructions under an attributed '##
-          Project guidance' section — the user's delta stays legible AS a delta over the inferred
-          brief
-        type: local
+          Read the bound project's pins as the one reference resolver decides them: a pinned
+          snapshot `.wai/externals/<alias>.yaml` is named in '## Externals used' and joins readPaths
+          only when it holds its lock entry; an alias without one is named as unpinned, with no
+          contract file to read yet
+        type: call
+        targetComponent: reference_reader
+        targetMethod: pinnedInputs
       - stepNumber: 16
         description: >-
           Fold in the code write fence, the type mapping and the externals. The fence is EXACT
@@ -550,4 +555,4 @@ lint:
           resolveLayer (:290).
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-15T03:42:02.117Z'
+updatedAt: '2026-12-17T21:45:51.152Z'

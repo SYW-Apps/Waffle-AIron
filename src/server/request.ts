@@ -29,8 +29,15 @@ import {
   withdrawRequest,
   recordAgentReview,
   readiness,
+  promoteStage,
+  checkpoint,
+  resetDev,
+  stageVersions,
+  pruneStage,
+  importStageVersion,
 } from './projectlifecycle.js';
 import type { ReviewVerdict } from '../core/index.js';
+import type { CheckpointAction } from '../models/history.js';
 import * as projectops from './projectops.js';
 import {
   listReachableProjectsForMcp,
@@ -213,6 +220,30 @@ const TREE_TRANSFER_TOOLS = new Set<string>([
   'sdd_host_import_tree',
 ]);
 
+/** The six stage tools the hosting data plane serves on the BOUND record's stage store: the
+ *  agent's sdd_promote_stage and the human's sdd_host_promote_stage (one arm), the listing, the
+ *  prune, and the export and import of one version's bundle file. On the local development server
+ *  they fall through to the scoped server, which runs them as the local CLI does. */
+const STAGE_TOOLS = new Set<string>([
+  'sdd_promote_stage',
+  'sdd_host_promote_stage',
+  'sdd_stage_versions',
+  'sdd_host_stage_prune',
+  'sdd_host_stage_export',
+  'sdd_host_stage_import',
+]);
+
+/** The two dev history tools the hosting data plane serves on the BOUND record: sdd_checkpoint
+ *  (take, list or remove a checkpoint in the record's checkpoint store, outside its tree) and
+ *  sdd_reset_dev (dev, and its family's, reset to a checkpoint or a released version). Each is
+ *  gated by the project lifecycle (project:read to list, project:write to take, remove or reset,
+ *  and the family's members by the naming rule). On the local development server they fall
+ *  through to the scoped server, which runs them as the local CLI does. */
+const DEV_HISTORY_TOOLS = new Set<string>([
+  'sdd_checkpoint',
+  'sdd_reset_dev',
+]);
+
 /** The RECORD-level hosted tools: they act on the hosted project RECORD (or its
  *  repository), or answer for that project's relations to other projects. Since
  *  stage 7 a credential bound to a member reaches the member's OWN record-level
@@ -224,6 +255,10 @@ const PROJECT_RECORD_TOOLS = new Set<string>([
   'sdd_host_await_approval',
   'sdd_host_withdraw_request',
   'sdd_await_review',
+  // The stage store is the record's, outside its tree.
+  ...STAGE_TOOLS,
+  // The checkpoint store is the record's too, and a checkpoint and a reset act on the record's family, as a promotion does.
+  ...DEV_HISTORY_TOOLS,
   ...PROJECT_OPS_TOOLS,
   ...LANDSCAPE_DISCOVERY_TOOLS,
 ]);
@@ -386,6 +421,8 @@ const READ_TOOL_NAMES = new Set<string>([
   // The origin diff: a read of the bound clone; its source is reached only through the
   // request's hosted record lookup, which gates that record's own project:read.
   'sdd_origin_diff',
+  // Every stage with the version it holds: a read of the bound record's stage store.
+  'sdd_stage_versions',
 ]);
 
 /**
@@ -460,6 +497,10 @@ const MUTATING_HOST_TOOLS = new Set([
   'sdd_host_withdraw_request', // a withdrawn request leaves the pending lists
   'sdd_host_policy_reconcile',
   'sdd_host_import_tree', // replaces the whole spec tree — every open view is stale
+  'sdd_host_promote_stage', // a stage holds a new version
+  'sdd_host_stage_prune',
+  'sdd_host_stage_import', // a version is back in the stage store
+  'sdd_reset_dev', // dev's design replaced, the family's with it — every open view is stale
 ]);
 
 /**
@@ -478,6 +519,11 @@ export function mcpChangeChannels(body: unknown, projectId: string, response: un
   if (typeof name !== 'string') return [];
   if (WRITE_TOOL_PREFIXES.some((p) => name.startsWith(p))) return [`project:${projectId}`];
   if (MUTATING_HOST_TOOLS.has(name)) return [`project:${projectId}`, 'projects'];
+  // A checkpoint taken or removed changes what an open Stages tab lists; the projects list is unchanged and a list reads only.
+  if (name === 'sdd_checkpoint') {
+    const action = (msg.params?.arguments as { action?: unknown } | undefined)?.action;
+    return action === 'take' || action === 'remove' ? [`project:${projectId}`] : [];
+  }
   return [];
 }
 
@@ -568,7 +614,9 @@ export async function dispatchProjectLifecycleTool(
       REVIEW_TOOLS.has(name) ||
       LANDSCAPE_DISCOVERY_TOOLS.has(name) ||
       PROJECT_OPS_TOOLS.has(name) ||
-      TREE_TRANSFER_TOOLS.has(name)
+      TREE_TRANSFER_TOOLS.has(name) ||
+      // On the local development server the stage and dev history tools fall through to the scoped server.
+      ((STAGE_TOOLS.has(name) || DEV_HISTORY_TOOLS.has(name)) && cfg.devMode !== true)
     )
   ) {
     return undefined;
@@ -742,6 +790,84 @@ export async function dispatchProjectLifecycleTool(
           value = projectops.openTreeUpload(cfg, credential, projectId, args.replaceExisting === true);
         }
         break;
+      case 'sdd_promote_stage':
+      case 'sdd_host_promote_stage':
+        // Step 48: the BOUND record's stage. sdd_promote_stage is the agent's tool: its label is the
+        // one the call names, else the caller's token, and it always counts as an agent's.
+        // sdd_host_promote_stage is the human CLI's attached `wairon promote` (and a CI job's) and
+        // passes no agent, so a credential holding approval:decide promotes as the human approver.
+        value = promoteStage(
+          cfg,
+          credential,
+          projectId,
+          String(args.stage ?? ''),
+          typeof args.version === 'number' ? args.version : undefined,
+          args.dryRun === true,
+          typeof args.reason === 'string' && args.reason ? args.reason : undefined,
+          name === 'sdd_promote_stage' ? (typeof args.agent === 'string' ? args.agent : '') : undefined,
+        );
+        break;
+      case 'sdd_stage_versions':
+        // Step 50: every stage of the BOUND record with what its stage store holds.
+        value = { stages: stageVersions(cfg, credential, projectId) };
+        break;
+      case 'sdd_host_stage_prune':
+        // Step 52: the BOUND record's stage folder, the stage and the numbers from arguments.
+        value = { removed: pruneStage(cfg, credential, projectId, String(args.stage ?? ''), numbersOf(args.numbers)) };
+        break;
+      case 'sdd_host_stage_export':
+        // Step 54: one version of the BOUND record's stage as its bundle file, delivered as the
+        // `delivery` argument and its size decide (project:read resolved there).
+        value = projectops.deliverStageVersion(
+          cfg,
+          credential,
+          projectId,
+          String(args.stage ?? ''),
+          numberOf(args.number),
+          args.delivery === 'inline' || args.delivery === 'link' ? args.delivery : undefined,
+        );
+        break;
+      case 'sdd_host_stage_import':
+        // Step 56: does the call carry the bundle inline? A bundleBase64 that is present but no
+        // string is a malformed call, never a request for a link.
+        if (args.bundleBase64 !== undefined && typeof args.bundleBase64 !== 'string') {
+          throw new Error('bundleBase64 must be a base64 string — omit it to be handed an upload link instead');
+        }
+        if (typeof args.bundleBase64 === 'string') {
+          // Step 57: the decoded bundle into the BOUND record's stage store (stage:promote resolved there).
+          value = importStageVersion(cfg, credential, projectId, new Uint8Array(Buffer.from(args.bundleBase64, 'base64')));
+        } else {
+          // Step 59: no bundle in the call — a single-use stage upload link for the BOUND record instead.
+          value = projectops.openStageUpload(cfg, credential, projectId);
+        }
+        break;
+      case 'sdd_checkpoint':
+        // Step 61: take, list or remove a checkpoint of the BOUND record's dev; the permissions (project:read
+        // to list, project:write to take or remove, project:read over each family member to take) are
+        // resolved there.
+        value = checkpoint(
+          cfg,
+          credential,
+          projectId,
+          checkpointActionOf(args.action),
+          typeof args.name === 'string' && args.name !== '' ? args.name : undefined,
+          args.keep === true,
+          typeof args.agent === 'string' ? args.agent : undefined,
+        );
+        break;
+      case 'sdd_reset_dev':
+        // Step 63: reset the BOUND record's dev, and its family's, or answer the dry run; project:write over
+        // the record and each family member is resolved there.
+        value = resetDev(
+          cfg,
+          credential,
+          projectId,
+          String(args.source ?? ''),
+          args.discard === true,
+          args.dryRun === true,
+          typeof args.agent === 'string' ? args.agent : undefined,
+        );
+        break;
       default: // 'sdd_host_get_approval_status'
         value = getApprovalStatus(cfg, credential, String(args.requestId ?? ''));
         break;
@@ -751,6 +877,26 @@ export async function dispatchProjectLifecycleTool(
     result = toolErrorResult(err);
   }
   return { jsonrpc: '2.0', id, result };
+}
+
+/** The action sdd_checkpoint names: take, list or remove; anything else, or none, is a malformed call. */
+function checkpointActionOf(value: unknown): CheckpointAction {
+  if (value === 'take' || value === 'list' || value === 'remove') return value;
+  throw new Error('action must be take, list or remove');
+}
+
+/** The version number an export names: a whole number (anything else is a malformed call). */
+function numberOf(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isInteger(value)) throw new Error('number must be a whole version number');
+  return value;
+}
+
+/** The version numbers a prune names: whole numbers only (anything else is a malformed call). */
+function numbersOf(value: unknown): number[] {
+  if (!Array.isArray(value) || value.some((n) => typeof n !== 'number' || !Number.isInteger(n))) {
+    throw new Error('numbers must be a list of whole version numbers');
+  }
+  return value as number[];
 }
 
 /** Authenticate → resolve+bind project scope → dispatch the sdd_* call.
@@ -1118,7 +1264,11 @@ function familyReachOf(
     return [{ root, subsystemId: s.subsystemId, writable: s.permission.value === 'yes' && covered(s.projectId), decidedBy: describeDecision(s.permission) }];
   });
   const writeReach: WriteReach = { unwritableRoots, subsystems };
-  return { topRoot, parentReach, unwritableRoots, hostedLookup: hostedRecordLookup(cfg, principal), writeReach, family: reach };
+  // Step 16: the lookup answering each readable record's root. Where a root's stages live is
+  // no part of the request: the hosting server's stage placement (set at its start) places
+  // them; the local development server places nothing.
+  const hostedLookup = hostedRecordLookup(cfg, principal);
+  return { topRoot, parentReach, unwritableRoots, hostedLookup, writeReach, family: reach };
 }
 
 /**

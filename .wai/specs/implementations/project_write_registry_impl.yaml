@@ -12,24 +12,40 @@ methods:
   - name: create
     narrative: []
     intent: >-
-      Validates the id shape (path-traversal safe); in one store update, refuses an existing id,
-      creates <dataDir>/projects/<id>, and appends an active HostedProjectRecord.
+      Validates the id shape (path-traversal safe); in one store update, refuses an existing id
+      (touching nothing), creates <dataDir>/projects/<id>, and appends an active
+      HostedProjectRecord. Only once the id is known free, a stage folder under
+      <dataDir>/stages/<id>/ or a checkpoint folder under <dataDir>/checkpoints/<id>/ that no record
+      holds (a removal that could not delete it) is removed, so the new project starts with no
+      versions and no checkpoints.
     calls:
       - project_store.update
       - files_adapter.ensureDir
+      - files_adapter.exists
+      - files_adapter.remove
     symbol: createProjectRecord
   - name: remove
     narrative: []
     intent: >-
-      A missing id is a no-op. Otherwise, in one store update: for a family root refuses while a
-      member record names it as parent, then deletes the record; for a member record deletes only
-      the record. Once the update is written, and outside its lock, a family root's isolated tree is
-      removed recursively (best effort); a member record's directory lies inside the parent's tree
-      and is never touched. A failed update removes nothing.
+      A missing id is a no-op. The record's stage folder and checkpoint folder are moved first, the
+      stage folder then the checkpoint folder: with stagesTo (a member's re-key) a folder already
+      under <data directory>/stages/<stagesTo>/ or <data directory>/checkpoints/<stagesTo>/ refuses
+      the removal, deleting nothing, and each of the record's folders is renamed there; without
+      stagesTo each is renamed aside to <data directory>/stages/.removed/<id>-<time>/ and <data
+      directory>/checkpoints/.removed/<id>-<time>/, and a failed rename refuses the removal,
+      deleting nothing, the folder already moved renamed back. Then, in one store update: for a
+      family root refuses while a member record names it as parent, then deletes the record; for a
+      member record deletes only the record. A failed or refused update removes nothing, and renames
+      the moved folders back to the record's id. Once the update is written, and outside its lock, a
+      family root's isolated tree is removed recursively (best effort); a member record's directory
+      lies inside the parent's tree and is never touched; the set-aside folders, and any other one
+      under either .removed/ an earlier removal left, are deleted (best effort).
     calls:
       - project_store.read
       - project_store.update
       - files_adapter.remove
+      - files_adapter.exists
+      - files_adapter.rename
     symbol: removeProjectRecord
   - name: register
     narrative: []
@@ -62,4 +78,4 @@ methods:
     symbol: setProjectRecordStatus
 status: complete
 createdAt: '2026-07-19T09:00:09.975Z'
-updatedAt: '2026-10-31T23:35:13.981Z'
+updatedAt: '2026-12-20T00:04:43.937Z'

@@ -38,7 +38,33 @@ publicInterfaces:
       and the context documents written for AI tools.
     component: agent_context_portal
     interface: iagent_context_portal
+  - details: >-
+      The project's inputs (inputs lock, pins, parent excerpt, foreign surface snapshots) and the
+      one reference resolver: every other subsystem reads and writes inputs, and decides a
+      cross-project reference, through it.
+    component: inputs_portal
+  - details: >-
+      A project's released versions where no git branch holds them (a git-less project's, and every
+      hosted project's): what each stage holds and its versions, the promotion, revert, prune,
+      export and import that change them, and the undo of a failed family promotion; a family
+      migration asks which stages above dev hold a version.
+    component: stage_portal
+    interface: istage_portal
+    consumers:
+      - sdd_cli
+      - sdd_validator
+      - sdd_host
+      - sdd_migrations
+  - details: >-
+      Dev history where no git holds it: checkpoints taken, listed and removed, dev reset to a
+      checkpoint or a released version, and the git-less history log of locks, checkpoints and
+      resets.
+    component: dev_history_portal
+    interface: idev_history_portal
+    consumers:
+      - sdd_cli
+      - sdd_host
 trustedLinks: []
 status: complete
 createdAt: '2026-06-10T19:28:00.000Z'
-updatedAt: '2026-10-06T18:55:20.901Z'
+updatedAt: '2026-12-20T00:02:10.459Z'

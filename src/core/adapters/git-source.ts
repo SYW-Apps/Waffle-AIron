@@ -85,14 +85,19 @@ function within(entry: string, url: string, commit: string, dir: string | undefi
   return at;
 }
 
-/** Fetch exactly the commit into a fresh repository at `tmp`, falling back to a full fetch when the remote refuses a commit by id. */
+/**
+ * Fetch exactly the commit into a fresh repository at `tmp`, falling back to a
+ * full fetch when the remote refuses a commit by id: its branches, its
+ * remote-tracking branches and its tags, so a commit a local repository (a
+ * sibling checkout) reaches only through origin/<branch> is found too.
+ */
 function fetchInto(tmp: string, url: string, commit: string): void {
   git(['init', '-q'], tmp);
   try {
     git(['fetch', '-q', '--depth', '1', url, commit], tmp);
   } catch {
     // A remote that does not serve a commit by id still serves its refs.
-    git(['fetch', '-q', url, '+refs/heads/*:refs/remotes/source/*', '+refs/tags/*:refs/tags/*'], tmp);
+    git(['fetch', '-q', url, '+refs/heads/*:refs/remotes/source/*', '+refs/remotes/*:refs/remotes/source-tracking/*', '+refs/tags/*:refs/tags/*'], tmp);
   }
   git(['-c', 'advice.detachedHead=false', 'checkout', '-q', commit], tmp);
   // The entry is content only: the commit's tree, never a repository a later read could move.
@@ -265,4 +270,51 @@ export function commitOf(directory: string, ref: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** The cache's full-history mirror folder of one repository: beside its commit entries. */
+function mirrorFolderOf(url: string): string {
+  return cacheEntryOf(url, 'mirror.git');
+}
+
+/**
+ * igit_source_adapter.mirror — the cache's full-history mirror of a repository
+ * (every branch with its whole history, a bare repository nothing checks out).
+ * With fetch, it is cloned when the cache does not hold it and brought up to
+ * date (branches added, moved and removed as the remote has them) when it
+ * does: network, throwing SourceUnavailable naming why it cannot reach the
+ * remote. Without fetch, the mirror the cache holds as it is, or null when it
+ * holds none: no git runs.
+ */
+export function mirror(url: string, fetch: boolean): string | null {
+  const folder = mirrorFolderOf(url);
+  const held = files.exists(path.join(folder, 'HEAD'));
+  if (!fetch) return held ? folder : null;
+  if (held) {
+    try {
+      git(['remote', 'update', '--prune'], folder);
+    } catch (e) {
+      // A failed update leaves the mirror as it was.
+      throw new SourceUnavailable(`cannot update the mirror of ${url}: ${reasonOf(e)}`);
+    }
+    return folder;
+  }
+  files.ensureDir(path.dirname(folder));
+  const tmp = `${folder}.tmp-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
+  try {
+    git(['clone', '-q', '--mirror', url, tmp]);
+    try {
+      files.rename(tmp, folder);
+    } catch (e) {
+      // A concurrent clone that won the rename holds the same repository.
+      if (!files.exists(path.join(folder, 'HEAD'))) throw e;
+      files.remove(tmp);
+    }
+  } catch (e) {
+    // A failed clone leaves no folder behind.
+    if (files.exists(tmp)) files.remove(tmp);
+    if (files.list(path.dirname(folder)).length === 0) files.removeEmptyDir(path.dirname(folder));
+    throw new SourceUnavailable(`cannot mirror ${url}: ${reasonOf(e)}`);
+  }
+  return folder;
 }

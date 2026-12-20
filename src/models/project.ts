@@ -601,8 +601,18 @@ export const ExternalDeclarationSchema = z.object({
    * followed by adopt loses nothing.
    */
   description: z.string().optional(),
+  /**
+   * The producer's stage this project pins (staging, prod): the pin then reads
+   * the version that stage holds, never the producer's dev design. `dev`, the
+   * lowest stage of every ladder, reads as no stage. Refused beside a git ref
+   * (the stage names the branch). On a hosted source the stage is read from
+   * the producer's hosted stage store, so a hosted stage pin is made on the
+   * hosting server. Plain string: a misplaced stage is REPORTED
+   * (the declaration's problem), never unreadable.
+   */
+  stage: z.string().optional(),
 });
-export type ExternalDeclaration = z.infer<typeof ExternalDeclarationSchema>;
+export type ExternalDeclaration =z.infer<typeof ExternalDeclarationSchema>;
 
 /**
  * member_declaration — one `members` entry of project.yaml in its long form:
@@ -700,6 +710,36 @@ const NetworkFieldSchema = z.preprocess(
   (value) => (value === true ? {} : value === false || value === null ? undefined : value),
   NetworkDeclarationSchema.optional(),
 );
+
+/**
+ * stage_declaration — one rung of the stage ladder (.wai/project.yaml `stages`,
+ * lowest first; the first is dev): its name and, in a git repository, the
+ * branch the stage is. Configuration outside the approval.
+ */
+export const StageDeclarationSchema = z.object({
+  /** The stage's name (dev, staging, prod), unique in the ladder; the lowest is dev. */
+  name: z.string().min(1),
+  /** The git branch this stage is; required for every stage in a git repository, ignored elsewhere. */
+  branch: z.string().min(1).optional(),
+});
+export type StageDeclaration = z.infer<typeof StageDeclarationSchema>;
+
+/**
+ * history_settings — a project's dev history settings (`history` in
+ * .wai/project.yaml): whether a git-less local project keeps its history log,
+ * how many entries it keeps, and how many unkept checkpoints are kept. A field
+ * left out takes its default (historySettings). Configuration outside the
+ * approval.
+ */
+export const HistorySettingsSchema = z.object({
+  /** Whether a git-less local project appends its locks, checkpoints and resets to .wai/.local/history.jsonl; default true. */
+  log: z.boolean().optional(),
+  /** How many entries the history log keeps, the oldest dropped beyond it; at least 1, default 200. */
+  logEntries: z.number().int().optional(),
+  /** How many unkept checkpoints are kept, the oldest dropped beyond it; at least 1, default 10. */
+  checkpoints: z.number().int().optional(),
+});
+export type HistorySettings = z.infer<typeof HistorySettingsSchema>;
 
 const PracticeEntriesSchema = z.array(z.string().min(1));
 export const PracticeSelectionSchema = z.object({
@@ -828,6 +868,21 @@ export const ProjectConfigSchema = z.object({
    * part of the approval identity.
    */
   clonedFrom: ClonedFromSchema.optional(),
+
+  /**
+   * The stage ladder, lowest first; the lowest is dev. Absent: the project has
+   * only dev. In a git repository every stage, dev included, names its branch.
+   * A part has none (it shares its parent's). Configuration outside the
+   * approval: the approval identity never reads it.
+   */
+  stages: z.array(StageDeclarationSchema).optional(),
+
+  /**
+   * Dev's history settings (history_settings): the git-less history log and
+   * the checkpoint cap. Absent: the defaults (historySettings). Configuration
+   * outside the approval; a part has none (it shares its parent's dev).
+   */
+  history: HistorySettingsSchema.optional(),
 
   /**
    * The type/profile of the project, which configures targeted guidelines, rules,
@@ -1015,6 +1070,18 @@ export interface ProjectChange {
    * appended after the entries already there; one already present is kept where it is.
    */
   usePractices?: string[];
+  /**
+   * The stage ladder, replacing the stored one (an empty list removes it,
+   * leaving dev alone). Judged before it is written (ladderProblems). Outside
+   * the approval: no re-lock.
+   */
+  stages?: StageDeclaration[];
+  /**
+   * Dev's history settings, each field stated replacing the stored one and
+   * each left out kept. logEntries and checkpoints are at least 1; on a
+   * hosting server only checkpoints may be stated. Outside the approval.
+   */
+  history?: HistorySettings;
 }
 
 /** What a ProjectChange did, or with dryRun would do. */
@@ -1027,6 +1094,19 @@ export interface ProjectRevision {
   approvalMoves: string[];
   /** Whether the configuration was written. */
   wrote: boolean;
+  /**
+   * For a ladder change: one sentence per stage removed, saying its versions stay
+   * in the store held by no stage until pruned, and that no consumer pinning it
+   * was looked for.
+   */
+  stageNotes?: string[];
+  /**
+   * With search folders and a ladder change that removes or renames a stage:
+   * each consumer found there that pins this project at a stage the new ladder
+   * no longer has (its declaration then reads EXTERNAL_STAGE_UNKNOWN and its
+   * next pin is refused). Absent when no folder was searched.
+   */
+  strandedConsumers?: import('./project-family.js').ExternalConsumer[];
 }
 
 /**
@@ -1060,6 +1140,83 @@ export function pluginTargetTypes(config: ProjectConfig): string[] {
  */
 export function catalogueFolder(config: Pick<ProjectConfig, 'catalogue'>): string {
   return config.catalogue ?? '.wai/catalogue';
+}
+
+/** The one stage every project has: dev, with no branch. */
+const DEV_ONLY: StageDeclaration[] = [{ name: 'dev' }];
+
+/**
+ * project_config.stageLadder — the ladder in force: `stages` as declared, or a
+ * ladder of dev alone (no branch) when none is.
+ */
+export function stageLadder(config: Pick<ProjectConfig, 'stages'>): StageDeclaration[] {
+  const declared = config.stages;
+  return declared !== undefined && declared.length > 0 ? declared.map((s) => ({ ...s })) : DEV_ONLY.map((s) => ({ ...s }));
+}
+
+/**
+ * project_config.stageOfBranch — the name of the stage whose branch is this
+ * branch, or undefined when no stage names it.
+ */
+export function stageOfBranch(config: Pick<ProjectConfig, 'stages'>, branch: string): string | undefined {
+  return stageLadder(config).find((s) => s.branch !== undefined && s.branch === branch)?.name;
+}
+
+/**
+ * project_config.stageBelow — the stage directly below the named one in the
+ * ladder: dev for the second rung. Undefined for dev itself and for a name the
+ * ladder does not hold.
+ */
+export function stageBelow(config: Pick<ProjectConfig, 'stages'>, stage: string): StageDeclaration | undefined {
+  const ladder = stageLadder(config);
+  const at = ladder.findIndex((s) => s.name === stage);
+  return at > 0 ? ladder[at - 1] : undefined;
+}
+
+/**
+ * project_config.ladderProblems — what refuses a ladder change from this
+ * configuration's ladder to `next`, each one sentence naming the stage: a part
+ * declaring stages; a first stage not named dev, or dev missing; a name or a
+ * branch used twice; the stages that stay in another order than they had; in a
+ * git repository, a stage naming no branch. An empty `next` removes the ladder
+ * and is never refused. Empty result: the change may be written. Removing a
+ * stage above dev is not refused (its versions stay in the store, held by no
+ * stage).
+ */
+export function ladderProblems(config: Pick<ProjectConfig, 'stages' | 'partOf'>, next: readonly StageDeclaration[], inGit: boolean): string[] {
+  if (next.length === 0) return [];
+  const problems: string[] = [];
+  if (isPart(config)) problems.push('a part declares no stages: it shares its parent\'s ladder');
+  if (!next.some((s) => s.name === 'dev')) problems.push('the ladder has no stage named dev: dev is the lowest stage and cannot be removed');
+  else if (next[0].name !== 'dev') problems.push(`the first stage is "${next[0].name}": the lowest stage is named dev`);
+  const names = new Set<string>();
+  const branches = new Map<string, string>();
+  for (const stage of next) {
+    if (names.has(stage.name)) problems.push(`the stage "${stage.name}" is named twice`);
+    names.add(stage.name);
+    if (stage.branch !== undefined) {
+      const holder = branches.get(stage.branch);
+      if (holder !== undefined && holder !== stage.name) problems.push(`the stage "${stage.name}" names the branch "${stage.branch}", which "${holder}" names too`);
+      else branches.set(stage.branch, stage.name);
+    } else if (inGit) {
+      problems.push(`the stage "${stage.name}" names no branch: every stage names its branch in a git repository`);
+    }
+  }
+  // The stages that stay keep the order they had: a reorder is refused.
+  const staying = stageLadder(config).map((s) => s.name).filter((n) => names.has(n));
+  const stayingNow = next.map((s) => s.name).filter((n) => staying.includes(n));
+  if (staying.some((n, i) => stayingNow[i] !== n)) {
+    problems.push(`the stages that stay (${staying.map((n) => `"${n}"`).join(', ')}) are in another order: a reorder is refused`);
+  }
+  return problems;
+}
+
+/**
+ * project_config.liveExternals — the aliases of the declared externals that read
+ * dev live: every path external (a `../` source) that names no stage above dev.
+ */
+export function liveExternals(config: Pick<ProjectConfig, 'externals'> & Partial<Pick<ProjectConfig, 'members'>>): string[] {
+  return declaredExternals(config).filter((e) => e.sourcePath !== undefined && e.stage === undefined).map((e) => e.alias);
 }
 
 // ── project_config type behaviour ───────────────────────────────────────────
@@ -1431,6 +1588,12 @@ export interface DeclaredExternal {
   problem?: string;
   /** The declaration's `use` as written, deduplicated in first-seen order; empty when it imports nothing. */
   use: string[];
+  /**
+   * The declaration's `stage`, absent when it names none or names dev (the
+   * lowest stage, which reads as none). A staged external is pinned whatever
+   * its source: a path producer with a stage is no longer read live.
+   */
+  stage?: string;
 }
 
 /** The forms an external's `source` is accepted in, as a refusal names them. */
@@ -1522,6 +1685,8 @@ export function declaredExternals(config: Pick<ProjectConfig, 'externals'> & Par
     // Either form of the source, normalized; a malformed one is the declaration's problem.
     const read = readExternalSource(declaration?.source);
     const source = read.source;
+    // `dev`, the lowest stage of every ladder, reads as no stage.
+    const stage = declaration?.stage !== undefined && declaration.stage.trim() !== '' && declaration.stage.trim() !== 'dev' ? declaration.stage.trim() : undefined;
     const problem = !EXTERNAL_ALIAS_RE.test(alias)
       ? (PROJECT_ID_RE.test(alias) && alias.includes('.')
         ? `the alias "${alias}" is not a reference name ([a-z0-9-_]+) — a dotted producer id needs an explicit alias, e.g. \`${alias.replace(/\./g, '-')}: { project: ${alias} }\``
@@ -1530,7 +1695,7 @@ export function declaredExternals(config: Pick<ProjectConfig, 'externals'> & Par
         ? `the alias "${alias}" is also declared under \`members\` — one alias names one project`
         : !PROJECT_ID_RE.test(project)
           ? `the producer id "${project}" breaks the project-id grammar`
-          : read.problem ?? imports.problem;
+          : read.problem ?? imports.problem ?? externalStageProblem(stage, source);
     return {
       alias,
       project,
@@ -1541,8 +1706,22 @@ export function declaredExternals(config: Pick<ProjectConfig, 'externals'> & Par
       ...(source?.dir !== undefined ? { sourceDir: source.dir } : {}),
       ...(problem ? { problem } : {}),
       use: imports.use,
+      ...(stage !== undefined ? { stage } : {}),
     };
   });
+}
+
+/**
+ * Why a declaration's stage cannot stand beside its source: a git ref (the
+ * stage names the branch). Undefined when it can, or when no stage is named;
+ * a hosted source's stage is read from the producer's hosted stage store.
+ */
+function externalStageProblem(stage: string | undefined, source: ExternalSource | undefined): string | undefined {
+  if (stage === undefined || source === undefined) return undefined;
+  if (source.git !== undefined && source.ref !== undefined) {
+    return `it names the stage "${stage}" beside the git ref "${source.ref}" — the stage names the branch: drop the ref (or \`#<ref>\`) or the stage`;
+  }
+  return undefined;
 }
 
 // ── project_config members ──────────────────────────────────────────────────
@@ -1571,6 +1750,8 @@ export interface ParsedMemberSource {
   source: ExternalSource;
   storage: MemberStorage;
   problem?: string;
+  /** True when the problem is an inner `..`: the path leaves the root other than by a leading `../`. */
+  escapes?: boolean;
 }
 
 /** An absolute path on any platform this configuration may be read on. */
@@ -1618,7 +1799,7 @@ export function parseMemberSource(written: MemberSource): ParsedMemberSource {
   let leading = 0;
   while (segments[leading] === '..') leading++;
   if (segments.slice(leading).includes('..')) {
-    return { source: { path: text }, storage: leading > 0 ? 'path' : 'contained', problem: `its source "${text}" has an inner \`..\` — leaving the root is only ever a leading \`../\`` };
+    return { source: { path: text }, storage: leading > 0 ? 'path' : 'contained', problem: `its source "${text}" has an inner \`..\` — leaving the root is only ever a leading \`../\``, escapes: true };
   }
   if (leading > 0 && leading === segments.length) {
     return { source: { path: text }, storage: 'path', problem: `its source "${text}" names a directory above the project but no member in it` };
@@ -1642,6 +1823,8 @@ export interface DeclaredMember {
   description?: string;
   /** Why the declaration cannot be used as written. */
   problem?: string;
+  /** Set beside problem: which part of the declaration failed (its first fault), what the scan routes the problem by and the member-declarations rule picks the fix from. */
+  fault?: MemberDeclarationFault;
   /** The long form's `use` as written, deduplicated in first-seen order; empty for the shorthand and when it imports nothing. */
   use: string[];
   /** part | project when the declaration asserts one. */
@@ -1677,6 +1860,48 @@ export function containedPathOf(value: string | MemberDeclaration): string | und
 }
 
 /**
+ * Which part of a member declaration failed, read from its structure (never
+ * from the problem's words): the alias against its grammar, the wairon-5
+ * long-form `path`, a missing source, the source string (`escape` for an inner
+ * `..`), the `as`, a hosted source asserted `as: part`, a git-only field on
+ * another source, the alias also declared under `externals`, or the `use`.
+ */
+export type MemberDeclarationFault = 'alias' | 'long-form-path' | 'no-source' | 'escape' | 'source' | 'as' | 'hosted-part' | 'git-only-field' | 'externals' | 'use';
+
+/** One `members` entry read: its declaration, its source parsed, its imports and its first fault with the words naming it. */
+function readMemberDeclaration(alias: string, value: string | MemberDeclaration, config: Partial<Pick<ProjectConfig, 'externals'>>) {
+  const declaration = memberDeclarationOf(value) ?? {};
+  const source = typeof declaration.source === 'string' ? declaration.source : undefined;
+  const parsed = parseMemberSource(source ?? '');
+  // The git-only long-form fields join the parsed source.
+  if (parsed.storage === 'git') {
+    if (declaration.ref !== undefined) parsed.source.ref = declaration.ref;
+    if (declaration.dir !== undefined) parsed.source.dir = declaration.dir;
+  }
+  const imports = readUse(alias, declaration.use);
+  const as = declaration.as;
+  const fault: [MemberDeclarationFault, string] | undefined = !EXTERNAL_ALIAS_RE.test(alias)
+    ? ['alias', `the member ${aliasGrammarProblem(alias).replace(/^the /, '')}`]
+    // The long-form `path` is a wairon 5 form, refused.
+    : declaration.path !== undefined
+      ? ['long-form-path', `the member "${alias}" uses \`path\`, a wairon 5 form; wairon 6 reads \`source\` — \`wairon upgrade\` rewrites a tree wairon 5 wrote`]
+      : source === undefined
+        ? ['no-source', `the member "${alias}" declares no source`]
+        : parsed.problem
+          ? [parsed.escapes ? 'escape' : 'source', `the member "${alias}": ${parsed.problem}`]
+          : as !== undefined && as !== 'part' && as !== 'project'
+            ? ['as', `the member "${alias}" asserts \`as: ${as}\` — a member is a part or a project`]
+            : parsed.storage === 'hosted' && as === 'part'
+              ? ['hosted-part', `the member "${alias}" is a hosted record asserted \`as: part\` — a part is part of its parent's record, so a hosted source is a project`]
+              : (declaration.ref !== undefined || declaration.dir !== undefined) && parsed.storage !== 'git'
+                ? ['git-only-field', `the member "${alias}" names \`${declaration.ref !== undefined ? 'ref' : 'dir'}\`, which only a git source carries`]
+                : ownGet(config.externals, alias) !== undefined
+                  ? ['externals', `the alias "${alias}" is also declared under \`externals\` — one alias names one project`]
+                  : imports.problem !== undefined ? ['use', imports.problem] : undefined;
+  return { declaration, source, parsed, imports, as, fault };
+}
+
+/**
  * project_config.declaredMembers — the configuration's `members`, one
  * DeclaredMember per alias in declaration order: the source string (the
  * shorthand, the long form's `source`) parsed into its object form and storage, the asserted `as`,
@@ -1687,41 +1912,13 @@ export function containedPathOf(value: string | MemberDeclaration): string | und
  */
 export function declaredMembers(config: Partial<Pick<ProjectConfig, 'members' | 'externals'>>): DeclaredMember[] {
   return Object.entries(config.members ?? {}).map(([alias, value]) => {
-    const declaration = memberDeclarationOf(value) ?? {};
-    const source = typeof declaration.source === 'string' ? declaration.source : undefined;
-    // Step 1: the long-form `path` is a wairon 5 form, refused.
-    const refusedPath = declaration.path !== undefined;
-    const parsed = parseMemberSource(source ?? '');
-    // The git-only long-form fields join the parsed source.
-    if (parsed.storage === 'git') {
-      if (declaration.ref !== undefined) parsed.source.ref = declaration.ref;
-      if (declaration.dir !== undefined) parsed.source.dir = declaration.dir;
-    }
-    const imports = readUse(alias, declaration.use);
-    const as = declaration.as;
-    const problem = !EXTERNAL_ALIAS_RE.test(alias)
-      ? `the member ${aliasGrammarProblem(alias).replace(/^the /, '')}`
-      : refusedPath
-        ? `the member "${alias}" uses \`path\`, a wairon 5 form; wairon 6 reads \`source\` — \`wairon upgrade\` rewrites a tree wairon 5 wrote`
-        : source === undefined
-          ? `the member "${alias}" declares no source`
-          : parsed.problem
-            ? `the member "${alias}": ${parsed.problem}`
-            : as !== undefined && as !== 'part' && as !== 'project'
-              ? `the member "${alias}" asserts \`as: ${as}\` — a member is a part or a project`
-              : parsed.storage === 'hosted' && as === 'part'
-                ? `the member "${alias}" is a hosted record asserted \`as: part\` — a part is part of its parent's record, so a hosted source is a project`
-                : (declaration.ref !== undefined || declaration.dir !== undefined) && parsed.storage !== 'git'
-                  ? `the member "${alias}" names \`${declaration.ref !== undefined ? 'ref' : 'dir'}\`, which only a git source carries`
-                  : ownGet(config.externals, alias) !== undefined
-                    ? `the alias "${alias}" is also declared under \`externals\` — one alias names one project`
-                    : imports.problem;
+    const { declaration, source, parsed, imports, as, fault } = readMemberDeclaration(alias, value, config);
     const location = source ?? '';
     return {
       alias,
       ...(parsed.storage === 'contained' ? { path: location } : {}),
       ...(declaration.description !== undefined ? { description: declaration.description } : {}),
-      ...(problem ? { problem } : {}),
+      ...(fault ? { problem: fault[1], fault: fault[0] } : {}),
       use: imports.use,
       ...(as !== undefined ? { as } : {}),
       source: parsed.source,
@@ -1737,6 +1934,167 @@ export function declaredMembers(config: Partial<Pick<ProjectConfig, 'members' | 
  */
 export function isPart(config: Pick<ProjectConfig, 'partOf'> | null | undefined): boolean {
   return config?.partOf !== undefined;
+}
+
+// ── project_config dev history ──────────────────────────────────────────────
+
+/** The history settings' defaults: the log on, 200 entries, 10 unkept checkpoints. */
+const HISTORY_DEFAULTS = { log: true, logEntries: 200, checkpoints: 10 } as const;
+
+/**
+ * project_config.historySettings — the history settings in force: `history`
+ * as declared with each field it leaves out at its default (log true,
+ * logEntries 200, checkpoints 10). A count below 1, which only a hand edit can
+ * write, reads as its default.
+ */
+export function historySettings(config: Pick<ProjectConfig, 'history'> | null | undefined): Required<HistorySettings> {
+  const declared = config?.history ?? {};
+  const count = (value: number | undefined, fallback: number): number =>
+    (value !== undefined && Number.isInteger(value) && value >= 1 ? value : fallback);
+  return {
+    log: declared.log ?? HISTORY_DEFAULTS.log,
+    logEntries: count(declared.logEntries, HISTORY_DEFAULTS.logEntries),
+    checkpoints: count(declared.checkpoints, HISTORY_DEFAULTS.checkpoints),
+  };
+}
+
+/**
+ * project_config.withPolicyOf — this configuration with the source's policy
+ * fields in place of its own: projectType, rules, composition, network, the
+ * pack selections (extensions.packs) and the catalogue folder, each taken as
+ * the source states it, set or absent. Every other field stays this
+ * configuration's: what a reset writes as dev's project.yaml.
+ */
+export function withPolicyOf(config: ProjectConfig, source: ProjectConfig): ProjectConfig {
+  const next: ProjectConfig = { ...config };
+  const take = <K extends 'projectType' | 'rules' | 'composition' | 'network' | 'catalogue'>(key: K): void => {
+    if (source[key] === undefined) delete next[key];
+    else next[key] = source[key];
+  };
+  take('projectType');
+  take('rules');
+  take('composition');
+  take('network');
+  take('catalogue');
+  // The pack selections: extensions.packs as the source states it; the rest of extensions stays this configuration's.
+  const extensions = { ...(config.extensions ?? {}) } as Record<string, unknown>;
+  const sourcePacks = (source.extensions as Record<string, unknown> | undefined)?.packs;
+  if (sourcePacks === undefined) delete extensions.packs;
+  else extensions.packs = sourcePacks;
+  // A configuration that declared no extensions keeps declaring none when nothing is selected.
+  if (config.extensions === undefined && Object.keys(extensions).length === 0) delete next.extensions;
+  else next.extensions = extensions as ProjectConfig['extensions'];
+  return next;
+}
+
+/** A catalogue folder lies inside .wai when its project-relative path starts with `.wai/`. */
+function catalogueInsideWai(folder: string): boolean {
+  const normalizedFolder = folder.replace(/\\/g, '/').replace(/^\.\//, '');
+  return normalizedFolder === '.wai' || normalizedFolder.startsWith('.wai/');
+}
+
+/** A `use` list as a set: sorted, each name once. */
+function useSet(use: readonly string[]): string {
+  return JSON.stringify([...new Set(use)].sort());
+}
+
+/** One alias's declaration as a reset compares it: where it points, the stage it reads, its `use` as a set. */
+interface ComparedDeclaration {
+  section: 'members' | 'externals';
+  where: string;
+  stage: string;
+  use: string;
+}
+
+/** Every alias's declaration of a configuration, members and externals alike, as a reset compares them. */
+function comparedDeclarations(config: Partial<Pick<ProjectConfig, 'members' | 'externals'>>): Map<string, ComparedDeclaration> {
+  const out = new Map<string, ComparedDeclaration>();
+  for (const member of declaredMembers(config)) {
+    out.set(member.alias, { section: 'members', where: JSON.stringify(member.source), stage: '', use: useSet(member.use) });
+  }
+  for (const external of declaredExternals({ externals: config.externals ?? {}, ...(config.members ? { members: config.members } : {}) })) {
+    const where = JSON.stringify({
+      project: external.project,
+      path: external.sourcePath, hosted: external.sourceHosted, git: external.sourceGit, ref: external.sourceRef, dir: external.sourceDir,
+    });
+    out.set(external.alias, { section: 'externals', where, stage: external.stage ?? '', use: useSet(external.use) });
+  }
+  return out;
+}
+
+/**
+ * project_config.resetProblems — what refuses resetting this project's dev to
+ * the source, each one sentence naming the difference: another effective
+ * project id; other parts (a part one declares that the other does not, or the
+ * same alias at another path); another specs folder; a catalogue folder the
+ * source names outside .wai that differs from this one's; an alias the source
+ * uses that this configuration declares differently (missing, with another
+ * source, reading another stage, or importing another `use` list, compared as
+ * sets). The aliases the source uses are `used` plus every path external the
+ * source declares. Empty when the reset may be written.
+ *
+ * Parts are read from the configurations alone as their contained members:
+ * whether a contained member is a part or a project is its content's, which no
+ * configuration says, so every contained member is compared both ways. A
+ * contained PROJECT member that one side declares and the other does not is
+ * refused here too; the family check of the reset's sources refuses that same
+ * difference first (the source's projects by id are not the family's).
+ */
+export function resetProblems(config: ProjectConfig, source: ProjectConfig, used: readonly string[]): string[] {
+  const problems: string[] = [];
+  // Another effective project id.
+  const devId = effectiveProjectId(config);
+  const sourceId = effectiveProjectId(source);
+  if (devId !== sourceId) {
+    problems.push(`the source is the project "${sourceId ?? '(no id)'}", dev is "${devId ?? '(no id)'}": a reset never changes a project's id`);
+  }
+  // Other parts: a contained member one side declares that the other does not, or at another path.
+  const devContained = new Map(declaredMembers(config).filter((m) => m.storage === 'contained').map((m) => [m.alias, m.path ?? '']));
+  const sourceContained = new Map(declaredMembers(source).filter((m) => m.storage === 'contained').map((m) => [m.alias, m.path ?? '']));
+  for (const [alias, at] of sourceContained) {
+    if (!devContained.has(alias)) problems.push(`the source declares the part "${alias}" (${at}), which dev does not: declare it in dev first`);
+    else if (devContained.get(alias) !== at) problems.push(`the source stores the part "${alias}" at ${at}, dev at ${devContained.get(alias)}: move it back first`);
+  }
+  for (const [alias, at] of devContained) {
+    if (!sourceContained.has(alias)) problems.push(`dev declares the part "${alias}" (${at}), which the source does not: no archive of the source can reset it`);
+  }
+  // Another specs folder: paths.specsDir stays dev's, so the source's specs would land elsewhere.
+  const specsOf = (c: ProjectConfig): string => String((c.paths as { specsDir?: unknown } | undefined)?.specsDir ?? '.wai/specs');
+  if (specsOf(config) !== specsOf(source)) {
+    problems.push(`the source keeps its specs in ${specsOf(source)}, dev in ${specsOf(config)}: a reset keeps dev's paths, so the source's specs would land elsewhere`);
+  }
+  // A catalogue folder outside .wai the source names that differs from dev's: no archive carries it.
+  const sourceCatalogue = catalogueFolder(source);
+  if (!catalogueInsideWai(sourceCatalogue) && sourceCatalogue !== catalogueFolder(config)) {
+    problems.push(`the source reads its catalogue from ${sourceCatalogue}, outside .wai, and dev from ${catalogueFolder(config)}: no archive carries a folder outside .wai, so it cannot be restored`);
+  }
+  // Every alias the source uses: the ones it pins, its members, and its path externals (read live, never pinned).
+  const sourceDeclarations = comparedDeclarations(source);
+  const devDeclarations = comparedDeclarations(config);
+  const aliases = new Set<string>(used);
+  for (const external of declaredExternals({ externals: source.externals ?? {}, ...(source.members ? { members: source.members } : {}) })) {
+    if (external.sourcePath !== undefined) aliases.add(external.alias);
+  }
+  for (const alias of aliases) {
+    const theirs = sourceDeclarations.get(alias);
+    const ours = devDeclarations.get(alias);
+    if (theirs === undefined) continue; // pinned by the lock but no longer declared: nothing to compare it with
+    if (ours === undefined) {
+      problems.push(`the source uses the alias "${alias}", which dev does not declare: declare it in dev as the source does`);
+      continue;
+    }
+    if (ours.section !== theirs.section) {
+      problems.push(`the source declares "${alias}" under ${theirs.section}, dev under ${ours.section}`);
+    } else if (ours.where !== theirs.where && !(devContained.has(alias) && sourceContained.has(alias))) {
+      // (a contained member at another path is named once, above, as a part)
+      problems.push(`the source declares "${alias}" with another source than dev does`);
+    } else if (ours.stage !== theirs.stage) {
+      problems.push(`the source reads "${alias}" at ${theirs.stage === '' ? 'dev' : `stage ${theirs.stage}`}, dev at ${ours.stage === '' ? 'dev' : `stage ${ours.stage}`}`);
+    } else if (ours.use !== theirs.use) {
+      problems.push(`the source imports another \`use\` list from "${alias}" than dev does: its bare names would not resolve alike under dev's gate`);
+    }
+  }
+  return problems;
 }
 
 /** internalize_destination — where a member's own metadata goes when `member internalize` folds it into its parent (stage 6). */

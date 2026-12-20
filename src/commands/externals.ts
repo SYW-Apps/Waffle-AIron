@@ -3,13 +3,16 @@ import { logger } from '../utils/logger.js';
 import { WaironError } from '../utils/errors.js';
 import { assertProjectInitialized } from '../config/paths.js';
 import { declareExternal, getExternalsStatus, listConsumers, listExternals, pinExternals, removeExternal, updateExternalUse } from './adapters/surfaces.js';
-import { consumerMethodLabels, relationHealth, type ExternalAddition, type ExternalConsumer, type ExternalListing, type ExternalPin, type ExternalRemoval, type ExternalStatus, type ExternalUseChange, type RelationHealth } from '../models/index.js';
+import { stageProducerVersions } from './validate.js';
+import { loadProjectConfig } from './adapters/core.js';
+import { declaredExternals, consumerMethodLabels, relationHealth, type ExternalAddition, type ExternalConsumer, type ExternalListing, type ExternalPin, type ExternalRemoval, type ExternalStatus, type ExternalUseChange, type ProducerStageVersion, type RelationHealth } from '../models/index.js';
 
 // ---------------------------------------------------------------------------
 // `wairon externals` (sdd_cli → sdd_surfaces, through the surfaces client adapter)
 //
 // add <alias> [<source>] — declare one external in .wai/project.yaml, checked
-//                against the producer it reaches and pinned by default
+//                against the producer it reaches and pinned by default (a
+//                staged one from the version its stage holds, --stage)
 // pin [alias…] — pin the named declared externals, else all, into
 //                .wai/externals/ and .wai/inputs.lock.yaml; exit 1 when an
 //                alias could not be pinned
@@ -19,7 +22,10 @@ import { consumerMethodLabels, relationHealth, type ExternalAddition, type Exter
 // list         — the declared externals, how each resolves, what is pinned
 //                (an orphaned pin listed with its problem)
 // remove <alias> — take one external and its pin out together
-// use <alias>  — add (--add) and remove (--remove) its `use` imports
+// use <alias>  — change one external field by field: add (--add) and remove
+//                (--remove) its `use` imports, a new location (--source), a
+//                move to another stage of its producer (--stage), pinned from
+//                the version that stage holds
 // consumers    — the family projects in reach that consume this project
 // ---------------------------------------------------------------------------
 
@@ -38,6 +44,8 @@ export interface ExternalsOptions {
   project?: string;
   /** add: git only — the branch, tag or full commit the pin follows (--ref). */
   ref?: string;
+  /** add: the producer's stage to pin (--stage staging|prod); dev reads its dev design. use: move the external to that stage of its producer, the pin taken from the version it holds there (`dev` removes the stage; refused while its source carries a git ref). */
+  stage?: string;
   /** add: git only — the producer's root inside the repository (--dir). */
   dir?: string;
   /** add: public names to import bare (--use a,b or --use '*'). */
@@ -64,6 +72,23 @@ function printJson(value: unknown): void {
 
 /** How a source.hosted external's reason begins when it is read outside a hosted server. */
 const HOSTED_ONLY = 'hosted-only producer';
+
+/** A short spelling of the version a staged external's stage holds: its commit, or `v<number>`. */
+function spellVersion(v: ProducerStageVersion): string | undefined {
+  if (v.commit !== undefined) return v.commit.slice(0, 10);
+  if (v.number !== undefined) return `v${v.number}`;
+  return undefined;
+}
+
+/** One line per staged alias: its stage and version, or the version's problem with its fix. */
+function printVersions(versions: ProducerStageVersion[], aliases?: string[]): void {
+  for (const v of versions) {
+    if (aliases && !aliases.includes(v.alias)) continue;
+    const version = spellVersion(v);
+    if (v.problem) logger.warn(`    ${v.alias}: stage ${v.stage} — ${v.problem}`);
+    else logger.info(chalk.gray(`    ${v.alias}: stage ${v.stage}${version ? ` at ${version}` : ''}`));
+  }
+}
 
 /** One line per alias: its outcome, the used-name count and each unexported reference. */
 function printPins(pins: ExternalPin[]): void {
@@ -111,6 +136,10 @@ function printStatuses(statuses: ExternalStatus[]): void {
       HEALTH_WORD[relationHealth(s)],
     ];
     logger.info(`${chalk.cyan(s.alias)} → ${s.project}: ${flags.join(', ')}${s.detail ? ` — ${s.detail}` : ''}`);
+    if (s.stage !== undefined) {
+      const pinned = s.pinnedVersion ?? 'not pinned';
+      logger.info(`    stage ${s.stage}: pinned ${pinned}${s.liveVersion !== undefined ? `, live ${s.liveVersion}${s.liveVersion !== s.pinnedVersion ? chalk.yellow(' (moved)') : ''}` : ''}`);
+    }
     if (s.staleFacts?.length) {
       logger.info(chalk.yellow(`    pinned snapshot is stale: ${s.staleFacts.join(', ')} changed in the producer — re-pin (\`wairon externals pin ${s.alias}\`) to refresh it`));
     }
@@ -142,13 +171,15 @@ const STATUS_LEGEND: Record<string, string> = {
 };
 
 /** The list table: alias, producer, source kind and relation, audience, pinned digest or the problem. */
-function printListings(rows: ExternalListing[]): void {
+function printListings(rows: ExternalListing[], stages: Record<string, string> = {}): void {
   if (!rows.length) {
     logger.info('This project declares no externals (.wai/project.yaml `externals`).');
     return;
   }
   for (const r of rows) {
-    const source = r.relation ? `${r.sourceKind} (${r.relation})` : r.sourceKind;
+    const kind = r.relation ? `${r.sourceKind} (${r.relation})` : r.sourceKind;
+    const stage = stages[r.alias] ?? r.lock?.stage;
+    const source = stage !== undefined ? `${kind}, stage ${stage}` : kind;
     const tail = r.problem ? chalk.yellow(r.problem) : r.lock ? `pinned ${r.lock.digest.slice(0, 19)}…` : chalk.gray('not pinned');
     logger.info(`${chalk.cyan(r.alias)} → ${r.project}: ${source}, audience ${r.audience} — ${tail}`);
   }
@@ -193,6 +224,7 @@ function printUseChange(change: ExternalUseChange, dryRun: boolean): void {
   const moved = [change.added.length ? `+ ${change.added.join(', ')}` : '', change.removed.length ? `- ${change.removed.join(', ')}` : ''].filter(Boolean).join('; ') || 'no change';
   const list = change.use.length ? change.use.join(', ') : '(none)';
   if (change.source) logger.info(`${chalk.cyan(change.alias)} location: ${change.source}${change.pin ? ` (pin ${change.pin})` : ''}`);
+  else if (change.pin) logger.info(`${chalk.cyan(change.alias)} pin: ${change.pin}`);
   if (dryRun) logger.info(`Dry run: ${chalk.cyan(change.alias)}.use would be [${list}] (${moved}). Nothing was written.`);
   else if (change.written) logger.success(`${chalk.cyan(change.alias)}.use is now [${list}] (${moved}).`);
   else logger.info(`${chalk.cyan(change.alias)}.use is already [${list}] — nothing to change.`);
@@ -223,7 +255,33 @@ export function statusExitCode(statuses: ExternalStatus[]): number {
   return 0;
 }
 
+/** The pin outcomes that left an alias unpinned (its previous pin stays). */
+const PIN_FAILED: ReadonlySet<ExternalPin['outcome']> = new Set<ExternalPin['outcome']>(['unresolved', 'unreachable', 'refused']);
+
+/** A --stage as a declaration reads it: trimmed; empty or `dev` names no stage. */
+function stageNamed(stage: string | undefined): string | undefined {
+  const trimmed = stage?.trim();
+  return trimmed === undefined || trimmed === '' || trimmed === 'dev' ? undefined : trimmed;
+}
+
 /** cli_runner.runExternals — `wairon externals <action> [alias…]`. */
+/** The stage each declared external names, dev read as none. */
+function declaredStages(): Record<string, string> {
+  const stages: Record<string, string> = {};
+  for (const e of declaredExternals(loadProjectConfig() ?? {})) if (e.stage !== undefined) stages[e.alias] = e.stage;
+  return stages;
+}
+
+/** Whether any declared external names a stage: only then is a producer's version resolved. */
+function anyStaged(): boolean {
+  return Object.keys(declaredStages()).length > 0;
+}
+
+/** The versions the staged externals hold now, resolved only when one is declared. */
+function resolveVersions(): ProducerStageVersion[] {
+  return anyStaged() ? stageProducerVersions() : [];
+}
+
 export async function runExternals(action: string, aliases: string[], options: ExternalsOptions = {}): Promise<void> {
   assertProjectInitialized();
   // Step 1: route on the action.
@@ -237,32 +295,46 @@ export async function runExternals(action: string, aliases: string[], options: E
         ...(source !== undefined ? { source } : {}),
         ...(options.project !== undefined ? { project: options.project } : {}),
         ...(options.ref !== undefined ? { ref: options.ref } : {}),
+        ...(options.stage !== undefined ? { stage: options.stage } : {}),
         ...(options.dir !== undefined ? { dir: options.dir } : {}),
         ...(options.use !== undefined ? { use: options.use } : {}),
         ...(options.description !== undefined ? { description: options.description } : {}),
         ...(options.pin === false ? { pin: false } : {}),
         ...(options.dryRun ? { dryRun: true } : {}),
       });
-      // Step 3: the answer; a refusal exits 1.
+      // Steps 3-5: a staged external is left unpinned by the declaration; pin it from the version its stage holds.
+      let staged: ProducerStageVersion | undefined;
+      if (addition.written && addition.declaration?.stage !== undefined && addition.declaration.stage !== 'dev' && options.pin !== false) {
+        staged = stageProducerVersions().find((v) => v.alias === alias);
+        if (staged && !staged.problem) addition.pin = pinExternals([alias], [staged])[0] ?? null;
+      }
+      // Step 6: the answer; a refusal exits 1.
       if (options.json) printJson(addition);
-      else printAddition(addition, options.dryRun === true);
+      else {
+        printAddition(addition, options.dryRun === true);
+        if (staged) printVersions([staged]);
+      }
       // A refusal exits 1; a declaration whose producer could not be read
       // pinned nothing, which a script must not read as done (exit 2).
       if (addition.refusal) process.exitCode = 1;
-      else if (addition.unreachable && options.pin !== false) process.exitCode = 2;
+      else if ((addition.unreachable || staged?.problem) && options.pin !== false) process.exitCode = 2;
       return;
     }
     case 'pin': {
-      // Steps 4-5: an alias that could not be pinned keeps its previous pin, and the command exits 1.
-      const pins = pinExternals(aliases.length ? aliases : undefined);
+      // Steps 7-9: the stage versions first; an alias that could not be pinned keeps its previous pin, and the command exits 1.
+      const versions = resolveVersions();
+      const pins = pinExternals(aliases.length ? aliases : undefined, versions);
       if (options.json) printJson(pins);
-      else printPins(pins);
-      if (pins.some((p) => p.outcome === 'unresolved' || p.outcome === 'unreachable' || p.outcome === 'refused')) process.exitCode = 1;
+      else {
+        printPins(pins);
+        printVersions(versions, aliases.length ? aliases : undefined);
+      }
+      if (pins.some((p) => PIN_FAILED.has(p.outcome))) process.exitCode = 1;
       return;
     }
     case 'status': {
-      // Steps 6-7: the live gate — fetching git producers — exiting with the worst health.
-      const statuses = getExternalsStatus();
+      // Steps 10-12: the live gate — fetching git producers — exiting with the worst health, a staged external at the version its stage holds.
+      const statuses = getExternalsStatus(resolveVersions());
       if (options.json) printJson(statuses);
       else printStatuses(statuses);
       const code = statusExitCode(statuses);
@@ -270,14 +342,14 @@ export async function runExternals(action: string, aliases: string[], options: E
       return;
     }
     case 'list': {
-      // Steps 8-9.
+      // Steps 13-14.
       const rows = listExternals();
       if (options.json) printJson(rows);
-      else printListings(rows);
+      else printListings(rows, declaredStages());
       return;
     }
     case 'remove': {
-      // Steps 10-11.
+      // Steps 15-16.
       const [alias] = aliases;
       if (alias === undefined) throw new WaironError('`wairon externals remove` needs an alias: `wairon externals remove <alias> [--dry-run]`.');
       const removal = removeExternal(alias, options.dryRun === true);
@@ -287,30 +359,52 @@ export async function runExternals(action: string, aliases: string[], options: E
       return;
     }
     case 'use': {
-      // Steps 12-13.
+      // Step 17: the external changed field by field, as sdd_update_external changes it.
       const [alias] = aliases;
-      if (alias === undefined) throw new WaironError('`wairon externals use` needs an alias: `wairon externals use <alias> --add a,b --remove c --source <location> [--dry-run]`.');
-      const change = updateExternalUse({
+      if (alias === undefined) throw new WaironError('`wairon externals use` needs an alias: `wairon externals use <alias> --add a,b --remove c --source <location> --stage <stage> [--dry-run]`.');
+      let change = updateExternalUse({
         alias,
         ...(options.add !== undefined ? { add: options.add } : {}),
         ...(options.remove !== undefined ? { remove: options.remove } : {}),
         ...(options.source !== undefined ? { source: options.source } : {}),
+        ...(options.stage !== undefined ? { stage: options.stage } : {}),
         ...(options.dryRun ? { dryRun: true } : {}),
       });
+      // Step 18: moved to a stage other than dev and written — this caller pins it (the stage read as the declaration reads it: trimmed, empty or dev = none).
+      const stage = stageNamed(options.stage);
+      let staged: ProducerStageVersion | undefined;
+      let unpinned = false;
+      if (change.written && stage !== undefined) {
+        // Step 19: the version its producer holds at the new stage.
+        staged = stageProducerVersions().find((v) => v.alias === alias) ?? { alias, stage, problem: `no version of stage ${stage} could be resolved` };
+        // Step 20: pinned from that version; a version problem keeps the previous pin.
+        if (!staged.problem) {
+          const pin = pinExternals([alias], [staged])[0];
+          unpinned = pin === undefined || PIN_FAILED.has(pin.outcome);
+          change = { ...change, pin: `${pin?.outcome ?? 'unresolved'} at stage ${stage}${spellVersion(staged) ? ` ${spellVersion(staged)}` : ''}${pin?.detail ? ` — ${pin.detail}` : ''}` };
+        } else {
+          change = { ...change, pin: `not re-taken: ${staged.problem} (the previous pin stays)` };
+        }
+      }
+      // Step 21: the answer; a refusal exits 1, a moved external that could not be pinned exits 2.
       if (options.json) printJson(change);
-      else printUseChange(change, options.dryRun === true);
+      else {
+        printUseChange(change, options.dryRun === true);
+        if (staged) printVersions([staged]);
+      }
       if (change.refusal) process.exitCode = 1;
+      else if (staged?.problem || unpinned) process.exitCode = 2;
       return;
     }
     case 'consumers': {
-      // Steps 14-15.
+      // Steps 22-23.
       const rows = listConsumers(options.search);
       if (options.json) printJson(rows);
       else printConsumers(rows, (options.search ?? []).length > 0);
       return;
     }
     default:
-      // Step 16.
+      // Step 24.
       throw new UnknownExternalsActionError(action);
   }
 }

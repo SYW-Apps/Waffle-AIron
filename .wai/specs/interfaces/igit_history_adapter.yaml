@@ -1,0 +1,177 @@
+id: igit_history_adapter
+name: Git History Adapter Interface
+description: Read a checkout's git history and objects by running git, never checking anything out.
+component: git_history_adapter
+methods:
+  - name: fetchBranch
+    description: >-
+      Fetch one branch from origin into its remote-tracking ref (origin/<branch>) with its whole
+      first-parent history: a shallow clone is deepened until the history is complete. Answers
+      whether origin has the branch: false, fetching nothing, when origin has no such branch (a
+      stage branch not cut yet, or one origin deleted), and then a stale origin/<branch> left from
+      an earlier fetch is pruned, so after the call origin/<branch> exists exactly when origin has
+      the branch; fails, naming the branch, only when there is no origin or the fetch itself fails.
+    signature: 'fetchBranch(root: string, branch: string): bool'
+    returns: bool
+    params:
+      - name: root
+        type: string
+        description: The checkout's folder
+      - name: branch
+        type: string
+        description: The branch name
+    effect: io
+  - name: resolveRef
+    description: >-
+      The commit a ref names now (origin/<branch>, a local branch, a commit id), or none when the
+      checkout has no such ref.
+    signature: 'resolveRef(root: string, ref: string): string?'
+    returns: string?
+    params:
+      - name: root
+        type: string
+        description: The checkout's folder
+      - name: ref
+        type: string
+        description: The ref to resolve
+    effect: io
+  - name: firstParents
+    description: >-
+      The first-parent history of a commit, newest first, the commit itself included (git rev-list
+      --first-parent).
+    signature: 'firstParents(root: string, commit: string): list<string>'
+    returns: list<string>
+    params:
+      - name: root
+        type: string
+        description: The checkout's folder
+      - name: commit
+        type: string
+        description: The commit or ref to walk from
+    effect: io
+  - name: parents
+    description: >-
+      A commit's parents in order: one for an ordinary commit, two or more for a merge (the first is
+      the branch merged into), none for a root commit.
+    signature: 'parents(root: string, commit: string): list<string>'
+    returns: list<string>
+    params:
+      - name: root
+        type: string
+        description: The checkout's folder
+      - name: commit
+        type: string
+        description: The commit
+    effect: io
+  - name: describe
+    description: A commit's id, author and committer date.
+    signature: 'describe(root: string, commit: string): GitCommit'
+    returns: GitCommit
+    params:
+      - name: root
+        type: string
+        description: The checkout's folder
+      - name: commit
+        type: string
+        description: The commit
+    effect: io
+  - name: fileAt
+    description: >-
+      A file's bytes at a commit, read from the object store (git cat-file blob <commit>:<path>) as
+      raw bytes, lossless whatever their encoding, or none when the commit has no such file.
+    signature: 'fileAt(root: string, commit: string, path: string): bytes?'
+    returns: bytes?
+    params:
+      - name: root
+        type: string
+        description: The checkout's folder
+      - name: commit
+        type: string
+        description: The commit
+      - name: path
+        type: string
+        description: The file's path relative to the repository root
+    effect: io
+  - name: filesAt
+    description: >-
+      The paths of every file a commit tracks under a folder (git ls-tree -r), relative to the
+      repository root; empty when the commit has no such folder.
+    signature: 'filesAt(root: string, commit: string, folder: string): list<string>'
+    returns: list<string>
+    params:
+      - name: root
+        type: string
+        description: The checkout's folder
+      - name: commit
+        type: string
+        description: The commit
+      - name: folder
+        type: string
+        description: The folder's path relative to the repository root
+    effect: io
+  - name: lastChange
+    description: >-
+      The last commit at or before a commit that changed a path (git log -1 <commit> -- <path>), or
+      none when no commit did.
+    signature: 'lastChange(root: string, commit: string, path: string): string?'
+    returns: string?
+    params:
+      - name: root
+        type: string
+        description: The checkout's folder
+      - name: commit
+        type: string
+        description: The commit to look back from
+      - name: path
+        type: string
+        description: The path relative to the repository root
+    effect: io
+  - name: pathInRepository
+    description: >-
+      The checkout folder's path relative to its repository's root (git rev-parse --show-prefix),
+      empty at the root: what a path read at a commit is prefixed with when a project lives in a
+      subfolder of its repository.
+    signature: 'pathInRepository(root: string): string'
+    returns: string
+    params:
+      - name: root
+        type: string
+        description: The checkout's folder
+    effect: io
+  - name: blobsAt
+    description: >-
+      Every file a commit tracks under a folder with its blob id, in one git process (git ls-tree -r
+      <commit> -- <folder>), by path relative to the repository root; empty when the commit has no
+      such folder. Equal blob ids are equal bytes, so two commits' files compare without reading
+      one.
+    signature: 'blobsAt(root: string, commit: string, folder: string): map<string, string>'
+    returns: map<string, string>
+    params:
+      - name: root
+        type: string
+        description: The checkout's folder
+      - name: commit
+        type: string
+        description: The commit
+      - name: folder
+        type: string
+        description: The folder's path relative to the repository root
+    effect: io
+  - name: readObjects
+    description: >-
+      The bytes of many objects in one git process (git cat-file --batch, the names written to its
+      standard input), each named by a blob id or as `<commit>:<path>`, read as raw bytes so a blob
+      that is not UTF-8 comes back as it is; a name git has no object for is absent from the answer.
+    signature: 'readObjects(root: string, names: list<string>): map<string, bytes>'
+    returns: map<string, bytes>
+    params:
+      - name: root
+        type: string
+        description: The checkout's folder
+      - name: names
+        type: list<string>
+        description: Blob ids or `<commit>:<path>` names
+    effect: io
+status: complete
+createdAt: '2026-12-18T10:34:42.284Z'
+updatedAt: '2026-12-19T21:39:50.884Z'

@@ -9,7 +9,8 @@ export type Capability =
   | 'project:write'
   | 'project:admin'
   | 'approval:decide'
-  | 'share:create';
+  | 'share:create'
+  | 'stage:promote';
 export type PermissionValue = 'yes' | 'approval' | 'no' | 'inherit';
 /** A subsystem scope (`<projectId>/<subsystemId>`) carries only project:write, as yes or no (or inherit). */
 export type ScopeKind = 'instance' | 'unit' | 'project' | 'subsystem';
@@ -21,6 +22,7 @@ export const CAPABILITIES: Capability[] = [
   'project:admin',
   'approval:decide',
   'share:create',
+  'stage:promote',
 ];
 
 export const PERMISSION_VALUES: PermissionValue[] = ['inherit', 'yes', 'approval', 'no'];
@@ -693,4 +695,144 @@ export interface CloneOutcome {
     packImpacts?: unknown[];
     unresolvedPacks?: string[];
   };
+}
+
+// ── Stages and dev history (hosted) ──────────────────────────────────────────
+
+/** What a version releases: the approval identity and the inputs digest (a family root's members too). */
+export interface ReleaseKey {
+  stateId: string;
+  inputs: string;
+  members?: Record<string, string>;
+}
+
+/** One version of a stage as `sdd_stage_versions` lists it (hosted: its number as a string). */
+export interface ReleasedVersion {
+  version: string;
+  key: ReleaseKey;
+  at?: string;
+  by?: string;
+  passes: boolean;
+  problems: string[];
+}
+
+/** One stage of the ladder with what it holds and its versions, newest first. */
+export interface StageHolding {
+  stage: string;
+  branch?: string;
+  holds?: string;
+  versions: ReleasedVersion[];
+  problems: string[];
+}
+
+/** One consumer a promotion's released surface was judged against. */
+export interface StageConsumerImpact {
+  project: string;
+  alias: string;
+  audience: string;
+  broken: string[];
+  alsoPinsAt?: string;
+}
+
+/** The consumer impact of a promotion. */
+export interface StageImpact {
+  lookedFor: boolean;
+  searched: string[];
+  broken: string[];
+  overridden: boolean;
+  overrideReason?: string;
+  note: string;
+  consumers: StageConsumerImpact[];
+  /** On a hosted answer: how many consumers were left out of consumers (the caller may not read them); absent when none was. */
+  hiddenConsumers?: number;
+  /** On a hosted answer: how many broken consumers were left out of broken; the consumers that break are broken plus these. */
+  hiddenBroken?: number;
+}
+
+/** One stage version record (the parts the panel reads). */
+export interface StageVersionRecord {
+  number: number;
+  stage: string;
+  from: string;
+  promotedAt: string;
+  promotedBy: string;
+  via?: string;
+  overrideReason?: string;
+}
+
+/** What the stage store did or would do. */
+export interface StagePromotion {
+  stage: string;
+  version?: StageVersionRecord;
+  replaces?: number;
+  wrote: boolean;
+  held?: boolean;
+  refusal?: string;
+}
+
+/** One project member a family root's promotion moves, leaves or refuses on. */
+export interface MemberPromotion {
+  alias: string;
+  projectId?: string;
+  promotion?: StagePromotion;
+  impact?: StageImpact;
+  verified?: boolean;
+  refusal?: string;
+  parent?: string;
+}
+
+/** What `sdd_host_promote_stage` answers. */
+export interface PromotionOutcome {
+  stage: string;
+  promotion?: StagePromotion;
+  impact?: StageImpact;
+  refusal?: string;
+  answeredOnly?: string;
+  members?: MemberPromotion[];
+  notes?: string[];
+}
+
+/** One project's design as a checkpoint holds it. */
+export interface CheckpointProject {
+  projectId: string;
+  alias?: string;
+  designDigest: string;
+  archive: string;
+}
+
+/** A named copy of dev's design to reset to. */
+export interface Checkpoint {
+  name: string;
+  kept: boolean;
+  takenAt: string;
+  takenBy: string;
+  via?: string;
+  projects: CheckpointProject[];
+  /** How many member entries were left out of projects because the caller may not read them; absent when none was. */
+  hiddenProjects?: number;
+}
+
+/** What `sdd_checkpoint` answers. */
+export interface CheckpointAnswer {
+  action: 'take' | 'list' | 'remove';
+  taken?: { checkpoint: Checkpoint; dropped: string[] };
+  checkpoints?: Checkpoint[];
+  removed?: Checkpoint;
+}
+
+/** One project of a reset. */
+export interface ProjectReset {
+  projectId: string;
+  alias?: string;
+  from: string;
+  key?: string;
+}
+
+/** What `sdd_reset_dev` answers. */
+export interface ResetOutcome {
+  source: string;
+  projects: ProjectReset[];
+  /** A written reset: whether it dropped changes no checkpoint held; a dry run: whether a real reset would. */
+  discarded: boolean;
+  wrote: boolean;
 }

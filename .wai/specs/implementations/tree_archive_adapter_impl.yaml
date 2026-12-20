@@ -175,10 +175,10 @@ methods:
       - stepNumber: 2
         description: Every move below is undone if a later one fails
         type: try
-        endStep: 10
+        endStep: 11
         catches:
           - error: any move failure
-            step: 12
+            step: 13
       - stepNumber: 3
         description: >-
           First set aside every existing tree whose root the staged copy holds a .wai for. A root
@@ -216,7 +216,7 @@ methods:
         type: loop
         loopKind: forEach
         over: roots with a staged .wai
-        endStep: 9
+        endStep: 10
       - stepNumber: 8
         description: >-
           Make sure the target's parent folder exists: the commit checks whether each missing
@@ -232,13 +232,23 @@ methods:
         targetComponent: files_adapter
         targetMethod: rename
       - stepNumber: 10
+        description: >-
+          When this root was set aside and its backup holds a .wai/stages/ folder, a
+          .wai/.local/history.jsonl or a .wai/.local/checkpoints/ folder, copy each into the .wai
+          now in place: a stage store, a history log and a checkpoint store are the project's own,
+          never a design's, and no archive carries one. A copy, not a move: the backup keeps its
+          own, so an undo that removes the committed root loses no version, entry or checkpoint
+        type: call
+        targetComponent: files_adapter
+        targetMethod: copy
+      - stepNumber: 11
         description: Every root is in place
         type: local
-      - stepNumber: 11
+      - stepNumber: 12
         description: Return the backup directory path, or an empty string when nothing was set aside
         type: return
         outcome: committed
-      - stepNumber: 12
+      - stepNumber: 13
         label: rollback
         description: >-
           Undo what was done, every action best effort and never raising: remove each committed
@@ -247,7 +257,7 @@ methods:
         type: call
         targetComponent: tree_archive_adapter
         targetMethod: undoMoves
-      - stepNumber: 13
+      - stepNumber: 14
         description: >-
           Raise a CommitFailure: its cause the ORIGINAL move failure, always, and its leftovers the
           paths undoMoves answered — each root left in .wai-backups/<ts>/ with that path, each
@@ -406,6 +416,54 @@ methods:
         description: 'Nothing written: no id replaced, no approval removed'
         type: return
         outcome: nothing
+  - name: commitStagedDesign
+    narrative: []
+    intent: >-
+      Derive one timestamped backup folder under the destination's .wai-backups/ and record every
+      folder created. For each named root, read the live configuration for the items to set aside
+      and the staged configuration for the items to move in (the specs folder; the catalogue folder
+      only where it lies inside .wai, a catalogue outside .wai being shared and never moved); then
+      move each live design item that exists (project.yaml, the specs folder, the catalogue folder
+      inside .wai, lock.json, inputs.lock.yaml, externals/) into the backup at its relative path,
+      recording it as set aside, and move each staged design item that exists into place (its parent
+      folder made when missing and recorded), recording it as committed. Nothing else in .wai is
+      touched, the spec tree's write lock file included. A root not named is never touched. Any move
+      failure undoes what was done, every action best effort (committed items removed, set-aside
+      items moved back, recorded folders removed deepest first, each only when empty), and raises a
+      CommitFailure with the original cause and every path not undone as its leftovers. Answers the
+      backup folder.
+    calls:
+      - files_adapter.exists
+      - files_adapter.readText
+      - files_adapter.ensureDir
+      - files_adapter.rename
+      - files_adapter.remove
+      - files_adapter.removeEmptyDir
+  - name: restoreDesign
+    narrative: []
+    intent: >-
+      For each named root, remove each design item now in place whose set-aside copy the backup
+      holds or that the backup records as absent before, then move each set-aside item back from the
+      backup to its path. Each action catches its own failure and goes on; nothing raises. Answers
+      every path it could not remove or move back.
+    calls:
+      - files_adapter.exists
+      - files_adapter.remove
+      - files_adapter.rename
+  - name: designDigest
+    narrative: []
+    intent: >-
+      Read the root's configuration (and each contained part's) for its specs and catalogue folders
+      and its policy fields; list every file of the design set recursively (the catalogue only where
+      its folder lies inside .wai), each by its project-relative POSIX path, sorted; hash path and
+      bytes of each in order, then the policy fields of each project.yaml in canonical JSON (sorted
+      keys), into one SHA-256 digest answered as sha256:<hex>. Reads only; a missing item
+      contributes nothing.
+    calls:
+      - files_adapter.exists
+      - files_adapter.readText
+      - files_adapter.readBytes
+      - files_adapter.listEntries
 status: complete
 createdAt: '2026-08-12T17:25:38.862Z'
-updatedAt: '2026-12-14T19:29:07.480Z'
+updatedAt: '2026-12-20T00:24:55.253Z'

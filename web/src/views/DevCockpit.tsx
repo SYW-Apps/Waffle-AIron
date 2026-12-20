@@ -89,8 +89,8 @@ interface Cockpit {
   settingsFocusApproval: boolean;
   /** Open (or close) the header settings panel; `focusApproval` scrolls it to the approval settings. */
   setSettingsOpen: (open: boolean, focusApproval?: boolean) => void;
-  /** Read the approval, review and settings again. */
-  reload: () => void;
+  /** Read the approval, review and settings again; settles once all three show the new state. */
+  reload: () => Promise<void>;
 }
 
 const CockpitContext = createContext<Cockpit | null>(null);
@@ -145,10 +145,8 @@ export function CockpitProvider(props: { children: ReactNode }) {
   const [lock, setLock] = useState<{ member?: string } | null>(null);
   const [reviewOpen, setReviewOpen] = useState<{ member?: string } | null>(null);
   const [settingsPanel, setSettingsPanel] = useState({ open: false, focusApproval: false });
-  const reload = () => {
-    approvalState.reload();
-    reviewState.reload();
-    settingsState.reload();
+  const reload = async () => {
+    await Promise.all([approvalState.reload(), reviewState.reload(), settingsState.reload()]);
   };
 
   const ctx: Cockpit = {
@@ -1022,6 +1020,8 @@ function ReviewScreen(props: { onClose: () => void; initialMember?: string }) {
   const memberChoices = reviewableMembers(approval);
   const nav = useNavigate();
   const [lockOpen, setLockOpen] = useState(false);
+  // The member an Approve was served for in this dialog (null: the served project), before the review read shows it.
+  const [approvedHere, setApprovedHere] = useState<{ member?: string } | null>(null);
   const findings = useAsync<Findings>(
     async () => {
       const r = await mcpCall<Findings>(DEV_PROJECT_ID, 'sdd_validate_tree', { all: true });
@@ -1031,14 +1031,18 @@ function ReviewScreen(props: { onClose: () => void; initialMember?: string }) {
     [`project:${DEV_PROJECT_ID}`],
   );
   const moved = parseMoved(reviewMoved(review));
-  const approved = designApproved(review);
-  const canApprove = offersApprove(review);
+  const servedApproval = approvedHere !== null && approvedHere.member === member;
+  const approved = designApproved(review) || servedApproval;
+  const canApprove = offersApprove(review) && !servedApproval;
 
   async function approve() {
-    await post<DesignReview>('/web/dev/review/approve', approveBody(member));
+    const recorded = await post<DesignReview>('/web/dev/review/approve', approveBody(member));
+    // The Approve response itself says the approval is recorded: the screen shows it now, and the review
+    // read that follows (which also tells what the lock still needs) refreshes in the background.
+    if (recorded.verdict === 'approved') setApprovedHere({ member });
     toast.ok(member ? `Approved ${member}` : 'Approved');
-    reload();
-    memberReview.reload();
+    // Once the review read lands it is the truth again (a design edited since shows Approve once more).
+    void Promise.all([reload(), memberReview.reload()]).finally(() => setApprovedHere(null));
   }
 
   return (
@@ -1050,7 +1054,7 @@ function ReviewScreen(props: { onClose: () => void; initialMember?: string }) {
         footer={
           <>
             <Button onClick={props.onClose}>Close</Button>
-            {approved && <span className="hint">Approved - the agent locks it.</span>}
+            {approved && <span className="hint">{review && designApproved(review) ? 'Approved - the agent locks it.' : 'Approved.'}</span>}
             {!approved && review && !canApprove && <span className="hint">{missingLine(review)}</span>}
             {canApprove && (
               <AsyncButton variant="primary" action={approve} onError={toast.bad}>
@@ -1139,8 +1143,7 @@ function ReviewScreen(props: { onClose: () => void; initialMember?: string }) {
           initialMember={member}
           run={async (m) => {
             const res = await post<DevCommandResult>('/web/dev/commands', lockBody(m));
-            reload();
-            memberReview.reload();
+            await Promise.all([reload(), memberReview.reload()]);
             return res;
           }}
           onLocked={() => {

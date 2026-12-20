@@ -2,7 +2,8 @@ import { AgentRecord } from '../models/agent.js';
 import { ProjectConfig, RulesConfig } from '../models/project.js';
 import { Registry } from '../models/registry.js';
 import * as path from 'path';
-import type { CatalogueRead } from '../models/external-systems.js';
+import { ExternalSystemSchema, type CatalogueRead, type ExternalSystem } from '../models/external-systems.js';
+import { parseYaml } from '../utils/yaml.js';
 import { implementationReaches } from '../models/specs.js';
 import { compareOrdinal } from '../utils/canonical-json.js';
 
@@ -42,10 +43,12 @@ import {
   resolveSignatures,
   typeSpellingFacts,
   loadExtensionsFor,
+  referenceSources,
+  resolveWith,
 } from './adapters/validator-core.js';
 import type { SignatureFacts } from './signature-sources.js';
 import type { TypeSpellingFacts } from '../models/type-grammar.js';
-import { listSnapshots, listPinnedExternals, memberApprovedSurfaces, pinnedParent } from './adapters/validator-surfaces.js';
+import { memberApprovedSurfaces, pinnedParent } from './adapters/validator-surfaces.js';
 import { readBindingModules } from './binding-modules.js';
 import { buildRuleContext, makeScopeFilter, SddRule } from './rules/index.js';
 import { project as projectReach } from './rules/reach-model-projector.js';
@@ -81,7 +84,7 @@ import {
   type SystemSpec,
   type TypeSpec,
 } from '../models/index.js';
-import { declaredMembers, isPart, ProjectConfigSchema, RulesConfigSchema } from '../models/project.js';
+import { catalogueFolder, declaredMembers, isPart, ProjectConfigSchema, RulesConfigSchema } from '../models/project.js';
 import type {
   SubsystemSpec, ComponentSpec, InterfaceSpec, ImplementationSpec, MethodImplementation,
 } from '../models/index.js';
@@ -587,16 +590,16 @@ function runOwnersGate(
   const interfaces = loadInterfaceSpecs();
   const implementations = loadImplementationSpecs();
   const types = loadTypeSpecs();
-  // Stored surface snapshots (.wai/surfaces/): declared contracts that
-  // unresolved cross-tree/remote references validate against.
-  const surfaceSnapshots = listSnapshots();
-  // Step 10: the bound project's pinned externals — its own lock and
-  // snapshots, never the producer — what a reference into a project outside
-  // the scan is judged against.
-  // A part declared with a `../` or git source is no producer (stage 8): its
-  // specs are this project's own, so it has no pin to be judged against.
-  const parts = new Set(projectFamily().nodes.find((n) => n.namespace === '')?.parts.map((p) => p.alias) ?? []);
-  const pinnedExternals = listPinnedExternals().filter((p) => !parts.has(p.alias));
+  // Step 21 (pins): the bound project's reference sources, gathered once and
+  // complete through the core adapter — its own and live export tables, its
+  // aliases with their `use` imports and lock-gated pins, a part's parent
+  // excerpt and its foreign surface snapshots. The context keeps them, takes
+  // its pinned externals (a pin counts only with its lock entry; a part is no
+  // producer and holds none) and its foreign snapshots from them, and every
+  // reference rule resolves through the one resolver over them.
+  const sources = referenceSources();
+  const surfaceSnapshots = sources.foreign;
+  const pinnedExternals = sources.aliases.flatMap((a) => (a.pin ? [a.pin] : []));
   // The binding modules the implementations name, read once through the
   // binding module adapter: what binding conformance compares with the pins —
   // the bound project's own (a contained member's are its own gate's). A
@@ -823,6 +826,11 @@ function runOwnersGate(
       // The bound project's practice selection, for practice-references.
       ...(boundConfig?.practices ? { practiceSelection: boundConfig.practices } : {}),
       surfaceSnapshots,
+      referenceSources: sources,
+      // Step 51: hand the context the one reference resolver (the core's pure
+      // resolveWith, an in-process call that reads nothing), bound to the
+      // sources above: every reference query of the context answers through it.
+      resolveWith,
       codeModel,
       roundTripIssues,
       knownIssueCodes: knownCodes,
@@ -1034,6 +1042,10 @@ function judgePartAlone(config: ProjectConfig, scopeSubsystem: string | undefine
     ],
     staleTexts: ownSignatures.staleTexts,
   };
+  // Step 10: the part's reference sources, gathered once: its aliases with
+  // their pins, and the parent's pinned excerpt, so a bare name the part's own
+  // specs do not hold binds through the excerpt.
+  const sources = referenceSources();
   const all = {
     subsystems: [...own.subsystems, ...context.subsystems], components: [...own.components, ...context.components],
     interfaces: resolved.interfaces, implementations: [...own.implementations, ...context.implementations],
@@ -1065,6 +1077,10 @@ function judgePartAlone(config: ProjectConfig, scopeSubsystem: string | undefine
     signatureFacts: partSignatures,
     typeSpellingFacts: partTypeSpellings,
     pinnedExternals: [],
+    referenceSources: sources,
+    // Step 11: the one reference resolver on the part's rule context, bound to
+    // those sources, as the whole-project run registers it.
+    resolveWith,
     packSelections: packs.filter((p): p is PackSelection => typeof p !== 'string'),
     packRequirements: [],
     surfaceSnapshots: [],
@@ -1135,6 +1151,9 @@ function settledStatusBearing(loaded: {
 /** spec_validator.validateAsComplete — the as-complete gate, always run. */
 export function validateAsCompleteFresh(options?: ValidationOptions): ValidationResult {
   // Step 12: the code model, shared with lookups through the code model loader.
+  // Steps 18-19: the owner's gate reads the project graph through the core
+  // adapter (projectFamily, as validateProject step 45 does: member-refused
+  // problems included) and runs the rule sequence over it at full strictness.
   const { result, codeModel } = runOwnersGate({ ...(options ?? {}), treatAllAsComplete: true }, 'backend', false, (impls, types, root, roots, exclude) => codeModelLoader.modelFor(impls, types, root, [...roots], [...exclude]).model);
   // Steps 15-16: the code half summarized apart, with the analyzer that took
   // it — never removed from the issues; the lock partitions with designOnly.
@@ -1267,8 +1286,81 @@ function catalogueGateOf(config: NonNullable<ReturnType<typeof loadProjectConfig
       .flatMap((impl) => implementationReaches(impl).map((reach) => reach.system)),
   );
   if (reached.size === 0) return {};
-  const entries = readCatalogue().entries.filter((entry) => reached.has(entry.id));
-  return entries.length > 0 ? { externalSystems: [...entries].sort((a, b) => compareOrdinal(a.id, b.id)) } : {};
+  return reachedCatalogueGate(reached, readCatalogue().entries);
+}
+
+/** The catalogue policy of the own entries a project's implementations reach, in id order; nothing when none is reached. */
+function reachedCatalogueGate(reached: ReadonlySet<string>, entries: readonly ExternalSystem[]): Pick<GateConfig, 'externalSystems'> {
+  const own = entries.filter((entry) => reached.has(entry.id));
+  return own.length > 0 ? { externalSystems: [...own].sort((a, b) => compareOrdinal(a.id, b.id)) } : {};
+}
+
+/** The text at a project-relative path in a set of files keyed by such paths (either slash). */
+function textAt(files: Readonly<Record<string, string>>, relative: string): string | undefined {
+  for (const [key, text] of Object.entries(files)) if (key.replace(/\\/g, '/') === relative) return text;
+  return undefined;
+}
+
+/**
+ * spec_validator.policyPartsOf — the approval identity's policy parts (rules,
+ * composition, network, selections, catalogue: every part but design) for a
+ * project's files handed in rather than read from the bound root, projected
+ * exactly as computeApprovalId projects them, so they compare with a lock
+ * record's parts. The files are project.yaml, the catalogue folder's entry
+ * files and the own implementation spec files (for the catalogue entries they
+ * reach), by path relative to the project root. A project.yaml that fails its
+ * schema answers no policy part.
+ */
+export function policyPartsOf(files: Readonly<Record<string, string>>): Record<string, string> {
+  // Step 1: project.yaml with the ProjectConfig schema and its defaults.
+  const text = textAt(files, '.wai/project.yaml');
+  if (text === undefined) return {};
+  let config: ReturnType<typeof ProjectConfigSchema.parse>;
+  try {
+    config = ProjectConfigSchema.parse(parseYaml(text));
+  } catch {
+    return {};
+  }
+  // Step 2: the catalogue entries and the reaches of the own implementations.
+  let catalogue: Pick<GateConfig, 'catalogueFolder' | 'externalSystems'> = {};
+  if (config.catalogue !== undefined) {
+    catalogue = { catalogueFolder: config.catalogue };
+  } else {
+    const reached = new Set<string>();
+    const entries: ExternalSystem[] = [];
+    const folder = `${catalogueFolder(config)}/`;
+    for (const [key, body] of Object.entries(files)) {
+      const rel = key.replace(/\\/g, '/');
+      try {
+        if (/(?:^|\/)specs\/implementations\//.test(rel)) {
+          const impl = parseYaml(body) as { id?: unknown; reaches?: unknown } | null;
+          if (impl && typeof impl.id === 'string' && !impl.id.includes('::') && Array.isArray(impl.reaches)) {
+            for (const reach of implementationReaches({ reaches: impl.reaches.map(String) })) reached.add(reach.system);
+          }
+        } else if (rel.startsWith(folder) && rel.endsWith('.yaml') && !rel.slice(folder.length).includes('/')) {
+          const entry = ExternalSystemSchema.safeParse(parseYaml(body));
+          if (entry.success) entries.push(entry.data);
+        }
+      } catch { /* a file that does not parse names nothing, as the readers skip it */ }
+    }
+    if (reached.size > 0) catalogue = reachedCatalogueGate(reached, entries);
+  }
+  // Step 3: the gate config exactly as computeApprovalId takes it.
+  const gate: GateConfig = {
+    projectType: config.projectType,
+    rules: config.rules,
+    composition: config.composition ?? null,
+    ...(config.network ? { network: config.network } : {}),
+    selections: packSelectionsOf(config),
+    ...catalogue,
+  };
+  // Steps 4-5: the built-in rules, whose sequence tells the code-judging overrides apart.
+  registerBuiltinRules();
+  const builtin = ruleSequence();
+  // Step 6: each half digested on its own; the design is judged spec by spec.
+  const { design: _design, ...policy } = approvalParts({ algorithm: 'sha256-design-2', digest: '' }, builtin, gate);
+  // Step 7.
+  return policy;
 }
 
 /** A configuration's pack selections as the policy states them: name, declared version, scope. */
@@ -1325,4 +1417,4 @@ function memberApprovedSurfacesOrNone(): Record<string, import('../models/specs.
   } catch {
     return undefined;
   }
-}
+}

@@ -146,8 +146,8 @@ describe('2. `wairon lock` with a drifted member keeps its word (lib-and-app R11
       expect(lock.code, transcript(lock)).toBe(0);
     }
     const before = JSON.parse(readFile(app, '.wai/lock.json')) as { lockedAt: string; stateId: unknown; members?: unknown };
-    // wairon 7: the record never holds a member.
-    expect(before.members).toBeUndefined();
+    // wairon 7: the approval never holds a member; beside it the record keeps each member's release key.
+    expect(before.members).toEqual({ 'geo-sdk': expect.any(String) });
     const rename = await sb.run(['type', 'rename-field', 'coordinate', 'lat', 'latitude'], sdk);
     expect(rename.code, transcript(rename)).toBe(0);
     const relock = await sb.run(['lock', '-y'], app);
@@ -161,7 +161,7 @@ describe('2. `wairon lock` with a drifted member keeps its word (lib-and-app R11
     expect(relock.all).toContain('this approval never records a member');
     expect(after.lockedAt).toBe(before.lockedAt);
     expect(after.stateId).toEqual(before.stateId);
-    expect(after.members).toBeUndefined();
+    expect(after.members).toEqual(before.members);
     // The gate's word is unchanged: the member is not covered by its own approval.
     const check = await sb.run(['lock-check', '--strict'], app);
     expect(check.code, transcript(check)).toBe(1);

@@ -146,56 +146,69 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
+          Resolve, offline, the version each staged external's producer holds at its stage now: a
+          staged external is composed against that version, never against its producer's live dev
+          design
+        type: call
+        targetComponent: stage_gate
+        targetMethod: producerVersions
+      - stepNumber: 2
+        description: >-
           Read, through the surfaces adapter, each of the bound project's externals compared at
-          signature level with its live producer: per used member unchanged, changed, removed,
-          unlocked or unavailable, whether the producer drifted from its pin, and whether it lay out
-          of reach (then it was never read)
+          signature level with its live producer — a staged one with the version its stage holds,
+          handed in: per used member unchanged, changed, removed, unlocked or unavailable, whether
+          the producer drifted, and whether it lay out of reach
         type: call
         targetComponent: validator_surfaces_adapter
         targetMethod: getExternalsStatus
-      - stepNumber: 2
+      - stepNumber: 3
         description: >-
           Read the bound project's configuration through the core adapter for its own severity
           overrides
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadProjectConfig
-      - stepNumber: 3
+      - stepNumber: 4
         description: For each external's status
         type: loop
         loopKind: forEach
         over: the statuses, in declaration order
-        endStep: 8
-      - stepNumber: 4
+        endStep: 9
+      - stepNumber: 5
         description: Is the producer out of reach?
         type: branch
         condition: the status is outOfReach
-        onFalseStep: 7
-      - stepNumber: 5
+        onFalseStep: 8
+      - stepNumber: 6
         description: 'Record it as not selected — no finding: the run did not reach it'
         type: local
-      - stepNumber: 6
+      - stepNumber: 7
         description: Next external
         type: jump
-        toStep: 8
-      - stepNumber: 7
+        toStep: 9
+      - stepNumber: 8
         label: judge
         description: >-
           Turn the status into findings on the consumer's external: each used member changed,
           renamed or removed is EXTERNAL_INCOMPATIBLE (naming the member, what the lock recorded and
-          what the live table now holds — for a rename, the new name the producer's trace carries it
-          to, so the fix reads as "follow the rename" rather than "it is gone"); a drifted producer
-          with every used member unchanged is one EXTERNAL_DRIFTED; an external never pinned at all
-          whose uses are still present live is one EXTERNAL_UNPINNED (error) naming those uses — the
-          composed gate cannot tell what the design is judged against; each other unavailable or
-          unlocked use is EXTERNAL_CHECK_UNAVAILABLE with its reason — never a pass. Each severity
-          is the project's own sddRuleSeverity override, else the code default
+          what the live table now holds; for a rename, the new name the producer's trace carries it
+          to, so the fix reads as "follow the rename" rather than "it is gone"; for a staged
+          external, its stage, the pinned and the live version, and the override reason its producer
+          recorded); a drifted producer with every used member unchanged is one EXTERNAL_DRIFTED (a
+          staged one: its stage holds another version than the pin); a staged external whose
+          producer's ladder lacks its stage is one EXTERNAL_STAGE_UNKNOWN naming the stages it has,
+          never EXTERNAL_CHECK_UNAVAILABLE; an external holding no pin (never pinned, or its
+          snapshot file missing or unreadable) gets no finding here: the owner's gate
+          (project-boundaries) reports it once as EXTERNAL_UNPINNED, and the composition reports
+          neither a second one nor its uses as unavailable; each other unavailable use is
+          EXTERNAL_CHECK_UNAVAILABLE with its reason, never a pass. Each severity is the project's
+          own sddRuleSeverity override, else the code default
         type: local
-      - stepNumber: 8
+      - stepNumber: 9
         label: next
         description: The external is judged
         type: local
-      - stepNumber: 9
+      - stepNumber: 10
         description: Return the composition findings, with the aliases of the externals not selected
         type: return
         outcome: ValidationIssue[]
@@ -207,7 +220,12 @@ methods:
           the declaring project, the alias and the path); each id-collision as PROJECT_ID_COLLISION
           (pointing at consumption: one member, several consumers); each defaulted member as
           PROJECT_ID_DEFAULTED, naming the name slug it answers to now and its alias as the id to
-          declare (doctor --fix writes it); each member with no id as PROJECT_ID_AMBIGUOUS
+          declare (doctor --fix writes it); each member with no id as PROJECT_ID_AMBIGUOUS. A
+          member-refused problem is ignored here: its real reporter is the loader issue
+          (PROJECTPATH_ESCAPE, CIRCULAR_SUBPROJECT_REFERENCE) or the member-declarations rule
+          (MEMBER_DECLARATION_INVALID, or MEMBER_KIND_MISMATCH for a hosted source asserted `as:
+          part`); the problem exists so the promotion gate can refuse the family as members
+          unreadable
         type: local
       - stepNumber: 2
         description: >-
@@ -545,7 +563,7 @@ methods:
         type: loop
         loopKind: forEach
         over: the selected projects that loaded
-        endStep: 12
+        endStep: 13
       - stepNumber: 4
         description: >-
           Bind the project's own root for the next calls, restoring the caller's binding afterwards
@@ -567,13 +585,22 @@ methods:
         targetMethod: readLockRecord
       - stepNumber: 7
         description: >-
+          Read the project's own inputs lock: with its lock record it gives the project's release
+          key (LockRecord.releaseKey, its own `members` included), carried on its entry as
+          releaseKey (ReleaseKey.id), what a root's lock records for a direct project member and its
+          promotion matches the member by; no lock record, no key
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: readInputsLock
+      - stepNumber: 8
+        description: >-
           Decide its state: no record is never; a record whose stateId equals the identity just
           computed is approved; otherwise drifted, carrying partsMoved (lock_record.movedParts
           against the identity's parts: design, rules, composition, network, selections) when the
           record's parts break down its identity, and partsIgnored (lock_record.partsProblem, one
           clause) when they do not
         type: local
-      - stepNumber: 8
+      - stepNumber: 9
         description: >-
           Read the project's own configuration, to judge its id against the one its lock record
           approved: the approval identity does not cover the id, so a project renamed by the rename
@@ -585,7 +612,7 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadProjectConfig
-      - stepNumber: 9
+      - stepNumber: 10
         description: >-
           Judge what its build inputs owe, handing it the entries already answered for its direct
           members (deepest first, so they are there). Carried as `inputs`; it never changes the
@@ -593,7 +620,7 @@ methods:
         type: call
         targetComponent: family_validator
         targetMethod: inputs
-      - stepNumber: 10
+      - stepNumber: 11
         description: >-
           Ask whether the project's own tree holds anything approvable (a subsystem, a type
           anywhere, an L0 export entry or a direct member project), carried on its entry as
@@ -602,16 +629,16 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: holdsDesign
-      - stepNumber: 11
+      - stepNumber: 12
         description: >-
           Answer each part the project declares as its own entry: as part, the declaring project's
-          state, no inputs of its own
+          state, no inputs and no release key of its own
         type: local
-      - stepNumber: 12
+      - stepNumber: 13
         label: next
         description: The project is answered
         type: local
-      - stepNumber: 13
+      - stepNumber: 14
         description: >-
           Return the entries in walk order, root first, leaving out the projects selected only to
           judge a requiring project's member debts when they lie beyond `depth`
@@ -643,7 +670,7 @@ methods:
         type: loop
         loopKind: forEach
         over: the selected projects, root first
-        endStep: 17
+        endStep: 18
       - stepNumber: 4
         description: Ask whether the project's root exists on disk within the request's reach
         type: call
@@ -656,7 +683,7 @@ methods:
           the project loaded and its root is on disk (or in the fetch cache) and within the reach
           the caller granted — on a hosted request, a contained member's record is one the request's
           record lookup answers
-        onFalseStep: 16
+        onFalseStep: 17
       - stepNumber: 6
         description: >-
           Bind the project's own root for the next calls, keeping the granted reach and restoring
@@ -664,13 +691,20 @@ methods:
         type: local
       - stepNumber: 7
         description: >-
-          Read its externals status there through the surfaces adapter — every external and
-          referenced project member it consumes, per use, a producer out of reach marked outOfReach
-          and unread
+          With that project's root bound, resolve offline the version each of its staged externals'
+          producers holds at its stage now
+        type: call
+        targetComponent: stage_gate
+        targetMethod: producerVersions
+      - stepNumber: 8
+        description: >-
+          Read its externals status there through the surfaces adapter, a staged external compared
+          with that version — every external and referenced project member it consumes, per use, a
+          producer out of reach marked outOfReach and unread
         type: call
         targetComponent: validator_surfaces_adapter
         targetMethod: getExternalsStatus
-      - stepNumber: 8
+      - stepNumber: 9
         description: >-
           Does it reference a CONTAINED project member of its own that no status above already
           answers? A contained member is not an external (resolveDeclared walks only the declared
@@ -680,27 +714,27 @@ methods:
         condition: >-
           its own project graph holds a reference from it into a contained project member whose
           alias no status above names
-        onFalseStep: 14
-      - stepNumber: 9
+        onFalseStep: 15
+      - stepNumber: 10
         description: >-
           Read its own project graph there: the references it writes into each contained project
           member, each with its spec, position and the public name it bound to
         type: call
         targetComponent: validator_core_adapter
         targetMethod: projectFamily
-      - stepNumber: 10
+      - stepNumber: 11
         description: Read its own configuration, so its own rule severities judge it
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadProjectConfig
-      - stepNumber: 11
+      - stepNumber: 12
         description: >-
           Run its own gate there — the same call its own validate makes — for the findings it raises
           on those references
         type: call
         targetComponent: validation_memo
         targetMethod: validateProject
-      - stepNumber: 12
+      - stepNumber: 13
         description: >-
           Read, through the surfaces adapter, each live member compared with the approval it is
           judged against (the one this project's lock records, else the member's own last committed
@@ -708,7 +742,7 @@ methods:
         type: call
         targetComponent: validator_surfaces_adapter
         targetMethod: memberStatuses
-      - stepNumber: 13
+      - stepNumber: 14
         description: >-
           Answer each such member with one status under the alias the project declares it by: each
           reference a use, removed (so the relation reads incompatible) when the gate raised
@@ -722,25 +756,25 @@ methods:
           the request's reach is answered unreachable and out of reach, every use unavailable —
           never ok
         type: local
-      - stepNumber: 14
+      - stepNumber: 15
         label: record
         description: Record the project's statuses with the time they were read
         type: local
-      - stepNumber: 15
+      - stepNumber: 16
         description: Next project
         type: jump
-        toStep: 17
-      - stepNumber: 16
+        toStep: 18
+      - stepNumber: 17
         label: unopened
         description: >-
           Record the project with no statuses and the reason (not on disk, not fetched, or outside
           the request's reach), so every edge from it is drawn unavailable — never a pass
         type: local
-      - stepNumber: 17
+      - stepNumber: 18
         label: next
         description: On to the next project
         type: local
-      - stepNumber: 18
+      - stepNumber: 19
         description: Return the entries, root first
         type: return
         outcome: ProjectRelations[]
@@ -749,48 +783,57 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
+          Resolve, OFFLINE, the version each staged external's producer holds at its stage now (a
+          sibling's repository or store as it is, a git source's mirror as the cache holds it): what
+          such an external is compared with
+        type: call
+        targetComponent: stage_gate
+        targetMethod: producerVersions
+      - stepNumber: 2
+        description: >-
           Read, through the surfaces adapter and OFFLINE, each of the bound project's externals
-          compared at signature level with its live producer within the request's reach: per used
-          member unchanged, changed, renamed (with renamedTo), removed, unlocked or unavailable,
-          whether the producer drifted, and whether it lay out of reach
+          compared at signature level with its live producer within the request's reach — a staged
+          one with the version its stage holds, handed in: per used member unchanged, changed,
+          renamed (with renamedTo), removed, unlocked or unavailable, whether the producer drifted,
+          and whether it lay out of reach
         type: call
         targetComponent: validator_surfaces_adapter
         targetMethod: getExternalsStatus
-      - stepNumber: 2
+      - stepNumber: 3
         description: >-
           Read the bound project's configuration through the core adapter for its own severity
           overrides
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadProjectConfig
-      - stepNumber: 3
+      - stepNumber: 4
         description: >-
           Read the project graph through the core adapter for the bound project's references into
           other projects, to name every spec that uses each moved member
         type: call
         targetComponent: validator_core_adapter
         targetMethod: projectFamily
-      - stepNumber: 4
+      - stepNumber: 5
         description: >-
           For each external's status not already composed by the run (an alias in `composed` is the
           gate's, so it gets no second word)
         type: loop
         loopKind: forEach
         over: the statuses whose alias is not in composed, in declaration order
-        endStep: 12
-      - stepNumber: 5
+        endStep: 13
+      - stepNumber: 6
         description: Which word does the relation's health give?
         type: switch
         'on': status.health()
         cases:
           - value: incompatible
-            step: 6
+            step: 7
           - value: drifted
-            step: 8
+            step: 9
           - value: unavailable
-            step: 10
-        defaultStep: 12
-      - stepNumber: 6
+            step: 11
+        defaultStep: 13
+      - stepNumber: 7
         label: moved
         description: >-
           Report one EXTERNAL_LIVE_INCOMPATIBLE (warning, advisory) for the external naming each
@@ -799,25 +842,28 @@ methods:
           binding module the implementations of those specs (by id, contract or component) declare,
           said to be compared with the pin and so to draw BINDING_DRIFT once the re-pin lands, and
           the fix: adapt the uses (follow the rename), then re-pin with `wairon externals pin
-          <alias>`
+          <alias>`. For a staged external it names the stage and the version that moved, and the
+          reason the producer recorded for promoting that version past incompatible consumers when
+          it recorded one
         type: local
-      - stepNumber: 7
+      - stepNumber: 8
         description: Next external
         type: jump
-        toStep: 12
-      - stepNumber: 8
+        toStep: 13
+      - stepNumber: 9
         label: drift
         description: >-
           Report one EXTERNAL_DRIFTED (notice, advisory): the producer moved while nothing this
-          project uses did — re-pin when convenient. A used verb whose wire endpoint moved is no
-          drift: its use is changed, and step 6 reports it as EXTERNAL_LIVE_INCOMPATIBLE with the
-          old and new route
+          project uses did — re-pin when convenient; for a staged external, its stage holds a newer
+          version than the pin (both named). A used verb whose wire endpoint moved is no drift: its
+          use is changed, and step 7 reports it as EXTERNAL_LIVE_INCOMPATIBLE with the old and new
+          route
         type: local
-      - stepNumber: 9
+      - stepNumber: 10
         description: Next external
         type: jump
-        toStep: 12
-      - stepNumber: 10
+        toStep: 13
+      - stepNumber: 11
         label: uncompared
         description: >-
           Report one EXTERNAL_LIVE_UNCOMPARED (notice, advisory). A pinned, reachable external whose
@@ -826,19 +872,23 @@ methods:
           records nothing they are judged against, so `wairon lock` refuses and `wairon lock-check`
           fails until it is re-pinned — the fix named — so a validate log never stays silent on what
           the approval gates refuse; validate itself does not fail on it (the approval is
-          lock-check's to gate). Otherwise name why the live producer could not be read —
-          unreachable, unresolved, out of reach, or a git source not fetched offline — and that
-          `wairon externals status` compares it. Never a pass, never a failure of the owner gate
+          lock-check's to gate). A staged external whose producer's ladder has no such stage is
+          reported instead as EXTERNAL_STAGE_UNKNOWN (warning, advisory), naming the stages the
+          producer has and the fix (name one of them, or none to read its dev design); any other
+          version problem is named as the version gives it. Otherwise name why the live producer
+          could not be read — unreachable, unresolved, out of reach, or a git source not fetched
+          offline — and that `wairon externals status` compares it. Never a pass, never a failure of
+          the owner gate
         type: local
-      - stepNumber: 11
+      - stepNumber: 12
         description: Next external
         type: jump
-        toStep: 12
-      - stepNumber: 12
+        toStep: 13
+      - stepNumber: 13
         label: next
         description: The external is advised on
         type: local
-      - stepNumber: 13
+      - stepNumber: 14
         description: >-
           Return the advisory findings, each marked advisory and stamped with its severity (the
           project's sddRuleSeverity override, else the default)
@@ -964,16 +1014,23 @@ methods:
         targetComponent: validator_core_adapter
         targetMethod: projectFamily
       - stepNumber: 2
-        description: The bound root's declared externals with their lock entries, read from its own files
+        description: >-
+          The bound root's pinned inputs as the one reference resolver decides them (pins): each
+          declared hosted or git alias with its lock entry and snapshot, or the problem
         type: call
         targetComponent: validator_surfaces_adapter
         targetMethod: listPinnedExternals
       - stepNumber: 3
         description: >-
-          Answer every declared alias with a hosted or git source the inputs lock holds no entry
-          for; a path external is read live and is left out
+          Answer every declared alias with a hosted or git source that holds no pin, with its
+          problem: never pinned (no lock entry), or a lock entry whose snapshot file is missing or
+          unreadable. Each is an input debt (inputs); an alias one of the project's own references
+          uses is also reported once by the owner's gate as EXTERNAL_UNPINNED, while one nothing
+          uses stays a debt alone. A path external is read live and is left out
         type: return
-        outcome: the hosted and git aliases with no lock entry, parts and path externals left out
+        outcome: >-
+          the hosted and git aliases holding no pin, each with its problem, parts and path externals
+          left out
   - name: unrecorded
     narrative:
       - stepNumber: 1
@@ -995,29 +1052,25 @@ methods:
           other project and is not judged here
         type: local
       - stepNumber: 2
-        description: 'Read the bound root''s project graph: the aliases of its members and the projects they name'
-        type: call
-        targetComponent: validator_core_adapter
-        targetMethod: projectFamily
-      - stepNumber: 3
-        description: Read the bound root's pinned externals, each with the snapshot its pin names
-        type: call
-        targetComponent: validator_surfaces_adapter
-        targetMethod: listPinnedExternals
-      - stepNumber: 4
-        description: 'A member alias: read that member''s live L0 export table'
-        type: call
-        targetComponent: validator_core_adapter
-        targetMethod: resolveProjectExports
-      - stepNumber: 5
         description: >-
-          Decide: an alias that is neither a member nor a declared external is EXTERNAL_UNDECLARED;
-          an external not pinned yet cannot be judged (null); a table or pinned snapshot with no
-          entry of that public name is EXTERNAL_NOT_EXPORTED; an entry whose role is not implement
-          is EXTERNAL_NOT_EXPORTED too — it is exported for consumers to call, and only an extension
-          point (role implement) is implemented
+          Ask the one reference resolver for the reference, as a contract: it reads a member live, a
+          pinned producer through its pin (a snapshot with its lock entry), and a foreign surface
+          snapshot as an implicit external, in that one order
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: resolveReference
+      - stepNumber: 3
+        description: >-
+          Decide from the answer: a head that is no alias and no foreign provider (unresolved, no
+          alias) is EXTERNAL_UNDECLARED; a part's alias (unresolved, with the hint to write the
+          local id) answers null, the scan's unresolved-reference finding already naming it with
+          that hint; an alias that cannot be judged here (outside or unpinned) answers null,
+          EXTERNAL_UNPINNED being the owner's gate's; unexported is EXTERNAL_NOT_EXPORTED; an
+          exported entry whose role is not implement (the answer's export for a live producer, its
+          contract entry for a pin or a foreign snapshot) is EXTERNAL_NOT_EXPORTED too, as it is
+          exported for consumers to call and only an extension point (role implement) is implemented
         type: local
-      - stepNumber: 6
+      - stepNumber: 4
         description: Answer the sentence, prefixed with its code, or null
         type: return
         outcome: problem or null
@@ -1079,8 +1132,8 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Read the declared hosted and git externals and referenced project members the inputs lock
-          holds no entry for
+          Read the declared hosted and git externals and referenced project members holding no pin,
+          each with its problem (never pinned, or the snapshot file missing or unreadable)
         type: call
         targetComponent: family_validator
         targetMethod: unpinned
@@ -1127,4 +1180,4 @@ methods:
     symbol: projectInputs
 status: complete
 createdAt: '2026-09-28T06:06:31.589Z'
-updatedAt: '2026-12-13T13:42:32.757Z'
+updatedAt: '2026-12-19T19:09:52.179Z'

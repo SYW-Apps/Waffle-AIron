@@ -352,14 +352,18 @@ methods:
       Reads the configuration through the store; refuses when there is none. Applies to a copy each
       field the change states: name, description, projectType, execution.tier, each selected pack
       (dropping earlier selections naming it and appending it last, as upsertPackSelection does),
-      each deselected pack (as removePackSelection does), extensions.useGlobalPacks, targets and
-      composition (both replacing the stored value), and each usePractices entry not already in
-      practices.use appended to it (the practices section created when absent); refuses a value the
-      schema rejects, naming it. Answers the configuration before and after, the approval parts it
-      moves (`packs` when selections or useGlobalPacks change, `composition`, and `rules` when
-      projectType changes; a practice selection moves none, being process and outside the approval),
-      and whether it wrote; it writes through the store only when not dryRun and something changed,
-      leaving every other field and key untouched.
+      each deselected pack (as removePackSelection does), extensions.useGlobalPacks, targets,
+      composition and stages (each of the last three replacing the stored value; an empty stages
+      list removes the key, leaving dev alone), each field of history the change states replacing
+      the stored one (the history section created when absent, the fields it leaves out kept), and
+      each usePractices entry not already in practices.use appended to it (the practices section
+      created when absent); refuses a value the schema rejects, naming it. The ladder's and the
+      history settings' own rules are judged before it is called (core_orchestrator.reviseProject).
+      Answers the configuration before and after, the approval parts it moves (`packs` when
+      selections or useGlobalPacks change, `composition`, and `rules` when projectType changes; a
+      practice selection, the ladder and the history settings move none, being process and
+      configuration outside the approval), and whether it wrote; it writes through the store only
+      when not dryRun and something changed, leaving every other field and key untouched.
     calls:
       - project_config_store.read
       - project_config_store.write
@@ -383,6 +387,14 @@ methods:
     calls:
       - project_config_store.read
       - project_config_store.write
+  - name: overwrite
+    narrative: []
+    intent: >-
+      Validates the configuration against the schema, refusing, naming the field, one it rejects,
+      and writes it through the store whole, replacing the stored document. Writes nothing on a
+      refusal.
+    calls:
+      - project_config_store.write
 status: complete
 createdAt: '2026-09-13T11:19:22.659Z'
-updatedAt: '2026-12-12T13:09:58.204Z'
+updatedAt: '2026-12-20T00:11:59.142Z'

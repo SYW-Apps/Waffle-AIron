@@ -419,10 +419,13 @@ methods:
   - name: reviseProject
     description: >-
       Apply one change to the bound project's own settings: name, description, projectType,
-      execution tier, pack selections, useGlobalPacks, targets and composition, each only when the
-      change states it, and answer the configuration before and after with the parts of the approval
-      it moves (packs, composition, and rules for a projectType). Refused for a project without a
-      configuration and for a value the schema rejects, naming it. With dryRun, or when nothing
+      execution tier, pack selections, useGlobalPacks, targets, composition, the stage ladder and
+      the history settings, each only when the change states it, and answer the configuration before
+      and after with the parts of the approval it moves (packs, composition, and rules for a
+      projectType; the ladder and the history settings move none, being configuration outside the
+      approval). Refused for a project without a configuration and for a value the schema rejects,
+      naming it. The ladder's and the history settings' rules are judged by its caller first
+      (ProjectConfig.ladderProblems; core_orchestrator.reviseProject). With dryRun, or when nothing
       changes, writes nothing.
     signature: 'reviseProject(change: ProjectChange, dryRun: bool): ProjectRevision'
     returns: ProjectRevision
@@ -458,6 +461,19 @@ methods:
         type: clone_config_change
         description: What makes the configuration the clone's
     effect: write
+  - name: overwrite
+    description: >-
+      Write the bound configuration whole as given, replacing the stored one: the reset's staged
+      copy, written as dev's configuration with its source's policy fields
+      (ProjectConfig.withPolicyOf) before the reset swaps it in. Refused, writing nothing, for a
+      configuration the schema rejects, naming the field.
+    signature: 'overwrite(config: ProjectConfig): void'
+    returns: void
+    params:
+      - name: config
+        type: ProjectConfig
+        description: The whole configuration to write
+    effect: write
 status: complete
 createdAt: '2026-09-13T11:09:34.948Z'
-updatedAt: '2026-12-12T02:50:30.185Z'
+updatedAt: '2026-12-20T00:12:02.525Z'

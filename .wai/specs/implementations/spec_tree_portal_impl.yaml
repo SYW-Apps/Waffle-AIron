@@ -217,7 +217,7 @@ methods:
   - name: resolveExternals
     narrative:
       - stepNumber: 1
-        description: Dispatch to the external-producers workflow, passing `offline` through
+        description: Dispatch to the external-producers workflow, passing `offline` and `versions` through
         type: call
         targetComponent: external_producers
         targetMethod: resolveDeclared
@@ -308,9 +308,9 @@ methods:
   - name: readPinnedSpec
     narrative:
       - stepNumber: 1
-        description: Forward to the spec loader
+        description: Forward to the reference reader
         type: call
-        targetComponent: spec_loader
+        targetComponent: reference_reader
         targetMethod: readPinnedSpec
   - name: memberRevisions
     narrative:
@@ -393,10 +393,26 @@ methods:
     sourcePath: src/core/index.ts
     narrative:
       - stepNumber: 1
-        description: Forward to the spec loader
+        description: Forward to the reference reader
         type: call
-        targetComponent: spec_loader
+        targetComponent: reference_reader
         targetMethod: extensionPointMethods
+  - name: stagedSources
+    narrative:
+      - stepNumber: 1
+        description: Dispatch to the external-producers workflow, passing `offline` through
+        type: call
+        targetComponent: external_producers
+        targetMethod: stagedSources
+  - name: memberSource
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Dispatch to the external-producers workflow, passing the alias, the stage and `offline`
+          through
+        type: call
+        targetComponent: external_producers
+        targetMethod: memberSource
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-13T13:39:28.287Z'
+updatedAt: '2026-12-19T17:02:28.277Z'

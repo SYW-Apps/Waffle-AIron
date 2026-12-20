@@ -511,6 +511,62 @@ methods:
         type: call
         targetComponent: approval_portal
         targetMethod: diffOrigin
+  - name: pruneStage
+    narrative:
+      - stepNumber: 1
+        description: Forward to the stage portal
+        type: call
+        targetComponent: stage_portal
+        targetMethod: prune
+  - name: exportStageVersion
+    narrative:
+      - stepNumber: 1
+        description: Forward to the stage portal
+        type: call
+        targetComponent: stage_portal
+        targetMethod: exportVersion
+  - name: importStageVersion
+    narrative:
+      - stepNumber: 1
+        description: Forward to the stage portal
+        type: call
+        targetComponent: stage_portal
+        targetMethod: importVersion
+  - name: localApprover
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: localApprover
+  - name: takeCheckpoint
+    narrative:
+      - stepNumber: 1
+        description: Forward to the dev history portal
+        type: call
+        targetComponent: dev_history_portal
+        targetMethod: takeCheckpoint
+  - name: listCheckpoints
+    narrative:
+      - stepNumber: 1
+        description: Forward to the dev history portal
+        type: call
+        targetComponent: dev_history_portal
+        targetMethod: checkpoints
+  - name: removeCheckpoint
+    narrative:
+      - stepNumber: 1
+        description: Forward to the dev history portal
+        type: call
+        targetComponent: dev_history_portal
+        targetMethod: removeCheckpoint
+  - name: resetDev
+    narrative:
+      - stepNumber: 1
+        description: Forward to the dev history portal
+        type: call
+        targetComponent: dev_history_portal
+        targetMethod: reset
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-13T22:19:13.174Z'
+updatedAt: '2026-12-19T23:58:43.196Z'

@@ -294,19 +294,6 @@ methods:
         type: call
         targetComponent: spec_file_store
         targetMethod: unlockTree
-  - name: readPinnedSpec
-    narrative: []
-    intent: >-
-      Splits the id at its first `::`: the head must be an alias the bound project declares as an
-      external (a member's alias is not one — its specs are read under its key), the rest a public
-      name. Reads that alias's pinned snapshot (.wai/externals/<alias>.yaml) through the file store
-      and parses it as a surface snapshot; an absent or unreadable pin answers null. For a component
-      or an interface asked for (or no kind), answers the contract entry whose public name matches;
-      for a type, the exported type under that public name (its definition from the snapshot's type
-      closure). The answer carries the alias, the producer project, the snapshot file and its
-      StateId beside the entry, and is never cached or written: it is the pin's record, read-only.
-    calls:
-      - spec_file_store.read
   - name: inspectLock
     narrative:
       - stepNumber: 1
@@ -322,16 +309,19 @@ methods:
       splits at its last `::`: the head is an alias of the bound project (bound through its alias
       table to a member's key) or a member's key itself, the rest the name asked for. A member
       project root the scan followed under that key answers with its own L0, read from its root's L0
-      file through the file store and parsed as an L0 — when the name is `system`, that L0's name or
+      file through the file store and parsed as an L0, when the name is `system`, that L0's name or
       the member's project id; any other name, an unreadable L0 or none at all answers the reason
       instead, naming the names the member's L0 is read by. A part of the bound project answers that
-      it has no L0 of its own (its subsystems are this project's, under this project's L0). An
-      external with a readable pin answers that its L0 is not held here, naming the public names its
-      pin exports; a declared external without one, that it is read once pinned; anything else, that
-      the prefix is no member, part or external. Never one project's L0 under another's id, never
-      cached, never written.
+      it has no L0 of its own. A declared external answers that its L0 is not held here, naming the
+      public names its pin exports (exports: the exported interfaces and types of the pinned
+      snapshot), each read by `alias::name` (a pinned spec read); whether it holds a pin is
+      reference_resolver.pins' to decide, over the inputs lock and the alias's snapshot file read
+      through the file store, so an external that holds none names no exports. It decides no
+      reference: the pin is read only for the names it lists. Never one project's L0 under another's
+      id, never cached, never written.
     calls:
       - spec_file_store.read
+      - reference_resolver.pins
   - name: loadDuplicateTypeSpecs
     narrative:
       - stepNumber: 1
@@ -390,30 +380,13 @@ methods:
         type: call
         targetComponent: spec_registry
         targetMethod: rewriteInPlace
-  - name: extensionPointMethods
-    sourcePath: src/core/specs.ts
-    narrative: []
-    intent: >-
-      Splits the reference at its first `::` into an alias and a public name (no `::` answers null)
-      and reads the project graph for whether the alias names a member of the bound project or one
-      of its declared externals. A member: reads its live L0 export table for the entry under that
-      public name, which must be exported with role implement, then reads the exported contract —
-      the narrowed interface the entry names, else every contract of the entry's component — and
-      answers its methods' names. A declared external: reads its pinned snapshot
-      (.wai/externals/<alias>.yaml) through the file store, as readPinnedSpec reads it, and answers
-      the method names of the contract entry under that public name. Null for an alias that is
-      neither, a pin absent or unreadable, no entry under that public name, or an entry not exported
-      with role implement. Composes reads like readPinnedSpec and readProjectSystem; never cached or
-      written. It does not read the bound root's foreign surface snapshots: for an extension point
-      reached only through one (not a member, not a declared external) it answers null, so define,
-      update and rename judge that extension point's methods by casing and count them as voters
-      (failing closed), while validate exempts them — a known limit until the foreign-reference
-      resolvers are unified.
-    calls:
-      - project_family_index.graph
-      - export_index.resolveProjectExports
-      - spec_index.loadInterfaceSpecs
-      - spec_file_store.read
+  - name: touchTree
+    narrative:
+      - stepNumber: 1
+        description: Renew the write lock under the bound project root
+        type: call
+        targetComponent: spec_file_store
+        targetMethod: touchTree
 lint:
   allow:
     - code: UNNARRATED_COMPLEXITY
@@ -431,4 +404,4 @@ lint:
           keyOf; no collaborator component is called
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-13T14:06:56.363Z'
+updatedAt: '2026-12-20T21:12:53.773Z'

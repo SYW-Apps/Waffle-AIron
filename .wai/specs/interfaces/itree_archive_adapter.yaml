@@ -81,16 +81,19 @@ methods:
       destination holds a .wai (or a legacy .wairon) has it moved aside into one timestamped backup
       inside the destination root, under .wai-backups/, kept in its original shape — the decision is
       per root, and an existing tree is never deleted without its backup. Then each staged root's
-      .wai is moved into position. The commit records every folder it creates (.wai-backups/ when
-      new, the backup's folders, each missing parent folder of a staged root's target — checked
-      before it is created, so only folders it created are recorded). When any move fails, what was
-      done is undone (undoMoves), every undo action best effort: each committed root removed, each
-      set-aside tree moved back, the recorded folders removed deepest first, each only when empty.
-      Then a CommitFailure is always raised: its cause is the ORIGINAL move failure, and its
-      leftovers list, as data, every path that could not be undone — each root left in
-      .wai-backups/<ts>/ with that path, each committed root not removed, each folder left behind
-      (named in its message too); with no leftovers the destination is as it was. A process killed
-      mid-commit is not covered.
+      .wai is moved into position, and the project's own state its set-aside tree held, which no
+      archive carries, is copied into it: its stage store (.wai/stages/), its history log
+      (.wai/.local/history.jsonl) and its checkpoint store (.wai/.local/checkpoints/), so an import
+      replaces a project's design and never its released versions, its history or its checkpoints.
+      The commit records every folder it creates (.wai-backups/ when new, the backup's folders, each
+      missing parent folder of a staged root's target — checked before it is created, so only
+      folders it created are recorded). When any move or copy fails, what was done is undone
+      (undoMoves), every undo action best effort: each committed root removed, each set-aside tree
+      moved back, the recorded folders removed deepest first, each only when empty. Then a
+      CommitFailure is always raised: its cause is the ORIGINAL failure, and its leftovers list, as
+      data, every path that could not be undone — each root left in .wai-backups/<ts>/ with that
+      path, each committed root not removed, each folder left behind (named in its message too);
+      with no leftovers the destination is as it was. A process killed mid-commit is not covered.
     signature: >-
       commitStagedTree(stagingDir: string, destDir: string, roots: list<string>): result<string,
       commit_failure>
@@ -223,6 +226,84 @@ methods:
         type: string
         description: The id the top root must carry
     effect: write
+  - name: commitStagedDesign
+    description: >-
+      Swap only the DESIGN SET of each named staged root into place, all or nothing within the
+      process: a reset's commit, which replaces dev's design and leaves every other file of the
+      project's .wai as it is (its context, generated outputs, agents, stage store, history log,
+      checkpoints, reviews, the spec tree's write lock and anything else). The design set is exactly
+      what a tree archive carries of a project's design, all inside its .wai: its project.yaml (the
+      staged one, already merged by the caller), its specs folder, its catalogue folder when it lies
+      inside .wai, its lock record (.wai/lock.json), its inputs lock (.wai/inputs.lock.yaml) and its
+      pinned snapshots (.wai/externals/), each present or absent as the staged copy has it. Each
+      item's path is read from both configurations: what is set aside from the live project.yaml,
+      what is moved in from the staged one (so a catalogue folder the reset changes is set aside at
+      dev's path and moved in at the source's). A catalogue folder outside .wai (a shared
+      ../catalogue, or a folder at the project root) is no part of it, on either side: it is shared,
+      read live, and never moved. First each named root's live design set is moved aside into one
+      timestamped backup inside the destination root, under .wai-backups/, kept at its relative
+      paths, and recorded; then each staged item is moved into place. A root the staging directory
+      holds but the call does not name (a contained project member the archive carried, which a
+      reset takes from its own source) is never moved. When any move fails, what was done is undone,
+      every action best effort (committed items removed, set-aside items moved back, created folders
+      removed deepest first), and a CommitFailure is raised with the original cause and, as data,
+      every path left behind. Answers the backup directory.
+    signature: >-
+      commitStagedDesign(stagingDir: string, destDir: string, roots: list<string>): result<string,
+      commit_failure>
+    returns: result<string, commit_failure>
+    params:
+      - name: stagingDir
+        type: string
+        description: The staging directory, laid out as the destination root
+      - name: destDir
+        type: string
+        description: The destination project root
+      - name: roots
+        type: list<string>
+        description: >-
+          The project-relative roots whose design set is swapped: the project's own '.' and its
+          contained parts
+    effect: io
+  - name: restoreDesign
+    description: >-
+      Put back a design set commitStagedDesign swapped in, from its backup, every action best effort
+      and never raising: each named root's design items now in place removed, the set-aside items
+      moved back from the backup to their paths. The undo of a family reset whose later commit
+      failed. Answers what could not be put back: each path left in the backup, each item not
+      removed.
+    signature: 'restoreDesign(destDir: string, backupDir: string, roots: list<string>): list<string>'
+    returns: list<string>
+    params:
+      - name: destDir
+        type: string
+        description: The destination project root
+      - name: backupDir
+        type: string
+        description: The backup commitStagedDesign answered
+      - name: roots
+        type: list<string>
+        description: The roots the commit swapped
+    effect: io
+  - name: designDigest
+    description: >-
+      The SHA-256 digest of a project root's design set as a reset replaces it, exactly what a tree
+      archive carries of its design: for the root and each contained part, the files of its specs
+      folder, of its catalogue folder when that lies inside .wai (a catalogue outside .wai is
+      shared, read live and left out), its lock record, inputs lock and pinned snapshots, each by
+      its project-relative path (POSIX, sorted) and bytes, and the policy fields of its project.yaml
+      (projectType, rules, composition, network, extensions.packs, catalogue) in canonical JSON,
+      never its other settings. Two roots holding the same design set digest alike; any change to
+      what a reset would replace changes it. A root with no .wai digests the empty set.
+    signature: 'designDigest(root: string): string'
+    returns: string
+    params:
+      - name: root
+        type: string
+        description: The absolute project root
+    guarantees:
+      - idempotent
+    effect: io
 status: complete
 createdAt: '2026-08-12T17:24:09.167Z'
-updatedAt: '2026-12-14T19:29:05.923Z'
+updatedAt: '2026-12-20T00:24:51.558Z'

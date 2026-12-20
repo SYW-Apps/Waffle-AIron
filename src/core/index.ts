@@ -19,9 +19,10 @@ import { resolveTree, type SignatureResolution } from './signature-sources.js';
 // ---------------------------------------------------------------------------
 // What these Portals publish — and nothing else.
 //
-// This one file realizes seven capability portals (N:1): spec_tree_portal,
+// This one file realizes eight capability portals (N:1): spec_tree_portal,
 // spec_store_portal, spec_maintenance_portal, approval_portal,
-// project_config_portal, extension_portal and agent_context_portal. Every
+// project_config_portal, extension_portal, agent_context_portal and
+// stage_portal. Every
 // runtime name below is declared on one of their contracts, or is the shared
 // rule vocabulary, or is one of the reported exceptions named where it is
 // exported.
@@ -122,13 +123,9 @@ export {
   // recorded — a passthrough read of the spec repository (spec_loader).
   typeSpellingFacts,
   // spec_tree_portal lockTree / unlockTree: the bound tree's
-  // cross-process write lock, taken around every spec-write tool; and
-  // readPinnedSpec: an external's spec read from its pinned snapshot.
+  // cross-process write lock, taken around every spec-write tool.
   lockTree,
   unlockTree,
-  readPinnedSpec,
-  // extensionPointMethods: the method names an `alias::name` extension point declares (spec_loader).
-  extensionPointMethods,
   // readProjectSystem: the L0 an `alias::name` id names, or why none answers.
   readProjectSystem,
   // spec_tree_portal inspectLock: the bound tree's write lock as its file
@@ -136,7 +133,14 @@ export {
   inspectLock,
 } from './specs.js';
 export type { LockStatus, SpecIndex, SpecScanOptions, LegacySpecFile, PinnedSpecRead, ProjectSystemRead } from './specs.js';
+// reference_reader: readPinnedSpec (an external's spec read from its pin) and
+// extensionPointMethods (the method names an `alias::name` extension point
+// declares), both resolved through the one reference resolver.
+export { readPinnedSpec, extensionPointMethods } from './reference-reader.js';
 import { practiceSelection as corePracticeSelection } from './practice-selection.js';
+import { digestsOf } from './approval.js';
+import { stageRecorder } from './stage-recorder.js';
+import type { PromotionRequest, StagePromotion, StageRecord, StageVersion, StageVersionBundle } from '../models/stages.js';
 export type { TreeLockState } from './spec-files.js';
 export type { SignatureFacts, SignatureResolution, SignatureSourceFact, StaleSignatureText } from './signature-sources.js';
 
@@ -160,8 +164,17 @@ export function resolveSignatures(
 }
 
 // spec_tree_portal resolveExternals: the bound project's declared externals,
-// each bound to its producer — a dispatch to the external-producers workflow.
+// each bound to its producer (a staged one at the version `versions` hands
+// in) — a dispatch to the external-producers workflow, `offline` and
+// `versions` passed through.
 export { resolveDeclared as resolveExternals } from './external-producers.js';
+// spec_tree_portal stagedSources: where each staged external's producer keeps
+// its stages, for the stage gate — a dispatch to the external-producers workflow.
+export { stagedSources } from './external-producers.js';
+// spec_tree_portal memberSource: where a `../`, git or contained project member
+// keeps its stages, for the promotion gate — a dispatch to the
+// external-producers workflow, the alias, the stage and `offline` passed through.
+export { memberSource } from './external-producers.js';
 
 // spec_tree_portal resolveExternalCandidate / listExternalConsumers: one
 // declaration not yet written bound as the written one will be, and the family
@@ -473,6 +486,76 @@ export {
   approvalVerdict,
 } from './approval.js';
 export type { ApprovalDiff, ApprovalVerdict } from './approval.js';
+
+/**
+ * approval_portal.designDigestsOf — the design digest of each spec text handed
+ * in, by approval key, as a lock records them: forwarded 1:1 to the approval
+ * comparison. What the stage gate compares a commit's lock record with.
+ */
+export function designDigestsOf(files: Record<string, string>): Record<string, string> {
+  return digestsOf(files);
+}
+
+// Stage portal (stage_portal): a git-less project's released versions. Each
+// verb forwards 1:1 to the Stage Recorder, which routes every write through
+// the stage store.
+
+/** stage_portal.promote — promote to a stage, or revert it. */
+export function promote(request: PromotionRequest, dryRun: boolean): StagePromotion {
+  const promotion = stageRecorder.promote(request, dryRun);
+  return promotion;
+}
+
+/** stage_portal.prune — remove versions a stage does not hold now. */
+export function prune(stage: string, numbers: number[]): number[] {
+  const removed = stageRecorder.prune(stage, numbers);
+  return removed;
+}
+
+/** stage_portal.exportVersion — write one version to a file and answer it. */
+export function exportVersion(stage: string, number: number, file: string): StageVersionBundle {
+  return stageRecorder.exportVersion(stage, number, file);
+}
+
+/** stage_portal.importVersion — put an exported version back into its stage's folder. */
+export function importVersion(file: string): StageVersion {
+  const version = stageRecorder.importVersion(file);
+  return version;
+}
+
+/** stage_portal.holding — what a stage holds now and held before. */
+export function holding(stage: string): StageRecord | null {
+  const record = stageRecorder.holding(stage);
+  return record;
+}
+
+/** stage_portal.versions — a stage folder's versions. */
+export function versions(stage: string): StageVersion[] {
+  const listed = stageRecorder.versions(stage);
+  return listed;
+}
+
+/** stage_portal.packVersion — one version as the bytes of a StageVersionBundle file. */
+export function packVersion(stage: string, number: number): Uint8Array {
+  return stageRecorder.packVersion(stage, number);
+}
+
+/** stage_portal.unpackVersion — put a version back from the bytes of a StageVersionBundle file. */
+export function unpackVersion(bundle: Uint8Array): StageVersion {
+  const version = stageRecorder.unpackVersion(bundle);
+  return version;
+}
+
+/** stage_portal.restore — put a stage's record back as it was before a promotion moved it (a failed family promotion's undo). */
+export function restore(stage: string, previous: StageRecord | null): void {
+  stageRecorder.restore(stage, previous);
+}
+
+/** stage_portal.held — the stages above dev that hold a version now. */
+export function held(): string[] {
+  const stages = stageRecorder.held();
+  return stages;
+}
 // approval_portal diffOrigin: the bound clone's origin diff. Republished by
 // IDENTITY: the Portal method and origin_comparison.diff are the same function.
 export { diff as diffOrigin } from './origin-diff.js';

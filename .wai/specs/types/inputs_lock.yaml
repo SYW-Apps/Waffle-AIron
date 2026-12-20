@@ -10,7 +10,7 @@ description: >-
   excerpt. `packs` records each extension pack as resolved. With the snapshots it names under
   .wai/externals/, it is one aggregate. A pin, a pack sync or a lock refreshes it; none of them
   moves the approval.
-subsystem: sdd_surfaces
+subsystem: sdd_core
 fields:
   - name: externals
     type: map<string, ExternalLockEntry>
@@ -33,9 +33,19 @@ fields:
       (approval_identity.packContents). Empty when the project selects no pack. A selected pack with
       no entry, or whose digest differs, is an input debt (InputDebt kind pack).
     optional: false
-methods: []
+methods:
+  - name: releaseDigest
+    signature: 'releaseDigest(): string'
+    params: []
+    returns: string
+    description: >-
+      The inputs half of a release key: sha256 hex over this inputs lock as canonical JSON (keys
+      sorted at every depth, no whitespace), with its provenance fields left out: each external's
+      and the parent's `commit` (and, once externals pin stages, `stage` and `version`), and each
+      pack's `source`. So line endings, and a producer that moved or promoted without changing its
+      surface, never change it; a re-pin that changes a snapshot digest or the uses does.
 sourcePath: src/models/specs.ts
 previousIds:
   - externals_lock
 createdAt: '2026-09-26T17:46:59.348Z'
-updatedAt: '2026-11-20T14:17:53.453Z'
+updatedAt: '2026-12-18T10:34:13.332Z'

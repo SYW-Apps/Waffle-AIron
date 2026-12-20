@@ -108,6 +108,30 @@ export {
   pinnedParent,
 } from './core/surface-portal.js';
 
+// The inputs portal's contract (inputs_portal), whole — sdd_core publishes it
+// beside its capability portals, and the L0 core entry re-exports all that
+// sdd_core publishes: the project's inputs (the inputs lock, the pins, a
+// part's parent excerpt, the foreign surface snapshots) and the one reference
+// resolver. Named here because the inputs portal lives in its own module, not
+// on the core barrel, which realizes the seven capability portals.
+export {
+  readLock,
+  saveLock,
+  readPin,
+  savePin,
+  removePin,
+  readExcerpt,
+  saveExcerpt,
+  saveForeignSurface,
+  readForeignSurface,
+  listForeignSurfaces,
+  removeForeignSurface,
+  resolveReference,
+  pinnedInputs,
+  referenceSources,
+  resolveWith,
+} from './core/inputs-portal.js';
+
 // The running MCP server asks the build ON DISK for its schema fingerprint by
 // requiring this entry in a child process (src/mcp/build.ts): a server whose
 // schemas differ from the rebuilt ones refuses spec writes rather than drop

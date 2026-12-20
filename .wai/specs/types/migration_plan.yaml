@@ -37,15 +37,20 @@ fields:
   - name: relock
     type: list<string>
     description: >-
-      The owner projects that hold a lock and whose approved inputs the changes move — each needs
-      its human to re-lock. A rename lists every project it writes, the renamed one first.
+      The owner projects to re-lock, each by its human: those that hold a lock and whose approval
+      the changes move, and a parent whose lock evidence the change makes stale for its next release
+      (a project rename's parent, whose `members` entry is re-keyed: its approval is unchanged, but
+      the renamed member re-locks under a new key, so the parent's next release needs its entry
+      refreshed — the reason is given in notes). A rename lists every project it writes, the renamed
+      one first.
     optional: false
   - name: notes
     type: list<string>
     description: >-
       What the plan cannot see and does not block on, printed prominently: consumers outside the
       family that name a renamed or detached project by path, pins that will read drifted, packs a
-      destination adopts.
+      destination adopts; and why a project is listed to re-lock when its approval is unchanged (a
+      rename's parent whose lock evidence goes stale).
     optional: false
   - name: rehearsal
     type: Rehearsal
@@ -66,4 +71,4 @@ methods:
       (idempotence).
 sourcePath: src/migrations/types.ts
 createdAt: '2026-09-30T20:24:49.925Z'
-updatedAt: '2026-11-21T16:05:42.811Z'
+updatedAt: '2026-12-19T17:28:43.891Z'

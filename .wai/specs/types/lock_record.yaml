@@ -15,11 +15,13 @@ description: >-
   its location). `specs` carries one design digest per own spec file, so "which specs did the human
   sign off, and which have moved since?" is answered from a COMMITTED file; `parts` digests each
   half of the identity on its own, so a verdict names the one that moved; `code` records the
-  code-conformance results beside the claim, with the analyzer that produced them. A lock writes
-  nothing below or about its members: a member's approval is that member's own record, read at its
-  own root. Written with sorted keys, so a re-lock diffs one line per spec actually re-approved.
-  Only format 4 is read: a record written by an earlier wairon major is refused by lock_store,
-  naming `wairon upgrade`, which rewrites it.
+  code-conformance results beside the claim, with the analyzer that produced them; a family root's
+  `members` records, beside the approval, the release key each direct project member had when the
+  root locked, so the root's release key holds its members' (a member's approval stays that member's
+  own record, read at its own root, and the root writes nothing below itself). Written with sorted
+  keys, so a re-lock diffs one line per spec actually re-approved. Only format 4 is read: a record
+  written by an earlier wairon major is refused by lock_store, naming `wairon upgrade`, which
+  rewrites it.
 subsystem: sdd_core
 fields:
   - name: stateId
@@ -138,6 +140,22 @@ fields:
       kept with the review in the checkout, and the per-spec digests are the record's own), never
       committed here with either. Absent when no agent review was required.
     optional: true
+  - name: members
+    type: map<string, string>
+    description: >-
+      A family root's EVIDENCE beside the approval, never part of it: each DIRECT PROJECT member's
+      effective project id (project_config.effectiveId(); parts are the root's own specs and absent)
+      with the id (ReleaseKey.id) of the member's own release key when the root locked: the member's
+      lock record with its inputs lock, read at the member's own root (ProjectApproval.releaseKey),
+      its own `members` included, so the whole family below is in it. Keyed by project id, not by
+      alias, so an alias rename leaves it as it is; a project rename re-keys it, and a detach drops
+      the member's entry, both without a re-lock. A project member that holds no lock, or has no
+      usable id, has no key and is not recorded (the root's promotion then refuses naming it). Every
+      lock rewrites it, a re-lock of an unchanged design included (the local lock's evidence
+      refresh, and the hosted lock every time), so re-locking the root always brings it up to date.
+      Absent on a project with no project member; an optional field of format 4, so no format
+      change.
+    optional: true
 methods:
   - name: approvalStamp
     signature: 'approvalStamp(): string'
@@ -196,6 +214,64 @@ methods:
       ratifies it by replacing the record. Pure.
     sourcePath: src/models/lock.ts
     symbol: lockRatified
+  - name: releaseKey
+    signature: 'releaseKey(inputs: InputsLock?): ReleaseKey'
+    params:
+      - name: inputs
+        type: InputsLock?
+        description: >-
+          The inputs lock beside this record (at the same commit, or on disk); none when the project
+          has none
+    returns: ReleaseKey
+    description: >-
+      The release key this record and these inputs carry: stateId (algorithm and digest as one
+      string), the inputs' releaseDigest (the digest of an empty inputs lock when none) and, on a
+      family root, the record's `members` (each direct project member's own release key id when the
+      root locked; left out of the key when the record has none), so a root's key changes when a
+      member's does.
+    sourcePath: src/models/lock.ts
+    symbol: releaseKey
+  - name: heldBy
+    signature: >-
+      heldBy(commit: string, digests: map<string, string>, unchanged: set<string>, policy:
+      map<string, string>, policyUnchanged: set<string>, inputs: InputsLock?): HeldVerdict
+    params:
+      - name: commit
+        type: string
+        description: The commit judged
+      - name: digests
+        type: map<string, string>
+        description: >-
+          The design digest of each own spec file at that commit whose bytes changed since the
+          commit that wrote this record, by approval key
+      - name: unchanged
+        type: set<string>
+        description: >-
+          The approval keys whose bytes at that commit equal their bytes at the commit that wrote
+          this record (equal blob ids); with digests' keys, every own spec at the commit
+      - name: policy
+        type: map<string, string>
+        description: >-
+          The policy parts computed from the commit's files when a policy file changed since the
+          writer; empty otherwise
+      - name: policyUnchanged
+        type: set<string>
+        description: >-
+          The policy parts whose parsed fields (or whose files) are unchanged since the commit that
+          wrote this record
+      - name: inputs
+        type: InputsLock?
+        description: The inputs lock at that commit, for the key
+    returns: HeldVerdict
+    description: >-
+      Whether this record holds at the commit, judged from what was read there: every key of `specs`
+      has a digest equal to the record's or is in `unchanged`, no own spec exists that the record
+      does not name, and every policy part of `parts` equals the one computed or is in
+      `policyUnchanged` (the digest-drift allowance: a newer build reading a key an older one
+      ignored never un-releases a version). Names each spec and part that only the allowance holds,
+      and each one that fails; carries releaseKey(inputs) and ratified().
+    sourcePath: src/models/lock.ts
+    symbol: heldBy
 componentClass: lock_store
 invariants:
   - id: single-record-per-project
@@ -203,6 +279,6 @@ invariants:
       At most one lock record exists per project: .wai/lock.json is the only lock location and every
       write replaces the prior record wholesale — there is no append path, so a stale lock can never
       coexist with a fresh one.
-sourcePath: src/core/lockfile.ts
+sourcePath: src/models/lock.ts
 createdAt: '2026-07-04T12:44:18.588Z'
-updatedAt: '2026-12-11T18:37:27.714Z'
+updatedAt: '2026-12-19T13:29:28.243Z'

@@ -84,7 +84,7 @@ export interface PlannedEdit {
 export interface PlannedWrite {
   /** The owner's live root directory, absolute. */
   root: string;
-  /** setId | declareMember | removeMember | declareExternal | repointExternal | removeExternal | renameAlias | renameId | importNames | rewriteReferences | internalizeMember | externalizeSubsystem | pinExternals | renamePin | unpin */
+  /** setId | declareMember | removeMember | declareExternal | repointExternal | removeExternal | renameAlias | renameId | importNames | rewriteReferences | internalizeMember | externalizeSubsystem | pinExternals | renamePin | unpin | dropLockMember | rekeyLockMember (a lock record's `members` evidence: a detach's entry dropped, a project rename's re-keyed) */
   call: string;
   /** Its arguments, in order. */
   args: unknown[];
@@ -92,6 +92,15 @@ export interface PlannedWrite {
 
 /** migration_refusal — one reason a family migration will not apply. */
 export interface MigrationRefusal {
+  /**
+   * not-a-member | not-an-external | not-a-project | … | audience-too-narrow |
+   * stages-held (a demote or an internalize would end the boundary of a member
+   * whose stages above dev hold versions, each named: a stage record holding
+   * one, or a stage branch, fetched from origin, carrying its lock record) |
+   * stages-unread (the member's stages are git branches and fetching them
+   * failed, naming the stage branch: the boundary is kept) | transaction-pending |
+   * <verb>-refused.
+   */
   code: string;
   project: string;
   detail: string;

@@ -161,11 +161,14 @@ describe('2. readProjectSystem: which L0 a system id names (lib-and-app top-1)',
     expect(unknown.problem).toContain('"nope" is no member, part or external of this project');
   });
 
-  it('an external: its L0 is not held here, its pin\'s exports named', () => {
+  it('an external: its L0 is not held here, naming the names its pin exports (it decides no reference)', () => {
     const { consumer: reader } = pinnedPair('HTTP');
     bind(reader);
     const read = readProjectSystem('legacy::habitly-api');
-    expect(read).toMatchObject({ source: 'external', alias: 'legacy', exports: ['habit_portal'] });
+    expect(read).toMatchObject({ source: 'external', alias: 'legacy' });
+    expect(read.exports).toEqual(expect.arrayContaining(['habit_portal']));
+    expect(read.problem).toContain('(habit_portal');
+    expect(read.problem).toContain('"legacy::<name>"');
     expect(read.spec).toBeUndefined();
   });
 });

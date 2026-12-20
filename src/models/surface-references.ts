@@ -1,5 +1,5 @@
 import { createHash } from 'crypto';
-import type { MethodSignature, PortalAuth, SurfaceCapability, SurfaceContractEntry, SurfaceGuard, SurfaceSnapshot, SurfaceTypeDef } from './specs.js';
+import { SURFACE_AUDIENCES, type MethodSignature, type PortalAuth, type SurfaceCapability, type SurfaceContractEntry, type SurfaceGuard, type SurfaceSnapshot, type SurfaceTypeDef } from './specs.js';
 import { extractTypeIdentifiers, matchTypeRef, methodTypeRefs, nameKey } from './type-references.js';
 import { canonicalTypeText, isTypeVocabulary, parseTypeExpression, type TypeExpression } from './type-grammar.js';
 import { canonicalize } from '../utils/canonical-json.js';
@@ -1292,4 +1292,64 @@ export function surfaceChanges(newer: SurfaceSnapshot, older: SurfaceSnapshot): 
     return true;
   });
   return unique.sort((x, y) => (x.name === y.name ? ((x.member ?? '') < (y.member ?? '') ? -1 : (x.member ?? '') > (y.member ?? '') ? 1 : 0) : x.name < y.name ? -1 : 1));
+}
+
+// ---------------------------------------------------------------------------
+// surface_snapshot.narrowTo — a snapshot as a consumer reading at an audience
+// may see it, by the projector's audience rule.
+// ---------------------------------------------------------------------------
+
+/** Ascending reach rank of an audience (the projector's rule): an unknown level ranks as instance. */
+function reachRank(audience: string | undefined): number {
+  const idx = (SURFACE_AUDIENCES as readonly string[]).indexOf(audience ?? 'instance');
+  return idx === -1 ? (SURFACE_AUDIENCES as readonly string[]).indexOf('instance') : idx;
+}
+
+/** The own failure types an entry's pipeline names (the projector closes over them): its guards', and its capabilities' when it maps failures. */
+function entryFailureRefs(entry: SurfaceContractEntry): string[] {
+  const own = (f: Pick<SurfaceGuard, 'failureType' | 'failureProducer'>): string[] => (f.failureType !== undefined && f.failureProducer === undefined ? [f.failureType] : []);
+  const pipelined = (entry.errors?.length ?? 0) > 0 || (entry.guards?.length ?? 0) > 0;
+  return [
+    ...(entry.guards ?? []).flatMap(own),
+    ...(pipelined ? (entry.capabilities ?? []).flatMap(own) : []),
+  ];
+}
+
+/**
+ * surface_snapshot.narrowTo — the snapshot as a consumer reading at `audience`
+ * may see it: every entry and exported type exported to an audience narrower
+ * than `audience` is dropped, and the type closure is recomputed from what is
+ * kept (a type only a dropped entry reached leaves with it); stamped with
+ * `audience`. A snapshot holding nothing narrower is answered unchanged. Equal,
+ * for every audience, to projecting the same design live at that audience.
+ * Pure.
+ */
+export function narrowTo(snapshot: SurfaceSnapshot, audience: string): SurfaceSnapshot {
+  const floor = reachRank(audience);
+  const kept = (e: { audience?: string }): boolean => reachRank(e.audience ?? 'instance') >= floor;
+  const interfaces = snapshot.interfaces.filter(kept);
+  const exportedTypes = (snapshot.exportedTypes ?? []).filter(kept);
+  if (interfaces.length === snapshot.interfaces.length && exportedTypes.length === (snapshot.exportedTypes ?? []).length) return snapshot;
+  // The closure, recomputed from the kept entries' signatures, their own failure types and the kept exported types.
+  const byId = new Map(snapshot.types.map((def) => [def.id, def] as const));
+  const reached = new Set<string>();
+  const queue: string[] = [
+    ...exportedTypes.map((t) => t.type),
+    ...interfaces.flatMap((e) => [...e.methods.flatMap((m) => methodTypeRefs(m)), ...entryFailureRefs(e)])
+      .flatMap((expr) => extractTypeIdentifiers(canonicalTypeRef(snapshot, expr))),
+  ];
+  while (queue.length) {
+    const def = byId.get(queue.shift()!);
+    if (!def || reached.has(def.id)) continue;
+    reached.add(def.id);
+    for (const expr of typeDefExprs(def)) queue.push(...extractTypeIdentifiers(canonicalTypeRef(snapshot, expr)));
+  }
+  const { exportedTypes: _exported, ...rest } = snapshot;
+  return {
+    ...rest,
+    interfaces,
+    types: snapshot.types.filter((def) => reached.has(def.id)),
+    ...(exportedTypes.length > 0 ? { exportedTypes } : {}),
+    audience,
+  };
 }

@@ -273,6 +273,18 @@ methods:
       The bound clone's origin diff: how it and its source moved since the clone, spec by spec, with
       the field view when asked (origin_comparison.diff).
     signatureFrom: origin_comparison.diff
+    effect: read
+  - name: designDigestsOf
+    description: >-
+      The design digest of each spec text handed in, by approval key, as a lock records them
+      (approval_comparison.digestsOf): what the stage gate compares a commit's lock record with.
+    signature: 'designDigestsOf(files: map<string, string>): map<string, string>'
+    returns: map<string, string>
+    params:
+      - name: files
+        type: map<string, string>
+        description: Each own spec file's text, by its approval key
+    effect: none
 status: complete
 createdAt: '2026-09-25T17:32:24.931Z'
-updatedAt: '2026-12-13T22:19:04.718Z'
+updatedAt: '2026-12-18T10:44:48.859Z'

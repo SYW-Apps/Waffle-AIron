@@ -120,14 +120,17 @@ describe('the owner\'s gate — location', () => {
 });
 
 describe('the owner\'s gate — references into other projects', () => {
-  it('a reference into a declared git external is judged against the pin alone: unavailable, then resolved', () => {
+  it('a reference into a declared git external is judged against the pin alone: unpinned, then resolved', () => {
     const f = importFamily();
     f.setAppExternals({ shared: { source: { git: f.serveShared().url } } });
-    // Unpinned: the `shared::host-record` field has nothing to be judged against.
+    // Unpinned: the alias holds no pin, said once for the alias (EXTERNAL_UNPINNED,
+    // naming the referring specs), never per reference as unavailable.
     const unpinned = validateAt(f.app);
-    const unavailable = unpinned.issues.filter((i) => i.code === 'EXTERNAL_CHECK_UNAVAILABLE');
-    expect(unavailable.map((i) => i.specId)).toContain('screen-state');
-    expect(unavailable[0].resolution).toMatchObject({ outcome: 'unavailable', owner: 'app' });
+    expect(codes(unpinned, 'EXTERNAL_CHECK_UNAVAILABLE')).toEqual([]);
+    const once = unpinned.issues.filter((i) => i.code === 'EXTERNAL_UNPINNED');
+    expect(once).toHaveLength(1);
+    expect(once[0].message).toContain('"screen-state"');
+    expect(once[0].resolution).toMatchObject({ outcome: 'unpinned', owner: 'app' });
     bind(f.app);
     pinExternals();
     const pinned = validateAt(f.app);

@@ -33,6 +33,7 @@ import type { CatalogueRead, ExternalSystem } from '../../models/external-system
 import type { TypeRefResolution } from '../../models/type-references.js';
 import type { SignatureFacts } from '../signature-sources.js';
 import type { TypeSpellingFacts } from '../../models/type-grammar.js';
+import type { ReferenceSources } from '../../models/references.js';
 
 // ---------------------------------------------------------------------------
 // Rule registry contracts
@@ -562,19 +563,30 @@ export interface RuleContext {
   interfacesByComponent: Map<string, InterfaceSpec[]>;
   /**
    * The foreign surface snapshots (exchanged or authored imports in
-   * .wai/surfaces/) the bound root holds, which references into a foreign
-   * provider are checked against. Only the bound root's own: no member's
-   * snapshots are pooled or consulted.
+   * .wai/surfaces/) the bound root holds, taken from referenceSources: the
+   * last step of the one resolver, for a name no declared alias or import
+   * supplies. Only the bound root's own: no member's snapshots are pooled or
+   * consulted.
    */
   surfaceSnapshots: SurfaceSnapshot[];
   /**
-   * The bound project's declared externals with their lock entries and pinned
-   * snapshots, read by the validator from the project's own .wai/externals
-   * files: what a reference into a project outside the scan is judged against.
-   * Never the live producer, never anything above the bound root. Empty on a
-   * candidate run.
+   * The bound project's declared hosted and git externals (and referenced git
+   * or hosted members) with their lock entries and pinned snapshots, taken
+   * from referenceSources: a snapshot counts only with its lock entry, as
+   * reference_resolver.pins decides. What a reference into a project outside
+   * the scan is judged against. Never the live producer, never anything above
+   * the bound root. Empty on a candidate run.
    */
   pinnedExternals: PinnedExternal[];
+  /**
+   * rule_context.referenceSources — everything the bound project may read for
+   * a cross-project reference, gathered once by the validator through the core
+   * adapter: own and live export tables, aliases with their `use` imports and
+   * lock-gated pins, a part's parent excerpt, foreign surface snapshots. Every
+   * reference query of the context answers through the one reference resolver
+   * over these sources. Absent on a candidate run.
+   */
+  referenceSources?: ReferenceSources;
   /**
    * Every binding module the bound project's implementations name
    * (implementation_spec.bindings), read once by the validator through the
@@ -601,9 +613,11 @@ export interface RuleContext {
   projectIdentity?: ProjectIdentity;
   /**
    * The bound root's declared members (project_config.declaredMembers), read
-   * by the validator from its configuration — so the member-declarations rule
-   * names a deprecated long-form `path` without I/O (stage 8). Absent when the
-   * root has no readable configuration, and on a candidate run.
+   * by the validator from its configuration (stage 8) — so the external-reaches
+   * rule (step 4) counts each member alias of the bound root among the
+   * project's own names without I/O, a member the scan did not follow
+   * included. Absent when the root has no readable configuration, and on a
+   * candidate run.
    */
   declaredMembers?: DeclaredMember[];
   /**
@@ -735,35 +749,44 @@ export interface RuleContext {
   externalSystemOf(specId: string, id: string): ExternalSystem | undefined;
   /**
    * The declared contract entry a reference that leaves the bound project
-   * lands on: a declared external's pinned snapshot (by alias, or through a
-   * `use` import), else the bound root's own foreign snapshots, matched by
-   * provider — snapshots of several providers that disagree make it
-   * ambiguous. No member's snapshots are consulted.
+   * lands on: the one reference resolver's answer over referenceSources, as a
+   * contract. A declared alias answers through its own source only (its pin,
+   * by public name); a bare name through the imports that may supply it, then
+   * the foreign snapshots, which make it ambiguous when providers disagree on
+   * the contract. A declared but unpinned alias never falls through to a
+   * foreign snapshot. No member's snapshots are consulted.
    */
   resolveSurfaceRef(ref: string, fromSubsystem?: string): SurfaceRefResolution;
   /**
    * The owner's resolution of one reference the scan recorded, decided before
    * any severity from the bound project's own files: null for a reference that
-   * stays inside the bound project (or is written by a contained member).
+   * stays inside the bound project (or is written by a contained member). It
+   * is the one reference resolver's answer over referenceSources, mapped onto
+   * an outcome; an alias holding no pin is unpinned, which no rule reports per
+   * reference (EXTERNAL_UNPINNED names the alias once).
    */
   resolveCrossProject(specId: string, position: string, reference: string): ReferenceResolution | null;
   /**
-   * For a bare name that resolves nowhere: the declared external or member
-   * whose table exports a name with the same nameKey without the project
-   * importing it, and the `use` line that would. Null when none does.
+   * For a bare name that resolves nowhere: the hint of the reference
+   * resolver's unresolved answer over referenceSources, naming the declared
+   * external or member whose source exports a name with the same nameKey
+   * without the project importing it, and the `use` line that would. Null
+   * when none does.
    */
   importHint(name: string): string | null;
   /**
    * rule_context.importOfName — for a bare name: the `alias::publicName` a declared member or
-   * external supplies through an explicit `use` entry naming it (never a `*`), with the `use`
-   * line, as `alias::publicName (externals.<alias>.use)`; null when no `use` names it.
+   * external supplies for it through a `*` import (its source exports the name, as the
+   * reference resolver reads it over referenceSources), with the `use` line, as
+   * `alias::publicName (<section>.<alias>.use: [*])`; null when no `*` import supplies it.
    */
   importOfName(name: string): string | null;
   /**
    * rule_context.aliasSpelling — for a dotted type reference `<first>.<name>`
    * whose first segment is an alias the bound project declares (not one of its
-   * subsystems) and whose supplier exports the name: the `alias::publicName`
-   * it must be written as. Null otherwise.
+   * subsystems) and whose source exports the name as the reference resolver
+   * reads it over referenceSources: the `alias::publicName` it must be
+   * written as. Null otherwise.
    */
   aliasSpelling(ref: string): string | null;
   /** Every contract method across the component's interfaces (memoized — eight rules ask per binding or per step). */

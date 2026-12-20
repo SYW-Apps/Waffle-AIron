@@ -1001,9 +1001,9 @@ methods:
       - stepNumber: 9
         description: >-
           Is it exported? Look the name up by nameKey among the public names the producer exports to
-          this project: a contained member's resolved L0 table, an external's pinned snapshot
-          (ctx.pinnedExternals) — an external with no pin is skipped here, its references already
-          report EXTERNAL_CHECK_UNAVAILABLE
+          this project: a contained member's resolved L0 table, an external's pin
+          (ctx.pinnedExternals). An external holding no pin is skipped here: project-boundaries
+          reports it once as EXTERNAL_UNPINNED
         type: branch
         condition: the producer's table is known and carries no public name with that nameKey
         onFalseStep: 11
@@ -1116,13 +1116,15 @@ methods:
         type: return
         outcome: no graph
       - stepNumber: 4
-        description: For each stage-8 member problem at the bound root
+        description: >-
+          For each stage-8 member problem at the bound root: a kind-mismatch (content contradicting
+          what is declared, a routed declaration problem included) or a part-unavailable (a part
+          whose files cannot be read, never a declaration problem)
         type: loop
         loopKind: forEach
         over: >-
-          the bound root's declared members using the deprecated long-form `path`, then its
-          part-unavailable and kind-mismatch problems (stage 8; a member's own members are that
-          member's gate's)
+          the bound root's part-unavailable and kind-mismatch problems (stage 8; a member's own
+          members are that member's gate's)
         endStep: 5
       - stepNumber: 5
         description: >-
@@ -1133,6 +1135,30 @@ methods:
           storage, the directory or source and why
         type: local
       - stepNumber: 6
+        label: declarations
+        description: >-
+          For each member-refused problem at the bound root whose cause is declaration (cause loader
+          is the loader issue's, PROJECTPATH_ESCAPE never reported twice; cause routed is the
+          kind-mismatch reported above; no declaration problem is a part-unavailable)
+        type: loop
+        loopKind: forEach
+        over: the bound root's member-refused problems with cause declaration
+        endStep: 7
+      - stepNumber: 7
+        description: >-
+          Report it as MEMBER_DECLARATION_INVALID (error) naming the alias and the declaration's
+          problem (its detail) with its fix, picked from the problem's fault
+          (MemberDeclarationFault), never from the detail's words: use, write the `use` as a list of
+          `*` or public names; alias, rename it to fit the alias grammar; as, write `as: part` or
+          `as: project` or drop it; source, give exactly one source in the location grammar (a git
+          source as `<url>#<full commit>`, a relative path); no-source, give the member exactly one
+          source; git-only-field, drop `ref` or `dir`, which only a git source carries;
+          long-form-path, run `wairon upgrade`, which rewrites the wairon-5 long-form `path` as
+          `source`; externals, keep the alias in one of the two sections. A problem carrying no
+          fault is worded with the general fix (exactly one source in the location grammar): the
+          member is not followed
+        type: local
+      - stepNumber: 8
         description: Every member declaration is judged
         type: return
         outcome: judged
@@ -2166,7 +2192,9 @@ methods:
       - stepNumber: 4
         description: >-
           Read the project's catalogue (ctx.catalogueOf(impl.id)) and the project's own subsystem
-          ids, member aliases and external aliases, each by nameKey
+          ids, member aliases and external aliases, each by nameKey: the member aliases from the
+          project's node in the graph and, for the bound root, also from ctx.declaredMembers (a
+          declared member the scan did not follow included)
         type: local
       - stepNumber: 5
         description: For each reach, read it (external_reach.read)
@@ -2546,4 +2574,4 @@ methods:
     exportedVia: settingTypesRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-15T03:49:16.914Z'
+updatedAt: '2026-12-19T21:38:33.338Z'

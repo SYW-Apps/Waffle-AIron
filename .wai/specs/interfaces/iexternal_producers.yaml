@@ -15,12 +15,17 @@ methods:
       lookup within the request's reach; each with the project's usage of it by public name — mapped
       onto the live table for a family producer, counted by spelled name for any other — and whether
       the family was read whole. An external's source is read in either declared form (the location
-      string or the object; see external_declaration.source), a `#<commit>` fixing its ref. Offline,
-      nothing touches the network: a git external whose ref's head is not already known is bound
-      unreachable with the reason "not compared offline — `wairon externals status` fetches it"; a
-      referenced git member at its pinned commit still binds from the cache when the cache holds it.
-      An unreachable producer is bound with its problem, never dropped: unavailable, never a pass.
-    signature: 'resolveDeclared(offline?: bool): list<ExternalBinding>'
+      string or the object; see external_declaration.source), a `#<commit>` fixing its ref. A STAGED
+      external (its declaration names a stage other than dev) is bound at the version its stage
+      holds, as `versions` hands it in: with git, the version commit materialized from the
+      repository the version names; without git, no directory and the version itself. It is never
+      read live, whatever its source: with no version handed in for it, it is bound with the reason,
+      unavailable. Offline, nothing touches the network: a git external whose ref's head is not
+      already known is bound unreachable with the reason "not compared offline — `wairon externals
+      status` fetches it"; a referenced git member at its pinned commit still binds from the cache
+      when the cache holds it. An unreachable producer is bound with its problem, never dropped:
+      unavailable, never a pass.
+    signature: 'resolveDeclared(offline?: bool, versions?: list<ProducerStageVersion>): list<ExternalBinding>'
     returns: list<ExternalBinding>
     params:
       - name: offline
@@ -29,6 +34,12 @@ methods:
           Read no producer over the network (default false). Plain `validate` and `status` ask
           offline, so they stay fast and deterministic; `externals status` and `externals pin` do
           not
+        optional: true
+      - name: versions
+        type: list<ProducerStageVersion>
+        description: >-
+          The version each staged external's stage holds now, as the stage gate resolved it; a
+          staged external it holds none for is bound unavailable
         optional: true
   - name: resolveCandidate
     description: >-
@@ -63,8 +74,12 @@ methods:
       sibling checkout outside the family — with the names it spells through that alias
       (spec_loader.pinnedUsage), marked found: search; and every root there that declares it as a
       member by a path source resolving to it, with every project of that root's graph that declares
-      it (spec_loader.exportUsage), marked found: search. Read-only; a hosted request may not search
-      folders (refused). Empty when nothing consumes it.
+      it (spec_loader.exportUsage), marked found: search. An external consumer also carries the
+      stage its declaration names (none for dev) and the audience it reads the bound project at.
+      Read-only. A hosted request may not search folders (refused); its consumers outside the family
+      are read only from the record listing the hosting server binds to the request (a hosted
+      promotion's impact): each listed record's root that declares the bound record as a hosted
+      source, marked found: search. Empty when nothing consumes it.
     signature: 'listConsumers(search?: list<string>): list<ExternalConsumer>'
     returns: list<ExternalConsumer>
     params:
@@ -111,6 +126,109 @@ methods:
         previousNames:
           - recordedIn
     effect: io
+  - name: stagedSources
+    description: >-
+      Where each staged external of the bound project (its declaration names a stage other than dev)
+      keeps its stages, for the stage gate to judge which version the stage holds: a git source's
+      full-history mirror in the cache (cloned or updated unless offline; offline the cached mirror
+      as it is, or the problem that it is not fetched), a path producer's own repository when it is
+      in one and the binding carries no stage placement, else its ladder and its stage store's
+      record for the stage. A hosted source is read on a hosting server only: its producer's root
+      through the request binding's hosted record lookup. On a hosting server every staged producer
+      (hosted, path or family) keeps its stages in its stage store, git-backed or not, in the folder
+      the hosting server's stage placement answers for its root. A declaration with a problem, a
+      hosted source outside a hosted server, or a hosted record unknown or outside the request's
+      reach answers that problem. Externals with no stage are left out. The caller's binding is
+      restored before it answers.
+    signature: 'stagedSources(offline?: bool): list<StagedSource>'
+    returns: list<StagedSource>
+    params:
+      - name: offline
+        type: bool
+        description: >-
+          Read no producer over the network (default false): a git source is then read from the
+          mirror the cache already holds
+        optional: true
+    effect: io
+  - name: bindStaged
+    description: >-
+      One staged external bound at the version its stage holds, as `versions` hands it in: with git
+      (a version with a commit and a repository), its version commit materialized from that
+      repository (the cache's mirror of a git source, or a sibling's own repository) and the folder
+      under the version's dir taken as the producer's root, the stage, version and commit recorded;
+      without git, no directory and the version carried, whose snapshot the pin and the live
+      comparison read. With no version for its alias, or one answering a problem (an unknown stage,
+      a stage holding no version, a version failing the held test), it is bound without a directory
+      and with that problem, or "its stage version is not resolved here: `wairon externals pin
+      <alias>` resolves it" — unavailable, never a pass, and never read live in its place. A commit
+      that cannot be fetched leaves it without a directory, with the reason.
+    signature: 'bindStaged(external: ResolvedExternal, versions: list<ProducerStageVersion>): ResolvedExternal'
+    returns: ResolvedExternal
+    params:
+      - name: external
+        type: ResolvedExternal
+        description: The staged external as the graph declares it
+      - name: versions
+        type: list<ProducerStageVersion>
+        description: The versions handed in; empty when none was
+    effect: io
+  - name: memberSource
+    description: >-
+      Where a `../`, git or contained project member the bound project declares under the alias
+      keeps its stages, classified relative to its parent (the bound project), for the stage gate to
+      judge which version its stage holds, read as a staged external's producer is: a git source's
+      full-history mirror in the cache (cloned or updated unless offline; offline the cached mirror
+      as it is, or the problem "not compared offline"; a remote that cannot be reached answers its
+      reason), with the member's folder in it as the declaration names it. A contained or `../`
+      member of a parent read from the fetch cache (a git source at its pinned commit, decided from
+      where the parent is read, never from repositoryRoot: a cache entry has no .git) is answered
+      with inParentRepository true, travelling with its parent, only when its declared folder
+      resolves inside the parent's cache entry and is present there (in the pinned commit); one
+      resolving outside it (a `../` member of a parent at its repository's top lands beside the
+      cache entry) or absent is refused: "<alias> lies outside <parent>'s pinned commit; declare it
+      by its own git source". A contained or `../` member inside its parent's own git repository
+      (the same repository root; for `../`, a parent not at the repository's top declaring `../lib`)
+      has no stage branches of its own: it is answered with inParentRepository true (no repository,
+      ladder or record), being treated exactly as a contained member of that parent (verified at the
+      checked commit with its parent when the parent is the root or is itself verified at a commit;
+      travelling with a parent verified on its own branches). A contained member whose folder is a
+      nested repository of its own (a submodule) is refused with the problem saying so: its design
+      is not in its parent's commits and its own branches are not what a contained member releases
+      with (declare it by its git source or as a `../` member). A `../` member in a git repository
+      other than its parent's, while the promoting process's binding carries no stage placement (a
+      hosting server's binding places stages; a local run's does not), is answered with that
+      repository: every stage branch of its ladder fetched from origin first, unless offline, the
+      stage's own branch first, each with its whole first-parent history (fetchBranch prunes a stale
+      origin/<branch> of a branch origin lacks), and answered `fetched: true`, so its branches are
+      read as origin/<branch> only, never as a local branch; offline, a fetch that fails, or a
+      stage's own or lower branch origin does not have answers the problem ("could not read
+      <alias>'s stage branch", or that origin has no such branch: push it first), failing closed; a
+      higher branch origin lacks is not cut yet; a ladder lacking the stage or naming no branch for
+      it is answered unfetched (no fetch is made and `fetched` is not set), so sourceVersion reports
+      unknownStage naming the ladder's stages. Otherwise (no git) its ladder and its stage store's
+      record for the stage. A member whose folder is not present answers the problem naming it: a
+      `../` member not checked out beside the bound project's root, or a contained member the
+      parent's working tree does not hold (a sparse or partial checkout); it is read only where it
+      is present, never assumed. A hosted member, a part, or an alias that declares no project
+      member answers the problem naming why: a hosted member is read on its hosting server only. The
+      caller's binding is restored. Writes nothing but the cache's mirror and a sibling's
+      remote-tracking refs.
+    signature: 'memberSource(alias: string, stage: string, offline?: bool): StagedSource'
+    returns: StagedSource
+    params:
+      - name: alias
+        type: string
+        description: The member's alias in the bound project's `members`
+      - name: stage
+        type: string
+        description: The stage whose holding is asked (never dev)
+      - name: offline
+        type: bool
+        description: >-
+          Read no member over the network (default false): a git source is then read from the mirror
+          the cache already holds
+        optional: true
+    effect: io
 status: complete
 createdAt: '2026-09-26T17:43:52.033Z'
-updatedAt: '2026-11-20T19:41:07.187Z'
+updatedAt: '2026-12-19T21:55:14.156Z'

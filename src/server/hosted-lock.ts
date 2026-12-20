@@ -6,7 +6,7 @@ import type { StateId } from '../core/statehash.js';
 import type { ValidationResult } from '../core/validation.js';
 import type { ProjectConfig } from '../models/project.js';
 import type { ExternalPin } from '../models/specs.js';
-import { designOnly, type ApproverIdentity, type CodeAnalysis, type InputDebt, type ProjectApproval } from '../models/lock.js';
+import { designOnly, lockMembers, type ApproverIdentity, type CodeAnalysis, type InputDebt, type ProjectApproval } from '../models/lock.js';
 import { effectiveProjectId } from '../models/project.js';
 import { existingProjectRoot, projectRepositoryScope } from './projects.js';
 import * as hostCore from './adapters/core.js';
@@ -107,7 +107,44 @@ function repositoryScopeOf(cfg: HostConfig, projectId: string): RepositoryScope 
 }
 
 /**
- * hosted_lock.execute — lock the project's OWN record. The same flow as the
+ * hosted_lock.execute — lock the project's OWN record holding its tree write
+ * lock throughout, so the project's lock, promotion, prune and spec writes run
+ * one at a time: a promotion never reads a lock record and an inputs lock half
+ * written. Everything below runs without yielding to the event loop (the tree
+ * write lock is reentrant within the process). The lock itself is certify's.
+ */
+export function execute(
+  cfg: HostConfig,
+  projectId: string,
+  approver: ApproverIdentity,
+  expected?: string,
+  via?: string,
+): HostedLockOutcome {
+  // Step 1: the family repository scope, and the project's own root to bind.
+  repositoryScopeOf(cfg, projectId);
+  const root = boundLifecycleRoot(cfg, projectId);
+  return runWithProjectRoot(root, () => {
+    // Step 2: the bound project's tree write lock.
+    hostCore.lockTree();
+    let outcome: HostedLockOutcome;
+    try {
+      // Steps 3-4: the lock runs holding it.
+      outcome = certify(cfg, projectId, approver, expected, via);
+    } catch (e) {
+      // Steps 7-8: a failure releases it too, and is re-raised as it was.
+      hostCore.unlockTree();
+      throw e;
+    }
+    // Step 5.
+    hostCore.unlockTree();
+    // Step 6.
+    return outcome;
+  });
+}
+
+/**
+ * hosted_lock.certify — the lock itself, called only by execute, which holds
+ * the bound project's tree write lock around it. The same flow as the
  * local `wairon lock`: the owed build inputs are refreshed first; the approval
  * identity is CAPTURED before validation; an `expected` identity (an approval
  * request's approvalId) must equal it; only the DESIGN half of the as-complete
@@ -119,7 +156,7 @@ function repositoryScopeOf(cfg: HostConfig, projectId: string): RepositoryScope 
  * publish ONLY the project's own .wai/ pathspec there. Nothing is written below
  * the bound project.
  */
-export function execute(
+export function certify(
   cfg: HostConfig,
   projectId: string,
   approver: ApproverIdentity,
@@ -134,7 +171,7 @@ export function execute(
     // the family repository root first, so the lock (and PR) is based on the
     // latest. No-op for a native family.
     runWithProjectRoot(scope.repositoryRoot, () => hostGit.sync());
-    // Step 3: the own entry's input debts and the direct members' own states.
+    // Step 3: the own entry's input debts and the direct members' own states, each with its release key.
     const approvals = familyApprovals(1);
     const own = approvals.find((a) => a.key === '');
     const members = approvals.filter((a) => a.parent === '');
@@ -158,7 +195,7 @@ export function execute(
     // Steps 15-17: did the design or its policy move while the lock ran?
     refuseMovedInputs(captured, computeApprovalId());
     // Step 18.
-    const record = lockRecordOf(captured, approver, design, gate, config, specs, via);
+    const record = lockRecordOf(captured, approver, design, gate, config, specs, via, lockMembers(members));
     // Step 19: write the record BEFORE publishing, so the commit that ships the
     // specs also contains the approval that certifies them.
     hostCore.writeLockRecord(record);
@@ -300,7 +337,11 @@ function refuseMovedInputs(captured: StateId, now: StateId): void {
   );
 }
 
-/** A format-4 record at the captured identity: the five parts and the code results beside the claim, no members. */
+/**
+ * A format-4 record at the captured identity: the five parts, the code results
+ * and the direct project members' release keys (`members`, written on every
+ * hosted lock) beside the claim — evidence, never the approval.
+ */
 function lockRecordOf(
   captured: StateId,
   approver: ApproverIdentity,
@@ -309,6 +350,7 @@ function lockRecordOf(
   config: ProjectConfig | null,
   specs: LockRecord['specs'],
   via?: string,
+  members?: Record<string, string>,
 ): LockRecord {
   const count = (severity: string): number => design.issues.filter((i) => i.severity === severity).length;
   // The bound tree's effective id, so a later id change is caught (PROJECT_ID_CHANGED).
@@ -328,6 +370,7 @@ function lockRecordOf(
     // lock records them: what lets a later check name the one that moved.
     parts: captured.parts ?? {},
     ...(gate.analysis ? { code: withoutCodes(gate.analysis) } : {}),
+    ...(members ? { members } : {}),
   };
 }
 

@@ -16,7 +16,8 @@ import * as packs from './packs.js';
 import * as backupSchedule from './backup-schedule.js';
 import * as devTreeWatcher from './dev-watcher.js';
 import * as devCockpit from './dev-commands.js';
-import { existingProjectRoot } from './projects.js';
+import { existingProjectRoot, recordCheckpointFolder, recordStageFolder } from './projects.js';
+import { addCheckpointPlacement, addStagePlacement, removeCheckpointPlacement, removeStagePlacement, type CheckpointPlacement, type StagePlacement } from '../utils/fs.js';
 import * as hostValidator from './adapters/validator.js';
 import { bootstrapInstance } from './instance-bootstrap.js';
 import * as identityPortal from './identity-portal.js';
@@ -218,10 +219,13 @@ export function isReady(config: HostConfig): boolean {
   }
 }
 
-// ── Transfer links (ihost_http_portal.downloadTransfer / uploadTransfer) ─────
+// ── Transfer links (ihost_http_portal.downloadTransfer / uploadTransfer / uploadStageVersion) ─────
 
 /** The transfer-link route as the portal contract names it (never the token, which is the capability). */
 const TRANSFER_PATH = '/transfer/{token}';
+
+/** The stage upload route as the portal contract names it (uploadStageVersion). */
+const STAGE_TRANSFER_PATH = '/transfer/stage/{token}';
 
 /** /transfer/<token>: exactly one segment after the prefix, the token. */
 const TRANSFER_ROUTE = /^\/transfer\/([^/]+)$/;
@@ -229,6 +233,14 @@ const TRANSFER_ROUTE = /^\/transfer\/([^/]+)$/;
 /** The token named by /transfer/<token>, or '' when the path names none. */
 function transferToken(req: IncomingMessage): string {
   return TRANSFER_ROUTE.exec(new URL(req.url ?? '/', 'http://localhost').pathname)?.[1] ?? '';
+}
+
+/** /transfer/stage/<token>: a stage upload link, exactly one segment after the prefix. */
+const STAGE_TRANSFER_ROUTE = /^\/transfer\/stage\/([^/]+)$/;
+
+/** The token named by /transfer/stage/<token>, or '' when the path names none. */
+function stageTransferToken(req: IncomingMessage): string {
+  return STAGE_TRANSFER_ROUTE.exec(new URL(req.url ?? '/', 'http://localhost').pathname)?.[1] ?? '';
 }
 
 /**
@@ -250,20 +262,31 @@ function transferFailureStatus(err: unknown): number {
   return isDomainRefusal(err) ? 400 : 500;
 }
 
-function sendTransferFailure(res: ServerResponse, err: unknown): void {
+/**
+ * A refusal's text for a caller who presents no credential: an absolute server
+ * path in it (a stage store read failure names its file) becomes <path>; the
+ * operator log keeps the whole text.
+ */
+export function withoutServerPaths(text: string): string {
+  return text
+    .replace(/[A-Za-z]:[\\/][^\s'"`)]*/g, '<path>')
+    .replace(/(^|[\s'"`(])\/(?:[^\s'"`/)]+\/)+[^\s'"`)]*/g, '$1<path>');
+}
+
+function sendTransferFailure(res: ServerResponse, err: unknown, route: string = TRANSFER_PATH): void {
   if (res.headersSent) return;
   const status = transferFailureStatus(err);
   // A refused redemption uses the link up without an audit event; the operator log keeps a line of it.
-  console.warn(`[sdd_host] ${TRANSFER_PATH} refused with ${status}: ${errorText(err)}`);
+  console.warn(`[sdd_host] ${route} refused with ${status}: ${errorText(err)}`);
   // The caller presents no credential: a fault's detail stays in the operator log.
-  const content = status === 409 ? commitFailureContent(err) : { error: status === 500 ? 'the transfer failed on the server' : errorText(err) };
+  const content = status === 409 ? commitFailureContent(err) : { error: status === 500 ? 'the transfer failed on the server' : withoutServerPaths(errorText(err)) };
   sendJson(res, status, content);
 }
 
-/** Answer a redeemed download: the kept archive as an application/zip attachment. */
+/** Answer a redeemed download: the kept file as an attachment in the media type it answers. */
 function sendArchive(res: ServerResponse, download: TransferDownload): void {
   res.writeHead(200, {
-    'content-type': 'application/zip',
+    'content-type': download.contentType,
     'content-disposition': `attachment; filename="${download.suggestedFileName.replace(/["\\\r\n]/g, '_')}"`,
     'content-length': String(download.archive.byteLength),
     'cache-control': 'no-store',
@@ -272,12 +295,12 @@ function sendArchive(res: ServerResponse, download: TransferDownload): void {
 }
 
 /** A failed upload: 413 for a body above the cap (before any redemption), else the refusal status. */
-function sendUploadFailure(res: ServerResponse, err: unknown): void {
+function sendUploadFailure(res: ServerResponse, err: unknown, route: string = TRANSFER_PATH): void {
   if (err instanceof PayloadTooLargeError) {
     if (!res.headersSent) sendJson(res, 413, { error: err.message });
     return;
   }
-  sendTransferFailure(res, err);
+  sendTransferFailure(res, err, route);
 }
 
 export function routeData(cfg: HostConfig, req: IncomingMessage, res: ServerResponse): void {
@@ -327,6 +350,14 @@ export function routeData(cfg: HostConfig, req: IncomingMessage, res: ServerResp
       // uploadTransfer step 2: redeem the token from the path with the body; the import result, or 404 / 403 / 409 / 400.
       .then((body) => sendJson(res, 200, transferLinks.redeemUpload(cfg, transferToken(req), body)))
       .catch((err) => sendUploadFailure(res, err));
+    return;
+  }
+  if (req.method === 'PUT' && STAGE_TRANSFER_ROUTE.test(url.pathname)) {
+    // uploadStageVersion step 1: the raw body under the data plane's cap (413 above it, before any redemption).
+    readRawBody(req)
+      // uploadStageVersion step 2: redeem the token with the body; the version's record, or 404 / 403 / 400.
+      .then((body) => sendJson(res, 200, transferLinks.redeemStageUpload(cfg, stageTransferToken(req), body)))
+      .catch((err) => sendUploadFailure(res, err, STAGE_TRANSFER_PATH));
     return;
   }
 
@@ -897,13 +928,81 @@ export function startHostServer(cfg: HostConfig): HostServerHandle {
       console.warn(`[wairon dev] ${tree.root} was written by wairon ${tree.writtenMajor}: the dev page offers the upgrade (or run "${upgradeCommandAt(cfg, tree.root)}" there)`);
     }
   }
-  // Step 6: say whether the web UI is served and how a person signs in to it.
-  noteWebUiPosture(cfg);
+  // Step 6: outside the development server, place the stage and checkpoint stores before anything is
+  // served: every binding in the process then places a root's stage store in its record's
+  // own stage folder and its checkpoint store in its record's own checkpoint folder. The development server places nothing.
+  const placement = placeStages(cfg);
+  // A start that fails closes whichever listeners it opened and only then removes the placement
+  // (serve does both): no placement outlives a server that never ran, and no listener serves without one.
+  return serve(cfg, placement);
+}
 
+/** A hosting server's record placement: its stage placement and its checkpoint placement, added and removed together. */
+interface RecordPlacement {
+  stages: StagePlacement;
+  checkpoints: CheckpointPlacement;
+}
+
+/**
+ * host_server.start step 6: this server's record placement over its own data directory, added to
+ * the process — a bound root's stage store in its record's stage folder and its checkpoint store in
+ * its record's checkpoint folder; none in devMode.
+ */
+function placeStages(cfg: HostConfig): RecordPlacement | undefined {
+  if (cfg.devMode === true) return undefined;
+  return {
+    stages: addStagePlacement((root) => recordStageFolder(cfg.dataDir, root)),
+    checkpoints: addCheckpointPlacement((root) => recordCheckpointFolder(cfg.dataDir, root)),
+  };
+}
+
+/** Remove this server's own record placement (another running server's stays). */
+function removeRecordPlacement(placement: RecordPlacement): void {
+  removeStagePlacement(placement.stages);
+  removeCheckpointPlacement(placement.checkpoints);
+}
+
+/** host_server.start steps 7-17: the listeners, the development server's watches and the background schedules. */
+function serve(cfg: HostConfig, placement: RecordPlacement | undefined): HostServerHandle {
   const dataServer = http.createServer((req, res) => routeData(cfg, req, res));
   const adminServer = http.createServer((req, res) => {
     void routeAdmin(cfg, req, res);
   });
+  // A failed start: every listener that is open closes, and the placement goes once both are closed.
+  const abandon = (then: () => void): void => {
+    let pending = 2;
+    const closed = (): void => {
+      if (--pending === 0) {
+        if (placement) removeRecordPlacement(placement);
+        then();
+      }
+    };
+    for (const server of [dataServer, adminServer]) {
+      if (server.listening) {
+        server.close(() => closed());
+        server.closeAllConnections();
+      } else closed();
+    }
+  };
+  try {
+    return serveListeners(cfg, placement, dataServer, adminServer, abandon);
+  } catch (e) {
+    abandon(() => undefined);
+    throw e;
+  }
+}
+
+/** host_server.start steps 7-17 over the two listeners serve created. */
+function serveListeners(
+  cfg: HostConfig,
+  placement: RecordPlacement | undefined,
+  dataServer: http.Server,
+  adminServer: http.Server,
+  abandon: (then: () => void) => void,
+): HostServerHandle {
+  // Step 7: say whether the web UI is served and how a person signs in to it.
+  noteWebUiPosture(cfg);
+
   // Realtime channel: the web app opens a session-authenticated WebSocket at
   // /web/ws on the public data plane; the hub authenticates + authorizes each
   // subscription and broadcasts bare change nudges.
@@ -924,9 +1023,15 @@ export function startHostServer(cfg: HostConfig): HostServerHandle {
         });
       }
     };
+    let failed = false;
     const onError = (err: Error) => {
-      reject(err);
-      if (!listeningRead) process.nextTick(() => { throw err; });
+      if (failed) return;
+      failed = true;
+      // A listener that cannot bind fails the start: the other listener closes, and the placement goes once both are closed.
+      abandon(() => {
+        reject(err);
+        if (!listeningRead) process.nextTick(() => { throw err; });
+      });
     };
     dataServer.once('listening', onUp);
     adminServer.once('listening', onUp);
@@ -950,12 +1055,13 @@ export function startHostServer(cfg: HostConfig): HostServerHandle {
   let stopWatching: devTreeWatcher.DevStopWatching | undefined;
   let stopProducers: devTreeWatcher.DevStopWatching | undefined;
   if (cfg.devMode === true) {
+    // Step 11: the served project's root.
     const servedRoot = existingProjectRoot(cfg.dataDir, 'local');
     if (servedRoot) {
-      // Step 10: both gates start in the background, so the first page finds them remembered.
+      // Step 12: both gates start in the background, so the first page finds them remembered.
       hostValidator.warm(servedRoot);
       const watchProducers = (): void => {
-        // Steps 11-12: the producers as the configuration now declares them, any earlier watch stopped.
+        // Steps 14-15: the producers as the configuration now declares them, any earlier watch stopped.
         stopProducers?.();
         stopProducers = devTreeWatcher.watchProducers(devCockpit.producers(servedRoot), (producer) => {
           publishChange(producer.relation === 'member' ? 'project:local' : 'externals');
@@ -963,13 +1069,14 @@ export function startHostServer(cfg: HostConfig): HostServerHandle {
       };
       stopWatching = devTreeWatcher.watch(servedRoot, (kind) => {
         publishChange(kind === 'reviews' ? 'reviews' : 'project:local');
-        // Step 10: a tree change may declare or drop a producer.
+        // Step 13: a tree change may declare or drop a producer.
         if (kind === 'tree') watchProducers();
       });
       watchProducers();
     }
   }
 
+  // Step 16: the periodic backup schedule.
   backupSchedule.start(cfg);
   // The local dev server hosts no SSO, so it renews nothing.
   const stopSessionRenewal = cfg.devMode === true ? undefined : startSessionRenewal(cfg);
@@ -984,11 +1091,17 @@ export function startHostServer(cfg: HostConfig): HostServerHandle {
       stopSessionRenewal?.();
       stopWatching?.();
       stopProducers?.();
-      // Step 5: the validation thread stops; a thread that never ran is nothing to wait for.
-      void hostValidator.stopBackground().catch(() => undefined);
       getRealtimeHub().closeAll();
-      dataServer.close();
-      adminServer.close();
+      // Step 4: close both listeners. Step 5: once both drained, remove this server's own
+      // stage placement (another running server's stays).
+      let open = 2;
+      const drained = (): void => {
+        if (--open === 0 && placement) removeRecordPlacement(placement);
+      };
+      dataServer.close(drained);
+      adminServer.close(drained);
+      // Step 6: the validation thread stops; a thread that never ran is nothing to wait for.
+      void hostValidator.stopBackground().catch(() => undefined);
     },
   };
 }

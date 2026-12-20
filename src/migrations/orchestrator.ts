@@ -451,9 +451,12 @@ function onCopy<T>(rehearsal: Rehearsal, run: () => T): T {
 }
 
 /**
- * Step 16: each changed owner that carries a lock is a project to re-lock. A
+ * Step 20: each changed owner that carries a lock is a project to re-lock. A
  * rename lists every owner it writes, lock or none, the renamed project first:
- * the id is part of what any approval of them names. An owner the plan takes
+ * the id is part of what any approval of them names; a parent whose only
+ * changed file is its .wai/lock.json (its `members` evidence re-keyed) is
+ * listed too — the renamed member's release key changes, so the parent's next
+ * release needs that entry refreshed (the plan's notes say why). An owner the plan takes
  * apart (its project.yaml deleted, an internalized member) has nothing left to
  * re-lock.
  */

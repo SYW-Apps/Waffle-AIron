@@ -8,8 +8,9 @@ import type { TransferLinkRecord, TransferLinkTaken, TransferOperation } from '.
 // Transfer Link Store (sdd_host)
 //
 // Read-through file I/O over <dataDir>/transfer-links.json and the folder
-// <dataDir>/transfer-links/ holding each kept export archive as
-// <tokenDigest>.waitree. Every change holds the file's write lock across a
+// <dataDir>/transfer-links/ holding each kept download file (a tree export
+// archive or a stage version bundle) as <tokenDigest>.waitree, whatever it
+// holds: the record's contentType says what it is. Every change holds the file's write lock across a
 // fresh read and an atomic replacement (a temporary sibling, then a rename),
 // as the project store does. Records are found by token digest only; there is
 // no listing.
@@ -77,8 +78,9 @@ function save(dataDir: string, records: TransferLinkRecord[]): void {
 }
 
 /**
- * itransfer_link_store.keep — add one link record, its archive (download)
- * written first so a record never names a missing archive. Prunes expired
+ * itransfer_link_store.keep — add one link record, its kept file (download:
+ * a tree archive or a stage version bundle) written first so a record never
+ * names a missing file. Prunes expired
  * records with their archives in the same write. A failure after the archive
  * was written removes that archive again.
  */
@@ -103,9 +105,9 @@ export function keep(dataDir: string, record: TransferLinkRecord, archive?: Uint
 
 /**
  * itransfer_link_store.take — remove and answer the unexpired record with this
- * token digest and operation, with its kept archive read before the record
+ * token digest and operation, with its kept file read before the record
  * goes; null when no such record stands. Under the file's write lock, so of two
- * racing takes exactly one gets the record. A record for the other operation
+ * racing takes exactly one gets the record. A record for another operation
  * stays in place. A download record whose archive is missing is dropped and
  * answers null: a link that cannot deliver is no link.
  */

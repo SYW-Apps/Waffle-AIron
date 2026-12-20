@@ -1,0 +1,31 @@
+kind: value-object
+id: reset_staging
+name: ResetStaging
+description: >-
+  One project of a reset staged in its root: the plan entry, the staged copy of its source with
+  dev's configuration merged in, what refuses it, and, once committed, what the commit set aside.
+  Internal to the dev history workflow, never answered to a caller.
+subsystem: sdd_core
+fields:
+  - name: entry
+    type: ResetPlanEntry
+    description: The project and its source
+    optional: false
+  - name: staged
+    type: StagedSpecTree
+    description: Its source staged in its root's staging directory
+    optional: false
+  - name: problems
+    type: list<string>
+    description: >-
+      Each reason the reset of this project is refused (ProjectConfig.resetProblems), each naming
+      the difference; empty when none
+    optional: false
+  - name: committed
+    type: TreeImportResult
+    description: 'Set once its design was swapped in: the backup that undoes it'
+    optional: true
+methods: []
+sourcePath: src/models/history.ts
+createdAt: '2026-12-19T23:52:15.375Z'
+updatedAt: '2026-12-19T23:52:16.122Z'

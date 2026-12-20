@@ -18,6 +18,8 @@ export * from './code-model.js';
 export * from './surface-references.js';
 export * from './exports.js';
 export * from './project-family.js';
+export * from './references.js';
 export * from './validation-options.js';
 export * from './design-export.js';
 export * from './reach.js';
+export * from './stages.js';

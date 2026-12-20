@@ -547,6 +547,38 @@ methods:
         targetComponent: mcp_orchestrator
         targetMethod: diffOrigin
     symbol: sdd_origin_diff
+  - name: promoteStage
+    narrative:
+      - stepNumber: 1
+        description: Dispatch the tool call to the agent promotion workflow
+        type: call
+        targetComponent: mcp_orchestrator
+        targetMethod: promoteStage
+    symbol: sdd_promote_stage
+  - name: stageVersions
+    narrative:
+      - stepNumber: 1
+        description: Dispatch the tool call to the stage versions read
+        type: call
+        targetComponent: mcp_orchestrator
+        targetMethod: stageVersions
+    symbol: sdd_stage_versions
+  - name: checkpoint
+    narrative:
+      - stepNumber: 1
+        description: Dispatch the tool call to the agent checkpoint workflow
+        type: call
+        targetComponent: mcp_orchestrator
+        targetMethod: checkpoint
+    symbol: sdd_checkpoint
+  - name: resetDev
+    narrative:
+      - stepNumber: 1
+        description: Dispatch the tool call to the agent reset workflow
+        type: call
+        targetComponent: mcp_orchestrator
+        targetMethod: resetDev
+    symbol: sdd_reset_dev
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-14T18:41:33.002Z'
+updatedAt: '2026-12-20T00:02:04.809Z'

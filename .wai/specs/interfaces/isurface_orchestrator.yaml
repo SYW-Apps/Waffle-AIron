@@ -56,20 +56,33 @@ methods:
         type: string
   - name: pinExternals
     description: >-
-      Pin the bound project's declared hosted and git externals and its referenced git or hosted
-      members (the named aliases, else all) into .wai/inputs.lock.yaml, snapshots under
-      .wai/externals/. Each pin is taken from the producer's approved state: a git producer's commit
-      must carry an approved lock matching its tree, and a hosted producer must hold its approval;
-      otherwise the pin is refused, naming why, and the previous pin stays. A path producer (a
-      family or `../` external) is read live: it is never pinned, and a pin an earlier wairon
-      recorded for it is removed. The lock's `packs` section is left as it is. A part pins its
-      parent excerpt instead. The caller must gate on reach itself.
-    signature: 'pinExternals(aliases?: list<string>): list<ExternalPin>'
+      Pin the bound project's declared hosted and git externals, its staged externals, and its
+      referenced git or hosted members (the named aliases, else all) into .wai/inputs.lock.yaml,
+      snapshots under .wai/externals/. Each pin is taken from the producer's approved state: a git
+      producer's commit must carry an approved lock matching its tree, and a hosted producer must
+      hold its approval; otherwise the pin is refused, naming why, and the previous pin stays. A
+      STAGED external (its declaration names a stage other than dev) is pinned from the version its
+      stage holds, as `versions` hands it in, whatever its source — a path producer with a stage is
+      pinned too: with git, from the version commit's tree; without git, from the version's snapshot
+      narrowed to the audience this project reads it at; the lock entry records the stage and the
+      version. A staged external `versions` holds no usable version for is refused with the
+      version's problem (EXTERNAL_STAGE_UNKNOWN for a stage the producer's ladder lacks), and its
+      previous pin stays. An unstaged path producer (a family or `../` external) is read live: it is
+      never pinned, and a pin an earlier wairon recorded for it is removed. The lock's `packs`
+      section is left as it is. A part pins its parent excerpt instead. The caller must gate on
+      reach itself.
+    signature: 'pinExternals(aliases?: list<string>, versions?: list<ProducerStageVersion>): list<ExternalPin>'
     returns: list<ExternalPin>
     params:
       - name: aliases
         type: list<string>
         description: The aliases to pin; all declared externals when omitted
+        optional: true
+      - name: versions
+        type: list<ProducerStageVersion>
+        description: >-
+          The version each staged external's stage holds now, as the stage gate resolved it; a
+          staged external with none is refused
         optional: true
   - name: getExternalsStatus
     description: >-
@@ -85,14 +98,22 @@ methods:
       (removed or renamed), pinned or not. Since stage 8 every producer is compared per use — a
       sibling checkout (source.path), a git repository (an external at its ref's head, a referenced
       member at its pinned commit), a hosted record — so a producer outside the family that breaks a
-      used method is stale, not merely drifted. Anything it cannot compare — an unreachable or
-      unfetchable producer, a producer whose spec files fail to parse (`producer unreadable: <file>:
-      <error>`), an unexported reference it still exports — is unavailable with
-      EXTERNAL_CHECK_UNAVAILABLE, never a pass; a source.hosted external read outside a hosted
-      server says why in its reason: "hosted-only producer `<id>`: available only through the hosted
-      server". A producer whose root lies outside the request's reach is marked outOfReach. Writes
-      nothing.
-    signature: 'getExternalsStatus(offline?: bool): list<ExternalStatus>'
+      used method is stale, not merely drifted. A STAGED external's live producer is the version its
+      stage holds now, as `versions` hands it in (the version commit's tree, or a git-less version's
+      snapshot at this project's audience): the status names the stage, the pinned version and the
+      live one, is drifted whenever the two versions differ (a code-only merge into the stage branch
+      moves no version, so it raises nothing), and carries the reason the producer recorded for
+      promoting that version past incompatible consumers. Anything it cannot compare — an
+      unreachable or unfetchable producer, a producer whose spec files fail to parse (`producer
+      unreadable: <file>: <error>`), an unexported reference it still exports, a staged external
+      whose stage version is not resolved or has a problem (an unknown stage among them) — is
+      unavailable with EXTERNAL_CHECK_UNAVAILABLE, never a pass; a source.hosted external read
+      outside a hosted server says why in its reason: "hosted-only producer `<id>`: available only
+      through the hosted server". A producer whose root lies outside the request's reach is marked
+      outOfReach. Writes nothing.
+    signature: >-
+      getExternalsStatus(offline?: bool, versions?: list<ProducerStageVersion>):
+      list<ExternalStatus>
     returns: list<ExternalStatus>
     params:
       - name: offline
@@ -100,6 +121,13 @@ methods:
         description: >-
           Read no producer over the network (default false): a git external is then reported not
           compared, with the command that compares it. Plain validate and status ask offline
+        optional: true
+      - name: versions
+        type: list<ProducerStageVersion>
+        description: >-
+          The version each staged external's stage holds now, as the stage gate resolved it: the
+          live producer such an external is compared with. A staged external with none is
+          unavailable
         optional: true
   - name: listExternals
     description: >-
@@ -323,8 +351,40 @@ methods:
         description: The lock entry pinned for the alias now, if any
         optional: true
     effect: write
+  - name: stageConsumers
+    description: >-
+      The consumers that pin the bound project at a stage — in the searched folders, or on a hosted
+      request the hosting server's records its binding lists — each judged against the snapshot a
+      promotion to that stage would release, at the audience it reads the bound project at, by the
+      comparison EXTERNAL_LIVE_INCOMPATIBLE makes: each use that snapshot no longer fits, and a
+      lower stage at which the consumer already pins the same version. The released snapshot is
+      projected from a folder holding the released design (with git, the bound project at the
+      promoted commit, materialized by the caller), or is a stage store version's snapshot.
+      Read-only.
+    signature: >-
+      stageConsumers(stage: string, search: list<string>, root?: string, surface?: SurfaceSnapshot):
+      list<StageConsumerImpact>
+    returns: list<StageConsumerImpact>
+    params:
+      - name: stage
+        type: string
+        description: The stage being promoted to
+      - name: search
+        type: list<string>
+        description: The folders to scan for consumer checkouts
+      - name: root
+        type: string
+        description: >-
+          With git: a folder holding the bound project's design at the promoted commit, bound
+          read-only to project it
+        optional: true
+      - name: surface
+        type: SurfaceSnapshot
+        description: 'Without git: the version''s snapshot at project audience'
+        optional: true
+    effect: read
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-10T23:13:22.438Z'
-updatedAt: '2026-11-21T16:09:27.947Z'
+updatedAt: '2026-12-19T03:03:20.804Z'

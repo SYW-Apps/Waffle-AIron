@@ -231,6 +231,8 @@ describe('machine-local state and parts', () => {
     write(path.join(wai, '.spec-write.lock'), 'pid');
     write(path.join(wai, '.spec-write.lock.stale'), 'pid');
     write(path.join(wai, 'transactions', 't1.json'), '{}');
+    write(path.join(wai, 'stages', 'prod.yaml'), 'version: 1');
+    write(path.join(wai, 'stages', 'prod', '1.waitree'), 'x');
     for (const includeDerived of [false, true]) {
       const build = buildTreeArchive([{ relativePath: '.', waiDir: wai }], 'Local', undefined, includeDerived);
       const extraction = extractTreeArchive(build.archive, mkTmp());
@@ -238,6 +240,7 @@ describe('machine-local state and parts', () => {
       expect(written.some((p) => p.startsWith('.wai/.local/'))).toBe(false);
       expect(written.some((p) => p.startsWith('.wai/.spec-write.lock'))).toBe(false);
       expect(written.some((p) => p.startsWith('.wai/transactions/'))).toBe(false);
+      expect(written.some((p) => p.startsWith('.wai/stages/'))).toBe(false);
       expect(written).toContain('.wai/specs/subsystems/core.yaml');
       expect(written.some((p) => p.startsWith('.wai/docs/'))).toBe(includeDerived);
     }

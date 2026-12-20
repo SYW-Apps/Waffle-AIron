@@ -1,0 +1,21 @@
+kind: value-object
+id: git_commit
+name: GitCommit
+description: 'One commit as the git history adapter reads it: its id, its author and when it was committed.'
+fields:
+  - name: commit
+    type: string
+    description: The full commit id
+    optional: false
+  - name: author
+    type: string
+    description: The author as `name <email>`
+    optional: false
+  - name: at
+    type: datetime
+    description: The committer date
+    optional: false
+methods: []
+sourcePath: src/io/git-history.ts
+createdAt: '2026-12-18T10:34:26.821Z'
+updatedAt: '2026-12-18T10:34:27.030Z'
