@@ -140,7 +140,7 @@ describe('3. `project rename` from a member\'s root names the parent declaring i
     const r = await sb.run(['project', 'rename', 'geo-core', '--report'], sdk);
     expect(r.code, transcript(r)).toBe(0);
     // wairon 7: the parent records nothing of its member; it reads the member's own committed lock.
-    expect(r.all).toContain(`Outside this family: route-planner (${path.join('..', 'route-planner')}) declares this project as its member "geo" — nothing there is written, and it records nothing about this project: it reads this project's own committed lock, so re-lock this project as "geo-core" at its own root.`);
+    expect(r.all).toContain(`Outside this family: route-planner (${path.join('..', 'route-planner')}) declares this project as its member "geo" — nothing there is written, and it records nothing of this project's approval: it reads this project's own committed lock, so re-lock this project as "geo-core" at its own root (the release key its lock keeps beside its approval is rewritten by its next lock).`);
     expect(fs.readFileSync(path.join(app, '.wai', 'project.yaml'), 'utf8')).toBe(before);
   });
 });

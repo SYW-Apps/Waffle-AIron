@@ -1,4 +1,7 @@
 import chalk from 'chalk';
+import * as path from 'path';
+import { files } from '../io/index.js';
+import { parseYaml } from '../utils/yaml.js';
 import { logger } from '../utils/logger.js';
 import { assertProjectInitialized } from '../config/paths.js';
 import { LockRecordUnreadableError } from '../utils/errors.js';
@@ -205,12 +208,23 @@ function printExternals(advised: ValidationIssue[]): void {
  * recomputed tests marked with its problems. Nothing for a project with only
  * dev. Offline: nothing is fetched.
  */
+/** Whether .wai/project.yaml states a stage ladder beyond dev, read as written (no schema). */
+function declaresStages(): boolean {
+  try {
+    const document = parseYaml(files.readText(path.join(getProjectRoot(), '.wai', 'project.yaml'))) as { stages?: unknown } | null;
+    return Array.isArray(document?.stages) && document.stages.length > 1;
+  } catch {
+    return true;
+  }
+}
+
 function printStages(): void {
   let holdings;
   try {
     holdings = stageVersions(false);
   } catch (e) {
-    logger.warn(`The stages could not be read: ${(e as Error).message}`);
+    // A project that declares no stages has only dev: nothing to show, and nothing to warn about.
+    if (declaresStages()) logger.warn(`The stages could not be read: ${(e as Error).message}`);
     return;
   }
   if (holdings.length <= 1) return;

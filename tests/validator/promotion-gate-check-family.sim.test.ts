@@ -67,9 +67,19 @@ async function lockAt(dir: string): Promise<void> {
 /** Map every stage of a project's ladder to a branch of the same name (or as `rename` says). */
 function branchLadder(dir: string, rename: Record<string, string> = {}): void {
   const yaml = path.join(dir, '.wai', 'project.yaml');
-  let text = fs.readFileSync(yaml, 'utf8');
-  for (const s of ['dev', 'staging', 'prod']) text = text.replace(`  - name: ${s}\n`, `  - name: ${s}\n    branch: ${rename[s] ?? s}\n`).replace(new RegExp(`  - name: ${s}$`), `  - name: ${s}\n    branch: ${rename[s] ?? s}`);
-  fs.writeFileSync(yaml, text);
+  const eol = fs.readFileSync(yaml, 'utf8').includes('\r\n') ? '\r\n' : '\n';
+  // Each stage entry gets exactly one branch line: one it already has is replaced, never doubled.
+  const lines = fs.readFileSync(yaml, 'utf8').split(/\r?\n/);
+  const out: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    out.push(line);
+    const stage = /^  - name: (dev|staging|prod)$/.exec(line)?.[1];
+    if (stage === undefined) continue;
+    if (/^    branch: /.test(lines[i + 1] ?? '')) i++;
+    out.push(`    branch: ${rename[stage] ?? stage}`);
+  }
+  fs.writeFileSync(yaml, out.join(eol));
   invalidateSpecCache();
 }
 
