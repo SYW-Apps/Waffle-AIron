@@ -27,7 +27,7 @@ import { evaluateCloneRequest, evaluateInitRequest, executeApprovedClone, execut
 import { impactHeadline } from '../models/pack-impact.js';
 import { isValidProjectId, invalidProjectIdProblem, listProjectRecords, existingProjectRoot } from './projects.js';
 import { authorize, visibleScopes, isInstanceAdmin, actionableProjectIds, resolveFamilyReach } from './authorization.js';
-import { describeDecision, approver } from './types.js';
+import { describeDecision, approver, WEB_SESSION_PREFIX } from './types.js';
 import type {
   ApprovalRequest,
   ApprovalDecision,
@@ -347,6 +347,22 @@ function approverOf(subject?: PrincipalSubject): ApproverIdentity {
 function agentLabelOf(principal: Principal, named: string): string {
   if (named.trim()) return named.trim();
   return principal.tokenId ? `agent token ${principal.tokenId}` : 'agent';
+}
+
+/**
+ * The via a hosted checkpoint or reset records: the agent label the call
+ * names, else the caller's token label when it calls with an API key. A web
+ * session (even one carrying a correlated token id), the bootstrap master
+ * credential and an unauthenticated dev-mode caller name neither: no via, a
+ * human did it. Decided by the credential's kind, never by a non-empty tokenId.
+ */
+function historyViaOf(principal: Principal, credential: string | null, named: string | undefined): string | undefined {
+  if (named !== undefined && named.trim()) return named.trim();
+  const apiKey = !!credential
+    && !credential.startsWith(WEB_SESSION_PREFIX)
+    && principal.subject?.kind !== 'bootstrap'
+    && principal.tokenId !== '';
+  return apiKey ? `agent token ${principal.tokenId}` : undefined;
 }
 
 /** The session a review or a readiness is reported against: the caller's token id, never a web session id (a secret). */
@@ -1306,7 +1322,8 @@ export function authorizeFamily(cfg: HostConfig, principal: Principal, projectId
  * each member's design and writes only the project's own checkpoint store).
  * `approval` refuses as `no` does: a checkpoint runs no approval request. Who
  * takes or removes it is the caller's subject; the agent label the call
- * names, else the caller's token label. A take or a remove appends a
+ * names, else the caller's token label when it calls with an API key (a web
+ * session names neither: no via). A take or a remove appends a
  * security-level audit event, best effort. Answers the CheckpointAnswer.
  */
 export function checkpoint(
@@ -1328,7 +1345,7 @@ export function checkpoint(
     throw new ForbiddenError(`caller may not ${action} this project's checkpoints: it needs ${needed} over it (decided at ${describeDecision(decided)})`);
   }
   const by = approverOf(principal.subject).id;
-  const via = agentLabelOf(principal, agent ?? '');
+  const via = historyViaOf(principal, credential, agent);
   let answer: CheckpointAnswer;
   let members: HostedStageMember[] = [];
   // Step 5: by action.
@@ -1383,7 +1400,8 @@ export function checkpoint(
  * project's own record and over every member record of its family subtree
  * (a reset replaces each member's dev with it). `approval` refuses as `no`
  * does. Resets with the caller's subject as who resets and the agent label
- * the call names, else the caller's token label. A reset that wrote appends a
+ * the call names, else the caller's token label when it calls with an API key
+ * (a web session names neither: no via). A reset that wrote appends a
  * security-level dev.reset audit event, best effort. Answers the ResetOutcome.
  */
 export function resetDev(
@@ -1407,7 +1425,7 @@ export function resetDev(
   const members = authorizeFamily(cfg, principal, projectId, PROJECT_WRITE_CAPABILITY);
   // Step 6: the ResetRequest.
   const by = approverOf(principal.subject).id;
-  const via = agentLabelOf(principal, agent ?? '');
+  const via = historyViaOf(principal, credential, agent);
   // Step 7.
   const outcome = hostedDevHistory.reset(cfg, projectId, { source, discard: discard === true, dryRun: dryRun === true, by, via }, members);
   // Steps 8-12: a reset that wrote is audited, best effort.

@@ -13,7 +13,8 @@ import { addCheckpointPlacement, removeCheckpointPlacement, runWithProjectBindin
 import { devHistory } from '../../src/core/dev-history.js';
 import { invalidateSpecCache, loadSystemSpec, saveSystemSpec } from '../../src/core/specs.js';
 import { queryAuditEvents } from '../../src/server/audit.js';
-import { mintUserToken, allow } from './helpers.js';
+import { mintUserToken, allow, subjectOf } from './helpers.js';
+import { createWebSession } from '../../src/server/websessions.js';
 import type { HostConfig } from '../../src/server/types.js';
 
 // ---------------------------------------------------------------------------
@@ -150,6 +151,34 @@ describe('hosted dev history of a family', () => {
     const answer = checkpoint(cfg, writer, 'demo', 'take', 'labelled');
     expect(answer.taken!.checkpoint.via).toBe('agent token tok-u-w');
   }, 120_000);
+
+  it('a web session records no via on a take, a remove or a reset, even when it carries a correlated token id', () => {
+    for (const [capability, record] of [['project:write', 'demo'], ['project:read', 'demo'], ['project:read', 'lib'], ['project:read', 'core'], ['project:write', 'lib'], ['project:write', 'core']] as const) {
+      allow(dataDir, 'u-web', capability as never, 'project', record, 'yes');
+    }
+    const session = createWebSession(dataDir, {
+      id: '',
+      subject: subjectOf('u-web'),
+      projects: ['*'],
+      createdAt: '',
+      expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+      tokenId: 'tok-correlated',
+    }).id;
+    const taken = checkpoint(cfg, session, 'demo', 'take', 'by-hand');
+    expect(taken.taken!.checkpoint).not.toHaveProperty('via');
+    const [takeEvent] = queryAuditEvents(dataDir, { action: 'checkpoint.taken' });
+    expect(JSON.parse(takeEvent.metadata!)).not.toHaveProperty('via');
+    const outcome = resetDev(cfg, session, 'demo', 'by-hand');
+    expect(outcome.wrote).toBe(true);
+    const [resetEvent] = queryAuditEvents(dataDir, { action: 'dev.reset' });
+    expect(JSON.parse(resetEvent.metadata!)).not.toHaveProperty('via');
+    const removed = checkpoint(cfg, session, 'demo', 'remove', 'by-hand');
+    expect(removed.removed).not.toHaveProperty('via');
+    const [removeEvent] = queryAuditEvents(dataDir, { action: 'checkpoint.removed' });
+    expect(JSON.parse(removeEvent.metadata!)).not.toHaveProperty('via');
+    // A web session that names an agent still records it.
+    expect(checkpoint(cfg, session, 'demo', 'take', 'named', false, 'claude').taken!.checkpoint.via).toBe('claude');
+  }, 180_000);
 
   it('a take needs project:write over the project and project:read over every member, named or counted, executing nothing', () => {
     const reader = token('u-r', [['project:read', 'demo']]);
