@@ -1,0 +1,42 @@
+kind: value-object
+id: reset_request
+name: ResetRequest
+description: >-
+  A request to replace dev's design with a checkpoint's or a released version's (`wairon reset
+  <checkpoint | stage@version> [--discard] [--dry-run]`, sdd_reset_dev).
+subsystem: sdd_core
+fields:
+  - name: source
+    type: string
+    description: >-
+      What to reset to, as written: <stage>@<number> names a released version of that stage, any
+      other text a checkpoint (a checkpoint name never holds '@')
+    optional: false
+  - name: discard
+    type: bool
+    description: >-
+      Reset even when dev (or a project member of its family) holds changes no checkpoint holds,
+      discarding them
+    optional: false
+  - name: dryRun
+    type: bool
+    description: Judge and answer the reset, writing nothing
+    optional: false
+  - name: by
+    type: string
+    description: Who resets
+    optional: false
+  - name: via
+    type: string
+    description: The agent resetting, when one does
+    optional: true
+  - name: members
+    type: list<string>
+    description: >-
+      On a hosting server: the project ids of the family's members the caller was authorized for;
+      the family must be exactly these. Absent locally
+    optional: true
+methods: []
+sourcePath: src/models/history.ts
+createdAt: '2026-12-19T23:51:55.038Z'
+updatedAt: '2026-12-19T23:51:55.648Z'

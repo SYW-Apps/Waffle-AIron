@@ -1,0 +1,44 @@
+id: dev_history_portal_impl
+name: Dev History Portal Implementation
+description: 'src/core/dev-history-portal.ts: each verb forwarded to Dev History.'
+contract: idev_history_portal
+sourcePath: src/core/dev-history-portal.ts
+methods:
+  - name: takeCheckpoint
+    narrative:
+      - stepNumber: 1
+        description: Forward to Dev History
+        type: call
+        targetComponent: dev_history
+        targetMethod: takeCheckpoint
+  - name: checkpoints
+    narrative:
+      - stepNumber: 1
+        description: Forward to Dev History
+        type: call
+        targetComponent: dev_history
+        targetMethod: checkpoints
+  - name: removeCheckpoint
+    narrative:
+      - stepNumber: 1
+        description: Forward to Dev History
+        type: call
+        targetComponent: dev_history
+        targetMethod: removeCheckpoint
+  - name: reset
+    narrative:
+      - stepNumber: 1
+        description: Forward to Dev History
+        type: call
+        targetComponent: dev_history
+        targetMethod: reset
+  - name: log
+    narrative:
+      - stepNumber: 1
+        description: Forward to Dev History
+        type: call
+        targetComponent: dev_history
+        targetMethod: log
+status: complete
+createdAt: '2026-12-19T23:56:47.762Z'
+updatedAt: '2026-12-19T23:56:47.964Z'

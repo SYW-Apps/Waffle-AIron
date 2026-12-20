@@ -1192,6 +1192,77 @@ methods:
       - name: file
         type: string
         description: The exported file
+  - name: runCheckpoint
+    description: >-
+      `wairon checkpoint [name] [--keep]`: take a checkpoint of dev's design, for a family root its
+      project members' too (git-less locally, or, in a checkout ATTACHED to a hosted project, on the
+      instance through sdd_checkpoint, which needs project:write over the project and project:read
+      over each member). Without a name the default is the UTC time. With git it refuses: a
+      checkpoint is a commit. Prints the checkpoint and any unkept checkpoints the cap dropped.
+    signature: 'runCheckpoint(name?: string, keep?: bool, via?: string): async void'
+    returns: async void
+    params:
+      - name: name
+        type: string
+        description: The checkpoint's name
+        optional: true
+      - name: keep
+        type: bool
+        description: '--keep: keep it until removed, outside the cap'
+        optional: true
+      - name: via
+        type: string
+        description: '--via: the agent running it (sdd_checkpoint passes it), recorded beside who took it'
+        optional: true
+  - name: runCheckpointList
+    description: >-
+      `wairon checkpoint list`: every checkpoint, newest first, with when, by whom, whether kept,
+      and the projects it holds (attached: the instance's, through sdd_checkpoint, which needs
+      project:read). Reads only.
+    signature: 'runCheckpointList(): async void'
+    returns: async void
+    params: []
+  - name: runCheckpointRemove
+    description: >-
+      `wairon checkpoint remove <name>`: remove one checkpoint, kept or not (attached: on the
+      instance through sdd_checkpoint, which needs project:write).
+    signature: 'runCheckpointRemove(name: string, via?: string): async void'
+    returns: async void
+    params:
+      - name: name
+        type: string
+        description: The checkpoint's name
+      - name: via
+        type: string
+        description: '--via: the agent running it (sdd_checkpoint passes it)'
+        optional: true
+  - name: runReset
+    description: >-
+      `wairon reset <checkpoint | stage@version> [--discard] [--dry-run]`: replace dev's design, for
+      a family root its project members' too, with a checkpoint's or a released version's (git-less
+      locally, or, attached to a hosted project, on the instance through sdd_reset_dev, which needs
+      project:write over the project and each member). Refused while dev holds changes no checkpoint
+      holds unless --discard, and wherever the reset refuses, naming the fix; with git it refuses
+      naming the hotfix-branch flow. Prints what each project was (or, with --dry-run, would be)
+      reset to and exits non-zero on a refusal.
+    signature: 'runReset(source: string, discard?: bool, dryRun?: bool, via?: string): async void'
+    returns: async void
+    params:
+      - name: source
+        type: string
+        description: A checkpoint's name, or <stage>@<number>
+      - name: discard
+        type: bool
+        description: '--discard'
+        optional: true
+      - name: dryRun
+        type: bool
+        description: '--dry-run'
+        optional: true
+      - name: via
+        type: string
+        description: '--via: the agent running it (sdd_reset_dev passes it), recorded beside who reset'
+        optional: true
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-19T21:42:01.019Z'
+updatedAt: '2026-12-20T00:00:29.596Z'

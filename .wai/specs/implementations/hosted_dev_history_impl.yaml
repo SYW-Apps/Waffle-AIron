@@ -1,0 +1,255 @@
+id: hosted_dev_history_impl
+name: Hosted Dev History Implementation
+description: >-
+  src/server/hosted-dev-history.ts: the hosted checkpoints and reset, each with the project's own
+  root bound; pre-authorized throughout.
+contract: ihosted_dev_history
+sourcePath: src/server/hosted-dev-history.ts
+methods:
+  - name: take
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Take the family's tree write locks in record-id order and read the family again under them
+          (refused when it changed); the project's own root is bound again
+        type: call
+        targetComponent: hosted_dev_history
+        targetMethod: lockFamily
+      - stepNumber: 2
+        description: 'The checkpoint runs holding the locks: a failure releases them'
+        type: try
+        endStep: 3
+        catches:
+          - error: any failure
+            step: 6
+      - stepNumber: 3
+        description: >-
+          Take the checkpoint through the core's dev history, the request's members set to the
+          authorized members' project ids, into the record's checkpoint store
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: takeCheckpoint
+      - stepNumber: 4
+        description: Release every tree write lock taken, the last first
+        type: call
+        targetComponent: hosted_promotion
+        targetMethod: release
+      - stepNumber: 5
+        description: Answer the CheckpointTaken
+        type: return
+        outcome: CheckpointTaken
+      - stepNumber: 6
+        label: release
+        description: On a failure, release every tree write lock taken, the last first
+        type: call
+        targetComponent: hosted_promotion
+        targetMethod: release
+      - stepNumber: 7
+        description: Re-raise the failure as it was
+        type: throw
+        error: the failure the checkpoint raised
+  - name: checkpoints
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Resolve the project's repository scope and bind the project's own root; the hosting
+          server's record placement places its checkpoint store
+        type: call
+        targetComponent: project_repository
+        targetMethod: repositoryScope
+      - stepNumber: 2
+        description: >-
+          Resolve the project's own root within that scope; a record that has none refuses ("Unknown
+          project")
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 3
+        description: Read its checkpoints, newest first
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: listCheckpoints
+      - stepNumber: 4
+        description: Answer them
+        type: return
+        outcome: list<Checkpoint>
+  - name: remove
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Resolve the project's repository scope and bind the project's own root; the hosting
+          server's record placement places its checkpoint store
+        type: call
+        targetComponent: project_repository
+        targetMethod: repositoryScope
+      - stepNumber: 2
+        description: >-
+          Resolve the project's own root within that scope; a record that has none refuses ("Unknown
+          project") before anything is locked
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 3
+        description: Take the bound project's tree write lock
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: lockTree
+      - stepNumber: 4
+        description: The removal runs holding it; a failure releases it too
+        type: try
+        endStep: 5
+        catches:
+          - error: any failure
+            step: 8
+      - stepNumber: 5
+        description: Remove the checkpoint (no such checkpoint refuses, naming the ones there are)
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: removeCheckpoint
+      - stepNumber: 6
+        description: Release the tree write lock
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: unlockTree
+      - stepNumber: 7
+        description: Answer the checkpoint removed
+        type: return
+        outcome: Checkpoint
+      - stepNumber: 8
+        label: release
+        description: On a failure, release the tree write lock
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: unlockTree
+      - stepNumber: 9
+        description: Re-raise the failure as it was
+        type: throw
+        error: the failure the removal raised
+  - name: reset
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Take the family's tree write locks in record-id order and read the family again under them
+          (refused when it changed); the project's own root is bound again
+        type: call
+        targetComponent: hosted_dev_history
+        targetMethod: lockFamily
+      - stepNumber: 2
+        description: 'The reset runs holding the locks: a failure releases them'
+        type: try
+        endStep: 3
+        catches:
+          - error: any failure
+            step: 6
+      - stepNumber: 3
+        description: >-
+          Reset dev through the core's dev history, the request's members set to the authorized
+          members' project ids: every project of the family written or none (a dry run writes
+          nothing)
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: resetDev
+      - stepNumber: 4
+        description: Release every tree write lock taken, the last first
+        type: call
+        targetComponent: hosted_promotion
+        targetMethod: release
+      - stepNumber: 5
+        description: Answer the ResetOutcome
+        type: return
+        outcome: ResetOutcome
+      - stepNumber: 6
+        label: release
+        description: On a failure, release every tree write lock taken, the last first
+        type: call
+        targetComponent: hosted_promotion
+        targetMethod: release
+      - stepNumber: 7
+        description: Re-raise the failure as it was
+        type: throw
+        error: the failure the reset raised
+  - name: lockFamily
+    narrative:
+      - stepNumber: 1
+        description: Resolve the project's repository scope and bind the project's own root
+        type: call
+        targetComponent: project_repository
+        targetMethod: repositoryScope
+      - stepNumber: 2
+        description: >-
+          Resolve the project's own root within that scope; a record that has none refuses ("Unknown
+          project") before anything is locked
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 3
+        description: >-
+          Order the records to lock: this project's and each authorized member's, by record id, so a
+          checkpoint, a reset and a promotion of overlapping families never wait on each other
+        type: local
+      - stepNumber: 4
+        description: 'Everything from the first lock on runs guarded: a failure releases every lock taken'
+        type: try
+        endStep: 11
+        catches:
+          - error: any failure
+            step: 14
+      - stepNumber: 5
+        description: For each record to lock, in record-id order
+        type: loop
+        loopKind: forEach
+        over: the records to lock, by record id
+        endStep: 8
+      - stepNumber: 6
+        description: Resolve the record's repository scope and bind its own root
+        type: call
+        targetComponent: project_repository
+        targetMethod: repositoryScope
+      - stepNumber: 7
+        description: Resolve the record's own root within that scope (a record that has none refuses)
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 8
+        description: >-
+          Take its tree write lock (a lock, a promotion, a prune, a checkpoint, a reset or a spec
+          write of it waits until released), counted as taken
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: lockTree
+      - stepNumber: 9
+        description: Read the project's family subtree again, holding the locks
+        type: call
+        targetComponent: hosted_promotion
+        targetMethod: members
+      - stepNumber: 10
+        description: Did the family change since it was authorized?
+        type: branch
+        condition: the members read now differ from the authorized ones
+        onFalseStep: 12
+      - stepNumber: 11
+        description: >-
+          Refuse: the family changed since the action was authorized, so a member nobody authorized
+          could be covered; ask again
+        type: throw
+        error: the family changed since it was authorized
+      - stepNumber: 12
+        description: Bind the project's own root again
+        type: local
+      - stepNumber: 13
+        description: Answer the record ids locked, in the order taken
+        type: return
+        outcome: list<string>
+      - stepNumber: 14
+        label: release
+        description: On a failure, release every tree write lock taken so far, the last first
+        type: call
+        targetComponent: hosted_promotion
+        targetMethod: release
+      - stepNumber: 15
+        description: Re-raise the failure as it was
+        type: throw
+        error: the failure the locking raised
+status: complete
+createdAt: '2026-12-20T00:05:55.686Z'
+updatedAt: '2026-12-20T00:05:55.954Z'

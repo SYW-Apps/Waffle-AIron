@@ -876,6 +876,42 @@ methods:
         targetComponent: cli_runner
         targetMethod: runStageImport
     symbol: import <file>
+  - name: checkpoint
+    sourcePath: src/cli/program.ts
+    narrative:
+      - stepNumber: 1
+        description: Dispatch `wairon checkpoint` with its name and --keep to cli_runner.runCheckpoint.
+        type: call
+        targetComponent: cli_runner
+        targetMethod: runCheckpoint
+    symbol: checkpoint [name]
+  - name: checkpointList
+    sourcePath: src/cli/program.ts
+    narrative:
+      - stepNumber: 1
+        description: Dispatch `wairon checkpoint list` to cli_runner.runCheckpointList.
+        type: call
+        targetComponent: cli_runner
+        targetMethod: runCheckpointList
+    symbol: list
+  - name: checkpointRemove
+    sourcePath: src/cli/program.ts
+    narrative:
+      - stepNumber: 1
+        description: Dispatch `wairon checkpoint remove` with its name to cli_runner.runCheckpointRemove.
+        type: call
+        targetComponent: cli_runner
+        targetMethod: runCheckpointRemove
+    symbol: remove <name>
+  - name: reset
+    sourcePath: src/cli/program.ts
+    narrative:
+      - stepNumber: 1
+        description: Dispatch `wairon reset` with its source, --discard and --dry-run to cli_runner.runReset.
+        type: call
+        targetComponent: cli_runner
+        targetMethod: runReset
+    symbol: reset <source>
 status: complete
 createdAt: '2026-10-04T18:14:22.930Z'
-updatedAt: '2026-12-18T16:32:29.240Z'
+updatedAt: '2026-12-19T23:59:55.012Z'

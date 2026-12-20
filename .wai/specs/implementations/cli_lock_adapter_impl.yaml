@@ -214,6 +214,14 @@ methods:
         targetComponent: approval_portal
         targetMethod: writeLockRecord
       - stepNumber: 23
+        description: >-
+          Log the lock in dev's history: a lock entry with lockedAt, the approver, the agent that
+          ran it and the identity the record certifies (written only for a git-less project whose
+          history log is on; nothing with git)
+        type: call
+        targetComponent: dev_history_portal
+        targetMethod: log
+      - stepNumber: 24
         description: Return the written lock record
         type: return
         outcome: LockRecord
@@ -763,4 +771,4 @@ lint:
           src/commands/upgrade.ts:13 and used at upgrade.ts:234, plus lock.ts:193/247/289/302.
 status: complete
 createdAt: '2026-07-24T18:05:34.695Z'
-updatedAt: '2026-12-19T19:09:54.725Z'
+updatedAt: '2026-12-19T23:58:28.677Z'

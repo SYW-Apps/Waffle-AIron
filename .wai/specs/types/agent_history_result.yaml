@@ -1,0 +1,28 @@
+kind: value-object
+id: agent_history_result
+name: AgentHistoryResult
+description: >-
+  What the local sdd_checkpoint and sdd_reset_dev answer: whether the command succeeded (for a
+  reset, also whether dev was written) and what the CLI command it ran printed.
+subsystem: sdd_mcp
+fields:
+  - name: succeeded
+    type: bool
+    description: True when the command exited zero
+    optional: false
+  - name: wrote
+    type: bool
+    description: >-
+      True when something was written: a checkpoint taken or removed, or dev reset (false for a
+      list, a dry run or a refusal)
+    optional: false
+  - name: output
+    type: string
+    description: >-
+      What the command printed (the checkpoint, the list, what each project was reset to, or the
+      refusal with its fix), colour codes removed
+    optional: false
+methods: []
+sourcePath: src/mcp/agent-history.ts
+createdAt: '2026-12-20T00:01:34.728Z'
+updatedAt: '2026-12-20T00:01:35.336Z'

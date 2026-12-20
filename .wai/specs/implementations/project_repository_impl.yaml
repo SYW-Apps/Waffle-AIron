@@ -147,6 +147,14 @@ methods:
         targetComponent: project_index
         targetMethod: stageFolder
     symbol: recordStageFolder
+  - name: checkpointFolder
+    narrative:
+      - stepNumber: 1
+        description: Forward to the project index
+        type: call
+        targetComponent: project_index
+        targetMethod: checkpointFolder
+    symbol: recordCheckpointFolder
 status: complete
 createdAt: '2026-07-04T12:53:36.287Z'
-updatedAt: '2026-12-19T10:49:23.173Z'
+updatedAt: '2026-12-20T00:04:28.230Z'

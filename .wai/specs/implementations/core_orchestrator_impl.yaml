@@ -4198,29 +4198,43 @@ methods:
         type: throw
         error: the ladder change is refused
       - stepNumber: 7
+        description: History settings that cannot be written?
+        type: branch
+        condition: >-
+          the change states history settings with logEntries or checkpoints below 1, or states log
+          or logEntries while the binding carries the hosting server's placement
+        onFalseStep: 9
+      - stepNumber: 8
+        description: >-
+          Refuse, writing nothing, naming each: logEntries and checkpoints are at least 1; on a
+          hosting server only checkpoints applies, since a hosted project's history is the instance
+          audit, which follows the instance's audit policy and never a project setting
+        type: throw
+        error: the history settings are refused
+      - stepNumber: 9
         description: Write through the project config Repository
         type: call
         targetComponent: project_config_repository
         targetMethod: reviseProject
-      - stepNumber: 8
+      - stepNumber: 10
         description: >-
           For each stage the ladder change removed, add a stage note: its versions stay in the
           store, held by no stage, until pruned, and no consumer pinning it was looked for
           (consumers pin stages with the stage pins to come)
         type: local
-      - stepNumber: 9
+      - stepNumber: 11
         description: A ladder change, to compare with the family?
         type: branch
         condition: the change states a stage ladder
-        onFalseStep: 15
-      - stepNumber: 10
+        onFalseStep: 17
+      - stepNumber: 12
         description: >-
           Read the project graph at the bound root: its CONTAINED project members (stored inside its
           root) and the `../` project members it declares, each with its root
         type: call
         targetComponent: spec_loader
         targetMethod: graph
-      - stepNumber: 11
+      - stepNumber: 13
         description: >-
           The git repositories holding this project's root and each `../` member's root (no git
           process): a `../` member in this project's own repository counts as contained (one rule: a
@@ -4228,7 +4242,7 @@ methods:
         type: call
         targetComponent: git_source_adapter
         targetMethod: repositoryRoot
-      - stepNumber: 12
+      - stepNumber: 14
         description: >-
           Ask whether a parent declares this project as a member stored inside its own root (the
           walk up the folders; none on a request that may not read above its root). A parent that
@@ -4238,14 +4252,14 @@ methods:
         type: call
         targetComponent: core_orchestrator
         targetMethod: resolveChainingParent
-      - stepNumber: 13
+      - stepNumber: 15
         description: >-
           With each project member counted as contained bound, and its parent's root when it is one,
           read that project's ladder; the binding restored
         type: call
         targetComponent: project_config_repository
         targetMethod: load
-      - stepNumber: 14
+      - stepNumber: 16
         description: >-
           Add a family note for each project member counted as contained (stored inside its root, or
           a `../` member in its own repository) whose ladder differs from the new one, and for the
@@ -4256,7 +4270,7 @@ methods:
           promotion refuses a member lacking a stage): change the other's ladder to match. A note,
           never a refusal: a family's ladder is changed one project at a time, each at its own root
         type: local
-      - stepNumber: 15
+      - stepNumber: 17
         description: Answer the revision with its stage and family notes
         type: return
         outcome: revision
@@ -4917,4 +4931,4 @@ lint:
         - 26 steps counted 2026-12-13 after the extension-point read joined the guard chain
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-19T17:40:18.186Z'
+updatedAt: '2026-12-20T00:02:46.808Z'

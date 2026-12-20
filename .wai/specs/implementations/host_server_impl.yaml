@@ -45,17 +45,20 @@ methods:
         targetMethod: run
       - stepNumber: 6
         description: >-
-          Outside the local development server, place the stage stores before anything is served:
-          every project binding in this process then carries the hosting server's stage placement,
-          project_repository.stageFolder, so a bound root's stage store lives in its record's own
-          stage folder (<data directory>/stages/<record id>/) on every plane (data, admin, web) and
-          for every root bound under it (a member, a path or family producer), and a root no active
-          record holds refuses rather than reading <root>/.wai/stages/. Each running hosting server
-          adds its own placement over its own data directory: with several in one process, a root is
+          Outside the local development server, place the stage and checkpoint stores before
+          anything is served: every project binding in this process then carries the hosting
+          server's record placement, project_repository.stageFolder and
+          project_repository.checkpointFolder, so a bound root's stage store lives in its record's
+          own stage folder (<data directory>/stages/<record id>/) and its checkpoint store in its
+          record's own checkpoint folder (<data directory>/checkpoints/<record id>/) on every plane
+          (data, admin, web) and for every root bound under it (a member, a path or family
+          producer), and a root no active record holds refuses rather than reading
+          <root>/.wai/stages/ or <root>/.wai/.local/checkpoints/. Each running hosting server adds
+          its own placement over its own data directory: with several in one process, a root is
           placed by the server whose records hold it, and refused when none does. A start that fails
           after this step removes the placement it added before it fails, so no placement outlives a
-          server that never ran. The development server places nothing: its stages are the served
-          project's own, read as the CLI reads them
+          server that never ran. The development server places nothing: its stages and checkpoints
+          are the served project's own, read as the CLI reads them
         type: local
       - stepNumber: 7
         description: >-
@@ -159,9 +162,9 @@ methods:
         type: local
       - stepNumber: 5
         description: >-
-          Once drained, remove the stage placement this server added (only its own: another running
-          server's stays), so a process with no hosting server left binds stages as a local one
-          again
+          Once drained, remove the record placement this server added (only its own: another running
+          server's stays), so a process with no hosting server left binds stages and checkpoints as
+          a local one again
         type: local
       - stepNumber: 6
         description: Stop the background validation thread
@@ -236,4 +239,4 @@ lint:
           /transfer/stage/<token> arm of routeData calls transferLinks.redeemStageUpload
 status: complete
 createdAt: '2026-07-04T12:54:36.977Z'
-updatedAt: '2026-12-19T13:08:04.983Z'
+updatedAt: '2026-12-20T00:04:34.881Z'

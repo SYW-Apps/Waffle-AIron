@@ -198,6 +198,13 @@ fields:
       part has none (it shares its parent's). Configuration outside the approval, written with
       sdd_configure_project or by hand.
     optional: true
+  - name: history
+    type: HistorySettings
+    description: >-
+      Dev's history settings: the git-less history log and the checkpoint cap. Absent: the defaults
+      (historySettings). Configuration outside the approval, written with sdd_configure_project or
+      by hand; a part has none (it shares its parent's dev).
+    optional: true
 methods:
   - name: declaredPackNames
     signature: 'declaredPackNames(): string[]'
@@ -361,6 +368,47 @@ methods:
       The aliases of the declared externals that read dev live: every path external (a `../` source)
       that names no stage above dev. A promotion refuses while any remains, since a release pins
       everything it consumes.
+  - name: historySettings
+    signature: 'historySettings(): HistorySettings'
+    params: []
+    returns: HistorySettings
+    description: >-
+      The history settings in force: `history` as declared with each field it leaves out at its
+      default (log true, logEntries 200, checkpoints 10).
+  - name: withPolicyOf
+    signature: 'withPolicyOf(source: ProjectConfig): ProjectConfig'
+    params:
+      - name: source
+        type: ProjectConfig
+        description: The configuration a reset's source holds (a checkpoint's or a released version's)
+    returns: ProjectConfig
+    description: >-
+      This configuration with the source's policy fields in place of its own: projectType, rules,
+      composition, network, the pack selections (extensions.packs) and the catalogue folder
+      (catalogue), each taken as the source states it, set or absent. Every other field (name, id,
+      stages, history, externals, members, targets, execution, paths, practices and the rest) stays
+      this configuration's. What a reset writes as dev's project.yaml, so dev keeps its own settings
+      and gets the policy its restored lock record approved.
+  - name: resetProblems
+    signature: 'resetProblems(source: ProjectConfig, used: list<string>): list<string>'
+    params:
+      - name: source
+        type: ProjectConfig
+        description: The configuration a reset's source holds
+      - name: used
+        type: list<string>
+        description: >-
+          The aliases the source's design uses: every alias its inputs lock pins, and every member
+          alias it declares
+    returns: list<string>
+    description: >-
+      What refuses resetting this project's dev to the source, each one sentence naming the
+      difference: another effective project id; other parts (a part one declares that the other does
+      not, or the same alias at another path); an alias the source uses that this configuration
+      declares differently: missing, with another source, or reading another stage (members and
+      externals alike; a description is no difference). Empty when the reset may be written. An
+      alias this configuration declares that the source does not use is no problem: nothing in the
+      restored design uses it, so it owes no input.
 sourcePath: src/models/project.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-12-18T22:41:18.183Z'
+updatedAt: '2026-12-19T23:52:26.654Z'

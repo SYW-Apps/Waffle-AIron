@@ -125,6 +125,49 @@ methods:
       - name: relativePath
         type: string
         description: The part's project-relative path in the staged tree
+  - name: commitStagedDesign
+    description: >-
+      The second half of a reset, in place of commitStagedSpecTree: swap only the design set of the
+      staged tree's own root and its contained parts into the destination (project.yaml as the
+      caller merged it in the staged copy, the specs and catalogue folders, the lock record, the
+      inputs lock and the pinned snapshots), all or nothing within the process, every other file of
+      the destination's .wai left as it is, and the chained project roots the staged copy also
+      carries never moved (each is reset from its own source). Success or failure, it drops the spec
+      repository's cached index; on success it removes the staging directory and answers what was
+      written and where the backup went, which restoreStagedDesign undoes. A failed swap is undone
+      before its CommitFailure is raised unchanged.
+    signature: 'commitStagedDesign(staged: staged_spec_tree): result<TreeImportResult, commit_failure>'
+    returns: result<TreeImportResult, commit_failure>
+    params:
+      - name: staged
+        type: staged_spec_tree
+    effect: write
+  - name: restoreStagedDesign
+    description: >-
+      Undo a design set commitStagedDesign swapped in, from the backup it answered: the undo of a
+      family reset whose later commit failed. Best effort and never raising; drops the spec
+      repository's cached index; answers each path it could not put back.
+    signature: 'restoreStagedDesign(staged: staged_spec_tree, committed: TreeImportResult): list<string>'
+    returns: list<string>
+    params:
+      - name: staged
+        type: staged_spec_tree
+        description: 'The staged tree that was committed: its destination and its parts'
+      - name: committed
+        type: TreeImportResult
+        description: 'What its commit answered: the backup'
+    effect: write
+  - name: designDigest
+    description: >-
+      The digest of the bound project's design set as a reset replaces it (its own root and its
+      contained parts, never a chained project root): what a checkpoint records for each project it
+      holds, and what tells whether dev as it stands is held by one.
+    signature: 'designDigest(): string'
+    returns: string
+    params: []
+    guarantees:
+      - idempotent
+    effect: read
 status: complete
 createdAt: '2026-08-12T17:24:29.791Z'
-updatedAt: '2026-12-18T10:49:33.686Z'
+updatedAt: '2026-12-19T23:54:05.371Z'

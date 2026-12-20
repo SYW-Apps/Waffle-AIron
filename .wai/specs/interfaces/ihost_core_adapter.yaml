@@ -448,8 +448,28 @@ methods:
         type: bytes
         description: The bundle file's bytes
     effect: lifecycle
+  - name: takeCheckpoint
+    description: >-
+      Forward to dev_history_portal.takeCheckpoint: take a checkpoint of the bound project's dev
+      into its record's checkpoint store.
+    signatureFrom: dev_history_portal.takeCheckpoint
+    effect: write
+  - name: listCheckpoints
+    description: 'Forward to dev_history_portal.checkpoints: the bound project''s checkpoints, newest first.'
+    signatureFrom: dev_history_portal.checkpoints
+    effect: read
+  - name: removeCheckpoint
+    description: 'Forward to dev_history_portal.removeCheckpoint: remove one checkpoint of the bound project.'
+    signatureFrom: dev_history_portal.removeCheckpoint
+    effect: lifecycle
+  - name: resetDev
+    description: >-
+      Forward to dev_history_portal.reset: reset the bound project's dev, and its family's, to a
+      checkpoint or a released version.
+    signatureFrom: dev_history_portal.reset
+    effect: write
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-04T12:50:17.546Z'
-updatedAt: '2026-12-19T11:24:31.548Z'
+updatedAt: '2026-12-20T00:04:54.424Z'

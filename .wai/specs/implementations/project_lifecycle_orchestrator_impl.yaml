@@ -1201,11 +1201,11 @@ methods:
       - stepNumber: 5
         label: members
         description: >-
-          Authorize the family before anything of it is read or locked: a member record promoted
-          alone refuses (naming its parent only when the caller may promote or read it), and every
-          project member the promotion may move, at every depth, needs stage:promote over its record
-          (named or counted by the naming rule); answers the members authorized, each with its
-          alias, project id, record and parentRecordId
+          Authorize the family with stage:promote as the permission, before anything of it is read
+          or locked: a member record promoted alone refuses (naming its parent only when the caller
+          may promote or read it), and every project member the promotion may move, at every depth,
+          needs stage:promote over its record (named or counted by the naming rule); answers the
+          members authorized, each with its alias, project id, record and parentRecordId
         type: call
         targetComponent: project_lifecycle_orchestrator
         targetMethod: authorizeFamily
@@ -1280,9 +1280,10 @@ methods:
             step: 17
       - stepNumber: 15
         description: >-
-          Append the security-level stage-promotion audit event: the promoter, the agent label, the
-          stage, the version it holds now and the one it replaced, and the override reason, and for
-          each member that moved its alias, record, version and the one it replaced
+          Append the security-level stage audit event: stage.promoted, or stage.reverted when the
+          request names a version to put back, with the promoter, the agent label, the stage, the
+          version it holds now and the one it replaced, and the override reason, and for each member
+          that moved its alias, record, version and the one it replaced
         type: call
         targetComponent: audit_repository
         targetMethod: append
@@ -1456,25 +1457,24 @@ methods:
         onFalseStep: 5
       - stepNumber: 3
         description: >-
-          Resolve the caller's project:read, then stage:promote, over the parent's record: whether
+          Resolve the caller's project:read, then the permission, over the parent's record: whether
           the refusal may name it
         type: call
         targetComponent: authorization
         targetMethod: authorize
       - stepNumber: 4
         description: >-
-          Refuse before anything is read or locked: a contained member promotes only with its root,
-          naming the parent record (promote it, or the root of its family) when either resolved yes,
-          and otherwise saying only that the project is a member record (promote the root of its
-          family)
+          Refuse before anything is read or locked: a contained member moves only with its root,
+          naming the parent record (act on it, the root of its family) when either resolved yes, and
+          otherwise saying only that the project is a member record (act on the root of its family)
         type: throw
-        error: a contained member promotes only with its root
+        error: a contained member moves only with its root
       - stepNumber: 5
         label: members
         description: >-
-          Read the project members the promotion may move with the project, at every depth of its
-          family subtree, each as its alias, project id, the record holding it and its parent's
-          record (parentRecordId); a family holding a git-source or `../` member refuses there
+          Read the project members the action covers with the project, at every depth of its family
+          subtree, each as its alias, project id, the record holding it and its parent's record
+          (parentRecordId); a family holding a git-source or `../` member refuses there
         type: call
         targetComponent: hosted_promotion
         targetMethod: members
@@ -1486,43 +1486,227 @@ methods:
         endStep: 8
       - stepNumber: 7
         description: >-
-          Resolve the caller's stage:promote permission over the member's own record: every promoted
-          project, at every depth, needs it
+          Resolve the caller's permission (stage:promote, project:read or project:write, as the
+          action asks) over the member's own record: every project the action covers, at every
+          depth, needs it
         type: call
         targetComponent: authorization
         targetMethod: authorize
       - stepNumber: 8
         description: >-
           For a member with a parentRecordId (one below a direct member, a `hosted:` member a deeper
-          project declares included) whose own stage:promote did not resolve yes, resolve the
-          caller's project:read over its parent's record (parentRecordId): its alias is its parent's
-          configuration, which the caller may name when it may promote that record (resolved at this
-          loop for the parent) or read it; a direct member (no parentRecordId) is the promoted
-          project's own configuration
+          project declares included) whose own permission did not resolve yes, resolve the caller's
+          project:read over its parent's record (parentRecordId): its alias is its parent's
+          configuration, which the caller may name when it holds the permission over that record
+          (resolved at this loop for the parent) or may read it; a direct member (no parentRecordId)
+          is the acted-on project's own configuration
         type: call
         targetComponent: authorization
         targetMethod: authorize
       - stepNumber: 9
-        description: May the caller promote every member?
+        description: May the caller act on every member?
         type: branch
-        condition: stage:promote over a member's record does not resolve yes
+        condition: the permission over a member's record does not resolve yes
         onFalseStep: 11
       - stepNumber: 10
         description: >-
           Refuse, executing nothing: name each such member by its alias when it has no
-          parentRecordId or the caller may promote or read the record it names (stage:promote or
+          parentRecordId or the caller may act on or read the record it names (the permission or
           project:read over it resolved yes), and count the others ("and N member projects you
-          cannot read"); promoting the project promotes its whole family subtree with it
+          cannot read"); acting on the project acts on its whole family subtree with it
         type: throw
         error: >-
-          Forbidden — caller may not promote the members this promotion moves: it needs
-          stage:promote over each (<aliases>, and N member projects you cannot read)
+          Forbidden — caller may not act on the members this <action> covers: it needs <permission>
+          over each (<aliases>, and N member projects you cannot read)
       - stepNumber: 11
         description: Answer the members, every one authorized
         type: return
         outcome: list<HostedStageMember>
+  - name: checkpoint
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: >-
+          Resolve the caller's permission over the project's own record: project:read to list,
+          project:write to take or remove
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: May the caller?
+        type: branch
+        condition: the permission does not resolve yes
+        onFalseStep: 5
+      - stepNumber: 4
+        description: >-
+          Refuse, executing nothing, naming the permission and where it was decided (`approval`
+          included: a checkpoint runs no approval request)
+        type: throw
+        error: >-
+          Forbidden — caller may not <list|take|remove> this project's checkpoints: it needs
+          <project:read|project:write> over it
+      - stepNumber: 5
+        description: Which action?
+        type: switch
+        'on': the action
+        cases:
+          - value: list
+            step: 6
+          - value: remove
+            step: 8
+        defaultStep: 10
+      - stepNumber: 6
+        description: Read the project's checkpoints
+        type: call
+        targetComponent: hosted_dev_history
+        targetMethod: checkpoints
+      - stepNumber: 7
+        description: Answer them
+        type: return
+        outcome: CheckpointAnswer (list)
+      - stepNumber: 8
+        label: remove
+        description: >-
+          Remove the named checkpoint (a missing name refuses), the caller's subject as who removes
+          it and the agent label the call names, else the caller's token label
+        type: call
+        targetComponent: hosted_dev_history
+        targetMethod: remove
+      - stepNumber: 9
+        description: Continue to the audit
+        type: jump
+        toStep: 12
+      - stepNumber: 10
+        label: take
+        description: >-
+          Authorize the family with project:read as the permission, before anything of it is read or
+          locked: a member record taking one alone refuses, and every project member of the family
+          subtree needs project:read over its record (named or counted by the naming rule); answers
+          the members authorized
+        type: call
+        targetComponent: project_lifecycle_orchestrator
+        targetMethod: authorizeFamily
+      - stepNumber: 11
+        description: >-
+          Take the checkpoint with the members authorized, the caller's subject as who takes it and
+          the agent label the call names, else the caller's token label
+        type: call
+        targetComponent: hosted_dev_history
+        targetMethod: take
+      - stepNumber: 12
+        label: audit
+        description: Append a redacted audit event without letting a failure fail the action
+        type: try
+        endStep: 14
+        catches:
+          - error: audit append failure
+            step: 15
+      - stepNumber: 13
+        description: >-
+          Append the security-level audit event: checkpoint.taken (the checkpoint's name, kept, the
+          names the cap dropped, the members it holds by alias and record) or checkpoint.removed
+          (its name), with the caller and the agent label
+        type: call
+        targetComponent: audit_repository
+        targetMethod: append
+      - stepNumber: 14
+        description: On a successful append, continue to the answer
+        type: jump
+        toStep: 16
+      - stepNumber: 15
+        label: auditFailed
+        description: Record the audit append failure as a server diagnostic and continue
+        type: local
+      - stepNumber: 16
+        label: answer
+        description: >-
+          Answer the CheckpointAnswer: the checkpoint taken with the names dropped, or the
+          checkpoint removed
+        type: return
+        outcome: CheckpointAnswer
+  - name: resetDev
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: Resolve the caller's project:write over the project's own record
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: May the caller reset it?
+        type: branch
+        condition: project:write does not resolve yes
+        onFalseStep: 5
+      - stepNumber: 4
+        description: >-
+          Refuse, executing nothing, naming where project:write was decided (`approval` included: a
+          reset runs no approval request)
+        type: throw
+        error: 'Forbidden — caller may not reset this project''s dev: it needs project:write over it'
+      - stepNumber: 5
+        description: >-
+          Authorize the family with project:write as the permission, before anything of it is read
+          or locked: a member record reset alone refuses, and every project member of the family
+          subtree needs project:write over its record (named or counted by the naming rule); answers
+          the members authorized
+        type: call
+        targetComponent: project_lifecycle_orchestrator
+        targetMethod: authorizeFamily
+      - stepNumber: 6
+        description: >-
+          Build the ResetRequest: the source, discard, dryRun, the caller's authenticated subject as
+          who resets, as via the agent label the call names, else the caller's token label
+        type: local
+      - stepNumber: 7
+        description: >-
+          Reset through the pre-authorized hosted dev history, handing it the members just
+          authorized
+        type: call
+        targetComponent: hosted_dev_history
+        targetMethod: reset
+      - stepNumber: 8
+        description: Was dev written?
+        type: branch
+        condition: the outcome wrote
+        onFalseStep: 13
+      - stepNumber: 9
+        description: Append a redacted audit event without letting a failure fail the reset
+        type: try
+        endStep: 11
+        catches:
+          - error: audit append failure
+            step: 12
+      - stepNumber: 10
+        description: >-
+          Append the security-level dev.reset audit event: the caller, the agent label, the source,
+          whether changes no checkpoint held were discarded, and each member reset with it by alias,
+          record and what it was reset to
+        type: call
+        targetComponent: audit_repository
+        targetMethod: append
+      - stepNumber: 11
+        description: On a successful append, continue to the answer
+        type: jump
+        toStep: 13
+      - stepNumber: 12
+        label: auditFailed
+        description: Record the audit append failure as a server diagnostic and continue
+        type: local
+      - stepNumber: 13
+        label: answer
+        description: Answer the ResetOutcome
+        type: return
+        outcome: ResetOutcome
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-12-19T21:37:18.628Z'
+updatedAt: '2026-12-20T00:06:47.978Z'

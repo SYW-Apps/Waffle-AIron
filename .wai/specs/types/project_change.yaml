@@ -58,7 +58,15 @@ fields:
       a duplicate, or a stage without a branch in a git repository is refused. Outside the approval:
       no re-lock.
     optional: true
+  - name: history
+    type: HistorySettings
+    description: >-
+      Dev's history settings, each field stated replacing the stored one and each left out kept.
+      logEntries and checkpoints are at least 1. On a hosting server only checkpoints may be stated:
+      log and logEntries are refused there, since a hosted project's history is the instance audit,
+      which follows the instance's audit policy. Outside the approval: no re-lock.
+    optional: true
 methods: []
 sourcePath: src/models/project.ts
 createdAt: '2026-11-14T16:08:59.781Z'
-updatedAt: '2026-12-18T10:34:11.540Z'
+updatedAt: '2026-12-19T23:52:30.213Z'

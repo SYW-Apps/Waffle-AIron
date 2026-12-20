@@ -361,6 +361,34 @@ methods:
         type: call
         targetComponent: stage_portal
         targetMethod: unpackVersion
+  - name: takeCheckpoint
+    narrative:
+      - stepNumber: 1
+        description: Forward to the dev history portal
+        type: call
+        targetComponent: dev_history_portal
+        targetMethod: takeCheckpoint
+  - name: listCheckpoints
+    narrative:
+      - stepNumber: 1
+        description: Forward to the dev history portal
+        type: call
+        targetComponent: dev_history_portal
+        targetMethod: checkpoints
+  - name: removeCheckpoint
+    narrative:
+      - stepNumber: 1
+        description: Forward to the dev history portal
+        type: call
+        targetComponent: dev_history_portal
+        targetMethod: removeCheckpoint
+  - name: resetDev
+    narrative:
+      - stepNumber: 1
+        description: Forward to the dev history portal
+        type: call
+        targetComponent: dev_history_portal
+        targetMethod: reset
 status: complete
 createdAt: '2026-07-04T12:53:08.391Z'
-updatedAt: '2026-12-19T11:16:05.819Z'
+updatedAt: '2026-12-20T00:04:56.386Z'

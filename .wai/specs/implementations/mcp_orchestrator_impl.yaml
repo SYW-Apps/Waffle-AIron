@@ -1454,6 +1454,49 @@ methods:
         description: Answer them, as text and structured content
         type: return
         outcome: holdings
+  - name: checkpoint
+    sourcePath: src/mcp/agent-history.ts
+    narrative:
+      - stepNumber: 1
+        description: A remove without a name?
+        type: branch
+        condition: the action is remove and no name is given
+        onFalseStep: 3
+      - stepNumber: 2
+        description: Refuse naming the missing name, running nothing
+        type: throw
+        error: remove needs the checkpoint's name
+      - stepNumber: 3
+        description: >-
+          Run the CLI's own `wairon checkpoint` for the action (take: [name] [--keep]; list; remove
+          <name>) at the bound root, unattended, with this client's name as --via, as the invocation
+          this server was started with spells it (no shell)
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 4
+        description: >-
+          Answer whether it exited zero, whether it wrote (a take or a remove that succeeded), and
+          what it printed with colour codes removed
+        type: return
+        outcome: the command's result
+  - name: resetDev
+    sourcePath: src/mcp/agent-history.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Run the CLI's own `wairon reset <source>` at the bound root, unattended, with --discard
+          and --dry-run as asked and this client's name as --via, as the invocation this server was
+          started with spells it (no shell)
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 2
+        description: >-
+          Answer whether it exited zero, whether dev was written (not on a dry run or a refusal),
+          and what it printed with colour codes removed
+        type: return
+        outcome: the reset's result
 conformance: anchored
 lint:
   allow:
@@ -1474,4 +1517,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-18T16:32:31.945Z'
+updatedAt: '2026-12-20T00:01:56.135Z'

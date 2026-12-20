@@ -1732,9 +1732,12 @@ methods:
       when this project is a member stored inside that parent's root whose new ladder differs from
       its root's (a stage lacking, or with git a stage on another branch), since such a member moves
       with its parent; a note, never a refusal, as a family's ladder changes one project at a time.
-      Known limit: a parent that declares this project as a `../` member in the same repository is
-      not found from this project (nothing here refers up to it); that parent's own ladder change,
-      or `wairon stage check` at it, reports the difference.
+      History settings are refused, writing nothing, when logEntries or checkpoints is below 1, and
+      on a hosting server when they state log or logEntries (a hosted project's history is the
+      instance audit, never a project setting). Known limit: a parent that declares this project as
+      a `../` member in the same repository is not found from this project (nothing here refers up
+      to it); that parent's own ladder change, or `wairon stage check` at it, reports the
+      difference.
     signature: 'reviseProject(change: ProjectChange, dryRun: bool): ProjectRevision'
     returns: ProjectRevision
     params:
@@ -1984,4 +1987,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-19T17:40:22.391Z'
+updatedAt: '2026-12-20T00:02:56.172Z'

@@ -1,0 +1,16 @@
+id: dev_history_portal
+name: Dev History Portal
+description: >-
+  sdd_core's published face for dev's history where no git holds it: checkpoints taken, listed and
+  removed, dev reset to a checkpoint or a released version, and the history log appended to, every
+  verb routed through Dev History. The CLI's checkpoint, reset and lock workflows, the MCP server's
+  tools and the hosted lifecycle reach it here.
+subsystem: sdd_core
+componentType: Portal
+owns: []
+dependsOn:
+  - dev_history
+transport: InProcess
+status: complete
+createdAt: '2026-12-19T23:56:38.496Z'
+updatedAt: '2026-12-19T23:56:38.752Z'

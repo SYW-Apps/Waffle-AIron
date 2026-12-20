@@ -104,6 +104,17 @@ methods:
       caller: >-
         the stage store, through the stage placement host_server.start sets for the process: called
         for each root a binding places
+  - name: checkpointFolder
+    description: >-
+      The checkpoint folder of the active hosted record whose root this is, or null. Pure 1:1
+      forward to the index; unscoped, the hosting server's record placement.
+    signatureFrom: project_index.checkpointFolder
+    effect: read
+    invokedBy:
+      kind: runtime
+      caller: >-
+        the checkpoint store, through the record placement host_server.start sets for the process:
+        called for each root a binding places
 status: complete
 createdAt: '2026-07-04T12:49:59.044Z'
-updatedAt: '2026-12-19T11:21:26.829Z'
+updatedAt: '2026-12-20T00:04:26.943Z'

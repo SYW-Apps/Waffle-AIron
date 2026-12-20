@@ -217,6 +217,10 @@ methods:
       register and relocated sources, in one write (forwarded to the registry).
     signatureFrom: project_config_registry.recordClone
     effect: write
+  - name: overwrite
+    description: Write the bound configuration whole as given (forwarded to the registry).
+    signatureFrom: project_config_registry.overwrite
+    effect: write
 status: complete
 createdAt: '2026-09-13T11:09:45.386Z'
-updatedAt: '2026-12-12T01:13:45.186Z'
+updatedAt: '2026-12-20T00:11:57.827Z'

@@ -1684,14 +1684,16 @@ methods:
     description: >-
       Tool (scope: tree, a write): change the bound project's own settings in .wai/project.yaml —
       name, description, projectType, execution tier, packs to select and deselect, useGlobalPacks,
-      targets, composition and the stage ladder (`stages`, lowest first, the lowest dev; in a git
+      targets, composition, the stage ladder (`stages`, lowest first, the lowest dev; in a git
       repository each stage names its branch; a reorder, a missing dev or a duplicate is refused,
-      and a removed stage's versions stay in the store); each only when stated. With `search`
-      folders, a ladder change that removes or renames a stage names the consumers there that pin it
-      (they would read EXTERNAL_STAGE_UNKNOWN). Members, externals, network, practices and rules
-      have their own tools. Answers the configuration before and after and the parts of the approval
-      the change moves (packs, composition, projectType), which the human re-locks; the ladder moves
-      none. Use it instead of editing .wai/project.yaml by hand. dryRun writes nothing.
+      and a removed stage's versions stay in the store) and dev's history settings (`history`: log,
+      logEntries and checkpoints, the last two at least 1; on a hosting server only checkpoints);
+      each only when stated. With `search` folders, a ladder change that removes or renames a stage
+      names the consumers there that pin it (they would read EXTERNAL_STAGE_UNKNOWN). Members,
+      externals, network, practices and rules have their own tools. Answers the configuration before
+      and after and the parts of the approval the change moves (packs, composition, projectType),
+      which the human re-locks; the ladder and the history settings move none. Use it instead of
+      editing .wai/project.yaml by hand. dryRun writes nothing.
     signature: 'configureProject(change: ProjectChange, dryRun?: bool, search?: list<string>): ProjectRevision'
     returns: ProjectRevision
     params:
@@ -1903,6 +1905,40 @@ methods:
       transport: JSONRPC
       method: tools/call sdd_stage_versions
     effect: read
+  - name: checkpoint
+    description: >-
+      Tool: dev's checkpoints. take: a named copy of dev's design to reset to (for a family root,
+      every project member's design too), the name asked or the UTC time, keep to hold it outside
+      the cap (history.checkpoints unkept ones are kept, the oldest dropped); list: every
+      checkpoint, newest first; remove: one by name. Locally it runs `wairon checkpoint` with this
+      agent as the one running it (--via): with git it is refused (a checkpoint is a commit),
+      without git the checkpoints live in .wai/.local/checkpoints/, and in a checkout attached to a
+      hosted project it acts on the instance. On the hosted data plane the hosting request
+      orchestrator serves it instead (the record's checkpoint store outside its tree; take needs
+      project:write over the project and project:read over each member, list project:read, remove
+      project:write). Never locks and never changes dev.
+    signatureFrom: mcp_orchestrator.checkpoint
+    endpoint:
+      transport: JSONRPC
+      method: tools/call sdd_checkpoint
+    effect: write
+  - name: resetDev
+    description: >-
+      Tool: reset dev to a checkpoint (its name) or a released version (<stage>@<number>): the
+      specs, catalogue, lock record, inputs and the policy fields of project.yaml replaced by the
+      source's, for a family root every project member's too, all or nothing; every other setting
+      stays dev's. The lock comes with it, so no approval is owed. Refused while dev holds changes
+      no checkpoint holds (take one, or pass discard), when the source's project id or parts differ,
+      when an alias the source uses is declared differently, and with git (cut a hotfix branch from
+      the released version's stage-branch commit instead). Locally it runs `wairon reset` with this
+      agent as the one running it (--via); attached to a hosted project it resets on the instance.
+      On the hosted data plane the hosting request orchestrator serves it (project:write over the
+      project and every member). dryRun writes nothing.
+    signatureFrom: mcp_orchestrator.resetDev
+    endpoint:
+      transport: JSONRPC
+      method: tools/call sdd_reset_dev
+    effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-19T03:23:17.002Z'
+updatedAt: '2026-12-20T00:03:06.525Z'

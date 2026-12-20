@@ -7,27 +7,29 @@ methods:
     description: >-
       Validate the id against path traversal, allocate the isolated project root directory, and
       persist an active HostedProjectRecord. Fails if the id already exists, touching nothing. Only
-      after that check, a stage folder still under the id is cleared (a removal sets its folder
-      aside, so only one written outside the server, or by an older build, is ever there): a new
-      project never inherits another's versions.
+      after that check, a stage folder or a checkpoint folder still under the id is cleared (a
+      removal sets its folders aside, so only one written outside the server, or by an older build,
+      is ever there): a new project never inherits another's versions or checkpoints.
     signature: 'create(id: string): HostedProjectRecord'
     returns: HostedProjectRecord
   - name: remove
     description: >-
       Delete the project record; for a family root also recursively remove its isolated tree. A
       member record's directory belongs to its parent's tree and is NEVER removed with the record.
-      The record's own stage folder (<data directory>/stages/<id>/, outside every tree) goes with
-      it, for a member record too: before the record is deleted it is renamed aside, out of every
-      id's reach (<data directory>/stages/.removed/<id>-<time>/), and refused, deleting nothing,
-      when that rename fails; it is renamed back when the record's deletion fails; once the record
-      is gone the set-aside folder is deleted, best effort, and any set-aside folder an earlier
-      removal could not delete is retried then too. With stagesTo (a member's re-key) it is moved to
-      that id's instead: refused, deleting nothing, when a stage folder is already under stagesTo;
+      The record's own stage folder (<data directory>/stages/<id>/) and checkpoint folder (<data
+      directory>/checkpoints/<id>/), both outside every tree, go with it, for a member record too:
+      before the record is deleted each is renamed aside, out of every id's reach (<data
+      directory>/stages/.removed/<id>-<time>/, <data directory>/checkpoints/.removed/<id>-<time>/),
+      and refused, deleting nothing, when a rename fails (a folder already renamed is renamed back);
+      they are renamed back when the record's deletion fails; once the record is gone the set-aside
+      folders are deleted, best effort, and any set-aside folder an earlier removal could not delete
+      is retried then too. With stagesTo (a member's re-key) both are moved to that id's instead:
+      refused, deleting nothing, when a stage or checkpoint folder is already under stagesTo;
       renamed before the record is deleted, and renamed back when the record's deletion fails. So a
-      refusal or failure never splits a record from its versions, and no id, reused by any later
-      create or registration, ever finds versions it did not release. Refuses a family root while
-      member records still name it as their parent (remove or detach the members first). Idempotent
-      for a missing id.
+      refusal or failure never splits a record from its versions or its checkpoints, and no id,
+      reused by any later create or registration, ever finds versions or checkpoints it did not
+      make. Refuses a family root while member records still name it as their parent (remove or
+      detach the members first). Idempotent for a missing id.
     signature: 'remove(id: string, stagesTo?: string): void'
     returns: void
     params:
@@ -87,4 +89,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-07-19T09:00:02.108Z'
-updatedAt: '2026-12-19T11:21:39.229Z'
+updatedAt: '2026-12-20T00:04:40.428Z'

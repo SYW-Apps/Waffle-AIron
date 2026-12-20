@@ -1,0 +1,50 @@
+kind: value-object
+id: history_entry
+name: HistoryEntry
+description: >-
+  One line of a git-less local project's history log (.wai/.local/history.jsonl, one JSON object per
+  line, oldest first): what happened to dev, when, and who did it.
+subsystem: sdd_core
+fields:
+  - name: kind
+    type: HistoryEntryKind
+    description: What happened
+    optional: false
+  - name: at
+    type: datetime
+    description: When
+    optional: false
+  - name: by
+    type: string
+    description: >-
+      Who: the lock's approver, or the identity that took, removed or reset (git author, else
+      user@host)
+    optional: false
+  - name: via
+    type: string
+    description: The agent that ran it, when one did
+    optional: true
+  - name: stateId
+    type: string
+    description: 'lock: the approval identity the lock record certifies'
+    optional: true
+  - name: checkpoint
+    type: string
+    description: 'checkpoint_taken and checkpoint_removed: the checkpoint''s name'
+    optional: true
+  - name: dropped
+    type: list<string>
+    description: 'checkpoint_taken: the unkept checkpoints the cap removed'
+    optional: true
+  - name: source
+    type: string
+    description: 'reset: what dev was reset to, a checkpoint''s name or <stage>@<number>'
+    optional: true
+  - name: discarded
+    type: bool
+    description: 'reset: whether dev held changes no checkpoint holds that the reset discarded'
+    optional: true
+methods: []
+sourcePath: src/models/history.ts
+createdAt: '2026-12-19T23:51:17.035Z'
+updatedAt: '2026-12-19T23:51:17.712Z'

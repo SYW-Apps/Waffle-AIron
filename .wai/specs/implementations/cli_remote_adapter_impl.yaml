@@ -187,8 +187,58 @@ methods:
         auth:
           from: remote_target.token
           note: The resolved bearer credential; gated on stage:promote over the bound project
+  - name: takeRemoteCheckpoint
+    narrative:
+      - stepNumber: 1
+        description: >-
+          POST a tools/call for sdd_checkpoint with action take, the name when given and keep; a
+          refusal is returned verbatim
+        type: call
+        targetComponent: host_http_portal
+        targetMethod: handleMcpRequest
+        auth:
+          from: remote_target.token
+          note: >-
+            The resolved bearer credential; gated on project:write over the bound project and
+            project:read over each family member
+  - name: remoteCheckpoints
+    narrative:
+      - stepNumber: 1
+        description: POST a tools/call for sdd_checkpoint with action list; render the checkpoints
+        type: call
+        targetComponent: host_http_portal
+        targetMethod: handleMcpRequest
+        auth:
+          from: remote_target.token
+          note: The resolved bearer credential; gated on project:read over the bound project
+  - name: removeRemoteCheckpoint
+    narrative:
+      - stepNumber: 1
+        description: >-
+          POST a tools/call for sdd_checkpoint with action remove and the name; a refusal is
+          returned verbatim
+        type: call
+        targetComponent: host_http_portal
+        targetMethod: handleMcpRequest
+        auth:
+          from: remote_target.token
+          note: The resolved bearer credential; gated on project:write over the bound project
+  - name: resetRemoteDev
+    narrative:
+      - stepNumber: 1
+        description: >-
+          POST a tools/call for sdd_reset_dev with the source, discard and dryRun; a refusal is
+          returned verbatim
+        type: call
+        targetComponent: host_http_portal
+        targetMethod: handleMcpRequest
+        auth:
+          from: remote_target.token
+          note: >-
+            The resolved bearer credential; gated on project:write over the bound project and over
+            each family member
 lint:
   allow: []
 status: complete
 createdAt: '2026-08-12T18:32:35.043Z'
-updatedAt: '2026-12-19T11:20:12.664Z'
+updatedAt: '2026-12-19T23:59:01.770Z'

@@ -55,7 +55,16 @@ publicInterfaces:
       - sdd_validator
       - sdd_host
       - sdd_migrations
+  - details: >-
+      Dev history where no git holds it: checkpoints taken, listed and removed, dev reset to a
+      checkpoint or a released version, and the git-less history log of locks, checkpoints and
+      resets.
+    component: dev_history_portal
+    interface: idev_history_portal
+    consumers:
+      - sdd_cli
+      - sdd_host
 trustedLinks: []
 status: complete
 createdAt: '2026-06-10T19:28:00.000Z'
-updatedAt: '2026-12-19T13:09:46.988Z'
+updatedAt: '2026-12-20T00:02:10.459Z'

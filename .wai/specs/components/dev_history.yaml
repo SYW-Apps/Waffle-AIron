@@ -1,0 +1,32 @@
+id: dev_history
+name: Dev History
+description: >-
+  Dev's history where no git holds it: a git-less local project's, and a hosted project's. Takes,
+  lists and removes checkpoints (a named copy of dev's design: for a family root, each project of
+  its family at every depth, so one reset brings the family back together), resets dev to a
+  checkpoint or to a released version (the design set of every project of the family replaced all or
+  nothing, the rest of each project's .wai and the non-policy settings of its project.yaml kept),
+  and appends dev's locks, checkpoints and resets to the local history log. One rule for local and
+  hosted: the stores are placed by the binding (a hosting server's record placement puts the
+  checkpoint store outside the tree; the history log is never written there, a hosted project's
+  history being the instance audit), and a hosted caller hands in the family members it authorized,
+  which the family must equal. With git it refuses and names git's way (a checkpoint is a commit; a
+  reset is a hotfix branch cut from the released version's stage branch commit). A reset restores an
+  approved state as it was recorded, its lock record with it, so no new approval is owed and it
+  never locks. It trusts its caller's authorization as the stage recorder does: a hosted caller
+  authorized the project and every member first.
+subsystem: sdd_core
+componentType: Orchestrator
+owns: []
+dependsOn:
+  - history_log_store
+  - checkpoint_store
+  - stage_store
+  - project_config_repository
+  - tree_transfer_orchestrator
+  - spec_loader
+  - git_source_adapter
+  - externals_repository
+status: complete
+createdAt: '2026-12-19T23:54:58.055Z'
+updatedAt: '2026-12-19T23:54:58.291Z'

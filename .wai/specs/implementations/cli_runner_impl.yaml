@@ -5303,6 +5303,154 @@ methods:
           the impact note
         type: return
         outcome: promoted
+  - name: runCheckpoint
+    sourcePath: src/commands/history.ts
+    narrative:
+      - stepNumber: 1
+        description: Is this checkout ATTACHED to a hosted project?
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: resolveTarget
+      - stepNumber: 2
+        description: Attached?
+        type: branch
+        condition: a hosted target resolved
+        onFalseStep: 5
+      - stepNumber: 3
+        description: Take the checkpoint of the ATTACHED project on the instance
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: checkpointAttached
+      - stepNumber: 4
+        description: Report the outcome verbatim
+        type: return
+        outcome: taken or refused
+      - stepNumber: 5
+        description: 'Resolve who takes it: the git author identity, else user@host'
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: localApprover
+      - stepNumber: 6
+        description: >-
+          Take the checkpoint with that identity as who took it and --via as the agent (with git it
+          refuses, naming that a checkpoint is a commit)
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: takeCheckpoint
+      - stepNumber: 7
+        description: Print the checkpoint, the projects it holds and the names the cap dropped
+        type: return
+        outcome: taken
+  - name: runCheckpointList
+    sourcePath: src/commands/history.ts
+    narrative:
+      - stepNumber: 1
+        description: Is this checkout ATTACHED to a hosted project?
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: resolveTarget
+      - stepNumber: 2
+        description: Attached?
+        type: branch
+        condition: a hosted target resolved
+        onFalseStep: 5
+      - stepNumber: 3
+        description: List the ATTACHED project's checkpoints on the instance
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: checkpointsAttached
+      - stepNumber: 4
+        description: Print them verbatim
+        type: return
+        outcome: listed
+      - stepNumber: 5
+        description: Read the checkpoints
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: listCheckpoints
+      - stepNumber: 6
+        description: 'Print each, newest first: name, when, by whom, kept, its projects; or that there are none'
+        type: return
+        outcome: listed
+  - name: runCheckpointRemove
+    sourcePath: src/commands/history.ts
+    narrative:
+      - stepNumber: 1
+        description: Is this checkout ATTACHED to a hosted project?
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: resolveTarget
+      - stepNumber: 2
+        description: Attached?
+        type: branch
+        condition: a hosted target resolved
+        onFalseStep: 5
+      - stepNumber: 3
+        description: Remove the checkpoint of the ATTACHED project on the instance
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: removeCheckpointAttached
+      - stepNumber: 4
+        description: Report the outcome verbatim
+        type: return
+        outcome: removed or refused
+      - stepNumber: 5
+        description: 'Resolve who removes it: the git author identity, else user@host'
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: localApprover
+      - stepNumber: 6
+        description: >-
+          Remove it with that identity and --via as the agent (no such checkpoint refuses, naming
+          the ones there are)
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: removeCheckpoint
+      - stepNumber: 7
+        description: Print the checkpoint removed
+        type: return
+        outcome: removed
+  - name: runReset
+    sourcePath: src/commands/history.ts
+    narrative:
+      - stepNumber: 1
+        description: Is this checkout ATTACHED to a hosted project?
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: resolveTarget
+      - stepNumber: 2
+        description: Attached?
+        type: branch
+        condition: a hosted target resolved
+        onFalseStep: 5
+      - stepNumber: 3
+        description: Reset the ATTACHED project's dev on the instance
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: resetAttached
+      - stepNumber: 4
+        description: 'Report the outcome verbatim: a refusal is never printed as a reset (exit non-zero)'
+        type: return
+        outcome: reset or refused
+      - stepNumber: 5
+        description: 'Resolve who resets: the git author identity, else user@host'
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: localApprover
+      - stepNumber: 6
+        description: >-
+          Reset dev with the source, --discard and --dry-run, that identity as who reset and --via
+          as the agent (with git it refuses naming the hotfix-branch flow; every refusal names its
+          fix and exits non-zero)
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: resetDev
+      - stepNumber: 7
+        description: >-
+          Print what each project was, or would be, reset to, and whether changes no checkpoint held
+          were discarded
+        type: return
+        outcome: reset
 lint:
   allow:
     - code: PARAM_TYPE_MISMATCH
@@ -5403,4 +5551,4 @@ lint:
           repair plans, generated files, skills, lock, packs, baselines, plugins, MCP)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-19T21:41:45.122Z'
+updatedAt: '2026-12-20T00:01:39.581Z'

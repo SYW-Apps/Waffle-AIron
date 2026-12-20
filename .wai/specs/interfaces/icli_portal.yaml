@@ -558,6 +558,32 @@ methods:
     endpoint:
       transport: CLI
       command: wairon stage import
+  - name: checkpoint
+    description: '`wairon checkpoint [name] [--keep]`: take a checkpoint of dev''s design.'
+    signatureFrom: cli_runner.runCheckpoint
+    endpoint:
+      transport: CLI
+      command: wairon checkpoint
+  - name: checkpointList
+    description: '`wairon checkpoint list`: every checkpoint, newest first.'
+    signatureFrom: cli_runner.runCheckpointList
+    endpoint:
+      transport: CLI
+      command: wairon checkpoint list
+  - name: checkpointRemove
+    description: '`wairon checkpoint remove <name>`: remove one checkpoint.'
+    signatureFrom: cli_runner.runCheckpointRemove
+    endpoint:
+      transport: CLI
+      command: wairon checkpoint remove
+  - name: reset
+    description: >-
+      `wairon reset <checkpoint | stage@version> [--discard] [--dry-run]`: reset dev to a checkpoint
+      or a released version.
+    signatureFrom: cli_runner.runReset
+    endpoint:
+      transport: CLI
+      command: wairon reset
 status: complete
 createdAt: '2026-10-04T18:13:03.017Z'
-updatedAt: '2026-12-18T16:32:35.146Z'
+updatedAt: '2026-12-19T23:59:52.225Z'

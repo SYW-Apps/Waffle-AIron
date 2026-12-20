@@ -839,6 +839,49 @@ methods:
     returns: list<StageHolding>
     params: []
     effect: read
+  - name: checkpoint
+    description: >-
+      The sdd_checkpoint tool workflow: run the CLI's own `wairon checkpoint [name] [--keep]`,
+      `wairon checkpoint list` or `wairon checkpoint remove <name>` at the bound root, unattended,
+      with this agent as the one running it (--via), so the refusal with git, the family, the cap
+      and the forwarding of an attached checkout to its instance are the CLI's one path; answer
+      whether it succeeded, whether it wrote, and what it printed.
+    signature: 'checkpoint(action: CheckpointAction, name?: string, keep?: bool): async AgentHistoryResult'
+    returns: async AgentHistoryResult
+    params:
+      - name: action
+        type: CheckpointAction
+        description: take, list or remove
+      - name: name
+        type: string
+        description: 'take: the name (absent, the default); remove: the checkpoint to remove (required there)'
+        optional: true
+      - name: keep
+        type: bool
+        description: 'take: keep it until removed'
+        optional: true
+    effect: write
+  - name: resetDev
+    description: >-
+      The sdd_reset_dev tool workflow: run the CLI's own `wairon reset <source> [--discard]
+      [--dry-run]` at the bound root, unattended, with this agent as the one running it (--via), so
+      every refusal and the forwarding of an attached checkout to its instance are the CLI's one
+      path; answer whether it succeeded, whether dev was written, and what it printed.
+    signature: 'resetDev(source: string, discard?: bool, dryRun?: bool): async AgentHistoryResult'
+    returns: async AgentHistoryResult
+    params:
+      - name: source
+        type: string
+        description: A checkpoint's name, or <stage>@<number>
+      - name: discard
+        type: bool
+        description: Reset even when dev holds changes no checkpoint holds
+        optional: true
+      - name: dryRun
+        type: bool
+        description: Answer the reset and write nothing
+        optional: true
+    effect: write
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-18T10:48:08.378Z'
+updatedAt: '2026-12-20T00:01:52.282Z'
