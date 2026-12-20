@@ -54,7 +54,19 @@ function isShallow(root: string): boolean {
   return git(root, ['rev-parse', '--is-shallow-repository']).trim() === 'true';
 }
 
+/**
+ * A branch name as git refs accept it, checked before it reaches a git command line: never an
+ * option (a leading `-`), never a path step out (`..`), only the characters a ref name uses.
+ */
+function safeBranch(branch: string): string {
+  if (!/^[A-Za-z0-9._/-]+$/.test(branch) || branch.startsWith('-') || branch.includes('..') || branch.endsWith('.lock')) {
+    throw new Error(`not a branch name git accepts: ${JSON.stringify(branch)}`);
+  }
+  return branch;
+}
+
 function originHas(root: string, branch: string): boolean {
+  branch = safeBranch(branch);
   // The full ref, compared exactly: a bare name matches every ref ending in it (feature/<branch>).
   const ref = `refs/heads/${branch}`;
   try {
@@ -66,11 +78,13 @@ function originHas(root: string, branch: string): boolean {
 
 /** Delete refs/remotes/origin/<branch>; git answers success when there is no such ref. */
 function pruneStale(root: string, branch: string): void {
+  branch = safeBranch(branch);
   git(root, ['update-ref', '-d', `refs/remotes/origin/${branch}`]);
 }
 
 /** Fetch one branch from origin into origin/<branch>, deepening a shallow clone; false, fetching nothing, when origin lacks it. */
 export function fetchBranch(root: string, branch: string): boolean {
+  branch = safeBranch(branch);
   // Step 1: is the clone shallow?
   const shallow = isShallow(root);
   // Step 2: does origin have the branch?

@@ -286,7 +286,11 @@ const POLICY_FIELDS = ['projectType', 'rules', 'composition', 'network', 'catalo
 
 /** A project-relative folder as a POSIX path without a leading `./`. */
 function posixRelative(folder: string): string {
-  return folder.replace(/\\/g, '/').replace(/^(\.\/)+/, '').replace(/\/+$/, '');
+  let rel = folder.replace(/\\/g, '/');
+  while (rel.startsWith('./')) rel = rel.slice(2);
+  // Trailing slashes trimmed by a loop: an end-anchored regex backtracks on long runs of '/'.
+  while (rel.endsWith('/')) rel = rel.slice(0, -1);
+  return rel;
 }
 
 /** Whether a project-relative folder lies inside .wai (and is not .wai itself). */
