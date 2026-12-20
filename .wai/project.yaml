@@ -264,6 +264,8 @@ rules:
       - web/src/views/OriginPanel.tsx
       - web/src/views/originLogic.ts
       - src/server/project-relative.ts
+      - web/src/views/StagesPanel.tsx
+      - web/src/views/stagesPanelLogic.ts
     # The conformance debt register: the code-vs-spec findings this tree carries
     # as DECLARED debt, grouped by the reason that explains them. `unclaimed`'s
     # one-way shape, for findings about code a spec does name.
