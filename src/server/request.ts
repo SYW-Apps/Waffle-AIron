@@ -519,6 +519,11 @@ export function mcpChangeChannels(body: unknown, projectId: string, response: un
   if (typeof name !== 'string') return [];
   if (WRITE_TOOL_PREFIXES.some((p) => name.startsWith(p))) return [`project:${projectId}`];
   if (MUTATING_HOST_TOOLS.has(name)) return [`project:${projectId}`, 'projects'];
+  // A checkpoint taken or removed changes what an open Stages tab lists; the projects list is unchanged and a list reads only.
+  if (name === 'sdd_checkpoint') {
+    const action = (msg.params?.arguments as { action?: unknown } | undefined)?.action;
+    return action === 'take' || action === 'remove' ? [`project:${projectId}`] : [];
+  }
   return [];
 }
 

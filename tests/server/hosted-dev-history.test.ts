@@ -374,7 +374,9 @@ describe('the dev history tools on the hosted data plane', () => {
     expect(requiredDataPlaneCapability('sdd_reset_dev')).toBe('project:write');
     const success = { jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: '{}' }] } };
     expect(mcpChangeChannels(call('sdd_reset_dev', { source: 'x' }), 'solo', success)).toEqual(['project:solo', 'projects']);
-    expect(mcpChangeChannels(call('sdd_checkpoint', { action: 'take' }), 'solo', success)).toEqual([]);
+    expect(mcpChangeChannels(call('sdd_checkpoint', { action: 'take' }), 'solo', success)).toEqual(['project:solo']);
+    expect(mcpChangeChannels(call('sdd_checkpoint', { action: 'remove', name: 'x' }), 'solo', success)).toEqual(['project:solo']);
+    expect(mcpChangeChannels(call('sdd_checkpoint', { action: 'list' }), 'solo', success)).toEqual([]);
   });
 
   it('route sdd_checkpoint and sdd_reset_dev to the project lifecycle on the BOUND record, a refusal shaped as a tool error', async () => {
