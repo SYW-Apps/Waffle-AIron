@@ -14,7 +14,10 @@ fields:
     type: string
     description: >-
       Its name, unique in the store: lowercase letters, digits, '.', '_' and '-', starting with a
-      letter or digit, at most 64 characters (so never '@', which names a released version)
+      letter or digit, ending with neither '.' nor a space, at most 64 characters (so never '@',
+      which names a released version); never a subcommand word of `wairon checkpoint` (list,
+      remove), and never a Windows device name (con, prn, aux, nul, com1-com9, lpt1-lpt9, with or
+      without an extension, in any case), since it names a folder
     optional: false
   - name: kept
     type: bool
@@ -54,4 +57,4 @@ methods:
       reset would lose changes no checkpoint holds
 sourcePath: src/models/history.ts
 createdAt: '2026-12-19T23:51:29.835Z'
-updatedAt: '2026-12-19T23:51:34.443Z'
+updatedAt: '2026-12-20T00:26:41.135Z'

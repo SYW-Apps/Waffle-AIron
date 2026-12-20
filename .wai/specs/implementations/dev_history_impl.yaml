@@ -19,52 +19,70 @@ methods:
         targetComponent: project_config_repository
         targetMethod: load
       - stepNumber: 3
+        description: >-
+          Take the spec-tree write lock of every project of the family, in one stable order, all or
+          none
+        type: call
+        targetComponent: dev_history
+        targetMethod: lockFamily
+      - stepNumber: 4
+        description: 'Everything holding the locks runs guarded: a failure releases them'
+        type: try
+        endStep: 17
+        catches:
+          - error: any failure
+            step: 20
+      - stepNumber: 5
         description: Read the checkpoints the store holds
         type: call
         targetComponent: checkpoint_store
         targetMethod: list
-      - stepNumber: 4
+      - stepNumber: 6
         description: >-
           The name: the one asked, else the UTC time now as YYYYMMDD-HHMMSS, with -2, -3, ...
           appended while a checkpoint holds it
         type: local
-      - stepNumber: 5
+      - stepNumber: 7
         description: A name that cannot be taken?
         type: branch
         condition: >-
           an asked name breaks the grammar (lowercase letters, digits, '.', '_', '-', starting with
-          a letter or digit, at most 64 characters) or a checkpoint already holds it
-        onFalseStep: 7
-      - stepNumber: 6
+          a letter or digit, ending with neither '.' nor a space, at most 64 characters), is a
+          subcommand word of `wairon checkpoint` (list, remove) or a Windows device name (con, prn,
+          aux, nul, com1-com9, lpt1-lpt9, with or without an extension, in any case), or a
+          checkpoint already holds it
+        onFalseStep: 9
+      - stepNumber: 8
         description: >-
-          Refuse, writing nothing, naming the grammar, or the checkpoint holding the name (remove it
-          first, or choose another)
+          Refuse, writing nothing, naming the rule it breaks, or the checkpoint holding the name
+          (remove it first, or choose another)
         type: throw
         error: the checkpoint name cannot be taken
-      - stepNumber: 7
-        label: each
+      - stepNumber: 9
         description: For each project it covers, in walk order
         type: loop
         loopKind: forEach
         over: the projects of the family, the bound project first
-        endStep: 10
-      - stepNumber: 8
+        endStep: 12
+      - stepNumber: 10
         description: Bind the project's own root for the next calls, restoring the binding afterwards
         type: local
-      - stepNumber: 9
+      - stepNumber: 11
         description: >-
-          Pack its tree export: its specs, catalogue, project.yaml, lock record, inputs lock, pinned
-          snapshots and contained parts (machine-local state never); its refusal stands
+          Pack its tree export: its specs, catalogue (inside .wai), project.yaml, lock record,
+          inputs lock, pinned snapshots and contained parts (machine-local state never); its refusal
+          stands
         type: call
         targetComponent: tree_transfer_orchestrator
         targetMethod: exportSpecTree
-      - stepNumber: 10
-        label: digest
-        description: Digest its design set, the checkpoint's record of what it holds
+      - stepNumber: 12
+        description: >-
+          Digest its design set, the checkpoint's record of what it holds; the lock held, nothing
+          moved between the export and the digest
         type: call
         targetComponent: tree_transfer_orchestrator
         targetMethod: designDigest
-      - stepNumber: 11
+      - stepNumber: 13
         description: >-
           Write the checkpoint: its name, keep, now, the request's by and via, and each project with
           its project id, alias path, digest and archive file (<position>.waitree), beside the
@@ -72,32 +90,48 @@ methods:
         type: call
         targetComponent: checkpoint_store
         targetMethod: write
-      - stepNumber: 12
+      - stepNumber: 14
         description: >-
           Choose the unkept checkpoints beyond history.checkpoints, the new one counted, oldest
           first; a kept one never counts and is never chosen
         type: local
-      - stepNumber: 13
+      - stepNumber: 15
         description: For each checkpoint chosen
         type: loop
         loopKind: forEach
         over: the unkept checkpoints beyond the cap, oldest first
-        endStep: 14
-      - stepNumber: 14
-        label: drop
+        endStep: 16
+      - stepNumber: 16
         description: Remove it
         type: call
         targetComponent: checkpoint_store
         targetMethod: remove
-      - stepNumber: 15
-        description: 'Log a checkpoint_taken entry: the name, the names dropped, now, by and via'
+      - stepNumber: 17
+        description: >-
+          Log a checkpoint_taken entry: the name, the names dropped, now, by and via (best effort: a
+          failed append is a diagnostic, never a failure)
         type: call
         targetComponent: dev_history
         targetMethod: log
-      - stepNumber: 16
+      - stepNumber: 18
+        description: Release the family's locks
+        type: call
+        targetComponent: dev_history
+        targetMethod: unlockFamily
+      - stepNumber: 19
         description: Answer the checkpoint and the names dropped
         type: return
         outcome: CheckpointTaken
+      - stepNumber: 20
+        label: release
+        description: On a failure, release the family's locks
+        type: call
+        targetComponent: dev_history
+        targetMethod: unlockFamily
+      - stepNumber: 21
+        description: Re-raise the failure as it was
+        type: throw
+        error: the failure the checkpoint raised
   - name: checkpoints
     narrative:
       - stepNumber: 1
@@ -112,34 +146,60 @@ methods:
   - name: removeCheckpoint
     narrative:
       - stepNumber: 1
+        description: Take the bound project's spec-tree write lock
+        type: call
+        targetComponent: spec_loader
+        targetMethod: lockTree
+      - stepNumber: 2
+        description: 'The removal runs holding it: a failure releases it'
+        type: try
+        endStep: 7
+        catches:
+          - error: any failure
+            step: 10
+      - stepNumber: 3
         description: Read the checkpoints the store holds
         type: call
         targetComponent: checkpoint_store
         targetMethod: list
-      - stepNumber: 2
+      - stepNumber: 4
         description: No such checkpoint?
         type: branch
         condition: none has the name
-        onFalseStep: 4
-      - stepNumber: 3
+        onFalseStep: 6
+      - stepNumber: 5
         description: Refuse naming the checkpoints the store holds
         type: throw
         error: no such checkpoint
-      - stepNumber: 4
-        label: remove
+      - stepNumber: 6
         description: Remove it, kept or not
         type: call
         targetComponent: checkpoint_store
         targetMethod: remove
-      - stepNumber: 5
-        description: 'Log a checkpoint_removed entry: the name, now, by and via'
+      - stepNumber: 7
+        description: 'Log a checkpoint_removed entry: the name, now, by and via (best effort)'
         type: call
         targetComponent: dev_history
         targetMethod: log
-      - stepNumber: 6
+      - stepNumber: 8
+        description: Release the lock
+        type: call
+        targetComponent: spec_loader
+        targetMethod: unlockTree
+      - stepNumber: 9
         description: Answer the checkpoint removed
         type: return
         outcome: Checkpoint
+      - stepNumber: 10
+        label: release
+        description: On a failure, release the lock
+        type: call
+        targetComponent: spec_loader
+        targetMethod: unlockTree
+      - stepNumber: 11
+        description: Re-raise the failure as it was
+        type: throw
+        error: the failure the removal raised
   - name: reset
     narrative:
       - stepNumber: 1
@@ -148,138 +208,55 @@ methods:
         targetComponent: dev_history
         targetMethod: family
       - stepNumber: 2
+        description: >-
+          Take the spec-tree write lock of every project of the family, in one stable order, all or
+          none
+        type: call
+        targetComponent: dev_history
+        targetMethod: lockFamily
+      - stepNumber: 3
+        description: 'Everything holding the locks runs guarded: a failure releases them'
+        type: try
+        endStep: 6
+        catches:
+          - error: any failure
+            step: 9
+      - stepNumber: 4
         description: Is the family's design as it stands held by one checkpoint?
         type: call
         targetComponent: dev_history
         targetMethod: held
-      - stepNumber: 3
-        description: Changes no checkpoint holds, and no discard?
-        type: branch
-        condition: the design is held by no checkpoint and the request does not ask discard
-        onFalseStep: 5
-      - stepNumber: 4
-        description: >-
-          Refuse, writing nothing, naming the projects whose design no checkpoint holds as it
-          stands: take a checkpoint (`wairon checkpoint`, sdd_checkpoint), or pass --discard to drop
-          those changes
-        type: throw
-        error: dev has changes no checkpoint holds
       - stepNumber: 5
-        label: sources
-        description: Read what each project is reset to (its refusals stand)
+        description: Judge the reset and stage every project's source (its refusals stand)
         type: call
         targetComponent: dev_history
-        targetMethod: sources
+        targetMethod: prepare
       - stepNumber: 6
-        description: For each project, in walk order
-        type: loop
-        loopKind: forEach
-        over: the plan's entries
-        endStep: 8
+        description: >-
+          Write it, or answer the dry run; discarded is whether the design as it stood was held by
+          no checkpoint
+        type: call
+        targetComponent: dev_history
+        targetMethod: apply
       - stepNumber: 7
-        description: Bind the project's own root for the next call, restoring the binding afterwards
-        type: local
+        description: Release the family's locks
+        type: call
+        targetComponent: dev_history
+        targetMethod: unlockFamily
       - stepNumber: 8
-        label: stage
-        description: Stage its source in its root and judge it
-        type: call
-        targetComponent: dev_history
-        targetMethod: stage
+        description: Answer what each project was, or would be, reset to
+        type: return
+        outcome: ResetOutcome
       - stepNumber: 9
-        description: Any project refused?
-        type: branch
-        condition: a staging names problems
-        onFalseStep: 12
+        label: release
+        description: On a failure, release the family's locks
+        type: call
+        targetComponent: dev_history
+        targetMethod: unlockFamily
       - stepNumber: 10
-        description: Throw every staging away
-        type: call
-        targetComponent: dev_history
-        targetMethod: discard
-      - stepNumber: 11
-        description: Refuse, writing nothing, naming each project and each of its problems
+        description: Re-raise the failure as it was
         type: throw
-        error: the reset is refused
-      - stepNumber: 12
-        label: dry
-        description: A dry run?
-        type: branch
-        condition: the request asks dryRun
-        onFalseStep: 15
-      - stepNumber: 13
-        description: Throw every staging away
-        type: call
-        targetComponent: dev_history
-        targetMethod: discard
-      - stepNumber: 14
-        description: >-
-          Answer what each project would be reset to, whether the design as it stands would be
-          discarded, wrote false
-        type: return
-        outcome: dry run
-      - stepNumber: 15
-        label: commit
-        description: 'The swaps run guarded: a failure puts back every project already swapped'
-        type: try
-        endStep: 18
-        catches:
-          - error: any failure, a CommitFailure included
-            step: 22
-      - stepNumber: 16
-        description: For each staging, the members by their depth, deepest first, then the bound project last
-        type: loop
-        loopKind: forEach
-        over: the stagings, deepest first, the bound project last
-        endStep: 18
-      - stepNumber: 17
-        description: Bind the project's own root for the next call, restoring the binding afterwards
-        type: local
-      - stepNumber: 18
-        label: swap
-        description: >-
-          Swap its design set in from its staged copy, and count it as committed with the backup its
-          commit answered
-        type: call
-        targetComponent: tree_transfer_orchestrator
-        targetMethod: commitStagedDesign
-      - stepNumber: 19
-        description: For each project reset
-        type: loop
-        loopKind: forEach
-        over: the projects reset
-        endStep: 20
-      - stepNumber: 20
-        label: log
-        description: >-
-          Log a reset entry at the project's own root (bound for the call, then restored): the
-          source, whether the design as it stood was discarded, now, by and via
-        type: call
-        targetComponent: dev_history
-        targetMethod: log
-      - stepNumber: 21
-        description: >-
-          Answer what each project was reset to, whether the design as it stood was discarded, wrote
-          true
-        type: return
-        outcome: reset
-      - stepNumber: 22
-        label: undo
-        description: >-
-          Put back every project already swapped, the last first (the one whose swap failed was
-          undone by its own commit)
-        type: call
-        targetComponent: dev_history
-        targetMethod: undo
-      - stepNumber: 23
-        description: Throw away every staging not committed
-        type: call
-        targetComponent: dev_history
-        targetMethod: discard
-      - stepNumber: 24
-        description: >-
-          Raise the failure naming the project whose swap failed and its cause, and every path the
-          undo and the discard left behind (none: dev is as it was)
-        type: throw
-        error: the reset failed
+        error: the failure the reset raised
   - name: log
     narrative:
       - stepNumber: 1
@@ -305,15 +282,26 @@ methods:
         type: return
         outcome: not logged
       - stepNumber: 5
-        label: append
+        description: 'The append is best effort: a failure never fails the action it records'
+        type: try
+        endStep: 6
+        catches:
+          - error: any failure
+            step: 8
+      - stepNumber: 6
         description: Append the entry, keeping history.logEntries entries
         type: call
         targetComponent: history_log_store
         targetMethod: append
-      - stepNumber: 6
+      - stepNumber: 7
         description: Done
         type: return
         outcome: logged
+      - stepNumber: 8
+        label: appendFailed
+        description: Report the failed append as a diagnostic (the log file and why) and return without raising
+        type: return
+        outcome: 'not logged: diagnostic'
   - name: family
     narrative:
       - stepNumber: 1
@@ -564,8 +552,10 @@ methods:
       - stepNumber: 6
         description: >-
           Judge it: ProjectConfig.resetProblems of dev's configuration against the source's, with
-          the aliases the source uses (each alias its inputs lock pins, and each member alias it
-          declares)
+          the aliases the source uses (each alias its inputs lock pins, each member alias it
+          declares, and each path external its configuration declares): another project id, other
+          parts, another specs folder, a catalogue outside .wai other than dev's, an alias declared
+          differently
         type: local
       - stepNumber: 7
         description: Refused?
@@ -629,6 +619,203 @@ methods:
         description: Answer each path left behind
         type: return
         outcome: leftovers
+  - name: prepare
+    narrative:
+      - stepNumber: 1
+        description: Changes no checkpoint holds, and no discard?
+        type: branch
+        condition: held is false and the request does not ask discard
+        onFalseStep: 3
+      - stepNumber: 2
+        description: >-
+          Refuse, writing nothing, naming the projects whose design no checkpoint holds as it
+          stands: take a checkpoint (`wairon checkpoint`, sdd_checkpoint), or pass --discard to drop
+          those changes
+        type: throw
+        error: dev has changes no checkpoint holds
+      - stepNumber: 3
+        description: Read what each project is reset to (its refusals stand)
+        type: call
+        targetComponent: dev_history
+        targetMethod: sources
+      - stepNumber: 4
+        description: For each project, in walk order
+        type: loop
+        loopKind: forEach
+        over: the plan's entries
+        endStep: 6
+      - stepNumber: 5
+        description: Bind the project's own root for the next call, restoring the binding afterwards
+        type: local
+      - stepNumber: 6
+        description: Stage its source in its root and judge it
+        type: call
+        targetComponent: dev_history
+        targetMethod: stage
+      - stepNumber: 7
+        description: Any project refused?
+        type: branch
+        condition: a staging names problems
+        onFalseStep: 10
+      - stepNumber: 8
+        description: Throw every staging away
+        type: call
+        targetComponent: dev_history
+        targetMethod: discard
+      - stepNumber: 9
+        description: Refuse, writing nothing, naming each project and each of its problems
+        type: throw
+        error: the reset is refused
+      - stepNumber: 10
+        description: Answer the stagings
+        type: return
+        outcome: stagings
+  - name: apply
+    narrative:
+      - stepNumber: 1
+        description: A dry run?
+        type: branch
+        condition: the request asks dryRun
+        onFalseStep: 4
+      - stepNumber: 2
+        description: Throw every staging away
+        type: call
+        targetComponent: dev_history
+        targetMethod: discard
+      - stepNumber: 3
+        description: >-
+          Answer what each project would be reset to, whether the design as it stands would be
+          discarded, wrote false
+        type: return
+        outcome: dry run
+      - stepNumber: 4
+        description: 'The swaps run guarded: a failure puts back every project already swapped'
+        type: try
+        endStep: 7
+        catches:
+          - error: any failure, a CommitFailure included
+            step: 11
+      - stepNumber: 5
+        description: For each staging, the members by their depth, deepest first, then the bound project last
+        type: loop
+        loopKind: forEach
+        over: the stagings, deepest first, the bound project last
+        endStep: 7
+      - stepNumber: 6
+        description: Bind the project's own root for the next call, restoring the binding afterwards
+        type: local
+      - stepNumber: 7
+        description: >-
+          Swap its design set in from its staged copy, and count it as committed with the backup its
+          commit answered
+        type: call
+        targetComponent: tree_transfer_orchestrator
+        targetMethod: commitStagedDesign
+      - stepNumber: 8
+        description: For each project reset
+        type: loop
+        loopKind: forEach
+        over: the projects reset
+        endStep: 9
+      - stepNumber: 9
+        description: >-
+          Log a reset entry at the project's own root (bound for the call, then restored): the
+          source, whether the design as it stood was discarded, now, by and via (best effort: a
+          failed append never fails the reset)
+        type: call
+        targetComponent: dev_history
+        targetMethod: log
+      - stepNumber: 10
+        description: >-
+          Answer what each project was reset to, whether the design as it stood was discarded, wrote
+          true
+        type: return
+        outcome: reset
+      - stepNumber: 11
+        label: undo
+        description: >-
+          Put back every project already swapped, the last first (the one whose swap failed was
+          undone by its own commit)
+        type: call
+        targetComponent: dev_history
+        targetMethod: undo
+      - stepNumber: 12
+        description: Throw away every staging not committed
+        type: call
+        targetComponent: dev_history
+        targetMethod: discard
+      - stepNumber: 13
+        description: >-
+          Raise the failure naming the project whose swap failed and its cause, and every path the
+          undo and the discard left behind (none: dev is as it was)
+        type: throw
+        error: the reset failed
+  - name: lockFamily
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Order the projects by root directory: one stable order, so two checkpoints or resets of
+          overlapping families never deadlock
+        type: local
+      - stepNumber: 2
+        description: 'Every lock is taken guarded: a failure releases the ones taken'
+        type: try
+        endStep: 5
+        catches:
+          - error: any failure
+            step: 7
+      - stepNumber: 3
+        description: For each project, in that order
+        type: loop
+        loopKind: forEach
+        over: the projects by root directory
+        endStep: 5
+      - stepNumber: 4
+        description: Bind the project's own root for the next call, restoring the binding afterwards
+        type: local
+      - stepNumber: 5
+        description: >-
+          Take its spec-tree write lock (re-entered when this process holds it already, as a hosted
+          caller does), counted as taken
+        type: call
+        targetComponent: spec_loader
+        targetMethod: lockTree
+      - stepNumber: 6
+        description: Every lock is held
+        type: return
+        outcome: held
+      - stepNumber: 7
+        label: release
+        description: On a failure, release the locks taken so far
+        type: call
+        targetComponent: dev_history
+        targetMethod: unlockFamily
+      - stepNumber: 8
+        description: 'Re-raise the failure as it was: nothing is held'
+        type: throw
+        error: the failure the locking raised
+  - name: unlockFamily
+    narrative:
+      - stepNumber: 1
+        description: For each project, the last locked first
+        type: loop
+        loopKind: forEach
+        over: the projects in reverse lock order
+        endStep: 3
+      - stepNumber: 2
+        description: Bind the project's own root for the next call, restoring the binding afterwards
+        type: local
+      - stepNumber: 3
+        description: >-
+          Release its spec-tree write lock (one not held is skipped; a failure is noted and the next
+          released)
+        type: call
+        targetComponent: spec_loader
+        targetMethod: unlockTree
+      - stepNumber: 4
+        description: Done
+        type: return
+        outcome: released
 status: complete
 createdAt: '2026-12-19T23:55:55.909Z'
-updatedAt: '2026-12-20T00:11:50.969Z'
+updatedAt: '2026-12-20T00:26:38.677Z'

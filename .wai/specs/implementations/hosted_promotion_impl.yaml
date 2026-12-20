@@ -52,9 +52,9 @@ methods:
       - stepNumber: 7
         description: >-
           Order the records to lock: this project's and each authorized member's (every project of
-          its family subtree), by record id, so two family promotions never wait on each other; and
-          set the run's members to the authorized members' project ids, so the gate refuses a family
-          that differs from what was authorized and locked
+          its family subtree), by record id, so two family actions never deadlock; and set the run's
+          members to the authorized members' project ids, so the gate refuses a family that differs
+          from what was authorized and locked
         type: local
       - stepNumber: 8
         description: >-
@@ -429,4 +429,4 @@ methods:
         error: the failure the locking raised
 status: complete
 createdAt: '2026-12-19T02:56:01.654Z'
-updatedAt: '2026-12-20T00:15:41.027Z'
+updatedAt: '2026-12-20T00:26:46.877Z'

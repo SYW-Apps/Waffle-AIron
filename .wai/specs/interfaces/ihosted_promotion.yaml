@@ -155,12 +155,13 @@ methods:
   - name: hold
     description: >-
       Take the tree write lock of each named record, in the order given (the caller orders them by
-      record id, so a promotion, a checkpoint and a reset of overlapping families never wait on each
-      other), each with its own root bound in its own repository scope (a record that has no root
-      refuses, "Unknown project"). All or none: a failure releases every lock it took, the last
-      first (release), before it is re-raised, so a caller that called it holds nothing then. On
-      success every lock is held and the acted-on project's root is bound again. The one acquisition
-      path of a family promotion, checkpoint and reset; release is its pair.
+      record id, so a promotion, a checkpoint and a reset of overlapping families never deadlock:
+      one waits for the other, never each for the other), each with its own root bound in its own
+      repository scope (a record that has no root refuses, "Unknown project"). All or none: a
+      failure releases every lock it took, the last first (release), before it is re-raised, so a
+      caller that called it holds nothing then. On success every lock is held and the acted-on
+      project's root is bound again. The one acquisition path of a family promotion, checkpoint and
+      reset; release is its pair.
     signature: 'hold(ids: list<string>, projectId: string): void'
     returns: void
     params:
@@ -173,4 +174,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-12-19T02:55:49.478Z'
-updatedAt: '2026-12-20T00:14:21.491Z'
+updatedAt: '2026-12-20T00:26:44.870Z'

@@ -398,17 +398,23 @@ methods:
       - name: used
         type: list<string>
         description: >-
-          The aliases the source's design uses: every alias its inputs lock pins, and every member
-          alias it declares
+          The aliases the source's inputs lock pins and the member aliases it declares (its path
+          externals are read from source itself)
     returns: list<string>
     description: >-
       What refuses resetting this project's dev to the source, each one sentence naming the
       difference: another effective project id; other parts (a part one declares that the other does
-      not, or the same alias at another path); an alias the source uses that this configuration
-      declares differently: missing, with another source, or reading another stage (members and
-      externals alike; a description is no difference). Empty when the reset may be written. An
-      alias this configuration declares that the source does not use is no problem: nothing in the
-      restored design uses it, so it owes no input.
+      not, or the same alias at another path); another specs folder (paths.specsDir, which stays
+      dev's, so the source's specs would land elsewhere); a catalogue folder the source names
+      outside .wai that differs from this configuration's (no archive carries a folder outside .wai,
+      so its content cannot be restored; a catalogue outside .wai that both name alike is shared,
+      read live and left as it is); an alias the source uses that this configuration declares
+      differently: missing, with another source, or reading another stage (members and externals
+      alike; a description is no difference). The aliases the source uses are those `used` names
+      plus every path external (a `../` source) the source's configuration declares, which reads dev
+      live and so has no inputs-lock entry. Empty when the reset may be written. An alias this
+      configuration declares that the source does not use is no problem: nothing in the restored
+      design uses it, so it owes no input.
 sourcePath: src/models/project.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-12-19T23:52:26.654Z'
+updatedAt: '2026-12-20T00:24:44.502Z'

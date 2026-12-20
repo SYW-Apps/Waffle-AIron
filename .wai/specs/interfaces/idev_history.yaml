@@ -10,12 +10,17 @@ methods:
       Take a checkpoint of dev's design: for the bound project and each project member of its family
       at every depth (family), each project's tree export and the digest of its design set, written
       as one checkpoint under the name asked or the default (the UTC time, YYYYMMDD-HHMMSS, suffixed
-      -2, -3, ... while taken). Refused wherever family refuses, and for a name outside the grammar
-      (lowercase letters, digits, '.', '_', '-', starting with a letter or digit, at most 64
-      characters) or one a checkpoint holds (remove it first, or choose another). Then the unkept
-      checkpoints beyond history.checkpoints, the new one counted, are removed oldest first (kept
-      ones never count), and a checkpoint_taken entry naming them is logged. Answers the checkpoint
-      and the names dropped.
+      -2, -3, ... while taken), holding the spec-tree write lock of every project of the family
+      (lockFamily) from the name check to the last write, so no spec write lands between a project's
+      export and its digest. Refused wherever family refuses, and for a name outside the grammar or
+      one a checkpoint holds (remove it first, or choose another). The grammar: lowercase letters,
+      digits, '.', '_' and '-', starting with a letter or digit, ending with neither '.' nor a
+      space, at most 64 characters (so never '@'); never a word `wairon checkpoint` takes as a
+      subcommand (list, remove); never a Windows device name (con, prn, aux, nul, com1-com9,
+      lpt1-lpt9), with or without an extension. Then the unkept checkpoints beyond
+      history.checkpoints, the new one counted, are removed oldest first (kept ones never count),
+      and a checkpoint_taken entry naming them is logged (best effort). Answers the checkpoint and
+      the names dropped.
     signature: 'takeCheckpoint(request: CheckpointRequest): CheckpointTaken'
     returns: CheckpointTaken
     params:
@@ -33,8 +38,9 @@ methods:
     effect: read
   - name: removeCheckpoint
     description: >-
-      Remove one checkpoint, kept or not, and log a checkpoint_removed entry. Refused naming the
-      checkpoints the store holds when none has the name. Answers the checkpoint removed.
+      Remove one checkpoint, kept or not, holding the bound project's spec-tree write lock, and log
+      a checkpoint_removed entry (best effort). Refused naming the checkpoints the store holds when
+      none has the name. Answers the checkpoint removed.
     signature: 'removeCheckpoint(name: string, by: string, via?: string): Checkpoint'
     returns: Checkpoint
     params:
@@ -52,25 +58,26 @@ methods:
   - name: reset
     description: >-
       Replace dev's design with a checkpoint's or a released version's, for the bound project and
-      each project member of its family at every depth, all or nothing. What each project's dev gets
-      is its source's design set: its specs, catalogue, lock record, inputs lock and pinned
-      snapshots, and the policy fields of its project.yaml (projectType, rules, composition,
-      network, pack selections, catalogue folder); every other setting of its project.yaml (name,
-      id, stages, history, externals, members, targets, paths and the rest) and every other file of
-      its .wai stay dev's. So the lock stands as it was recorded: no new approval is owed, and a
-      reset never locks. Refused, writing nothing, naming each reason and its fix: wherever family
-      refuses; while the family's design as it stands is held by no one checkpoint (held), unless
-      discard was asked (take one with `wairon checkpoint`, or pass --discard); wherever sources
-      refuses (no such checkpoint, or one holding another family; a stage the ladder lacks, dev, a
-      number the stage's folder does not hold or whose copy is not the version the stage's history
-      released; a member with no version of the key its parent's version records, or a family other
-      than the version recorded); and for any project whose source holds another project id, other
-      parts, or uses an alias dev declares differently (ProjectConfig.resetProblems). With dryRun,
-      the same judgement and answer, nothing written. Otherwise each project's design is swapped in,
-      members deepest first and the bound project last, and a failed swap puts back every project
-      already swapped, the last first, before it is raised naming the project and every path left
-      behind. Each project reset logs a reset entry at its own root. Answers what each project was
-      reset to.
+      each project member of its family at every depth, all or nothing, holding the spec-tree write
+      lock of every project of the family (lockFamily) from the check of what checkpoints hold to
+      the last swap, so no spec write lands in between. What each project's dev gets is its source's
+      design set, exactly what the archive carries inside its .wai: its specs, its catalogue when
+      that lies inside .wai, lock record, inputs lock and pinned snapshots, and the policy fields of
+      its project.yaml (projectType, rules, composition, network, pack selections, catalogue
+      folder); every other setting of its project.yaml (name, id, stages, history, externals,
+      members, targets, paths and the rest), every other file of its .wai and a catalogue outside
+      .wai (shared, read live) stay as they are. So the lock stands as it was recorded: no new
+      approval is owed, and a reset never locks. Refused, writing nothing, naming each reason and
+      its fix: wherever family refuses; while the family's design as it stands is held by no one
+      checkpoint (held), unless discard was asked (take one with `wairon checkpoint`, or pass
+      --discard); wherever sources refuses; and for any project whose source holds another project
+      id, other parts, another specs folder, a catalogue outside .wai other than dev's (it cannot be
+      restored), or uses an alias, its path externals included, that dev declares differently
+      (ProjectConfig.resetProblems). With dryRun, the same judgement and answer, nothing written.
+      Otherwise each project's design is swapped in, members deepest first and the bound project
+      last, and a failed swap puts back every project already swapped, the last first, before it is
+      raised naming the project and every path left behind. Each project reset logs a reset entry at
+      its own root (best effort). Answers what each project was reset to.
     signature: 'reset(request: ResetRequest): ResetOutcome'
     returns: ResetOutcome
     params:
@@ -83,7 +90,9 @@ methods:
       Append one entry to the bound project's history log, keeping history.logEntries entries: only
       for a git-less local project whose history.log is on. With git (git's log is the history), on
       a hosting server (whose history is the instance audit; the binding carries a record placement)
-      or with history.log false, nothing is written and nothing refuses.
+      or with history.log false, nothing is written. Best effort, never raising: an append that
+      fails is reported as a diagnostic, so a lock, a checkpoint or a reset already written never
+      turns into a failure for its log entry.
     signature: 'log(entry: HistoryEntry): void'
     returns: void
     params:
@@ -123,9 +132,12 @@ methods:
       Whether one checkpoint of the bound project holds the family's design exactly as it stands:
       the digest of each project's design set, each read at its own root, equal to what one
       checkpoint records for every project of the family and for no other (Checkpoint.holds). The
-      strict reading of 'changes no checkpoint holds': a design held only by a released version, or
-      by a lock record (which records digests, not the design), is not held, since a reset to
-      another source could not bring it back from there whole.
+      strict reading of 'changes no checkpoint holds'. The rule exists so a reset never discards
+      dev's working state unsaved: a checkpoint is where dev's working state is saved. A released
+      version can be reset to as well (`wairon reset <stage>@<n>`), but it is a release, not dev's
+      working state, so dev matching one is not counted as saved: the user checkpoints first or
+      passes discard, and the lock record, which holds digests and not the design, counts for
+      nothing here.
     signature: 'held(family: list<ProjectNode>): bool'
     returns: bool
     params:
@@ -197,6 +209,73 @@ methods:
         type: list<ResetStaging>
         description: The stagings committed, in commit order
     effect: write
+  - name: lockFamily
+    description: >-
+      Take the spec-tree write lock (spec_loader.lockTree, the cross-process lock every spec write
+      takes, reentrant within the process) of each project of the family, in one stable order (by
+      root directory), so two checkpoints or resets of overlapping families never deadlock. All or
+      none: a failure releases the locks it took (unlockFamily) before it is re-raised. On a hosting
+      server the caller already holds every record's tree write lock (hosted_promotion.hold), which
+      is the same lock, so taking it again here re-enters it: one rule local and hosted.
+    signature: 'lockFamily(family: list<ProjectNode>): void'
+    returns: void
+    params:
+      - name: family
+        type: list<ProjectNode>
+        description: The projects, as family answered them
+    effect: io
+  - name: unlockFamily
+    description: >-
+      Release the spec-tree write lock of each project of the family, the last taken first, each
+      with its root bound; one this process does not hold is skipped. Best effort, never raising.
+    signature: 'unlockFamily(family: list<ProjectNode>): void'
+    returns: void
+    params:
+      - name: family
+        type: list<ProjectNode>
+        description: The projects whose locks to release
+    effect: io
+  - name: prepare
+    description: >-
+      Everything a reset judges before it writes, holding the family's locks: refused while the
+      design is held by no checkpoint and discard is not asked; the sources read (sources); each
+      project's source staged in its root and judged (stage); when any project has problems, every
+      staging thrown away and the reset refused naming each project and each problem. Answers the
+      stagings, each without problems.
+    signature: 'prepare(request: ResetRequest, family: list<ProjectNode>, held: bool): list<ResetStaging>'
+    returns: list<ResetStaging>
+    params:
+      - name: request
+        type: ResetRequest
+        description: The reset
+      - name: family
+        type: list<ProjectNode>
+        description: The projects it covers
+      - name: held
+        type: bool
+        description: Whether one checkpoint holds the family's design as it stands (held)
+    effect: io
+  - name: apply
+    description: >-
+      Write a judged reset, holding the family's locks: on a dry run, throw every staging away and
+      answer what each project would be reset to; otherwise swap each project's design set in,
+      members deepest first and the bound project last, and log a reset entry at each project's root
+      (best effort); a failed swap puts back every project already swapped, the last first, throws
+      away the stagings not committed, and raises naming the project, its cause and every path left
+      behind.
+    signature: 'apply(request: ResetRequest, stagings: list<ResetStaging>, discarded: bool): ResetOutcome'
+    returns: ResetOutcome
+    params:
+      - name: request
+        type: ResetRequest
+        description: The reset
+      - name: stagings
+        type: list<ResetStaging>
+        description: The judged stagings
+      - name: discarded
+        type: bool
+        description: Whether the design as it stood was held by no checkpoint, so the reset drops it
+    effect: write
 status: complete
 createdAt: '2026-12-19T23:55:28.240Z'
-updatedAt: '2026-12-19T23:55:28.855Z'
+updatedAt: '2026-12-20T00:25:22.929Z'

@@ -128,14 +128,16 @@ methods:
   - name: commitStagedDesign
     description: >-
       The second half of a reset, in place of commitStagedSpecTree: swap only the design set of the
-      staged tree's own root and its contained parts into the destination (project.yaml as the
-      caller merged it in the staged copy, the specs and catalogue folders, the lock record, the
-      inputs lock and the pinned snapshots), all or nothing within the process, every other file of
-      the destination's .wai left as it is, and the chained project roots the staged copy also
-      carries never moved (each is reset from its own source). Success or failure, it drops the spec
-      repository's cached index; on success it removes the staging directory and answers what was
-      written and where the backup went, which restoreStagedDesign undoes. A failed swap is undone
-      before its CommitFailure is raised unchanged.
+      staged tree's own root and its contained parts into the destination, all or nothing within the
+      process. The design set is exactly what a tree archive carries of a project's design, all
+      inside its .wai: project.yaml as the caller merged it in the staged copy, the specs folder,
+      the catalogue folder when it lies inside .wai (one outside .wai is shared, read live and never
+      moved), the lock record, the inputs lock and the pinned snapshots; every other file of the
+      destination's .wai is left as it is, and the chained project roots the staged copy also
+      carries are never moved (each is reset from its own source). Success or failure, it drops the
+      spec repository's cached index; on success it removes the staging directory and answers what
+      was written and where the backup went, which restoreStagedDesign undoes. A failed swap is
+      undone before its CommitFailure is raised unchanged.
     signature: 'commitStagedDesign(staged: staged_spec_tree): result<TreeImportResult, commit_failure>'
     returns: result<TreeImportResult, commit_failure>
     params:
@@ -170,4 +172,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-08-12T17:24:29.791Z'
-updatedAt: '2026-12-19T23:54:05.371Z'
+updatedAt: '2026-12-20T00:24:58.707Z'

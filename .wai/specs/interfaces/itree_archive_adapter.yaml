@@ -231,19 +231,23 @@ methods:
       Swap only the DESIGN SET of each named staged root into place, all or nothing within the
       process: a reset's commit, which replaces dev's design and leaves every other file of the
       project's .wai as it is (its context, generated outputs, agents, stage store, history log,
-      checkpoints, reviews and anything else). A root's design set is its .wai/project.yaml (the
-      staged one, already merged by the caller), its specs folder (the folder the configuration
-      names, else .wai/specs), its catalogue folder (ProjectConfig.catalogueFolder), its lock record
-      (.wai/lock.json), its inputs lock (.wai/inputs.lock.yaml) and its pinned snapshots
-      (.wai/externals/), each present or absent as the staged copy has it. First each named root's
-      live design set is moved aside into one timestamped backup inside the destination root, under
-      .wai-backups/, kept at its relative paths, and recorded; then each staged item is moved into
-      place. A root the staging directory holds but the call does not name (a contained project
-      member the archive carried, which a reset takes from its own source) is never moved. When any
-      move fails, what was done is undone, every action best effort (committed items removed,
-      set-aside items moved back, created folders removed deepest first), and a CommitFailure is
-      raised with the original cause and, as data, every path left behind. Answers the backup
-      directory.
+      checkpoints, reviews, the spec tree's write lock and anything else). The design set is exactly
+      what a tree archive carries of a project's design, all inside its .wai: its project.yaml (the
+      staged one, already merged by the caller), its specs folder, its catalogue folder when it lies
+      inside .wai, its lock record (.wai/lock.json), its inputs lock (.wai/inputs.lock.yaml) and its
+      pinned snapshots (.wai/externals/), each present or absent as the staged copy has it. Each
+      item's path is read from both configurations: what is set aside from the live project.yaml,
+      what is moved in from the staged one (so a catalogue folder the reset changes is set aside at
+      dev's path and moved in at the source's). A catalogue folder outside .wai (a shared
+      ../catalogue, or a folder at the project root) is no part of it, on either side: it is shared,
+      read live, and never moved. First each named root's live design set is moved aside into one
+      timestamped backup inside the destination root, under .wai-backups/, kept at its relative
+      paths, and recorded; then each staged item is moved into place. A root the staging directory
+      holds but the call does not name (a contained project member the archive carried, which a
+      reset takes from its own source) is never moved. When any move fails, what was done is undone,
+      every action best effort (committed items removed, set-aside items moved back, created folders
+      removed deepest first), and a CommitFailure is raised with the original cause and, as data,
+      every path left behind. Answers the backup directory.
     signature: >-
       commitStagedDesign(stagingDir: string, destDir: string, roots: list<string>): result<string,
       commit_failure>
@@ -283,13 +287,14 @@ methods:
     effect: io
   - name: designDigest
     description: >-
-      The SHA-256 digest of a project root's design set as a reset replaces it: for the root and
-      each contained part, the files of its specs folder, catalogue folder, lock record, inputs lock
-      and pinned snapshots, each by its project-relative path (POSIX, sorted) and bytes, and the
-      policy fields of its project.yaml (projectType, rules, composition, network, extensions.packs,
-      catalogue) in canonical JSON, never its other settings. Two roots holding the same design set
-      digest alike; any change to what a reset would replace changes it. A root with no .wai digests
-      the empty set.
+      The SHA-256 digest of a project root's design set as a reset replaces it, exactly what a tree
+      archive carries of its design: for the root and each contained part, the files of its specs
+      folder, of its catalogue folder when that lies inside .wai (a catalogue outside .wai is
+      shared, read live and left out), its lock record, inputs lock and pinned snapshots, each by
+      its project-relative path (POSIX, sorted) and bytes, and the policy fields of its project.yaml
+      (projectType, rules, composition, network, extensions.packs, catalogue) in canonical JSON,
+      never its other settings. Two roots holding the same design set digest alike; any change to
+      what a reset would replace changes it. A root with no .wai digests the empty set.
     signature: 'designDigest(root: string): string'
     returns: string
     params:
@@ -301,4 +306,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-08-12T17:24:09.167Z'
-updatedAt: '2026-12-19T23:53:40.600Z'
+updatedAt: '2026-12-20T00:24:51.558Z'

@@ -452,9 +452,12 @@ methods:
       project:read over the project's own record and reads its checkpoints
       (hosted_dev_history.checkpoints); remove needs project:write over it and removes one
       (hosted_dev_history.remove); take needs project:write over it and project:read over every
-      member record of its family subtree, since a family root's checkpoint copies each member's
-      design (authorizeFamily with project:read, a member record taking one alone refused), and
-      takes it (hosted_dev_history.take). `approval` refuses as `no` does: a checkpoint runs no
+      member record of its family subtree (authorizeFamily with project:read, a member record taking
+      one alone refused), and takes it (hosted_dev_history.take). Why read and not write over the
+      members: a checkpoint writes only the project's own checkpoint store, outside every tree, and
+      only reads each member's design (a copy the caller may read anyway); nothing of a member
+      changes. The reset that would later write a member's design from that checkpoint needs
+      project:write over every member then. `approval` refuses as `no` does: a checkpoint runs no
       approval request. Who takes or removes it is the caller's authenticated subject, and the agent
       label is the one the call names, else the caller's token label. A take or a remove that wrote
       appends a best-effort audit event (checkpoint.taken naming the checkpoint and the names the
@@ -525,4 +528,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-16T00:08:59.412Z'
-updatedAt: '2026-12-20T00:06:22.180Z'
+updatedAt: '2026-12-20T00:26:51.886Z'

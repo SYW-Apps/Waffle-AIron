@@ -420,15 +420,18 @@ methods:
     narrative: []
     intent: >-
       Derive one timestamped backup folder under the destination's .wai-backups/ and record every
-      folder created. For each named root, read its live configuration for the specs and catalogue
-      folders, then move each live design item that exists (project.yaml, the specs folder, the
-      catalogue folder, lock.json, inputs.lock.yaml, externals/) into the backup at its relative
-      path, recording it as set aside; then move each staged design item that exists into place (its
-      parent folder made when missing and recorded), recording it as committed. A root not named is
-      never touched. Any move failure undoes what was done, every action best effort (committed
-      items removed, set-aside items moved back, recorded folders removed deepest first, each only
-      when empty), and raises a CommitFailure with the original cause and every path not undone as
-      its leftovers. Answers the backup folder.
+      folder created. For each named root, read the live configuration for the items to set aside
+      and the staged configuration for the items to move in (the specs folder; the catalogue folder
+      only where it lies inside .wai, a catalogue outside .wai being shared and never moved); then
+      move each live design item that exists (project.yaml, the specs folder, the catalogue folder
+      inside .wai, lock.json, inputs.lock.yaml, externals/) into the backup at its relative path,
+      recording it as set aside, and move each staged design item that exists into place (its parent
+      folder made when missing and recorded), recording it as committed. Nothing else in .wai is
+      touched, the spec tree's write lock file included. A root not named is never touched. Any move
+      failure undoes what was done, every action best effort (committed items removed, set-aside
+      items moved back, recorded folders removed deepest first, each only when empty), and raises a
+      CommitFailure with the original cause and every path not undone as its leftovers. Answers the
+      backup folder.
     calls:
       - files_adapter.exists
       - files_adapter.readText
@@ -451,10 +454,11 @@ methods:
     narrative: []
     intent: >-
       Read the root's configuration (and each contained part's) for its specs and catalogue folders
-      and its policy fields; list every file of the design set recursively, each by its
-      project-relative POSIX path, sorted; hash path and bytes of each in order, then the policy
-      fields of each project.yaml in canonical JSON (sorted keys), into one SHA-256 digest answered
-      as sha256:<hex>. Reads only; a missing item contributes nothing.
+      and its policy fields; list every file of the design set recursively (the catalogue only where
+      its folder lies inside .wai), each by its project-relative POSIX path, sorted; hash path and
+      bytes of each in order, then the policy fields of each project.yaml in canonical JSON (sorted
+      keys), into one SHA-256 digest answered as sha256:<hex>. Reads only; a missing item
+      contributes nothing.
     calls:
       - files_adapter.exists
       - files_adapter.readText
@@ -462,4 +466,4 @@ methods:
       - files_adapter.listEntries
 status: complete
 createdAt: '2026-08-12T17:25:38.862Z'
-updatedAt: '2026-12-19T23:53:51.627Z'
+updatedAt: '2026-12-20T00:24:55.253Z'

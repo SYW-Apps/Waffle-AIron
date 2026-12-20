@@ -185,7 +185,7 @@ methods:
       - stepNumber: 3
         description: >-
           Order the records to lock: this project's and each authorized member's, by record id, so a
-          checkpoint, a reset and a promotion of overlapping families never wait on each other
+          checkpoint, a reset and a promotion of overlapping families never deadlock
         type: local
       - stepNumber: 4
         description: >-
@@ -233,4 +233,4 @@ methods:
         error: the failure the locking raised
 status: complete
 createdAt: '2026-12-20T00:05:55.686Z'
-updatedAt: '2026-12-20T00:16:03.513Z'
+updatedAt: '2026-12-20T00:26:49.074Z'
