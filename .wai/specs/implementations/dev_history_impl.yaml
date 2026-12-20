@@ -113,15 +113,17 @@ methods:
         targetMethod: write
       - stepNumber: 18
         description: >-
-          Choose the unkept checkpoints beyond history.checkpoints, the new one counted, oldest
-          first; a kept one never counts and is never chosen
-        type: local
-      - stepNumber: 19
-        description: For each checkpoint chosen
+          For each unkept checkpoint beyond history.checkpoints, the new one counted, oldest first
+          (a kept one never counts and is never chosen)
         type: loop
         loopKind: forEach
         over: the unkept checkpoints beyond the cap, oldest first
         endStep: 20
+      - stepNumber: 19
+        description: Renew the family's locks before this checkpoint is removed (keep-alive)
+        type: call
+        targetComponent: dev_history
+        targetMethod: renewFamily
       - stepNumber: 20
         description: Remove it
         type: call
@@ -390,23 +392,31 @@ methods:
         type: loop
         loopKind: forEach
         over: the bound project and every project member
-        endStep: 9
+        endStep: 10
       - stepNumber: 9
+        description: >-
+          Renew the locks of the family's roots read so far (keep-alive when the walk runs under the
+          family's locks, as the re-read of a checkpoint and a reset does; before lockFamily no lock
+          is held and each is skipped)
+        type: call
+        targetComponent: dev_history
+        targetMethod: renewFamily
+      - stepNumber: 10
         description: >-
           The git repository holding its root, if any (no git process); none counts when the binding
           carries a record placement (a hosting server: its stores are outside every tree)
         type: call
         targetComponent: git_source_adapter
         targetMethod: repositoryRoot
-      - stepNumber: 10
+      - stepNumber: 11
         description: Any project that cannot be checkpointed or reset here?
         type: branch
         condition: >-
           a project's root lies in a git repository, a member is a git source or (with no record
           placement) a hosted record, a member cannot be opened, or a project declares a part stored
           outside its root (a `../` or git part)
-        onFalseStep: 12
-      - stepNumber: 11
+        onFalseStep: 13
+      - stepNumber: 12
         description: >-
           Refuse naming each and its fix: with git a checkpoint is a commit and a reset is a hotfix
           branch cut from the released version's stage-branch commit (locked there, promoted from
@@ -415,19 +425,19 @@ methods:
           project's root, which no archive holds (store it inside, or make it a project member)
         type: throw
         error: the family cannot be checkpointed or reset here
-      - stepNumber: 12
+      - stepNumber: 13
         description: Authorized members given, and the family's members not exactly those?
         type: branch
         condition: members were given and the family's project members, by project id, are not exactly them
-        onFalseStep: 14
-      - stepNumber: 13
+        onFalseStep: 15
+      - stepNumber: 14
         description: >-
           Refuse: the family changed since it was authorized, naming each member outside the
           authorized set by its alias and counting each authorized project id no longer declared,
           never naming it
         type: throw
         error: the family differs from the members authorized
-      - stepNumber: 14
+      - stepNumber: 15
         description: >-
           Answer the bound project's node, then each project member's in walk order, each with its
           root directory
@@ -771,7 +781,7 @@ methods:
         endStep: 8
         catches:
           - error: any failure, a CommitFailure included
-            step: 12
+            step: 13
       - stepNumber: 5
         description: For each staging, the members by their depth, deepest first, then the bound project last
         type: loop
@@ -798,8 +808,13 @@ methods:
         type: loop
         loopKind: forEach
         over: the projects reset
-        endStep: 10
+        endStep: 11
       - stepNumber: 10
+        description: Renew the family's locks before this project's log entry (keep-alive)
+        type: call
+        targetComponent: dev_history
+        targetMethod: renewFamily
+      - stepNumber: 11
         description: >-
           Log a reset entry at the project's own root (bound for the call, then restored): the
           source, whether the design as it stood was discarded, now, by and via (best effort: a
@@ -807,13 +822,13 @@ methods:
         type: call
         targetComponent: dev_history
         targetMethod: log
-      - stepNumber: 11
+      - stepNumber: 12
         description: >-
           Answer what each project was reset to, whether the design as it stood was discarded, wrote
           true
         type: return
         outcome: reset
-      - stepNumber: 12
+      - stepNumber: 13
         label: undo
         description: >-
           Put back every project already swapped, the last first (the one whose swap failed was
@@ -821,12 +836,12 @@ methods:
         type: call
         targetComponent: dev_history
         targetMethod: undo
-      - stepNumber: 13
+      - stepNumber: 14
         description: Throw away every staging not committed
         type: call
         targetComponent: dev_history
         targetMethod: discard
-      - stepNumber: 14
+      - stepNumber: 15
         description: >-
           Raise the failure naming the project whose swap failed and its cause, and every path the
           undo and the discard left behind (none: dev is as it was)
@@ -890,18 +905,23 @@ methods:
         type: loop
         loopKind: forEach
         over: the projects in reverse lock order
-        endStep: 3
+        endStep: 4
       - stepNumber: 2
+        description: Renew the locks still held before this one is released (keep-alive)
+        type: call
+        targetComponent: dev_history
+        targetMethod: renewFamily
+      - stepNumber: 3
         description: Bind the project's own root for the next call, restoring the binding afterwards
         type: local
-      - stepNumber: 3
+      - stepNumber: 4
         description: >-
           Release its spec-tree write lock (one not held is skipped; a failure is noted and the next
           released)
         type: call
         targetComponent: spec_loader
         targetMethod: unlockTree
-      - stepNumber: 4
+      - stepNumber: 5
         description: Done
         type: return
         outcome: released
@@ -927,4 +947,4 @@ methods:
         outcome: renewed
 status: complete
 createdAt: '2026-12-19T23:55:55.909Z'
-updatedAt: '2026-12-20T00:42:45.289Z'
+updatedAt: '2026-12-20T00:46:27.586Z'
