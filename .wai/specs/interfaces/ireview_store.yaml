@@ -1,6 +1,8 @@
 id: ireview_store
 name: Review Store Interface
-description: Read and write the checkout's latest reviews and the dev server's announced address.
+description: >-
+  Read and write the checkout's latest reviews, its review series and the dev server's announced
+  address.
 component: review_store
 methods:
   - name: save
@@ -90,6 +92,28 @@ methods:
         type: string
         description: The recorded time the stored agent review must have
     effect: write
+  - name: series
+    description: >-
+      The review series as kept (.wai/.local/reviews/series.yaml), or none (absent, unreadable or
+      unparsable: a series read as none starts again at round 1, failing toward more review, never
+      less).
+    signature: 'series(): ReviewSeries?'
+    returns: ReviewSeries?
+    params: []
+    effect: read
+  - name: saveSeries
+    description: >-
+      Write the review series, replacing the one kept (.wai/.local/reviews/series.yaml). Creates the
+      folder, and the .wai/.gitignore line that keeps .local/ out of git, when absent. Like save, it
+      does not lock the file across processes: two rounds recorded at the same instant keep the one
+      written last.
+    signature: 'saveSeries(series: ReviewSeries): void'
+    returns: void
+    params:
+      - name: series
+        type: ReviewSeries
+        description: The series to keep
+    effect: write
 status: complete
 createdAt: '2026-11-07T02:36:54.020Z'
-updatedAt: '2026-12-21T07:38:12.904Z'
+updatedAt: '2026-12-21T21:19:26.039Z'

@@ -84,16 +84,17 @@ methods:
         type: throw
         error: Forbidden — changing the approval settings requires project:admin over the project
       - stepNumber: 5
-        description: Does the change set the review gate to note?
+        description: Does the change set the review gate to note, or the review round cap below 1?
         type: branch
-        condition: the change states reviewGate note
+        condition: the change states reviewGate note, or reviewRounds below 1
         onFalseStep: 7
       - stepNumber: 6
         description: >-
-          Refuse, writing nothing: a gate of note would block approval on wording; the gate is
-          warning, error or critical
+          Refuse, writing nothing, naming the field: a gate of note would block approval on wording
+          (the gate is warning, error or critical), and the review round cap is a whole number of
+          rounds, at least 1
         type: throw
-        error: the review gate is warning, error or critical
+        error: the review gate is warning, error or critical; the review round cap is at least 1
       - stepNumber: 7
         description: Does the change set the desktop notification?
         type: branch
@@ -197,16 +198,17 @@ methods:
         type: throw
         error: Forbidden — the instance approval default requires instance-level project:admin
       - stepNumber: 5
-        description: Does the change set the review gate to note?
+        description: Does the change set the review gate to note, or the review round cap below 1?
         type: branch
-        condition: the change states reviewGate note
+        condition: the change states reviewGate note, or reviewRounds below 1
         onFalseStep: 7
       - stepNumber: 6
         description: >-
-          Refuse, writing nothing: a gate of note would block approval on wording; the gate is
-          warning, error or critical
+          Refuse, writing nothing, naming the field: a gate of note would block approval on wording
+          (the gate is warning, error or critical), and the review round cap is a whole number of
+          rounds, at least 1
         type: throw
-        error: the review gate is warning, error or critical
+        error: the review gate is warning, error or critical; the review round cap is at least 1
       - stepNumber: 7
         description: >-
           Replace the policy through the store with a change that runs under its lock: the stored
@@ -242,4 +244,4 @@ methods:
         outcome: the instance approval default now stored
 status: complete
 createdAt: '2026-12-03T20:06:52.461Z'
-updatedAt: '2026-12-21T07:37:40.926Z'
+updatedAt: '2026-12-21T21:24:15.632Z'

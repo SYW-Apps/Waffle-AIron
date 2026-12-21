@@ -31,6 +31,10 @@ fields:
       The lowest severity whose open findings in the agent review block approval (warning, error or
       critical), on the same terms
     optional: true
+  - name: reviewRounds
+    type: int
+    description: The review round cap (at least 1), on the same terms
+    optional: true
 methods:
   - name: lockedBy
     signature: 'lockedBy(change: ApprovalSettingsOverride): list<string>'
@@ -41,10 +45,10 @@ methods:
     returns: list<string>
     description: >-
       The fields a change would set that this default enforces, by name (approver, agentReview,
-      reviewGate): what a project's configuration is refused for while the default is enforced.
-      Empty when the default is not enforced or states none of the fields the change sets.
+      reviewGate, reviewRounds): what a project's configuration is refused for while the default is
+      enforced. Empty when the default is not enforced or states none of the fields the change sets.
     sourcePath: src/server/approval-policy.ts
     symbol: enforcedFieldsSet
 sourcePath: src/server/approval-policy.ts
 createdAt: '2026-12-03T20:05:56.949Z'
-updatedAt: '2026-12-21T00:01:21.806Z'
+updatedAt: '2026-12-21T21:19:15.863Z'

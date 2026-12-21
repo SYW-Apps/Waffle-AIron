@@ -1,0 +1,19 @@
+kind: enum
+id: ledger_status
+name: LedgerStatus
+description: Where one finding of a review series stands after its latest round.
+subsystem: sdd_core
+fields: []
+methods: []
+sourcePath: src/core/reviews.ts
+values:
+  - name: open
+    description: The latest round reports it and no human ignored it there
+  - name: ignored
+    description: The latest round reports it and a human ignored it there (its ruling)
+  - name: settled
+    description: >-
+      An earlier round reported it and the latest round does not: fixed, or its claim is gone. A
+      settled finding is never reported again; a claim found false again is a recurrence naming it
+createdAt: '2026-12-21T21:18:20.795Z'
+updatedAt: '2026-12-21T21:18:21.490Z'

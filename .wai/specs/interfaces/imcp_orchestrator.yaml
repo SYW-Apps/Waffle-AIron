@@ -691,9 +691,10 @@ methods:
       The sdd_await_review tool workflow: poll the lock readiness of the design as it stands
       (recomputing its identity on every poll, and judging the agent review against the review gate
       in force each time, so a finding the human ignores while it waits counts at once) until it is
-      ready or the timeout passes, sending progress notifications while waiting, and one desktop
-      notification per call once the human's approval is the one piece missing and the settings
-      carry notify on.
+      ready, the review series stopped converging (the human decides then), or the timeout passes,
+      sending progress notifications while waiting, and one desktop notification per call once the
+      human holds the next step (their approval is the one piece missing, or the series stopped) and
+      the settings carry notify on.
     signature: 'awaitReview(timeoutSeconds?: int): LockReadiness'
     returns: LockReadiness
     params:
@@ -893,4 +894,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-21T07:37:50.934Z'
+updatedAt: '2026-12-21T21:23:17.154Z'

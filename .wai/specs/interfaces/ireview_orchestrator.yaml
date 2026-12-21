@@ -114,21 +114,31 @@ methods:
   - name: recordAgentReview
     description: >-
       Record an agent reviewer's report on the design as it stands, with its own label and the
-      session that recorded it, replacing the previous agent review (an unconditional save). The
-      reviewer gives no verdict: the review's verdict is derived from its findings against the
-      review gate in force (DesignReview.judged), here for the answer and again on every later read.
-      A reviewer never sends a ruling: a report with a finding that carries one is refused
-      (REVIEW_RULING_SENT), naming the finding and the field, and nothing is stored. The core
-      carries the human's rulings itself: for each finding of the new report, a ruling held by the
-      previous agent review on a finding identical in ref, spec, text, severity and security is
-      copied (by, at and reason kept, via set to `carried`), each earlier ruling carried at most
-      once (the first identical finding in stored order takes it), so a finding the reviewer repeats
-      unchanged stays ignored and a changed one is open again. The findings are stored sorted
-      (security findings first, then by severity, highest first, otherwise in the order given), so
-      the stored position IS the number every display shows. Refused while the settings in force do
-      not ask for an agent review: this machine's for the project, unless the caller passes the
-      settings in force (a hosted instance passes its project's). Refused when the report names no
-      claim as checked and none as unchecked: a review leaves nothing in an unknown state.
+      session that recorded it, replacing the previous agent review (an unconditional save), as the
+      next round of the review series. The reviewer gives no verdict: the review's verdict is
+      derived from its findings against the review gate in force (DesignReview.judged), here for the
+      answer and again on every later read. A reviewer never sends a ruling: a report with a finding
+      that carries one is refused (REVIEW_RULING_SENT), naming the finding and the field, and
+      nothing is stored. The core carries the human's rulings itself: for each finding of the new
+      report, a ruling held by the previous agent review on a finding identical in ref, spec, text,
+      severity and security is copied (by, at and reason kept, via set to `carried`), each earlier
+      ruling carried at most once (the first identical finding in stored order takes it), so a
+      finding the reviewer repeats unchanged stays ignored and a changed one is open again. The
+      findings are stored sorted (security findings first, then by severity, highest first,
+      otherwise in the order given), so the stored position IS the number every display shows. The
+      series: a new one starts when none is kept or the lock record now certifies another identity
+      than the one the kept series began from; the round is numbered after the series' last, its
+      kind is what the series owed (ReviewSeries.next, judged on the previous agent review), and
+      each finding gets its series id: the one it was sent with; else, sent without one, the id of
+      the first not yet taken finding of the series' latest round identical to it in ref, spec,
+      text, severity and security (a finding repeated word for word continues its ledger entry, as
+      its ruling does); else `R<round>.<n>` by its stored position. A finding naming an id the
+      series' ledger does not hold, or an id another finding of the report names too, is refused
+      (REVIEW_FINDING_ID), naming each, and nothing is stored. The series is kept before the review,
+      so a failed series write stores nothing. Refused while the settings in force do not ask for an
+      agent review: this machine's for the project, unless the caller passes the settings in force
+      (a hosted instance passes its project's). Refused when the report names no claim as checked
+      and none as unchecked: a review leaves nothing in an unknown state.
     signature: >-
       recordAgentReview(stateId: string, reviewer: string, session: string, report: ReviewReport,
       root?: string, settings?: ApprovalSettings): DesignReview
@@ -169,6 +179,11 @@ methods:
         summary: >-
           A finding of the report carries a ruling: a reviewer never sends one; only the human
           rules, and the core carries rulings onto unchanged findings itself
+      - code: REVIEW_FINDING_ID
+        severity: error
+        summary: >-
+          A finding names a series id the ledger does not hold, or one another finding of the report
+          names too: a reviewer sends only the id of a ledger finding it continues, once
   - name: readiness
     description: >-
       Whether the lock may run for the design as it stands: under approver human, a human approval
@@ -177,13 +192,21 @@ methods:
       with agent review on under approver human, both; under approver agent with agent review off,
       nothing. An agent review approves when it names no open finding at or above the review gate in
       force; the reviews answered carry their verdicts derived against it, so a changed gate or a
-      finding ignored since changes the answer without a new review. An agent review counts
-      whichever session recorded it: what makes a reviewer independent is a fresh context (a
-      subagent handed only the review, or a new session), which no session id can prove; the review
-      records its session, and one recorded by the session asking is reported so beside the
-      findings. The settings are this machine's for the project unless the caller passes the
-      settings in force (a hosted instance passes its project's). Every missing piece is named with
-      how to supply it, each blocking finding with its number and how to resolve it.
+      finding ignored since changes the answer without a new review. With agent review on, an
+      approving agent review counts only when its round was a full or sweep round, or it names no
+      round (recorded before series existed, read as full): an approving delta round leaves a sweep
+      owed, unless the review series stopped converging, where the human decides. The answer carries
+      the series state (its rounds against the cap, the round owed when one is, the specs changed
+      since its latest round, why it stopped when it did, and its ledger); a series that stopped
+      while its latest review asks for changes is named in missing with why, and the agent brings
+      the ledger to the human instead of starting another reviewer, a stop signal and never a
+      refusal. An agent review counts whichever session recorded it: what makes a reviewer
+      independent is a fresh context (a subagent handed only the review, or a new session), which no
+      session id can prove; the review records its session, and one recorded by the session asking
+      is reported so beside the findings. The settings are this machine's for the project unless the
+      caller passes the settings in force (a hosted instance passes its project's). Every missing
+      piece is named with how to supply it, each blocking finding with its number, its series id and
+      how to resolve it.
     signature: >-
       readiness(stateId: string, session?: string, root?: string, settings?: ApprovalSettings):
       LockReadiness
@@ -294,4 +317,4 @@ methods:
         summary: A ruling names a finding position the agent review's findings list does not hold
 status: complete
 createdAt: '2026-11-07T02:37:33.473Z'
-updatedAt: '2026-12-21T00:52:34.663Z'
+updatedAt: '2026-12-21T21:37:21.020Z'

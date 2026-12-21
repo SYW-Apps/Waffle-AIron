@@ -498,8 +498,8 @@ methods:
   - name: approval
     description: >-
       `wairon approval`: show or change who approves before an agent may lock, whether an agent
-      review comes first, the review gate (--review-gate), and the desktop notification of a waiting
-      agent (--notify).
+      review comes first, the review gate (--review-gate), the review round cap (--review-rounds),
+      and the desktop notification of a waiting agent (--notify).
     signatureFrom: cli_runner.runApproval
     endpoint:
       transport: CLI
@@ -589,4 +589,4 @@ methods:
       command: wairon reset
 status: complete
 createdAt: '2026-10-04T18:13:03.017Z'
-updatedAt: '2026-12-21T07:29:18.733Z'
+updatedAt: '2026-12-21T21:22:10.233Z'

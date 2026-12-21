@@ -50,6 +50,14 @@ fields:
       (review_orchestrator.ruleFindings), or carried by the core from the previous agent review onto
       a finding identical in ref, spec, text, severity and security; a reviewer never sends one
     optional: true
+  - name: id
+    type: string
+    description: >-
+      Its id in the review series (`R<round>.<n>`, ReviewSeries.ledger). Assigned by the core to a
+      finding sent without one; a reviewer sends the id of a ledger finding it continues (still
+      open, or found false again as a recurrence), and the core keeps it. A finding stored before
+      series existed has none
+    optional: true
 methods:
   - name: blocks
     signature: 'blocks(gate: FindingSeverity): bool'
@@ -65,4 +73,4 @@ methods:
 sourcePath: src/core/reviews.ts
 symbol: ReviewFinding
 createdAt: '2026-12-11T17:39:46.036Z'
-updatedAt: '2026-12-21T00:44:09.727Z'
+updatedAt: '2026-12-21T21:18:55.263Z'

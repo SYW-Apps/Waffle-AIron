@@ -1,8 +1,8 @@
 id: review_store_impl
 name: Review Store Implementation
 description: >-
-  src/core/review-store.ts: the latest human and agent reviews and the dev server announcement as
-  YAML/JSON files under the bound project's .wai/.local/.
+  src/core/review-store.ts: the latest human and agent reviews, the review series and the dev server
+  announcement as YAML/JSON files under the bound project's .wai/.local/.
 contract: ireview_store
 sourcePath: src/core/review-store.ts
 methods:
@@ -98,6 +98,36 @@ methods:
         description: Answer true
         type: return
         outcome: swapped
+  - name: series
+    narrative:
+      - stepNumber: 1
+        description: Read series.yaml; a missing or unreadable file is none
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 2
+        description: >-
+          Return the parsed series, or none when it does not parse as one (a rounds list whose every
+          round names its number, kind, identity, time and findings)
+        type: return
+        outcome: the series or none
+  - name: saveSeries
+    narrative:
+      - stepNumber: 1
+        description: Make sure .wai/.local/reviews/ exists
+        type: call
+        targetComponent: files_adapter
+        targetMethod: ensureDir
+      - stepNumber: 2
+        description: >-
+          Make sure .wai/.gitignore keeps .local/ out of git, adding the line when it is missing and
+          keeping every other line
+        type: local
+      - stepNumber: 3
+        description: Write the series as series.yaml, replacing the one before it
+        type: call
+        targetComponent: files_adapter
+        targetMethod: writeText
 status: complete
 createdAt: '2026-11-07T02:37:07.880Z'
-updatedAt: '2026-12-21T00:45:16.531Z'
+updatedAt: '2026-12-21T21:19:32.289Z'
