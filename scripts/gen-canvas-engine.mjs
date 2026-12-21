@@ -105,6 +105,12 @@ export interface CanvasHandle {
   setChanged(ids: string[]): void;
   /** Redraw the details sidebar (the host's project actions changed). */
   refreshPanel(): void;
+  /** Keep these components (and the boxes holding them) and let everything else recede; follows view changes. */
+  highlight(ids: string[]): void;
+  /** Show everything again after highlight. */
+  clearHighlight(): void;
+  /** Select a spec after mount (a component, subsystem, type...) and center on it, as a click does. */
+  select(kind: string, id: string): void;
 }
 
 /** Mount the classic canvas into \`host\`. shadow (default true) isolates its CSS
@@ -198,6 +204,7 @@ ${eng}
           delete host.__waironLastView;
         }
       } catch (e) { /* ignore */ }
+      try { if (typeof panelExtrasCleanup === 'function') panelExtrasCleanup(); } catch (e) { /* ignore */ }
       try { if (typeof cy !== 'undefined' && cy) cy.destroy(); } catch (e) { /* ignore */ }
       // The content lives in rootEl — the SHADOW tree when mounted with shadow;
       // host.innerHTML there would only touch the (empty) light DOM.
@@ -233,6 +240,17 @@ ${eng}
     // The host's project actions changed (the approval cockpit): draw the sidebar again.
     refreshPanel() {
       try { if (typeof renderPanel === 'function') renderPanel(); } catch (e) { /* ignore */ }
+    },
+    // The host's highlight (the dev page's "Changes only"): these components stay, the rest recedes.
+    highlight(ids) {
+      try { if (typeof setHighlight === 'function') setHighlight(ids || []); } catch (e) { /* ignore */ }
+    },
+    clearHighlight() {
+      try { if (typeof setHighlight === 'function') setHighlight(null); } catch (e) { /* ignore */ }
+    },
+    // Select and center a spec after mount (a deep link's focus arriving while the canvas is open).
+    select(kind, id) {
+      try { if (typeof select === 'function') select(kind, id, true); } catch (e) { /* ignore */ }
     },
   };
 }

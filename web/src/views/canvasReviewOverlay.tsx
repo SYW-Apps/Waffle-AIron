@@ -4,111 +4,11 @@ import { relatedIds, reportAbout, resolveRef, sliceSize, type SpecRef } from './
 import type { ScopeNode } from './devCockpitLogic';
 
 /**
- * The review overlay on the canvas engine: the "Changes only" dimming and the details panel's "Agent review"
- * section. The engine (web/src/canvas/engine.ts, generated from src/core/canvas.ts) offers no hook for either
- * yet, so this module is the ONE place that reaches into its shadow tree: the cytoscape instance cytoscape
- * registers on its container (`#cy`._cyreg), the `changedNode` class the engine puts on the components the
- * changes touch, and the `#panel` the engine draws. When the engine grows hooks (a handle method for a focus
- * set, a panel-extras callback with the selection), replace the bodies here and keep the callers.
+ * The dev page's review section in the canvas engine's details panel. The engine calls the host's
+ * `panelExtras(focus, mount)` each time it draws the panel; this renders an "Agent review" section into that
+ * mount (a React root of its own: the mount sits inside the engine's shadow root, where clicks would not reach
+ * a portal of the page's root) and unmounts it before the next draw.
  */
-
-// ── Changes only ─────────────────────────────────────────────────────────────
-
-interface Cy {
-  nodes(sel?: string): CyCollection;
-  batch(fn: () => void): void;
-  on(events: string, fn: () => void): void;
-  removeListener(events: string, fn: () => void): void;
-  destroyed(): boolean;
-}
-interface CyNode {
-  id(): string;
-  parent(): CyCollection;
-  ancestors(): CyCollection;
-  descendants(): CyCollection;
-  style(name: string, value: number): void;
-  removeStyle(name: string): void;
-}
-interface CyCollection {
-  length: number;
-  forEach(fn: (n: CyNode) => void): void;
-  id(): string;
-}
-
-function cyOf(host: HTMLElement | null): Cy | null {
-  const el = host?.shadowRoot?.getElementById('cy') as (HTMLElement & { _cyreg?: { cy?: Cy } }) | null | undefined;
-  const cy = el?._cyreg?.cy;
-  return cy && !cy.destroyed() ? cy : null;
-}
-
-const DIM = 0.18;
-
-interface DimState {
-  on: boolean;
-  cy: Cy | null;
-  listener: (() => void) | null;
-  frame: number;
-}
-type DimHost = HTMLElement & { __wrChangesOnly?: DimState };
-
-function applyDim(host: DimHost): void {
-  const st = host.__wrChangesOnly;
-  const cy = st?.cy;
-  if (!st || !cy || cy.destroyed()) return;
-  // Kept: a marked component, the boxes around it and what is inside it.
-  const keep = new Set<string>();
-  cy.nodes('.changedNode').forEach((n) => {
-    keep.add(n.id());
-    n.ancestors().forEach((a) => keep.add(a.id()));
-    n.descendants().forEach((d) => keep.add(d.id()));
-  });
-  cy.batch(() => {
-    cy.nodes().forEach((n) => {
-      // A box's opacity carries to what it holds: dim only the outermost box that is not kept.
-      const p = n.parent();
-      const dim = st.on && !keep.has(n.id()) && (p.length === 0 || keep.has(p.id()));
-      if (dim) n.style('opacity', DIM);
-      else n.removeStyle('opacity');
-    });
-  });
-  host.shadowRoot?.querySelectorAll<HTMLElement>('.edgeOverlay, .edgeFlow').forEach((c) => {
-    c.style.opacity = st.on ? '0.3' : '';
-  });
-}
-
-/**
- * Dim everything on the canvas but the components the changes touch (and the boxes holding them), or undo it.
- * Follows the engine's redraws (a drill, a layout, a new mark) until switched off; call again after a remount.
- */
-export function setChangesOnly(host: HTMLElement | null, on: boolean): void {
-  if (!host) return;
-  const h = host as DimHost;
-  // Never switched on for this host: nothing to undo, and no listener to add.
-  if (!on && !h.__wrChangesOnly) return;
-  const st: DimState = h.__wrChangesOnly ?? { on: false, cy: null, listener: null, frame: 0 };
-  h.__wrChangesOnly = st;
-  st.on = on;
-  const cy = cyOf(host);
-  if (st.cy !== cy) {
-    if (st.cy && st.listener && !st.cy.destroyed()) st.cy.removeListener('add remove', st.listener);
-    st.cy = cy;
-    st.listener = null;
-  }
-  if (cy && !st.listener) {
-    // The engine rebuilds the elements on every view change and marks them after: re-apply on the next frame.
-    st.listener = () => {
-      if (st.frame) return;
-      st.frame = requestAnimationFrame(() => {
-        st.frame = 0;
-        applyDim(h);
-      });
-    };
-    cy.on('add remove', st.listener);
-  }
-  applyDim(h);
-  // The marks land after the elements: once more on the next frame.
-  st.listener?.();
-}
 
 // ── Details panel: Agent review ──────────────────────────────────────────────
 
@@ -150,10 +50,11 @@ function PanelReview(props: { kind: string; id: string; source: PanelReviewSourc
     );
   };
   return (
-    <details open>
+    <details open className="wr-review">
       <summary>
         Agent review<span className="count">{sliceSize(slice)}</span>
       </summary>
+      <style>{PANEL_CSS}</style>
       <div className="inner">
         <p className="wr-line">
           {review.verdict === 'approved' ? 'Approved' : 'Changes requested'} by {review.reviewer.name || review.reviewer.id}
@@ -193,66 +94,19 @@ function PanelReview(props: { kind: string; id: string; source: PanelReviewSourc
   );
 }
 
-/** What the panel shows: the spec its "Open in Specs" button names (the selection, or the view's own scope). */
-function panelFocus(panel: Element): { kind: string; id: string } | null {
-  const b = panel.querySelector('[data-openspec-kind]');
-  const kind = b?.getAttribute('data-openspec-kind');
-  const id = b?.getAttribute('data-openspec-id');
-  return kind && id ? { kind, id } : null;
-}
+/** The selections the section speaks to: what a reviewer's reference can name. */
+const REVIEWED_KINDS = new Set(['component', 'subsystem', 'type', 'group']);
 
 /**
- * Keep an "Agent review" section in the engine's details panel: every time the engine draws the panel, the
- * section is drawn again for what it shows. `source()` is read on every draw; call the returned `refresh`
- * when it changes, and `dispose` before the engine is torn down.
+ * The engine's `panelExtras` hook for the agent review: `source()` is read on every panel draw (redraw the
+ * panel with the handle's refreshPanel when it changes).
  */
-export function attachPanelReview(host: HTMLElement | null, source: () => PanelReviewSource): { refresh: () => void; dispose: () => void } {
-  const root = host?.shadowRoot;
-  const panel = root?.getElementById('panel');
-  if (!root || !panel) return { refresh: () => {}, dispose: () => {} };
-  if (!root.getElementById('wr-review-css')) {
-    const style = document.createElement('style');
-    style.id = 'wr-review-css';
-    style.textContent = PANEL_CSS;
-    root.appendChild(style);
-  }
-  let mount: HTMLElement | null = null;
-  let reactRoot: Root | null = null;
-  const unmount = () => {
-    const r = reactRoot;
-    reactRoot = null;
-    mount = null;
-    // Unmounting during another render warns: defer it.
-    if (r) queueMicrotask(() => r.unmount());
-  };
-  const draw = () => {
-    const focus = panelFocus(panel);
-    const pane = panel.querySelector('[data-pane="details"]') ?? panel.querySelector('.body');
-    if (!focus || !pane) {
-      unmount();
-      return;
-    }
-    if (!mount || !pane.contains(mount)) {
-      unmount();
-      mount = document.createElement('div');
-      mount.className = 'wr-review';
-      pane.appendChild(mount);
-      reactRoot = createRoot(mount);
-    }
-    reactRoot!.render(<PanelReview kind={focus.kind} id={focus.id} source={source()} />);
-  };
-  const observer = new MutationObserver(() => {
-    // Our own section's changes are no redraw of the panel.
-    if (mount && panel.contains(mount)) return;
-    draw();
-  });
-  observer.observe(panel, { childList: true });
-  draw();
-  return {
-    refresh: draw,
-    dispose: () => {
-      observer.disconnect();
-      unmount();
-    },
+export function panelReviewExtras(source: () => PanelReviewSource) {
+  return (focus: { kind: string; id: string } | null, mount: HTMLElement): (() => void) | void => {
+    if (!focus || !REVIEWED_KINDS.has(focus.kind)) return;
+    const root: Root = createRoot(mount);
+    root.render(<PanelReview kind={focus.kind} id={focus.id} source={source()} />);
+    // Unmounting while React may be rendering warns: defer it (the engine has already dropped the mount).
+    return () => queueMicrotask(() => root.unmount());
   };
 }

@@ -18,6 +18,12 @@ export interface CanvasHandle {
   setChanged(ids: string[]): void;
   /** Redraw the details sidebar (the host's project actions changed). */
   refreshPanel(): void;
+  /** Keep these components (and the boxes holding them) and let everything else recede; follows view changes. */
+  highlight(ids: string[]): void;
+  /** Show everything again after highlight. */
+  clearHighlight(): void;
+  /** Select a spec after mount (a component, subsystem, type...) and center on it, as a click does. */
+  select(kind: string, id: string): void;
 }
 
 /** Mount the classic canvas into `host`. shadow (default true) isolates its CSS
@@ -587,6 +593,7 @@ export function mountCanvas(host, model, opts = {}) {
       { selector: '.abstractNode', style: { 'font-style': 'italic' } },
       { selector: '.extProject', style: { 'border-style': 'dashed' } },
       { selector: 'edge.stubHover', style: { 'line-color': t.selGlow, 'target-arrow-color': t.selGlow, width: 2.6, opacity: 1, 'z-compound-depth': 'top' } },
+      { selector: '.hlDim', style: { opacity: 0.18 } },
       { selector: '.dimmed', style: { opacity: 0.13 } },
       { selector: '.hasIssue', style: { 'border-color': t.issue, 'border-style': 'dashed', 'border-width': 3 } },
       // Notices only: the node keeps its own border colour and width (no layout
@@ -3333,6 +3340,18 @@ export function mountCanvas(host, model, opts = {}) {
     if (fit) fitView();
     if (typeof edgeRouter !== 'undefined' && edgeRouter) edgeRouter.schedule();
     applyChangedMarks();
+    applyHighlight();
+  }
+  // The node a component shows as in this view: itself, its inner tile, or (when it sits inside a box this
+  // view shows closed) the box that holds it; none when the view does not draw it.
+  function nodeForComponent(id) {
+    var n = cy.getElementById(CN(id));
+    if (!n.length) n = cy.getElementById(IN('component', id));
+    if (!n.length && compById[id] && state.view.kind !== 'types' && state.view.kind !== 'databases') {
+      var holder = childOfScopeContaining(id, state.view);
+      if (holder) n = cy.getElementById(anchorNodeId(holder));
+    }
+    return n;
   }
   // Mark the components the changes under review touch: the node itself, its inner tile, or (when it sits
   // inside a box this view shows closed) the box that holds it, so no change hides behind a drill.
@@ -3340,12 +3359,7 @@ export function mountCanvas(host, model, opts = {}) {
     if (typeof cy === 'undefined' || !cy) return;
     cy.nodes().removeClass('changedNode');
     Object.keys(changedSet).forEach(function (id) {
-      var n = cy.getElementById(CN(id));
-      if (!n.length) n = cy.getElementById(IN('component', id));
-      if (!n.length && compById[id] && state.view.kind !== 'types' && state.view.kind !== 'databases') {
-        var holder = childOfScopeContaining(id, state.view);
-        if (holder) n = cy.getElementById(anchorNodeId(holder));
-      }
+      var n = nodeForComponent(id);
       if (n.length) n.addClass('changedNode');
     });
   }
@@ -3353,7 +3367,44 @@ export function mountCanvas(host, model, opts = {}) {
     changedSet = {};
     (ids || []).forEach(function (id) { changedSet[id] = true; });
     applyChangedMarks();
+    applyHighlight();
     renderLegend();
+  }
+  // Host highlight (the dev page's "Changes only"): these components, the boxes that hold them and what they
+  // hold stay; everything else recedes, and the lines with it. null shows everything again.
+  var highlightSet = null;
+  function applyHighlight() {
+    if (typeof cy === 'undefined' || !cy) return;
+    var on = !!highlightSet;
+    if (CBODY && CBODY.classList) { if (on) CBODY.classList.add('hlOn'); else CBODY.classList.remove('hlOn'); }
+    cy.batch(function () {
+      cy.nodes().removeClass('hlDim');
+      if (!on) return;
+      var keep = {};
+      Object.keys(highlightSet).forEach(function (id) {
+        var n = nodeForComponent(id);
+        if (!n.length) return;
+        n.forEach(function (x) {
+          keep[x.id()] = true;
+          x.ancestors().forEach(function (a) { keep[a.id()] = true; });
+          x.descendants().forEach(function (d) { keep[d.id()] = true; });
+        });
+      });
+      // A box's opacity carries to what it holds: dim only the outermost box that is not kept.
+      cy.nodes().forEach(function (n) {
+        var p = n.parent();
+        if (!keep[n.id()] && (!p.length || keep[p.id()])) n.addClass('hlDim');
+      });
+    });
+  }
+  function setHighlight(ids) {
+    if (ids) {
+      highlightSet = {};
+      ids.forEach(function (id) { highlightSet[id] = true; });
+    } else {
+      highlightSet = null;
+    }
+    applyHighlight();
   }
   // Copy references: a small bar over the canvas names the selected component or dependsOn line and copies it.
   function copyButton(text, label) {
@@ -5290,6 +5341,23 @@ export function mountCanvas(host, model, opts = {}) {
     return '<div class="openbtn"><button class="tbtn" data-openspec-kind="' + kind + '" data-openspec-id="' + esc(id) + '">\u270E Open in Specs \u2197</button></div>';
   }
 
+  // Host-provided panel extras (the dev page's agent review): opts.panelExtras(focus, mount) draws a section at
+  // the end of the details pane for what the panel shows (focus: { kind, id, scope } or null). It may return a
+  // cleanup, run before the next draw and when the canvas is torn down.
+  var panelExtrasCleanup = null;
+  function renderPanelExtras(focus) {
+    if (typeof opts === 'undefined' || !opts || typeof opts.panelExtras !== 'function') return;
+    var pane = panel.querySelector('[data-pane="details"]');
+    if (!pane) return;
+    var mount = document.createElement('div');
+    mount.className = 'pextras';
+    pane.appendChild(mount);
+    try {
+      var cleanup = opts.panelExtras(focus, mount);
+      if (typeof cleanup === 'function') panelExtrasCleanup = cleanup;
+    } catch (e) { /* ignore */ }
+  }
+
   function renderPanel() {
     var head = '', body = '', acts = '', projRef = null, rootPanel = false;
     // With nothing selected, describe the CURRENT VIEW SCOPE rather than the
@@ -5564,11 +5632,13 @@ export function mountCanvas(host, model, opts = {}) {
     var actHtml = acts + (projRef ? projectActionsHtml(projRef) : '');
     var hasActs = actHtml !== '';
     var tab = hasActs && panelTab === 'actions' ? 'actions' : 'details';
+    if (panelExtrasCleanup) { try { panelExtrasCleanup(); } catch (e) { /* ignore */ } panelExtrasCleanup = null; }
     panel.innerHTML = '<div class="head">' + head + '</div>'
       + (hasActs ? '<div class="ptabs" role="tablist"><button class="ptab' + (tab === 'details' ? ' on' : '') + '" data-ptab="details">Details</button>'
         + '<button class="ptab' + (tab === 'actions' ? ' on' : '') + '" data-ptab="actions">Actions</button></div>' : '')
       + '<div class="body" data-pane="details"' + (tab === 'details' ? '' : ' hidden') + '>' + body + '</div>'
       + (hasActs ? '<div class="body actions" data-pane="actions"' + (tab === 'actions' ? '' : ' hidden') + '>' + actHtml + '</div>' : '');
+    renderPanelExtras(focusKind && focusId ? { kind: focusKind, id: focusId, scope: scopeFocus } : null);
 
     var ptabs = panel.querySelectorAll('[data-ptab]');
     for (var pti = 0; pti < ptabs.length; pti++) {
@@ -5740,6 +5810,7 @@ export function mountCanvas(host, model, opts = {}) {
           delete host.__waironLastView;
         }
       } catch (e) { /* ignore */ }
+      try { if (typeof panelExtrasCleanup === 'function') panelExtrasCleanup(); } catch (e) { /* ignore */ }
       try { if (typeof cy !== 'undefined' && cy) cy.destroy(); } catch (e) { /* ignore */ }
       // The content lives in rootEl — the SHADOW tree when mounted with shadow;
       // host.innerHTML there would only touch the (empty) light DOM.
@@ -5775,6 +5846,17 @@ export function mountCanvas(host, model, opts = {}) {
     // The host's project actions changed (the approval cockpit): draw the sidebar again.
     refreshPanel() {
       try { if (typeof renderPanel === 'function') renderPanel(); } catch (e) { /* ignore */ }
+    },
+    // The host's highlight (the dev page's "Changes only"): these components stay, the rest recedes.
+    highlight(ids) {
+      try { if (typeof setHighlight === 'function') setHighlight(ids || []); } catch (e) { /* ignore */ }
+    },
+    clearHighlight() {
+      try { if (typeof setHighlight === 'function') setHighlight(null); } catch (e) { /* ignore */ }
+    },
+    // Select and center a spec after mount (a deep link's focus arriving while the canvas is open).
+    select(kind, id) {
+      try { if (typeof select === 'function') select(kind, id, true); } catch (e) { /* ignore */ }
     },
   };
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { get, post } from '../api';
 import { AsyncView, useAsync, useToast } from '../ui';
@@ -10,7 +10,7 @@ import { DEMO } from '../demo/flag';
 import { canvasRefs, type ProjectActionRef, type ProjectActions } from './devCockpitLogic';
 import type { DesignReview } from '../types';
 import { canvasTarget, nodesFromModel, type SpecRef } from './reviewLogic';
-import { attachPanelReview, setChangesOnly } from './canvasReviewOverlay';
+import { panelReviewExtras } from './canvasReviewOverlay';
 
 /**
  * The architecture canvas, mounted directly in React (no iframe) from the shared
@@ -85,7 +85,6 @@ export function CanvasView({
   const hasProjectActions = !!projectActions;
   const hostRef = useRef<HTMLDivElement | null>(null);
   const handleRef = useRef<CanvasHandle | null>(null);
-  const panelReviewRef = useRef<{ refresh: () => void } | null>(null);
   const changesOnlyRef = useRef(changesOnly);
   changesOnlyRef.current = changesOnly;
   const agentReviewRef = useRef(agentReview);
@@ -129,19 +128,6 @@ export function CanvasView({
   }, [location.hash]);
   const hashCmdRef = useRef(hashCmd);
   hashCmdRef.current = hashCmd;
-  // A focus asked for after the mount (the review screen's "Show in canvas" while the canvas is open): the
-  // engine takes a focus only when it mounts, so mount it again, on the new route, with that focus.
-  const focusKey = hashCmd.flow ? `flow:${hashCmd.flow.comp}~${hashCmd.flow.method}` : hashCmd.select ? `focus:${hashCmd.select.comp}` : '';
-  const [focusRemount, setFocusRemount] = useState(0);
-  const appliedFocusRef = useRef(focusKey);
-  const focusAskedRef = useRef(false);
-  useEffect(() => {
-    if (focusKey === appliedFocusRef.current) return;
-    appliedFocusRef.current = focusKey;
-    if (!focusKey || !handleRef.current) return;
-    focusAskedRef.current = true;
-    setFocusRemount((n) => n + 1);
-  }, [focusKey]);
 
   /** The network view's URL for this project, keeping the unit ancestry. */
   const networkUrl = (): string => {
@@ -173,12 +159,6 @@ export function CanvasView({
     const host = hostRef.current;
     if (!host || model === undefined) return;
     lastRouteRef.current = routeRef.current;
-    if (focusAskedRef.current) {
-      // The asked focus wins over the selection and viewport the previous mount left behind.
-      focusAskedRef.current = false;
-      delete (host as HTMLElement & { __waironLastSel?: unknown }).__waironLastSel;
-      delete (host as HTMLElement & { __waironLastView?: unknown }).__waironLastView;
-    }
     // embed: trims the classic chrome that's redundant inside the app (its own
     // brand mark + Theme toggle — the app owns both).
     const handle = mountCanvas(host, model, {
@@ -258,26 +238,26 @@ export function CanvasView({
       // Stage G: focus a component / open a method's narrative modal when the URL hash asks.
       initialFlow: hashCmdRef.current.flow,
       initialSelect: hashCmdRef.current.select,
+      // The dev page's review: the details panel's Agent review section for what the panel shows. Only where
+      // the page passes a review; the hosted canvas gets no section.
+      panelExtras:
+        agentReviewRef.current === undefined
+          ? undefined
+          : panelReviewExtras(() => ({
+              review: agentReviewRef.current?.review ?? null,
+              current: !!agentReviewRef.current?.current,
+              nodes: modelNodesRef.current,
+              onJump: (t: SpecRef) => jumpRef.current(t),
+            })),
     });
     handleRef.current = handle;
-    // The review overlay: the details panel's Agent review section, and Changes only.
-    // Only where the page passes a review (the dev page); the hosted canvas gets no section.
-    const panelReview = agentReviewRef.current === undefined ? { refresh: () => {}, dispose: () => {} } : attachPanelReview(host, () => ({
-      review: agentReviewRef.current?.review ?? null,
-      current: !!agentReviewRef.current?.current,
-      nodes: modelNodesRef.current,
-      onJump: (t) => jumpRef.current(t),
-    }));
-    panelReviewRef.current = panelReview;
-    setChangesOnly(host, changesOnlyRef.current);
+    if (changesOnlyRef.current) handle.highlight(changedRef.current);
     return () => {
-      panelReview.dispose();
-      panelReviewRef.current = null;
       handle.destroy();
       handleRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [model, focusRemount]);
+  }, [model]);
 
   // Stage J: when the route changes from OUTSIDE the engine (browser back/forward,
   // a legacy redirect, or any external navigation), drive the mounted engine to
@@ -289,20 +269,36 @@ export function CanvasView({
     handleRef.current?.openRoute(route);
   }, [route]);
 
+  // A focus asked for after the mount (the review screen's "Show in canvas" while the canvas is open): select it
+  // in the view the route effect above just opened. At mount the engine takes it from initialSelect.
+  const focusComp = hashCmd.select?.comp ?? hashCmd.flow?.comp ?? '';
+  const appliedFocusRef = useRef(focusComp);
+  useEffect(() => {
+    if (focusComp === appliedFocusRef.current) return;
+    appliedFocusRef.current = focusComp;
+    if (focusComp) handleRef.current?.select('component', focusComp);
+  }, [focusComp]);
+
   // The review's marked components follow the page's review state without remounting the graph.
   const changedKey = (changedComponents ?? []).join('|');
   useEffect(() => {
     handleRef.current?.setChanged(changedRef.current);
   }, [changedKey]);
 
-  // Changes only follows its toggle; the panel's review section follows the review.
+  // Changes only follows its toggle and the marked components; the panel's review section follows the review.
   useEffect(() => {
-    setChangesOnly(hostRef.current, changesOnly);
+    if (changesOnly) handleRef.current?.highlight(changedRef.current);
+    else handleRef.current?.clearHighlight();
   }, [changesOnly, changedKey]);
   const agentReviewKey = agentReview ? `${agentReview.review.stateId}|${agentReview.review.at}|${agentReview.current}` : '';
+  const firstReviewDraw = useRef(true);
   useEffect(() => {
-    panelReviewRef.current?.refresh();
-  }, [agentReviewKey, modelNodes]);
+    if (firstReviewDraw.current) {
+      firstReviewDraw.current = false;
+      return;
+    }
+    handleRef.current?.refreshPanel();
+  }, [agentReviewKey]);
 
   // The dev page's project actions changed (the approval moved): draw the sidebar again.
   useEffect(() => {
