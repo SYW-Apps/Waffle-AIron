@@ -64,6 +64,12 @@ describe('wairon approval registration', () => {
     expect(approval.runApproval).not.toHaveBeenCalled();
   });
 
+  it('--notify reaches the options, and anything but on or off is refused', async () => {
+    await run('approval', '--notify', 'off');
+    expect(approval.runApproval).toHaveBeenCalledWith({ notify: false });
+    await expect(run('approval', '--notify', 'maybe')).rejects.toThrow(/--notify takes on or off, not "maybe"/);
+  });
+
   it('no flags shows', async () => {
     await run('approval');
     expect(approval.runApproval).toHaveBeenCalledWith({});

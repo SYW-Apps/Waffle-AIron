@@ -155,8 +155,9 @@ describe('approval tools', () => {
         expect(Object.keys(review?.specs ?? {}).length).toBeGreaterThan(0);
         expect(review?.report?.findings).toEqual([{ ref: 'dom/worker', spec: 'worker', text: 'worker is too wide', severity: 'error', origin: 'new' }]);
         // The answer says the verdict it derived and names the blocking finding.
-        expect(textOf(result)).toContain('Verdict, derived against the review gate the human set: changes');
-        expect(textOf(result)).toContain('1. (error) [new] dom/worker (spec worker): worker is too wide');
+        expect(textOf(result)).toContain('Verdict, derived against the review gate in force (error): changes');
+        expect(textOf(result)).toContain('1. (error) [new] dom/worker (spec worker): worker is too wide [BLOCKING]');
+        expect(textOf(result)).toContain('Blocking the lock: 1.');
         // The status summary carries the whole report for the next reviewer.
         const status = textOf(await client.callTool({ name: 'sdd_get_status', arguments: {} }));
         expect(status).toContain('1. (error) [new] dom/worker (spec worker): worker is too wide');
@@ -183,7 +184,9 @@ describe('approval tools', () => {
         expect(result.isError ?? false).toBe(false);
         expect(dataOf<{ verdict: string }>(result).verdict).toBe('approved');
         const text = textOf(result);
-        expect(text).toContain('Verdict, derived against the review gate the human set: approved');
+        expect(text).toContain('Verdict, derived against the review gate in force (error): approved');
+        expect(text).not.toContain('[BLOCKING]');
+        expect(text).not.toContain('Blocking the lock');
         // Stored sorted: security first, then by severity.
         expect(text).toContain('1. (warning, security) [new] dom/worker: the token is logged');
         expect(text).toContain('2. (note) [new] dom/worker: the description could be shorter');
@@ -409,6 +412,45 @@ describe('approval tools', () => {
       const answer = await awaitReview(0, 'sess');
       expect(dataOf<{ ready: boolean }>(answer).ready).toBe(true);
       expect(textOf(answer)).toContain('(carried from the earlier review)');
+    });
+
+    it('shows one desktop notice per call when only the human approval is missing', async () => {
+      root = project();
+      portal.announceDevServer('http://127.0.0.1:4200', process.pid);
+      const shown: { title: string; message: string; link?: string }[] = [];
+      const notice = (title: string, message: string, link?: string) => { shown.push({ title, message, ...(link ? { link } : {}) }); };
+      await awaitReview(1, 'sess', {}, { pollMs: 50, progressMs: 10_000, notice });
+      expect(shown).toHaveLength(1);
+      expect(shown[0].title).toMatch(/^wairon: .+ waits for your approval$/);
+      expect(shown[0].message).toContain('wairon review approve');
+      expect(shown[0].message).toContain(root);
+      expect(shown[0].link).toBe('http://127.0.0.1:4200');
+      // Waiting again shows it again.
+      await awaitReview(1, 'sess', {}, { pollMs: 50, progressMs: 10_000, notice });
+      expect(shown).toHaveLength(2);
+    });
+
+    it('shows no notice with a zero timeout, with notify off, or while the agent review is still owed', async () => {
+      root = project();
+      const shown: string[] = [];
+      const notice = (title: string) => { shown.push(title); };
+      await awaitReview(0, 'sess', {}, { pollMs: 50, progressMs: 10_000, notice });
+      expect(shown).toHaveLength(0);
+      portal.configureApproval('project', { agentReview: true });
+      await awaitReview(1, 'sess', {}, { pollMs: 50, progressMs: 10_000, notice });
+      expect(shown).toHaveLength(0);
+      portal.configureApproval('project', { agentReview: false, notify: false });
+      await awaitReview(1, 'sess', {}, { pollMs: 50, progressMs: 10_000, notice });
+      expect(shown).toHaveLength(0);
+    });
+
+    it('shows the notice once the agent review approves and only the human approval is missing', async () => {
+      root = project();
+      portal.configureApproval('project', { agentReview: true });
+      portal.recordAgentReview(identity(), 'reviewer', 'sess-1', REPORT);
+      const shown: string[] = [];
+      await awaitReview(1, 'sess', {}, { pollMs: 50, progressMs: 10_000, notice: (title) => { shown.push(title); } });
+      expect(shown).toHaveLength(1);
     });
 
     it('answers not ready when the timeout passes, sending progress on the token', async () => {

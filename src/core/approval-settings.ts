@@ -42,6 +42,15 @@ export interface ApprovalSettings {
   reviewGateFrom: ApprovalSettingsLevel;
   /** The root of the project whose override supplied `reviewGate` (project or family level, local only). */
   reviewGateRoot?: string;
+  /**
+   * Whether sdd_await_review shows a desktop notification when only the human's approval is missing; on by
+   * default. Local only: a hosted instance's settings carry none, and a hosted server never shows one.
+   */
+  notify?: boolean;
+  /** The level `notify` was taken from. */
+  notifyFrom?: ApprovalSettingsLevel;
+  /** The root of the project whose override supplied `notify` (project or family level, local only). */
+  notifyRoot?: string;
 }
 
 /** The approval settings one level states: a field left out takes the next wider level's value. */
@@ -50,6 +59,8 @@ export interface ApprovalSettingsOverride {
   agentReview?: boolean;
   /** The lowest severity whose open findings block approval: warning, error or critical (note is refused). */
   reviewGate?: FindingSeverity;
+  /** Whether sdd_await_review shows a desktop notification (local levels only; a hosted server refuses it). */
+  notify?: boolean;
 }
 
 /** This machine's approval settings file. */
@@ -79,6 +90,7 @@ function readOverride(value: unknown): ApprovalSettingsOverride {
     if (typeof v.agentReview === 'boolean') out.agentReview = v.agentReview;
     // A gate of note is never written (configure refuses it), so a stored one reads as unset like any invalid value.
     if (v.reviewGate === 'warning' || v.reviewGate === 'error' || v.reviewGate === 'critical') out.reviewGate = v.reviewGate;
+    if (typeof v.notify === 'boolean') out.notify = v.notify;
   }
   return out;
 }

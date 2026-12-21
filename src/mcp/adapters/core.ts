@@ -72,6 +72,8 @@ export {
   fieldLines,
   // design_review.summary: sdd_review answers the review without its per-spec digests.
   summarizeReview,
+  // review_report.blocking, one finding at a time: sdd_review marks the open findings at or above the gate.
+  findingBlocks,
   approvalRecord,
   // sdd_origin_diff: the bound clone's origin diff (approval_portal diffOrigin).
   diffOrigin,

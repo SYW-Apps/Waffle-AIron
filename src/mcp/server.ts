@@ -1476,7 +1476,7 @@ export function reviewSection(withFields = true): string {
       'Review (what a reviewer reads; the sdd-review skill is the review itself):',
       `- Project: ${id ?? 'unnamed'}`,
       `- Under review: ${stateId}`,
-      `- Approval settings: approver ${s.approver} (from ${s.approverFrom}${s.approverRoot ? ` at ${s.approverRoot}` : ''}), agent review ${s.agentReview ? 'on' : 'off'} (from ${s.agentReviewFrom}${s.agentReviewRoot ? ` at ${s.agentReviewRoot}` : ''}), review gate ${s.reviewGate} (from ${s.reviewGateFrom}${s.reviewGateRoot ? ` at ${s.reviewGateRoot}` : ''})`,
+      `- Approval settings: approver ${s.approver} (from ${s.approverFrom}${s.approverRoot ? ` at ${s.approverRoot}` : ''}), agent review ${s.agentReview ? 'on' : 'off'} (from ${s.agentReviewFrom}${s.agentReviewRoot ? ` at ${s.agentReviewRoot}` : ''}), review gate ${s.reviewGate} (from ${s.reviewGateFrom}${s.reviewGateRoot ? ` at ${s.reviewGateRoot}` : ''})${s.notify === undefined ? '' : `, desktop notification ${s.notify ? 'on' : 'off'} (from ${s.notifyFrom ?? 'default'}${s.notifyRoot ? ` at ${s.notifyRoot}` : ''})`}`,
     ];
     if (since.baseline && since.diff) {
       const { added, changed, removed } = since.diff;

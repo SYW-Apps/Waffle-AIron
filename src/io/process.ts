@@ -64,7 +64,8 @@ export function startChecked(command: string, args: readonly string[]): Promise<
 
 /** Start a program detached with its streams ignored and leave it running (opening a browser). A program that cannot be started is not an error here: it is fire-and-forget. */
 export function start(command: string, args: readonly string[]): void {
-  const child = spawn(command, args, { stdio: 'ignore', detached: true });
+  // windowsHide: a console program started this way (cmd, PowerShell) opens no window of its own.
+  const child = spawn(command, args, { stdio: 'ignore', detached: true, windowsHide: true });
   child.on('error', () => {
     /* the program is not there — nothing to wait for */
   });

@@ -43,6 +43,8 @@ export interface ApprovalOptions {
   reset?: boolean;
   /** --review-gate warning|error|critical: the lowest severity whose open findings in the agent review block approval. */
   reviewGate?: FindingSeverity;
+  /** --notify on|off: whether sdd_await_review shows a desktop notification when only the human's approval is missing. */
+  notify?: boolean;
 }
 
 /** Flags of `wairon review ignore` (review_options). */
@@ -77,6 +79,9 @@ function printSettings(settings: ApprovalSettings): void {
   logger.info(`approver: ${settings.approver} (from ${levelWords(settings.approverFrom, settings.approverRoot)})`);
   logger.info(`agent review: ${settings.agentReview ? 'on' : 'off'} (from ${levelWords(settings.agentReviewFrom, settings.agentReviewRoot)})`);
   logger.info(`review gate: ${settings.reviewGate} (from ${levelWords(settings.reviewGateFrom, settings.reviewGateRoot)})`);
+  if (settings.notify !== undefined) {
+    logger.info(`desktop notification: ${settings.notify ? 'on' : 'off'} (from ${levelWords(settings.notifyFrom ?? 'default', settings.notifyRoot)})`);
+  }
 }
 
 function printKind(mark: string, paths: string[], since?: ReviewBaselineDiff): void {
@@ -219,11 +224,11 @@ export async function runReview(action?: string, findings?: number[], options?: 
 /** cli_runner.runApproval — show or change who approves before an agent may lock, whether an agent review comes first, and the review gate. */
 export async function runApproval(options: ApprovalOptions): Promise<void> {
   // Steps 1-3: nothing to change shows the settings.
-  if (options.by === undefined && options.agentReview === undefined && options.reviewGate === undefined && !options.reset) {
+  if (options.by === undefined && options.agentReview === undefined && options.reviewGate === undefined && options.notify === undefined && !options.reset) {
     logger.header('Approval settings');
     printSettings(approvalSettings());
     logger.blank();
-    logger.info('Change them: `wairon approval --by human|agent`, `--agent-review on|off`, `--review-gate warning|error|critical`, `--reset`; add `--machine` for every project on this machine.');
+    logger.info('Change them: `wairon approval --by human|agent`, `--agent-review on|off`, `--review-gate warning|error|critical`, `--notify on|off`, `--reset`; add `--machine` for every project on this machine.');
     return;
   }
   // Step 4: the values are checked where the flags are read (parseApprovalFlags), so a bad one never gets here.
@@ -231,6 +236,7 @@ export async function runApproval(options: ApprovalOptions): Promise<void> {
     ...(options.by !== undefined ? { approver: options.by } : {}),
     ...(options.agentReview !== undefined ? { agentReview: options.agentReview } : {}),
     ...(options.reviewGate !== undefined ? { reviewGate: options.reviewGate } : {}),
+    ...(options.notify !== undefined ? { notify: options.notify } : {}),
   };
   // Step 5.
   const settings = configureApproval(options.machine ? 'machine' : 'project', change, options.reset === true);
@@ -243,8 +249,8 @@ export async function runApproval(options: ApprovalOptions): Promise<void> {
   }
 }
 
-/** The `--by`, `--agent-review` and `--review-gate` flag values as the options carry them, refusing any other value by naming the accepted ones. */
-export function parseApprovalFlags(flags: { by?: string; agentReview?: string; reviewGate?: string; machine?: boolean; reset?: boolean }): ApprovalOptions {
+/** The `--by`, `--agent-review`, `--review-gate` and `--notify` flag values as the options carry them, refusing any other value by naming the accepted ones. */
+export function parseApprovalFlags(flags: { by?: string; agentReview?: string; reviewGate?: string; notify?: string; machine?: boolean; reset?: boolean }): ApprovalOptions {
   if (flags.by !== undefined && flags.by !== 'human' && flags.by !== 'agent') {
     throw new WaironError(`--by takes human or agent, not "${flags.by}"`);
   }
@@ -255,10 +261,14 @@ export function parseApprovalFlags(flags: { by?: string; agentReview?: string; r
     const why = flags.reviewGate === 'note' ? ': a gate of note would block approval on wording' : '';
     throw new WaironError(`--review-gate takes warning, error or critical, not "${flags.reviewGate}"${why}`);
   }
+  if (flags.notify !== undefined && flags.notify !== 'on' && flags.notify !== 'off') {
+    throw new WaironError(`--notify takes on or off, not "${flags.notify}"`);
+  }
   return {
     ...(flags.by !== undefined ? { by: flags.by } : {}),
     ...(flags.agentReview !== undefined ? { agentReview: flags.agentReview === 'on' } : {}),
     ...(flags.reviewGate !== undefined ? { reviewGate: flags.reviewGate as FindingSeverity } : {}),
+    ...(flags.notify !== undefined ? { notify: flags.notify === 'on' } : {}),
     ...(flags.machine ? { machine: true } : {}),
     ...(flags.reset ? { reset: true } : {}),
   };

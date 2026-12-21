@@ -359,7 +359,11 @@ export function configureProject(
   }
   // Steps 5-6: a gate of note is refused, writing nothing.
   refuseNoteGate(change);
-  // Step 7: runs under the store's lock, so the enforced check and the write see one policy.
+  // Steps 7-8: a hosted server shows no desktop notification, so notify is a local setting only.
+  if ((change as { notify?: unknown }).notify !== undefined) {
+    throw new Error('notify is a local setting: a hosted server shows no desktop notification (`wairon approval --notify` on your own machine). Nothing was written.');
+  }
+  // Step 9: runs under the store's lock, so the enforced check and the write see one policy.
   const written = new ApprovalPolicyStore(cfg.dataDir).update((policy) => {
     const locked = enforcedFieldsSet(change, policy?.instance);
     if (locked.length > 0) {
@@ -373,15 +377,15 @@ export function configureProject(
     else projects[projectId] = next;
     return { ...(policy?.instance !== undefined ? { instance: policy.instance } : {}), projects };
   });
-  // Step 8.
+  // Step 10.
   const now = resolveApprovalSettings(projectId, written);
-  // Steps 9-12.
+  // Steps 11-14.
   tryAppendAudit(cfg, principal, 'approval.settings.changed', {
     target: projectId,
     projectId,
     metadata: JSON.stringify({ fields: fieldsOf(change), reset: reset === true }),
   });
-  // Step 13.
+  // Step 15.
   return now;
 }
 
