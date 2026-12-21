@@ -16,7 +16,11 @@ export {
   approveDesign,
   lockReadiness,
   changedSinceReview,
+  // `wairon review ignore` (approval_portal ruleFindings): the human's rulings on findings of the agent review.
+  ruleFindings,
   fieldLines,
+  // review_report.blocking: the type's own method, as fieldLines travels with its type.
+  blockingFindings,
   loadSystemSpec,
   createMember,
   moveMember,

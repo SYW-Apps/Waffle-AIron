@@ -798,24 +798,52 @@ the tuning you approve is shown, not only digested.
 Another approver locking an unchanged design records their own approval. A shell
 with no terminal and no `--yes` writes nothing.
 
-### `wairon review [approve]`
+### `wairon review [approve | ignore <n...> --review <at> [--reason <text>] [--undo]]`
 Without an action, show what the human is asked to look at: the specs added,
 changed and removed since the baseline (your last approval or lock, named with
-its time and approver), the approval settings in force, the latest agent review
-with its findings, and whether the design as it stands is approved already and
-what is still missing before an agent may lock. `wairon review approve` approves
-the design as it stands: it records your git identity against the design's
-approval identity, nothing else (no validation, no lock). The dev page's Approve
+its time and approver), the approval settings in force (the review gate among
+them), the latest agent review with its recorded time, its verdict under the
+review gate and its findings, and whether the design as it stands is approved
+already and what is still missing before an agent may lock. Each finding is
+numbered by its stored position, from 1 (security findings first, then by
+severity), and shows its severity (`note`, `warning`, `error` or `critical`),
+a `security` tag when it concerns security, its reference, whether it is new or a
+recurrence, and, once ignored, who ignored it, when, why, and whether the ruling
+was carried from the previous review onto the identical finding. An ignored
+finding keeps its number. When open findings at or above the review gate block
+approval, the review prints the exact command that ignores them.
+
+`wairon review ignore <n...> --review <at> [--reason <text>]` ignores findings of
+the agent review recorded at `<at>`, by the numbers `wairon review` shows (a false
+positive, say); `--undo` restores them, so they are open again. `--review` is
+required: it is the recorded time `wairon review` prints beside the review and in
+the ignore command, so a number never lands on a different finding. The core
+refuses, writing nothing, when no agent review is stored, when the design moved
+since it, when a newer review replaced the one named, or for a number the review
+does not hold; the command exits 1 on a refusal. After a ruling it prints each
+finding ignored or restored, the review's verdict under the gate, and whether the
+design may now be approved and locked. An agent reviewer never sends a ruling:
+rulings are the human's.
+
+`wairon review approve` approves the design as it stands: it records your git
+identity against the design's approval identity, nothing else (no validation, no
+lock). While agent review is on, it is refused while the agent review of this
+design names an open finding at or above the review gate; the refusal names each
+such finding and the `wairon review ignore` command for them. The dev page's Approve
 button does the same. An approval covers exactly the design it was given for: a
 spec that moves afterwards makes it count for nothing, and the agent's lock
 refuses until the design is approved again. The agent then locks it with
 `sdd_lock`, or you lock it yourself with `wairon lock`.
 
-### `wairon approval [--by human|agent] [--agent-review on|off] [--machine] [--reset]`
+### `wairon approval [--by human|agent] [--agent-review on|off] [--review-gate warning|error|critical] [--machine] [--reset]`
 Show or change the approval settings: who approves before an agent may lock
-(`human`, the default, or `agent`) and whether an approving agent review of the
+(`human`, the default, or `agent`), whether an approving agent review of the
 design comes first (`--agent-review on`; a reviewer with fresh context records it with
-`sdd_review`, by the `sdd-review` skill). The settings live in `~/.wairon/approval.json`
+`sdd_review`, by the `sdd-review` skill), and the review gate (`--review-gate`):
+the lowest severity whose open findings in the agent review block approval
+(`error` by default; `note` is never a gate, it would block approval on wording).
+With no flags it prints each setting with the level it came from. The settings
+live in `~/.wairon/approval.json`
 (`WAIRON_CONFIG_DIR` names another folder), never in the repository: a
 per-project override on this machine, or with `--machine` the default for every
 project on it. A setting not named stays; `--reset` drops the level's override

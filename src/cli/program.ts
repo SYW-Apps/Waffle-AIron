@@ -1296,17 +1296,21 @@ export function buildProgram(): Command {
     });
 
   program
-    .command('review [action]')
-    .description('Review the design: without an action, show what changed since you last approved or locked it and whether it is approved; `approve` records your approval of the design as it stands, so the agent may lock it')
-    .action(async (action?: string) => {
-      await runReview(action);
+    .command('review [action] [findings...]')
+    .description('Review the design: without an action, show what changed since you last approved or locked it, the numbered findings of the agent review and whether it is approved; `approve` records your approval of the design as it stands, so the agent may lock it; `ignore <n...> --review <at>` ignores findings of the agent review recorded at <at> (`--undo` restores them)')
+    .option('--review <at>', 'ignore: the recorded time of the agent review the numbers refer to, exactly as `wairon review` prints it')
+    .option('--reason <text>', 'ignore: why the findings are ignored (for example: a false positive); recorded on each ruling')
+    .option('--undo', 'ignore: clear the rulings of the findings named, so they are open again')
+    .action(async (action: string | undefined, findings: string[], opts: { review?: string; reason?: string; undo?: boolean }) => {
+      await runReview(action, findings, opts);
     });
 
   program
     .command('approval')
-    .description('Show or change who approves before an agent may lock (human or agent) and whether an agent review comes first; per project on this machine, or for every project on it with --machine')
+    .description('Show or change who approves before an agent may lock (human or agent), whether an agent review comes first and the review gate; per project on this machine, or for every project on it with --machine')
     .option('--by <who>', 'who approves before an agent may lock: human or agent')
     .option('--agent-review <state>', 'whether an agent review is required before the lock: on or off')
+    .option('--review-gate <severity>', 'the lowest severity whose open findings in the agent review block approval: warning, error or critical')
     .option('--machine', "change this machine's default instead of this project's override")
     .option('--reset', "drop the level's override first, so a setting not named falls back to the wider level")
     .action(async (opts) => {
