@@ -6,8 +6,8 @@ description: >-
   directly, approval creates a pending ApprovalRequest, the security exception, no raises Forbidden;
   approved requests auto-execute on decision) and the lock, which is an ACTION and never an approval
   request: a design is approved on its review page (reviewProject, approveDesign, recordAgentReview,
-  readiness) under the approval settings hosted for the project, and the lock carries out that
-  approval when it is ready.
+  ruleFindings, readiness) under the approval settings hosted for the project, and the lock carries
+  out that approval when it is ready.
 component: project_lifecycle_orchestrator
 methods:
   - name: initializeProject
@@ -176,10 +176,11 @@ methods:
     description: >-
       What the human reviewing a hosted project's design is shown, as the dev page shows it locally:
       authenticate the caller and require project:read over the project; compute the approval
-      identity, read what changed since a human last approved or locked, read the lock readiness of
-      that identity under the project's hosted approval settings, and map each changed or added spec
-      path to the component it belongs to for the canvas to mark (as dev_cockpit_orchestrator.review
-      does). A read; not audited.
+      identity, read what changed since a human last approved or locked with each added or changed
+      spec's current design digest, read the lock readiness of that identity under the project's
+      hosted approval settings (the agent review's verdict derived against its review gate), and map
+      each changed or added spec path to the component it belongs to for the canvas to mark (as
+      dev_cockpit_orchestrator.review does). A read; not audited.
     signature: 'reviewProject(credential: string, projectId: string): DevReviewState'
     returns: DevReviewState
     params:
@@ -193,10 +194,12 @@ methods:
     description: >-
       The human's Approve of a hosted design as it stands: approving is deciding, so authenticate
       the caller and require approval:decide over the project's OWN record (never project:write);
-      capture the approval identity and record it as approved through the core review, naming the
-      caller's authenticated subject as the reviewer with source hosted. Nothing is validated or
-      locked here: the lock does that, and refuses a design that moved after this approval. Audited
-      at security level.
+      read the project's hosted approval settings, capture the approval identity and record it as
+      approved through the core review under those settings, naming the caller's authenticated
+      subject as the reviewer with source hosted (refused, naming each blocking finding, while agent
+      review is on and the agent review of this identity names an open finding at or above the
+      project's review gate). Nothing is validated or locked here: the lock does that, and refuses a
+      design that moved after this approval. Audited at security level.
     signature: 'approveDesign(credential: string, projectId: string): DesignReview'
     returns: DesignReview
     params:
@@ -209,25 +212,22 @@ methods:
     effect: write
   - name: recordAgentReview
     description: >-
-      Record an agent reviewer's verdict on the hosted design as it stands (what sdd_review does on
+      Record an agent reviewer's report on the hosted design as it stands (what sdd_review does on
       the data plane): authenticate the caller and require project:write over the project; read the
       project's hosted approval settings and refuse with AGENT_REVIEW_NOT_ENABLED when they ask for
-      no agent review; capture the approval identity and record the verdict, the report, the
-      reviewer's label and the session through the core review under those settings (which refuses a
-      verdict of changes with no open finding, one without a ruling, and a report naming no claim as
-      checked and none as unchecked). Audited.
+      no agent review; capture the approval identity and record the report, the reviewer's label and
+      the session through the core review under those settings, which derives the verdict from the
+      findings against the project's review gate (the reviewer gives none) and refuses a report
+      naming no claim as checked and none as unchecked. Audited.
     signature: >-
-      recordAgentReview(credential: string, projectId: string, verdict: ReviewVerdict, report:
-      ReviewReport, reviewerLabel: string, session: string): DesignReview
+      recordAgentReview(credential: string, projectId: string, report: ReviewReport, reviewerLabel:
+      string, session: string): DesignReview
     returns: DesignReview
     params:
       - name: credential
         type: string
       - name: projectId
         type: string
-      - name: verdict
-        type: ReviewVerdict
-        description: approved or changes
       - name: report
         type: ReviewReport
         description: The review's findings, what it checked and what it left unchecked
@@ -531,6 +531,36 @@ methods:
         description: The agent label the call names
         optional: true
     effect: write
+  - name: ruleFindings
+    description: >-
+      A human's rulings on findings of the agent review of a hosted design as it stands (the review
+      page's Ignore and Undo): ruling is deciding, so authenticate the caller and require
+      approval:decide over the project's OWN record (never project:write: an agent reviewer acting
+      for a writer must not ignore its own findings); read the project's hosted approval settings,
+      capture the approval identity and set or (with undo) clear the rulings through the core
+      review, naming the caller's authenticated subject as the ruler with source hosted (refused,
+      writing nothing, with no agent review, one of an earlier design, or a position it does not
+      hold). Audited at security level. Answers the review as now stored, its verdict derived
+      against the project's review gate.
+    signature: >-
+      ruleFindings(credential: string, projectId: string, rulings: list<FindingRulingRequest>,
+      undo?: bool): DesignReview
+    returns: DesignReview
+    params:
+      - name: credential
+        type: string
+      - name: projectId
+        type: string
+      - name: rulings
+        type: list<FindingRulingRequest>
+        description: The findings to rule on, by position, each with its reason
+      - name: undo
+        type: bool
+        description: Restore the findings named instead of ignoring them
+        optional: true
+    guarantees:
+      - atomic
+    effect: write
 status: complete
 createdAt: '2026-07-16T00:08:59.412Z'
-updatedAt: '2026-12-20T20:02:46.212Z'
+updatedAt: '2026-12-21T00:17:07.726Z'

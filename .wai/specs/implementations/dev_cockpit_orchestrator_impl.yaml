@@ -416,30 +416,41 @@ methods:
         targetComponent: host_core_adapter
         targetMethod: changedSinceReview
       - stepNumber: 12
-        description: Read the lock readiness of that identity, with the settings and the reviews
+        description: >-
+          Digest every own spec file of the tree as it stands at the bound root, as an approval keys
+          them, so each added or changed spec carries its current design digest
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: captureApprovedSpecs
+      - stepNumber: 13
+        description: >-
+          Read the lock readiness of that identity, with the settings and the reviews (the agent
+          review's verdict derived against the review gate)
         type: call
         targetComponent: host_core_adapter
         targetMethod: lockReadiness
-      - stepNumber: 13
+      - stepNumber: 14
         description: Read the component specs, to map a changed component file to its component
         type: call
         targetComponent: host_core_adapter
         targetMethod: loadComponentSpecs
-      - stepNumber: 14
+      - stepNumber: 15
         description: >-
           Read the implementation specs, to map a changed contract or implementation file to the
           component it belongs to
         type: call
         targetComponent: host_core_adapter
         targetMethod: loadImplementationSpecs
-      - stepNumber: 15
+      - stepNumber: 16
         description: >-
           Map each changed or added spec path to the component it belongs to (the component's own
           file, its contract's, its implementation's), in the nested and the flat layout alike, for
           the canvas to mark
         type: local
-      - stepNumber: 16
-        description: Answer the review state, tagged with the member's alias when one was named
+      - stepNumber: 17
+        description: >-
+          Answer the review state, with the digest of each added or changed spec (keyed as the diff
+          names it), tagged with the member's alias when one was named
         type: return
         outcome: the review state
   - name: approve
@@ -492,7 +503,10 @@ methods:
         targetComponent: host_validator_adapter
         targetMethod: computeApprovalId
       - stepNumber: 11
-        description: Record the human's approval of that identity
+        description: >-
+          Record the human's approval of that identity (refused, naming each blocking finding, while
+          agent review is on and the agent review of this identity names an open finding at or above
+          the review gate)
         type: call
         targetComponent: host_core_adapter
         targetMethod: approveDesign
@@ -593,6 +607,67 @@ methods:
         description: Answer the report
         type: return
         outcome: the origin report
+  - name: ruleFindings
+    narrative:
+      - stepNumber: 1
+        description: Refuse outside the local development server
+        type: branch
+        condition: the server is not the local development server
+        onFalseStep: 3
+      - stepNumber: 2
+        description: 'Refuse: ruling on findings is a local development server''s'
+        type: throw
+        error: not the local development server
+      - stepNumber: 3
+        description: Authenticate the session
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateSession
+      - stepNumber: 4
+        description: Resolve the served project's root
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 5
+        description: Is a member project named?
+        type: branch
+        condition: a member alias is named
+        onFalseStep: 10
+      - stepNumber: 6
+        description: Name the direct member projects
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: familyApprovals
+      - stepNumber: 7
+        description: Does the alias name one of them?
+        type: branch
+        condition: the alias names no direct member project
+        onFalseStep: 9
+      - stepNumber: 8
+        description: Refuse an alias that names no direct member project
+        type: throw
+        error: no member project of that alias
+      - stepNumber: 9
+        description: 'Bind the member''s root: its agent review is ruled on there'
+        type: local
+      - stepNumber: 10
+        label: ruleThem
+        description: Compute the approval identity of the design as it stands at the bound root
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: computeApprovalId
+      - stepNumber: 11
+        description: >-
+          Rule on the findings of the agent review of that identity, with the rulings and undo as
+          given, the ruler this machine's approver and the settings this machine's (refused, writing
+          nothing, with no agent review, one of an earlier design, or a position it does not hold)
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: ruleFindings
+      - stepNumber: 12
+        description: Answer the review as now stored
+        type: return
+        outcome: the review
 lint:
   allow:
     - code: HIDDEN_STATE
@@ -606,4 +681,4 @@ lint:
           :153 and :452, and tested at :143, :311, :429, :484 to refuse a second command.
 status: complete
 createdAt: '2026-11-07T02:41:56.569Z'
-updatedAt: '2026-12-14T07:05:27.144Z'
+updatedAt: '2026-12-21T00:16:51.583Z'

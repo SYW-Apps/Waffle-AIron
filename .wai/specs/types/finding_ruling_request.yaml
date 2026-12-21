@@ -1,0 +1,23 @@
+kind: value-object
+id: finding_ruling_request
+name: FindingRulingRequest
+description: >-
+  One finding a human asks to ignore (or, with undo, to restore), by its place in the stored agent
+  review's findings list, with the reason they give.
+subsystem: sdd_core
+fields:
+  - name: index
+    type: int
+    description: >-
+      The finding's 0-based position in the report's findings list as stored (the CLI shows and
+      accepts the 1-based number, and subtracts one)
+    optional: false
+  - name: reason
+    type: string
+    description: Why the human ignores it; ignored on an undo
+    optional: true
+methods: []
+sourcePath: src/core/reviews.ts
+symbol: FindingRulingRequest
+createdAt: '2026-12-21T00:00:24.681Z'
+updatedAt: '2026-12-21T00:00:25.459Z'

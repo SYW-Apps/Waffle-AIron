@@ -1153,6 +1153,24 @@ methods:
         type: call
         targetComponent: dev_cockpit_orchestrator
         targetMethod: origin
+  - name: ruleDevFindings
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Forward the session, the rulings, undo and the member the router decoded to
+          dev_cockpit_orchestrator.ruleFindings, and hand back its result for the router to encode
+        type: call
+        targetComponent: dev_cockpit_orchestrator
+        targetMethod: ruleFindings
+  - name: ruleProjectFindings
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Forward the session and the arguments the router decoded from the request to
+          web_project_orchestrator.ruleFindings, and hand back its result for the router to encode
+        type: call
+        targetComponent: web_project_orchestrator
+        targetMethod: ruleFindings
 status: complete
 createdAt: '2026-07-11T11:36:51.270Z'
-updatedAt: '2026-12-14T07:05:30.911Z'
+updatedAt: '2026-12-21T00:18:16.846Z'

@@ -3,10 +3,11 @@ id: dev_review_state
 name: DevReviewState
 description: >-
   What a review page shows a human reviewing one project's design — the local dev page, or a hosted
-  project's review page: what changed since they last approved or locked, which components those
-  changes touch (marked on the canvas), the approval settings in force, the latest agent review with
-  its report, and whether the design as it stands is approved and may be locked. On a hosted project
-  the member is always none: a member is a record of its own.
+  project's review page: what changed since they last approved or locked, with each changed spec's
+  current design digest, which components those changes touch (marked on the canvas), the approval
+  settings in force (the review gate among them), the latest agent review with its report and its
+  verdict derived against the gate, and whether the design as it stands is approved and may be
+  locked. On a hosted project the member is always none: a member is a record of its own.
 subsystem: sdd_host
 fields:
   - name: member
@@ -29,10 +30,20 @@ fields:
   - name: readiness
     type: LockReadiness
     description: >-
-      The settings in force, the human approval and agent review of the design as it stands, and
-      what the lock still needs
+      The settings in force, the human approval and agent review of the design as it stands (its
+      verdict derived against the review gate, each finding with its severity, security tag, spec
+      and ruling), and what the lock still needs, each blocking finding named
+    optional: false
+  - name: specDigests
+    type: map<string, string>
+    description: >-
+      For each spec added or changed since the baseline, keyed by the same spec path the diff names
+      it under, its current design digest (the per-spec digest an approval records,
+      approval_comparison.captureApprovedSpecs): read-only, so a page can key a per-viewer 'seen'
+      mark to the spec's exact state and drop the mark once the spec moves again. Empty when there
+      is no baseline
     optional: false
 methods: []
 sourcePath: src/server/dev-commands.ts
 createdAt: '2026-12-03T17:01:55.937Z'
-updatedAt: '2026-12-11T17:46:10.104Z'
+updatedAt: '2026-12-21T00:16:30.173Z'

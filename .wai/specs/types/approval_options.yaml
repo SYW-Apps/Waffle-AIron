@@ -22,7 +22,13 @@ fields:
     type: bool
     description: '--reset: drop the level''s override first, so a setting not named falls back to the wider level'
     optional: true
+  - name: reviewGate
+    type: FindingSeverity
+    description: >-
+      --review-gate warning|error|critical: the lowest severity whose open findings in the agent
+      review block approval
+    optional: true
 methods: []
 sourcePath: src/commands/approval.ts
 createdAt: '2026-12-03T16:57:56.583Z'
-updatedAt: '2026-12-03T16:57:57.327Z'
+updatedAt: '2026-12-21T00:13:29.045Z'

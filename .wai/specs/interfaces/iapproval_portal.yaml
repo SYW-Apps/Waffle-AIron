@@ -146,8 +146,9 @@ methods:
     effect: read
   - name: configureApproval
     description: >-
-      Change the approval settings at the project or machine level (review_orchestrator.configure).
-      The human's CLI and the local dev page call it; no MCP tool does.
+      Change the approval settings at the project or machine level: who approves, whether an agent
+      review comes first, and the review gate (review_orchestrator.configure). The human's CLI and
+      the local dev page call it; no MCP tool does.
     signature: >-
       configureApproval(level: ApprovalSettingsLevel, change: ApprovalSettingsOverride, reset?:
       bool, root?: string): ApprovalSettings
@@ -171,9 +172,13 @@ methods:
   - name: approveDesign
     description: >-
       Record a human's approval of the design as it stands (review_orchestrator.approve). Never
-      locks. A hosted instance names the authenticated principal who approved as the reviewer;
-      absent, it is this machine's approver.
-    signature: 'approveDesign(stateId: string, root?: string, reviewer?: ApproverIdentity): DesignReview'
+      locks. Refused while the settings in force ask for an agent review and the agent review of
+      this identity names an open finding at or above the review gate. A hosted instance names the
+      authenticated principal who approved as the reviewer and passes its project's settings;
+      absent, it is this machine's approver and settings.
+    signature: >-
+      approveDesign(stateId: string, root?: string, reviewer?: ApproverIdentity, settings?:
+      ApprovalSettings): DesignReview
     returns: DesignReview
     params:
       - name: stateId
@@ -187,17 +192,22 @@ methods:
         type: ApproverIdentity
         description: Who approved, when not this machine's approver (a hosted principal, source hosted)
         optional: true
+      - name: settings
+        type: ApprovalSettings
+        description: The settings in force, when not this machine's (a hosted instance's)
+        optional: true
     effect: write
   - name: recordAgentReview
     description: >-
-      Record an agent reviewer's verdict on the design as it stands, with its report
-      (review_orchestrator.recordAgentReview). Refused while the settings in force ask for no agent
-      review: this machine's, unless the caller passes the settings in force (a hosted instance
-      passes its project's); refused too for a verdict of changes with no open finding (one without
-      a ruling), or a report that names no claim as checked and none as unchecked.
+      Record an agent reviewer's report on the design as it stands
+      (review_orchestrator.recordAgentReview), its verdict derived from the findings against the
+      review gate in force, never given by the reviewer. Refused while the settings in force ask for
+      no agent review: this machine's, unless the caller passes the settings in force (a hosted
+      instance passes its project's); refused too for a report that names no claim as checked and
+      none as unchecked.
     signature: >-
-      recordAgentReview(stateId: string, reviewer: string, session: string, verdict: ReviewVerdict,
-      report: ReviewReport, root?: string, settings?: ApprovalSettings): DesignReview
+      recordAgentReview(stateId: string, reviewer: string, session: string, report: ReviewReport,
+      root?: string, settings?: ApprovalSettings): DesignReview
     returns: DesignReview
     params:
       - name: stateId
@@ -209,9 +219,6 @@ methods:
       - name: session
         type: string
         description: The id of the MCP server session recording it
-      - name: verdict
-        type: ReviewVerdict
-        description: approved or changes
       - name: report
         type: ReviewReport
         description: The review's findings, what it checked and what it left unchecked
@@ -226,9 +233,9 @@ methods:
     effect: write
   - name: lockReadiness
     description: >-
-      Whether an agent may lock the design as it stands, and what is missing
-      (review_orchestrator.readiness), under this machine's settings unless the caller passes the
-      settings in force (a hosted instance passes its project's).
+      Whether an agent may lock the design as it stands, and what is missing, each blocking finding
+      of the agent review named (review_orchestrator.readiness), under this machine's settings
+      unless the caller passes the settings in force (a hosted instance passes its project's).
     signature: >-
       lockReadiness(stateId: string, session?: string, root?: string, settings?: ApprovalSettings):
       LockReadiness
@@ -285,6 +292,39 @@ methods:
         type: map<string, string>
         description: Each own spec file's text, by its approval key
     effect: none
+  - name: ruleFindings
+    description: >-
+      A human's rulings that ignore findings of the agent review of the design as it stands, or with
+      undo restore them (review_orchestrator.ruleFindings). The human's CLI, the local dev page and
+      a hosted project's review page call it; no MCP tool does.
+    signature: >-
+      ruleFindings(stateId: string, rulings: list<FindingRulingRequest>, undo?: bool, root?: string,
+      by?: ApproverIdentity, settings?: ApprovalSettings): DesignReview
+    returns: DesignReview
+    params:
+      - name: stateId
+        type: string
+        description: The approval identity digest as it stands now
+      - name: rulings
+        type: list<FindingRulingRequest>
+        description: The findings to rule on, by position, each with its reason
+      - name: undo
+        type: bool
+        description: Clear the rulings of the findings named instead of setting them
+        optional: true
+      - name: root
+        type: string
+        description: The project root; the bound project when omitted
+        optional: true
+      - name: by
+        type: ApproverIdentity
+        description: Who rules, when not this machine's approver (a hosted principal, source hosted)
+        optional: true
+      - name: settings
+        type: ApprovalSettings
+        description: The settings in force, when not this machine's (a hosted instance's)
+        optional: true
+    effect: write
 status: complete
 createdAt: '2026-09-25T17:32:24.931Z'
-updatedAt: '2026-12-18T10:44:48.859Z'
+updatedAt: '2026-12-21T00:20:00.363Z'

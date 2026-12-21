@@ -3,18 +3,19 @@ id: review_report
 name: ReviewReport
 description: >-
   What an agent review found and covered, in three lists that leave no claim of the changed specs in
-  an unknown state: known false (the findings), known true (checked, with evidence) and known
-  unchecked. After implementation it also names the components whose code the code-against-design
-  check examined and the ones it did not, so "nobody looked" never reads as "looked and found
-  nothing". The next round reads it as information, never as ground already covered. Each review
-  replaces the last, so a ruling lasts only while each next reviewer carries the overruled finding
-  forward with its ruling, for as long as the claim it is about still stands; the sdd-review skill
-  asks for that.
+  an unknown state: known false (the findings, each with its severity), known true (checked, with
+  evidence) and known unchecked. After implementation it also names the components whose code the
+  code-against-design check examined and the ones it did not, so "nobody looked" never reads as
+  "looked and found nothing". The review's verdict is not part of it: it follows from the findings
+  against the review gate in force (DesignReview.judged). The next round reads it as information,
+  never as ground already covered. Each review replaces the last, so a ruling lasts only while each
+  next reviewer carries the ignored finding forward with its ruling (naming itself in the ruling's
+  via), for as long as the claim it is about still stands; the sdd-review skill asks for that.
 subsystem: sdd_core
 fields:
   - name: findings
     type: list<ReviewFinding>
-    description: The known-false list, most important first
+    description: The known-false list, security findings first, then by severity, highest first
     optional: false
   - name: checked
     type: list<CheckedClaim>
@@ -42,11 +43,24 @@ methods:
     returns: ReviewReport
     description: >-
       Read a report from untyped input (a hosted tool call's arguments, which no MCP input schema
-      checked), refusing a malformed one by naming the field that is missing or of the wrong shape.
-      The local sdd_review tool's input schema is its wire binding; this is the one reading of the
-      shape every other door shares.
+      checked), refusing a malformed one by naming the field that is missing or of the wrong shape:
+      a finding without a severity, or with one that is not a FindingSeverity value, is refused like
+      any other missing field, and a ruling must be the structured FindingRuling. The local
+      sdd_review tool's input schema is its wire binding; this is the one reading of the shape every
+      other door shares.
     symbol: reviewReportFromInput
+  - name: blocking
+    signature: 'blocking(gate: FindingSeverity): list<int>'
+    params:
+      - name: gate
+        type: FindingSeverity
+        description: The review gate in force
+    returns: list<int>
+    description: >-
+      The 0-based positions of the findings that block approval under a review gate
+      (ReviewFinding.blocks), in list order; empty when none does.
+    symbol: blockingFindings
 sourcePath: src/core/reviews.ts
 symbol: ReviewReport
 createdAt: '2026-12-11T17:40:03.533Z'
-updatedAt: '2026-12-11T18:27:55.195Z'
+updatedAt: '2026-12-21T00:00:45.925Z'

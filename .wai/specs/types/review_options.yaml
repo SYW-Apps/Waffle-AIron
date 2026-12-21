@@ -1,0 +1,22 @@
+kind: value-object
+id: review_options
+name: ReviewOptions
+description: >-
+  Flags of `wairon review ignore`: the reason recorded with each ruling, or undo to restore the
+  findings named instead.
+subsystem: sdd_cli
+fields:
+  - name: reason
+    type: string
+    description: >-
+      --reason <text>: why the findings are ignored (for example: a false positive); recorded on
+      each ruling
+    optional: true
+  - name: undo
+    type: bool
+    description: '--undo: clear the rulings of the findings named, so they are open again'
+    optional: true
+methods: []
+sourcePath: src/commands/approval.ts
+createdAt: '2026-12-21T00:13:29.523Z'
+updatedAt: '2026-12-21T00:13:30.240Z'

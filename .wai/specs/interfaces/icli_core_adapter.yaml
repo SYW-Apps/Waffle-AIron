@@ -857,6 +857,12 @@ methods:
     description: 'Forward to dev_history_portal.reset: reset dev to a checkpoint or a released version.'
     signatureFrom: dev_history_portal.reset
     effect: write
+  - name: ruleFindings
+    description: >-
+      Forward to the core approval portal: the human's rulings that ignore findings of the agent
+      review, or restore them.
+    signatureFrom: approval_portal.ruleFindings
+    effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-19T23:58:41.276Z'
+updatedAt: '2026-12-21T00:13:24.325Z'

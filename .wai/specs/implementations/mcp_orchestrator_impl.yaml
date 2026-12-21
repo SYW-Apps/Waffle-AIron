@@ -789,19 +789,22 @@ methods:
       - stepNumber: 11
         description: >-
           Read the lock readiness of that identity, for a Review section: the project id and the
-          identity under review, the approval settings, the baseline with the changed specs (the
-          reviewer's work list, each spec read with sdd_get_spec), under each changed spec the paths
-          of its changed fields with their change (a long list cut with a count of the rest; a spec
-          without kept fields says it changed as a whole), the latest agent review whatever identity
-          it names (saying when the design moved after it) with its verdict and its whole report:
-          each finding with its reference, new or recurrence, and its ruling when kept; each claim
-          checked with its evidence; each claim left unchecked with its reason; the components whose
-          code was and was not examined, so the next reviewer reads it as information and not as
-          ground already covered; and what the lock still needs, or, when the lock already certifies
-          this identity, that the design is locked (when and by whom, an agent's unratified lock
-          naming `wairon lock` to ratify it) and nothing is owed. In the summary too, without the
-          field lines; the report's lists appear in the summary as well, since the reviewer reads
-          the summary
+          identity under review, the approval settings (the review gate among them), the baseline
+          with the changed specs (the reviewer's work list, each spec read with sdd_get_spec), under
+          each changed spec the paths of its changed fields with their change (a long list cut with
+          a count of the rest; a spec without kept fields says it changed as a whole), the latest
+          agent review whatever identity it names (saying when the design moved after it) with its
+          verdict derived against the review gate and its whole report: each finding numbered with
+          its severity, security tag, spec, reference, new or recurrence, and, when the human
+          ignored it, its ruling (who, when, why, and the reviewer that carried it forward), so the
+          next reviewer carries each ruling forward unchanged; each claim checked with its evidence;
+          each claim left unchecked with its reason; the components whose code was and was not
+          examined, so the next reviewer reads it as information and not as ground already covered;
+          and what the lock still needs, each blocking finding named, or, when the lock already
+          certifies this identity, that the design is locked (when and by whom, an agent's
+          unratified lock naming `wairon lock` to ratify it) and nothing is owed. In the summary
+          too, without the field lines; the report's lists appear in the summary as well, since the
+          reviewer reads the summary
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: lockReadiness
@@ -1285,8 +1288,10 @@ methods:
         type: local
       - stepNumber: 5
         description: >-
-          Answer the readiness: ready (call sdd_lock now), or what is still missing; a timeout says
-          to wait again
+          Answer the readiness: ready (call sdd_lock now), or what is still missing, each blocking
+          finding of the agent review named with its number, severity and reference and the two ways
+          out (fix it and start a new reviewer, or the human ignores it); a timeout says to wait
+          again
         type: return
         outcome: the readiness
     symbol: sdd_await_review
@@ -1357,19 +1362,20 @@ methods:
         targetMethod: computeApprovalId
       - stepNumber: 6
         description: >-
-          Record the verdict and report as the agent review, with this client's name as the
-          reviewer's label and this server session's id (refused, naming the settings, while they
-          ask for no agent review; refused for a verdict of changes with no open finding, one
-          without a ruling, or a report naming no claim as checked and none as unchecked)
+          Record the report as the agent review, with this client's name as the reviewer's label and
+          this server session's id (refused, naming the settings, while they ask for no agent
+          review; refused for a report naming no claim as checked and none as unchecked); the tool's
+          input schema already requires each finding's severity and takes no verdict
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: recordAgentReview
       - stepNumber: 7
         description: >-
-          Answer the review recorded as its summary (DesignReview.summary: identity, verdict,
-          reviewer, session, report and time, never the per-spec digests the store keeps beside it,
-          which would swamp the answer), and that it counts only for the design as it stands: a
-          change after it needs a new review
+          Answer the review recorded as its summary (DesignReview.summary: identity, verdict derived
+          against the review gate in force, reviewer, session, report and time, never the per-spec
+          digests the store keeps beside it, which would swamp the answer), with the open findings
+          at or above the gate that make it ask for changes, and that it counts only for the design
+          as it stands: a change after it needs a new review
         type: return
         outcome: the review
     symbol: sdd_review
@@ -1391,7 +1397,9 @@ methods:
         condition: the readiness is not ready
         onFalseStep: 5
       - stepNumber: 4
-        description: Answer not locked, with what is missing and how each is supplied, without running anything
+        description: >-
+          Answer not locked, with what is missing and how each is supplied (each blocking finding of
+          the agent review named with its number, severity and reference), without running anything
         type: return
         outcome: not approved
       - stepNumber: 5
@@ -1517,4 +1525,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-20T00:01:56.135Z'
+updatedAt: '2026-12-21T00:15:28.392Z'

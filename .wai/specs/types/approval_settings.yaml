@@ -4,10 +4,11 @@ name: ApprovalSettings
 description: >-
   The approval settings in force for one project, each with the level it was taken from: locally the
   project's override, else the nearest enclosing family project's override that states it, else the
-  machine default, else the built-in default (human approves, agent review off); on a hosted
-  instance the project's override unless the instance default is enforced, else the instance
-  default, else the built-in default. Read on every call, so a change made in the CLI, the dev page
-  or the instance's admin holds for a running agent session at once.
+  machine default, else the built-in default (human approves, agent review off, review gate error);
+  on a hosted instance the project's override unless the instance default is enforced, else the
+  instance default, else the built-in default. Read on every call, so a change made in the CLI, the
+  dev page or the instance's admin holds for a running agent session at once, and an agent review's
+  derived verdict follows a changed review gate without a new review.
 subsystem: sdd_core
 fields:
   - name: approver
@@ -38,8 +39,26 @@ fields:
       The root of the project whose override supplied `agentReview`, when it came from the project
       or family level (local only)
     optional: true
+  - name: reviewGate
+    type: FindingSeverity
+    description: >-
+      The lowest severity whose open (unruled) findings in the agent review block approval: an agent
+      review approves only when it names no open finding at or above it, and a human's Approve is
+      refused while agent review is on and the agent review of the design as it stands names one.
+      Offered as warning, error or critical (note would block on wording); error by default
+    optional: false
+  - name: reviewGateFrom
+    type: ApprovalSettingsLevel
+    description: The level `reviewGate` was taken from
+    optional: false
+  - name: reviewGateRoot
+    type: string
+    description: >-
+      The root of the project whose override supplied `reviewGate`, when it came from the project or
+      family level (local only)
+    optional: true
 methods: []
 sourcePath: src/core/approval-settings.ts
 symbol: ApprovalSettings
 createdAt: '2026-12-03T16:52:04.736Z'
-updatedAt: '2026-12-04T08:24:54.303Z'
+updatedAt: '2026-12-21T00:01:14.326Z'

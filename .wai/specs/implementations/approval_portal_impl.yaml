@@ -181,6 +181,13 @@ methods:
         type: call
         targetComponent: approval_comparison
         targetMethod: digestsOf
+  - name: ruleFindings
+    narrative:
+      - stepNumber: 1
+        description: Forward to the review orchestrator
+        type: call
+        targetComponent: review_orchestrator
+        targetMethod: ruleFindings
 status: complete
 createdAt: '2026-09-25T17:32:26.946Z'
-updatedAt: '2026-12-18T10:37:59.221Z'
+updatedAt: '2026-12-21T00:13:17.527Z'
