@@ -277,6 +277,8 @@ export interface LockReadiness {
   lastAgentReview?: DesignReview;
   /** One sentence per missing piece, naming how to supply it; empty when ready. */
   missing: string[];
+  /** The URL of the dev page announced for this project, when one runs: it takes the human's approval. */
+  devPage?: string;
   /**
    * `<time> by <who>` of the lock record when it already certifies exactly this
    * identity (an agent's unratified lock says so); absent otherwise. It changes
@@ -423,9 +425,11 @@ export class ReviewOrchestrator {
       own?.agentReview !== undefined ? { value: own.agentReview, from: 'project', root: key } : undefined;
     let reviewGate: Held<FindingSeverity> | undefined =
       own?.reviewGate !== undefined ? { value: own.reviewGate, from: 'project', root: key } : undefined;
+    let notify: Held<boolean> | undefined =
+      own?.notify !== undefined ? { value: own.notify, from: 'project', root: key } : undefined;
     // Steps 4-7: while a field is unstated, walk up the family to the nearest project stating it.
     let current = root ?? getProjectRoot();
-    for (let hops = 0; (approver === undefined || agentReview === undefined || reviewGate === undefined) && hops < 32; hops++) {
+    for (let hops = 0; (approver === undefined || agentReview === undefined || reviewGate === undefined || notify === undefined) && hops < 32; hops++) {
       const parent = findChainingParent(current);
       if (!parent) break;
       const parentKey = settingsKey(parent.parentRoot);
@@ -433,9 +437,10 @@ export class ReviewOrchestrator {
       if (approver === undefined && held?.approver !== undefined) approver = { value: held.approver, from: 'family', root: parentKey };
       if (agentReview === undefined && held?.agentReview !== undefined) agentReview = { value: held.agentReview, from: 'family', root: parentKey };
       if (reviewGate === undefined && held?.reviewGate !== undefined) reviewGate = { value: held.reviewGate, from: 'family', root: parentKey };
+      if (notify === undefined && held?.notify !== undefined) notify = { value: held.notify, from: 'family', root: parentKey };
       current = parent.parentRoot;
     }
-    // Step 8: the machine default, else the built-in default (human, agent review off, gate error).
+    // Step 8: the machine default, else the built-in default (human, agent review off, gate error, notification on).
     const machine = file.machine;
     // Step 9.
     return {
@@ -448,6 +453,9 @@ export class ReviewOrchestrator {
       reviewGate: reviewGate?.value ?? machine?.reviewGate ?? 'error',
       reviewGateFrom: reviewGate?.from ?? level(undefined, machine?.reviewGate),
       ...(reviewGate ? { reviewGateRoot: reviewGate.root } : {}),
+      notify: notify?.value ?? machine?.notify ?? true,
+      notifyFrom: notify?.from ?? level(undefined, machine?.notify),
+      ...(notify ? { notifyRoot: notify.root } : {}),
     };
   }
 
@@ -471,7 +479,8 @@ export class ReviewOrchestrator {
     if (change.approver !== undefined) next.approver = change.approver;
     if (change.agentReview !== undefined) next.agentReview = change.agentReview;
     if (change.reviewGate !== undefined) next.reviewGate = change.reviewGate;
-    const empty = next.approver === undefined && next.agentReview === undefined && next.reviewGate === undefined;
+    if (change.notify !== undefined) next.notify = change.notify;
+    const empty = next.approver === undefined && next.agentReview === undefined && next.reviewGate === undefined && next.notify === undefined;
     if (level === 'project') {
       if (empty) delete file.projects[key];
       else file.projects[key] = next;
@@ -612,9 +621,11 @@ export class ReviewOrchestrator {
     const approval = heldApproval ?? this.lockAsApproval(record, stateId);
     const agentReview = agent && sameIdentity(agent.stateId, stateId) ? agent : undefined;
     const bySession = agentReview !== undefined && session !== undefined && agentReview.session === session;
-    // Steps 6-7: name what is missing.
+    // Step 6: the dev page that takes a missing human approval (and that a notification of it links to).
+    const devPage = this.store.devServer() ?? undefined;
+    // Step 7: name what is missing.
     const missing: string[] = [];
-    if (inForce.approver === 'human' && !approval) missing.push(this.humanMissing(human));
+    if (inForce.approver === 'human' && !approval) missing.push(this.humanMissing(human, devPage));
     if (inForce.agentReview) missing.push(...this.agentMissing(agentReview, bySession, gate, agent ?? undefined));
     // Step 8.
     return {
@@ -625,6 +636,7 @@ export class ReviewOrchestrator {
       agentReview: agentReview ?? null,
       ...(agent ? { lastAgentReview: agent } : {}),
       missing,
+      ...(devPage ? { devPage } : {}),
       ...(record && sameIdentity(record.stateId.digest, stateId)
         ? { locked: `${approvalStamp(record)}${lockRatified(record) ? '' : " (an agent's lock, not yet ratified by a human: their `wairon lock` on this design ratifies it)"}` }
         : {}),
@@ -770,8 +782,7 @@ export class ReviewOrchestrator {
   }
 
   /** The sentence for a missing human approval, naming the page that takes it when a dev server runs. */
-  private humanMissing(human: DesignReview | null): string {
-    const page = this.store.devServer();
+  private humanMissing(human: DesignReview | null, page: string | undefined): string {
     const how = `approve it with \`wairon review approve\`${page ? ` or the Approve button of the dev page (${page})` : ' or the dev page'}`;
     return human
       ? `The design moved since the human's approval of ${human.at}: ${how}.`

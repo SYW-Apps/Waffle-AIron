@@ -28,7 +28,13 @@ fields:
       --review-gate warning|error|critical: the lowest severity whose open findings in the agent
       review block approval
     optional: true
+  - name: notify
+    type: bool
+    description: >-
+      --notify on|off: whether a waiting agent shows a desktop notification once only your approval
+      is missing
+    optional: true
 methods: []
 sourcePath: src/commands/approval.ts
 createdAt: '2026-12-03T16:57:56.583Z'
-updatedAt: '2026-12-21T00:13:29.045Z'
+updatedAt: '2026-12-21T07:28:50.490Z'

@@ -1,27 +1,51 @@
 // mcp_orchestrator's workflows that live apart from the tool registrations in
 // server.ts: the published resources (skills and live agent briefs), and the
 // review/lock workflow (awaitReview, reviewDesign, lockDesign).
+import * as path from 'path';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { McpError, ErrorCode } from '@modelcontextprotocol/sdk/types.js';
 import { ProjectNotInitializedError } from '../utils/errors.js';
 import { summarize } from '../models/execution.js';
 import type { AgentBrief } from '../models/agent.js';
-import type { FindingRuling, LockReadiness, ReviewFinding, ReviewReport, ReviewSummary } from '../core/index.js';
-import { loadProjectConfig, recordAgentReview, lockReadiness, composeAgentBrief, resolveAgentTopology, summarizeReview } from './adapters/core.js';
+import type { FindingRuling, FindingSeverity, LockReadiness, ReviewFinding, ReviewReport, ReviewSummary } from '../core/index.js';
+import { getProjectRoot } from '../utils/fs.js';
+import { notices } from '../io/index.js';
+import { loadProjectConfig, recordAgentReview, lockReadiness, composeAgentBrief, resolveAgentTopology, summarizeReview, findingBlocks } from './adapters/core.js';
 import { validateFamily, listRules } from './adapters/validator.js';
 import { listResources, readResource } from './adapters/skills.js';
 import { runAgentLock, type AgentLockResult, type LockRunner } from './agent-lock.js';
 import { SKILL_RESOURCE_MIME, SERVER_SESSION_ID, structured, errText, errMessage, currentApprovalId, type ToolExtra } from './server-shared.js';
 
-/** How a review wait polls and reports; the defaults are the tool's, a test passes shorter ones. */
+/** How a review wait polls and reports; the defaults are the tool's, a test passes shorter ones (and its own notice, or none). */
 export interface ReviewWaitTiming {
   /** Milliseconds between two reads of the request. */
   pollMs: number;
   /** Milliseconds between two progress notifications. */
   progressMs: number;
+  /** Shows the desktop notification; absent, the wait shows none. */
+  notice?: (title: string, message: string, link?: string) => void;
 }
 
-const REVIEW_WAIT_TIMING: ReviewWaitTiming = { pollMs: 2000, progressMs: 3 * 60 * 1000 };
+const REVIEW_WAIT_TIMING: ReviewWaitTiming = { pollMs: 2000, progressMs: 3 * 60 * 1000, notice: notices.notify };
+
+/**
+ * Whether the human's approval is the one piece missing: not ready, the approver is human and no human
+ * approval of this identity is held, and with agent review on, the agent review of this identity approves.
+ */
+export function onlyHumanMissing(readiness: LockReadiness): boolean {
+  if (readiness.ready || readiness.settings.approver !== 'human' || readiness.approval) return false;
+  return !readiness.settings.agentReview || readiness.agentReview?.verdict === 'approved';
+}
+
+/** The desktop notice asking for the human's approval: title, message and the dev page's link when one runs. */
+export function approvalNotice(readiness: LockReadiness, projectId: string, root: string): { title: string; message: string; link?: string } {
+  const how = readiness.devPage ? 'Approve it on the dev page (click here) or run `wairon review approve`' : 'Run `wairon review approve` or use Approve on the dev page';
+  return {
+    title: `wairon: ${projectId} waits for your approval`,
+    message: `${how} in ${root}.`,
+    ...(readiness.devPage ? { link: readiness.devPage } : {}),
+  };
+}
 
 /**
  * mcp_orchestrator.awaitReview: wait until the design as it stands may be locked.
@@ -41,9 +65,23 @@ export async function awaitReview(
     const started = Date.now();
     let lastProgress = started;
     let readiness = lockReadiness(currentApprovalId(), session);
+    let noticeShown = false;
+    // Steps 4-6: once per call, when only the human's approval is missing, show one desktop notification.
+    const maybeNotify = (): void => {
+      if (noticeShown || timeoutSeconds <= 0 || !timing.notice || readiness.settings.notify !== true || !onlyHumanMissing(readiness)) return;
+      noticeShown = true;
+      try {
+        const root = getProjectRoot();
+        const projectId = loadProjectConfig()?.id ?? path.basename(root);
+        const notice = approvalNotice(readiness, projectId, root);
+        timing.notice(notice.title, notice.message, notice.link);
+      } catch { /* a notice that cannot be shown never ends the wait */ }
+    };
+    maybeNotify();
     while (!readiness.ready && Date.now() - started < timeoutSeconds * 1000 && !extra.signal?.aborted) {
       await new Promise((resolve) => setTimeout(resolve, timing.pollMs));
       readiness = lockReadiness(currentApprovalId(), session);
+      maybeNotify();
       const token = extra._meta?.progressToken;
       if (!readiness.ready && token !== undefined && extra.sendNotification && Date.now() - lastProgress >= timing.progressMs) {
         lastProgress = Date.now();
@@ -55,7 +93,7 @@ export async function awaitReview(
         } catch { /* a notification that cannot be sent never ends the wait */ }
       }
     }
-    // Step 5: ready, or what is missing (each blocking finding named by the readiness), with the rulings that hold.
+    // Step 8: ready, or what is missing (each blocking finding named by the readiness), with the rulings that hold.
     const ignored = ignoredLines(readiness);
     if (readiness.ready) {
       return structured(['The design as it stands is approved: call sdd_lock now.', ...ignored].join('\n'), readiness);
@@ -121,20 +159,25 @@ export function reviewDesign(client: string, session: string, report: ReviewRepo
     }
     // Steps 5-6: the identity, and the review recorded for it.
     const review = recordAgentReview(currentApprovalId(), client, session, report);
-    // Step 7: the answer, the review's summary: never the per-spec digests the store keeps beside it.
+    // Step 7: the review gate in force, the findings are marked against.
+    const gate: FindingSeverity = lockReadiness(review.stateId, session).settings.reviewGate;
+    // Step 8: the answer, the review's summary: never the per-spec digests the store keeps beside it.
     const summary: ReviewSummary = summarizeReview(review);
     const findings = summary.report?.findings ?? [];
     const lines = [
       summary.verdict === 'approved'
-        ? 'Recorded your review of the design as it stands. Verdict, derived against the review gate the human set: approved (no open finding at or above the gate).'
-        : 'Recorded your review of the design as it stands. Verdict, derived against the review gate the human set: changes (an open finding at or above the gate blocks the lock).',
+        ? `Recorded your review of the design as it stands. Verdict, derived against the review gate in force (${gate}): approved (no open finding at or above the gate).`
+        : `Recorded your review of the design as it stands. Verdict, derived against the review gate in force (${gate}): changes (an open finding at or above the gate blocks the lock).`,
     ];
     if (findings.length > 0) {
-      lines.push('Findings as stored (security first, then by severity; the human rules by these numbers):', ...findings.map((f, i) => `- ${findingLine(f, i)}`));
+      lines.push(
+        `Findings as stored (security first, then by severity; the human rules by these numbers; BLOCKING marks an open finding at or above the gate ${gate}):`,
+        ...findings.map((f, i) => `- ${findingLine(f, i)}${f.ruling === undefined && findingBlocks(f, gate) ? ' [BLOCKING]' : ''}`),
+      );
     }
-    const open = findings.map((f, i) => ({ f, i })).filter(({ f }) => f.ruling === undefined);
-    if (summary.verdict === 'changes') {
-      lines.push(`Open findings, the ones at or above the review gate blocking the lock: ${open.map(({ i }) => String(i + 1)).join(', ')}. sdd_await_review and sdd_get_status name each blocking finding; fix them and start a new reviewer, or a human ignores them.`);
+    const blocking = findings.map((f, i) => ({ f, i })).filter(({ f }) => f.ruling === undefined && findingBlocks(f, gate));
+    if (blocking.length > 0) {
+      lines.push(`Blocking the lock: ${blocking.map(({ i }) => String(i + 1)).join(', ')}. Fix them and start a new reviewer, or a human ignores them; findings below the gate are notes and block nothing.`);
     }
     lines.push('It counts for this design only: a change after it needs a new review. The human sees which session recorded it beside the report.');
     return structured(lines.join('\n'), summary);

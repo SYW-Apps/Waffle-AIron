@@ -24,6 +24,8 @@ export interface CanvasHandle {
   highlight(ids: string[]): void;
   /** Show everything again after highlight. */
   clearHighlight(): void;
+  /** Set the toolbar's "Changes only" toggle (opts.changesToggle shows it; opts.onChangesOnly hears the reader's clicks). */
+  setChangesOnly(on: boolean): void;
   /** Select a spec after mount (a component, subsystem, type...) and center on it, as a click does. */
   select(kind: string, id: string): void;
 }
@@ -361,6 +363,9 @@ export function mountCanvas(host, model, opts = {}) {
   // review touch, and the reference builders + clipboard hook. Without the hooks no copy button shows.
   var changedSet = {};
   if (typeof opts !== 'undefined' && opts && opts.changedComponents) opts.changedComponents.forEach(function (id) { changedSet[id] = true; });
+  // The toolbar's "Changes only" toggle (host hook, dev page only): shown while changes are marked.
+  var CHANGES_TOGGLE = !!(typeof opts !== 'undefined' && opts && opts.changesToggle);
+  var changesOnly = false;
   // The highest open agent-review finding severity per component (the dev page's review), drawn as a dot.
   var findingMarkSet = {};
   var REFS = (typeof opts !== 'undefined' && opts && opts.refs && typeof opts.onCopyRef === 'function') ? opts.refs : null;
@@ -3407,8 +3412,10 @@ export function mountCanvas(host, model, opts = {}) {
     changedSet = {};
     (ids || []).forEach(function (id) { changedSet[id] = true; });
     applyChangedMarks();
+    if (changesOnly) setChangesOnly(true);
     applyHighlight();
     renderLegend();
+    renderChangesButton();
   }
   // Host highlight (the dev page's "Changes only"): these components, the boxes that hold them and what they
   // hold stay; everything else recedes, and the lines with it. null shows everything again.
@@ -3446,6 +3453,43 @@ export function mountCanvas(host, model, opts = {}) {
     }
     applyHighlight();
   }
+  // "Changes only": the marked components stay, the rest recedes. It turns itself off when no change is marked.
+  function setChangesOnly(on) {
+    var ids = Object.keys(changedSet);
+    changesOnly = !!on && CHANGES_TOGGLE && ids.length > 0;
+    if (changesOnly) {
+      highlightSet = {};
+      ids.forEach(function (id) { highlightSet[id] = true; });
+    } else {
+      highlightSet = null;
+    }
+    applyHighlight();
+    renderChangesButton();
+  }
+  function renderChangesButton() {
+    var b = ROOT.getElementById('changesBtn');
+    if (!b) return;
+    var n = Object.keys(changedSet).length;
+    if (!CHANGES_TOGGLE || !n) {
+      if (changesOnly) { changesOnly = false; highlightSet = null; applyHighlight(); }
+      b.style.display = 'none';
+      return;
+    }
+    b.style.display = '';
+    if (b.setAttribute) b.setAttribute('aria-pressed', changesOnly ? 'true' : 'false');
+    b.title = changesOnly ? 'Show every component again' : 'Dim everything but the components changed since the approval';
+    var c = ROOT.getElementById('changesCount');
+    if (c) c.textContent = String(n);
+  }
+  (function () {
+    var b = ROOT.getElementById('changesBtn');
+    if (!b || !b.addEventListener) return;
+    b.addEventListener('click', function () {
+      setChangesOnly(!changesOnly);
+      if (typeof opts !== 'undefined' && opts && typeof opts.onChangesOnly === 'function') opts.onChangesOnly(changesOnly);
+    });
+    renderChangesButton();
+  })();
   // Copy references: a small bar over the canvas names the selected component or dependsOn line and copies it.
   function copyButton(text, label) {
     if (!REFS || !text) return '';
@@ -4246,7 +4290,7 @@ export function mountCanvas(host, model, opts = {}) {
     // Collapse order = least-used first. A dropdown trigger moves with its
     // WRAPPER (the .dropdown div) so its own menu keeps working from the More
     // menu (menus are fixed-positioned at the trigger's rect).
-    var COLLAPSE = ['themeBtn', 'resetBtn', 'exportBtn', 'layoutBtn', 'presentBtn', 'fitBtn', 'panelToggle'];
+    var COLLAPSE = ['themeBtn', 'resetBtn', 'exportBtn', 'layoutBtn', 'presentBtn', 'fitBtn', 'changesBtn', 'panelToggle'];
     var markers = {};
     function movableFor(id) {
       var el = ROOT.getElementById(id);
@@ -5897,6 +5941,10 @@ export function mountCanvas(host, model, opts = {}) {
     },
     clearHighlight() {
       try { if (typeof setHighlight === 'function') setHighlight(null); } catch (e) { /* ignore */ }
+    },
+    // The toolbar's "Changes only" toggle, set by the host (a remount keeps the reader's choice).
+    setChangesOnly(on) {
+      try { if (typeof setChangesOnly === 'function') setChangesOnly(!!on); } catch (e) { /* ignore */ }
     },
     // Select and center a spec after mount (a deep link's focus arriving while the canvas is open).
     select(kind, id) {

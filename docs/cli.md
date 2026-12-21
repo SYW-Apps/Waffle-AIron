@@ -835,13 +835,17 @@ spec that moves afterwards makes it count for nothing, and the agent's lock
 refuses until the design is approved again. The agent then locks it with
 `sdd_lock`, or you lock it yourself with `wairon lock`.
 
-### `wairon approval [--by human|agent] [--agent-review on|off] [--review-gate warning|error|critical] [--machine] [--reset]`
+### `wairon approval [--by human|agent] [--agent-review on|off] [--review-gate warning|error|critical] [--notify on|off] [--machine] [--reset]`
 Show or change the approval settings: who approves before an agent may lock
 (`human`, the default, or `agent`), whether an approving agent review of the
 design comes first (`--agent-review on`; a reviewer with fresh context records it with
 `sdd_review`, by the `sdd-review` skill), and the review gate (`--review-gate`):
 the lowest severity whose open findings in the agent review block approval
-(`error` by default; `note` is never a gate, it would block approval on wording).
+(`error` by default; `note` is never a gate, it would block approval on wording),
+and the desktop notification (`--notify`, on by default): while an agent waits
+for your approval with `sdd_await_review` and your approval is the one piece
+missing, it shows one desktop notification per wait, linking the dev page when
+one runs. A hosted server never shows one.
 With no flags it prints each setting with the level it came from. The settings
 live in `~/.wairon/approval.json`
 (`WAIRON_CONFIG_DIR` names another folder), never in the repository: a

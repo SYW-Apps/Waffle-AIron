@@ -2,9 +2,9 @@ id: sdd_io
 name: SDD I/O
 description: >-
   wairon's generic I/O: the file system, child processes, outbound HTTP, the checkout's git HEAD and
-  its git history, each one call per action. Its five Adapters are published as shared, so every
-  subsystem calls them directly; they hold no state and know nothing of wairon's domain, so a
-  library or runtime change is made here once.
+  its git history, and desktop notifications, each one call per action. Its six Adapters are
+  published as shared, so every subsystem calls them directly; they hold no state and know nothing
+  of wairon's domain, so a library or runtime change is made here once.
 parentSystem: Waffle-AIron
 publicInterfaces:
   - details: Generic file system I/O every subsystem calls directly.
@@ -27,7 +27,12 @@ publicInterfaces:
       checking out, for every subsystem that judges what a branch holds.
     component: git_history_adapter
     shared: true
+  - details: >-
+      A desktop notification on this machine (title, message, optional link), fire-and-forget, for
+      every subsystem that has to reach the human at their desk.
+    component: desktop_notice_adapter
+    shared: true
 trustedLinks: []
 status: complete
 createdAt: '2026-10-31T23:14:22.614Z'
-updatedAt: '2026-12-18T10:35:02.266Z'
+updatedAt: '2026-12-21T07:30:54.240Z'

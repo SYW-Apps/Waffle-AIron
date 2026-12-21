@@ -141,8 +141,6 @@ function DevCanvas() {
   const changedComponents = reviewState?.changedComponents;
   const agentReview = useMemo(() => shownAgentReview(reviewState), [reviewState]);
   const ruleFindings = useDevFindingRuling(reviewState);
-  const [changesOnly, setChangesOnly] = useState(false);
-  const changedCount = changedComponents?.length ?? 0;
   const copyRef = useCopyRef();
   const projectActions = useProjectActions();
   // The network view is the app's own, beside the engine, as on the hosted canvas.
@@ -155,25 +153,11 @@ function DevCanvas() {
   }
   return (
     <div className="canvas-view">
-      <div className="lock-inplace">
-        {changedCount > 0 && (
-          <button
-            type="button"
-            className={`syw-button btn-sm changes-only-toggle${changesOnly ? ' syw-button--primary' : ''}`}
-            aria-pressed={changesOnly}
-            data-tip={changesOnly ? 'Show every component again' : 'Dim everything but the components changed since the approval'}
-            onClick={() => setChangesOnly((v) => !v)}
-          >
-            Changes only <span className="changes-only-count">{changedCount}</span>
-          </button>
-        )}
-        <LockInPlaceButton />
-      </div>
       <CanvasView
         projectId={DEV_PROJECT_ID}
         route={route}
         changedComponents={changedComponents}
-        changesOnly={changesOnly && changedCount > 0}
+        changesToggle
         agentReview={agentReview}
         reviewGate={gateOf(reviewState?.readiness.settings)}
         ruleFindings={ruleFindings}
@@ -280,6 +264,7 @@ function DevFrame() {
             <Select value={tab} onChange={go} options={tabs.map((t) => ({ value: t.id, label: t.label }))} />
           </span>
           <span className="syw-header__spacer" />
+          <LockInPlaceButton />
           <BranchChip />
           <ApprovalToggles />
           <RealtimeStatus />

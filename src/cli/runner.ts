@@ -671,8 +671,8 @@ export async function runReview(action?: string, findings?: string[], options?: 
   });
 }
 
-/** cli_runner.runApproval — `wairon approval [--by] [--agent-review] [--review-gate] [--machine] [--reset]` (src/commands/approval.ts). */
-export async function runApproval(flags: { by?: string; agentReview?: string; reviewGate?: string; machine?: boolean; reset?: boolean }): Promise<void> {
+/** cli_runner.runApproval — `wairon approval [--by] [--agent-review] [--review-gate] [--notify] [--machine] [--reset]` (src/commands/approval.ts). */
+export async function runApproval(flags: { by?: string; agentReview?: string; reviewGate?: string; notify?: string; machine?: boolean; reset?: boolean }): Promise<void> {
   assertProjectInitialized();
   await runApprovalCommand(parseApprovalFlags(flags));
 }

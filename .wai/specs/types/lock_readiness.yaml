@@ -61,8 +61,14 @@ fields:
       changes neither ready nor missing: those say what an agent's lock would need, and a reader
       says the design is locked instead of listing them
     optional: true
+  - name: devPage
+    type: string
+    description: >-
+      The URL of the dev server announced for this project, when one runs, so a notification or a
+      message can point at the page that takes the approval
+    optional: true
 methods: []
 sourcePath: src/core/reviews.ts
 symbol: LockReadiness
 createdAt: '2026-12-03T16:52:22.728Z'
-updatedAt: '2026-12-21T00:46:50.543Z'
+updatedAt: '2026-12-21T07:28:51.383Z'

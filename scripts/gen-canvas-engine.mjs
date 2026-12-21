@@ -111,6 +111,8 @@ export interface CanvasHandle {
   highlight(ids: string[]): void;
   /** Show everything again after highlight. */
   clearHighlight(): void;
+  /** Set the toolbar's "Changes only" toggle (opts.changesToggle shows it; opts.onChangesOnly hears the reader's clicks). */
+  setChangesOnly(on: boolean): void;
   /** Select a spec after mount (a component, subsystem, type...) and center on it, as a click does. */
   select(kind: string, id: string): void;
 }
@@ -253,6 +255,10 @@ ${eng}
     },
     clearHighlight() {
       try { if (typeof setHighlight === 'function') setHighlight(null); } catch (e) { /* ignore */ }
+    },
+    // The toolbar's "Changes only" toggle, set by the host (a remount keeps the reader's choice).
+    setChangesOnly(on) {
+      try { if (typeof setChangesOnly === 'function') setChangesOnly(!!on); } catch (e) { /* ignore */ }
     },
     // Select and center a spec after mount (a deep link's focus arriving while the canvas is open).
     select(kind, id) {

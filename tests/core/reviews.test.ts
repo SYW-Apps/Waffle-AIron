@@ -112,15 +112,15 @@ describe('approval settings and reviews', () => {
   describe('settings and configure', () => {
     it('resolves to a human approver with agent review off, from the built-in default', () => {
       root = project();
-      expect(portal.approvalSettings()).toEqual({ approver: 'human', approverFrom: 'default', agentReview: false, agentReviewFrom: 'default', reviewGate: 'error', reviewGateFrom: 'default' });
+      expect(portal.approvalSettings()).toEqual({ approver: 'human', approverFrom: 'default', agentReview: false, agentReviewFrom: 'default', reviewGate: 'error', reviewGateFrom: 'default', notify: true, notifyFrom: 'default' });
     });
 
     it('takes each field from the project, else the machine, and says which level it came from', () => {
       root = project();
       portal.configureApproval('machine', { approver: 'agent', agentReview: true });
-      expect(portal.approvalSettings()).toEqual({ approver: 'agent', approverFrom: 'machine', agentReview: true, agentReviewFrom: 'machine', reviewGate: 'error', reviewGateFrom: 'default' });
+      expect(portal.approvalSettings()).toEqual({ approver: 'agent', approverFrom: 'machine', agentReview: true, agentReviewFrom: 'machine', reviewGate: 'error', reviewGateFrom: 'default', notify: true, notifyFrom: 'default' });
       portal.configureApproval('project', { agentReview: false });
-      expect(portal.approvalSettings()).toEqual({ approver: 'agent', approverFrom: 'machine', agentReview: false, agentReviewFrom: 'project', agentReviewRoot: expect.any(String), reviewGate: 'error', reviewGateFrom: 'default' });
+      expect(portal.approvalSettings()).toEqual({ approver: 'agent', approverFrom: 'machine', agentReview: false, agentReviewFrom: 'project', agentReviewRoot: expect.any(String), reviewGate: 'error', reviewGateFrom: 'default', notify: true, notifyFrom: 'default' });
       // Another project root sees only the machine default.
       expect(portal.approvalSettings(path.join(root, 'elsewhere'))).toMatchObject({ approverFrom: 'machine', agentReview: true, agentReviewFrom: 'machine' });
     });
@@ -133,7 +133,7 @@ describe('approval settings and reviews', () => {
       // reset with one field: the other falls back to the wider level.
       expect(portal.configureApproval('project', { approver: 'human' }, true)).toEqual({
         approver: 'human', approverFrom: 'project', approverRoot: expect.any(String), agentReview: false, agentReviewFrom: 'default',
-        reviewGate: 'error', reviewGateFrom: 'default',
+        reviewGate: 'error', reviewGateFrom: 'default', notify: true, notifyFrom: 'default',
       });
       // reset with nothing: the override is gone.
       expect(portal.configureApproval('project', {}, true)).toMatchObject({ approverFrom: 'default', agentReviewFrom: 'default' });
@@ -154,7 +154,7 @@ describe('approval settings and reviews', () => {
       expect(portal.approvalSettings(member)).toEqual({
         approver: 'agent', approverFrom: 'family', approverRoot: familyRoot,
         agentReview: true, agentReviewFrom: 'family', agentReviewRoot: familyRoot,
-        reviewGate: 'error', reviewGateFrom: 'default',
+        reviewGate: 'error', reviewGateFrom: 'default', notify: true, notifyFrom: 'default',
       });
       // The member's own setting wins for its field; the other still follows the family.
       portal.configureApproval('project', { agentReview: false }, false, member);
@@ -192,7 +192,32 @@ describe('approval settings and reviews', () => {
       expect(portal.approvalSettings(member)).toMatchObject({ reviewGate: 'warning', reviewGateFrom: 'family', reviewGateRoot: portal.approvalSettings().reviewGateRoot });
       // A stored gate of note (never written by configure) reads as unset.
       fs.writeFileSync(path.join(configDir, 'approval.json'), JSON.stringify({ machine: { reviewGate: 'note' }, projects: {} }));
-      expect(portal.approvalSettings()).toMatchObject({ reviewGate: 'error', reviewGateFrom: 'default' });
+      expect(portal.approvalSettings()).toMatchObject({ reviewGate: 'error', reviewGateFrom: 'default', notify: true, notifyFrom: 'default' });
+    });
+
+    it('takes the desktop notification through every level, on by default', () => {
+      root = project();
+      expect(portal.approvalSettings()).toMatchObject({ notify: true, notifyFrom: 'default' });
+      portal.configureApproval('machine', { notify: false });
+      expect(portal.approvalSettings()).toMatchObject({ notify: false, notifyFrom: 'machine' });
+      expect(portal.approvalSettings()).not.toHaveProperty('notifyRoot');
+      portal.configureApproval('project', { notify: true });
+      expect(portal.approvalSettings()).toMatchObject({ notify: true, notifyFrom: 'project', notifyRoot: expect.any(String) });
+      // A member project without its own setting follows the family root's.
+      const member = path.join(root, 'core');
+      fs.mkdirSync(path.join(member, '.wai', 'specs'), { recursive: true });
+      fs.writeFileSync(path.join(member, '.wai', 'project.yaml'), JSON.stringify({ schemaVersion: '1.0.0', name: 'core', projectType: 'backend', rules: {}, createdAt: now, updatedAt: now }));
+      const config = JSON.parse(fs.readFileSync(path.join(root, '.wai', 'project.yaml'), 'utf8')) as Record<string, unknown>;
+      fs.writeFileSync(path.join(root, '.wai', 'project.yaml'), JSON.stringify({ ...config, members: { core: 'core' } }));
+      expect(portal.approvalSettings(member)).toMatchObject({ notify: true, notifyFrom: 'family' });
+      // A stored value that is not a boolean reads as unset.
+      fs.writeFileSync(path.join(configDir, 'approval.json'), JSON.stringify({ machine: { notify: 'yes' }, projects: {} }));
+      expect(portal.approvalSettings()).toMatchObject({ notify: true, notifyFrom: 'default' });
+      // A change of notify alone is an override of its own; clearing it removes the override.
+      portal.configureApproval('project', { notify: false });
+      expect(Object.values(new ApprovalSettingsStore().load().projects)).toEqual([{ notify: false }]);
+      portal.configureApproval('project', {}, true);
+      expect(new ApprovalSettingsStore().load().projects).toEqual({});
     });
 
     it('keeps the settings in the settings folder, under the normalized project root', () => {
@@ -723,6 +748,15 @@ describe('approval settings and reviews', () => {
       root = project();
       portal.announceDevServer('http://127.0.0.1:4100', process.pid);
       expect(new ReviewStore().devServer()).toBe('http://127.0.0.1:4100');
+    });
+
+    it('is named by the readiness as the dev page, and absent while none runs', () => {
+      root = project();
+      expect(portal.lockReadiness(identity())).not.toHaveProperty('devPage');
+      portal.announceDevServer('http://127.0.0.1:4103', process.pid);
+      const readiness = portal.lockReadiness(identity());
+      expect(readiness.devPage).toBe('http://127.0.0.1:4103');
+      expect(readiness.missing.join(' ')).toContain('the dev page (http://127.0.0.1:4103)');
     });
 
     it('ignores the announcement of a process that is gone', async () => {

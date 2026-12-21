@@ -123,6 +123,15 @@ describe('a project override', () => {
     expect(JSON.parse(event.metadata!)).toEqual({ fields: ['approver'], reset: false });
   });
 
+  it('refuses notify, writing nothing: a hosted server shows no desktop notification', () => {
+    createPlacedProject(cfg, MASTER, 'kb');
+    const admin = mintUserToken(dataDir, { id: 'k-admin', userId: 'u-admin', projects: ['*'] });
+    allow(dataDir, 'u-admin', 'project:admin', 'project', 'kb');
+    expect(() => configureProject(cfg, admin, 'kb', { agentReview: true, notify: false })).toThrow(/notify is a local setting/);
+    expect(new ApprovalPolicyStore(dataDir).load()?.projects?.kb).toBeUndefined();
+    expect(configureProject(cfg, admin, 'kb', { agentReview: true })).not.toHaveProperty('notify');
+  });
+
   it('drops the override first with reset, so a field the change leaves out falls back, and prunes an empty override', () => {
     createPlacedProject(cfg, MASTER, 'kb');
     configureInstance(cfg, MASTER, { agentReview: true });

@@ -836,8 +836,9 @@ export function ApprovalSettingsPanel() {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   if (!settings) return <p className="hint">The approval settings are not available.</p>;
-  const ownSomewhere = settings.approverFrom === 'project' || settings.agentReviewFrom === 'project' || settings.reviewGateFrom === 'project';
+  const ownSomewhere = settings.approverFrom === 'project' || settings.agentReviewFrom === 'project' || settings.reviewGateFrom === 'project' || settings.notifyFrom === 'project';
   const gate = gateOf(settings);
+  const notify = settings.notify !== false;
 
   // Every change is written for this project only, saved at once, and confirmed with a toast. The machine
   // default stays the CLI's (`wairon approval --machine`), so a click here never changes other projects.
@@ -911,6 +912,26 @@ export function ApprovalSettingsPanel() {
           onChange={(v) => {
             if (busy || v === gate) return;
             void apply(settingsBody('project', { reviewGate: v as FindingSeverity }), `Findings at ${v} or above now block approval of this project.`);
+          }}
+        />
+      </div>
+      <div className="settings-cmd-row">
+        <div className="settings-cmd-text">
+          <strong>Desktop notification</strong>
+          <span className="hint">
+            {notify
+              ? 'An agent waiting for your approval shows one desktop notification, linking this page.'
+              : 'An agent waiting for your approval shows no desktop notification.'}{' '}
+            {originLine(settings.notifyFrom ?? 'default', settings.notifyRoot)}
+          </span>
+        </div>
+        <SywSegmented
+          aria-label="Desktop notification"
+          value={notify ? 'on' : 'off'}
+          options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]}
+          onChange={(v) => {
+            if (busy || (v === 'on') === notify) return;
+            void apply(settingsBody('project', { notify: v === 'on' }), `Desktop notifications are now ${v} for this project.`);
           }}
         />
       </div>

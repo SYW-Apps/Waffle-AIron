@@ -75,6 +75,7 @@ export const CANVAS_SKELETON = `<header id="hdr">
       </div>
     </div>
   </div>
+  <button class="tbtn" id="changesBtn" style="display:none" aria-pressed="false" title="Dim everything but the components changed since the approval">Changes only<span class="tcount" id="changesCount"></span></button>
   <button class="tbtn" id="fitBtn" title="Fit graph to view">Fit</button>
   <button class="tbtn" id="resetBtn" title="Discard this view's saved rearrangement">Reset layout</button>
   <button class="tbtn" id="panelToggle" title="Show or hide the details sidebar">Details</button>

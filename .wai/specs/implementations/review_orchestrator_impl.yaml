@@ -62,7 +62,8 @@ methods:
         label: fallback
         description: >-
           Take each field still unstated from the machine default, else the built-in default
-          (approver human, agent review off, review gate error), recording the level each came from
+          (approver human, agent review off, review gate error, desktop notification on), recording
+          the level each came from
         type: local
       - stepNumber: 9
         description: Return the settings in force
@@ -302,8 +303,8 @@ methods:
         type: local
       - stepNumber: 6
         description: >-
-          Look up the dev server announced for this project, so a missing human approval can point
-          at the page that takes it
+          Look up the dev server announced for this project, so a missing human approval, and a
+          notification of it, can point at the page that takes it
         type: call
         targetComponent: review_store
         targetMethod: devServer
@@ -332,9 +333,9 @@ methods:
         description: >-
           Return ready when nothing is missing, with the settings, the reviews kept, the latest
           agent review whatever identity it names (so a reader sees the last verdict even after the
-          design moved), the missing sentences, and, when the lock record certifies exactly this
-          identity, when and by whom it was locked (marked as an agent's lock not yet ratified by a
-          human when an agent took it)
+          design moved), the missing sentences, the dev page's URL when one runs, and, when the lock
+          record certifies exactly this identity, when and by whom it was locked (marked as an
+          agent's lock not yet ratified by a human when an agent took it)
         type: return
         outcome: the readiness
   - name: changedSinceReview
@@ -541,4 +542,4 @@ methods:
         outcome: the review as now stored
 status: complete
 createdAt: '2026-11-07T02:38:00.333Z'
-updatedAt: '2026-12-21T00:46:54.737Z'
+updatedAt: '2026-12-21T07:29:09.908Z'

@@ -536,6 +536,12 @@ export interface ApprovalSettings {
   reviewGateFrom: ApprovalSettingsLevel;
   /** The project root whose override supplied `reviewGate` (project or family level). */
   reviewGateRoot?: string;
+  /** Whether an agent waiting for the human's approval shows a desktop notification; local only, on by default. */
+  notify?: boolean;
+  /** The level `notify` was taken from. */
+  notifyFrom?: ApprovalSettingsLevel;
+  /** The project root whose override supplied `notify` (project or family level). */
+  notifyRoot?: string;
 }
 
 /** The approval settings one level states: a field left out takes the next wider level's value. */
@@ -544,6 +550,8 @@ export interface ApprovalSettingsOverride {
   agentReview?: boolean;
   /** The lowest severity whose open findings block approval: warning, error or critical (note is refused). */
   reviewGate?: FindingSeverity;
+  /** Whether an agent waiting for the human's approval shows a desktop notification (local only). */
+  notify?: boolean;
 }
 
 /** One review of the design as it stands: a human's approval, or an agent reviewer's verdict. */

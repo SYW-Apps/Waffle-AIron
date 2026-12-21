@@ -1100,6 +1100,9 @@ body.panel-closed #panel, body.panel-closed #panelResizer { display:none; }
 body.resizing-panel { cursor:col-resize; user-select:none; }
 body.resizing-panel #cy { pointer-events:none; }
 body:not(.panel-closed) #panelToggle { background:var(--accent); color:#fff; border-color:var(--accent); font-weight:700; }
+#changesBtn[aria-pressed="true"] { background:var(--accent); color:#fff; border-color:var(--accent); font-weight:700; }
+#changesBtn .tcount { display:inline-block; min-width:16px; padding:0 5px; margin-left:4px; border-radius:999px; background:var(--input-bg); color:var(--warn, #d97706); font-size:10.5px; font-weight:700; text-align:center; }
+#changesBtn[aria-pressed="true"] .tcount { background:rgba(255,255,255,.22); color:#fff; }
 #panel .head { padding:16px 18px 10px; border-bottom:1px solid var(--line); }
 #panel .head h2 { font-size:16px; margin:0 0 6px; }
 #panel .body { padding:12px 18px 30px; }
@@ -1271,6 +1274,7 @@ body.presentation #exitPresent, body.presentation #presentDetails { display:bloc
       </div>
     </div>
   </div>
+  <button class="tbtn" id="changesBtn" style="display:none" aria-pressed="false" title="Dim everything but the components changed since the approval">Changes only<span class="tcount" id="changesCount"></span></button>
   <button class="tbtn" id="fitBtn" title="Fit graph to view">Fit</button>
   <button class="tbtn" id="resetBtn" title="Discard this view's saved rearrangement">Reset layout</button>
   <button class="tbtn" id="panelToggle" title="Show or hide the details sidebar">Details</button>
@@ -1641,6 +1645,9 @@ var MODEL = __MODEL_JSON__;
   // review touch, and the reference builders + clipboard hook. Without the hooks no copy button shows.
   var changedSet = {};
   if (typeof opts !== 'undefined' && opts && opts.changedComponents) opts.changedComponents.forEach(function (id) { changedSet[id] = true; });
+  // The toolbar's "Changes only" toggle (host hook, dev page only): shown while changes are marked.
+  var CHANGES_TOGGLE = !!(typeof opts !== 'undefined' && opts && opts.changesToggle);
+  var changesOnly = false;
   // The highest open agent-review finding severity per component (the dev page's review), drawn as a dot.
   var findingMarkSet = {};
   var REFS = (typeof opts !== 'undefined' && opts && opts.refs && typeof opts.onCopyRef === 'function') ? opts.refs : null;
@@ -4687,8 +4694,10 @@ var MODEL = __MODEL_JSON__;
     changedSet = {};
     (ids || []).forEach(function (id) { changedSet[id] = true; });
     applyChangedMarks();
+    if (changesOnly) setChangesOnly(true);
     applyHighlight();
     renderLegend();
+    renderChangesButton();
   }
   // Host highlight (the dev page's "Changes only"): these components, the boxes that hold them and what they
   // hold stay; everything else recedes, and the lines with it. null shows everything again.
@@ -4726,6 +4735,43 @@ var MODEL = __MODEL_JSON__;
     }
     applyHighlight();
   }
+  // "Changes only": the marked components stay, the rest recedes. It turns itself off when no change is marked.
+  function setChangesOnly(on) {
+    var ids = Object.keys(changedSet);
+    changesOnly = !!on && CHANGES_TOGGLE && ids.length > 0;
+    if (changesOnly) {
+      highlightSet = {};
+      ids.forEach(function (id) { highlightSet[id] = true; });
+    } else {
+      highlightSet = null;
+    }
+    applyHighlight();
+    renderChangesButton();
+  }
+  function renderChangesButton() {
+    var b = document.getElementById('changesBtn');
+    if (!b) return;
+    var n = Object.keys(changedSet).length;
+    if (!CHANGES_TOGGLE || !n) {
+      if (changesOnly) { changesOnly = false; highlightSet = null; applyHighlight(); }
+      b.style.display = 'none';
+      return;
+    }
+    b.style.display = '';
+    if (b.setAttribute) b.setAttribute('aria-pressed', changesOnly ? 'true' : 'false');
+    b.title = changesOnly ? 'Show every component again' : 'Dim everything but the components changed since the approval';
+    var c = document.getElementById('changesCount');
+    if (c) c.textContent = String(n);
+  }
+  (function () {
+    var b = document.getElementById('changesBtn');
+    if (!b || !b.addEventListener) return;
+    b.addEventListener('click', function () {
+      setChangesOnly(!changesOnly);
+      if (typeof opts !== 'undefined' && opts && typeof opts.onChangesOnly === 'function') opts.onChangesOnly(changesOnly);
+    });
+    renderChangesButton();
+  })();
   // Copy references: a small bar over the canvas names the selected component or dependsOn line and copies it.
   function copyButton(text, label) {
     if (!REFS || !text) return '';
@@ -5526,7 +5572,7 @@ var MODEL = __MODEL_JSON__;
     // Collapse order = least-used first. A dropdown trigger moves with its
     // WRAPPER (the .dropdown div) so its own menu keeps working from the More
     // menu (menus are fixed-positioned at the trigger's rect).
-    var COLLAPSE = ['themeBtn', 'resetBtn', 'exportBtn', 'layoutBtn', 'presentBtn', 'fitBtn', 'panelToggle'];
+    var COLLAPSE = ['themeBtn', 'resetBtn', 'exportBtn', 'layoutBtn', 'presentBtn', 'fitBtn', 'changesBtn', 'panelToggle'];
     var markers = {};
     function movableFor(id) {
       var el = document.getElementById(id);

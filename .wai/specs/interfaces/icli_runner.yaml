@@ -1060,12 +1060,13 @@ methods:
   - name: runApproval
     description: >-
       `wairon approval [--by human|agent] [--agent-review on|off] [--review-gate
-      warning|error|critical] [--machine] [--reset]`: show or change who approves before an agent
-      may lock, whether an agent review is required first, and the review gate (the lowest severity
-      whose open findings in the agent review block approval), for this project on this machine or
-      (--machine) for every project on it. The settings live in ~/.wairon/approval.json, never in
-      the repository; no MCP tool changes them, and a running agent session reads the change on its
-      next call.
+      warning|error|critical] [--notify on|off] [--machine] [--reset]`: show or change who approves
+      before an agent may lock, whether an agent review is required first, the review gate (the
+      lowest severity whose open findings in the agent review block approval), and whether a waiting
+      agent shows a desktop notification once only your approval is missing (on by default), for
+      this project on this machine or (--machine) for every project on it. The settings live in
+      ~/.wairon/approval.json, never in the repository; no MCP tool changes them, and a running
+      agent session reads the change on its next call.
     signature: 'runApproval(options: ApprovalOptions): async void'
     returns: async void
     params:
@@ -1284,4 +1285,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-21T00:46:35.829Z'
+updatedAt: '2026-12-21T07:29:15.613Z'

@@ -1307,10 +1307,11 @@ export function buildProgram(): Command {
 
   program
     .command('approval')
-    .description('Show or change who approves before an agent may lock (human or agent), whether an agent review comes first and the review gate; per project on this machine, or for every project on it with --machine')
+    .description('Show or change who approves before an agent may lock (human or agent), whether an agent review comes first, the review gate and the desktop notification; per project on this machine, or for every project on it with --machine')
     .option('--by <who>', 'who approves before an agent may lock: human or agent')
     .option('--agent-review <state>', 'whether an agent review is required before the lock: on or off')
     .option('--review-gate <severity>', 'the lowest severity whose open findings in the agent review block approval: warning, error or critical')
+    .option('--notify <state>', "whether an agent waiting for your approval (sdd_await_review) shows a desktop notification: on (the default) or off")
     .option('--machine', "change this machine's default instead of this project's override")
     .option('--reset', "drop the level's override first, so a setting not named falls back to the wider level")
     .action(async (opts) => {

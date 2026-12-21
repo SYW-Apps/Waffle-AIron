@@ -1602,22 +1602,25 @@ methods:
       settings ask, the agent review of it names no open finding at or above the review gate). It
       blocks until then or until timeoutSeconds pass (default one hour), sending a progress
       notification every few minutes so a long wait stays alive; a timeout answers what is still
-      missing, each blocking finding named, and the agent may wait again. The design is read anew on
-      every poll: editing it while waiting makes an earlier approval count for nothing, and a
-      finding the human ignores meanwhile counts at once. Before waiting, tell the human in the
-      conversation what changed and what to look at. When an agent review is needed, start the
-      reviewer yourself: the approval settings are the human's standing request for one, so never
-      ask the human whether or how. Hand a subagent only the handoff (`Use the sdd-review skill to
-      review the design of project <id>. Intent of this change: <one or two sentences>.`; a reviewer
-      whose skill list lacks sdd-review reads `wairon-skill://sdd-review`). When the review asks for
-      changes (an open finding at or above the gate), fix those findings and start a new reviewer;
-      bring a finding you dispute, or a third review asking for changes, to the human, who may
-      ignore it. A review records against the project the reviewer's wairon connection is rooted at,
-      so a member project is reviewed from a session opened at that member's root. Only where the AI
-      tool has no subagents, show the handoff to the human to paste into a fresh session opened in
-      this project. The human approves, or tells you what to change. Claude Code moves a long call
-      to the background, so the agent can keep working and is told when the answer arrives. Then
-      call sdd_lock.
+      missing, each blocking finding named, and the agent may wait again. Locally, once the human's
+      approval is the one piece missing, it shows one desktop notification per call naming the
+      project (and opening the dev page where the platform allows), unless the human turned it off
+      (`wairon approval --notify off`); the agent needs no notification of its own for the handoff.
+      The design is read anew on every poll: editing it while waiting makes an earlier approval
+      count for nothing, and a finding the human ignores meanwhile counts at once. Before waiting,
+      tell the human in the conversation what changed and what to look at. When an agent review is
+      needed, start the reviewer yourself: the approval settings are the human's standing request
+      for one, so never ask the human whether or how. Hand a subagent only the handoff (`Use the
+      sdd-review skill to review the design of project <id>. Intent of this change: <one or two
+      sentences>.`; a reviewer whose skill list lacks sdd-review reads `wairon-skill://sdd-review`).
+      When the review asks for changes (an open finding at or above the gate), fix those findings
+      and start a new reviewer; bring a finding you dispute, or a third review asking for changes,
+      to the human, who may ignore it. A review records against the project the reviewer's wairon
+      connection is rooted at, so a member project is reviewed from a session opened at that
+      member's root. Only where the AI tool has no subagents, show the handoff to the human to paste
+      into a fresh session opened in this project. The human approves, or tells you what to change.
+      Claude Code moves a long call to the background, so the agent can keep working and is told
+      when the answer arrives. Then call sdd_lock.
     signature: 'awaitReview(timeoutSeconds?: int): LockReadiness'
     returns: LockReadiness
     params:
@@ -1846,11 +1849,12 @@ methods:
       own context. Accepted only while the approval settings ask for an agent review; otherwise
       refused, naming the settings. Refused for a report naming no claim as checked and none as
       unchecked (REVIEW_UNACCOUNTED). It validates first: a design with errors is refused. It
-      answers the review recorded, with its derived verdict, without the per-spec digests. A review
-      counts for the design exactly as it stands: any change after it needs a new review. The human
-      sees the report, and which session recorded it, beside their Approve button, and may ignore a
-      finding there or with `wairon review ignore`, which changes the verdict without a new review;
-      the next reviewer reads it in sdd_get_status.
+      answers the review recorded, with its derived verdict, without the per-spec digests; its text
+      names the review gate in force and marks each open finding at or above it as blocking. A
+      review counts for the design exactly as it stands: any change after it needs a new review. The
+      human sees the report, and which session recorded it, beside their Approve button, and may
+      ignore a finding there or with `wairon review ignore`, which changes the verdict without a new
+      review; the next reviewer reads it in sdd_get_status.
     signatureFrom: mcp_orchestrator.review
     endpoint:
       transport: JSONRPC
@@ -1957,4 +1961,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-21T00:44:19.673Z'
+updatedAt: '2026-12-21T07:38:09.539Z'
