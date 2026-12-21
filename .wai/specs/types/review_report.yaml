@@ -50,10 +50,11 @@ methods:
       Read a report from untyped input (a hosted tool call's arguments, which no MCP input schema
       checked), refusing a malformed one by naming the field that is missing or of the wrong shape:
       a finding without a severity, or with one that is not a FindingSeverity value, is refused like
-      any other missing field, and so is a finding that carries a ruling, naming the ruling field (a
-      reviewer never sends one; REVIEW_RULING_SENT). The local sdd_review tool's input schema is its
-      wire binding and has no ruling field; this is the one reading of the shape every other door
-      shares.
+      any other missing field. A finding that carries a ruling is refused with REVIEW_RULING_SENT,
+      naming the finding and its ruling field (a reviewer never sends one), the same code the core's
+      recordAgentReview refuses it with, so every door answers alike. The local sdd_review tool's
+      input schema is its wire binding and has no ruling field; this is the one reading of the shape
+      every other door shares.
     symbol: reviewReportFromInput
   - name: blocking
     signature: 'blocking(gate: FindingSeverity): list<int>'
@@ -69,4 +70,4 @@ methods:
 sourcePath: src/core/reviews.ts
 symbol: ReviewReport
 createdAt: '2026-12-11T17:40:03.533Z'
-updatedAt: '2026-12-21T00:44:05.463Z'
+updatedAt: '2026-12-21T00:52:38.575Z'

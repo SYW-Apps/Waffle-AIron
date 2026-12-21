@@ -78,11 +78,12 @@ methods:
       names one (a hosted instance names the authenticated principal who approved). Refused
       (REVIEW_FINDINGS_OPEN) while the settings in force ask for an agent review and the agent
       review of exactly this identity names an open finding at or above the review gate, naming each
-      one and the two ways out: fix it and re-review, or ignore it (`wairon review ignore <n>`, or
-      the review page); with no agent review of this identity recorded yet it is not refused. The
-      settings are this machine's for the project unless the caller passes the settings in force (a
-      hosted instance passes its project's). It validates nothing and locks nothing: the lock
-      validates and carries it out, and refuses when the design moved after it.
+      one and the two ways out: fix it and re-review, or ignore it (`wairon review ignore <n...>
+      --review <time>` with the time `wairon review` prints, or the review page); with no agent
+      review of this identity recorded yet it is not refused. The settings are this machine's for
+      the project unless the caller passes the settings in force (a hosted instance passes its
+      project's). It validates nothing and locks nothing: the lock validates and carries it out, and
+      refuses when the design moved after it.
     signature: >-
       approve(stateId: string, root?: string, reviewer?: ApproverIdentity, settings?:
       ApprovalSettings): DesignReview
@@ -293,4 +294,4 @@ methods:
         summary: A ruling names a finding position the agent review's findings list does not hold
 status: complete
 createdAt: '2026-11-07T02:37:33.473Z'
-updatedAt: '2026-12-21T00:45:33.315Z'
+updatedAt: '2026-12-21T00:52:34.663Z'

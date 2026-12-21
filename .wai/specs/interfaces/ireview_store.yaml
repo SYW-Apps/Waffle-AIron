@@ -72,7 +72,10 @@ methods:
       overwritten by a ruling meant for the older one. It does not lock the file across processes: a
       review written in the instant between this call's read and its write is the one race left, and
       the next read of the review shows it. Only an agent review is swapped; recordAgentReview's own
-      save stays the unconditional save.
+      save stays the unconditional save, so the reverse race is a known limit too: a ruling saved
+      after recordAgentReview read the previous review and before it saved is not carried into the
+      new review, and the finding it ruled reads open again (it fails closed: it blocks until it is
+      ignored once more).
     signature: 'swap(review: DesignReview, stateId: string, at: string): bool'
     returns: bool
     params:
@@ -88,4 +91,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-11-07T02:36:54.020Z'
-updatedAt: '2026-12-21T00:45:14.710Z'
+updatedAt: '2026-12-21T00:52:42.752Z'
