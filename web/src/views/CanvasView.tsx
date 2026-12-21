@@ -28,7 +28,7 @@ export function CanvasView({
   projectActions,
   onProjectAction,
   projectActionsKey,
-  changesOnly = false,
+  changesToggle = false,
   agentReview,
   reviewGate,
   ruleFindings,
@@ -50,8 +50,8 @@ export function CanvasView({
   onProjectAction?: (ref: ProjectActionRef, actionId: string) => void;
   /** Changes whenever what projectActions answers changes: the sidebar is drawn again without a remount. */
   projectActionsKey?: string;
-  /** The dev page's review: dim everything but the components the changes touch. */
-  changesOnly?: boolean;
+  /** The dev page's review: the toolbar's "Changes only" toggle, which dims everything but the components the changes touch. */
+  changesToggle?: boolean;
   /** The dev page's review: the agent review whose findings and claims the details panel shows for the selection. */
   agentReview?: { review: DesignReview; current: boolean } | null;
   /** The dev page's review: the review gate in force (the panel marks blocking findings). */
@@ -92,8 +92,8 @@ export function CanvasView({
   const hasProjectActions = !!projectActions;
   const hostRef = useRef<HTMLDivElement | null>(null);
   const handleRef = useRef<CanvasHandle | null>(null);
-  const changesOnlyRef = useRef(changesOnly);
-  changesOnlyRef.current = changesOnly;
+  // The reader's "Changes only" choice, kept across a remount (a fresh model) of the graph.
+  const changesOnlyRef = useRef(false);
   const agentReviewRef = useRef(agentReview);
   agentReviewRef.current = agentReview;
   const reviewGateRef = useRef(reviewGate);
@@ -188,6 +188,10 @@ export function CanvasView({
       embed: true,
       // The dev page's review: marked components, and the copy-reference buttons.
       changedComponents: changedRef.current,
+      changesToggle,
+      onChangesOnly: (on: boolean) => {
+        changesOnlyRef.current = on;
+      },
       refs: hasCopy ? canvasRefs : undefined,
       onCopyRef: hasCopy ? (text: string) => copyRef.current?.(text) : undefined,
       projectActions: hasProjectActions ? (ref: ProjectActionRef) => projectActionsRef.current?.(ref) ?? null : undefined,
@@ -273,7 +277,7 @@ export function CanvasView({
             })),
     });
     handleRef.current = handle;
-    if (changesOnlyRef.current) handle.highlight(changedRef.current);
+    if (changesOnlyRef.current) handle.setChangesOnly(true);
     handle.setFindingMarks(marksRef.current);
     return () => {
       handle.destroy();
@@ -308,11 +312,6 @@ export function CanvasView({
     handleRef.current?.setChanged(changedRef.current);
   }, [changedKey]);
 
-  // Changes only follows its toggle and the marked components; the panel's review section follows the review.
-  useEffect(() => {
-    if (changesOnly) handleRef.current?.highlight(changedRef.current);
-    else handleRef.current?.clearHighlight();
-  }, [changesOnly, changedKey]);
   // A ruling changes no time or state id, so the key also follows which findings are ignored, and the gate.
   const agentReviewKey = agentReview
     ? `${agentReview.review.stateId}|${agentReview.review.at}|${agentReview.current}|${reviewGate ?? ''}|${!!ruleFindings}|${(agentReview.review.report?.findings ?? []).map((f) => (f.ruling ? 1 : 0)).join('')}`

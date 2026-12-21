@@ -345,10 +345,10 @@ select.syw-select:not([multiple]):not([size]) {
 .dev-bar .dev-tabs { flex: 0 0 auto; }
 .dev-nav-select { display: none; flex: 0 0 auto; }
 .dev-nav-select .syw-select { width: auto; min-width: 0; }
-/* When the bar cannot hold the tab strip (logo + badge + name + tabs + branch/status/cog
-   measure ~720px), the tabs fold into a compact select and the name keeps shrinking. */
+/* When the bar cannot hold the tab strip (logo + badge + name + tabs + review/branch/status/cog
+   measure ~800px), the tabs fold into a compact select and the name keeps shrinking. */
 .dev-bar { container-type: inline-size; }
-@container (max-width: 720px) {
+@container (max-width: 800px) {
   .dev-bar .dev-tabs { display: none; }
   .dev-bar .dev-nav-select { display: inline-flex; }
   .dev-project { max-width: 18ch; }
@@ -952,8 +952,6 @@ button.change-item:hover { background: var(--hover); }
 .change-member .dim { margin-right: auto; }
 .approval-banner-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .approval-banner-text { font-weight: 600; }
-.lock-inplace { position: absolute; top: 10px; right: 12px; z-index: 20; }
-.lock-inplace:empty { display: none; }
 
 /* Review screen: word diffs, collapsible change groups, agent-approves box. */
 .diff-del, .diff-add { border-radius: 2px; padding: 0 1px; text-decoration: none; }
@@ -1034,11 +1032,6 @@ details.change-group > summary.change-group-head { cursor: pointer; padding: 2px
 .review-footer { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; width: 100%; }
 .review-footer-status { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
 
-/* Canvas: Changes only (dev page). */
-.lock-inplace { display: flex; align-items: center; gap: 8px; }
-.changes-only-count { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 999px; background: var(--panel-soft); color: var(--warn); font-size: 11px; font-weight: 700; text-align: center; }
-.changes-only-toggle.syw-button--primary .changes-only-count { background: color-mix(in srgb, var(--on-accent) 20%, transparent); color: var(--on-accent); }
-
 /* Phone width: one column, 16px gutters, 40px tap targets. */
 @media (max-width: 720px) {
   .syw-dialog.dialog-wide { width: calc(100vw - 32px); max-width: calc(100vw - 32px); }
@@ -1051,7 +1044,6 @@ details.change-group > summary.change-group-head { cursor: pointer; padding: 2px
   .findings-bulk .syw-button, .ruling-buttons .syw-button { min-height: 40px; }
   .ruling-reason { flex: 1 1 100%; width: 100%; min-height: 40px; }
   .findings-bulk-all { min-height: 40px; }
-  .lock-inplace .syw-button { min-height: 40px; }
 }
 
 /* Theme builder library list (views/ThemeBuilder.tsx). */
