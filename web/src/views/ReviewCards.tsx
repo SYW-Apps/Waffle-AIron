@@ -187,6 +187,8 @@ export function FindingCard(props: {
   text: string;
   /** Its 1-based number (its stored position plus one). */
   number?: number;
+  /** Its id in the review series (`R<round>.<n>`), when it has one. */
+  seriesId?: string;
   origin?: ReviewFinding['origin'];
   /** The human's ruling that ignores it, when there is one. */
   ruling?: FindingRuling;
@@ -215,6 +217,7 @@ export function FindingCard(props: {
           </label>
         )}
         {props.number !== undefined && <span className="finding-number">#{props.number}</span>}
+        {props.seriesId && <span className="series-id" title="Its id in the review series">{props.seriesId}</span>}
         <SeverityChip severity={sev} />
         {props.security && <SecurityTag />}
         {props.ruling && <Badge tone="neutral">ignored</Badge>}
@@ -348,6 +351,7 @@ export function ReviewReportCards(props: {
                 <FindingCard
                   key={key}
                   number={n + 1}
+                  seriesId={f.id}
                   refText={f.ref}
                   text={f.text}
                   origin={f.origin}

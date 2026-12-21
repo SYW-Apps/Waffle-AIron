@@ -153,14 +153,16 @@ describe('approval tools', () => {
         const review = portal.lockReadiness(identity(), 'someone-else').agentReview;
         expect(review?.verdict).toBe('changes');
         expect(Object.keys(review?.specs ?? {}).length).toBeGreaterThan(0);
-        expect(review?.report?.findings).toEqual([{ ref: 'dom/worker', spec: 'worker', text: 'worker is too wide', severity: 'error', origin: 'new' }]);
-        // The answer says the verdict it derived and names the blocking finding.
+        expect(review?.report?.findings).toEqual([{ ref: 'dom/worker', spec: 'worker', text: 'worker is too wide', severity: 'error', origin: 'new', id: 'R1.1' }]);
+        expect(answered).toMatchObject({ round: 1, kind: 'full' });
+        // The answer says the verdict it derived, the round, and names the blocking finding with its series id.
         expect(textOf(result)).toContain('Verdict, derived against the review gate in force (error): changes');
-        expect(textOf(result)).toContain('1. (error) [new] dom/worker (spec worker): worker is too wide [BLOCKING]');
+        expect(textOf(result)).toContain('It is round 1 of the review series, a full round.');
+        expect(textOf(result)).toContain('1. [R1.1] (error) [new] dom/worker (spec worker): worker is too wide [BLOCKING]');
         expect(textOf(result)).toContain('Blocking the lock: 1.');
         // The status summary carries the whole report for the next reviewer.
         const status = textOf(await client.callTool({ name: 'sdd_get_status', arguments: {} }));
-        expect(status).toContain('1. (error) [new] dom/worker (spec worker): worker is too wide');
+        expect(status).toContain('1. [R1.1] (error) [new] dom/worker (spec worker): worker is too wide');
         expect(status).toContain('review gate error');
         expect(status).toContain('evidence: src/worker.ts:1');
         expect(status).toContain('Code examined: worker');
@@ -188,8 +190,8 @@ describe('approval tools', () => {
         expect(text).not.toContain('[BLOCKING]');
         expect(text).not.toContain('Blocking the lock');
         // Stored sorted: security first, then by severity.
-        expect(text).toContain('1. (warning, security) [new] dom/worker: the token is logged');
-        expect(text).toContain('2. (note) [new] dom/worker: the description could be shorter');
+        expect(text).toContain('1. [R1.1] (warning, security) [new] dom/worker: the token is logged');
+        expect(text).toContain('2. [R1.2] (note) [new] dom/worker: the description could be shorter');
       } finally { await client.close(); }
     });
 
@@ -389,14 +391,14 @@ describe('approval tools', () => {
       const answer = await awaitReview(0, 'sess');
       const text = textOf(answer);
       expect(dataOf<{ ready: boolean }>(answer).ready).toBe(false);
-      expect(text).toContain('Finding 1 (critical) dom/worker: the worker loses writes');
+      expect(text).toContain('Finding 1 [R1.1] (critical) dom/worker: the worker loses writes');
       expect(text).toContain('the human ignored');
-      expect(text).toMatch(/2\. \(error\) \[new\] dom\/worker \(spec worker\): worker is too wide — ignored by .+: width is fine here/);
+      expect(text).toMatch(/2\. \[R1\.2\] \(error\) \[new\] dom\/worker \(spec worker\): worker is too wide — ignored by .+: width is fine here/);
       let ran = false;
       const locked = lockDesign('review-test', 'sess', () => { ran = true; return ''; });
       expect(ran).toBe(false);
       const lockText = textOf(locked);
-      expect(lockText).toContain('Finding 1 (critical) dom/worker: the worker loses writes');
+      expect(lockText).toContain('Finding 1 [R1.1] (critical) dom/worker: the worker loses writes');
       expect(lockText).toContain('width is fine here');
     });
 
@@ -409,6 +411,12 @@ describe('approval tools', () => {
       portal.ruleFindings(identity(), first.at, [{ index: 0, reason: 'accepted' }]);
       await new Promise((resolve) => setTimeout(resolve, 5));
       portal.recordAgentReview(identity(), 'reviewer', 'sess-2', { ...REPORT, findings: [finding] });
+      // The second round approves from a delta round: a sweep round is owed, and it carries the ruling on again.
+      const owed = await awaitReview(0, 'sess');
+      expect(dataOf<{ ready: boolean }>(owed).ready).toBe(false);
+      expect(textOf(owed)).toContain('a sweep round is owed');
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      expect(portal.recordAgentReview(identity(), 'reviewer', 'sess-3', { ...REPORT, findings: [finding] })).toMatchObject({ round: 3, kind: 'sweep' });
       const answer = await awaitReview(0, 'sess');
       expect(dataOf<{ ready: boolean }>(answer).ready).toBe(true);
       expect(textOf(answer)).toContain('(carried from the earlier review)');
@@ -451,6 +459,68 @@ describe('approval tools', () => {
       const shown: string[] = [];
       await awaitReview(1, 'sess', {}, { pollMs: 50, progressMs: 10_000, notice: (title) => { shown.push(title); } });
       expect(shown).toHaveLength(1);
+    });
+
+    it('answers at once when the review series stopped while the latest agent review asks for changes, with one notice per call', async () => {
+      root = project();
+      portal.configureApproval('project', { agentReview: true, reviewRounds: 1 });
+      portal.announceDevServer('http://127.0.0.1:4200', process.pid);
+      portal.recordAgentReview(identity(), 'reviewer', 'sess-1', {
+        ...REPORT, findings: [{ ref: 'dom/worker', text: 'the worker loses writes', severity: 'error', origin: 'new' }],
+      });
+      const shown: { title: string; message: string; link?: string }[] = [];
+      const notice = (title: string, message: string, link?: string) => { shown.push({ title, message, ...(link ? { link } : {}) }); };
+      const started = Date.now();
+      const answer = await awaitReview(30, 'sess', {}, { pollMs: 50, progressMs: 10_000, notice });
+      expect(Date.now() - started).toBeLessThan(5000);
+      const readiness = dataOf<{ ready: boolean; series: { stopped?: string; ledger: { id: string; status: string }[] } }>(answer);
+      expect(readiness.ready).toBe(false);
+      expect(readiness.series.stopped).toBe('the series reached its cap of 1 rounds');
+      const text = textOf(answer);
+      expect(text).toContain('The review series stopped converging, so the wait answers at once');
+      expect(text).toContain('Do not start another reviewer: bring the ledger');
+      expect(text).toContain('Finding 1 [R1.1] (error) dom/worker: the worker loses writes');
+      expect(text).toContain('- R1.1 [open] (error) dom/worker, round 1: the worker loses writes');
+      expect(text).not.toContain('Call sdd_await_review again');
+      expect(shown).toHaveLength(1);
+      expect(shown[0].title).toMatch(/^wairon: .+ review stopped$/);
+      expect(shown[0].message).toContain('the series reached its cap of 1 rounds');
+      expect(shown[0].message).toContain('ledger');
+      expect(shown[0].message).toContain(root);
+      expect(shown[0].link).toBe('http://127.0.0.1:4200');
+      // Once per call: waiting again shows it again; with a zero timeout none is shown.
+      await awaitReview(30, 'sess', {}, { pollMs: 50, progressMs: 10_000, notice });
+      expect(shown).toHaveLength(2);
+      await awaitReview(0, 'sess', {}, { pollMs: 50, progressMs: 10_000, notice });
+      expect(shown).toHaveLength(2);
+      // Ignored by the human, the review approves: the stop no longer holds the wait, and the approved design is ready.
+      const latest = portal.lockReadiness(identity()).agentReview;
+      portal.ruleFindings(identity(), latest!.at, [{ index: 0 }]);
+      portal.approveDesign(identity());
+      expect(dataOf<{ ready: boolean }>(await awaitReview(0, 'sess')).ready).toBe(true);
+    });
+
+    it('takes a series id per finding in sdd_review, and the status Review section shows the round cap, the series and its ledger', async () => {
+      root = project();
+      portal.configureApproval('project', { agentReview: true });
+      const client = await connect(createMcpServer());
+      try {
+        const finding = { ref: 'dom/worker', text: 'worker is too wide', severity: 'error' as const, origin: 'new' as const };
+        await client.callTool({ name: 'sdd_review', arguments: { report: { ...REPORT, findings: [finding] } } });
+        const second = await client.callTool({ name: 'sdd_review', arguments: { report: { ...REPORT, findings: [{ ...finding, text: 'worker is still too wide', id: 'R1.1' }] } } });
+        expect(second.isError ?? false).toBe(false);
+        expect(textOf(second)).toContain('It is round 2 of the review series, a delta round.');
+        expect(textOf(second)).toContain('1. [R1.1] (error) [new] dom/worker: worker is still too wide [BLOCKING]');
+        const unknown = await client.callTool({ name: 'sdd_review', arguments: { report: { ...REPORT, findings: [{ ...finding, id: 'R9.9' }] } } });
+        expect(unknown.isError).toBe(true);
+        expect(textOf(unknown)).toContain('REVIEW_FINDING_ID');
+        const status = textOf(await client.callTool({ name: 'sdd_get_status', arguments: {} }));
+        expect(status).toContain('review round cap 5 (from default)');
+        expect(status).toContain('round 2 (delta)');
+        expect(status).toContain('- Review series (since the last lock): 2 of 5 round(s)');
+        expect(status).toContain('Round owed: a delta round: the ledger and the specs changed since the latest round.');
+        expect(status).toContain('- R1.1 [open] (error) dom/worker, rounds 1-2: worker is still too wide');
+      } finally { await client.close(); }
     });
 
     it('answers not ready when the timeout passes, sending progress on the token', async () => {

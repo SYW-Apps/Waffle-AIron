@@ -14,7 +14,7 @@ import {
 } from './adapters/core.js';
 import type {
   ApprovalApprover, ApprovalSettings, ApprovalSettingsOverride, DesignReview, FindingRulingRequest, FindingSeverity,
-  LockReadiness, ReviewBaselineDiff, ReviewFinding,
+  LockReadiness, ReviewBaselineDiff, ReviewFinding, ReviewRoundKind, SeriesState,
 } from '../core/index.js';
 
 /** One movedAndChanged entry (`<approved> -> <now>[ (group a -> b)]`) as one line: `<now> (moved from <approved>)[ (group a -> b)]`. */
@@ -45,6 +45,8 @@ export interface ApprovalOptions {
   reviewGate?: FindingSeverity;
   /** --notify on|off: whether sdd_await_review shows a desktop notification when only the human's approval is missing. */
   notify?: boolean;
+  /** --review-rounds <n>: the review round cap, at least 1. */
+  reviewRounds?: number;
 }
 
 /** Flags of `wairon review ignore` (review_options). */
@@ -79,6 +81,7 @@ function printSettings(settings: ApprovalSettings): void {
   logger.info(`approver: ${settings.approver} (from ${levelWords(settings.approverFrom, settings.approverRoot)})`);
   logger.info(`agent review: ${settings.agentReview ? 'on' : 'off'} (from ${levelWords(settings.agentReviewFrom, settings.agentReviewRoot)})`);
   logger.info(`review gate: ${settings.reviewGate} (from ${levelWords(settings.reviewGateFrom, settings.reviewGateRoot)})`);
+  logger.info(`review round cap: ${settings.reviewRounds} (from ${levelWords(settings.reviewRoundsFrom, settings.reviewRoundsRoot)})`);
   if (settings.notify !== undefined) {
     logger.info(`desktop notification: ${settings.notify ? 'on' : 'off'} (from ${levelWords(settings.notifyFrom ?? 'default', settings.notifyRoot)})`);
   }
@@ -118,7 +121,7 @@ function rulingWords(finding: ReviewFinding): string {
 function findingLine(finding: ReviewFinding, index: number): string {
   const tags = `${finding.severity ?? 'error'}${finding.security ? ', security' : ''}`;
   const spec = finding.spec && finding.spec !== finding.ref ? ` (spec ${finding.spec})` : '';
-  const head = `  ${index + 1}. [${tags}] ${finding.ref}${spec} [${finding.origin}]: ${finding.text}`;
+  const head = `  ${index + 1}.${finding.id ? ` ${finding.id}` : ''} [${tags}] ${finding.ref}${spec} [${finding.origin}]: ${finding.text}`;
   return finding.ruling ? `${head} — IGNORED, ${rulingWords(finding)}` : head;
 }
 
@@ -129,7 +132,8 @@ function verdictWords(review: DesignReview): string {
 
 /** The agent review of the design as it stands: its time, verdict, report, and the ignore command for its blocking findings. */
 function printAgentReview(review: DesignReview, gate: FindingSeverity, current: boolean): void {
-  logger.info(`agent review: ${verdictWords(review)} under review gate ${gate}, by ${review.reviewer.id}, recorded at ${review.at}${review.session ? ` (session ${review.session})` : ''}`);
+  const round = review.round !== undefined ? `, round ${review.round}${review.kind ? ` (${review.kind})` : ''}` : '';
+  logger.info(`agent review: ${verdictWords(review)} under review gate ${gate}, by ${review.reviewer.id}, recorded at ${review.at}${round}${review.session ? ` (session ${review.session})` : ''}`);
   if (!current) {
     logger.info('  It is of an earlier design: the design changed since, so a new review is owed and its findings can no longer be ruled on.');
   }
@@ -147,6 +151,32 @@ function printAgentReview(review: DesignReview, gate: FindingSeverity, current: 
     logger.info(`  Fix them and start a new reviewer, or ignore them: \`${ignoreCommand(blocking.map((i) => String(i + 1)).join(' '), review.at)}\``);
   } else if (report.findings.length > 0) {
     logger.info(`  Ignore or restore a finding by its number: \`${ignoreCommand('<n...>', review.at)}\` (add --undo to restore).`);
+  }
+}
+
+/** What a round of the kind reads, as one phrase. */
+function roundReads(kind: ReviewRoundKind): string {
+  if (kind === 'delta') return 'a delta round, reading the ledger and the specs changed since the latest round';
+  if (kind === 'sweep') return 'a sweep round, reading the whole change cold once more';
+  return 'a full round, reading the whole change';
+}
+
+/** The review series: its rounds against the cap, the round owed, why it stopped, and its ledger. */
+function printSeries(series: SeriesState): void {
+  logger.info(`review series: ${series.rounds} of ${series.cap} round(s)`);
+  if (series.stopped !== undefined) {
+    logger.warn(`  The series stopped converging: ${series.stopped}. The decision is yours: more rounds, fixing chosen findings, ignoring the rest and approving, or checking chosen findings by hand.`);
+  } else if (series.next !== undefined) {
+    logger.info(`  next: ${roundReads(series.next)}`);
+  }
+  if (series.changedSinceRound.length > 0) {
+    logger.info(`  changed since the latest round: ${series.changedSinceRound.slice(0, LIST_LIMIT).join(', ')}${series.changedSinceRound.length > LIST_LIMIT ? `, … and ${series.changedSinceRound.length - LIST_LIMIT} more` : ''}`);
+  }
+  if (series.ledger.length === 0) return;
+  logger.info(`  ledger (${series.ledger.length} finding(s)):`);
+  for (const entry of series.ledger) {
+    const rounds = entry.firstRound === entry.lastRound ? `round ${entry.firstRound}` : `rounds ${entry.firstRound}-${entry.lastRound}`;
+    logger.info(`    ${entry.id} [${entry.status}] (${entry.severity}${entry.security ? ', security' : ''}) ${entry.ref}, ${rounds}: ${entry.text}`);
   }
 }
 
@@ -215,6 +245,7 @@ export async function runReview(action?: string, findings?: number[], options?: 
   printSettings(readiness.settings);
   const agent = readiness.agentReview ?? readiness.lastAgentReview;
   if (agent) printAgentReview(agent, readiness.settings.reviewGate, readiness.agentReview !== null);
+  if (readiness.series) printSeries(readiness.series);
   logger.blank();
   if (readiness.approval) logger.success(`This design is approved already (by ${describeApprover(readiness.approval.reviewer)} at ${readiness.approval.at}).`);
   else logger.info('To approve this design: `wairon review approve`, or the Approve button of the dev page.');
@@ -224,11 +255,12 @@ export async function runReview(action?: string, findings?: number[], options?: 
 /** cli_runner.runApproval — show or change who approves before an agent may lock, whether an agent review comes first, and the review gate. */
 export async function runApproval(options: ApprovalOptions): Promise<void> {
   // Steps 1-3: nothing to change shows the settings.
-  if (options.by === undefined && options.agentReview === undefined && options.reviewGate === undefined && options.notify === undefined && !options.reset) {
+  if (options.by === undefined && options.agentReview === undefined && options.reviewGate === undefined
+    && options.reviewRounds === undefined && options.notify === undefined && !options.reset) {
     logger.header('Approval settings');
     printSettings(approvalSettings());
     logger.blank();
-    logger.info('Change them: `wairon approval --by human|agent`, `--agent-review on|off`, `--review-gate warning|error|critical`, `--notify on|off`, `--reset`; add `--machine` for every project on this machine.');
+    logger.info('Change them: `wairon approval --by human|agent`, `--agent-review on|off`, `--review-gate warning|error|critical`, `--review-rounds <n>`, `--notify on|off`, `--reset`; add `--machine` for every project on this machine.');
     return;
   }
   // Step 4: the values are checked where the flags are read (parseApprovalFlags), so a bad one never gets here.
@@ -237,6 +269,7 @@ export async function runApproval(options: ApprovalOptions): Promise<void> {
     ...(options.agentReview !== undefined ? { agentReview: options.agentReview } : {}),
     ...(options.reviewGate !== undefined ? { reviewGate: options.reviewGate } : {}),
     ...(options.notify !== undefined ? { notify: options.notify } : {}),
+    ...(options.reviewRounds !== undefined ? { reviewRounds: options.reviewRounds } : {}),
   };
   // Step 5.
   const settings = configureApproval(options.machine ? 'machine' : 'project', change, options.reset === true);
@@ -249,8 +282,8 @@ export async function runApproval(options: ApprovalOptions): Promise<void> {
   }
 }
 
-/** The `--by`, `--agent-review`, `--review-gate` and `--notify` flag values as the options carry them, refusing any other value by naming the accepted ones. */
-export function parseApprovalFlags(flags: { by?: string; agentReview?: string; reviewGate?: string; notify?: string; machine?: boolean; reset?: boolean }): ApprovalOptions {
+/** The `--by`, `--agent-review`, `--review-gate`, `--review-rounds` and `--notify` flag values as the options carry them, refusing any other value by naming the accepted ones. */
+export function parseApprovalFlags(flags: { by?: string; agentReview?: string; reviewGate?: string; reviewRounds?: string; notify?: string; machine?: boolean; reset?: boolean }): ApprovalOptions {
   if (flags.by !== undefined && flags.by !== 'human' && flags.by !== 'agent') {
     throw new WaironError(`--by takes human or agent, not "${flags.by}"`);
   }
@@ -264,7 +297,11 @@ export function parseApprovalFlags(flags: { by?: string; agentReview?: string; r
   if (flags.notify !== undefined && flags.notify !== 'on' && flags.notify !== 'off') {
     throw new WaironError(`--notify takes on or off, not "${flags.notify}"`);
   }
+  if (flags.reviewRounds !== undefined && !(/^\d+$/.test(flags.reviewRounds.trim()) && Number(flags.reviewRounds) >= 1)) {
+    throw new WaironError(`--review-rounds takes a whole number of rounds, at least 1, not "${flags.reviewRounds}"`);
+  }
   return {
+    ...(flags.reviewRounds !== undefined ? { reviewRounds: Number(flags.reviewRounds) } : {}),
     ...(flags.by !== undefined ? { by: flags.by } : {}),
     ...(flags.agentReview !== undefined ? { agentReview: flags.agentReview === 'on' } : {}),
     ...(flags.reviewGate !== undefined ? { reviewGate: flags.reviewGate as FindingSeverity } : {}),

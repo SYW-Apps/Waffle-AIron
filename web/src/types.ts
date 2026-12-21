@@ -536,6 +536,12 @@ export interface ApprovalSettings {
   reviewGateFrom: ApprovalSettingsLevel;
   /** The project root whose override supplied `reviewGate` (project or family level). */
   reviewGateRoot?: string;
+  /** The review round cap: how many rounds a review series runs without approving before it stops (at least 1; 5 by default). */
+  reviewRounds?: number;
+  /** The level `reviewRounds` was taken from. */
+  reviewRoundsFrom?: ApprovalSettingsLevel;
+  /** The project root whose override supplied `reviewRounds` (project or family level). */
+  reviewRoundsRoot?: string;
   /** Whether an agent waiting for the human's approval shows a desktop notification; local only, on by default. */
   notify?: boolean;
   /** The level `notify` was taken from. */
@@ -550,6 +556,8 @@ export interface ApprovalSettingsOverride {
   agentReview?: boolean;
   /** The lowest severity whose open findings block approval: warning, error or critical (note is refused). */
   reviewGate?: FindingSeverity;
+  /** The review round cap, at least 1. */
+  reviewRounds?: number;
   /** Whether an agent waiting for the human's approval shows a desktop notification (local only). */
   notify?: boolean;
 }
@@ -563,6 +571,39 @@ export interface DesignReview {
   verdict: 'approved' | 'changes';
   report?: ReviewReport;
   at: string;
+  /** For an agent review: its round in the review series. */
+  round?: number;
+  /** For an agent review: what its round was asked to read. */
+  kind?: ReviewRoundKind;
+}
+
+/** What one round of a review series reads: the whole change, what moved since the round before, or the whole change once more. */
+export type ReviewRoundKind = 'full' | 'delta' | 'sweep';
+
+/** One finding of a review series as the ledger carries it across rounds. */
+export interface LedgerEntry {
+  /** `R<round>.<n>`. */
+  id: string;
+  firstRound: number;
+  lastRound: number;
+  ref: string;
+  spec?: string;
+  text: string;
+  severity: FindingSeverity;
+  security?: boolean;
+  status: 'open' | 'ignored' | 'settled';
+}
+
+/** The review series since the last lock, as the readiness carries it. */
+export interface SeriesState {
+  rounds: number;
+  cap: number;
+  /** The round owed; absent when none is. */
+  next?: ReviewRoundKind;
+  changedSinceRound: string[];
+  /** Why the series stopped converging; absent while it converges. */
+  stopped?: string;
+  ledger: LedgerEntry[];
 }
 
 /** How much an agent reviewer's finding weighs, lowest first; a finding stored without one reads as error. */
@@ -593,6 +634,8 @@ export interface ReviewFinding {
   security?: boolean;
   origin: 'new' | 'recurrence';
   ruling?: FindingRuling;
+  /** Its id in the review series (`R<round>.<n>`); absent on a finding stored before series existed. */
+  id?: string;
 }
 
 /** What an agent review found and covered: known false, known true, known unchecked, and the code read. */
@@ -616,6 +659,8 @@ export interface LockReadiness {
   /** The latest agent review of any version of the design (an earlier one when the design changed since), when there is one. */
   lastAgentReview?: DesignReview | null;
   missing: string[];
+  /** With agent review on: the review series since the last lock. */
+  series?: SeriesState;
 }
 
 /** The specs added, changed and removed since a baseline. */

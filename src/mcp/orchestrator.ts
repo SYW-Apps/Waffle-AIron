@@ -7,7 +7,9 @@ import { McpError, ErrorCode } from '@modelcontextprotocol/sdk/types.js';
 import { ProjectNotInitializedError } from '../utils/errors.js';
 import { summarize } from '../models/execution.js';
 import type { AgentBrief } from '../models/agent.js';
-import type { FindingRuling, FindingSeverity, LockReadiness, ReviewFinding, ReviewReport, ReviewSummary } from '../core/index.js';
+import type {
+  FindingRuling, FindingSeverity, LedgerEntry, LockReadiness, ReviewFinding, ReviewReport, ReviewRoundKind, ReviewSummary,
+} from '../core/index.js';
 import { getProjectRoot } from '../utils/fs.js';
 import { notices } from '../io/index.js';
 import { loadProjectConfig, recordAgentReview, lockReadiness, composeAgentBrief, resolveAgentTopology, summarizeReview, findingBlocks } from './adapters/core.js';
@@ -30,15 +32,39 @@ const REVIEW_WAIT_TIMING: ReviewWaitTiming = { pollMs: 2000, progressMs: 3 * 60 
 
 /**
  * Whether the human's approval is the one piece missing: not ready, the approver is human and no human
- * approval of this identity is held, and with agent review on, the agent review of this identity approves.
+ * approval of this identity is held, and with agent review on, the agent review of this identity approves
+ * and counts (its round was not a delta round, or the series stopped: an approving delta round leaves a
+ * sweep owed, which the agent starts, not the human).
  */
 export function onlyHumanMissing(readiness: LockReadiness): boolean {
   if (readiness.ready || readiness.settings.approver !== 'human' || readiness.approval) return false;
-  return !readiness.settings.agentReview || readiness.agentReview?.verdict === 'approved';
+  if (!readiness.settings.agentReview) return true;
+  const review = readiness.agentReview;
+  return review?.verdict === 'approved' && (review.kind !== 'delta' || readiness.series?.stopped !== undefined);
 }
 
-/** The desktop notice asking for the human's approval: title, message and the dev page's link when one runs. */
+/**
+ * Whether the review series stopped converging while the latest agent review asks for changes: only the
+ * human can say how to go on then, so a wait answers at once.
+ */
+export function seriesStoppedOnChanges(readiness: LockReadiness): boolean {
+  return !readiness.ready && readiness.series?.stopped !== undefined
+    && readiness.lastAgentReview !== undefined && readiness.lastAgentReview.verdict !== 'approved';
+}
+
+/**
+ * The desktop notice for the human's next step: a stopped review series (why, and that the agent brings the
+ * ledger), else the missing approval (how to approve); title, message and the dev page's link when one runs.
+ */
 export function approvalNotice(readiness: LockReadiness, projectId: string, root: string): { title: string; message: string; link?: string } {
+  if (seriesStoppedOnChanges(readiness)) {
+    const where = readiness.devPage ? ' (the dev page shows it: click here)' : '';
+    return {
+      title: `wairon: ${projectId} review stopped`,
+      message: `The review series stopped converging: ${readiness.series?.stopped}. The agent brings you its ledger${where} to decide how to go on, in ${root}.`,
+      ...(readiness.devPage ? { link: readiness.devPage } : {}),
+    };
+  }
   const how = readiness.devPage ? 'Approve it on the dev page (click here) or run `wairon review approve`' : 'Run `wairon review approve` or use Approve on the dev page';
   return {
     title: `wairon: ${projectId} waits for your approval`,
@@ -66,9 +92,11 @@ export async function awaitReview(
     let lastProgress = started;
     let readiness = lockReadiness(currentApprovalId(), session);
     let noticeShown = false;
-    // Steps 4-6: once per call, when only the human's approval is missing, show one desktop notification.
+    // Steps 4-6: once per call, when the human holds the next step (only their approval is missing, or the
+    // series stopped with the latest agent review asking for changes), show one desktop notification.
     const maybeNotify = (): void => {
-      if (noticeShown || timeoutSeconds <= 0 || !timing.notice || readiness.settings.notify !== true || !onlyHumanMissing(readiness)) return;
+      if (noticeShown || timeoutSeconds <= 0 || !timing.notice || readiness.settings.notify !== true) return;
+      if (!onlyHumanMissing(readiness) && !seriesStoppedOnChanges(readiness)) return;
       noticeShown = true;
       try {
         const root = getProjectRoot();
@@ -78,7 +106,8 @@ export async function awaitReview(
       } catch { /* a notice that cannot be shown never ends the wait */ }
     };
     maybeNotify();
-    while (!readiness.ready && Date.now() - started < timeoutSeconds * 1000 && !extra.signal?.aborted) {
+    // Step 1: a stopped series answers at once: only the human can say how to go on.
+    while (!readiness.ready && !seriesStoppedOnChanges(readiness) && Date.now() - started < timeoutSeconds * 1000 && !extra.signal?.aborted) {
       await new Promise((resolve) => setTimeout(resolve, timing.pollMs));
       readiness = lockReadiness(currentApprovalId(), session);
       maybeNotify();
@@ -97,6 +126,16 @@ export async function awaitReview(
     const ignored = ignoredLines(readiness);
     if (readiness.ready) {
       return structured(['The design as it stands is approved: call sdd_lock now.', ...ignored].join('\n'), readiness);
+    }
+    if (seriesStoppedOnChanges(readiness)) {
+      // The stop sentence leads the readiness: why it stopped, and that the agent brings the ledger instead of starting another reviewer.
+      const ledger = readiness.series?.ledger ?? [];
+      return structured([
+        'The review series stopped converging, so the wait answers at once: only the human can say how to go on.',
+        ...readiness.missing.map((m) => `- ${m}`),
+        ...ignored,
+        ...(ledger.length > 0 ? [`The ledger to bring to the human (${ledger.length} finding(s)):`, ...ledger.map(ledgerLine)] : []),
+      ].join('\n'), readiness);
     }
     const lines = [
       `The design is not ready to lock${timeoutSeconds > 0 ? ` (waited ${timeoutSeconds} seconds)` : ''}:`,
@@ -126,8 +165,21 @@ export function rulingText(ruling: FindingRuling): string {
  * ruling when the human ignored it.
  */
 export function findingLine(finding: ReviewFinding, index: number): string {
-  return `${index + 1}. (${severityOf(finding)}) [${finding.origin}] ${finding.ref}${finding.spec ? ` (spec ${finding.spec})` : ''}: ${finding.text}`
+  return `${index + 1}.${finding.id ? ` [${finding.id}]` : ''} (${severityOf(finding)}) [${finding.origin}] ${finding.ref}${finding.spec ? ` (spec ${finding.spec})` : ''}: ${finding.text}`
     + `${finding.ruling ? ` — ${rulingText(finding.ruling)}` : ''}`;
+}
+
+/** One ledger entry as shown: its id, status, severity, reference, the rounds that reported it and its text. */
+export function ledgerLine(entry: LedgerEntry): string {
+  const rounds = entry.firstRound === entry.lastRound ? `round ${entry.firstRound}` : `rounds ${entry.firstRound}-${entry.lastRound}`;
+  return `- ${entry.id} [${entry.status}] (${entry.severity}${entry.security ? ', security' : ''}) ${entry.ref}${entry.spec ? ` (spec ${entry.spec})` : ''}, ${rounds}: ${entry.text}`;
+}
+
+/** What a round of the kind reads, as one phrase. */
+export function roundReads(kind: ReviewRoundKind): string {
+  if (kind === 'delta') return 'a delta round: the ledger and the specs changed since the latest round';
+  if (kind === 'sweep') return 'a sweep round: the whole change cold once more';
+  return 'a full round: the whole change';
 }
 
 /** The findings of the agent review of this design that a human ignored, one line each; none when there are none. */
@@ -164,14 +216,15 @@ export function reviewDesign(client: string, session: string, report: ReviewRepo
     // Step 8: the answer, the review's summary: never the per-spec digests the store keeps beside it.
     const summary: ReviewSummary = summarizeReview(review);
     const findings = summary.report?.findings ?? [];
+    const round = summary.round !== undefined ? ` It is round ${summary.round} of the review series${summary.kind ? `, a ${summary.kind} round` : ''}.` : '';
     const lines = [
       summary.verdict === 'approved'
-        ? `Recorded your review of the design as it stands. Verdict, derived against the review gate in force (${gate}): approved (no open finding at or above the gate).`
-        : `Recorded your review of the design as it stands. Verdict, derived against the review gate in force (${gate}): changes (an open finding at or above the gate blocks the lock).`,
+        ? `Recorded your review of the design as it stands. Verdict, derived against the review gate in force (${gate}): approved (no open finding at or above the gate).${round}`
+        : `Recorded your review of the design as it stands. Verdict, derived against the review gate in force (${gate}): changes (an open finding at or above the gate blocks the lock).${round}`,
     ];
     if (findings.length > 0) {
       lines.push(
-        `Findings as stored (security first, then by severity; the human rules by these numbers; BLOCKING marks an open finding at or above the gate ${gate}):`,
+        `Findings as stored, each with its series id (security first, then by severity; the human rules by these numbers; BLOCKING marks an open finding at or above the gate ${gate}):`,
         ...findings.map((f, i) => `- ${findingLine(f, i)}${f.ruling === undefined && findingBlocks(f, gate) ? ' [BLOCKING]' : ''}`),
       );
     }

@@ -759,10 +759,15 @@ export {
   findingBlocks,
   blockingFindings,
   judgeReview,
+  // review_series.ledger, .next and .stopped.
+  seriesLedger,
+  seriesNext,
+  seriesStopped,
   // approval_portal.ruleFindings: a human's rulings on findings of the agent review.
   ruleFindings,
 } from './reviews.js';
 export type {
   ApprovalApprover, ApprovalSettings, ApprovalSettingsFile, ApprovalSettingsLevel, ApprovalSettingsOverride,
   ReviewVerdict, DesignReview, ReviewSummary, FindingOrigin, FindingSeverity, FindingRuling, FindingRulingRequest, ReviewFinding, CheckedClaim, UncheckedClaim, ReviewReport, LockReadiness, ReviewBaselineDiff, AllowCensus,
+  ReviewRoundKind, LedgerStatus, LedgerEntry, ReviewRound, ReviewSeries, SeriesState,
 } from './reviews.js';

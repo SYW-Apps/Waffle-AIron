@@ -112,15 +112,15 @@ describe('approval settings and reviews', () => {
   describe('settings and configure', () => {
     it('resolves to a human approver with agent review off, from the built-in default', () => {
       root = project();
-      expect(portal.approvalSettings()).toEqual({ approver: 'human', approverFrom: 'default', agentReview: false, agentReviewFrom: 'default', reviewGate: 'error', reviewGateFrom: 'default', notify: true, notifyFrom: 'default' });
+      expect(portal.approvalSettings()).toEqual({ approver: 'human', approverFrom: 'default', agentReview: false, agentReviewFrom: 'default', reviewGate: 'error', reviewGateFrom: 'default', reviewRounds: 5, reviewRoundsFrom: 'default', notify: true, notifyFrom: 'default' });
     });
 
     it('takes each field from the project, else the machine, and says which level it came from', () => {
       root = project();
       portal.configureApproval('machine', { approver: 'agent', agentReview: true });
-      expect(portal.approvalSettings()).toEqual({ approver: 'agent', approverFrom: 'machine', agentReview: true, agentReviewFrom: 'machine', reviewGate: 'error', reviewGateFrom: 'default', notify: true, notifyFrom: 'default' });
+      expect(portal.approvalSettings()).toEqual({ approver: 'agent', approverFrom: 'machine', agentReview: true, agentReviewFrom: 'machine', reviewGate: 'error', reviewGateFrom: 'default', reviewRounds: 5, reviewRoundsFrom: 'default', notify: true, notifyFrom: 'default' });
       portal.configureApproval('project', { agentReview: false });
-      expect(portal.approvalSettings()).toEqual({ approver: 'agent', approverFrom: 'machine', agentReview: false, agentReviewFrom: 'project', agentReviewRoot: expect.any(String), reviewGate: 'error', reviewGateFrom: 'default', notify: true, notifyFrom: 'default' });
+      expect(portal.approvalSettings()).toEqual({ approver: 'agent', approverFrom: 'machine', agentReview: false, agentReviewFrom: 'project', agentReviewRoot: expect.any(String), reviewGate: 'error', reviewGateFrom: 'default', reviewRounds: 5, reviewRoundsFrom: 'default', notify: true, notifyFrom: 'default' });
       // Another project root sees only the machine default.
       expect(portal.approvalSettings(path.join(root, 'elsewhere'))).toMatchObject({ approverFrom: 'machine', agentReview: true, agentReviewFrom: 'machine' });
     });
@@ -133,7 +133,7 @@ describe('approval settings and reviews', () => {
       // reset with one field: the other falls back to the wider level.
       expect(portal.configureApproval('project', { approver: 'human' }, true)).toEqual({
         approver: 'human', approverFrom: 'project', approverRoot: expect.any(String), agentReview: false, agentReviewFrom: 'default',
-        reviewGate: 'error', reviewGateFrom: 'default', notify: true, notifyFrom: 'default',
+        reviewGate: 'error', reviewGateFrom: 'default', reviewRounds: 5, reviewRoundsFrom: 'default', notify: true, notifyFrom: 'default',
       });
       // reset with nothing: the override is gone.
       expect(portal.configureApproval('project', {}, true)).toMatchObject({ approverFrom: 'default', agentReviewFrom: 'default' });
@@ -154,7 +154,7 @@ describe('approval settings and reviews', () => {
       expect(portal.approvalSettings(member)).toEqual({
         approver: 'agent', approverFrom: 'family', approverRoot: familyRoot,
         agentReview: true, agentReviewFrom: 'family', agentReviewRoot: familyRoot,
-        reviewGate: 'error', reviewGateFrom: 'default', notify: true, notifyFrom: 'default',
+        reviewGate: 'error', reviewGateFrom: 'default', reviewRounds: 5, reviewRoundsFrom: 'default', notify: true, notifyFrom: 'default',
       });
       // The member's own setting wins for its field; the other still follows the family.
       portal.configureApproval('project', { agentReview: false }, false, member);
@@ -192,7 +192,7 @@ describe('approval settings and reviews', () => {
       expect(portal.approvalSettings(member)).toMatchObject({ reviewGate: 'warning', reviewGateFrom: 'family', reviewGateRoot: portal.approvalSettings().reviewGateRoot });
       // A stored gate of note (never written by configure) reads as unset.
       fs.writeFileSync(path.join(configDir, 'approval.json'), JSON.stringify({ machine: { reviewGate: 'note' }, projects: {} }));
-      expect(portal.approvalSettings()).toMatchObject({ reviewGate: 'error', reviewGateFrom: 'default', notify: true, notifyFrom: 'default' });
+      expect(portal.approvalSettings()).toMatchObject({ reviewGate: 'error', reviewGateFrom: 'default', reviewRounds: 5, reviewRoundsFrom: 'default', notify: true, notifyFrom: 'default' });
     });
 
     it('takes the desktop notification through every level, on by default', () => {
@@ -347,7 +347,7 @@ describe('approval settings and reviews', () => {
       expect(r.ready).toBe(false);
       expect(r.agentReview?.verdict).toBe('changes');
       expect(r.missing).toHaveLength(1);
-      expect(r.missing[0]).toContain('Finding 1 (error) dom/worker: The store holds state in the orchestrator.');
+      expect(r.missing[0]).toContain('Finding 1 [R1.1] (error) dom/worker: The store holds state in the orchestrator.');
       expect(r.missing[0]).toContain(`wairon review ignore 1 --review ${review.at}`);
       expect(r.missing.join(' ')).not.toContain('dom/style');
     });
@@ -369,11 +369,20 @@ describe('approval settings and reviews', () => {
       expect(lowered.ready).toBe(false);
       expect(lowered.agentReview?.verdict).toBe('changes');
       expect(lowered.missing).toHaveLength(1);
-      expect(lowered.missing[0]).toContain('Finding 1 (warning) b: a gap');
+      expect(lowered.missing[0]).toContain('Finding 1 [R1.1] (warning) b: a gap');
       // Raising it to critical clears an error finding.
-      portal.recordAgentReview(id, 'bot', 'r', okReport([{ ref: 'c', text: 'broken', severity: 'error', origin: 'new' }]));
+      const second = portal.recordAgentReview(id, 'bot', 'r', okReport([{ ref: 'c', text: 'broken', severity: 'error', origin: 'new' }]));
+      expect(second).toMatchObject({ round: 2, kind: 'delta' });
       expect(portal.lockReadiness(id).ready).toBe(false);
       portal.configureApproval('project', { reviewGate: 'critical' });
+      // It approves now, from a delta round: the sweep round is what is still owed.
+      const swept = portal.lockReadiness(id);
+      expect(swept.agentReview?.verdict).toBe('approved');
+      expect(swept.ready).toBe(false);
+      expect(swept.series?.next).toBe('sweep');
+      expect(swept.missing).toHaveLength(1);
+      expect(swept.missing[0]).toContain('a sweep round is owed');
+      expect(portal.recordAgentReview(id, 'bot', 'r', okReport())).toMatchObject({ round: 3, kind: 'sweep', verdict: 'approved' });
       expect(portal.lockReadiness(id).ready).toBe(true);
     });
 
@@ -457,7 +466,7 @@ describe('approval settings and reviews', () => {
       let thrown: { code?: string; message: string } | undefined;
       try { portal.approveDesign(id); } catch (e) { thrown = e as { code?: string; message: string }; }
       expect(thrown?.code).toBe('REVIEW_FINDINGS_OPEN');
-      expect(thrown?.message).toContain('1 (critical, security) dom/a: Broken.');
+      expect(thrown?.message).toContain('1 [R1.1] (critical, security) dom/a: Broken.');
       expect(thrown?.message).toContain(`wairon review ignore 1 --review ${review.at}`);
       expect(thrown?.message).not.toContain('dom/b');
       // Ignored, it no longer blocks.
@@ -496,7 +505,7 @@ describe('approval settings and reviews', () => {
       expect(undone.report?.findings[1].ruling).toBeUndefined();
       expect(undone.report?.findings[2].ruling).toBeUndefined();
       expect(undone.verdict).toBe('changes');
-      expect(portal.lockReadiness(id).missing[0]).toContain('Finding 2 (error) b: two');
+      expect(portal.lockReadiness(id).missing[0]).toContain('Finding 2 [R1.2] (error) b: two');
     });
 
     it('refuses a ruling with no review, on a stale review, or on an unknown position, writing nothing', () => {

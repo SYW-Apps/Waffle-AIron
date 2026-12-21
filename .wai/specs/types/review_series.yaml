@@ -35,6 +35,7 @@ methods:
       wording, weight and security tag from the latest round that reported it, and its status. One
       the latest round reports is ignored when the latest agent review (recorded at that round's
       time) holds a ruling on it, else open; one no later round reports is settled.
+    symbol: seriesLedger
   - name: next
     signature: 'next(approved: bool): ReviewRoundKind'
     params:
@@ -47,6 +48,7 @@ methods:
     description: >-
       What the next round reads: full when the series has no round yet; sweep when its latest round
       was a delta round and approved is true; delta otherwise.
+    symbol: seriesNext
   - name: stopped
     signature: 'stopped(cap: int): string?'
     params:
@@ -61,7 +63,8 @@ methods:
       rounds or more (`the series reached its cap of <cap> rounds`), or its last three rounds
       recorded b1 <= b2 <= b3 (`the blocking findings did not fall for two rounds: <b1>, <b2>,
       <b3>`). None otherwise: a series whose latest round recorded none blocking never stops.
+    symbol: seriesStopped
 componentClass: review_store
 sourcePath: src/core/reviews.ts
 createdAt: '2026-12-21T21:18:46.025Z'
-updatedAt: '2026-12-21T21:31:43.068Z'
+updatedAt: '2026-12-21T21:50:59.975Z'

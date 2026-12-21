@@ -1139,6 +1139,34 @@ function ProjectApprovalSettings(props: { projectId: string; settings: ApprovalS
       </div>
       <div className="settings-cmd-row">
         <div className="settings-cmd-text">
+          <strong>Review round cap</strong>
+          <span className="hint">
+            A review series that runs {s.reviewRounds ?? 5} rounds without approving stops, and the agent brings its ledger to you. {origin(s.reviewRoundsFrom ?? 'default')}
+          </span>
+        </div>
+        <input
+          key={s.reviewRounds ?? 5}
+          className="syw-input review-rounds-input"
+          type="number"
+          min={1}
+          step={1}
+          aria-label="Review round cap"
+          defaultValue={s.reviewRounds ?? 5}
+          onBlur={(e) => {
+            const text = e.currentTarget.value.trim();
+            if (text === String(s.reviewRounds ?? 5)) return;
+            if (!/^\d+$/.test(text) || Number(text) < 1) {
+              toast.bad(`The review round cap is a whole number of rounds, at least 1 (got "${e.currentTarget.value}").`);
+              e.currentTarget.value = String(s.reviewRounds ?? 5);
+              return;
+            }
+            void apply({ reviewRounds: Number(text) });
+          }}
+          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+        />
+      </div>
+      <div className="settings-cmd-row">
+        <div className="settings-cmd-text">
           <strong>This project&rsquo;s own settings</strong>
           <span className="hint">Changing them needs project:admin over the project. Reset drops them, so the instance default applies.</span>
         </div>

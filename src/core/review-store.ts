@@ -2,7 +2,7 @@ import { files } from '../io/index.js';
 import { aiDir } from '../utils/fs.js';
 import { parseYaml, serializeYaml } from '../utils/yaml.js';
 import type { ApprovalApprover } from './approval-settings.js';
-import type { DesignReview } from './reviews.js';
+import type { DesignReview, ReviewSeries } from './reviews.js';
 
 // ---------------------------------------------------------------------------
 // Review Store (sdd_core)
@@ -23,6 +23,25 @@ function localDir(...segments: string[]): string {
 
 function reviewFile(by: ApprovalApprover): string {
   return localDir('reviews', by === 'agent' ? 'agent.yaml' : 'human.yaml');
+}
+
+function seriesFile(): string {
+  return localDir('reviews', 'series.yaml');
+}
+
+/** Parse the stored series; null when it is not one (a series read as none starts again at round 1). */
+function parseSeries(text: string): ReviewSeries | null {
+  try {
+    const v = parseYaml(text) as ReviewSeries | null;
+    if (!v || typeof v !== 'object' || !Array.isArray(v.rounds)) return null;
+    if (v.baseline !== undefined && typeof v.baseline !== 'string') return null;
+    const ok = v.rounds.every((r) => r && typeof r === 'object' && typeof r.round === 'number'
+      && (r.kind === 'full' || r.kind === 'delta' || r.kind === 'sweep') && typeof r.stateId === 'string'
+      && typeof r.at === 'string' && typeof r.blocking === 'number' && Array.isArray(r.findings));
+    return ok ? v : null;
+  } catch {
+    return null;
+  }
 }
 
 function announcementFile(): string {
@@ -104,6 +123,23 @@ export class ReviewStore {
     files.writeText(reviewFile('agent'), serializeYaml(review));
     // Step 5.
     return true;
+  }
+
+  /** The review series as kept, or null (absent, unreadable or unparsable). */
+  series(): ReviewSeries | null {
+    // Step 1.
+    const text = readOrNull(seriesFile());
+    // Step 2.
+    return text === null ? null : parseSeries(text);
+  }
+
+  /** Keep the review series, replacing the one kept. */
+  saveSeries(series: ReviewSeries): void {
+    // Steps 1-2.
+    files.ensureDir(localDir('reviews'));
+    this.ignoreLocal();
+    // Step 3.
+    files.writeText(seriesFile(), serializeYaml(series));
   }
 
   /** Record where the dev server serves this project. */

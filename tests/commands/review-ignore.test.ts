@@ -15,6 +15,7 @@ const settings: ApprovalSettings = {
   approver: 'human', approverFrom: 'default',
   agentReview: true, agentReviewFrom: 'project',
   reviewGate: 'error', reviewGateFrom: 'machine',
+  reviewRounds: 3, reviewRoundsFrom: 'project',
 } as ApprovalSettings;
 
 const findings: ReviewFinding[] = [
@@ -181,5 +182,72 @@ describe('wairon approval — the review gate', () => {
     expect(parseFindingNumbers(undefined)).toEqual([]);
     expect(() => parseFindingNumbers(['-1'])).toThrow(/not a finding number/);
     expect(() => parseFindingNumbers(['1.5'])).toThrow(/not a finding number/);
+  });
+});
+
+describe('wairon approval — the review round cap', () => {
+  it('with no flags prints the cap with the level it came from and names the flag', async () => {
+    await runApproval({});
+    expect(printed()).toContain('review round cap: 3 (from this project)');
+    expect(printed()).toContain('`--review-rounds <n>`');
+    expect(state.configured).toHaveLength(0);
+  });
+
+  it('--review-rounds changes the cap at the project level, or the machine level with --machine', async () => {
+    await runApproval(parseApprovalFlags({ reviewRounds: '7' }));
+    await runApproval(parseApprovalFlags({ reviewRounds: '2', machine: true }));
+    expect(state.configured).toEqual([
+      { level: 'project', change: { reviewRounds: 7 }, reset: false },
+      { level: 'machine', change: { reviewRounds: 2 }, reset: false },
+    ]);
+    expect(printed()).toContain('review round cap: 7');
+  });
+
+  it('parseApprovalFlags refuses a cap that is not a whole number of at least 1, naming the value', () => {
+    for (const bad of ['0', '-1', '1.5', 'five', '']) {
+      expect(() => parseApprovalFlags({ reviewRounds: bad })).toThrow(`--review-rounds takes a whole number of rounds, at least 1, not "${bad}"`);
+    }
+    expect(parseApprovalFlags({ reviewRounds: '1' })).toEqual({ reviewRounds: 1 });
+  });
+});
+
+describe('wairon review — the review series', () => {
+  const series = {
+    rounds: 3, cap: 3, changedSinceRound: ['~ components/worker'],
+    stopped: 'the series reached its cap of 3 rounds',
+    ledger: [
+      { id: 'R1.1', firstRound: 1, lastRound: 3, ref: 'auth_portal', text: 'tokens are logged', severity: 'critical' as const, security: true, status: 'open' as const },
+      { id: 'R1.2', firstRound: 1, lastRound: 1, ref: 'store.save', text: 'no idempotency', severity: 'error' as const, status: 'settled' as const },
+      { id: 'R3.3', firstRound: 3, lastRound: 3, ref: 'docs', text: 'wording', severity: 'note' as const, status: 'ignored' as const },
+    ],
+  };
+
+  it('prints the round and kind of the agent review, the series id of each finding, and the series with its ledger', async () => {
+    const withIds = findings.map((f, i) => ({ ...f, id: ['R1.1', 'R3.2', 'R3.3'][i] }));
+    const review = { ...agentReview(withIds), round: 3, kind: 'delta' as const };
+    state.readiness = { ...state.readiness, agentReview: review, lastAgentReview: review, series };
+    await runReview();
+    const text = printed();
+    expect(text).toContain(`recorded at ${AT}, round 3 (delta)`);
+    expect(text).toContain('1. R1.1 [critical, security] auth_portal [new]: tokens are logged');
+    expect(text).toContain('2. R3.2 [error] store.save [recurrence]: no idempotency');
+    expect(text).toContain('review series: 3 of 3 round(s)');
+    expect(text).toContain('The series stopped converging: the series reached its cap of 3 rounds. The decision is yours');
+    expect(text).toContain('changed since the latest round: ~ components/worker');
+    expect(text).toContain('ledger (3 finding(s)):');
+    expect(text).toContain('R1.1 [open] (critical, security) auth_portal, rounds 1-3: tokens are logged');
+    expect(text).toContain('R1.2 [settled] (error) store.save, round 1: no idempotency');
+    expect(text).toContain('R3.3 [ignored] (note) docs, round 3: wording');
+  });
+
+  it('names the round owed while the series converges, and prints no series with agent review off', async () => {
+    state.readiness = { ...state.readiness, series: { rounds: 1, cap: 5, next: 'delta', changedSinceRound: [], ledger: [] } };
+    await runReview();
+    expect(printed()).toContain('review series: 1 of 5 round(s)');
+    expect(printed()).toContain('next: a delta round, reading the ledger and the specs changed since the latest round');
+    out = [];
+    state.readiness = { ...state.readiness, series: undefined };
+    await runReview();
+    expect(printed()).not.toContain('review series');
   });
 });

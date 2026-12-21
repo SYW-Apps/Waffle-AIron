@@ -845,10 +845,29 @@ export function ApprovalSettingsPanel() {
   const { settings, reload } = useCockpit();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const rounds = settings?.reviewRounds ?? 5;
+  const [roundsDraft, setRoundsDraft] = useState(String(rounds));
+  useEffect(() => { setRoundsDraft(String(rounds)); }, [rounds]);
   if (!settings) return <p className="hint">The approval settings are not available.</p>;
-  const ownSomewhere = settings.approverFrom === 'project' || settings.agentReviewFrom === 'project' || settings.reviewGateFrom === 'project' || settings.notifyFrom === 'project';
+  const ownSomewhere = settings.approverFrom === 'project' || settings.agentReviewFrom === 'project' || settings.reviewGateFrom === 'project'
+    || settings.reviewRoundsFrom === 'project' || settings.notifyFrom === 'project';
   const gate = gateOf(settings);
   const notify = settings.notify !== false;
+
+  // The round cap is written when the field is left or Enter is pressed; a value that is not a whole number of at least 1 is
+  // refused here, naming it, as the core refuses it.
+  function commitRounds() {
+    if (busy) return;
+    const text = roundsDraft.trim();
+    if (text === String(rounds)) return;
+    if (!/^\d+$/.test(text) || Number(text) < 1) {
+      toast.bad(`The review round cap is a whole number of rounds, at least 1 (got "${roundsDraft}").`);
+      setRoundsDraft(String(rounds));
+      return;
+    }
+    const n = Number(text);
+    void apply(settingsBody('project', { reviewRounds: n }), `A review series of this project now stops after ${n} round${n === 1 ? '' : 's'} without approving.`);
+  }
 
   // Every change is written for this project only, saved at once, and confirmed with a toast. The machine
   // default stays the CLI's (`wairon approval --machine`), so a click here never changes other projects.
@@ -923,6 +942,27 @@ export function ApprovalSettingsPanel() {
             if (busy || v === gate) return;
             void apply(settingsBody('project', { reviewGate: v as FindingSeverity }), `Findings at ${v} or above now block approval of this project.`);
           }}
+        />
+      </div>
+      <div className="settings-cmd-row">
+        <div className="settings-cmd-text">
+          <strong>Review round cap</strong>
+          <span className="hint">
+            A review series that runs {rounds} round{rounds === 1 ? '' : 's'} without approving stops, and the agent brings its ledger to you.{' '}
+            {originLine(settings.reviewRoundsFrom ?? 'default', settings.reviewRoundsRoot)}
+          </span>
+        </div>
+        <input
+          className="syw-input review-rounds-input"
+          type="number"
+          min={1}
+          step={1}
+          aria-label="Review round cap"
+          value={roundsDraft}
+          disabled={busy}
+          onChange={(e) => setRoundsDraft(e.target.value)}
+          onBlur={commitRounds}
+          onKeyDown={(e) => { if (e.key === 'Enter') commitRounds(); }}
         />
       </div>
       <div className="settings-cmd-row">
@@ -1045,6 +1085,7 @@ function ReviewSummary(props: { review: DevReviewState; changed: number; seen: n
   const shown = shownAgentReview(props.review);
   const r = shown?.review;
   const gate = gateOf(props.review.readiness.settings);
+  const series = props.review.readiness.series;
   return (
     <section className="review-summary" aria-label="Review summary">
       <div className="review-stat">
@@ -1063,6 +1104,11 @@ function ReviewSummary(props: { review: DevReviewState; changed: number; seen: n
             <span className="hint">
               {r.reviewer.name || r.reviewer.id}, {new Date(r.at).toLocaleString()}
             </span>
+            {r.round !== undefined && (
+              <span className="hint">
+                Round {r.round}{series ? ` of ${series.cap}` : ''}{r.kind ? `, a ${r.kind} round` : ''}
+              </span>
+            )}
           </>
         ) : (
           <span className="hint">{agentReviewLine(props.review)}</span>
@@ -1087,6 +1133,56 @@ function ReviewSummary(props: { review: DevReviewState; changed: number; seen: n
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * The review series' notices in the review screen: a sweep round owed after an approving delta round, and, when the
+ * series stopped converging while the agent review asks for changes, a banner saying why, that the decision is the
+ * human's, and the ledger folded under its count.
+ */
+function SeriesNotices(props: { review: DevReviewState }) {
+  const readiness = props.review.readiness;
+  const series = readiness.series;
+  if (!series) return null;
+  const latest = readiness.lastAgentReview ?? readiness.agentReview;
+  const stopped = series.stopped !== undefined && latest != null && latest.verdict !== 'approved';
+  return (
+    <>
+      {!stopped && series.next === 'sweep' && (
+        <p className="review-sweep" role="status">
+          The agent review approves from a delta round: a sweep round, reading the whole change cold once more, is owed before the lock.
+        </p>
+      )}
+      {stopped && (
+        <section className="review-stopped" role="alert" aria-label="Review series stopped">
+          <strong>The review series stopped converging: {series.stopped}.</strong>
+          <span>
+            The agent starts no other reviewer. The decision is yours: more rounds (raise the review round cap), fixing chosen findings,
+            ignoring the rest and approving, or checking chosen findings by hand.
+          </span>
+          {series.ledger.length > 0 && (
+            <details className="review-fold">
+              <summary>Ledger <span className="review-count">{series.ledger.length}</span></summary>
+              <ul className="ledger-list">
+                {series.ledger.map((entry) => (
+                  <li key={entry.id} className="ledger-entry">
+                    <span className="series-id">{entry.id}</span>
+                    <Badge tone={entry.status === 'open' ? 'warn' : 'neutral'}>{entry.status}</Badge>
+                    <span className="hint">{entry.severity}{entry.security ? ', security' : ''}</span>
+                    <code className="review-ref">{entry.ref}</code>
+                    <span className="hint">
+                      {entry.firstRound === entry.lastRound ? `round ${entry.firstRound}` : `rounds ${entry.firstRound}–${entry.lastRound}`}
+                    </span>
+                    <span>{entry.text}</span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </section>
+      )}
+    </>
   );
 }
 
@@ -1309,6 +1405,7 @@ function ReviewScreen(props: { onClose: () => void; initialMember?: string }) {
           ) : (
             <>
               <ReviewSummary review={review} changed={moved.length} seen={seen.count} validator={findings.data} />
+              <SeriesNotices review={review} />
               {agentApproves(review) && <AgentApprovesBox projectId={member ?? approval?.projectName ?? 'this project'} />}
               <section className="stack-sm review-section">
                 <h4>What changed</h4>
@@ -1337,7 +1434,8 @@ function ReviewScreen(props: { onClose: () => void; initialMember?: string }) {
                 <h4>Approval settings</h4>
                 <p className="hint">
                   {review.readiness.settings.approver} approves; agent review {review.readiness.settings.agentReview ? 'on' : 'off'}; findings at{' '}
-                  {gateOf(review.readiness.settings)} or above block approval.{' '}
+                  {gateOf(review.readiness.settings)} or above block approval; a review series stops after{' '}
+                  {review.readiness.settings.reviewRounds ?? 5} rounds without approving.{' '}
                   {member ? `These are ${member}'s own settings.` : (
                   <button
                     type="button"

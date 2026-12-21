@@ -2082,7 +2082,7 @@ describe('web project routes over HTTP (sdd_host)', () => {
 
     // Defaults: a human approves, no agent review, each from the built-in default.
     const initial = await getAs(cookieOf('set-reader'), '/web/projects/approval-settings?projectId=configurable');
-    expect(JSON.parse(initial.body)).toEqual({ approver: 'human', approverFrom: 'default', agentReview: false, agentReviewFrom: 'default', reviewGate: 'error', reviewGateFrom: 'default' });
+    expect(JSON.parse(initial.body)).toEqual({ approver: 'human', approverFrom: 'default', agentReview: false, agentReviewFrom: 'default', reviewGate: 'error', reviewGateFrom: 'default', reviewRounds: 5, reviewRoundsFrom: 'default' });
 
     // A reader cannot change them; the project administrator can.
     expect((await postAs(cookieOf('set-reader'), '/web/projects/approval-settings', { projectId: 'configurable', change: { agentReview: true } })).status).toBe(403);
@@ -2100,7 +2100,7 @@ describe('web project routes over HTTP (sdd_host)', () => {
 
     // Enforced fields override the project's own, and the project cannot set them any more.
     const now = await getAs(admin, '/web/projects/approval-settings?projectId=configurable');
-    expect(JSON.parse(now.body)).toEqual({ approver: 'agent', approverFrom: 'instance', agentReview: false, agentReviewFrom: 'instance', reviewGate: 'error', reviewGateFrom: 'default' });
+    expect(JSON.parse(now.body)).toEqual({ approver: 'agent', approverFrom: 'instance', agentReview: false, agentReviewFrom: 'instance', reviewGate: 'error', reviewGateFrom: 'default', reviewRounds: 5, reviewRoundsFrom: 'default' });
     const refused = await postAs(admin, '/web/projects/approval-settings', { projectId: 'configurable', change: { approver: 'human' } });
     expect(refused.status).toBe(403);
   }, 30_000);

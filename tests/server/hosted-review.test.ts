@@ -210,9 +210,12 @@ describe('a lock under settings that ask for an agent review', () => {
     expect(() => lockProject(cfg, decider, PROJECT, '')).toThrow(/No agent has reviewed this design/);
 
     recordAgentReview(cfg, reviewer, PROJECT, report([{ ref: 'kb/x', text: 'Fix it.', origin: 'new', severity: 'error' }]), 'reviewer-agent', 's-1');
-    expect(() => lockProject(cfg, decider, PROJECT, '')).toThrow(/Finding 1 \(error\) kb\/x: Fix it\..*blocks approval \(review gate error\)/s);
+    expect(() => lockProject(cfg, decider, PROJECT, '')).toThrow(/Finding 1 \[R1\.1\] \(error\) kb\/x: Fix it\..*blocks approval \(review gate error\)/s);
 
-    recordAgentReview(cfg, reviewer, PROJECT, report(), 'reviewer-agent', 's-2');
+    // The second round approves from a delta round: the sweep round is still owed.
+    expect(recordAgentReview(cfg, reviewer, PROJECT, report(), 'reviewer-agent', 's-2').review).toMatchObject({ round: 2, kind: 'delta' });
+    expect(() => lockProject(cfg, decider, PROJECT, '')).toThrow(/a sweep round is owed/);
+    expect(recordAgentReview(cfg, reviewer, PROJECT, report(), 'reviewer-agent', 's-3').review).toMatchObject({ round: 3, kind: 'sweep' });
     expect((await readiness(cfg, decider, PROJECT)).ready).toBe(true);
     const outcome = lockProject(cfg, decider, PROJECT, '');
     expect(outcome.status).toBe('completed');
