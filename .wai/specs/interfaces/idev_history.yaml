@@ -273,12 +273,13 @@ methods:
     effect: io
   - name: apply
     description: >-
-      Write a judged reset, holding the family's locks: on a dry run, throw every staging away and
-      answer what each project would be reset to; otherwise swap each project's design set in,
-      members deepest first and the bound project last, and log a reset entry at each project's root
-      (best effort); a failed swap puts back every project already swapped, the last first, throws
-      away the stagings not committed, and raises naming the project, its cause and every path left
-      behind.
+      Write a judged reset, holding the family's locks: on a dry run, compare each staging with its
+      project's design in dev (dev as the baseline), throw every staging away and answer what each
+      project would be reset to with the specs it would add, change, remove and move; otherwise swap
+      each project's design set in, members deepest first and the bound project last, and log a
+      reset entry at each project's root (best effort); a failed swap puts back every project
+      already swapped, the last first, throws away the stagings not committed, and raises naming the
+      project, its cause and every path left behind.
     signature: 'apply(request: ResetRequest, stagings: list<ResetStaging>, discarded: bool): ResetOutcome'
     returns: ResetOutcome
     params:
@@ -318,4 +319,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-12-19T23:55:28.240Z'
-updatedAt: '2026-12-20T19:57:03.572Z'
+updatedAt: '2026-12-21T19:09:55.324Z'

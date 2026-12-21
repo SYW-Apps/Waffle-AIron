@@ -546,8 +546,10 @@ methods:
       - stepNumber: 68
         description: >-
           Shape the recorded review's summary (DesignReview.summary, without the per-spec digests
-          the store keeps beside it, as the local sdd_review answers it) into the JSON-RPC tool
-          response envelope, as the common tail does
+          the store keeps beside it) with the review gate it was judged against and the 1-based
+          numbers of its open findings at or above that gate (ReviewReport.blocking), so the hosted
+          answer, like the local sdd_review, names the gate and says which findings block, into the
+          JSON-RPC tool response envelope, as the common tail does
         type: local
       - stepNumber: 69
         description: Return the JSON-RPC tool response envelope the caller sends
@@ -978,4 +980,4 @@ lint:
           sdd_host_import_tree's inline-or-link choice)
 status: complete
 createdAt: '2026-07-04T12:54:20.000Z'
-updatedAt: '2026-12-21T07:33:31.531Z'
+updatedAt: '2026-12-21T19:04:47.419Z'

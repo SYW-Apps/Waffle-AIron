@@ -380,6 +380,20 @@ describe('handleMcpRequest project-lifecycle dispatch (end-to-end)', () => {
     expect(answered).toMatchObject({ by: 'agent', verdict: 'approved', session: 'agent-reviewer', report });
     // The hosted data plane carries no MCP client name: the label is the caller's token.
     expect(answered).toMatchObject({ reviewer: { id: 'agent token agent-reviewer', source: 'agent' } });
+    // It names the gate it was judged against, and no finding blocks.
+    expect(answered).toMatchObject({ gate: 'error', blocking: [] });
+
+    // A note below the gate blocks nothing; an error at the gate does, numbered from 1.
+    const findings = [
+      { ref: 'demo/x', text: 'wording', severity: 'note', origin: 'new' },
+      { ref: 'demo/y', text: 'too wide', severity: 'error', origin: 'new' },
+    ];
+    const marked = (await (await post(call('sdd_review', { report: { ...report, findings } }), token)).json()) as RpcResponse;
+    expect(marked.result?.isError).toBeFalsy();
+    // The numbers index the answer's own report (recorded most severe first): only the error blocks.
+    const recorded = JSON.parse(toolText(marked)) as { verdict: string; gate: string; blocking: number[]; report: { findings: { text: string }[] } };
+    expect(recorded).toMatchObject({ verdict: 'changes', gate: 'error' });
+    expect(recorded.blocking.map((n) => recorded.report.findings[n - 1].text)).toEqual(['too wide']);
   }, 40_000);
 
   it('sdd_host_withdraw_request: the requester withdraws a pending request; a stranger is refused', async () => {

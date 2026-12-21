@@ -117,13 +117,17 @@ describe('wairon checkpoint', () => {
 
 describe('wairon reset', () => {
   it('passes --discard, --dry-run and --via on, and prints a dry run as one', async () => {
-    mocks.resetDev.mockReturnValue({ source: 'prod@3', projects: [{ projectId: 'shop', from: 'prod@3', key: 'f'.repeat(64) }], discarded: true, wrote: false });
+    mocks.resetDev.mockReturnValue({ source: 'prod@3', projects: [{ projectId: 'shop', from: 'prod@3', key: 'f'.repeat(64), changes: { added: ['.wai/specs/types/b.yaml'], changed: ['.wai/specs/.index.yaml'], removed: [], moved: ['.wai/specs/a.yaml -> .wai/specs/types/a.yaml (changed)'] } }], discarded: true, wrote: false });
     await runReset('prod@3', true, true, 'claude');
     expect(mocks.resetDev).toHaveBeenCalledWith({ source: 'prod@3', discard: true, dryRun: true, by: 'robbe <r@example.com>', via: 'claude' });
     const text = out.join('\n');
     expect(text).toMatch(/Dry run: dev would be reset to prod@3/);
     expect(text).not.toMatch(/Reset dev to/);
     expect(text).toMatch(/would discard them/);
+    // What the reset would change, under the project's line.
+    expect(text).toContain('    + .wai/specs/types/b.yaml');
+    expect(text).toContain('    ~ .wai/specs/.index.yaml');
+    expect(text).toContain('    > .wai/specs/a.yaml -> .wai/specs/types/a.yaml (changed)');
   });
 
   it('prints what each project was reset to', async () => {

@@ -128,6 +128,8 @@ describe('hosted dev history of a family', () => {
     const answer = checkpoint(cfg, writer, 'demo', 'take', 'before-fix', true, 'claude');
     expect(answer.action).toBe('take');
     expect(answer.taken!.checkpoint).toMatchObject({ name: 'before-fix', kept: true, via: 'claude' });
+    // Who took it: the subject's approver label, the same line a hosted lock shows, never the bare id.
+    expect(answer.taken!.checkpoint.takenBy).toBe('u-w [authenticated]');
     expect(answer.taken!.checkpoint.projects.map((p) => p.projectId).sort()).toEqual(['core', 'demo', 'lib']);
     // Only in <data>/checkpoints/demo/, never in a tree.
     expect(checkpointsOf('demo')).toEqual(['before-fix']);

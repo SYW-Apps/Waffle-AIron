@@ -89,12 +89,13 @@ describe('the checkpoint tools over the instance', () => {
 
 describe('the reset over the instance', () => {
   it('calls sdd_reset_dev with the source, discard and dryRun, rendering a dry run as one', async () => {
-    answer({ source: 'prod@3', projects: [{ projectId: 'shop', from: 'prod@3', key: 'f'.repeat(64) }], discarded: true, wrote: false });
+    answer({ source: 'prod@3', projects: [{ projectId: 'shop', from: 'prod@3', key: 'f'.repeat(64), changes: { added: [], changed: [], removed: [], moved: [] } }], discarded: true, wrote: false });
     const text = await resetRemoteDev(target, 'prod@3', true, true);
     expect(calls.requests).toEqual([{ name: 'sdd_reset_dev', args: { source: 'prod@3', discard: true, dryRun: true } }]);
     expect(text).toMatch(/^Dry run: dev would be reset to prod@3 on https:\/\/hub\.example\. Nothing was written\./);
     expect(text).not.toMatch(/Reset dev to/);
     expect(text).toMatch(/would discard them/);
+    expect(text).toContain('    no spec would change');
   });
 
   it('renders each project a written reset reset, and sends no flag that was not asked', async () => {

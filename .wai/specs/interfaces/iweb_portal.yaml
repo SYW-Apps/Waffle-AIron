@@ -2078,6 +2078,23 @@ methods:
       transport: HTTP
       method: POST
       path: /web/projects/review/rule
+  - name: getDevFindings
+    description: >-
+      Local development server only: the served project's findings as the lock judges them
+      (dev_cockpit_orchestrator.findings), computed on the validation thread. Mounted only under
+      devMode. CLIENT CONTRACT: the review screen's summary counts and the lock dialog's list read
+      this instead of calling sdd_validate_tree, so an Approve clicked while findings are computed
+      is never queued behind them.
+    signature: 'getDevFindings(sessionId: string): async ValidationResult'
+    returns: async ValidationResult
+    params:
+      - name: sessionId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/dev/findings
+    effect: read
 status: complete
 createdAt: '2026-07-11T11:33:26.673Z'
-updatedAt: '2026-12-21T00:37:20.263Z'
+updatedAt: '2026-12-21T19:05:11.065Z'

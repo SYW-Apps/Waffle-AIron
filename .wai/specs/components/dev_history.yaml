@@ -27,6 +27,7 @@ dependsOn:
   - spec_loader
   - git_source_adapter
   - externals_repository
+  - approval_comparison
 status: complete
 createdAt: '2026-12-19T23:54:58.055Z'
-updatedAt: '2026-12-19T23:54:58.291Z'
+updatedAt: '2026-12-21T19:04:10.889Z'

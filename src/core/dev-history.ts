@@ -18,7 +18,10 @@ import {
   type ResetPlanEntry,
   type ResetRequest,
   type ResetStaging,
+  type SpecChanges,
+  specChanges,
 } from '../models/history.js';
+import type { SpecDigest } from '../models/clone-origin.js';
 import type { ProjectNode } from '../models/project-family.js';
 // history_log_store, checkpoint_store and stage_store: the stores this workflow reads and writes.
 import { historyLogStore } from './history-log-store.js';
@@ -26,6 +29,7 @@ import { checkpointStore } from './checkpoint-store.js';
 import { stageStore } from './stage-store.js';
 // tree_transfer_orchestrator: the tree export, the design digest and the staged reset's halves.
 import { exportSpecTree } from './tree-transfer-orchestrator.js';
+import { designDigests } from './approval.js';
 import { commitStagedDesign, designDigest, discardStagedSpecTree, restoreStagedDesign, stageSpecTree } from './staged-tree.js';
 // spec_loader: the family's project graph, the chaining parent and the tree write lock.
 import { findChainingParent, graph, lockTree, touchTree, unlockTree } from './specs.js';
@@ -235,6 +239,38 @@ function projectReset(staging: ResetStaging): ProjectReset {
     from: entry.from,
     ...(entry.key !== undefined ? { key: releaseKeyId(entry.key) } : {}),
   };
+}
+
+/**
+ * dev_history.apply steps 3-5: what a staging would change in its project's
+ * design, dev as the baseline. Only what the reset replaces is compared: the
+ * project's own specs and its contained parts'; a part outside the root (a
+ * sibling checkout or a git part) is left out on both sides, as the reset never
+ * touches it. Which parts are contained is read from the staged copy's own
+ * declarations and dev's.
+ */
+function stagingChanges(staging: ResetStaging): SpecChanges {
+  const dev = staging.entry.directory;
+  const copy = staging.staged.stagingDir;
+  // A part stays compared when either side declares it contained.
+  const contained = new Set<string>();
+  for (const root of [dev, copy]) {
+    const config = at(root, () => projectConfigRepository.load());
+    for (const member of declaredMembers(config ?? {})) if (member.storage === 'contained') contained.add(member.alias);
+  }
+  const replaced = (digests: Record<string, SpecDigest>): Record<string, SpecDigest> => {
+    const out: Record<string, SpecDigest> = {};
+    for (const [key, spec] of Object.entries(digests)) {
+      const alias = /^members\/([^/]+)\//.exec(key)?.[1];
+      if (alias === undefined || contained.has(alias)) out[key] = spec;
+    }
+    return out;
+  };
+  // Step 3: dev's design as it stands; step 4: the staged copy, laid out as the project root.
+  const current = replaced(designDigests(dev));
+  const replacement = replaced(designDigests(copy));
+  // Step 5: compared by approval key.
+  return specChanges(current, replacement);
 }
 
 /** Run with a project's own root bound, the binding restored afterwards. */
@@ -827,10 +863,16 @@ export const devHistory: DevHistory = {
     const projects = stagings.map(projectReset);
     // Step 1: a dry run?
     if (request.dryRun) {
-      // Step 2: throw every staging away.
-      devHistory.discard(stagings);
-      // Step 3: what each project would be reset to, wrote false.
-      return { source: request.source, projects, discarded, wrote: false };
+      let answered: ProjectReset[];
+      try {
+        // Steps 2-5: for each staging, what the reset would change in its project's design.
+        answered = stagings.map((staging, i) => ({ ...projects[i]!, changes: stagingChanges(staging) }));
+      } finally {
+        // Step 6: throw every staging away (a failed comparison included).
+        devHistory.discard(stagings);
+      }
+      // Step 7: what each project would be reset to and what it would change, wrote false.
+      return { source: request.source, projects: answered, discarded, wrote: false };
     }
     let current: ResetStaging | undefined;
     // Step 4: the swaps run guarded: a failure puts back every project already swapped.

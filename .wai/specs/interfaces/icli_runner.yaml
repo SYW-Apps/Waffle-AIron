@@ -1263,8 +1263,9 @@ methods:
       project:write over the project and each member). Refused while dev holds changes no checkpoint
       holds unless --discard (a --dry-run is not refused for it: it says the reset would discard
       them), and wherever the reset refuses, naming the fix; with git it refuses naming the
-      hotfix-branch flow. Prints what each project was (or, with --dry-run, would be) reset to and
-      exits non-zero on a refusal.
+      hotfix-branch flow. Prints what each project was (or, with --dry-run, would be) reset to, and
+      with --dry-run the specs the reset would add, change, remove or move in each project; exits
+      non-zero on a refusal.
     signature: 'runReset(source: string, discard?: bool, dryRun?: bool, via?: string): async void'
     returns: async void
     params:
@@ -1285,4 +1286,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-21T07:29:15.613Z'
+updatedAt: '2026-12-21T19:09:47.411Z'

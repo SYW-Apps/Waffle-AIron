@@ -10,6 +10,7 @@ import { signInWithPassword, startSignIn, completeSignIn, signOut, signOutEveryw
 import { appDocument, getGraph, getProjectCanvas, getProjectCanvasModel, getProjectExternals, getProjectMembers, getProjectNetwork, getProjectOpenApi } from './web-graph.js';
 import * as shareadmin from './shareadmin.js';
 import * as devCockpit from './dev-commands.js';
+import type { ValidationResult } from '../core/validation.js';
 import type { DevApproval, DevCommandResult, DevReviewState, DevFamilyAction, DevFamilyCommand, DevUpgradeNeed, DevOpenResult } from './dev-commands.js';
 import type { ApprovalSettings, ApprovalSettingsLevel, ApprovalSettingsOverride, DesignReview, OriginReport } from '../core/index.js';
 import type { FindingRulingRequest } from '../core/reviews.js';
@@ -184,6 +185,11 @@ export function getDevApproval(cfg: HostConfig, sessionId: string): DevApproval 
 /** Forward the session and the fields flag to the dev cockpit orchestrator: the served project's origin diff, for the dev page's Origin tab. */
 export function getDevOrigin(cfg: HostConfig, sessionId: string, fields?: boolean): OriginReport {
   return devCockpit.origin(cfg, sessionId, fields); // step 1 (call)
+}
+
+/** Forward the session to the dev cockpit orchestrator: the served project's findings as the lock judges them, computed on the validation thread. */
+export function getDevFindings(cfg: HostConfig, sessionId: string): Promise<ValidationResult> {
+  return devCockpit.findings(cfg, sessionId); // step 1 (call)
 }
 
 /** Forward the session and the decoded arguments to the dev cockpit orchestrator: run one command the CLI handed the server. */
@@ -2916,6 +2922,10 @@ export async function handleWebRequest(
     // GET /web/dev/origin?fields=1 → the served project's origin diff (the dev page's Origin tab), with the field view when asked.
     if (cfg.devMode === true && req.method === 'GET' && parts.length === 3 && parts[1] === 'dev' && parts[2] === 'origin') {
       return sendJson(res, 200, getDevOrigin(cfg, sessionId, url.searchParams.get('fields') === '1'));
+    }
+    // GET /web/dev/findings → the served project's findings as the lock judges them, off the serving thread.
+    if (cfg.devMode === true && req.method === 'GET' && parts.length === 3 && parts[1] === 'dev' && parts[2] === 'findings') {
+      return sendJson(res, 200, await getDevFindings(cfg, sessionId));
     }
     // GET /web/dev/approval → the served project's approval state (the lock bar and the lock confirmation).
     if (cfg.devMode === true && req.method === 'GET' && parts.length === 3 && parts[1] === 'dev' && parts[2] === 'approval') {

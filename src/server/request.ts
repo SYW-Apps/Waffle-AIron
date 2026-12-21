@@ -654,15 +654,23 @@ export async function dispatchProjectLifecycleTool(
         // with AGENT_REVIEW_NOT_ENABLED when the hosted settings ask for no agent review.
         // Step 44: the report read through ReviewReport.fromInput (a malformed one refused, naming the
         // field; a finding carrying a ruling refused with REVIEW_RULING_SENT).
-        // Step 45: answered as the review's summary, without the per-spec digests the store keeps.
-        value = hostCore.summarizeReview(recordAgentReview(
-          cfg,
-          credential,
-          projectId,
-          hostCore.reviewReportFromInput(args.report),
-          '',
-          '',
-        ));
+        // Step 68: answered as the review's summary, without the per-spec digests the store keeps,
+        // with the gate it was judged against and the 1-based numbers of the findings that block.
+        {
+          const recorded = recordAgentReview(
+            cfg,
+            credential,
+            projectId,
+            hostCore.reviewReportFromInput(args.report),
+            '',
+            '',
+          );
+          value = {
+            ...hostCore.summarizeReview(recorded.review),
+            gate: recorded.gate,
+            blocking: (recorded.review.report ? hostCore.blockingFindings(recorded.review.report, recorded.gate) : []).map((i) => i + 1),
+          };
+        }
         break;
       case 'sdd_await_review':
         // Waits until the lock may run for the BOUND record's design as it stands, or the timeout

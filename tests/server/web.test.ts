@@ -2127,7 +2127,7 @@ describe('web project routes over HTTP (sdd_host)', () => {
       ],
       checked: [{ ref: 'ruled/c', claim: 'c holds', evidence: 'specs' }],
       unchecked: [],
-    }, 'reviewer-agent', 's-1');
+    }, 'reviewer-agent', 's-1').review;
     expect(review.verdict).toBe('changes');
     const rule = (session: string, body: unknown) => postAs(session, '/web/projects/review/rule', body);
 

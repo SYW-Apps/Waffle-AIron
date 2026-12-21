@@ -596,7 +596,6 @@ methods:
         type: call
         targetComponent: cli_runner
         targetMethod: runDomainsList
-    symbol: list
   - name: domainsScan
     sourcePath: src/cli/program.ts
     narrative:
@@ -895,7 +894,6 @@ methods:
         type: call
         targetComponent: cli_runner
         targetMethod: runCheckpointList
-    symbol: list
   - name: checkpointRemove
     sourcePath: src/cli/program.ts
     narrative:
@@ -916,4 +914,4 @@ methods:
     symbol: reset <source>
 status: complete
 createdAt: '2026-10-04T18:14:22.930Z'
-updatedAt: '2026-12-21T01:33:33.570Z'
+updatedAt: '2026-12-21T19:06:42.200Z'
