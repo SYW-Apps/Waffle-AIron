@@ -14,16 +14,19 @@ description: >-
   approval:decide over the request's project, and a decision's decidedBy MUST differ from the
   request's requestedBy (self-approval rejected); a caller whose own permission is yes executes
   directly, so the guard cannot deadlock a single-admin instance. The lock is an ACTION, never an
-  approval request: approving a design and locking it are separate acts. A design is reviewed here
-  (what changed, the readiness, the human's Approve decided by approval:decide over the project's
-  own record, an agent reviewer's verdict decided by project:write), and the lock - by a caller
-  holding approval:decide or project:write - validates, reads the readiness of the design as it
-  stands under the project's hosted approval settings and refuses naming what is missing until the
-  approval the settings require exists, then carries it out through hosted_lock.execute with the
-  approver the review recorded. A reset of dev needs project:write and no approval: it restores an
-  approved state with its lock record as recorded. Records audit events best-effort, named by the
-  thing they change and what happened to it (stage.promoted, stage.reverted, stage.pruned,
-  stage.imported, checkpoint.taken, checkpoint.removed, dev.reset).
+  approval request: approving a design and locking it are separate acts. A design is reviewed here:
+  what changed, the readiness, the human's Approve and the human's rulings that ignore or restore
+  findings of the agent review (ruleFindings), each decided by approval:decide over the project's
+  own record, and the recording of an agent reviewer's report, which needs project:write and decides
+  nothing: its verdict is derived from its open findings against the project's review gate, and a
+  reviewer can only carry a human's ruling forward, never make one. The lock - by a caller holding
+  approval:decide or project:write - validates, reads the readiness of the design as it stands under
+  the project's hosted approval settings and refuses naming what is missing until the approval the
+  settings require exists, then carries it out through hosted_lock.execute with the approver the
+  review recorded. A reset of dev needs project:write and no approval: it restores an approved state
+  with its lock record as recorded. Records audit events best-effort, named by the thing they change
+  and what happened to it (stage.promoted, stage.reverted, stage.pruned, stage.imported,
+  checkpoint.taken, checkpoint.removed, dev.reset, review.findings.ruled).
 subsystem: sdd_host
 componentType: Orchestrator
 owns: []
@@ -74,4 +77,4 @@ lint:
         - project_lifecycle_orchestrator dependsOn has 11 entries; the configured limit is 10
 status: complete
 createdAt: '2026-07-16T00:08:29.572Z'
-updatedAt: '2026-12-20T00:12:11.373Z'
+updatedAt: '2026-12-21T00:33:17.476Z'

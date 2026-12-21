@@ -8,6 +8,10 @@ import { engineTheme, engineVars } from '../theme/canvasBridge';
 import { mountCanvas, type CanvasHandle } from '../canvas/engine';
 import { DEMO } from '../demo/flag';
 import { canvasRefs, type ProjectActionRef, type ProjectActions } from './devCockpitLogic';
+import type { DesignReview, FindingSeverity } from '../types';
+import { canvasTarget, findingMarks as marksOf, nodesFromModel, type SpecRef } from './reviewLogic';
+import { panelReviewExtras } from './canvasReviewOverlay';
+import type { RuleFindings } from './ReviewCards';
 
 /**
  * The architecture canvas, mounted directly in React (no iframe) from the shared
@@ -24,6 +28,10 @@ export function CanvasView({
   projectActions,
   onProjectAction,
   projectActionsKey,
+  changesOnly = false,
+  agentReview,
+  reviewGate,
+  ruleFindings,
 }: {
   projectId: string;
   route?: string;
@@ -42,6 +50,14 @@ export function CanvasView({
   onProjectAction?: (ref: ProjectActionRef, actionId: string) => void;
   /** Changes whenever what projectActions answers changes: the sidebar is drawn again without a remount. */
   projectActionsKey?: string;
+  /** The dev page's review: dim everything but the components the changes touch. */
+  changesOnly?: boolean;
+  /** The dev page's review: the agent review whose findings and claims the details panel shows for the selection. */
+  agentReview?: { review: DesignReview; current: boolean } | null;
+  /** The dev page's review: the review gate in force (the panel marks blocking findings). */
+  reviewGate?: FindingSeverity;
+  /** The dev page's review: ignore or restore findings from the details panel. */
+  ruleFindings?: RuleFindings;
 }) {
   const state = useAsync<unknown>(
     () => get('/web/canvas-model?projectId=' + encodeURIComponent(projectId)),
@@ -76,11 +92,34 @@ export function CanvasView({
   const hasProjectActions = !!projectActions;
   const hostRef = useRef<HTMLDivElement | null>(null);
   const handleRef = useRef<CanvasHandle | null>(null);
+  const changesOnlyRef = useRef(changesOnly);
+  changesOnlyRef.current = changesOnly;
+  const agentReviewRef = useRef(agentReview);
+  agentReviewRef.current = agentReview;
+  const reviewGateRef = useRef(reviewGate);
+  reviewGateRef.current = reviewGate;
+  const ruleRef = useRef(ruleFindings);
+  ruleRef.current = ruleFindings;
+
   // A refetch that answers the same model keeps the mounted graph (and the reader's
   // pan and zoom): the mount effect follows the model's content, not each response.
   const modelText = useMemo(() => (state.data === undefined ? '' : JSON.stringify(state.data)), [state.data]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const model = useMemo(() => state.data, [modelText]);
+  // The model's specs as scope nodes: what the panel's review section matches references against.
+  const modelNodes = useMemo(() => nodesFromModel(model), [model]);
+  const modelNodesRef = useRef(modelNodes);
+  modelNodesRef.current = modelNodes;
+  // The highest open finding severity per node a finding of the review of the design as it stands names
+  // (its spec, else its reference), for a severity dot on that node.
+  const findingMarks = useMemo(
+    () => (agentReview?.current ? marksOf(agentReview.review.report?.findings, modelNodes) : {}),
+    [agentReview, modelNodes],
+  );
+  const marksRef = useRef(findingMarks);
+  marksRef.current = findingMarks;
+  // A jump from a review reference: the view holding that spec, with a component selected.
+  const jumpRef = useRef<(t: SpecRef) => void>(() => {});
   // The route we last synced with the engine (either seeded at mount, pushed to
   // the URL from an in-canvas drill, or applied from the URL). Used to skip
   // redundant openRoute calls and redundant history pushes — the engine already
@@ -114,6 +153,14 @@ export function CanvasView({
   const networkUrl = (): string => {
     const up = unitPrefixRef.current;
     return '/canvas/' + (up ? up + '/' : '') + encodeURIComponent(projectIdRef.current) + '/network';
+  };
+  jumpRef.current = (t: SpecRef) => {
+    const target = canvasTarget(t.kind, t.id, modelNodesRef.current);
+    if (!target) return;
+    const up = unitPrefixRef.current;
+    navigate(
+      '/canvas/' + (up ? up + '/' : '') + encodeURIComponent(projectIdRef.current) + (target.route ? '/' + target.route : '') + (target.focus ? '#focus=' + target.focus : ''),
+    );
   };
 
   // A project whose diagram config opens on the network view (defaultView:
@@ -211,8 +258,23 @@ export function CanvasView({
       // Stage G: focus a component / open a method's narrative modal when the URL hash asks.
       initialFlow: hashCmdRef.current.flow,
       initialSelect: hashCmdRef.current.select,
+      // The dev page's review: the details panel's Agent review section for what the panel shows. Only where
+      // the page passes a review; the hosted canvas gets no section.
+      panelExtras:
+        agentReviewRef.current === undefined
+          ? undefined
+          : panelReviewExtras(() => ({
+              review: agentReviewRef.current?.review ?? null,
+              current: !!agentReviewRef.current?.current,
+              nodes: modelNodesRef.current,
+              onJump: (t: SpecRef) => jumpRef.current(t),
+              gate: reviewGateRef.current,
+              rule: ruleRef.current ? (indices, how) => ruleRef.current!(indices, how) : undefined,
+            })),
     });
     handleRef.current = handle;
+    if (changesOnlyRef.current) handle.highlight(changedRef.current);
+    handle.setFindingMarks(marksRef.current);
     return () => {
       handle.destroy();
       handleRef.current = null;
@@ -230,11 +292,45 @@ export function CanvasView({
     handleRef.current?.openRoute(route);
   }, [route]);
 
+  // A focus asked for after the mount (the review screen's "Show in canvas" while the canvas is open): select it
+  // in the view the route effect above just opened. At mount the engine takes it from initialSelect.
+  const focusComp = hashCmd.select?.comp ?? hashCmd.flow?.comp ?? '';
+  const appliedFocusRef = useRef(focusComp);
+  useEffect(() => {
+    if (focusComp === appliedFocusRef.current) return;
+    appliedFocusRef.current = focusComp;
+    if (focusComp) handleRef.current?.select('component', focusComp);
+  }, [focusComp]);
+
   // The review's marked components follow the page's review state without remounting the graph.
   const changedKey = (changedComponents ?? []).join('|');
   useEffect(() => {
     handleRef.current?.setChanged(changedRef.current);
   }, [changedKey]);
+
+  // Changes only follows its toggle and the marked components; the panel's review section follows the review.
+  useEffect(() => {
+    if (changesOnly) handleRef.current?.highlight(changedRef.current);
+    else handleRef.current?.clearHighlight();
+  }, [changesOnly, changedKey]);
+  // A ruling changes no time or state id, so the key also follows which findings are ignored, and the gate.
+  const agentReviewKey = agentReview
+    ? `${agentReview.review.stateId}|${agentReview.review.at}|${agentReview.current}|${reviewGate ?? ''}|${!!ruleFindings}|${(agentReview.review.report?.findings ?? []).map((f) => (f.ruling ? 1 : 0)).join('')}`
+    : '';
+  const firstReviewDraw = useRef(true);
+  useEffect(() => {
+    if (firstReviewDraw.current) {
+      firstReviewDraw.current = false;
+      return;
+    }
+    handleRef.current?.refreshPanel();
+  }, [agentReviewKey]);
+
+  // The severity dots follow the open findings without remounting the graph.
+  const marksKey = JSON.stringify(findingMarks);
+  useEffect(() => {
+    handleRef.current?.setFindingMarks(marksRef.current);
+  }, [marksKey]);
 
   // The dev page's project actions changed (the approval moved): draw the sidebar again.
   useEffect(() => {

@@ -134,10 +134,10 @@ methods:
     effect: read
   - name: configureApprovalSettings
     description: >-
-      Change a project's own approval override (who approves, whether an agent review comes first);
-      forwards to approval_policy_orchestrator.configureProject with the session as the credential
-      (project:admin over the project enforced there, and a field an enforced instance default
-      states refused).
+      Change a project's own approval override (who approves, whether an agent review comes first,
+      the review gate); forwards to approval_policy_orchestrator.configureProject with the session
+      as the credential (project:admin over the project enforced there, and a field an enforced
+      instance default states refused).
     signature: >-
       configureApprovalSettings(sessionId: string, projectId: string, change:
       ApprovalSettingsOverride, reset?: bool): ApprovalSettings
@@ -155,8 +155,33 @@ methods:
         description: Drop the project's override before applying the change
         optional: true
     effect: write
+  - name: ruleFindings
+    description: >-
+      The review page's Ignore, Ignore selected and Undo on findings of a project's agent review:
+      forwards to project_lifecycle_orchestrator.ruleFindings with the session as the credential
+      (approval:decide over the project's own record enforced there).
+    signature: >-
+      ruleFindings(sessionId: string, projectId: string, reviewedAt: string, rulings:
+      list<FindingRulingRequest>, undo?: bool): DesignReview
+    returns: DesignReview
+    params:
+      - name: sessionId
+        type: string
+      - name: projectId
+        type: string
+      - name: reviewedAt
+        type: string
+        description: The recorded time of the agent review the page showed
+      - name: rulings
+        type: list<FindingRulingRequest>
+        description: The findings to rule on, by position, each with its reason
+      - name: undo
+        type: bool
+        description: Restore the findings named instead of ignoring them
+        optional: true
+    effect: write
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-13T20:36:24.967Z'
-updatedAt: '2026-12-03T20:12:02.372Z'
+updatedAt: '2026-12-21T00:35:13.145Z'

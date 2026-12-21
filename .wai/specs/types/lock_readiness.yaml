@@ -9,7 +9,9 @@ subsystem: sdd_core
 fields:
   - name: ready
     type: bool
-    description: True when every review the settings require exists for this identity and approves it
+    description: >-
+      True when every review the settings require exists for this identity and approves it: an agent
+      review approves when it names no open finding at or above the review gate in force
     optional: false
   - name: stateId
     type: string
@@ -25,22 +27,30 @@ fields:
     optional: false
   - name: agentReview
     type: DesignReview?
-    description: The latest agent review of this identity, approving or not, when there is one
+    description: >-
+      The latest agent review of this identity, approving or not, when there is one, its verdict
+      derived against the review gate in force (DesignReview.judged). While agent review is on and
+      its verdict is changes, a human's Approve is refused too (review_orchestrator.approve), so a
+      review page disables its Approve
     optional: false
   - name: missing
     type: list<string>
     description: >-
       One sentence per missing piece, naming how to supply it (the human's `wairon review approve`
-      or the dev page's Approve; an agent review through sdd_review; an agent review that asked for
-      changes); empty when ready
+      or the dev page's Approve; an agent review through sdd_review; for an agent review of this
+      identity with open findings at or above the review gate, one sentence per blocking finding
+      naming its number, severity, reference and text, and the two ways to resolve it: fix it and
+      start a new reviewer, or a human ignores it with `wairon review ignore <n> --review <the
+      review's recorded time>` or the review page); empty when ready
     optional: false
   - name: lastAgentReview
     type: DesignReview?
     description: >-
-      The latest agent review whatever identity it names, when one was ever recorded: when its
-      identity is not stateId, the design moved after it, and a reader still sees the last verdict
-      and its report instead of reading that no agent ever reviewed; the next reviewer reads that
-      report as information. It never counts toward ready: only agentReview, of this identity, does
+      The latest agent review whatever identity it names, when one was ever recorded, its verdict
+      derived against the review gate in force: when its identity is not stateId, the design moved
+      after it, and a reader still sees the last verdict and its report instead of reading that no
+      agent ever reviewed; the next reviewer reads that report as information. It never counts
+      toward ready: only agentReview, of this identity, does
     optional: true
   - name: locked
     type: string
@@ -55,4 +65,4 @@ methods: []
 sourcePath: src/core/reviews.ts
 symbol: LockReadiness
 createdAt: '2026-12-03T16:52:22.728Z'
-updatedAt: '2026-12-11T17:46:10.577Z'
+updatedAt: '2026-12-21T00:46:50.543Z'

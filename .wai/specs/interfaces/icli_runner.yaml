@@ -1025,29 +1025,47 @@ methods:
     returns: async void
   - name: runReview
     description: >-
-      `wairon review [approve]`: the human's review of the design. Without an action it shows what
-      changed since the human last approved or locked (the specs added, changed and removed), the
-      approval settings in force, the latest agent review of the design as it stands with its report
-      (each finding with its reference, new or recurrence, and its ruling when kept; how many claims
-      were checked and left unchecked; the components whose code was and was not examined), and
-      whether it is approved; `approve` records the human's approval of the design as it stands, in
-      a moment (nothing is validated or written to .wai/lock.json), and says whether the agent may
-      now lock it (sdd_lock) or what is still missing. A human who disagrees tells the agent: no
-      rejection is recorded.
-    signature: 'runReview(action?: string): async void'
+      `wairon review [approve | ignore <n...> --review <at> [--reason <text>] [--undo]]`: the
+      human's review of the design. Without an action it shows what changed since the human last
+      approved or locked (the specs added, changed and removed), the approval settings in force (the
+      review gate among them), the latest agent review of the design as it stands with its recorded
+      time and its report (each finding numbered by its stored position, with its severity, its
+      security tag, its reference, new or recurrence, and, when ignored, who ignored it, when and
+      why, keeping its number; how many claims were checked and left unchecked; the components whose
+      code was and was not examined), its verdict derived against the review gate, the exact ignore
+      command for that review, and whether it is approved; `approve` records the human's approval of
+      the design as it stands, in a moment (nothing is validated or written to .wai/lock.json),
+      refused while agent review is on and the agent review of this design names an open finding at
+      or above the gate, and says whether the agent may now lock it (sdd_lock) or what is still
+      missing; `ignore <n...> --review <at>` ignores those findings of the agent review recorded at
+      that time (as `wairon review` printed it), by the numbers shown, with the reason given, and
+      `ignore --undo <n...> --review <at>` restores them; ignore without --review is refused, naming
+      the command `wairon review` prints, and a review replaced since is refused too. A human who
+      disagrees with the design tells the agent: no rejection is recorded.
+    signature: 'runReview(action?: string, findings?: list<int>, options?: ReviewOptions): async void'
     returns: async void
     params:
       - name: action
         type: string
-        description: '`approve`, or none to show'
+        description: '`approve`, `ignore`, or none to show'
+        optional: true
+      - name: findings
+        type: list<int>
+        description: 'With ignore: the 1-based numbers of the findings, as shown'
+        optional: true
+      - name: options
+        type: ReviewOptions
+        description: 'With ignore: --review (required), --reason and --undo'
         optional: true
   - name: runApproval
     description: >-
-      `wairon approval [--by human|agent] [--agent-review on|off] [--machine] [--reset]`: show or
-      change who approves before an agent may lock, and whether an agent review is required first,
-      for this project on this machine or (--machine) for every project on it. The settings live in
-      ~/.wairon/approval.json, never in the repository; no MCP tool changes them, and a running
-      agent session reads the change on its next call.
+      `wairon approval [--by human|agent] [--agent-review on|off] [--review-gate
+      warning|error|critical] [--machine] [--reset]`: show or change who approves before an agent
+      may lock, whether an agent review is required first, and the review gate (the lowest severity
+      whose open findings in the agent review block approval), for this project on this machine or
+      (--machine) for every project on it. The settings live in ~/.wairon/approval.json, never in
+      the repository; no MCP tool changes them, and a running agent session reads the change on its
+      next call.
     signature: 'runApproval(options: ApprovalOptions): async void'
     returns: async void
     params:
@@ -1266,4 +1284,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-20T20:11:04.376Z'
+updatedAt: '2026-12-21T00:46:35.829Z'

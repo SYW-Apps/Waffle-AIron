@@ -103,7 +103,7 @@ describe('lock --via: an agent carries out an approval', () => {
   it('under approver agent with agent review on, counts the own-session subagent review and records an unratified agent lock', async () => {
     project();
     portal.configureApproval('project', { approver: 'agent', agentReview: true });
-    portal.recordAgentReview(identity(), 'reviewer-bot', 'reviewer-session', 'approved', OK_REPORT);
+    portal.recordAgentReview(identity(), 'reviewer-bot', 'reviewer-session', OK_REPORT);
     const record = (await runLock({ via: 'claude', session: 'reviewer-session' }, gate, computeApprovalId()))!;
     expect(record.lockedBy).toEqual({ id: 'claude', source: 'agent' });
     expect(record.lockedVia).toBe('claude');
@@ -132,7 +132,7 @@ describe('lock-check --require-human', () => {
   it('fails an approval an agent made, naming the agent and the remedy, until a human locks the same design', async () => {
     project();
     portal.configureApproval('project', { approver: 'agent', agentReview: true });
-    portal.recordAgentReview(identity(), 'reviewer-bot', 'reviewer-session', 'approved', OK_REPORT);
+    portal.recordAgentReview(identity(), 'reviewer-bot', 'reviewer-session', OK_REPORT);
     await runLock({ via: 'claude', session: 'locker-session' }, gate, computeApprovalId());
 
     expect(checkApproval(false).approved).toBe(true);

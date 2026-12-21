@@ -354,13 +354,16 @@ methods:
     signatureFrom: approval_portal.approvalSettings
     effect: read
   - name: configureApproval
-    description: 'Forward to the core approval portal: change the approval settings (the local dev page only).'
+    description: >-
+      Forward to the core approval portal: change the approval settings, the review gate among them
+      (the local dev page only).
     signatureFrom: approval_portal.configureApproval
     effect: write
   - name: approveDesign
     description: >-
       Forward to the core approval portal: record the human's approval of the design as it stands,
-      naming the hosted principal who approved as the reviewer.
+      naming the hosted principal who approved as the reviewer and passing the hosted settings
+      (refused while the agent review names an open finding at or above the review gate).
     signatureFrom: approval_portal.approveDesign
     effect: write
   - name: lockReadiness
@@ -383,8 +386,8 @@ methods:
     effect: read
   - name: recordAgentReview
     description: >-
-      Forward to the core approval portal: record an agent reviewer's verdict on the design as it
-      stands, under the settings the caller passes (a hosted instance's).
+      Forward to the core approval portal: record an agent reviewer's report on the design as it
+      stands, its verdict derived there, under the settings the caller passes (a hosted instance's).
     signatureFrom: approval_portal.recordAgentReview
     effect: write
   - name: cloneProject
@@ -468,8 +471,15 @@ methods:
       checkpoint or a released version.
     signatureFrom: dev_history_portal.reset
     effect: write
+  - name: ruleFindings
+    description: >-
+      Forward to the core approval portal: a human's rulings that ignore findings of the agent
+      review, or restore them, naming the hosted principal as the ruler and passing the hosted
+      settings (the local dev page passes neither).
+    signatureFrom: approval_portal.ruleFindings
+    effect: write
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-04T12:50:17.546Z'
-updatedAt: '2026-12-20T00:04:54.424Z'
+updatedAt: '2026-12-21T00:16:05.760Z'

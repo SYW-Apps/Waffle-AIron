@@ -779,11 +779,13 @@ methods:
     sourcePath: src/cli/program.ts
     narrative:
       - stepNumber: 1
-        description: Dispatch `wairon review` with its optional action to cli_runner.runReview.
+        description: >-
+          Dispatch `wairon review` with its optional action, the finding numbers after it and the
+          --review, --reason and --undo flags to cli_runner.runReview.
         type: call
         targetComponent: cli_runner
         targetMethod: runReview
-    symbol: review [action]
+    symbol: review [action] [findings...]
   - name: approval
     sourcePath: src/cli/program.ts
     narrative:
@@ -914,4 +916,4 @@ methods:
     symbol: reset <source>
 status: complete
 createdAt: '2026-10-04T18:14:22.930Z'
-updatedAt: '2026-12-19T23:59:55.012Z'
+updatedAt: '2026-12-21T01:33:33.570Z'

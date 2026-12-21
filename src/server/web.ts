@@ -12,6 +12,7 @@ import * as shareadmin from './shareadmin.js';
 import * as devCockpit from './dev-commands.js';
 import type { DevApproval, DevCommandResult, DevReviewState, DevFamilyAction, DevFamilyCommand, DevUpgradeNeed, DevOpenResult } from './dev-commands.js';
 import type { ApprovalSettings, ApprovalSettingsLevel, ApprovalSettingsOverride, DesignReview, OriginReport } from '../core/index.js';
+import type { FindingRulingRequest } from '../core/reviews.js';
 import { generateLandscape } from './landscape.js';
 import { sendJson, sendJsonTagged, setSessionCookie, clearSessionCookie, errorText } from './httpio.js';
 import { publishNudge } from './realtime.js';
@@ -116,6 +117,47 @@ export function getDevReview(cfg: HostConfig, sessionId: string, member?: string
 /** Forward the session to the dev cockpit orchestrator: the human's Approve of the design as it stands. */
 export function approveDevDesign(cfg: HostConfig, sessionId: string, member?: string): DesignReview {
   return devCockpit.approve(cfg, sessionId, member); // step 1 (call)
+}
+
+/** The rulings a review rule route's body names: a non-empty list of { index, reason? }, each index a 0-based finding position. */
+function rulingsOf(body: Record<string, unknown> | undefined | null): FindingRulingRequest[] {
+  const raw = body?.rulings;
+  if (!Array.isArray(raw) || raw.length === 0) throw new Error('rulings must be a non-empty list of { index, reason? }');
+  return raw.map((r, i): FindingRulingRequest => {
+    if (r === null || typeof r !== 'object' || Array.isArray(r)) throw new Error(`rulings[${i}] must be an object { index, reason? }`);
+    const v = r as Record<string, unknown>;
+    if (typeof v.index !== 'number' || !Number.isInteger(v.index) || v.index < 0) throw new Error(`rulings[${i}].index must be a 0-based finding position`);
+    if (v.reason !== undefined && v.reason !== null && typeof v.reason !== 'string') throw new Error(`rulings[${i}].reason must be text`);
+    return typeof v.reason === 'string' && v.reason.trim() !== '' ? { index: v.index, reason: v.reason } : { index: v.index };
+  });
+}
+
+/** The recorded time of the agent review a review rule route's body names. */
+function reviewedAtOf(body: Record<string, unknown> | undefined | null): string {
+  const at = body?.reviewedAt;
+  if (typeof at !== 'string' || at === '') throw new Error('reviewedAt must be the recorded time of the agent review the page showed');
+  return at;
+}
+
+/** A refusal of the core review (a stale review, an unknown position, no agent review) as a 409 naming its code; anything else rethrown. */
+function sendReviewRefusal(res: ServerResponse, err: unknown): void {
+  if (err instanceof Error && err.name === 'ReviewError') {
+    sendJson(res, 409, { error: err.message, code: (err as Error & { code?: string }).code });
+    return;
+  }
+  throw err;
+}
+
+/** Forward the session, the review's recorded time, the rulings, undo and the member to the dev cockpit orchestrator: the page's Ignore and Undo. */
+export function ruleDevFindings(
+  cfg: HostConfig,
+  sessionId: string,
+  reviewedAt: string,
+  rulings: FindingRulingRequest[],
+  undo?: boolean,
+  member?: string,
+): DesignReview {
+  return devCockpit.ruleFindings(cfg, sessionId, reviewedAt, rulings, undo, member); // step 1 (call)
 }
 
 /** Forward the session to the dev cockpit orchestrator: the approval settings in force for the served project. */
@@ -2626,6 +2668,18 @@ function approveProjectDesign(cfg: HostConfig, sessionId: string, projectId: str
   return webproject.approve(cfg, sessionId, projectId);
 }
 
+/** Ignore or (with undo) restore findings of a project's agent review; forwards to web_project_orchestrator.ruleFindings. */
+function ruleProjectFindings(
+  cfg: HostConfig,
+  sessionId: string,
+  projectId: string,
+  reviewedAt: string,
+  rulings: FindingRulingRequest[],
+  undo?: boolean,
+): DesignReview {
+  return webproject.ruleFindings(cfg, sessionId, projectId, reviewedAt, rulings, undo);
+}
+
 /** The approval settings in force for a project; forwards to web_project_orchestrator.approvalSettings. */
 function getProjectApprovalSettings(cfg: HostConfig, sessionId: string, projectId: string): ApprovalSettings {
   return webproject.approvalSettings(cfg, sessionId, projectId);
@@ -2847,6 +2901,18 @@ export async function handleWebRequest(
     if (cfg.devMode === true && req.method === 'POST' && parts.length === 4 && parts[1] === 'dev' && parts[2] === 'review' && parts[3] === 'approve') {
       return sendJson(res, 200, approveDevDesign(cfg, sessionId, memberOf(body)));
     }
+    // POST /web/dev/review/rule { reviewedAt, rulings: [{ index, reason? }], undo?, member? } → the review as now stored.
+    if (cfg.devMode === true && req.method === 'POST' && parts.length === 4 && parts[1] === 'dev' && parts[2] === 'review' && parts[3] === 'rule') {
+      let ruled: DesignReview;
+      try {
+        ruled = ruleDevFindings(cfg, sessionId, reviewedAtOf(body), rulingsOf(body), body?.undo === true, memberOf(body));
+      } catch (err) {
+        return sendReviewRefusal(res, err);
+      }
+      // The review pages open on the served project read it again.
+      publishNudge('project:local');
+      return sendJson(res, 200, ruled);
+    }
     // GET /web/dev/origin?fields=1 → the served project's origin diff (the dev page's Origin tab), with the field view when asked.
     if (cfg.devMode === true && req.method === 'GET' && parts.length === 3 && parts[1] === 'dev' && parts[2] === 'origin') {
       return sendJson(res, 200, getDevOrigin(cfg, sessionId, url.searchParams.get('fields') === '1'));
@@ -2987,6 +3053,19 @@ export async function handleWebRequest(
         // The review pages open on this project (another reviewer's, an agent's wait) read it again.
         publishNudge('project:' + approvedProject);
         return sendJson(res, 200, review);
+      }
+      // POST /web/projects/review/rule { projectId, reviewedAt, rulings: [{ index, reason? }], undo? } — Ignore / Undo (approval:decide over the project).
+      if (req.method === 'POST' && parts.length === 4 && parts[2] === 'review' && parts[3] === 'rule') {
+        const ruledProject = String(body?.projectId ?? '');
+        let ruled: DesignReview;
+        try {
+          ruled = ruleProjectFindings(cfg, sessionId, ruledProject, reviewedAtOf(body), rulingsOf(body), body?.undo === true);
+        } catch (err) {
+          return sendReviewRefusal(res, err);
+        }
+        // The review pages open on this project (another reviewer's, an agent's wait) read it again.
+        publishNudge('project:' + ruledProject);
+        return sendJson(res, 200, ruled);
       }
       // GET /web/projects/approval-settings?projectId= — the settings in force, each with its level (project:read).
       if (req.method === 'GET' && parts.length === 3 && parts[2] === 'approval-settings') {

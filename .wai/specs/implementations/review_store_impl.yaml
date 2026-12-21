@@ -73,6 +73,31 @@ methods:
           server is never reported as running
         type: return
         outcome: the URL or none
+  - name: swap
+    narrative:
+      - stepNumber: 1
+        description: Read agent.yaml as it is stored now (absent, unreadable or unparsable reads as none)
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 2
+        description: Is it still the expected review?
+        type: branch
+        condition: no agent review is stored, or its stateId or its at differs from the ones expected
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Answer false, writing nothing
+        type: return
+        outcome: not swapped
+      - stepNumber: 4
+        description: Write the review as agent.yaml, replacing the one just read
+        type: call
+        targetComponent: files_adapter
+        targetMethod: writeText
+      - stepNumber: 5
+        description: Answer true
+        type: return
+        outcome: swapped
 status: complete
 createdAt: '2026-11-07T02:37:07.880Z'
-updatedAt: '2026-12-07T18:28:29.997Z'
+updatedAt: '2026-12-21T00:45:16.531Z'

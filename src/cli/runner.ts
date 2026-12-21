@@ -38,7 +38,7 @@ import {
   storedCredentialFor,
 } from '../commands/remote.js';
 import { composeAgentBrief, loadProjectConfig, resolveAgentTopology, setNetwork } from '../commands/adapters/core.js';
-import { runReview as runReviewCommand, runApproval as runApprovalCommand, parseApprovalFlags } from '../commands/approval.js';
+import { runReview as runReviewCommand, runApproval as runApprovalCommand, parseApprovalFlags, parseFindingNumbers } from '../commands/approval.js';
 import { summarize } from '../models/execution.js';
 import { NetworkOptionsError } from '../utils/errors.js';
 import type { NetworkCommandOptions } from '../commands/network.js';
@@ -661,14 +661,18 @@ export async function runNetworkDeclare(options: NetworkCommandOptions): Promise
   logger.info('The network rules now judge the design (GATEWAY_BYPASSED, ENTRY_UNPROVEN, ...): run `wairon validate`. The declaration is part of the gate identity — re-lock (`wairon lock`) once it validates.');
 }
 
-/** cli_runner.runReview — `wairon review [approve]` (src/commands/approval.ts). */
-export async function runReview(action?: string): Promise<void> {
+/** cli_runner.runReview — `wairon review [approve | ignore <n...> --review <at> [--reason <text>] [--undo]]` (src/commands/approval.ts). */
+export async function runReview(action?: string, findings?: string[], options?: { review?: string; reason?: string; undo?: boolean }): Promise<void> {
   assertProjectInitialized();
-  await runReviewCommand(action);
+  await runReviewCommand(action, parseFindingNumbers(findings), {
+    ...(options?.review !== undefined ? { review: options.review } : {}),
+    ...(options?.reason !== undefined ? { reason: options.reason } : {}),
+    ...(options?.undo ? { undo: true } : {}),
+  });
 }
 
-/** cli_runner.runApproval — `wairon approval [--by] [--agent-review] [--machine] [--reset]` (src/commands/approval.ts). */
-export async function runApproval(flags: { by?: string; agentReview?: string; machine?: boolean; reset?: boolean }): Promise<void> {
+/** cli_runner.runApproval — `wairon approval [--by] [--agent-review] [--review-gate] [--machine] [--reset]` (src/commands/approval.ts). */
+export async function runApproval(flags: { by?: string; agentReview?: string; reviewGate?: string; machine?: boolean; reset?: boolean }): Promise<void> {
   assertProjectInitialized();
   await runApprovalCommand(parseApprovalFlags(flags));
 }

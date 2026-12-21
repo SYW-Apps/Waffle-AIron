@@ -504,7 +504,9 @@ methods:
     guarantees:
       - idempotent
   - name: recordAgentReview
-    description: Forward an agent reviewer's verdict to the core approval portal.
+    description: >-
+      Forward an agent reviewer's report to the core approval portal (its verdict is derived there,
+      never passed).
     signatureFrom: approval_portal.recordAgentReview
     effect: write
   - name: lockReadiness
@@ -545,4 +547,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-13T22:19:15.514Z'
+updatedAt: '2026-12-21T00:16:02.207Z'

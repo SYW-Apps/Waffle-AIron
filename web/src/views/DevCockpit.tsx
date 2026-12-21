@@ -5,7 +5,7 @@ import { AsyncButton, AsyncView, Badge, Button, ErrorNote, Modal, Select, Spinne
 import { SywSegmented } from '@syw/design-react';
 import { ThemeSections } from '../ThemeControls';
 import { copyText } from '../components/CopyId';
-import type { ApprovalSettings, DesignReview, DevCommandResult, DevReviewState, DevStatus, MemberApproval, SpecChange } from '../types';
+import type { ApprovalSettings, DesignReview, DevCommandResult, DevReviewState, DevStatus, FindingSeverity, MemberApproval, SpecChange } from '../types';
 import {
   memberReviewOffer,
   agentApproves,
@@ -49,6 +49,27 @@ import {
   type ProjectActions,
   type ScopeNode,
 } from './devCockpitLogic';
+import {
+  approveBlockLine,
+  blockingCount,
+  canvasPath,
+  entryTarget,
+  findingTarget,
+  gateOf,
+  REVIEW_GATES,
+  serverDigestOf,
+  groupChanges,
+  readSeen,
+  seenKey,
+  shownAgentReview,
+  specDigest,
+  writeSeen,
+  canvasTarget,
+  type ChangeEntry,
+  type MarkStore,
+  type SpecRef,
+} from './reviewLogic';
+import { ChangeCard, ReviewReportCards, SeenMeter, SeverityCounts, useFindingRuling, type RuleFindings } from './ReviewCards';
 
 /**
  * The `wairon dev` cockpit, browser side. Mounted only by the local dev shell (the session context says
@@ -61,8 +82,10 @@ import {
  *    themselves), and Lock to ratify an agent's lock.
  *  - LockModal: every lock is confirmed here - what moved since the last lock, the current warnings - then runs
  *    and shows the output. Nothing locks without the confirm.
- *  - ReviewScreen: the specs changed since the baseline, the approval settings, the agent review's verdict and
- *    findings, and one Approve button while the design as it stands is not approved.
+ *  - ReviewScreen: a summary (specs changed, the agent review's state, findings, how many the reader has seen),
+ *    the changed specs as cards by subsystem and component (each with Show in canvas, its field changes and a
+ *    per-viewer seen mark), the agent reviewer's report as cards, the approval settings, and one Approve button
+ *    while the design as it stands is not approved (never blocked by unseen specs).
  *  - ApprovalToggles: the header's two settings (who approves, agent review) with the level each came from.
  *  - LockInPlaceButton: the Lock action the specs and diagrams views carry.
  *  - SettingsCog: the header cog; appearance, the approval settings, plus Generate and Doctor --fix.
@@ -813,7 +836,8 @@ export function ApprovalSettingsPanel() {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   if (!settings) return <p className="hint">The approval settings are not available.</p>;
-  const ownSomewhere = settings.approverFrom === 'project' || settings.agentReviewFrom === 'project';
+  const ownSomewhere = settings.approverFrom === 'project' || settings.agentReviewFrom === 'project' || settings.reviewGateFrom === 'project';
+  const gate = gateOf(settings);
 
   // Every change is written for this project only, saved at once, and confirmed with a toast. The machine
   // default stays the CLI's (`wairon approval --machine`), so a click here never changes other projects.
@@ -872,6 +896,24 @@ export function ApprovalSettingsPanel() {
           }}
         />
       </div>
+      <div className="settings-cmd-row">
+        <div className="settings-cmd-text">
+          <strong>Review gate</strong>
+          <span className="hint">
+            Open agent-review findings at {gate} or above block approval; lower ones are shown but do not.{' '}
+            {originLine(settings.reviewGateFrom ?? 'default', settings.reviewGateRoot)}
+          </span>
+        </div>
+        <SywSegmented
+          aria-label="Review gate"
+          value={gate}
+          options={REVIEW_GATES.map((g) => ({ value: g, label: g[0].toUpperCase() + g.slice(1) }))}
+          onChange={(v) => {
+            if (busy || v === gate) return;
+            void apply(settingsBody('project', { reviewGate: v as FindingSeverity }), `Findings at ${v} or above now block approval of this project.`);
+          }}
+        />
+      </div>
       {ownSomewhere ? (
         <div className="settings-cmd-row">
           <div className="settings-cmd-text">
@@ -907,7 +949,7 @@ export function ApprovalToggles() {
       aria-haspopup="true"
       aria-expanded={settingsOpen}
       onClick={() => setSettingsOpen(true, true)}
-      data-tip={`Approval: ${settings.approver} approves (from ${levelLabel(settings.approverFrom)}); agent review ${settings.agentReview ? 'on' : 'off'} (from ${levelLabel(settings.agentReviewFrom)}). Click to change.`}
+      data-tip={`Approval: ${settings.approver} approves (from ${levelLabel(settings.approverFrom)}); agent review ${settings.agentReview ? 'on' : 'off'} (from ${levelLabel(settings.agentReviewFrom)}); review gate ${gateOf(settings)}. Click to change.`}
     >
       <span>{settings.approver} approves</span>
       <span className="dim"> · review {settings.agentReview ? 'on' : 'off'}</span>
@@ -917,70 +959,187 @@ export function ApprovalToggles() {
 
 // ── Review screen ────────────────────────────────────────────────────────────
 
-/** An agent review's report: findings with reference, origin and ruling; claims checked and unchecked folded under their counts; code examined. */
-export function ReviewFindings(props: { r: DesignReview }) {
-  const report = props.r.report;
-  if (!report) return null;
+/** An agent review's report as cards (shared with the hosted review page): findings, then the claims verified and not verified. */
+export function ReviewFindings(props: {
+  r: DesignReview;
+  resolve?: (f: { ref: string; spec?: string }) => SpecRef | null;
+  onJump?: (t: SpecRef) => void;
+  gate?: FindingSeverity;
+  rule?: RuleFindings;
+}) {
+  return <ReviewReportCards r={props.r} resolve={props.resolve} onJump={props.onJump} gate={props.gate} rule={props.rule} />;
+}
+
+/**
+ * The dev page's ruling calls on the agent review of the design as it stands, for the served project or a
+ * direct member project; reload reads the review again (the page's state and, for a member, its own read).
+ */
+export function useDevFindingRuling(review: DevReviewState | undefined, member?: string, reloadMember?: () => unknown): RuleFindings | undefined {
+  const { reload } = useCockpit();
+  return useFindingRuling({
+    path: '/web/dev/review/rule',
+    review: review?.readiness.agentReview,
+    scope: member ? { member } : undefined,
+    reload: () => Promise.all([reload(), reloadMember?.()]),
+  });
+}
+
+function AgentReviewSection(props: { review: DevReviewState; resolve: (f: { ref: string; spec?: string }) => SpecRef | null; onJump: (t: SpecRef) => void; rule?: RuleFindings }) {
+  const shown = shownAgentReview(props.review);
   return (
-    <>
-      {report.findings.map((f, n) => (
-        <div key={n} className="review-finding">
-          <div className="finding-msg">
-            <strong>{f.ref}</strong> <span className="dim">[{f.origin}]</span> {f.text}
-            {f.ruling ? <span className="dim"> Ruling: {f.ruling}</span> : null}
-          </div>
-        </div>
-      ))}
-      <details>
-        <summary>Checked ({report.checked.length})</summary>
-        {report.checked.map((c, n) => (
-          <div key={n} className="review-finding">
-            <div className="finding-msg"><strong>{c.ref}</strong> {c.claim} <span className="dim">Evidence: {c.evidence}</span></div>
-          </div>
-        ))}
-      </details>
-      <details>
-        <summary>Unchecked ({report.unchecked.length})</summary>
-        {report.unchecked.map((u, n) => (
-          <div key={n} className="review-finding">
-            <div className="finding-msg"><strong>{u.ref}</strong> {u.claim}{u.reason ? <span className="dim"> {u.reason}</span> : null}</div>
-          </div>
-        ))}
-      </details>
-      {report.codeExamined?.length ? <p className="hint">Code examined: {report.codeExamined.join(', ')}</p> : null}
-      {report.codeNotExamined?.length ? <p className="hint">Code not examined: {report.codeNotExamined.join(', ')}</p> : null}
-    </>
+    <section className="stack-sm review-section">
+      <h4>Agent reviewer's report</h4>
+      {!shown ? (
+        <p className="hint">{agentReviewLine(props.review)}</p>
+      ) : (
+        <>
+          {!shown.current && (
+            <p className="hint">This report is of an earlier version of the design; the design changed since, so a new review is owed.</p>
+          )}
+          <ReviewFindings
+            r={shown.review}
+            resolve={props.resolve}
+            onJump={props.onJump}
+            gate={shown.current ? gateOf(props.review.readiness.settings) : undefined}
+            rule={shown.current ? props.rule : undefined}
+          />
+        </>
+      )}
+    </section>
   );
 }
 
-function AgentReviewSection(props: { review: DevReviewState }) {
-  const { agentReview: r, lastAgentReview: last } = props.review.readiness;
-  const who = (x: DesignReview) => `${x.reviewer.name || x.reviewer.id}, ${new Date(x.at).toLocaleString()}`;
+/** The review screen's header: what changed, the agent review's state, the findings, and how much the reader has seen. */
+function ReviewSummary(props: { review: DevReviewState; changed: number; seen: number; validator?: Findings }) {
+  const shown = shownAgentReview(props.review);
+  const r = shown?.review;
+  const gate = gateOf(props.review.readiness.settings);
   return (
-    <section className="stack-sm">
-      <h4>Agent review</h4>
-      {r ? (
-        <>
-          <p className="hint">
-            {agentReviewLine(props.review)} {who(r)}{r.session ? `, session ${r.session}` : ''}.
-          </p>
-          {r.verdict === 'changes' && <Badge tone="warn">changes requested</Badge>}
-          {r.verdict === 'approved' && <Badge tone="ok">approved</Badge>}
-          <ReviewFindings r={r} />
-        </>
-      ) : last ? (
-        <>
-          <p className="hint">
-            Last agent review: {who(last)}, {last.verdict === 'approved' ? 'approved' : 'changes requested'} - of an earlier version of the design; the
-            design changed since, so a new review is owed.
-          </p>
-          <Badge tone={last.verdict === 'approved' ? 'ok' : 'warn'}>{last.verdict === 'approved' ? 'approved (earlier version)' : 'changes requested (earlier version)'}</Badge>
-          <ReviewFindings r={last} />
-        </>
-      ) : (
-        <p className="hint">{agentReviewLine(props.review)}</p>
+    <section className="review-summary" aria-label="Review summary">
+      <div className="review-stat">
+        <span className="review-stat-label">Changed</span>
+        <strong className="review-stat-value">{props.changed} spec{props.changed === 1 ? '' : 's'}</strong>
+        <span className="hint">{baselineLine(props.review)}</span>
+      </div>
+      <div className="review-stat">
+        <span className="review-stat-label">Agent review</span>
+        {r ? (
+          <>
+            <span className="review-stat-value">
+              <Badge tone={r.verdict === 'approved' ? 'ok' : 'warn'}>{r.verdict === 'approved' ? 'approved' : 'changes requested'}</Badge>
+              {!shown!.current && <Badge tone="neutral">earlier version</Badge>}
+            </span>
+            <span className="hint">
+              {r.reviewer.name || r.reviewer.id}, {new Date(r.at).toLocaleString()}
+            </span>
+          </>
+        ) : (
+          <span className="hint">{agentReviewLine(props.review)}</span>
+        )}
+      </div>
+      <div className="review-stat">
+        <span className="review-stat-label">Findings</span>
+        <span className="review-stat-value">
+          <SeverityCounts findings={r?.report?.findings} gate={gate} />
+          {props.validator && (
+            <>
+              <Badge tone={props.validator.errors.length ? 'bad' : 'ok'}>{props.validator.errors.length} errors</Badge>
+              <Badge tone={props.validator.warnings.length ? 'warn' : 'ok'}>{props.validator.warnings.length} warnings</Badge>
+            </>
+          )}
+        </span>
+      </div>
+      {props.changed > 0 && (
+        <div className="review-stat">
+          <span className="review-stat-label">Seen by you</span>
+          <SeenMeter seen={props.seen} total={props.changed} />
+        </div>
       )}
     </section>
+  );
+}
+
+/** This viewer's browser storage, or null where it is blocked (a private window, blocked site data). */
+function viewerStore(): MarkStore | null {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The viewer's seen marks on the changed specs: one storage entry per spec, keyed by project, path and the
+ * spec's current digest, so a mark clears when that spec changes again. Kept in memory too, so marks still
+ * work for this view when storage is blocked.
+ */
+function useSeenMarks(project: string, review: DevReviewState | undefined, moved: MovedSpec[]) {
+  const store = useMemo(viewerStore, []);
+  const keys = useMemo(() => new Map(moved.map((m) => [m.path, seenKey(project, m.path, specDigest(review, m, serverDigestOf(review, m.path)))])), [project, review, moved]);
+  const [local, setLocal] = useState<Record<string, boolean>>({});
+  const isSeen = (path: string): boolean => {
+    const k = keys.get(path);
+    if (!k) return false;
+    return k in local ? local[k] : readSeen(store, k);
+  };
+  const setSeen = (path: string, seen: boolean) => {
+    const k = keys.get(path);
+    if (!k) return;
+    writeSeen(store, k, seen);
+    setLocal((cur) => ({ ...cur, [k]: seen }));
+  };
+  const count = moved.filter((m) => isSeen(m.path)).length;
+  return { isSeen, setSeen, count };
+}
+
+/** The changed specs as cards, by subsystem then component. */
+function WhatChanged(props: {
+  review: DevReviewState;
+  moved: MovedSpec[];
+  nodes: ScopeNode[];
+  isSeen: (path: string) => boolean;
+  setSeen: (path: string, seen: boolean) => void;
+  onShow: (t: { route: string; focus?: string }) => void;
+  onOpen: (kind: string, id: string) => void;
+}) {
+  const groups = groupChanges(props.moved, props.nodes, props.review);
+  const card = (e: ChangeEntry) => {
+    const target = entryTarget(e, props.nodes);
+    const kind = movedKind(e.spec);
+    const hasFields = e.spec.mark === '~';
+    return (
+      <ChangeCard
+        key={e.spec.path}
+        entry={e}
+        seen={props.isSeen(e.spec.path)}
+        onSeen={(v) => props.setSeen(e.spec.path, v)}
+        onShow={target ? () => props.onShow(target) : undefined}
+        onOpen={e.spec.mark !== '-' && kind ? () => props.onOpen(kind, e.spec.id) : undefined}
+        changes={hasFields ? () => <FieldChanges review={props.review} spec={e.spec} /> : undefined}
+      />
+    );
+  };
+  return (
+    <div className="review-groups">
+      {groups.map((g) => (
+        <section key={g.subsystem || '(other)'} className="review-group">
+          <h5 className="review-group-head">
+            <span>{g.subsystem || 'Not placed in a subsystem'}</span>
+            <span className="review-count">{g.count}</span>
+          </h5>
+          {g.own.length > 0 && <div className="review-cards">{g.own.map(card)}</div>}
+          {g.components.map((c) => (
+            <div key={c.component} className="review-component">
+              <div className="review-component-head">
+                <span className="review-component-name">{c.component}</span>
+                {g.subsystem && <CopyRef text={refComponent(g.subsystem, c.component)} />}
+              </div>
+              <div className="review-cards">{c.entries.map(card)}</div>
+            </div>
+          ))}
+        </section>
+      ))}
+    </div>
   );
 }
 
@@ -1008,7 +1167,7 @@ function AgentApprovesBox(props: { projectId: string }) {
 
 function ReviewScreen(props: { onClose: () => void; initialMember?: string }) {
   const toast = useToast();
-  const { approval, review: servedReview, nodes, reload, setSettingsOpen } = useCockpit();
+  const { approval, review: servedReview, nodes: cockpitNodes, reload, setSettingsOpen } = useCockpit();
   // The review screen shows the served project, or switches to one of its member projects.
   const [member, setMember] = useState<string | undefined>(props.initialMember);
   const memberReview = useAsync<DevReviewState | null>(
@@ -1030,10 +1189,39 @@ function ReviewScreen(props: { onClose: () => void; initialMember?: string }) {
     [],
     [`project:${DEV_PROJECT_ID}`],
   );
-  const moved = parseMoved(reviewMoved(review));
+  // The spec tree places the changed specs and resolves the reviewer's references. The cockpit holds it while
+  // something moved; otherwise (a report on an unchanged design) the screen reads it itself.
+  const ownGraph = useAsync<{ nodes: ScopeNode[] }>(
+    async () => (cockpitNodes.length > 0 ? { nodes: [] } : get<{ nodes: ScopeNode[] }>(`/web/graph?tier=project&projectId=${DEV_PROJECT_ID}&level=4`).catch(() => ({ nodes: [] }))),
+    [cockpitNodes.length > 0],
+  );
+  const nodes = cockpitNodes.length > 0 ? cockpitNodes : ownGraph.data?.nodes ?? [];
+  const moved = useMemo(() => parseMoved(reviewMoved(review)), [review]);
+  const seenProject = `${approval?.projectName ?? DEV_PROJECT_ID}${member ? `/${member}` : ''}`;
+  const seen = useSeenMarks(seenProject, review, moved);
   const servedApproval = approvedHere !== null && approvedHere.member === member;
   const approved = designApproved(review) || servedApproval;
   const canApprove = offersApprove(review) && !servedApproval;
+  // A member project's specs are not on this project's canvas: Show in canvas is the served project's only.
+  const goCanvas = member
+    ? undefined
+    : (t: { route: string; focus?: string }) => {
+        props.onClose();
+        nav(canvasPath(DEV_PROJECT_ID, t));
+      };
+  const resolve = (f: { ref: string; spec?: string }) => findingTarget(f, nodes);
+  const rule = useDevFindingRuling(review, member, member ? memberReview.reload : undefined);
+  // Open findings at or above the gate in the agent review of the design as it stands block Approve.
+  const blocking = blockingCount(review);
+  const blockLine = approveBlockLine(review);
+  const jump = (t: SpecRef) => {
+    const target = canvasTarget(t.kind, t.id, nodes);
+    if (target && goCanvas) goCanvas(target);
+    else {
+      props.onClose();
+      nav(specRoute(t.kind, t.id));
+    }
+  };
 
   async function approve() {
     const recorded = await post<DesignReview>('/web/dev/review/approve', approveBody(member));
@@ -1052,12 +1240,16 @@ function ReviewScreen(props: { onClose: () => void; initialMember?: string }) {
         title="Review the design"
         onClose={props.onClose}
         footer={
-          <>
+          <div className="review-footer">
             <Button onClick={props.onClose}>Close</Button>
-            {approved && <span className="hint">{review && designApproved(review) ? 'Approved - the agent locks it.' : 'Approved.'}</span>}
-            {!approved && review && !canApprove && <span className="hint">{missingLine(review)}</span>}
+            {moved.length > 0 && <SeenMeter seen={seen.count} total={moved.length} />}
+            <span className="review-footer-status">
+              {approved && <span className="hint">{review && designApproved(review) ? 'Approved - the agent locks it.' : 'Approved.'}</span>}
+              {!approved && review && !canApprove && <span className="hint">{missingLine(review)}</span>}
+              {!approved && canApprove && blockLine && <span className={blocking > 0 ? 'hint review-blocked' : 'hint'}>{blockLine}</span>}
+            </span>
             {canApprove && (
-              <AsyncButton variant="primary" action={approve} onError={toast.bad}>
+              <AsyncButton variant="primary" action={approve} onError={toast.bad} disabled={blocking > 0}>
                 Approve
               </AsyncButton>
             )}
@@ -1070,10 +1262,10 @@ function ReviewScreen(props: { onClose: () => void; initialMember?: string }) {
                 Lock it yourself
               </Button>
             )}
-          </>
+          </div>
         }
       >
-        <div className="stack-lg">
+        <div className="stack-lg review-screen">
           {memberChoices.length > 0 && (
             <section className="stack-sm">
               <h4>Project</h4>
@@ -1088,19 +1280,20 @@ function ReviewScreen(props: { onClose: () => void; initialMember?: string }) {
             <p className="hint">The review state is not available.</p>
           ) : (
             <>
-              <AgentReviewSection review={review} />
+              <ReviewSummary review={review} changed={moved.length} seen={seen.count} validator={findings.data} />
               {agentApproves(review) && <AgentApprovesBox projectId={member ?? approval?.projectName ?? 'this project'} />}
-              <section className="stack-sm">
-                <h4>Changed since the last approval</h4>
-                <p className="hint">{baselineLine(review)}</p>
+              <section className="stack-sm review-section">
+                <h4>What changed</h4>
                 {moved.length === 0 ? (
                   <p className="hint">No spec has changed.</p>
                 ) : (
-                  <ChangeList
+                  <WhatChanged
+                    review={review}
                     moved={moved}
                     nodes={nodes}
-                    review={review}
-                    collapsible
+                    isSeen={seen.isSeen}
+                    setSeen={seen.setSeen}
+                    onShow={(t) => goCanvas?.(t)}
                     onOpen={(kind, id) => {
                       props.onClose();
                       nav(specRoute(kind, id));
@@ -1111,10 +1304,12 @@ function ReviewScreen(props: { onClose: () => void; initialMember?: string }) {
                   <p className="hint">Before the agent can lock: {review.readiness.missing.join(' ')}</p>
                 )}
               </section>
-              <section className="stack-sm">
+              <AgentReviewSection review={review} resolve={resolve} onJump={jump} rule={rule} />
+              <section className="stack-sm review-section">
                 <h4>Approval settings</h4>
                 <p className="hint">
-                  {review.readiness.settings.approver} approves; agent review {review.readiness.settings.agentReview ? 'on' : 'off'}.{' '}
+                  {review.readiness.settings.approver} approves; agent review {review.readiness.settings.agentReview ? 'on' : 'off'}; findings at{' '}
+                  {gateOf(review.readiness.settings)} or above block approval.{' '}
                   {member ? `These are ${member}'s own settings.` : (
                   <button
                     type="button"
@@ -1131,7 +1326,7 @@ function ReviewScreen(props: { onClose: () => void; initialMember?: string }) {
               </section>
             </>
           )}
-          <section className="stack-sm">
+          <section className="stack-sm review-section">
             <h4>Current findings</h4>
             <FindingsList state={findings} />
           </section>

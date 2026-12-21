@@ -8,8 +8,9 @@ description: >-
   creates a pending ApprovalRequest, no forbids; a decision auto-executes an approved init or clone
   request. The lock is an action that carries out the approval the project's hosted settings
   require, refused naming what is missing until it exists; the review (what changed, readiness, the
-  human's Approve, an agent reviewer's verdict) is read and recorded here through the core review.
-  Audit appends are best-effort and never fail the primary action.
+  human's Approve, an agent reviewer's report, the human's rulings on its findings) is read and
+  recorded here through the core review. Audit appends are best-effort and never fail the primary
+  action.
 contract: iproject_lifecycle_orchestrator
 sourcePath: src/server/projectlifecycle.ts
 injectedParams:
@@ -657,33 +658,40 @@ methods:
         targetMethod: changedSinceReview
       - stepNumber: 9
         description: >-
+          Digest every own spec file of the tree as it stands, as an approval keys them, so each
+          added or changed spec carries its current design digest
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: captureApprovedSpecs
+      - stepNumber: 10
+        description: >-
           Read the lock readiness of that identity, with the hosted settings passed in and the
-          reviews
+          reviews (the agent review's verdict derived against the project's review gate)
         type: call
         targetComponent: host_core_adapter
         targetMethod: lockReadiness
-      - stepNumber: 10
+      - stepNumber: 11
         description: Read the component specs, to map a changed component file to its component
         type: call
         targetComponent: host_core_adapter
         targetMethod: loadComponentSpecs
-      - stepNumber: 11
+      - stepNumber: 12
         description: >-
           Read the implementation specs, to map a changed contract or implementation file to the
           component it belongs to
         type: call
         targetComponent: host_core_adapter
         targetMethod: loadImplementationSpecs
-      - stepNumber: 12
+      - stepNumber: 13
         description: >-
           Map each changed or added spec path to the component it belongs to (the component's own
           file, its contract's, its implementation's), in the nested and the flat layout alike, for
           the canvas to mark
         type: local
-      - stepNumber: 13
+      - stepNumber: 14
         description: >-
-          Answer the review state, naming no member (a member is a record of its own on a hosted
-          instance)
+          Answer the review state, with the digest of each added or changed spec (keyed as the diff
+          names it), naming no member (a member is a record of its own on a hosted instance)
         type: return
         outcome: the review state
   - name: approveDesign
@@ -711,46 +719,55 @@ methods:
         type: throw
         error: Forbidden — approving a design requires approval:decide over the project
       - stepNumber: 5
+        description: >-
+          Read the approval settings hosted for the project, for the core review to judge the agent
+          review against
+        type: call
+        targetComponent: approval_policy_orchestrator
+        targetMethod: settings
+      - stepNumber: 6
         description: Resolve the project's own root and bind it for the host-core calls that follow
         type: call
         targetComponent: project_repository
         targetMethod: existingRoot
-      - stepNumber: 6
+      - stepNumber: 7
         description: >-
           Capture the approval identity of the design as it stands: the one this approval is bound
           to
         type: call
         targetComponent: hosted_lock
         targetMethod: identity
-      - stepNumber: 7
+      - stepNumber: 8
         description: >-
-          Record the human's approval of that identity, the reviewer the caller's authenticated
-          subject's approver() with source hosted
+          Record the human's approval of that identity under the hosted settings, the reviewer the
+          caller's authenticated subject's approver() with source hosted (refused, naming each
+          blocking finding, while agent review is on and the agent review of this identity names an
+          open finding at or above the project's review gate)
         type: call
         targetComponent: host_core_adapter
         targetMethod: approveDesign
-      - stepNumber: 8
+      - stepNumber: 9
         description: Append a redacted audit event without letting a failure fail the approval
         type: try
-        endStep: 10
+        endStep: 11
         catches:
           - error: audit append failure
-            step: 11
-      - stepNumber: 9
+            step: 12
+      - stepNumber: 10
         description: >-
           Append the redacted design.approved audit event (security level) naming the project, the
           identity and the approver
         type: call
         targetComponent: audit_repository
         targetMethod: append
-      - stepNumber: 10
+      - stepNumber: 11
         description: On a successful append, continue to the return and skip the audit-failure handler
         type: jump
-        toStep: 12
-      - stepNumber: 11
+        toStep: 13
+      - stepNumber: 12
         description: Record the audit append failure as a server diagnostic and continue
         type: local
-      - stepNumber: 12
+      - stepNumber: 13
         description: Return the recorded approval
         type: return
         outcome: the design review recording the approval
@@ -795,13 +812,15 @@ methods:
         targetMethod: identity
       - stepNumber: 8
         description: >-
-          Record the verdict with its report, the reviewer's label and the session, passing the
-          hosted settings in force. A label passed empty is the caller's token (agent token <id>, or
-          agent when the caller holds no token); a session passed empty is the caller's token id
-          (unknown session when the caller holds no token). The core review refuses with
-          AGENT_REVIEW_NOT_ENABLED while the settings ask for no agent review, and refuses a verdict
-          of changes with no open finding (one without a ruling) or a report naming no claim as
-          checked and none as unchecked
+          Record the report, the reviewer's label and the session, passing the hosted settings in
+          force; the core review carries the human's rulings from the previous review onto findings
+          repeated unchanged, stores the findings in display order and derives the verdict from them
+          against the project's review gate. A label passed empty is the caller's token (agent token
+          <id>, or agent when the caller holds no token); a session passed empty is the caller's
+          token id (unknown session when the caller holds no token). The core review refuses with
+          AGENT_REVIEW_NOT_ENABLED while the settings ask for no agent review, refuses a finding
+          that carries a ruling (REVIEW_RULING_SENT) and refuses a report naming no claim as checked
+          and none as unchecked
         type: call
         targetComponent: host_core_adapter
         targetMethod: recordAgentReview
@@ -815,7 +834,7 @@ methods:
       - stepNumber: 10
         description: >-
           Append the redacted design.reviewed audit event naming the project, the identity, the
-          verdict and the reviewer's label
+          derived verdict and the reviewer's label
         type: call
         targetComponent: audit_repository
         targetMethod: append
@@ -1732,8 +1751,84 @@ methods:
         description: Answer the ResetOutcome
         type: return
         outcome: ResetOutcome
+  - name: ruleFindings
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: >-
+          Resolve the caller's approval:decide permission over the project's own record: ignoring a
+          finding is deciding, never the right to edit
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: If the effective value is not yes, deny
+        type: branch
+        condition: the effective approval:decide value is not yes
+        onTrueStep: 4
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Reject the ruling
+        type: throw
+        error: Forbidden — ignoring a review finding requires approval:decide over the project
+      - stepNumber: 5
+        description: Read the approval settings hosted for the project
+        type: call
+        targetComponent: approval_policy_orchestrator
+        targetMethod: settings
+      - stepNumber: 6
+        description: Resolve the project's own root and bind it for the host-core calls that follow
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 7
+        description: >-
+          Capture the approval identity of the design as it stands: only the agent review of this
+          identity is ruled on
+        type: call
+        targetComponent: hosted_lock
+        targetMethod: identity
+      - stepNumber: 8
+        description: >-
+          Set or (with undo) clear the rulings of the findings named on the agent review recorded at
+          reviewedAt (the one the page showed), the ruler the caller's authenticated subject's
+          approver() with source hosted, under the hosted settings; the core review refuses, writing
+          nothing, with no agent review, one of an earlier design or one a newer review replaced, or
+          a position it does not hold
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: ruleFindings
+      - stepNumber: 9
+        description: Append a redacted audit event without letting a failure fail the ruling
+        type: try
+        endStep: 11
+        catches:
+          - error: audit append failure
+            step: 12
+      - stepNumber: 10
+        description: >-
+          Append the redacted review.findings.ruled audit event (security level) naming the project,
+          the identity, the finding positions, ignored or restored, and the ruler
+        type: call
+        targetComponent: audit_repository
+        targetMethod: append
+      - stepNumber: 11
+        description: On a successful append, continue to the return and skip the audit-failure handler
+        type: jump
+        toStep: 13
+      - stepNumber: 12
+        description: Record the audit append failure as a server diagnostic and continue
+        type: local
+      - stepNumber: 13
+        description: Return the review as now stored, its verdict derived against the project's review gate
+        type: return
+        outcome: the design review with its rulings
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-12-20T20:11:06.842Z'
+updatedAt: '2026-12-21T00:44:34.408Z'

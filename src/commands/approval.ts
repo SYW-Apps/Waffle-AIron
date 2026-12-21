@@ -5,12 +5,17 @@ import { describeApprover } from '../models/lock.js';
 import {
   approvalSettings,
   approveDesign,
+  blockingFindings,
   changedSinceReview,
   configureApproval,
   lockReadiness,
+  ruleFindings,
   fieldLines,
 } from './adapters/core.js';
-import type { ApprovalApprover, ApprovalSettings, ApprovalSettingsOverride, LockReadiness, ReviewBaselineDiff } from '../core/index.js';
+import type {
+  ApprovalApprover, ApprovalSettings, ApprovalSettingsOverride, DesignReview, FindingRulingRequest, FindingSeverity,
+  LockReadiness, ReviewBaselineDiff, ReviewFinding,
+} from '../core/index.js';
 
 /** One movedAndChanged entry (`<approved> -> <now>[ (group a -> b)]`) as one line: `<now> (moved from <approved>)[ (group a -> b)]`. */
 function describeMovedAndChanged(entry: string): string {
@@ -20,9 +25,10 @@ function describeMovedAndChanged(entry: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// `wairon review [approve]` and `wairon approval` (cli_runner runReview /
-// runApproval): the human's review of the design and the settings that say who
-// approves before an agent may lock. Nothing here validates or locks.
+// `wairon review [approve | ignore <n...>]` and `wairon approval` (cli_runner
+// runReview / runApproval): the human's review of the design, their rulings on
+// the agent review's findings, and the settings that say who approves before
+// an agent may lock. Nothing here validates or locks.
 // ---------------------------------------------------------------------------
 
 /** Flags of `wairon approval` (approval_options). */
@@ -35,7 +41,22 @@ export interface ApprovalOptions {
   machine?: boolean;
   /** --reset: drop the level's override first, so a setting not named falls back to the wider level. */
   reset?: boolean;
+  /** --review-gate warning|error|critical: the lowest severity whose open findings in the agent review block approval. */
+  reviewGate?: FindingSeverity;
 }
+
+/** Flags of `wairon review ignore` (review_options). */
+export interface ReviewOptions {
+  /** --reason <text>: why the findings are ignored; recorded on each ruling. */
+  reason?: string;
+  /** --undo: clear the rulings of the findings named, so they are open again. */
+  undo?: boolean;
+  /** --review <at>: the recorded time of the agent review the numbers refer to, as `wairon review` prints it. */
+  review?: string;
+}
+
+/** The review gates a human may set: note is never one (it would block approval on wording). */
+const REVIEW_GATES: readonly FindingSeverity[] = ['warning', 'error', 'critical'];
 
 /** How many specs of one kind a review names before it counts the rest. */
 const LIST_LIMIT = 12;
@@ -55,6 +76,7 @@ function levelWords(level: string, root?: string): string {
 function printSettings(settings: ApprovalSettings): void {
   logger.info(`approver: ${settings.approver} (from ${levelWords(settings.approverFrom, settings.approverRoot)})`);
   logger.info(`agent review: ${settings.agentReview ? 'on' : 'off'} (from ${levelWords(settings.agentReviewFrom, settings.agentReviewRoot)})`);
+  logger.info(`review gate: ${settings.reviewGate} (from ${levelWords(settings.reviewGateFrom, settings.reviewGateRoot)})`);
 }
 
 function printKind(mark: string, paths: string[], since?: ReviewBaselineDiff): void {
@@ -65,7 +87,7 @@ function printKind(mark: string, paths: string[], since?: ReviewBaselineDiff): v
   if (paths.length > LIST_LIMIT) logger.info(`  … and ${paths.length - LIST_LIMIT} more ${mark}`);
 }
 
-/** The lines saying whether the agent may lock now, or what is missing. */
+/** The lines saying whether the agent may lock now, or what is missing: the core's own sentences. */
 function printReadiness(readiness: LockReadiness): void {
   if (readiness.ready) {
     logger.success('The agent may lock this design now (sdd_lock), or lock it yourself with `wairon lock`.');
@@ -75,16 +97,64 @@ function printReadiness(readiness: LockReadiness): void {
   for (const sentence of readiness.missing) logger.info(`  - ${sentence}`);
 }
 
-/** cli_runner.runReview — show what changed since the human last approved or locked, or approve the design as it stands. */
-export async function runReview(action?: string): Promise<void> {
-  // Steps 1-2: the one action is approve.
-  if (action !== undefined && action !== 'approve') {
-    throw new WaironError(`unknown review action "${action}": the one action is \`approve\`; without one, \`wairon review\` shows the review`);
+/** The exact command that ignores findings of the agent review recorded at `at`. */
+function ignoreCommand(numbers: string, at: string): string {
+  return `wairon review ignore ${numbers} --review ${at} [--reason <text>]`;
+}
+
+/** A ruling as one clause: who ignored the finding, when, why, and whether it was carried from the previous review. */
+function rulingWords(finding: ReviewFinding): string {
+  const ruling = finding.ruling;
+  if (!ruling) return '';
+  return `ignored by ${ruling.by} at ${ruling.at}${ruling.reason ? `: ${ruling.reason}` : ''}${ruling.via === 'carried' ? ' (carried from the previous review)' : ''}`;
+}
+
+/** One finding as `wairon review` numbers it: its 1-based stored position, severity, security tag, reference, origin, text and ruling. */
+function findingLine(finding: ReviewFinding, index: number): string {
+  const tags = `${finding.severity ?? 'error'}${finding.security ? ', security' : ''}`;
+  const spec = finding.spec && finding.spec !== finding.ref ? ` (spec ${finding.spec})` : '';
+  const head = `  ${index + 1}. [${tags}] ${finding.ref}${spec} [${finding.origin}]: ${finding.text}`;
+  return finding.ruling ? `${head} — IGNORED, ${rulingWords(finding)}` : head;
+}
+
+/** The agent review's verdict, derived by the core against the gate, as one phrase. */
+function verdictWords(review: DesignReview): string {
+  return review.verdict === 'approved' ? 'approved' : 'asks for changes';
+}
+
+/** The agent review of the design as it stands: its time, verdict, report, and the ignore command for its blocking findings. */
+function printAgentReview(review: DesignReview, gate: FindingSeverity, current: boolean): void {
+  logger.info(`agent review: ${verdictWords(review)} under review gate ${gate}, by ${review.reviewer.id}, recorded at ${review.at}${review.session ? ` (session ${review.session})` : ''}`);
+  if (!current) {
+    logger.info('  It is of an earlier design: the design changed since, so a new review is owed and its findings can no longer be ruled on.');
+  }
+  const report = review.report;
+  if (!report) return;
+  if (report.findings.length === 0) logger.info('  no findings.');
+  report.findings.forEach((finding, i) => logger.info(findingLine(finding, i)));
+  logger.info(`  checked: ${report.checked.length} claim(s); unchecked: ${report.unchecked.length} claim(s)`);
+  if (report.codeExamined?.length) logger.info(`  code examined: ${report.codeExamined.join(', ')}`);
+  if (report.codeNotExamined?.length) logger.info(`  code not examined: ${report.codeNotExamined.join(', ')}`);
+  if (!current) return;
+  const blocking = blockingFindings(report, gate);
+  if (blocking.length > 0) {
+    logger.warn(`Open findings at or above the review gate (${gate}) block approval: ${blocking.map((i) => String(i + 1)).join(', ')}.`);
+    logger.info(`  Fix them and start a new reviewer, or ignore them: \`${ignoreCommand(blocking.map((i) => String(i + 1)).join(' '), review.at)}\``);
+  } else if (report.findings.length > 0) {
+    logger.info(`  Ignore or restore a finding by its number: \`${ignoreCommand('<n...>', review.at)}\` (add --undo to restore).`);
+  }
+}
+
+/** cli_runner.runReview — show the review, approve the design as it stands, or ignore (restore) findings of the agent review. */
+export async function runReview(action?: string, findings?: number[], options?: ReviewOptions): Promise<void> {
+  // Steps 1-2: the actions are approve and ignore.
+  if (action !== undefined && action !== 'approve' && action !== 'ignore') {
+    throw new WaironError(`unknown review action "${action}": the actions are \`approve\` and \`ignore <n...> --review <at>\`; without one, \`wairon review\` shows the review`);
   }
   // Step 3: the identity a lock would certify.
   const stateId = currentIdentity();
   if (action === 'approve') {
-    // Steps 5-7.
+    // Steps 5-7: a refusal is the core's own message (REVIEW_FINDINGS_OPEN names each blocking finding and the ignore command).
     const review = approveDesign(stateId);
     const readiness = lockReadiness(stateId);
     logger.success(`Approved the design as it stands (${stateId.slice(0, 19)}…) by ${describeApprover(review.reviewer)} at ${review.at}.`);
@@ -92,7 +162,36 @@ export async function runReview(action?: string): Promise<void> {
     logger.info('A design that moves after this approval needs a new one.');
     return;
   }
-  // Steps 8-10: show.
+  if (action === 'ignore') {
+    // Steps 9-10.
+    const numbers = findings ?? [];
+    if (numbers.length === 0 || !options?.review) {
+      throw new WaironError(
+        'name the findings and the review: wairon review ignore <n...> --review <at> — the numbers and the recorded time are the ones `wairon review` prints '
+          + '(`wairon review ignore 2 3 --review <at> --reason "false positive"`, or `wairon review ignore --undo 2 --review <at>` to restore one)',
+      );
+    }
+    // Step 11: each 1-based number less one is its stored position; refusals are the core's (RULING_*).
+    const rulings: FindingRulingRequest[] = numbers.map((n) => ({ index: n - 1, ...(options.reason ? { reason: options.reason } : {}) }));
+    const review = ruleFindings(stateId, options.review, rulings, options.undo === true);
+    // Step 12.
+    const readiness = lockReadiness(stateId);
+    // Step 13.
+    const held = review.report?.findings ?? [];
+    for (const n of [...new Set(numbers)]) {
+      const finding = held[n - 1];
+      if (!finding) continue;
+      const head = `${n} (${finding.severity ?? 'error'}${finding.security ? ', security' : ''}) ${finding.ref}`;
+      if (finding.ruling) logger.success(`Ignored finding ${head}: ${rulingWords(finding)}.`);
+      else logger.success(`Restored finding ${head}: it is open again.`);
+    }
+    logger.info(`The agent review recorded at ${review.at} now ${verdictWords(review)} under review gate ${readiness.settings.reviewGate}.`);
+    if (readiness.approval) logger.success(`This design is approved already (by ${describeApprover(readiness.approval.reviewer)} at ${readiness.approval.at}).`);
+    else logger.info('To approve this design: `wairon review approve`, or the Approve button of the dev page.');
+    printReadiness(readiness);
+    return;
+  }
+  // Steps 14-16: show.
   const since = changedSinceReview();
   const readiness = lockReadiness(stateId);
   logger.header('Review');
@@ -109,37 +208,29 @@ export async function runReview(action?: string): Promise<void> {
   }
   logger.blank();
   printSettings(readiness.settings);
-  if (readiness.agentReview) {
-    const r = readiness.agentReview;
-    logger.info(`agent review: ${r.verdict} by ${r.reviewer.id} at ${r.at}${r.session ? ` (session ${r.session})` : ''}`);
-    const report = r.report;
-    if (report) {
-      for (const f of report.findings) logger.info(`  - ${f.ref} [${f.origin}]: ${f.text}${f.ruling ? ` (ruling: ${f.ruling})` : ''}`);
-      logger.info(`  checked: ${report.checked.length} claim(s); unchecked: ${report.unchecked.length} claim(s)`);
-      if (report.codeExamined?.length) logger.info(`  code examined: ${report.codeExamined.join(', ')}`);
-      if (report.codeNotExamined?.length) logger.info(`  code not examined: ${report.codeNotExamined.join(', ')}`);
-    }
-  }
+  const agent = readiness.agentReview ?? readiness.lastAgentReview;
+  if (agent) printAgentReview(agent, readiness.settings.reviewGate, readiness.agentReview !== null);
   logger.blank();
   if (readiness.approval) logger.success(`This design is approved already (by ${describeApprover(readiness.approval.reviewer)} at ${readiness.approval.at}).`);
   else logger.info('To approve this design: `wairon review approve`, or the Approve button of the dev page.');
   printReadiness(readiness);
 }
 
-/** cli_runner.runApproval — show or change who approves before an agent may lock, and whether an agent review comes first. */
+/** cli_runner.runApproval — show or change who approves before an agent may lock, whether an agent review comes first, and the review gate. */
 export async function runApproval(options: ApprovalOptions): Promise<void> {
   // Steps 1-3: nothing to change shows the settings.
-  if (options.by === undefined && options.agentReview === undefined && !options.reset) {
+  if (options.by === undefined && options.agentReview === undefined && options.reviewGate === undefined && !options.reset) {
     logger.header('Approval settings');
     printSettings(approvalSettings());
     logger.blank();
-    logger.info('Change them: `wairon approval --by human|agent`, `--agent-review on|off`, `--reset`; add `--machine` for every project on this machine.');
+    logger.info('Change them: `wairon approval --by human|agent`, `--agent-review on|off`, `--review-gate warning|error|critical`, `--reset`; add `--machine` for every project on this machine.');
     return;
   }
   // Step 4: the values are checked where the flags are read (parseApprovalFlags), so a bad one never gets here.
   const change: ApprovalSettingsOverride = {
     ...(options.by !== undefined ? { approver: options.by } : {}),
     ...(options.agentReview !== undefined ? { agentReview: options.agentReview } : {}),
+    ...(options.reviewGate !== undefined ? { reviewGate: options.reviewGate } : {}),
   };
   // Step 5.
   const settings = configureApproval(options.machine ? 'machine' : 'project', change, options.reset === true);
@@ -152,18 +243,37 @@ export async function runApproval(options: ApprovalOptions): Promise<void> {
   }
 }
 
-/** The `--by` and `--agent-review` flag values as the options carry them, refusing any other value by naming the accepted ones. */
-export function parseApprovalFlags(flags: { by?: string; agentReview?: string; machine?: boolean; reset?: boolean }): ApprovalOptions {
+/** The `--by`, `--agent-review` and `--review-gate` flag values as the options carry them, refusing any other value by naming the accepted ones. */
+export function parseApprovalFlags(flags: { by?: string; agentReview?: string; reviewGate?: string; machine?: boolean; reset?: boolean }): ApprovalOptions {
   if (flags.by !== undefined && flags.by !== 'human' && flags.by !== 'agent') {
     throw new WaironError(`--by takes human or agent, not "${flags.by}"`);
   }
   if (flags.agentReview !== undefined && flags.agentReview !== 'on' && flags.agentReview !== 'off') {
     throw new WaironError(`--agent-review takes on or off, not "${flags.agentReview}"`);
   }
+  if (flags.reviewGate !== undefined && !(REVIEW_GATES as readonly string[]).includes(flags.reviewGate)) {
+    const why = flags.reviewGate === 'note' ? ': a gate of note would block approval on wording' : '';
+    throw new WaironError(`--review-gate takes warning, error or critical, not "${flags.reviewGate}"${why}`);
+  }
   return {
     ...(flags.by !== undefined ? { by: flags.by } : {}),
     ...(flags.agentReview !== undefined ? { agentReview: flags.agentReview === 'on' } : {}),
+    ...(flags.reviewGate !== undefined ? { reviewGate: flags.reviewGate as FindingSeverity } : {}),
     ...(flags.machine ? { machine: true } : {}),
     ...(flags.reset ? { reset: true } : {}),
   };
+}
+
+/**
+ * The finding numbers `wairon review ignore` names, as argv hands them: each a
+ * whole number from 1, refused otherwise by naming the numbers `wairon review` shows.
+ */
+export function parseFindingNumbers(args: string[] | undefined): number[] {
+  return (args ?? []).map((arg) => {
+    const n = Number(arg);
+    if (!/^\d+$/.test(arg) || !Number.isInteger(n) || n < 1) {
+      throw new WaironError(`"${arg}" is not a finding number: name the findings by the numbers \`wairon review\` shows (1, 2, ...)`);
+    }
+    return n;
+  });
 }

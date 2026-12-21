@@ -2,8 +2,10 @@ id: ireview_orchestrator
 name: Review Orchestrator Interface
 description: >-
   The approval settings and the reviews of the bound project's design: who approves before an agent
-  may lock, a human's approval, an agent reviewer's verdict, whether the lock may run for the design
-  as it stands, and what changed since a human last approved.
+  may lock, whether an agent review comes first and which open findings of it block approval (the
+  review gate), a human's approval, an agent reviewer's report with the verdict derived from its
+  findings, a human's rulings that ignore findings, whether the lock may run for the design as it
+  stands, and what changed since a human last approved.
 component: review_orchestrator
 methods:
   - name: announceDevServer
@@ -30,8 +32,8 @@ methods:
   - name: settings
     description: >-
       The approval settings in force for a project on this machine, each with the level it came
-      from: the project's override, else the machine default, else human approval with agent review
-      off.
+      from: the project's override, else the nearest enclosing family project's that states it, else
+      the machine default, else human approval with agent review off and review gate error.
     signature: 'settings(root?: string): ApprovalSettings'
     returns: ApprovalSettings
     params:
@@ -43,10 +45,11 @@ methods:
   - name: configure
     description: >-
       Change the approval settings at one level, project (this project on this machine) or machine
-      (every project on this machine without an override); `default` is refused. With reset, the
-      level's override is dropped first, so a field the change leaves out falls back to the wider
-      level. Called only from the human's CLI and the local dev page; no MCP tool reaches it.
-      Answers the settings now in force for the project.
+      (every project on this machine without an override); `default` is refused, and so is a review
+      gate of note (it would block on wording). With reset, the level's override is dropped first,
+      so a field the change leaves out falls back to the wider level. Called only from the human's
+      CLI and the local dev page; no MCP tool reaches it. Answers the settings now in force for the
+      project.
     signature: >-
       configure(level: ApprovalSettingsLevel, change: ApprovalSettingsOverride, reset?: bool, root?:
       string): ApprovalSettings
@@ -72,10 +75,18 @@ methods:
       Record a human's approval of the design as it stands: the approval identity the caller
       computed, the per-spec digests of the tree now, the reviewer and the time, replacing the
       previous human approval. The reviewer is this machine's approver identity unless the caller
-      names one (a hosted instance names the authenticated principal who approved). It validates
-      nothing and locks nothing: the lock validates and carries it out, and refuses when the design
-      moved after it.
-    signature: 'approve(stateId: string, root?: string, reviewer?: ApproverIdentity): DesignReview'
+      names one (a hosted instance names the authenticated principal who approved). Refused
+      (REVIEW_FINDINGS_OPEN) while the settings in force ask for an agent review and the agent
+      review of exactly this identity names an open finding at or above the review gate, naming each
+      one and the two ways out: fix it and re-review, or ignore it (`wairon review ignore <n...>
+      --review <time>` with the time `wairon review` prints, or the review page); with no agent
+      review of this identity recorded yet it is not refused. The settings are this machine's for
+      the project unless the caller passes the settings in force (a hosted instance passes its
+      project's). It validates nothing and locks nothing: the lock validates and carries it out, and
+      refuses when the design moved after it.
+    signature: >-
+      approve(stateId: string, root?: string, reviewer?: ApproverIdentity, settings?:
+      ApprovalSettings): DesignReview
     returns: DesignReview
     params:
       - name: stateId
@@ -89,18 +100,38 @@ methods:
         type: ApproverIdentity
         description: Who approved, when not this machine's approver (a hosted principal)
         optional: true
+      - name: settings
+        type: ApprovalSettings
+        description: The settings in force, when not this machine's (a hosted instance's)
+        optional: true
     effect: write
+    findings:
+      - code: REVIEW_FINDINGS_OPEN
+        severity: error
+        summary: >-
+          The agent review of the design as it stands names an open finding at or above the review
+          gate: fix it and re-review, or ignore it, before approving
   - name: recordAgentReview
     description: >-
-      Record an agent reviewer's verdict on the design as it stands, with its report, its own label
-      and the session that recorded it, replacing the previous agent review. Refused while the
-      settings in force do not ask for an agent review: this machine's for the project, unless the
-      caller passes the settings in force (a hosted instance passes its project's). Refused when a
-      verdict of changes carries no open finding (one without a ruling), and when the report names
-      no claim as checked and none as unchecked: a review leaves nothing in an unknown state.
+      Record an agent reviewer's report on the design as it stands, with its own label and the
+      session that recorded it, replacing the previous agent review (an unconditional save). The
+      reviewer gives no verdict: the review's verdict is derived from its findings against the
+      review gate in force (DesignReview.judged), here for the answer and again on every later read.
+      A reviewer never sends a ruling: a report with a finding that carries one is refused
+      (REVIEW_RULING_SENT), naming the finding and the field, and nothing is stored. The core
+      carries the human's rulings itself: for each finding of the new report, a ruling held by the
+      previous agent review on a finding identical in ref, spec, text, severity and security is
+      copied (by, at and reason kept, via set to `carried`), each earlier ruling carried at most
+      once (the first identical finding in stored order takes it), so a finding the reviewer repeats
+      unchanged stays ignored and a changed one is open again. The findings are stored sorted
+      (security findings first, then by severity, highest first, otherwise in the order given), so
+      the stored position IS the number every display shows. Refused while the settings in force do
+      not ask for an agent review: this machine's for the project, unless the caller passes the
+      settings in force (a hosted instance passes its project's). Refused when the report names no
+      claim as checked and none as unchecked: a review leaves nothing in an unknown state.
     signature: >-
-      recordAgentReview(stateId: string, reviewer: string, session: string, verdict: ReviewVerdict,
-      report: ReviewReport, root?: string, settings?: ApprovalSettings): DesignReview
+      recordAgentReview(stateId: string, reviewer: string, session: string, report: ReviewReport,
+      root?: string, settings?: ApprovalSettings): DesignReview
     returns: DesignReview
     params:
       - name: stateId
@@ -112,9 +143,6 @@ methods:
       - name: session
         type: string
         description: The id of the MCP server session recording it
-      - name: verdict
-        type: ReviewVerdict
-        description: approved or changes
       - name: report
         type: ReviewReport
         description: The review's findings, what it checked and what it left unchecked
@@ -131,28 +159,31 @@ methods:
       - code: AGENT_REVIEW_NOT_ENABLED
         severity: error
         summary: An agent review was offered while the approval settings in force ask for none
-      - code: REVIEW_FINDINGS_MISSING
-        severity: error
-        summary: >-
-          A verdict of changes named no open finding (none, or every one overruled by the human):
-          the author cannot fix what nobody named
       - code: REVIEW_UNACCOUNTED
         severity: error
         summary: >-
           The report names no claim as checked and none as unchecked, so every claim of the change
           would read as unknown
+      - code: REVIEW_RULING_SENT
+        severity: error
+        summary: >-
+          A finding of the report carries a ruling: a reviewer never sends one; only the human
+          rules, and the core carries rulings onto unchanged findings itself
   - name: readiness
     description: >-
       Whether the lock may run for the design as it stands: under approver human, a human approval
       of exactly this identity (a lock record a human signed for exactly this identity stands as
       one); under approver agent with agent review on, an approving agent review of this identity;
       with agent review on under approver human, both; under approver agent with agent review off,
-      nothing. An agent review counts whichever session recorded it: what makes a reviewer
-      independent is a fresh context (a subagent handed only the review, or a new session), which no
-      session id can prove; the review records its session, and one recorded by the session asking
-      is reported so beside the findings. The settings are this machine's for the project unless the
-      caller passes the settings in force (a hosted instance passes its project's). Every missing
-      piece is named with how to supply it.
+      nothing. An agent review approves when it names no open finding at or above the review gate in
+      force; the reviews answered carry their verdicts derived against it, so a changed gate or a
+      finding ignored since changes the answer without a new review. An agent review counts
+      whichever session recorded it: what makes a reviewer independent is a fresh context (a
+      subagent handed only the review, or a new session), which no session id can prove; the review
+      records its session, and one recorded by the session asking is reported so beside the
+      findings. The settings are this machine's for the project unless the caller passes the
+      settings in force (a hosted instance passes its project's). Every missing piece is named with
+      how to supply it, each blocking finding with its number and how to resolve it.
     signature: >-
       readiness(stateId: string, session?: string, root?: string, settings?: ApprovalSettings):
       LockReadiness
@@ -198,6 +229,69 @@ methods:
     returns: AllowCensus
     params: []
     effect: read
+  - name: ruleFindings
+    description: >-
+      A human's rulings on findings of the stored agent review of exactly this identity and exactly
+      the review the human was shown (named by its recorded time): ignore each finding named (its
+      ruling records who, when and the reason given), or with undo clear their rulings so they are
+      open again. Findings are named by their stored position, the number every display shows
+      (ignored ones keep theirs). Several at once in one write. Ignoring a finding that already has
+      a ruling replaces it; an undo of a finding without one leaves it as it is. Refused when no
+      agent review is stored (RULING_REVIEW_MISSING); when the stored one is of another identity
+      (the design moved since it, so a new review is owed and a ruling on the old one would decide
+      nothing) or is not the review recorded at reviewedAt (a newer review replaced it, so the
+      positions named may mean other findings) (RULING_REVIEW_STALE), checked when read and again by
+      the save itself, which is a compare-and-save (review_store.swap) that writes only while the
+      stored review is still that one; and for a position the review's findings list does not hold,
+      naming how many it holds (RULING_FINDING_UNKNOWN); a refusal writes nothing. Human-only:
+      called from the human's CLI (`wairon review ignore`), the local dev page and a hosted
+      project's review page, never from an MCP tool. The ruler is this machine's approver identity
+      unless the caller names one (a hosted instance names the authenticated principal). Answers the
+      review as now stored, its verdict derived against the settings in force (this machine's for
+      the project unless the caller passes them).
+    signature: >-
+      ruleFindings(stateId: string, reviewedAt: string, rulings: list<FindingRulingRequest>, undo?:
+      bool, root?: string, by?: ApproverIdentity, settings?: ApprovalSettings): DesignReview
+    returns: DesignReview
+    params:
+      - name: stateId
+        type: string
+        description: The approval identity digest as it stands now
+      - name: reviewedAt
+        type: string
+        description: The recorded time (DesignReview.at) of the agent review the human was shown and rules on
+      - name: rulings
+        type: list<FindingRulingRequest>
+        description: The findings to rule on, by position, each with its reason
+      - name: undo
+        type: bool
+        description: Clear the rulings of the findings named instead of setting them
+        optional: true
+      - name: root
+        type: string
+        description: The project root; the bound project when omitted
+        optional: true
+      - name: by
+        type: ApproverIdentity
+        description: Who rules, when not this machine's approver (a hosted principal, source hosted)
+        optional: true
+      - name: settings
+        type: ApprovalSettings
+        description: The settings in force, when not this machine's (a hosted instance's)
+        optional: true
+    effect: write
+    findings:
+      - code: RULING_REVIEW_MISSING
+        severity: error
+        summary: No agent review is stored, so there is no finding to rule on
+      - code: RULING_REVIEW_STALE
+        severity: error
+        summary: >-
+          The stored agent review is not the one the human ruled on: of an earlier design (a new
+          review is owed), or replaced by a newer review since it was shown
+      - code: RULING_FINDING_UNKNOWN
+        severity: error
+        summary: A ruling names a finding position the agent review's findings list does not hold
 status: complete
 createdAt: '2026-11-07T02:37:33.473Z'
-updatedAt: '2026-12-11T18:07:32.197Z'
+updatedAt: '2026-12-21T00:52:34.663Z'

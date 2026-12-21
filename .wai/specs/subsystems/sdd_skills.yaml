@@ -7,10 +7,19 @@ description: >-
   over MCP for cloud-only agents. sdd-review is the agent reviewer's: given a handoff naming the
   project and the change's intent, it reads what changed since the last approval and the earlier
   review's report (sdd_get_status) and the specs, validates, judges the change, and records its
-  verdict with a report (findings, each new or a recurrence, with the human's ruling where one was
-  kept; claims checked with their evidence; claims left unchecked; after implementation, the
-  components whose code it read and did not) with sdd_review, never editing a spec. It runs as a
-  subagent where the AI tool has them, else in a fresh session the human opens in the same project.
+  report with sdd_review, never editing a spec and never giving a verdict (the verdict follows from
+  its findings against the human's review gate). The report: findings, each with a severity by the
+  skill's rubric (critical: the design would ship broken or unsafe — data loss, a security hole, a
+  contract that cannot be met; error: a contradiction between specs, a broken contract or a doctrine
+  rule the design breaks; warning: a gap, an ambiguity or an unstated decision an implementer would
+  have to guess; note: wording, naming, style), security tagged on anything about authentication,
+  authorization, secrets, injection or data exposure whatever its level, the spec it is about
+  whenever it is about one, and new or a recurrence; claims checked with their evidence; claims left
+  unchecked; after implementation, the components whose code it read and did not. A reviewer never
+  sends a ruling (only the human ignores a finding); a finding the human ignored whose claim still
+  stands is repeated unchanged (same ref, spec, text, severity and security), and the server carries
+  its ruling. It runs as a subagent where the AI tool has them, else in a fresh session the human
+  opens in the same project.
 parentSystem: Waffle-AIron
 publicInterfaces:
   - details: Provides skill exporting services.
@@ -18,4 +27,4 @@ publicInterfaces:
 trustedLinks: []
 status: complete
 createdAt: '2026-06-10T19:28:00.000Z'
-updatedAt: '2026-12-11T17:51:16.489Z'
+updatedAt: '2026-12-21T00:44:29.275Z'

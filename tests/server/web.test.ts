@@ -33,6 +33,8 @@ import {
 } from '../../src/server/websessions.js';
 import { createProjectRecord, listProjectRecords } from '../../src/server/projects.js';
 import * as webproject from '../../src/server/webproject.js';
+import { recordAgentReview as recordHostedAgentReview } from '../../src/server/projectlifecycle.js';
+import { configureProject as configureHostedApproval } from '../../src/server/approval-policy.js';
 import { createCredential, hashToken, findByTokenHash } from '../../src/server/credentials.js';
 import { queryAuditEvents as auditQuery } from '../../src/server/audit.js';
 import { createUnit as createOrgUnit, placeProject, listProjectPlacements } from '../../src/server/organization.js';
@@ -2080,7 +2082,7 @@ describe('web project routes over HTTP (sdd_host)', () => {
 
     // Defaults: a human approves, no agent review, each from the built-in default.
     const initial = await getAs(cookieOf('set-reader'), '/web/projects/approval-settings?projectId=configurable');
-    expect(JSON.parse(initial.body)).toEqual({ approver: 'human', approverFrom: 'default', agentReview: false, agentReviewFrom: 'default' });
+    expect(JSON.parse(initial.body)).toEqual({ approver: 'human', approverFrom: 'default', agentReview: false, agentReviewFrom: 'default', reviewGate: 'error', reviewGateFrom: 'default' });
 
     // A reader cannot change them; the project administrator can.
     expect((await postAs(cookieOf('set-reader'), '/web/projects/approval-settings', { projectId: 'configurable', change: { agentReview: true } })).status).toBe(403);
@@ -2098,9 +2100,63 @@ describe('web project routes over HTTP (sdd_host)', () => {
 
     // Enforced fields override the project's own, and the project cannot set them any more.
     const now = await getAs(admin, '/web/projects/approval-settings?projectId=configurable');
-    expect(JSON.parse(now.body)).toEqual({ approver: 'agent', approverFrom: 'instance', agentReview: false, agentReviewFrom: 'instance' });
+    expect(JSON.parse(now.body)).toEqual({ approver: 'agent', approverFrom: 'instance', agentReview: false, agentReviewFrom: 'instance', reviewGate: 'error', reviewGateFrom: 'default' });
     const refused = await postAs(admin, '/web/projects/approval-settings', { projectId: 'configurable', change: { approver: 'human' } });
     expect(refused.status).toBe(403);
+  }, 30_000);
+
+  it('the review rule route: a decider ignores findings in bulk and restores them, a writer is refused, a stale review is a 409, and each ruling is audited', async () => {
+    enableWebUi();
+    const unit = seedUnit(dataDir, 'rule-team');
+    const sessionOf = (userId: string): string => createWebSession(dataDir, {
+      id: '', subject: { userId, kind: 'human', issuer: 'local' },
+      projects: ['*'], createdAt: '', expiresAt: FUTURE(),
+    }).id;
+    const postAs = (session: string, p: string, body: unknown): Promise<{ status: number; body: string }> =>
+      raw({ method: 'POST', path: p, headers: { cookie: `wairon_session=${session}`, 'content-type': 'application/json', 'x-wairon-web': '1' }, body: JSON.stringify(body) });
+    webproject.createProject(cfg, adminCookie().slice('wairon_session='.length), 'ruled', unit.id);
+    configureHostedApproval(cfg, adminCookie().slice('wairon_session='.length), 'ruled', { agentReview: true });
+    for (const c of ['project:read', 'project:write'] as const) allow(dataDir, 'rule-writer', c, 'project', 'ruled');
+    for (const c of ['project:read', 'approval:decide'] as const) allow(dataDir, 'rule-decider', c, 'project', 'ruled');
+    const writer = sessionOf('rule-writer');
+    const decider = sessionOf('rule-decider');
+    const review = recordHostedAgentReview(cfg, writer, 'ruled', {
+      findings: [
+        { ref: 'ruled/a', text: 'First.', origin: 'new', severity: 'error' },
+        { ref: 'ruled/b', text: 'Second.', origin: 'new', severity: 'critical' },
+      ],
+      checked: [{ ref: 'ruled/c', claim: 'c holds', evidence: 'specs' }],
+      unchecked: [],
+    }, 'reviewer-agent', 's-1');
+    expect(review.verdict).toBe('changes');
+    const rule = (session: string, body: unknown) => postAs(session, '/web/projects/review/rule', body);
+
+    // The writer (whom an agent reviewer acts for) may not ignore its findings.
+    expect((await rule(writer, { projectId: 'ruled', reviewedAt: review.at, rulings: [{ index: 0, reason: 'x' }] })).status).toBe(403);
+    // A malformed body is a 400; a stale review is a 409 naming its code.
+    expect((await rule(decider, { projectId: 'ruled', reviewedAt: review.at, rulings: [] })).status).toBe(400);
+    const stale = await rule(decider, { projectId: 'ruled', reviewedAt: '2026-01-01T00:00:00.000Z', rulings: [{ index: 0 }] });
+    expect(stale.status).toBe(409);
+    expect(JSON.parse(stale.body)).toMatchObject({ code: 'RULING_REVIEW_STALE' });
+    const unknown = await rule(decider, { projectId: 'ruled', reviewedAt: review.at, rulings: [{ index: 7 }] });
+    expect(unknown.status).toBe(409);
+    expect(JSON.parse(unknown.body)).toMatchObject({ code: 'RULING_FINDING_UNKNOWN' });
+
+    // Ignore both at once: the verdict derives to approved.
+    const ignored = await rule(decider, { projectId: 'ruled', reviewedAt: review.at, rulings: [{ index: 0, reason: 'accepted' }, { index: 1, reason: 'later' }] });
+    expect(ignored.status).toBe(200);
+    const ignoredBody = JSON.parse(ignored.body);
+    expect(ignoredBody.verdict).toBe('approved');
+    expect(ignoredBody.report.findings.map((f: { ruling?: { reason?: string } }) => f.ruling?.reason)).toEqual(['accepted', 'later']);
+
+    // Undo restores one.
+    const restored = await rule(decider, { projectId: 'ruled', reviewedAt: review.at, rulings: [{ index: 1 }], undo: true });
+    expect(restored.status).toBe(200);
+    expect(JSON.parse(restored.body)).toMatchObject({ verdict: 'changes' });
+
+    const events = auditQuery(dataDir, { action: 'review.findings.ruled' });
+    expect(events).toHaveLength(2);
+    expect(events.every((e) => e.level === 'security' && e.projectId === 'ruled')).toBe(true);
   }, 30_000);
 
   it('a viewer is refused create/lock/destroy over HTTP (403, resolver denial) but can still read the scoped list', async () => {

@@ -3,13 +3,16 @@ id: design_review
 name: DesignReview
 description: >-
   One review of the bound project's design, bound to the approval identity it reviewed: a human's
-  approval, or an agent reviewer's verdict with its report. Held per checkout in
-  .wai/.local/reviews/ (out of git): only the latest review of each kind is kept, because only the
-  latest can still match the design as it stands. A review counts for exactly the identity it names:
-  once the design or its policy moves, it no longer approves anything, and the moved specs show what
-  changed since. The lasting record of an approval is the lock record a lock writes from it. A
-  review recorded before the report existed (its findings one sentence each) is read without them:
-  it still names its identity, verdict and reviewer, and its sentences are no longer shown.
+  approval, or an agent reviewer's report. Held per checkout in .wai/.local/reviews/ (out of git):
+  only the latest review of each kind is kept, because only the latest can still match the design as
+  it stands. A review counts for exactly the identity it names: once the design or its policy moves,
+  it no longer approves anything, and the moved specs show what changed since. An agent review's
+  verdict is never stored as the reviewer's say: it is derived on every read from its findings
+  against the review gate in force (judged), so changing the gate or ignoring a finding changes it
+  without a new review. The lasting record of an approval is the lock record a lock writes from it.
+  A review recorded before the report existed (its findings one sentence each) is read without them:
+  it still names its identity and reviewer, its sentences are no longer shown, and its stored
+  verdict stands as its verdict, having no findings to derive one from.
 subsystem: sdd_core
 fields:
   - name: stateId
@@ -26,7 +29,7 @@ fields:
     optional: false
   - name: by
     type: ApprovalApprover
-    description: human for a human's approval, agent for an agent reviewer's verdict
+    description: human for a human's approval, agent for an agent reviewer's report
     optional: false
   - name: reviewer
     type: ApproverIdentity
@@ -42,7 +45,10 @@ fields:
     optional: true
   - name: verdict
     type: ReviewVerdict
-    description: approved, or (an agent review only) changes
+    description: >-
+      approved for a human's approval; for an agent review, derived when it is read (judged) against
+      the review gate in force: approved exactly when no open finding is at or above the gate, else
+      changes
     optional: false
   - name: at
     type: string
@@ -51,9 +57,9 @@ fields:
   - name: report
     type: ReviewReport
     description: >-
-      An agent review's report: its findings, what it checked with evidence, what it left unchecked,
-      and the components whose code it examined; shown to a human beside the Approve button and to
-      the next reviewer in sdd_get_status
+      An agent review's report: its findings with their severities and rulings, what it checked with
+      evidence, what it left unchecked, and the components whose code it examined; shown to a human
+      beside the Approve button and to the next reviewer in sdd_get_status
     optional: true
 methods:
   - name: summary
@@ -68,8 +74,20 @@ methods:
       The review without its per-spec digests, as it is answered; with withoutReport, also without
       its report, as a lock record carries it
     symbol: summarizeReview
+  - name: judged
+    signature: 'judged(gate: FindingSeverity): DesignReview'
+    params:
+      - name: gate
+        type: FindingSeverity
+        description: The review gate in force
+    returns: DesignReview
+    description: >-
+      This review with its verdict derived under a review gate: a human's approval stays approved;
+      an agent review is approved when its report names no blocking finding (ReviewReport.blocking
+      is empty), else changes; an agent review stored without a report keeps its stored verdict.
+    symbol: judgeReview
 componentClass: review_store
 sourcePath: src/core/reviews.ts
 symbol: DesignReview
 createdAt: '2026-12-03T16:52:18.064Z'
-updatedAt: '2026-12-11T18:37:16.924Z'
+updatedAt: '2026-12-21T00:00:57.100Z'

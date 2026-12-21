@@ -26,7 +26,9 @@ fields:
     optional: true
   - name: verdict
     type: ReviewVerdict
-    description: approved, or (an agent review only) changes
+    description: >-
+      approved for a human's approval; for an agent review, the verdict derived against the review
+      gate in force when the summary was made (DesignReview.judged)
     optional: false
   - name: report
     type: ReviewReport
@@ -40,4 +42,4 @@ methods: []
 sourcePath: src/core/reviews.ts
 symbol: ReviewSummary
 createdAt: '2026-12-11T18:37:15.724Z'
-updatedAt: '2026-12-11T18:37:16.292Z'
+updatedAt: '2026-12-21T00:01:01.763Z'

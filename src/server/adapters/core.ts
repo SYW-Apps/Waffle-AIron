@@ -67,6 +67,9 @@ export {
   recordAgentReview,
   lockReadiness,
   changedSinceReview,
+  // approval_portal.ruleFindings: a human's rulings on findings of the agent review (the hosted
+  // project page names the principal and the hosted settings; the local dev page neither).
+  ruleFindings,
   // design_review.summary and review_report.fromInput: the hosted sdd_review reads the report and answers the summary.
   summarizeReview,
   reviewReportFromInput,

@@ -121,9 +121,10 @@ methods:
   - name: review
     description: >-
       What the human reviewing the served project's design (or a direct member project's, at its own
-      root) is shown: the specs changed since they last approved or locked, the components those
-      changes touch, the approval settings, the latest agent review with its report, and whether the
-      design as it stands is approved. Refused outside the local development server.
+      root) is shown: the specs changed since they last approved or locked, each with its current
+      design digest, the components those changes touch, the approval settings (the review gate
+      among them), the latest agent review with its report and its verdict derived against the gate,
+      and whether the design as it stands is approved. Refused outside the local development server.
     signature: 'review(sessionId: string, member?: string): dev_review_state'
     returns: dev_review_state
     params:
@@ -138,9 +139,11 @@ methods:
   - name: approve
     description: >-
       The human's Approve: record their approval of the design as it stands (of a direct member
-      project's at its own root when one is named), so the agent can lock it. Nothing is validated
-      or locked here: the agent's lock does that, and refuses a design that moved after this
-      approval. Refused outside the local development server.
+      project's at its own root when one is named), so the agent can lock it. Refused, naming each
+      blocking finding, while agent review is on and the agent review of the design as it stands
+      names an open finding at or above the review gate: the page disables its Approve then. Nothing
+      is validated or locked here: the agent's lock does that, and refuses a design that moved after
+      this approval. Refused outside the local development server.
     signature: 'approve(sessionId: string, member?: string): DesignReview'
     returns: DesignReview
     params:
@@ -165,9 +168,10 @@ methods:
     effect: read
   - name: configure
     description: >-
-      The page's settings toggles: change who approves and whether an agent review comes first, for
-      the served project or (level machine) every project on this machine. The page is the human's,
-      as the CLI is; no MCP tool reaches this. Refused outside the local development server.
+      The page's settings controls: change who approves, whether an agent review comes first and the
+      review gate (warning, error or critical), for the served project or (level machine) every
+      project on this machine. The page is the human's, as the CLI is; no MCP tool reaches this.
+      Refused outside the local development server.
     signature: >-
       configure(sessionId: string, level: ApprovalSettingsLevel, change: ApprovalSettingsOverride,
       reset?: bool): ApprovalSettings
@@ -204,6 +208,40 @@ methods:
         description: Add the field view
         optional: true
     effect: read
+  - name: ruleFindings
+    description: >-
+      The page's Ignore, Ignore selected and Undo: rule on findings of the agent review of the
+      design as it stands (of a direct member project's at its own root when one is named), ignoring
+      each named with the reason given or, with undo, restoring them, as `wairon review ignore`
+      does. The page is the human's, as the CLI is; no MCP tool reaches this. Refused outside the
+      local development server, and as review_orchestrator.ruleFindings refuses (no agent review,
+      one of an earlier design, a position it does not hold). Answers the review as now stored, its
+      verdict derived against the review gate.
+    signature: >-
+      ruleFindings(sessionId: string, reviewedAt: string, rulings: list<FindingRulingRequest>,
+      undo?: bool, member?: string): DesignReview
+    returns: DesignReview
+    params:
+      - name: sessionId
+        type: string
+        description: The dev session
+      - name: reviewedAt
+        type: string
+        description: >-
+          The recorded time of the agent review the page showed; a newer review is refused
+          (RULING_REVIEW_STALE), so the page reads it again
+      - name: rulings
+        type: list<FindingRulingRequest>
+        description: The findings to rule on, by position, each with its reason
+      - name: undo
+        type: bool
+        description: Restore the findings named instead of ignoring them
+        optional: true
+      - name: member
+        type: string
+        description: The alias of a direct member project, ruled on at its own root
+        optional: true
+    effect: write
 status: complete
 createdAt: '2026-11-07T02:41:40.170Z'
-updatedAt: '2026-12-14T07:05:24.362Z'
+updatedAt: '2026-12-21T00:35:30.355Z'

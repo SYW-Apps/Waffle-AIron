@@ -755,8 +755,14 @@ export {
   // design_review.summary and review_report.fromInput: the types' own methods travel with them.
   summarizeReview,
   reviewReportFromInput,
+  // review_finding.blocks, review_report.blocking and design_review.judged: the types' own methods.
+  findingBlocks,
+  blockingFindings,
+  judgeReview,
+  // approval_portal.ruleFindings: a human's rulings on findings of the agent review.
+  ruleFindings,
 } from './reviews.js';
 export type {
   ApprovalApprover, ApprovalSettings, ApprovalSettingsFile, ApprovalSettingsLevel, ApprovalSettingsOverride,
-  ReviewVerdict, DesignReview, ReviewSummary, FindingOrigin, ReviewFinding, CheckedClaim, UncheckedClaim, ReviewReport, LockReadiness, ReviewBaselineDiff, AllowCensus,
+  ReviewVerdict, DesignReview, ReviewSummary, FindingOrigin, FindingSeverity, FindingRuling, FindingRulingRequest, ReviewFinding, CheckedClaim, UncheckedClaim, ReviewReport, LockReadiness, ReviewBaselineDiff, AllowCensus,
 } from './reviews.js';

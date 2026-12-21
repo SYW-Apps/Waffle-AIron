@@ -62,7 +62,7 @@ methods:
         label: fallback
         description: >-
           Take each field still unstated from the machine default, else the built-in default
-          (approver human, agent review off), recording the level each came from
+          (approver human, agent review off, review gate error), recording the level each came from
         type: local
       - stepNumber: 9
         description: Return the settings in force
@@ -80,55 +80,104 @@ methods:
         type: throw
         error: the default level cannot be changed
       - stepNumber: 3
+        description: Does the change set the review gate to note?
+        type: branch
+        condition: the change states reviewGate note
+        onFalseStep: 5
+      - stepNumber: 4
+        description: >-
+          Refuse: a gate of note would block approval on wording; the gate is warning, error or
+          critical
+        type: throw
+        error: the review gate is warning, error or critical
+      - stepNumber: 5
         description: Resolve the project root as settings resolves it
         type: local
-      - stepNumber: 4
+      - stepNumber: 6
         description: Read this machine's settings file
         type: call
         targetComponent: approval_settings_store
         targetMethod: load
-      - stepNumber: 5
+      - stepNumber: 7
         description: >-
           At the level (the project's entry, or the machine default): drop the override first when
           reset is asked, then set each field the change states; an override left with no field is
           removed
         type: local
-      - stepNumber: 6
+      - stepNumber: 8
         description: Write the settings file
         type: call
         targetComponent: approval_settings_store
         targetMethod: save
-      - stepNumber: 7
+      - stepNumber: 9
         description: Read the settings now in force for the project
         type: call
         targetComponent: review_orchestrator
         targetMethod: settings
-      - stepNumber: 8
+      - stepNumber: 10
         description: Return them
         type: return
         outcome: the settings
   - name: approve
     narrative:
       - stepNumber: 1
+        description: >-
+          Take the settings the caller passes (a hosted instance's), else read this machine's
+          settings in force
+        type: call
+        targetComponent: review_orchestrator
+        targetMethod: settings
+      - stepNumber: 2
+        description: Do the settings ask for an agent review?
+        type: branch
+        condition: agent review is off
+        onTrueStep: 6
+        onFalseStep: 3
+      - stepNumber: 3
+        description: Read the latest agent review
+        type: call
+        targetComponent: review_store
+        targetMethod: latest
+      - stepNumber: 4
+        description: >-
+          Does the agent review of exactly this identity block approval: judged against the
+          settings' review gate (DesignReview.judged), does it ask for changes? None of this
+          identity (none recorded yet, or one of an earlier design) does not block here: readiness
+          names what is owed
+        type: branch
+        condition: >-
+          the latest agent review names this identity and its derived verdict under the review gate
+          is changes
+        onFalseStep: 6
+      - stepNumber: 5
+        description: >-
+          Refuse (REVIEW_FINDINGS_OPEN), recording nothing: name each blocking finding
+          (ReviewReport.blocking: its 1-based number, severity, security tag, reference and text)
+          and the two ways out: fix it and start a new reviewer, or ignore it (`wairon review ignore
+          <n> --review <the review's recorded time>`, or the review page)
+        type: throw
+        error: REVIEW_FINDINGS_OPEN
+      - stepNumber: 6
+        label: capture
         description: Digest every own spec file of the tree as it stands, as the lock record keys them
         type: call
         targetComponent: approval_comparison
         targetMethod: captureApprovedSpecs
-      - stepNumber: 2
+      - stepNumber: 7
         description: >-
           Take the reviewer the caller names (a hosted principal), else resolve this machine's
           approver identity (git user, else the OS user)
         type: call
         targetComponent: local_approver
         targetMethod: resolve
-      - stepNumber: 3
+      - stepNumber: 8
         description: >-
           Keep the approval as the latest human review: the identity given, those digests, by human,
           that approver, verdict approved, and the time
         type: call
         targetComponent: review_store
         targetMethod: save
-      - stepNumber: 4
+      - stepNumber: 9
         description: Return it
         type: return
         outcome: the approval
@@ -154,44 +203,64 @@ methods:
         type: throw
         error: AGENT_REVIEW_NOT_ENABLED
       - stepNumber: 4
-        description: >-
-          Does a verdict of changes name no open finding (every finding absent, or answered by a
-          human ruling)?
-        type: branch
-        condition: verdict is changes and no finding of the report is without a ruling
-        onFalseStep: 6
-      - stepNumber: 5
-        description: >-
-          Refuse (REVIEW_FINDINGS_MISSING): a verdict of changes names what to change, at least one
-          open finding with its reference; a finding the human overruled is answered and asks for no
-          change
-        type: throw
-        error: REVIEW_FINDINGS_MISSING
-      - stepNumber: 6
         description: Does the report name no claim as checked and none as unchecked?
         type: branch
         condition: the report's checked and unchecked lists are both empty
-        onFalseStep: 8
-      - stepNumber: 7
+        onFalseStep: 6
+      - stepNumber: 5
         description: >-
           Refuse (REVIEW_UNACCOUNTED): list what was checked, each with its evidence, and what was
           not, so no claim of the change reads as checked by silence
         type: throw
         error: REVIEW_UNACCOUNTED
+      - stepNumber: 6
+        description: Read the previous agent review, whose rulings the core carries onto unchanged findings
+        type: call
+        targetComponent: review_store
+        targetMethod: latest
+      - stepNumber: 7
+        description: Does a finding of the report carry a ruling? A reviewer never sends one
+        type: branch
+        condition: any finding of the report carries a ruling
+        onFalseStep: 9
       - stepNumber: 8
+        description: >-
+          Refuse (REVIEW_RULING_SENT), storing nothing: name each such finding (its reference and
+          text) and the field (ruling), and that a reviewer never sends a ruling: only the human
+          rules (`wairon review ignore`, or the review page), and the core keeps the ruling of a
+          finding repeated unchanged
+        type: throw
+        error: REVIEW_RULING_SENT
+      - stepNumber: 9
+        description: >-
+          Carry the human's rulings: for each finding of the report, in the order given, copy the
+          ruling of the first not yet carried finding of the previous agent review that holds one
+          and is identical in ref, spec, text, severity and security (by, at and reason kept, via
+          set to `carried`), so each earlier ruling is carried at most once; then sort the findings:
+          security findings first, then by severity, highest first (a finding without one as error),
+          keeping the given order otherwise (a stable sort), so the stored position is the number
+          every display shows
+        type: local
+      - stepNumber: 10
         description: Digest every own spec file of the tree as it stands
         type: call
         targetComponent: approval_comparison
         targetMethod: captureApprovedSpecs
-      - stepNumber: 9
+      - stepNumber: 11
         description: >-
-          Keep the review as the latest agent review: the identity given, those digests, by agent,
-          the reviewer's label with source agent, the session, the verdict, the report and the time
+          Keep the review as the latest agent review, unconditionally replacing the one before it:
+          the identity given, those digests, by agent, the reviewer's label with source agent, the
+          session, the report (rulings carried, findings sorted) and the time, with the verdict
+          judged against the settings' review gate now (DesignReview.judged) written beside them for
+          a reader of the file; no read trusts it for a review with a report: every read derives it
+          again
         type: call
         targetComponent: review_store
         targetMethod: save
-      - stepNumber: 10
-        description: Return it
+      - stepNumber: 12
+        description: >-
+          Return it judged against the settings' review gate (DesignReview.judged): approved when no
+          open finding is at or above the gate, else changes
         type: return
         outcome: the review
   - name: readiness
@@ -223,11 +292,13 @@ methods:
       - stepNumber: 5
         description: >-
           Keep each only when it names the identity given, noting when the agent review was recorded
-          by the session asking (a subagent's review: reported beside its report, still counted). A
-          lock record of exactly this identity locked by a human (not an agent's unratified lock)
-          stands as the human approval when no review of it is kept: the lock is the human's
-          signature, so a project locked before reviews existed, or on another machine, needs no
-          fresh approval for a design that has not moved
+          by the session asking (a subagent's review: reported beside its report, still counted),
+          and judge each agent review kept, and the latest whatever identity it names, against the
+          settings' review gate (DesignReview.judged), so its verdict follows the gate and the
+          rulings now in force. A lock record of exactly this identity locked by a human (not an
+          agent's unratified lock) stands as the human approval when no review of it is kept: the
+          lock is the human's signature, so a project locked before reviews existed, or on another
+          machine, needs no fresh approval for a design that has not moved
         type: local
       - stepNumber: 6
         description: >-
@@ -248,11 +319,14 @@ methods:
           agent to start the reviewer itself without asking the human (the settings are the human's
           request for one): a subagent handed only the sdd-review skill (`wairon-skill://sdd-review`
           when its skill list lacks it), or, where the AI tool has no subagents, a fresh session in
-          this project. One of this identity asking for changes: quoting its report's open findings
-          (those without a ruling), each with its reference, fix them and start a new reviewer; one
-          recorded before reports existed carries no findings any more, so say that its findings
-          were not kept and that the reviewer's own answer names them, or a new review lists them
-          again
+          this project. One of this identity whose derived verdict is changes: one sentence per
+          blocking finding (ReviewReport.blocking under the gate in force, in stored order, which
+          puts security findings first), each with its 1-based number, severity, security tag,
+          reference and text, and the two ways to resolve it: fix it and start a new reviewer, or a
+          human ignores it (`wairon review ignore <n> --review <the review's recorded time>
+          [--reason <text>]`, or the review page); one recorded before reports existed carries no
+          findings any more, so say that its findings were not kept and that the reviewer's own
+          answer names them, or a new review lists them again
         type: local
       - stepNumber: 8
         description: >-
@@ -358,6 +432,113 @@ methods:
         description: Answer the two counts
         type: return
         outcome: census
+  - name: ruleFindings
+    sourcePath: src/core/reviews.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Take the settings the caller passes (a hosted instance's), else read this machine's
+          settings in force
+        type: call
+        targetComponent: review_orchestrator
+        targetMethod: settings
+      - stepNumber: 2
+        description: Read the latest agent review
+        type: call
+        targetComponent: review_store
+        targetMethod: latest
+      - stepNumber: 3
+        description: Is there none?
+        type: branch
+        condition: no agent review is stored
+        onFalseStep: 5
+      - stepNumber: 4
+        description: 'Refuse (RULING_REVIEW_MISSING), writing nothing: there is no finding to rule on'
+        type: throw
+        error: RULING_REVIEW_MISSING
+      - stepNumber: 5
+        description: >-
+          Is it not the review the human ruled on: of another identity, or recorded at another time
+          than reviewedAt?
+        type: branch
+        condition: >-
+          the stored agent review's identity is not the identity given, or its recorded time is not
+          reviewedAt
+        onFalseStep: 7
+      - stepNumber: 6
+        description: >-
+          Refuse (RULING_REVIEW_STALE), writing nothing: of another identity, the design moved since
+          that review (naming its reviewer and time), so a new review is owed and a ruling on the
+          old one would decide nothing; recorded at another time, a newer review replaced the one
+          shown, so the numbers named may mean other findings: read the review again and rule on it
+        type: throw
+        error: RULING_REVIEW_STALE
+      - stepNumber: 7
+        description: >-
+          Does a ruling name a position the report's findings list does not hold (none when the
+          review has no report)? Positions are the stored order, the numbers every display shows
+        type: branch
+        condition: a requested index is below 0 or not below the number of findings
+        onFalseStep: 9
+      - stepNumber: 8
+        description: >-
+          Refuse (RULING_FINDING_UNKNOWN), writing nothing, naming each unknown position (as the
+          1-based number shown) and how many findings the review holds
+        type: throw
+        error: RULING_FINDING_UNKNOWN
+      - stepNumber: 9
+        description: Is it an undo?
+        type: branch
+        condition: undo is asked
+        onTrueStep: 13
+        onFalseStep: 10
+      - stepNumber: 10
+        description: >-
+          Take the ruler the caller names (a hosted principal), else resolve this machine's approver
+          identity (git user, else the OS user)
+        type: call
+        targetComponent: local_approver
+        targetMethod: resolve
+      - stepNumber: 11
+        description: >-
+          Set the ruling of each finding named: by the ruler's label (ApproverIdentity.label), at
+          now, with the reason given and no via, replacing a ruling it already had
+        type: local
+      - stepNumber: 12
+        description: Continue to keep the review
+        type: jump
+        toStep: 14
+      - stepNumber: 13
+        label: clear
+        description: Clear the ruling of each finding named; one without a ruling is left as it is
+        type: local
+      - stepNumber: 14
+        label: keep
+        description: >-
+          Keep the review with only its findings' rulings changed (its identity, digests, reviewer,
+          session and time stay as they were), but only while the stored agent review is still the
+          one recorded at reviewedAt for this identity: a compare-and-save, so a review recorded
+          since the read above is never overwritten
+        type: call
+        targetComponent: review_store
+        targetMethod: swap
+      - stepNumber: 15
+        description: Was it replaced meanwhile?
+        type: branch
+        condition: the swap answered false
+        onFalseStep: 17
+      - stepNumber: 16
+        description: >-
+          Refuse (RULING_REVIEW_STALE), nothing written: a newer agent review replaced the one ruled
+          on; read the review again and rule on it
+        type: throw
+        error: RULING_REVIEW_STALE
+      - stepNumber: 17
+        description: >-
+          Return it judged against the settings' review gate (DesignReview.judged), so the caller
+          sees at once whether it still blocks
+        type: return
+        outcome: the review as now stored
 status: complete
 createdAt: '2026-11-07T02:38:00.333Z'
-updatedAt: '2026-12-11T18:03:20.422Z'
+updatedAt: '2026-12-21T00:46:54.737Z'

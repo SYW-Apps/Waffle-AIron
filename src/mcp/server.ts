@@ -122,7 +122,7 @@ import type { CheckpointAction } from '../models/history.js';
 import { releaseKeyId } from '../models/stages.js';
 import type { StageHolding } from '../validator/stages.js';
 import { advertiseHostedTools } from './hosting-portal.js';
-import { awaitReview, reviewDesign, lockDesign, listPublishedResources, readPublishedResource } from './orchestrator.js';
+import { awaitReview, reviewDesign, lockDesign, listPublishedResources, readPublishedResource, findingLine } from './orchestrator.js';
 import { of as validationPageOf, checkRequest as validationPageCheck, ValidationPageRefusal } from './validation-page.js';
 import { SKILL_RESOURCE_MIME, SERVER_SESSION_ID, structured, errText, errMessage, currentApprovalId, type ToolExtra } from './server-shared.js';
 import type { PackCandidate, PackImpact } from '../models/pack-impact.js';
@@ -1422,12 +1422,19 @@ function practicesSection(sessionEntries: readonly string[]): string {
  */
 /** The report sdd_review takes (the hosted data plane reads the same shape). */
 const reviewReportSchema = z.object({
-  findings: z.array(z.object({
+  // Strict, with the refusal a ruling earns: a reviewer never sends one (REVIEW_RULING_SENT).
+  findings: z.array(z.strictObject({
     ref: z.string().min(1).describe('Where the wrong claim is: a spec reference (`<subsystem>/<component>`, `<implementation>.<method> step <n>`) or, for code, a file and line'),
+    spec: z.string().min(1).optional().describe('The id of the one spec the finding is about, whenever it is about one spec'),
     text: z.string().min(1).describe('What is wrong and why it matters, in one sentence'),
+    severity: z.enum(['note', 'warning', 'error', 'critical']).describe('critical: the design would ship broken or unsafe (data loss, a security hole, a contract that cannot be met); error: a contradiction between specs, a broken contract or a doctrine rule broken; warning: a gap, an ambiguity or an unstated decision an implementer would have to guess; note: wording, naming or style'),
+    security: z.boolean().optional().describe('true when the finding concerns authentication, authorization, secrets, injection or data exposure, whatever its severity'),
     origin: z.enum(['new', 'recurrence']).describe('new, or a recurrence of a claim an earlier round fixed'),
-    ruling: z.string().min(1).optional().describe('Only where the human overruled the finding: that the design stands, with their reason'),
-  })).describe('The known-false list, most important first'),
+  }, {
+    error: (issue) => (issue.code === 'unrecognized_keys' && (issue.keys as string[]).includes('ruling')
+      ? 'REVIEW_RULING_SENT: a reviewer never sends a ruling: only the human rules (`wairon review ignore`, or the review page), and the server keeps the ruling of a finding repeated unchanged. Send the findings without the ruling field.'
+      : undefined),
+  })).describe('The known-false list; stored sorted, security first, then by severity'),
   checked: z.array(z.object({
     ref: z.string().min(1).describe('The claim\'s spec reference, or a file and line'),
     claim: z.string().min(1).describe('The claim checked and found true'),
@@ -1446,10 +1453,8 @@ function reportLines(report: ReviewReport | undefined): string[] {
   if (!report) return [];
   const lines: string[] = [];
   const indent = '  ';
-  lines.push(`${indent}Findings (${report.findings.length}):`);
-  for (const f of report.findings) {
-    lines.push(`${indent}- [${f.origin}] ${f.ref}: ${f.text}${f.ruling ? ` (ruling: ${f.ruling})` : ''}`);
-  }
+  lines.push(`${indent}Findings (${report.findings.length}; a finding repeated unchanged keeps the human's ruling, and a reviewer never sends one):`);
+  report.findings.forEach((f, i) => lines.push(`${indent}- ${findingLine(f, i)}`));
   lines.push(`${indent}Checked (${report.checked.length}):`);
   for (const c of report.checked) lines.push(`${indent}- ${c.ref}: ${c.claim} (evidence: ${c.evidence})`);
   lines.push(`${indent}Unchecked (${report.unchecked.length}):`);
@@ -1471,7 +1476,7 @@ export function reviewSection(withFields = true): string {
       'Review (what a reviewer reads; the sdd-review skill is the review itself):',
       `- Project: ${id ?? 'unnamed'}`,
       `- Under review: ${stateId}`,
-      `- Approval settings: approver ${s.approver} (from ${s.approverFrom}${s.approverRoot ? ` at ${s.approverRoot}` : ''}), agent review ${s.agentReview ? 'on' : 'off'} (from ${s.agentReviewFrom}${s.agentReviewRoot ? ` at ${s.agentReviewRoot}` : ''})`,
+      `- Approval settings: approver ${s.approver} (from ${s.approverFrom}${s.approverRoot ? ` at ${s.approverRoot}` : ''}), agent review ${s.agentReview ? 'on' : 'off'} (from ${s.agentReviewFrom}${s.agentReviewRoot ? ` at ${s.agentReviewRoot}` : ''}), review gate ${s.reviewGate} (from ${s.reviewGateFrom}${s.reviewGateRoot ? ` at ${s.reviewGateRoot}` : ''})`,
     ];
     if (since.baseline && since.diff) {
       const { added, changed, removed } = since.diff;
@@ -1497,7 +1502,7 @@ export function reviewSection(withFields = true): string {
     const review = readiness.lastAgentReview;
     if (review) {
       const moved = readiness.agentReview ? '' : ` (of an earlier design: the design moved after it, at ${review.at})`;
-      lines.push(`- Agent review: ${review.verdict} by ${review.reviewer.id}, session ${review.session ?? 'unknown'}${moved}`);
+      lines.push(`- Agent review: ${review.verdict} (derived against the review gate ${s.reviewGate}) by ${review.reviewer.id}, session ${review.session ?? 'unknown'}${moved}`);
       lines.push(...reportLines(review.report));
     } else {
       lines.push(`- Agent review: none for this design${s.agentReview ? '' : ' (not asked for)'}`);
@@ -4950,22 +4955,21 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   );
 
   // ── The approval handshake: the human approves, an agent may review and lock ──
-  reg<{ verdict: 'approved' | 'changes'; report: ReviewReport }>(server,
+  reg<{ report: ReviewReport }>(server,
     'sdd_review',
     {
-      description: 'Record an AGENT REVIEW of the design as it stands — your verdict (`approved`, or `changes`) and your report: the findings (known false: each with its reference, new or a recurrence of a claim an earlier round fixed, and a ruling only where the human overruled it and the design stands), the claims you checked and found true, each with what you checked it against (a file and line, or a search and its result; never a spec sentence or a comment), the claims of the change you did not check, and after implementation the components whose code you read for what the design never asked for and those you did not; a reference is a spec reference or, for code, a file and line. For the reviewer the sdd-review skill describes: a subagent the author started and handed only the review, or a fresh session opened in this project where the AI tool has no subagents — never the author reviewing its own work in its own context. Accepted only while the approval settings ask for an agent review; otherwise refused, naming the settings. Refused too for `changes` with no open finding, one without a ruling (REVIEW_FINDINGS_MISSING), and for a report naming no claim as checked and none as unchecked (REVIEW_UNACCOUNTED). It validates first: a design with errors is refused. It answers the review recorded, without the per-spec digests. A review counts for the design exactly as it stands: any change after it needs a new review. The human sees the report, and which session recorded it, beside their Approve button; the next reviewer reads it in sdd_get_status.',
+      description: 'Record an AGENT REVIEW of the design as it stands — your report, no verdict: the verdict follows from your findings against the review gate the human set (an open finding at or above it asks for changes; none approves). The report: the findings (known false), each with its reference, its severity (required: critical when the design would ship broken or unsafe — data loss, a security hole, a contract that cannot be met; error for a contradiction between specs, a broken contract or a doctrine rule broken; warning for a gap, an ambiguity or an unstated decision an implementer would have to guess; note for wording, naming or style), security true on anything about authentication, authorization, secrets, injection or data exposure whatever its severity, the spec id it is about whenever it is about one spec, and new or a recurrence of a claim an earlier round fixed; the claims you checked and found true, each with what you checked it against (a file and line, or a search and its result; never a spec sentence or a comment); the claims of the change you did not check; and after implementation the components whose code you read for what the design never asked for and those you did not; a reference is a spec reference or, for code, a file and line. You never send a ruling: only the human ignores a finding, and a finding carrying one is refused (REVIEW_RULING_SENT). A finding the human ignored that you repeat unchanged (same ref, spec, text, severity and security as sdd_get_status shows it) keeps its ruling: the server carries it; a finding you change is open again. The findings are stored sorted (security first, then by severity), and their stored numbers are the ones the human sees. For the reviewer the sdd-review skill describes: a subagent the author started and handed only the review, or a fresh session opened in this project where the AI tool has no subagents — never the author reviewing its own work in its own context. Accepted only while the approval settings ask for an agent review; otherwise refused, naming the settings. Refused for a report naming no claim as checked and none as unchecked (REVIEW_UNACCOUNTED). It validates first: a design with errors is refused. It answers the review recorded, with its derived verdict, without the per-spec digests. A review counts for the design exactly as it stands: any change after it needs a new review. The human sees the report, and which session recorded it, beside their Approve button, and may ignore a finding there or with `wairon review ignore`, which changes the verdict without a new review; the next reviewer reads it in sdd_get_status.',
       inputSchema: {
-        verdict: z.enum(['approved', 'changes']).describe('approved or changes'),
-        report: reviewReportSchema.describe('The findings (known false, each new or a recurrence), the claims checked with their evidence (known true), the claims left unchecked, and after implementation the components whose code was and was not examined'),
+        report: reviewReportSchema.describe('The findings (known false, each with its severity, its security tag where it concerns security, the spec it is about where it is about one, and new or a recurrence; never a ruling), the claims checked with their evidence (known true), the claims left unchecked, and after implementation the components whose code was and was not examined'),
       },
     },
-    ({ verdict, report }) => reviewDesign(server.server.getClientVersion()?.name ?? 'unknown agent', SERVER_SESSION_ID, verdict, report),
+    ({ report }) => reviewDesign(server.server.getClientVersion()?.name ?? 'unknown agent', SERVER_SESSION_ID, report),
   );
 
   reg<Record<string, never>>(server,
     'sdd_lock',
     {
-      description: 'Lock the design as it stands once it is approved — the long mechanical run (validate as complete, write .wai/lock.json, refresh the generated outputs) carried out for the approver. The approval settings decide what must exist first: by default a human\'s approval of exactly this design (`wairon review approve`, or Approve in `wairon dev`); with agent review on, also an approving agent review (sdd_review, by a reviewer the sdd-review skill describes); with the approver set to agent, the agent itself approves and the record reads unratified until a human locks the same design. Not approved yet: answers what is missing, runs nothing. A design that moved after its approval needs a new one. Answers whether it locked, the approver recorded, and what the lock printed. Commit .wai/lock.json with the change.',
+      description: 'Lock the design as it stands once it is approved — the long mechanical run (validate as complete, write .wai/lock.json, refresh the generated outputs) carried out for the approver. The approval settings decide what must exist first: by default a human\'s approval of exactly this design (`wairon review approve`, or Approve in `wairon dev`); with agent review on, also an agent review of it (sdd_review, by a reviewer the sdd-review skill describes) with no open finding at or above the review gate; with the approver set to agent, the agent itself approves and the record reads unratified until a human locks the same design. Not approved yet: answers what is missing, each blocking finding named, and runs nothing. A design that moved after its approval needs a new one. Answers whether it locked, the approver recorded, and what the lock printed. Commit .wai/lock.json with the change.',
       inputSchema: {},
     },
     () => lockDesign(server.server.getClientVersion()?.name ?? 'unknown agent', SERVER_SESSION_ID),
@@ -4974,7 +4978,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   reg<{ timeoutSeconds?: number }>(server,
     'sdd_await_review',
     {
-      description: 'Wait until the design as it stands may be locked — the human approved it (and, when the settings ask, an agent review approved it). It blocks until then or until timeoutSeconds pass (default one hour), sending a progress notification every few minutes so a long wait stays alive; a timeout answers what is still missing and the agent may wait again. The design is read anew on every poll: editing it while waiting makes an earlier approval count for nothing. Before waiting, tell the human in the conversation what changed and what to look at. When an agent review is needed, start the reviewer yourself: the approval settings are the human\'s standing request for one, so never ask the human whether or how. Hand a subagent only the handoff (`Use the sdd-review skill to review the design of project <id>. Intent of this change: <one or two sentences>.`; a reviewer whose skill list lacks sdd-review reads `wairon-skill://sdd-review`). On `changes`, fix the findings and start a new reviewer; bring a finding you dispute, or a third review asking for changes, to the human. A review records against the project the reviewer\'s wairon connection is rooted at, so a member project is reviewed from a session opened at that member\'s root. Only where the AI tool has no subagents, show the handoff to the human to paste into a fresh session opened in this project. The human approves, or tells you what to change. Claude Code moves a long call to the background, so the agent can keep working and is told when the answer arrives. Then call sdd_lock.',
+      description: 'Wait until the design as it stands may be locked — the human approved it (and, when the settings ask, the agent review of it names no open finding at or above the review gate). It blocks until then or until timeoutSeconds pass (default one hour), sending a progress notification every few minutes so a long wait stays alive; a timeout answers what is still missing, each blocking finding named, and the agent may wait again. The design is read anew on every poll: editing it while waiting makes an earlier approval count for nothing, and a finding the human ignores meanwhile counts at once. Before waiting, tell the human in the conversation what changed and what to look at. When an agent review is needed, start the reviewer yourself: the approval settings are the human\'s standing request for one, so never ask the human whether or how. Hand a subagent only the handoff (`Use the sdd-review skill to review the design of project <id>. Intent of this change: <one or two sentences>.`; a reviewer whose skill list lacks sdd-review reads `wairon-skill://sdd-review`). When the review asks for changes (an open finding at or above the gate), fix those findings and start a new reviewer; bring a finding you dispute, or a third review asking for changes, to the human, who may ignore it. A review records against the project the reviewer\'s wairon connection is rooted at, so a member project is reviewed from a session opened at that member\'s root. Only where the AI tool has no subagents, show the handoff to the human to paste into a fresh session opened in this project. The human approves, or tells you what to change. Claude Code moves a long call to the background, so the agent can keep working and is told when the answer arrives. Then call sdd_lock.',
       inputSchema: {
         timeoutSeconds: z.number().int().min(0).optional().describe('How long to wait at most (default 3600); 0 reads the readiness once'),
       },

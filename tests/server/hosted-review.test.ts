@@ -8,6 +8,7 @@ import {
   readiness,
   recordAgentReview,
   reviewProject,
+  ruleFindings,
 } from '../../src/server/projectlifecycle.js';
 import { configureInstance, configureProject } from '../../src/server/approval-policy.js';
 import { queryAuditEvents } from '../../src/server/audit.js';
@@ -26,8 +27,9 @@ import type { HostConfig } from '../../src/server/types.js';
 
 const MASTER = 'master-credential-secret-value';
 
+type Severity = 'note' | 'warning' | 'error' | 'critical';
 /** An accounted report: one claim checked with its evidence, optionally open findings. */
-const report = (findings: { ref: string; text: string; origin: 'new' | 'recurrence'; ruling?: string }[] = []) => ({
+const report = (findings: { ref: string; text: string; origin: 'new' | 'recurrence'; severity: Severity }[] = []) => ({
   findings,
   checked: [{ ref: 'kb/x', claim: 'x holds', evidence: 'src/x.ts:1' }],
   unchecked: [],
@@ -135,20 +137,18 @@ describe('approveDesign', () => {
 describe('recordAgentReview', () => {
   it('is refused with AGENT_REVIEW_NOT_ENABLED while the settings ask for no agent review', () => {
     const writer = person('u-writer', ['project:write']);
-    expect(() => recordAgentReview(cfg, writer, PROJECT, 'approved', report(), 'reviewer-agent', 's-1')).toThrow(/AGENT_REVIEW_NOT_ENABLED/);
+    expect(() => recordAgentReview(cfg, writer, PROJECT, report(), 'reviewer-agent', 's-1')).toThrow(/AGENT_REVIEW_NOT_ENABLED/);
   });
 
-  it('needs project:write, records verdict, findings, label and session, and audits', () => {
+  it('needs project:write, records findings, label and session with the verdict derived against the gate, and audits', () => {
     configureProject(cfg, MASTER, PROJECT, { agentReview: true });
     const reader = person('u-reader', ['project:read']);
     const writer = person('u-writer', ['project:read', 'project:write']);
-    expect(() => recordAgentReview(cfg, reader, PROJECT, 'approved', report(), 'agent', 's')).toThrow(ForbiddenError);
-    expect(() => recordAgentReview(cfg, writer, PROJECT, 'maybe' as never, report(), 'agent', 's')).toThrow(/verdict must be/);
-    expect(() => recordAgentReview(cfg, writer, PROJECT, 'changes', report(), 'agent', 's')).toThrow(/REVIEW_FINDINGS_MISSING/);
-    expect(() => recordAgentReview(cfg, writer, PROJECT, 'approved', { findings: [], checked: [], unchecked: [] }, 'agent', 's')).toThrow(/REVIEW_UNACCOUNTED/);
+    expect(() => recordAgentReview(cfg, reader, PROJECT, report(), 'agent', 's')).toThrow(ForbiddenError);
+    expect(() => recordAgentReview(cfg, writer, PROJECT, { findings: [], checked: [], unchecked: [] }, 'agent', 's')).toThrow(/REVIEW_UNACCOUNTED/);
 
-    const found = [{ ref: 'kb/x', text: 'A finding.', origin: 'new' as const }];
-    const review = recordAgentReview(cfg, writer, PROJECT, 'changes', report(found), 'reviewer-agent', 's-9');
+    const found = [{ ref: 'kb/x', text: 'A finding.', origin: 'new' as const, severity: 'error' as const }];
+    const review = recordAgentReview(cfg, writer, PROJECT, report(found), 'reviewer-agent', 's-9');
 
     expect(review).toMatchObject({ by: 'agent', verdict: 'changes', report: { findings: found }, session: 's-9', reviewer: { id: 'reviewer-agent', source: 'agent' } });
     const [event] = queryAuditEvents(dataDir, { action: 'design.reviewed' });
@@ -159,7 +159,7 @@ describe('recordAgentReview', () => {
   it('defaults the session to the caller token when none is given', () => {
     configureProject(cfg, MASTER, PROJECT, { agentReview: true });
     const writer = person('u-writer', ['project:write']);
-    expect(recordAgentReview(cfg, writer, PROJECT, 'approved', report(), 'agent', '').session).toBe('k-u-writer');
+    expect(recordAgentReview(cfg, writer, PROJECT, report(), 'agent', '').session).toBe('k-u-writer');
   });
 });
 
@@ -207,10 +207,10 @@ describe('a lock under settings that ask for an agent review', () => {
     approveDesign(cfg, decider, PROJECT);
     expect(() => lockProject(cfg, decider, PROJECT, '')).toThrow(/No agent has reviewed this design/);
 
-    recordAgentReview(cfg, reviewer, PROJECT, 'changes', report([{ ref: 'kb/x', text: 'Fix it.', origin: 'new' }]), 'reviewer-agent', 's-1');
-    expect(() => lockProject(cfg, decider, PROJECT, '')).toThrow(/asked for changes.*Fix it\./s);
+    recordAgentReview(cfg, reviewer, PROJECT, report([{ ref: 'kb/x', text: 'Fix it.', origin: 'new', severity: 'error' }]), 'reviewer-agent', 's-1');
+    expect(() => lockProject(cfg, decider, PROJECT, '')).toThrow(/Finding 1 \(error\) kb\/x: Fix it\..*blocks approval \(review gate error\)/s);
 
-    recordAgentReview(cfg, reviewer, PROJECT, 'approved', report(), 'reviewer-agent', 's-2');
+    recordAgentReview(cfg, reviewer, PROJECT, report(), 'reviewer-agent', 's-2');
     expect((await readiness(cfg, decider, PROJECT)).ready).toBe(true);
     const outcome = lockProject(cfg, decider, PROJECT, '');
     expect(outcome.status).toBe('completed');
@@ -229,9 +229,103 @@ describe('a lock under settings that ask for an agent review', () => {
     configureProject(cfg, MASTER, PROJECT, { agentReview: true });
     const decider = person('u-decider', ['project:read', 'project:write', 'approval:decide']);
     approveDesign(cfg, decider, PROJECT);
-    recordAgentReview(cfg, decider, PROJECT, 'approved', report(), 'reviewer-agent', 's-1');
+    recordAgentReview(cfg, decider, PROJECT, report(), 'reviewer-agent', 's-1');
     editDesign('moved-sub');
 
     expect(() => lockProject(cfg, decider, PROJECT, '')).toThrow(/not approved for the lock/);
+  });
+});
+
+describe('the review gate and specDigests', () => {
+  it('approveDesign judges the agent review against the hosted gate: a warning blocks under a gate of warning, not under the default', () => {
+    configureProject(cfg, MASTER, PROJECT, { agentReview: true });
+    const decider = person('u-decider', ['project:read', 'project:write', 'approval:decide']);
+    recordAgentReview(cfg, decider, PROJECT, report([{ ref: 'kb/x', text: 'A wording slip.', origin: 'new', severity: 'warning' }]), 'reviewer-agent', 's-1');
+    expect(reviewProject(cfg, decider, PROJECT).readiness.settings).toMatchObject({ reviewGate: 'error', reviewGateFrom: 'default' });
+
+    configureProject(cfg, MASTER, PROJECT, { reviewGate: 'warning' });
+    expect(reviewProject(cfg, decider, PROJECT).readiness.settings).toMatchObject({ reviewGate: 'warning', reviewGateFrom: 'project' });
+    expect(() => approveDesign(cfg, decider, PROJECT)).toThrow(/REVIEW_FINDINGS_OPEN/);
+
+    configureProject(cfg, MASTER, PROJECT, { reviewGate: 'error' });
+    expect(approveDesign(cfg, decider, PROJECT).verdict).toBe('approved');
+  });
+
+  it('refuses a gate of note for a project and for the instance, writing nothing', () => {
+    expect(() => configureProject(cfg, MASTER, PROJECT, { reviewGate: 'note' })).toThrow(/warning, error or critical/);
+    expect(() => configureInstance(cfg, MASTER, { reviewGate: 'note' })).toThrow(/warning, error or critical/);
+    expect(fs.existsSync(path.join(dataDir, 'approval-policy.json'))).toBe(false);
+  });
+
+  it('an enforced instance gate binds every project and refuses a project override of it', () => {
+    configureInstance(cfg, MASTER, { reviewGate: 'critical', enforced: true });
+    expect(() => configureProject(cfg, MASTER, PROJECT, { reviewGate: 'warning' })).toThrow(/enforced for reviewGate/);
+    const reader = person('u-reader', ['project:read']);
+    expect(reviewProject(cfg, reader, PROJECT).readiness.settings).toMatchObject({ reviewGate: 'critical', reviewGateFrom: 'instance' });
+  });
+
+  it('carries the current design digest of each added or changed spec, keyed as the diff names it; empty with no baseline', () => {
+    const decider = person('u-decider', ['project:read', 'approval:decide']);
+    expect(reviewProject(cfg, decider, PROJECT).specDigests).toEqual({});
+    approveDesign(cfg, decider, PROJECT);
+    editDesign('late-sub');
+
+    const state = reviewProject(cfg, decider, PROJECT);
+    const named = [...state.changed.diff!.added, ...state.changed.diff!.changed];
+    expect(named.length).toBeGreaterThan(0);
+    expect(Object.keys(state.specDigests).sort()).toEqual([...named].sort());
+    for (const digest of Object.values(state.specDigests)) expect(digest).toMatch(/\S/);
+  });
+});
+
+describe('ruleFindings', () => {
+  const two = () => report([
+    { ref: 'kb/x', text: 'First.', origin: 'new', severity: 'error' },
+    { ref: 'kb/y', text: 'Second.', origin: 'new', severity: 'critical', },
+  ]);
+
+  it('needs approval:decide over the project: a writer (the reviewer it acts for) is refused', () => {
+    configureProject(cfg, MASTER, PROJECT, { agentReview: true });
+    const writer = person('u-writer', ['project:read', 'project:write']);
+    const review = recordAgentReview(cfg, writer, PROJECT, two(), 'reviewer-agent', 's-1');
+    expect(() => ruleFindings(cfg, writer, PROJECT, review.at, [{ index: 0, reason: 'mine' }])).toThrow(ForbiddenError);
+    expect(() => ruleFindings(cfg, null, PROJECT, review.at, [{ index: 0 }])).toThrow(/Unauthenticated/);
+  });
+
+  it('ignores several findings at once, unblocks approval, restores them with undo, and audits each at security level', () => {
+    configureProject(cfg, MASTER, PROJECT, { agentReview: true });
+    const decider = person('u-decider', ['project:read', 'project:write', 'approval:decide']);
+    const recorded = recordAgentReview(cfg, decider, PROJECT, two(), 'reviewer-agent', 's-1');
+    expect(recorded.verdict).toBe('changes');
+
+    const ruled = ruleFindings(cfg, decider, PROJECT, recorded.at, [{ index: 0, reason: 'accepted risk' }, { index: 1, reason: 'out of scope' }]);
+    expect(ruled.verdict).toBe('approved');
+    expect(ruled.report!.findings[0].ruling).toMatchObject({ by: expect.any(String), reason: 'accepted risk' });
+    expect(ruled.report!.findings[1].ruling).toMatchObject({ reason: 'out of scope' });
+    expect(approveDesign(cfg, decider, PROJECT).verdict).toBe('approved');
+
+    const restored = ruleFindings(cfg, decider, PROJECT, recorded.at, [{ index: 1 }], true);
+    expect(restored.verdict).toBe('changes');
+    expect(restored.report!.findings[1].ruling).toBeUndefined();
+    expect(restored.report!.findings[0].ruling).toBeDefined();
+
+    const events = queryAuditEvents(dataDir, { action: 'review.findings.ruled' });
+    expect(events).toHaveLength(2);
+    for (const e of events) expect(e).toMatchObject({ level: 'security', projectId: PROJECT, target: PROJECT });
+    const metas = events.map((e) => JSON.parse(e.metadata!));
+    expect(metas).toEqual(expect.arrayContaining([
+      expect.objectContaining({ findings: [1, 2], ruling: 'ignored', ruler: 'u-decider' }),
+      expect.objectContaining({ findings: [2], ruling: 'restored', ruler: 'u-decider' }),
+    ]));
+  });
+
+  it('refuses a stale reviewedAt, a position the review does not hold, and a project with no agent review, writing nothing', () => {
+    configureProject(cfg, MASTER, PROJECT, { agentReview: true });
+    const decider = person('u-decider', ['project:read', 'project:write', 'approval:decide']);
+    expect(() => ruleFindings(cfg, decider, PROJECT, '2026-01-01T00:00:00.000Z', [{ index: 0 }])).toThrow(/RULING_REVIEW_MISSING/);
+    const recorded = recordAgentReview(cfg, decider, PROJECT, two(), 'reviewer-agent', 's-1');
+    expect(() => ruleFindings(cfg, decider, PROJECT, '2026-01-01T00:00:00.000Z', [{ index: 0 }])).toThrow(/RULING_REVIEW_STALE/);
+    expect(() => ruleFindings(cfg, decider, PROJECT, recorded.at, [{ index: 5 }])).toThrow(/RULING_FINDING_UNKNOWN/);
+    expect(queryAuditEvents(dataDir, { action: 'review.findings.ruled' })).toHaveLength(0);
   });
 });

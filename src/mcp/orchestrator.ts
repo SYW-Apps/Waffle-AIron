@@ -6,7 +6,7 @@ import { McpError, ErrorCode } from '@modelcontextprotocol/sdk/types.js';
 import { ProjectNotInitializedError } from '../utils/errors.js';
 import { summarize } from '../models/execution.js';
 import type { AgentBrief } from '../models/agent.js';
-import type { ReviewReport, ReviewSummary } from '../core/index.js';
+import type { FindingRuling, LockReadiness, ReviewFinding, ReviewReport, ReviewSummary } from '../core/index.js';
 import { loadProjectConfig, recordAgentReview, lockReadiness, composeAgentBrief, resolveAgentTopology, summarizeReview } from './adapters/core.js';
 import { validateFamily, listRules } from './adapters/validator.js';
 import { listResources, readResource } from './adapters/skills.js';
@@ -55,21 +55,58 @@ export async function awaitReview(
         } catch { /* a notification that cannot be sent never ends the wait */ }
       }
     }
+    // Step 5: ready, or what is missing (each blocking finding named by the readiness), with the rulings that hold.
+    const ignored = ignoredLines(readiness);
     if (readiness.ready) {
-      return structured('The design as it stands is approved: call sdd_lock now.', readiness);
+      return structured(['The design as it stands is approved: call sdd_lock now.', ...ignored].join('\n'), readiness);
     }
-    const lines = [`The design is not ready to lock${timeoutSeconds > 0 ? ` (waited ${timeoutSeconds} seconds)` : ''}:`, ...readiness.missing.map((m) => `- ${m}`), 'Call sdd_await_review again to keep waiting.'];
+    const lines = [
+      `The design is not ready to lock${timeoutSeconds > 0 ? ` (waited ${timeoutSeconds} seconds)` : ''}:`,
+      ...readiness.missing.map((m) => `- ${m}`),
+      ...ignored,
+      'Call sdd_await_review again to keep waiting.',
+    ];
     return structured(lines.join('\n'), readiness);
   } catch (e) {
     return errMessage(e);
   }
 }
 
+/** A finding's severity as shown: a finding stored before severities existed reads as error. */
+function severityOf(finding: ReviewFinding): string {
+  return `${finding.severity ?? 'error'}${finding.security ? ', security' : ''}`;
+}
+
+/** A human's ruling as shown: who ignored the finding, when, why, and whether the server carried it from an earlier review. */
+export function rulingText(ruling: FindingRuling): string {
+  return `ignored by ${ruling.by} at ${ruling.at}${ruling.reason ? `: ${ruling.reason}` : ''}${ruling.via === 'carried' ? ' (carried from the earlier review)' : ''}`;
+}
+
+/**
+ * One finding as the review answers show it: its 1-based stored number (the one the
+ * human rules by), severity and security tag, origin, reference, spec, text, and the
+ * ruling when the human ignored it.
+ */
+export function findingLine(finding: ReviewFinding, index: number): string {
+  return `${index + 1}. (${severityOf(finding)}) [${finding.origin}] ${finding.ref}${finding.spec ? ` (spec ${finding.spec})` : ''}: ${finding.text}`
+    + `${finding.ruling ? ` — ${rulingText(finding.ruling)}` : ''}`;
+}
+
+/** The findings of the agent review of this design that a human ignored, one line each; none when there are none. */
+function ignoredLines(readiness: LockReadiness): string[] {
+  const review = readiness.agentReview;
+  const findings = review?.report?.findings ?? [];
+  const ignored = findings.map((f, i) => ({ f, i })).filter(({ f }) => f.ruling !== undefined);
+  if (!review || ignored.length === 0) return [];
+  return [`Findings of the agent review by ${review.reviewer.id} at ${review.at} the human ignored (they block nothing):`, ...ignored.map(({ f, i }) => `- ${findingLine(f, i)}`)];
+}
+
 /**
  * mcp_orchestrator.review: validate as the lock will (design half only), then record
- * this session's verdict and findings as the agent review of the design as it stands.
+ * this session's report as the agent review of the design as it stands. The reviewer
+ * sends no verdict: it is derived from the findings against the review gate in force.
  */
-export function reviewDesign(client: string, session: string, verdict: 'approved' | 'changes', report: ReviewReport): CallToolResult {
+export function reviewDesign(client: string, session: string, report: ReviewReport): CallToolResult {
   try {
     // Step 1: validate as the lock will.
     const config = loadProjectConfig();
@@ -83,13 +120,24 @@ export function reviewDesign(client: string, session: string, verdict: 'approved
       return errText(`sdd_review refused: the design has ${errors.length} error(s), so it is not reviewed as lockable. Fix them and review again; nothing was recorded.\n${listed}`);
     }
     // Steps 5-6: the identity, and the review recorded for it.
-    const review = recordAgentReview(currentApprovalId(), client, session, verdict, report);
+    const review = recordAgentReview(currentApprovalId(), client, session, report);
     // Step 7: the answer, the review's summary: never the per-spec digests the store keeps beside it.
     const summary: ReviewSummary = summarizeReview(review);
-    return structured(
-      `Recorded your review (${verdict}) of the design as it stands. It counts for this design only: a change after it needs a new review. The human sees which session recorded it beside the report.`,
-      summary,
-    );
+    const findings = summary.report?.findings ?? [];
+    const lines = [
+      summary.verdict === 'approved'
+        ? 'Recorded your review of the design as it stands. Verdict, derived against the review gate the human set: approved (no open finding at or above the gate).'
+        : 'Recorded your review of the design as it stands. Verdict, derived against the review gate the human set: changes (an open finding at or above the gate blocks the lock).',
+    ];
+    if (findings.length > 0) {
+      lines.push('Findings as stored (security first, then by severity; the human rules by these numbers):', ...findings.map((f, i) => `- ${findingLine(f, i)}`));
+    }
+    const open = findings.map((f, i) => ({ f, i })).filter(({ f }) => f.ruling === undefined);
+    if (summary.verdict === 'changes') {
+      lines.push(`Open findings, the ones at or above the review gate blocking the lock: ${open.map(({ i }) => String(i + 1)).join(', ')}. sdd_await_review and sdd_get_status name each blocking finding; fix them and start a new reviewer, or a human ignores them.`);
+    }
+    lines.push('It counts for this design only: a change after it needs a new review. The human sees which session recorded it beside the report.');
+    return structured(lines.join('\n'), summary);
   } catch (e) {
     return errMessage(e);
   }
@@ -106,7 +154,8 @@ export function lockDesign(client: string, session: string, run?: LockRunner): C
     // Steps 3-4: not ready answers what is missing and runs nothing.
     if (!readiness.ready) {
       const answer: AgentLockResult = { locked: false, approver: null, ratified: false, missing: readiness.missing, output: '' };
-      return structured(`Not locked: the design is not approved yet.\n${readiness.missing.map((m) => `- ${m}`).join('\n')}`, answer);
+      const lines = ['Not locked: the design is not approved yet.', ...readiness.missing.map((m) => `- ${m}`), ...ignoredLines(readiness)];
+      return structured(lines.join('\n'), answer);
     }
     // Steps 5-6.
     const answer = runAgentLock(client, session, run ? { run } : {});

@@ -36,7 +36,6 @@ import {
   pruneStage,
   importStageVersion,
 } from './projectlifecycle.js';
-import type { ReviewVerdict } from '../core/index.js';
 import type { CheckpointAction } from '../models/history.js';
 import * as projectops from './projectops.js';
 import {
@@ -649,17 +648,17 @@ export async function dispatchProjectLifecycleTool(
         value = lockProject(cfg, credential, projectId, typeof args.agent === 'string' ? args.agent : '');
         break;
       case 'sdd_review':
-        // An agent reviewer's verdict on the BOUND record's design as it stands: no label and no
-        // session, so the lifecycle takes both from the caller's token (the hosted data plane
-        // carries no MCP client name); refused
+        // An agent reviewer's report on the BOUND record's design as it stands: no verdict (the core
+        // derives it against the review gate), no label and no session, so the lifecycle takes both
+        // from the caller's token (the hosted data plane carries no MCP client name); refused
         // with AGENT_REVIEW_NOT_ENABLED when the hosted settings ask for no agent review.
-        // Step 44: the report read through ReviewReport.fromInput (a malformed one refused, naming the field).
+        // Step 44: the report read through ReviewReport.fromInput (a malformed one refused, naming the
+        // field; a finding carrying a ruling refused with REVIEW_RULING_SENT).
         // Step 45: answered as the review's summary, without the per-spec digests the store keeps.
         value = hostCore.summarizeReview(recordAgentReview(
           cfg,
           credential,
           projectId,
-          String(args.verdict ?? '') as ReviewVerdict,
           hostCore.reviewReportFromInput(args.report),
           '',
           '',

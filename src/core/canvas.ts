@@ -1137,6 +1137,7 @@ body:not(.panel-closed) #panelToggle { background:var(--accent); color:#fff; bor
 #panel .issue { border-left:3px solid var(--danger); padding:6px 9px; margin:6px 0; background:var(--card); font-size:12px; border-radius:0 7px 7px 0; }
 #panel .issue.warning { border-left-color:var(--warn); }
 #panel .issue.notice { border-left-color:var(--accent); }
+body.hlOn .edgeOverlay, body.hlOn .edgeFlow { opacity:.3; }
 #panel .issue .sev { font-size:10px; color:var(--dim); text-transform:uppercase; letter-spacing:.04em; margin-left:6px; }
 #panel .issue code { font-size:10.5px; color:var(--dim); }
 #panel .issue[data-find-kind] { cursor:pointer; }
@@ -1640,6 +1641,8 @@ var MODEL = __MODEL_JSON__;
   // review touch, and the reference builders + clipboard hook. Without the hooks no copy button shows.
   var changedSet = {};
   if (typeof opts !== 'undefined' && opts && opts.changedComponents) opts.changedComponents.forEach(function (id) { changedSet[id] = true; });
+  // The highest open agent-review finding severity per component (the dev page's review), drawn as a dot.
+  var findingMarkSet = {};
   var REFS = (typeof opts !== 'undefined' && opts && opts.refs && typeof opts.onCopyRef === 'function') ? opts.refs : null;
   // Stage J: true while openRoute is applying a URL-driven view change, so the
   // onViewChange callback is suppressed and we do not loop URL -> engine -> URL.
@@ -1797,6 +1800,10 @@ var MODEL = __MODEL_JSON__;
     },
   };
 
+  // A finding-severity dot as an image (a filled circle with a light ring, critical drawn larger).
+  function sevDotImage(color) {
+    return 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"><circle cx="6" cy="6" r="4.6" fill="' + color + '" stroke="#ffffff" stroke-width="1.4"/></svg>');
+  }
   function buildStyle(t) {
     var routingStyle = state.lineStyle === 'taxi'
       ? { 'curve-style': 'taxi', 'taxi-direction': 'horizontal', 'taxi-turn': 54, 'taxi-turn-min-distance': 34 }
@@ -1874,6 +1881,7 @@ var MODEL = __MODEL_JSON__;
       { selector: '.abstractNode', style: { 'font-style': 'italic' } },
       { selector: '.extProject', style: { 'border-style': 'dashed' } },
       { selector: 'edge.stubHover', style: { 'line-color': t.selGlow, 'target-arrow-color': t.selGlow, width: 2.6, opacity: 1, 'z-compound-depth': 'top' } },
+      { selector: '.hlDim', style: { opacity: 0.18 } },
       { selector: '.dimmed', style: { opacity: 0.13 } },
       { selector: '.hasIssue', style: { 'border-color': t.issue, 'border-style': 'dashed', 'border-width': 3 } },
       // Notices only: the node keeps its own border colour and width (no layout
@@ -1882,6 +1890,13 @@ var MODEL = __MODEL_JSON__;
       // A component the changes under review touch: a quiet amber halo beneath the box (an underlay,
       // so geometry never moves), distinct from the cyan/blue selection overlay.
       { selector: '.changedNode', style: { 'underlay-color': t.warn, 'underlay-opacity': 0.34, 'underlay-padding': 5, 'underlay-shape': 'round-rectangle' } },
+      // The highest open agent-review finding on a component: a small dot in the box's top-right corner (a
+      // background image, so geometry never moves). Critical and error red, warning amber, note grey.
+      { selector: '.sevDot', style: { 'background-width': 11, 'background-height': 11, 'background-position-x': '100%', 'background-position-y': '0%', 'background-offset-x': -4, 'background-offset-y': 4, 'background-fit': 'none', 'background-clip': 'none', 'background-image-opacity': 1 } },
+      { selector: '.sevDot.sev-critical', style: { 'background-image': sevDotImage(t.relBad) } },
+      { selector: '.sevDot.sev-error', style: { 'background-image': sevDotImage(t.relBad) } },
+      { selector: '.sevDot.sev-warning', style: { 'background-image': sevDotImage(t.warn) } },
+      { selector: '.sevDot.sev-note', style: { 'background-image': sevDotImage(t.relUnknown) } },
       // Overlay only (no border) — a border changes node geometry, which nudges
       // the compound parent and makes hover flicker; overlay never affects layout.
       { selector: '.sel', style: { 'overlay-color': t.selGlow, 'overlay-opacity': 0.34, 'overlay-padding': 6 } },
@@ -2018,7 +2033,8 @@ var MODEL = __MODEL_JSON__;
       (HAS_IMPLEMENTS ? '<br><span style="color:' + t.pageEdge + '">- - \u25B7 dashed, hollow head</span> = implements an abstraction' : '') +
       (HAS_WEAK ? '<br><span style="color:' + t.weakEdge + '">thin grey</span> = uses a type of that project · <span style="color:' + t.weakEdge + '">\u00B7\u00B7\u00B7 dotted</span> = declared, nothing used yet' : '') +
       relationLegend(t) +
-      (Object.keys(changedSet).length ? '<br><span style="color:' + t.warn + '">\\u25A3 amber halo</span> = touched by the changes under review' : '');
+      (Object.keys(changedSet).length ? '<br><span style="color:' + t.warn + '">\\u25A3 amber halo</span> = touched by the changes under review' : '') +
+      (Object.keys(findingMarkSet).length ? '<br><span style="color:' + t.relBad + '">\\u25CF</span> <span style="color:' + t.warn + '">\\u25CF</span> <span style="color:' + t.relUnknown + '">\\u25CF</span> dot = the highest open agent-review finding (error, warning, note)' : '');
   }
 
   // ---- view layout ---------------------------------------------------------------
@@ -4620,6 +4636,19 @@ var MODEL = __MODEL_JSON__;
     if (fit) fitView();
     if (typeof edgeRouter !== 'undefined' && edgeRouter) edgeRouter.schedule();
     applyChangedMarks();
+    applyFindingMarks();
+    applyHighlight();
+  }
+  // The node a component shows as in this view: itself, its inner tile, or (when it sits inside a box this
+  // view shows closed) the box that holds it; none when the view does not draw it.
+  function nodeForComponent(id) {
+    var n = cy.getElementById(CN(id));
+    if (!n.length) n = cy.getElementById(IN('component', id));
+    if (!n.length && compById[id] && state.view.kind !== 'types' && state.view.kind !== 'databases') {
+      var holder = childOfScopeContaining(id, state.view);
+      if (holder) n = cy.getElementById(anchorNodeId(holder));
+    }
+    return n;
   }
   // Mark the components the changes under review touch: the node itself, its inner tile, or (when it sits
   // inside a box this view shows closed) the box that holds it, so no change hides behind a drill.
@@ -4627,20 +4656,75 @@ var MODEL = __MODEL_JSON__;
     if (typeof cy === 'undefined' || !cy) return;
     cy.nodes().removeClass('changedNode');
     Object.keys(changedSet).forEach(function (id) {
-      var n = cy.getElementById(CN(id));
-      if (!n.length) n = cy.getElementById(IN('component', id));
-      if (!n.length && compById[id] && state.view.kind !== 'types' && state.view.kind !== 'databases') {
-        var holder = childOfScopeContaining(id, state.view);
-        if (holder) n = cy.getElementById(anchorNodeId(holder));
-      }
+      var n = nodeForComponent(id);
       if (n.length) n.addClass('changedNode');
     });
+  }
+  // Mark each component's highest open finding with a dot: on the node, its inner tile, or the closed box
+  // holding it (the highest severity among the components a box holds wins).
+  var SEV_RANK = { note: 0, warning: 1, error: 2, critical: 3 };
+  function applyFindingMarks() {
+    if (typeof cy === 'undefined' || !cy) return;
+    cy.nodes().removeClass('sevDot sev-critical sev-error sev-warning sev-note');
+    var best = {};
+    Object.keys(findingMarkSet).forEach(function (id) {
+      var sev = findingMarkSet[id];
+      if (!(sev in SEV_RANK)) return;
+      var n = nodeForComponent(id);
+      if (!n.length) return;
+      var key = n.id();
+      if (!best[key] || SEV_RANK[sev] > SEV_RANK[best[key].sev]) best[key] = { n: n, sev: sev };
+    });
+    Object.keys(best).forEach(function (key) { best[key].n.addClass('sevDot sev-' + best[key].sev); });
+  }
+  function setFindingSeverities(marks) {
+    findingMarkSet = {};
+    Object.keys(marks || {}).forEach(function (id) { findingMarkSet[id] = marks[id]; });
+    applyFindingMarks();
+    renderLegend();
   }
   function setChangedComponents(ids) {
     changedSet = {};
     (ids || []).forEach(function (id) { changedSet[id] = true; });
     applyChangedMarks();
+    applyHighlight();
     renderLegend();
+  }
+  // Host highlight (the dev page's "Changes only"): these components, the boxes that hold them and what they
+  // hold stay; everything else recedes, and the lines with it. null shows everything again.
+  var highlightSet = null;
+  function applyHighlight() {
+    if (typeof cy === 'undefined' || !cy) return;
+    var on = !!highlightSet;
+    if (document.body && document.body.classList) { if (on) document.body.classList.add('hlOn'); else document.body.classList.remove('hlOn'); }
+    cy.batch(function () {
+      cy.nodes().removeClass('hlDim');
+      if (!on) return;
+      var keep = {};
+      Object.keys(highlightSet).forEach(function (id) {
+        var n = nodeForComponent(id);
+        if (!n.length) return;
+        n.forEach(function (x) {
+          keep[x.id()] = true;
+          x.ancestors().forEach(function (a) { keep[a.id()] = true; });
+          x.descendants().forEach(function (d) { keep[d.id()] = true; });
+        });
+      });
+      // A box's opacity carries to what it holds: dim only the outermost box that is not kept.
+      cy.nodes().forEach(function (n) {
+        var p = n.parent();
+        if (!keep[n.id()] && (!p.length || keep[p.id()])) n.addClass('hlDim');
+      });
+    });
+  }
+  function setHighlight(ids) {
+    if (ids) {
+      highlightSet = {};
+      ids.forEach(function (id) { highlightSet[id] = true; });
+    } else {
+      highlightSet = null;
+    }
+    applyHighlight();
   }
   // Copy references: a small bar over the canvas names the selected component or dependsOn line and copies it.
   function copyButton(text, label) {
@@ -6577,6 +6661,23 @@ var MODEL = __MODEL_JSON__;
     return '<div class="openbtn"><button class="tbtn" data-openspec-kind="' + kind + '" data-openspec-id="' + esc(id) + '">\\u270E Open in Specs \\u2197</button></div>';
   }
 
+  // Host-provided panel extras (the dev page's agent review): opts.panelExtras(focus, mount) draws a section at
+  // the end of the details pane for what the panel shows (focus: { kind, id, scope } or null). It may return a
+  // cleanup, run before the next draw and when the canvas is torn down.
+  var panelExtrasCleanup = null;
+  function renderPanelExtras(focus) {
+    if (typeof opts === 'undefined' || !opts || typeof opts.panelExtras !== 'function') return;
+    var pane = panel.querySelector('[data-pane="details"]');
+    if (!pane) return;
+    var mount = document.createElement('div');
+    mount.className = 'pextras';
+    pane.appendChild(mount);
+    try {
+      var cleanup = opts.panelExtras(focus, mount);
+      if (typeof cleanup === 'function') panelExtrasCleanup = cleanup;
+    } catch (e) { /* ignore */ }
+  }
+
   function renderPanel() {
     var head = '', body = '', acts = '', projRef = null, rootPanel = false;
     // With nothing selected, describe the CURRENT VIEW SCOPE rather than the
@@ -6851,11 +6952,13 @@ var MODEL = __MODEL_JSON__;
     var actHtml = acts + (projRef ? projectActionsHtml(projRef) : '');
     var hasActs = actHtml !== '';
     var tab = hasActs && panelTab === 'actions' ? 'actions' : 'details';
+    if (panelExtrasCleanup) { try { panelExtrasCleanup(); } catch (e) { /* ignore */ } panelExtrasCleanup = null; }
     panel.innerHTML = '<div class="head">' + head + '</div>'
       + (hasActs ? '<div class="ptabs" role="tablist"><button class="ptab' + (tab === 'details' ? ' on' : '') + '" data-ptab="details">Details</button>'
         + '<button class="ptab' + (tab === 'actions' ? ' on' : '') + '" data-ptab="actions">Actions</button></div>' : '')
       + '<div class="body" data-pane="details"' + (tab === 'details' ? '' : ' hidden') + '>' + body + '</div>'
       + (hasActs ? '<div class="body actions" data-pane="actions"' + (tab === 'actions' ? '' : ' hidden') + '>' + actHtml + '</div>' : '');
+    renderPanelExtras(focusKind && focusId ? { kind: focusKind, id: focusId, scope: scopeFocus } : null);
 
     var ptabs = panel.querySelectorAll('[data-ptab]');
     for (var pti = 0; pti < ptabs.length; pti++) {

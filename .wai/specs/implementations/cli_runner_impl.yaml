@@ -4784,14 +4784,14 @@ methods:
     sourcePath: src/commands/approval.ts
     narrative:
       - stepNumber: 1
-        description: An action other than approve?
+        description: An action other than approve or ignore?
         type: branch
-        condition: an action is given and it is not approve
+        condition: an action is given and it is neither approve nor ignore
         onFalseStep: 3
       - stepNumber: 2
         description: >-
-          Refuse, naming the one action (`approve`) and that without one the command shows the
-          review
+          Refuse, naming the two actions (`approve`, `ignore <n...>`) and that without one the
+          command shows the review
         type: throw
         error: unknown review action
       - stepNumber: 3
@@ -4807,7 +4807,10 @@ methods:
         condition: the action is approve
         onFalseStep: 8
       - stepNumber: 5
-        description: Record the human's approval of that identity
+        description: >-
+          Record the human's approval of that identity (refused, naming each blocking finding and
+          `wairon review ignore <n> --review <at>`, while agent review is on and the agent review of
+          this identity names an open finding at or above the review gate)
         type: call
         targetComponent: cli_core_adapter
         targetMethod: approveDesign
@@ -4824,23 +4827,68 @@ methods:
         type: return
         outcome: approved
       - stepNumber: 8
+        label: ignoring
+        description: Ignoring (or restoring) findings?
+        type: branch
+        condition: the action is ignore
+        onFalseStep: 14
+      - stepNumber: 9
+        description: No finding numbers, or no --review?
+        type: branch
+        condition: no finding number is given, or --review is not given
+        onFalseStep: 11
+      - stepNumber: 10
+        description: >-
+          Refuse: name the findings by the numbers `wairon review` shows and the review they belong
+          to by --review, with the exact command `wairon review` prints (`wairon review ignore 2 3
+          --review <at> --reason "false positive"`, or `--undo 2` to restore one)
+        type: throw
+        error: 'name the findings and the review: wairon review ignore <n...> --review <at>'
+      - stepNumber: 11
+        description: >-
+          Rule on the findings of the agent review recorded at --review (passed as reviewedAt) for
+          that identity: each number less one as its position, with the --reason given, or with
+          --undo clearing their rulings (refused, writing nothing, when no agent review is stored,
+          when it is of an earlier design or a newer review replaced the one named, or for a number
+          it does not hold)
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: ruleFindings
+      - stepNumber: 12
+        description: Read whether the lock may run now
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: lockReadiness
+      - stepNumber: 13
+        description: >-
+          Print each finding ruled on (its number, severity and reference, and who ignored it, when
+          and why, or that it is open again), the review's verdict now under the review gate, and
+          whether the design may be approved and locked or what is still missing
+        type: return
+        outcome: ruled
+      - stepNumber: 14
         label: show
         description: Read what changed since the human last approved or locked
         type: call
         targetComponent: cli_core_adapter
         targetMethod: changedSinceReview
-      - stepNumber: 9
+      - stepNumber: 15
         description: Read whether the lock may run now, with the settings and the reviews of this identity
         type: call
         targetComponent: cli_core_adapter
         targetMethod: lockReadiness
-      - stepNumber: 10
+      - stepNumber: 16
         description: >-
           Print the baseline and the specs added, changed and removed since it (past a dozen per
-          kind the first few and a count), the settings with where each came from, the agent review
-          with its verdict and report when there is one (each finding with its reference, new or
-          recurrence, and its ruling when kept; how many claims were checked and left unchecked; the
-          components whose code was and was not examined), and whether this design is approved
+          kind the first few and a count), the settings with where each came from (the review gate
+          among them), the agent review with its recorded time, its verdict derived against the gate
+          and its report when there is one (each finding numbered by its stored position, from 1:
+          the stored order already puts security findings first, then by severity; with its
+          severity, security tag, reference, new or recurrence, and, when ignored, who ignored it,
+          when and why, marked ignored while keeping its number; how many claims were checked and
+          left unchecked; the components whose code was and was not examined), the open findings
+          that block approval with the exact command to ignore them (`wairon review ignore <n...>
+          --review <that recorded time> [--reason <text>]`), and whether this design is approved
           already or how to approve it (`wairon review approve`, or the dev page)
         type: return
         outcome: shown
@@ -4850,7 +4898,7 @@ methods:
       - stepNumber: 1
         description: Any setting to change?
         type: branch
-        condition: neither --by, --agent-review nor --reset is given
+        condition: neither --by, --agent-review, --review-gate nor --reset is given
         onFalseStep: 4
       - stepNumber: 2
         description: Read the settings in force
@@ -4866,8 +4914,8 @@ methods:
       - stepNumber: 4
         label: change
         description: >-
-          Refuse a --by other than human or agent and an --agent-review other than on or off, naming
-          the values
+          Refuse a --by other than human or agent, an --agent-review other than on or off, and a
+          --review-gate other than warning, error or critical, naming the values
         type: local
       - stepNumber: 5
         description: Change the settings at the machine level under --machine, else at this project's
@@ -5555,4 +5603,4 @@ lint:
           repair plans, generated files, skills, lock, packs, baselines, plugins, MCP)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-20T20:02:28.345Z'
+updatedAt: '2026-12-21T00:46:58.159Z'

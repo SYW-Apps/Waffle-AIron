@@ -567,6 +567,13 @@ methods:
         type: call
         targetComponent: dev_history_portal
         targetMethod: reset
+  - name: ruleFindings
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: ruleFindings
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-19T23:58:43.196Z'
+updatedAt: '2026-12-21T00:13:26.016Z'

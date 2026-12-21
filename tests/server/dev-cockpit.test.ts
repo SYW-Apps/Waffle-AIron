@@ -8,7 +8,8 @@ import { routeData } from '../../src/server/http.js';
 import { registerLocalDevProject } from '../../src/server/local-dev-registration.js';
 import { bootstrapInstance } from '../../src/server/instance-bootstrap.js';
 import { startDevSession } from '../../src/server/web-session.js';
-import { approval, approve, configure, family, familyProblem, origin, producers, review, run, settings } from '../../src/server/dev-commands.js';
+import { approval, approve, configure, family, familyProblem, origin, producers, review, ruleFindings, run, settings } from '../../src/server/dev-commands.js';
+import { recordAgentReview as recordCoreAgentReview } from '../../src/core/index.js';
 import { devStatus } from '../../src/server/webproject.js';
 import { cloneProject } from '../../src/core/index.js';
 import type { DevCommandResult, DevCommands, DevFamilyCommand } from '../../src/server/dev-commands.js';
@@ -151,10 +152,54 @@ describe('dev cockpit (sdd_host)', () => {
       expect(state.changed.baseline).toBe('lock');
       expect(state.changed.diff?.changed.some((p) => p.includes('worker'))).toBe(true);
       expect(state.changedComponents).toEqual(['worker']);
+      // Each changed spec carries its current design digest, keyed as the diff names it.
+      const named = [...state.changed.diff!.added, ...state.changed.diff!.changed];
+      expect(Object.keys(state.specDigests).sort()).toEqual([...named].sort());
+      const current = runWithProjectRoot(root, () => captureApprovedSpecs(root));
+      for (const [p, digest] of Object.entries(state.specDigests)) expect(digest).toBe(current[p]);
+    });
+
+    it('carries no spec digests without a baseline', () => {
+      expect(review(cfg, session).specDigests).toEqual({});
     });
 
     it('is refused outside the local development server', () => {
       expect(() => review({ ...cfg, devMode: false }, session)).toThrow(/not the local development server/);
+    });
+  });
+
+  describe('ruleFindings', () => {
+    /** Turn agent review on for the served project and record a review of the design as it stands with two findings. */
+    const recordTwo = () => {
+      configure(cfg, session, 'project', { agentReview: true });
+      return runWithProjectRoot(root, () => recordCoreAgentReview(identity(), 'reviewer-agent', 's-1', {
+        findings: [
+          { ref: 'dom/worker', text: 'First.', origin: 'new', severity: 'error' },
+          { ref: 'dom/worker', text: 'Second.', origin: 'new', severity: 'warning' },
+        ],
+        checked: [{ ref: 'dom', claim: 'dom holds', evidence: 'specs' }],
+        unchecked: [],
+      }));
+    };
+
+    it('ignores findings in bulk with their reasons, then restores one with undo', () => {
+      const recorded = recordTwo();
+      expect(recorded.verdict).toBe('changes');
+      const ruled = ruleFindings(cfg, session, recorded.at, [{ index: 0, reason: 'accepted' }, { index: 1, reason: 'wording' }]);
+      expect(ruled.verdict).toBe('approved');
+      expect(ruled.report!.findings.map((f) => f.ruling?.reason)).toEqual(['accepted', 'wording']);
+      expect(review(cfg, session).readiness.agentReview?.verdict).toBe('approved');
+      const restored = ruleFindings(cfg, session, recorded.at, [{ index: 0 }], true);
+      expect(restored.verdict).toBe('changes');
+      expect(restored.report!.findings[0].ruling).toBeUndefined();
+    });
+
+    it('refuses a stale review and a position it does not hold, and outside the local development server', () => {
+      const recorded = recordTwo();
+      expect(() => ruleFindings(cfg, session, '2026-01-01T00:00:00.000Z', [{ index: 0 }])).toThrow(/RULING_REVIEW_STALE/);
+      expect(() => ruleFindings(cfg, session, recorded.at, [{ index: 4 }])).toThrow(/RULING_FINDING_UNKNOWN/);
+      expect(() => ruleFindings({ ...cfg, devMode: false }, session, recorded.at, [{ index: 0 }])).toThrow(/not the local development server/);
+      expect(() => ruleFindings(cfg, session, recorded.at, [{ index: 0 }], false, 'nope')).toThrow(/no member project of that alias/);
     });
   });
 
@@ -465,6 +510,36 @@ describe('dev cockpit (sdd_host)', () => {
       const cmd = await call('POST', '/web/dev/commands', { command: 'generate' });
       expect(cmd.status).toBe(200);
       expect(cmd.json).toEqual({ command: 'generate', ok: true, output: ['generated'] });
+    });
+
+    it('serves the rule route: bulk ignore, undo, a 409 naming the code on a stale review, a 400 on a malformed body', async () => {
+      await startServer(cfg);
+      configure(cfg, session, 'project', { agentReview: true });
+      const recorded = runWithProjectRoot(root, () => recordCoreAgentReview(identity(), 'reviewer-agent', 's-1', {
+        findings: [
+          { ref: 'dom/worker', text: 'First.', origin: 'new', severity: 'critical' },
+          { ref: 'dom/worker', text: 'Second.', origin: 'new', severity: 'error' },
+        ],
+        checked: [{ ref: 'dom', claim: 'dom holds', evidence: 'specs' }],
+        unchecked: [],
+      }));
+      expect((await call('POST', '/web/dev/review/rule', { reviewedAt: recorded.at, rulings: [{ index: -1 }] })).status).toBe(400);
+      expect((await call('POST', '/web/dev/review/rule', { rulings: [{ index: 0 }] })).status).toBe(400);
+      const stale = await call('POST', '/web/dev/review/rule', { reviewedAt: '2026-01-01T00:00:00.000Z', rulings: [{ index: 0 }] });
+      expect(stale.status).toBe(409);
+      expect(stale.json.code).toBe('RULING_REVIEW_STALE');
+      const ruled = await call('POST', '/web/dev/review/rule', { reviewedAt: recorded.at, rulings: [{ index: 0, reason: 'a' }, { index: 1, reason: 'b' }] });
+      expect(ruled.status).toBe(200);
+      expect(ruled.json.verdict).toBe('approved');
+      expect((await call('POST', '/web/dev/review/approve', {})).status).toBe(200);
+      const undone = await call('POST', '/web/dev/review/rule', { reviewedAt: recorded.at, rulings: [{ index: 1 }], undo: true });
+      expect(undone.status).toBe(200);
+      expect(undone.json.verdict).toBe('changes');
+    });
+
+    it('does not serve the rule route outside dev mode', async () => {
+      await startServer({ ...cfg, devMode: false });
+      expect((await call('POST', '/web/dev/review/rule', { reviewedAt: 'x', rulings: [{ index: 0 }] })).status).not.toBe(200);
     });
 
     it('serves the review of a member project by its alias', async () => {
