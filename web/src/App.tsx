@@ -34,6 +34,7 @@ import { DevBanner } from './views/DevBanner';
 import { UpgradeGate } from './views/UpgradeGate';
 import { ApprovalBanner, ApprovalToggles, BranchChip, CockpitProvider, LockInPlaceButton, SettingsCog, useApproval, useCopyRef, useProjectActions, useReviewState } from './views/DevCockpit';
 import { markedSpecs, parseMoved } from './views/devCockpitLogic';
+import { shownAgentReview } from './views/reviewLogic';
 import { Select, Tabs } from './ui';
 import { devPageTitle, hostedPageTitle, projectLabel } from './views/devCockpitLogic';
 import { get, post, raw } from './api';
@@ -136,7 +137,11 @@ function DevCanvas() {
   const segments = splat.split('/').filter(Boolean);
   const route = (segments[0] === DEV_PROJECT_ID ? segments.slice(1) : segments).join('/');
   const nav = useNavigate();
-  const changedComponents = useReviewState()?.changedComponents;
+  const reviewState = useReviewState();
+  const changedComponents = reviewState?.changedComponents;
+  const agentReview = useMemo(() => shownAgentReview(reviewState), [reviewState]);
+  const [changesOnly, setChangesOnly] = useState(false);
+  const changedCount = changedComponents?.length ?? 0;
   const copyRef = useCopyRef();
   const projectActions = useProjectActions();
   // The network view is the app's own, beside the engine, as on the hosted canvas.
@@ -150,12 +155,25 @@ function DevCanvas() {
   return (
     <div className="canvas-view">
       <div className="lock-inplace">
+        {changedCount > 0 && (
+          <button
+            type="button"
+            className={`syw-button btn-sm changes-only-toggle${changesOnly ? ' syw-button--primary' : ''}`}
+            aria-pressed={changesOnly}
+            data-tip={changesOnly ? 'Show every component again' : 'Dim everything but the components changed since the approval'}
+            onClick={() => setChangesOnly((v) => !v)}
+          >
+            Changes only <span className="changes-only-count">{changedCount}</span>
+          </button>
+        )}
         <LockInPlaceButton />
       </div>
       <CanvasView
         projectId={DEV_PROJECT_ID}
         route={route}
         changedComponents={changedComponents}
+        changesOnly={changesOnly && changedCount > 0}
+        agentReview={agentReview}
         onCopyRef={(t) => void copyRef(t)}
         projectActions={projectActions.projectActions}
         onProjectAction={projectActions.onProjectAction}
