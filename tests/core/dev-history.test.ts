@@ -26,7 +26,7 @@ vi.mock('../../src/core/staged-tree.js', async (importActual) => {
 });
 
 import { setProjectRoot, runWithProjectRoot } from '../../src/utils/fs.js';
-import { invalidateSpecCache, loadSystemSpec, saveSystemSpec, lockTree, unlockTree } from '../../src/core/specs.js';
+import { invalidateSpecCache, loadSystemSpec, saveSystemSpec, saveTypeSpec, lockTree, unlockTree } from '../../src/core/specs.js';
 import { devHistory, checkpointNameProblem } from '../../src/core/dev-history.js';
 import { checkpointStore } from '../../src/core/checkpoint-store.js';
 import { historyLogStore } from '../../src/core/history-log-store.js';
@@ -293,7 +293,12 @@ describe('reset', () => {
     bind(root);
     const logged = logLines(root).length;
     const outcome = reset('one', { dryRun: true });
-    expect(outcome).toEqual({ source: 'one', projects: [{ projectId: 'shop', from: 'one' }], discarded: true, wrote: false });
+    expect(outcome).toEqual({
+      source: 'one',
+      projects: [{ projectId: 'shop', from: 'one', changes: { added: [], changed: ['.wai/specs/.index.yaml'], removed: [], moved: [] } }],
+      discarded: true,
+      wrote: false,
+    });
     expect(visionOf(root)).toBe('v2');
     expect(stagingLeft(root)).toEqual([]);
     expect(logLines(root).length).toBe(logged);
@@ -301,6 +306,72 @@ describe('reset', () => {
     bind(root);
     expect(() => reset('one')).toThrow(/dev holds changes no checkpoint holds/);
     expect(visionOf(root)).toBe('v2');
+  });
+
+  it('names what a dry run would change, dev as the baseline: added, changed, removed and moved by kind and id', () => {
+    const root = mkTmp();
+    initProject(root, 'shop', 'v1');
+    // Each type written where the tree keeps it; its file answered relative to the root.
+    const addType = (id: string): string => runWithProjectRoot(root, () => {
+      invalidateSpecCache();
+      saveTypeSpec({ kind: 'value-object', id, name: id, description: id, fields: [], methods: [], createdAt: now, updatedAt: now } as never);
+      invalidateSpecCache();
+      const specs = path.join(root, '.wai', 'specs');
+      const file = (fs.readdirSync(specs, { recursive: true }) as string[])
+        .find((f) => fs.statSync(path.join(specs, f)).isFile() && new RegExp(`^id: ${id}$`, 'm').test(fs.readFileSync(path.join(specs, f), 'utf8')));
+      return path.relative(root, path.join(specs, file!)).split(path.sep).join('/');
+    });
+    const alpha = addType('alpha');
+    const beta = addType('beta');
+    bind(root);
+    take('one');
+    // After the checkpoint: the L0 changes, alpha moves to another file, beta goes, gamma comes.
+    setVision(root, 'v2');
+    const alphaMoved = alpha.replace(/alpha(?=[^/]*$)/, 'alpha-moved');
+    fs.renameSync(path.join(root, alpha), path.join(root, alphaMoved));
+    fs.rmSync(path.join(root, beta));
+    const gamma = addType('gamma');
+    bind(root);
+    const outcome = reset('one', { dryRun: true });
+    expect(outcome.projects[0]!.changes).toEqual({
+      added: [beta],
+      changed: ['.wai/specs/.index.yaml'],
+      removed: [gamma],
+      moved: [`${alphaMoved} -> ${alpha}`],
+    });
+    // Nothing of the staging is compared or left behind.
+    expect(JSON.stringify(outcome)).not.toContain('.wai-staging-');
+    expect(stagingLeft(root)).toEqual([]);
+    expect(visionOf(root)).toBe('v2');
+  });
+
+  it('compares a contained part\'s specs too, under members/<alias>/', () => {
+    const root = mkTmp();
+    const part = path.join(root, 'parts', 'core');
+    initProject(root, 'shop', 'v1', 'members:\n  core: parts/core\n');
+    // A part holds subsystems: one, written into the part's own specs folder.
+    const subsystem = path.join(part, '.wai', 'specs', 'core', '.index.yaml');
+    fs.mkdirSync(path.dirname(subsystem), { recursive: true });
+    const subsystemYaml = (note: string) => `id: core\nname: core\ndescription: ${note}\nparentSystem: ${path.basename(root)}\npublicInterfaces: []\ntrustedLinks: []\ncreatedAt: '${now}'\nupdatedAt: '${now}'\n`;
+    fs.writeFileSync(subsystem, subsystemYaml('first'));
+    bind(root);
+    take('one');
+    fs.writeFileSync(subsystem, subsystemYaml('moved on'));
+    bind(root);
+    const changes = reset('one', { dryRun: true }).projects[0]!.changes!;
+    expect(changes.changed.filter((key) => key.startsWith('members/core/'))).toHaveLength(1);
+    expect(stagingLeft(root)).toEqual([]);
+  });
+
+  it('a dry run of an unchanged dev names no change; a real reset carries no changes', () => {
+    const root = mkTmp();
+    initProject(root, 'shop', 'v1');
+    bind(root);
+    take('one');
+    const dry = reset('one', { dryRun: true });
+    expect(dry.projects[0]!.changes).toEqual({ added: [], changed: [], removed: [], moved: [] });
+    bind(root);
+    expect(reset('one').projects[0]).not.toHaveProperty('changes');
   });
 
   it('resets without --discard when one checkpoint holds dev as it stands', () => {

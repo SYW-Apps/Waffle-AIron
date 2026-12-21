@@ -2,7 +2,7 @@ import { http } from '../../io/index.js';
 import { WaironError } from '../../utils/errors.js';
 import type { TreeExportResult, TreeImportResult } from '../../core/treetransfer.js';
 import { CommitFailure } from '../../core/commit-failure.js';
-import type { Checkpoint, CheckpointAnswer, ResetOutcome } from '../../models/history.js';
+import { specChangeLines, type Checkpoint, type CheckpointAnswer, type ResetOutcome } from '../../models/history.js';
 
 // ---------------------------------------------------------------------------
 // cli_remote_adapter — sdd_cli's client hop onto a REMOTE sdd_host instance.
@@ -327,6 +327,8 @@ export async function resetRemoteDev(target: RemoteTarget, source: string, disca
   for (const project of outcome.projects) {
     const who = project.alias !== undefined ? `${project.alias} (${project.projectId})` : project.projectId;
     lines.push(`  ${who}: ${project.from}${project.key !== undefined ? ` (release key ${project.key.slice(0, 12)})` : ''}`);
+    // A dry run: what the reset would change in its design (+ added, ~ changed, - removed, > moved).
+    if (project.changes !== undefined) lines.push(...specChangeLines(project.changes));
   }
   if (outcome.discarded) {
     lines.push(outcome.wrote

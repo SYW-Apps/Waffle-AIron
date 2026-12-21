@@ -8,7 +8,7 @@ import { routeData } from '../../src/server/http.js';
 import { registerLocalDevProject } from '../../src/server/local-dev-registration.js';
 import { bootstrapInstance } from '../../src/server/instance-bootstrap.js';
 import { startDevSession } from '../../src/server/web-session.js';
-import { approval, approve, configure, family, familyProblem, origin, producers, review, ruleFindings, run, settings } from '../../src/server/dev-commands.js';
+import { approval, approve, configure, family, familyProblem, findings, origin, producers, review, ruleFindings, run, settings } from '../../src/server/dev-commands.js';
 import { recordAgentReview as recordCoreAgentReview } from '../../src/core/index.js';
 import { devStatus } from '../../src/server/webproject.js';
 import { cloneProject } from '../../src/core/index.js';
@@ -227,6 +227,21 @@ describe('dev cockpit (sdd_host)', () => {
 
     it('is refused outside the local development server', () => {
       expect(() => approve({ ...cfg, devMode: false }, session)).toThrow(/not the local development server/);
+    });
+  });
+
+  describe('findings', () => {
+    it('answers the served project\'s findings as the lock judges them, read off the serving thread', async () => {
+      const pending = findings(cfg, session);
+      // The serving thread stays free meanwhile: the approval state answers before the findings do.
+      expect(approval(cfg, session).approved).toBe(false);
+      const result = await pending;
+      expect(Array.isArray(result.issues)).toBe(true);
+      expect(typeof result.valid).toBe('boolean');
+    }, 60_000);
+
+    it('is refused outside the local development server', async () => {
+      await expect(findings({ ...cfg, devMode: false }, session)).rejects.toThrow(/not the local development server/);
     });
   });
 

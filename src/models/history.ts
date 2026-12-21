@@ -145,6 +145,84 @@ export interface ProjectReset {
   from: string;
   /** The release key id of the version it is reset to; absent for a checkpoint. */
   key?: string;
+  /** Dry run only: what the reset would change in its design, dev as the baseline. */
+  changes?: SpecChanges;
+}
+
+/**
+ * spec_changes — what replacing one design with another would change, compared
+ * by the approval keys of their spec files and nothing else (no history is read).
+ */
+export interface SpecChanges {
+  /** Spec paths the replacement holds and the current design does not. */
+  added: string[];
+  /** Spec paths both hold with a different design digest. */
+  changed: string[];
+  /** Spec paths the current design holds and the replacement does not. */
+  removed: string[];
+  /** `<current path> -> <new path>`, with ` (changed)` when its digest differs too; in neither added nor removed. */
+  moved: string[];
+}
+
+/** One spec file as the comparison reads it: its kind, its id and its design digest. */
+export interface ComparedSpec {
+  kind: string;
+  id: string;
+  digest: string;
+}
+
+/**
+ * The changes from the current design to its replacement, each by its approval
+ * key: a key on one side only is added or removed, unless a spec of the same
+ * kind and id sits at another key on the other side, which makes it moved.
+ */
+export function specChanges(current: Record<string, ComparedSpec>, replacement: Record<string, ComparedSpec>): SpecChanges {
+  const changed: string[] = [];
+  const onlyCurrent: string[] = [];
+  for (const key of Object.keys(current).sort()) {
+    const next = replacement[key];
+    if (next === undefined) onlyCurrent.push(key);
+    else if (next.digest !== current[key]!.digest) changed.push(key);
+  }
+  const onlyReplacement = Object.keys(replacement).filter((key) => current[key] === undefined).sort();
+  // A spec of the same kind and id on each side, at another key: moved, never added and removed.
+  const identity = (spec: ComparedSpec): string => `${spec.kind}\u0000${spec.id}`;
+  const waiting = new Map<string, string[]>();
+  for (const key of onlyReplacement) {
+    const id = identity(replacement[key]!);
+    waiting.set(id, [...(waiting.get(id) ?? []), key]);
+  }
+  const moved: string[] = [];
+  const removed: string[] = [];
+  const taken = new Set<string>();
+  for (const key of onlyCurrent) {
+    const spec = current[key]!;
+    const target = spec.id === '' ? undefined : waiting.get(identity(spec))?.shift();
+    if (target === undefined) {
+      removed.push(key);
+      continue;
+    }
+    taken.add(target);
+    moved.push(`${key} -> ${target}${replacement[target]!.digest !== spec.digest ? ' (changed)' : ''}`);
+  }
+  const added = onlyReplacement.filter((key) => !taken.has(key));
+  return { added, changed, removed, moved };
+}
+
+/** A dry run's changes for one project as printed lines, indented under the project's own line. */
+export function specChangeLines(changes: SpecChanges, indent = '    '): string[] {
+  const lines = [
+    ...changes.added.map((key) => `${indent}+ ${key}`),
+    ...changes.changed.map((key) => `${indent}~ ${key}`),
+    ...changes.removed.map((key) => `${indent}- ${key}`),
+    ...changes.moved.map((move) => `${indent}> ${move}`),
+  ];
+  return lines.length > 0 ? lines : [`${indent}no spec would change`];
+}
+
+/** Whether a reset would change nothing in a project's design. */
+export function noSpecChanges(changes: SpecChanges): boolean {
+  return changes.added.length + changes.changed.length + changes.removed.length + changes.moved.length === 0;
 }
 
 /** reset_outcome — what each project of the family is (or, on a dry run, would be) reset to. */

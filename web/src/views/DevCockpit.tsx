@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { get, mcpCall, post } from '../api';
+import { get, post } from '../api';
 import { AsyncButton, AsyncView, Badge, Button, ErrorNote, Modal, Select, Spinner, useAsync, useToast } from '../ui';
 import { SywSegmented } from '@syw/design-react';
 import { ThemeSections } from '../ThemeControls';
@@ -96,6 +96,17 @@ const DEV_PROJECT_ID = 'local';
 interface Findings {
   errors: any[];
   warnings: any[];
+}
+
+/**
+ * The served project's findings as the lock judges them, read from the dev server's own route: it
+ * validates on the validation thread, so an Approve clicked meanwhile is answered at once (an MCP
+ * sdd_validate_tree call would hold the server until it finished).
+ */
+async function devFindings(): Promise<Findings> {
+  const r = await get<{ issues?: Array<{ severity: string }> }>('/web/dev/findings');
+  const issues = r.issues ?? [];
+  return { errors: issues.filter((i) => i.severity === 'error'), warnings: issues.filter((i) => i.severity === 'warning') };
 }
 
 interface Cockpit {
@@ -707,8 +718,7 @@ export function LockModal(props: {
   const [result, setResult] = useState<DevCommandResult | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const findings = useAsync<Findings>(async () => {
-    const r = await mcpCall<Findings>(DEV_PROJECT_ID, 'sdd_validate_tree', { all: true });
-    return { errors: r.errors ?? [], warnings: r.warnings ?? [] };
+    return devFindings();
   }, []);
   const moved = parseMoved(approval?.verdict.moved);
 
@@ -1203,10 +1213,7 @@ function ReviewScreen(props: { onClose: () => void; initialMember?: string }) {
   // The member an Approve was served for in this dialog (null: the served project), before the review read shows it.
   const [approvedHere, setApprovedHere] = useState<{ member?: string } | null>(null);
   const findings = useAsync<Findings>(
-    async () => {
-      const r = await mcpCall<Findings>(DEV_PROJECT_ID, 'sdd_validate_tree', { all: true });
-      return { errors: r.errors ?? [], warnings: r.warnings ?? [] };
-    },
+    async () => devFindings(),
     [],
     [`project:${DEV_PROJECT_ID}`],
   );

@@ -148,7 +148,9 @@ describe('recordAgentReview', () => {
     expect(() => recordAgentReview(cfg, writer, PROJECT, { findings: [], checked: [], unchecked: [] }, 'agent', 's')).toThrow(/REVIEW_UNACCOUNTED/);
 
     const found = [{ ref: 'kb/x', text: 'A finding.', origin: 'new' as const, severity: 'error' as const }];
-    const review = recordAgentReview(cfg, writer, PROJECT, report(found), 'reviewer-agent', 's-9');
+    const { review, gate } = recordAgentReview(cfg, writer, PROJECT, report(found), 'reviewer-agent', 's-9');
+    // Answered with the gate it was judged against.
+    expect(gate).toBe('error');
 
     expect(review).toMatchObject({ by: 'agent', verdict: 'changes', report: { findings: found }, session: 's-9', reviewer: { id: 'reviewer-agent', source: 'agent' } });
     const [event] = queryAuditEvents(dataDir, { action: 'design.reviewed' });
@@ -159,7 +161,7 @@ describe('recordAgentReview', () => {
   it('defaults the session to the caller token when none is given', () => {
     configureProject(cfg, MASTER, PROJECT, { agentReview: true });
     const writer = person('u-writer', ['project:write']);
-    expect(recordAgentReview(cfg, writer, PROJECT, report(), 'agent', '').session).toBe('k-u-writer');
+    expect(recordAgentReview(cfg, writer, PROJECT, report(), 'agent', '').review.session).toBe('k-u-writer');
   });
 });
 
@@ -287,7 +289,7 @@ describe('ruleFindings', () => {
   it('needs approval:decide over the project: a writer (the reviewer it acts for) is refused', () => {
     configureProject(cfg, MASTER, PROJECT, { agentReview: true });
     const writer = person('u-writer', ['project:read', 'project:write']);
-    const review = recordAgentReview(cfg, writer, PROJECT, two(), 'reviewer-agent', 's-1');
+    const { review } = recordAgentReview(cfg, writer, PROJECT, two(), 'reviewer-agent', 's-1');
     expect(() => ruleFindings(cfg, writer, PROJECT, review.at, [{ index: 0, reason: 'mine' }])).toThrow(ForbiddenError);
     expect(() => ruleFindings(cfg, null, PROJECT, review.at, [{ index: 0 }])).toThrow(/Unauthenticated/);
   });
@@ -295,7 +297,7 @@ describe('ruleFindings', () => {
   it('ignores several findings at once, unblocks approval, restores them with undo, and audits each at security level', () => {
     configureProject(cfg, MASTER, PROJECT, { agentReview: true });
     const decider = person('u-decider', ['project:read', 'project:write', 'approval:decide']);
-    const recorded = recordAgentReview(cfg, decider, PROJECT, two(), 'reviewer-agent', 's-1');
+    const recorded = recordAgentReview(cfg, decider, PROJECT, two(), 'reviewer-agent', 's-1').review;
     expect(recorded.verdict).toBe('changes');
 
     const ruled = ruleFindings(cfg, decider, PROJECT, recorded.at, [{ index: 0, reason: 'accepted risk' }, { index: 1, reason: 'out of scope' }]);
@@ -323,7 +325,7 @@ describe('ruleFindings', () => {
     configureProject(cfg, MASTER, PROJECT, { agentReview: true });
     const decider = person('u-decider', ['project:read', 'project:write', 'approval:decide']);
     expect(() => ruleFindings(cfg, decider, PROJECT, '2026-01-01T00:00:00.000Z', [{ index: 0 }])).toThrow(/RULING_REVIEW_MISSING/);
-    const recorded = recordAgentReview(cfg, decider, PROJECT, two(), 'reviewer-agent', 's-1');
+    const recorded = recordAgentReview(cfg, decider, PROJECT, two(), 'reviewer-agent', 's-1').review;
     expect(() => ruleFindings(cfg, decider, PROJECT, '2026-01-01T00:00:00.000Z', [{ index: 0 }])).toThrow(/RULING_REVIEW_STALE/);
     expect(() => ruleFindings(cfg, decider, PROJECT, recorded.at, [{ index: 5 }])).toThrow(/RULING_FINDING_UNKNOWN/);
     expect(queryAuditEvents(dataDir, { action: 'review.findings.ruled' })).toHaveLength(0);

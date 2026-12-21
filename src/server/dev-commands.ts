@@ -7,7 +7,8 @@ import type { ApprovalVerdict } from '../core/approval.js';
 import type { ApprovalSettings, ApprovalSettingsLevel, ApprovalSettingsOverride, DesignReview, LockReadiness, OriginReport, ReviewBaselineDiff } from '../core/index.js';
 import type { FindingRulingRequest } from '../core/reviews.js';
 import { describeApprover, lockRatified, type ProjectApproval } from '../models/lock.js';
-import { familyApprovals, computeApprovalId } from './adapters/validator.js';
+import { familyApprovals, computeApprovalId, validateAsCompleteAsync } from './adapters/validator.js';
+import type { ValidationResult } from '../core/validation.js';
 import type { HostConfig } from './types.js';
 import { gitHead, processes } from '../io/index.js';
 import * as instanceUpgrade from './upgrade.js';
@@ -313,6 +314,19 @@ export function origin(cfg: HostConfig, sessionId: string, fields?: boolean): Or
   const report = runWithProjectRoot(root, () => hostCore.diffOrigin(undefined, fields === true));
   // Step 6: the report.
   return report;
+}
+
+/**
+ * dev_cockpit_orchestrator.findings — the served project's findings as the lock
+ * judges them (the as-complete gate), run on the validation thread so an
+ * Approve sent while they are computed is answered at once. For the review
+ * screen and the lock dialog.
+ */
+export async function findings(cfg: HostConfig, sessionId: string): Promise<ValidationResult> {
+  // Steps 1-4: refused outside the local development server; the session authenticated; the served root.
+  const root = servedRoot(cfg, sessionId);
+  // Steps 5-6: the gate run off the serving thread, its findings answered.
+  return await runWithProjectRoot(root, async () => await validateAsCompleteAsync());
 }
 
 /** dev_cockpit_orchestrator.settings — the approval settings in force for the served project, each with the level it came from. */

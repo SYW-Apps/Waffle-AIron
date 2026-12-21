@@ -73,6 +73,8 @@ export {
   // design_review.summary and review_report.fromInput: the hosted sdd_review reads the report and answers the summary.
   summarizeReview,
   reviewReportFromInput,
+  // review_report.blocking: which findings of the hosted sdd_review's answer block under the gate.
+  blockingFindings,
   // The dev page's approval state: the bound project's lock record, and what that lock says
   // about the tree as it stands.
   approvalRecord,

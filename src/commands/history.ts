@@ -3,7 +3,7 @@ import { assertProjectInitialized } from '../config/paths.js';
 import { getProjectRoot } from '../utils/fs.js';
 import { resolveTarget, checkpointAttached, checkpointsAttached, removeCheckpointAttached, resetAttached } from './remote.js';
 import { localApprover, takeCheckpoint, listCheckpoints, removeCheckpoint, resetDev } from './adapters/core.js';
-import type { Checkpoint, ResetOutcome } from '../models/history.js';
+import { specChangeLines, type Checkpoint, type ResetOutcome } from '../models/history.js';
 
 // ---------------------------------------------------------------------------
 // `wairon checkpoint [name] [--keep] | list | remove <name>` and
@@ -128,6 +128,8 @@ function printReset(outcome: ResetOutcome): void {
   for (const project of outcome.projects) {
     const who = project.alias !== undefined ? `${project.alias} (${project.projectId})` : project.projectId;
     console.log(`  ${who}: ${project.from}${project.key !== undefined ? ` (release key ${project.key.slice(0, 12)})` : ''}`);
+    // A dry run: what the reset would change in its design (+ added, ~ changed, - removed, > moved).
+    if (project.changes !== undefined) for (const line of specChangeLines(project.changes)) console.log(line);
   }
   if (outcome.discarded) {
     logger.warn(outcome.wrote

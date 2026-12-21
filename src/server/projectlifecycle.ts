@@ -22,7 +22,8 @@ import { runWithProjectRoot } from '../utils/fs.js';
 import type { DevReviewState } from './dev-commands.js';
 import type { DesignReview, LockReadiness, ReviewBaselineDiff, ReviewReport } from '../core/index.js';
 import type { FindingRulingRequest } from '../core/reviews.js';
-import type { ApproverIdentity } from '../models/lock.js';
+import { describeApprover, type ApproverIdentity } from '../models/lock.js';
+import type { FindingSeverity } from '../core/reviews.js';
 import type { LockRecord } from '../core/lockfile.js';
 import { evaluateCloneRequest, evaluateInitRequest, executeApprovedClone, executeApprovedInit } from './policy.js';
 import { impactHeadline } from '../models/pack-impact.js';
@@ -610,7 +611,7 @@ export function recordAgentReview(
   report: ReviewReport,
   reviewerLabel: string,
   session: string,
-): DesignReview {
+): RecordedReview {
   // Step 1.
   const principal = requirePrincipal(cfg, credential);
   // Steps 2-4: an agent reviewer acts for a writer, never as an approver.
@@ -638,8 +639,14 @@ export function recordAgentReview(
       metadata: JSON.stringify({ stateId: shortIdentity(stateId), verdict: review.verdict, reviewer: label }),
     }),
   );
-  // Step 13.
-  return review;
+  // Step 13: with the gate it was judged against.
+  return { review, gate: settings.reviewGate };
+}
+
+/** recorded_review: an agent review the hosted sdd_review recorded, with the review gate its verdict was derived against. */
+export interface RecordedReview {
+  review: DesignReview;
+  gate: FindingSeverity;
 }
 
 /**
@@ -1419,7 +1426,7 @@ export function checkpoint(
   if (decided.value !== 'yes') {
     throw new ForbiddenError(`caller may not ${action} this project's checkpoints: it needs ${needed} over it (decided at ${describeDecision(decided)})`);
   }
-  const by = approverOf(principal.subject).id;
+  const by = describeApprover(approverOf(principal.subject));
   const via = historyViaOf(principal, credential, agent);
   let answer: CheckpointAnswer;
   let members: HostedStageMember[] = [];
@@ -1550,7 +1557,7 @@ export function resetDev(
   // Step 5: the family authorized with project:write before anything of it is read or locked.
   const members = authorizeFamily(cfg, principal, projectId, PROJECT_WRITE_CAPABILITY);
   // Step 6: the ResetRequest.
-  const by = approverOf(principal.subject).id;
+  const by = describeApprover(approverOf(principal.subject));
   const via = historyViaOf(principal, credential, agent);
   // Step 7.
   const outcome = hostedDevHistory.reset(cfg, projectId, { source, discard: discard === true, dryRun: dryRun === true, by, via }, members);
