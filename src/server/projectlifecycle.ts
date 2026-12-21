@@ -607,7 +607,7 @@ export function recordAgentReview(
   // AGENT_REVIEW_NOT_ENABLED while the settings ask for no agent review.
   const label = agentLabelOf(principal, reviewerLabel);
   const review = runWithProjectRoot(root, () =>
-    hostCore.recordAgentReview(stateId, label, session || sessionOf(principal) || 'unknown session', verdict, report, root, settings));
+    hostCore.recordAgentReview(stateId, label, session || sessionOf(principal) || 'unknown session', report, root, settings));
   // Steps 9-12.
   tryAppendAudit(
     cfg,

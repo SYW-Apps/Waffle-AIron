@@ -83,7 +83,7 @@ export function reviewDesign(client: string, session: string, verdict: 'approved
       return errText(`sdd_review refused: the design has ${errors.length} error(s), so it is not reviewed as lockable. Fix them and review again; nothing was recorded.\n${listed}`);
     }
     // Steps 5-6: the identity, and the review recorded for it.
-    const review = recordAgentReview(currentApprovalId(), client, session, verdict, report);
+    const review = recordAgentReview(currentApprovalId(), client, session, report);
     // Step 7: the answer, the review's summary: never the per-spec digests the store keeps beside it.
     const summary: ReviewSummary = summarizeReview(review);
     return structured(

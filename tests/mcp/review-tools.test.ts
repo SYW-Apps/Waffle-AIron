@@ -235,7 +235,7 @@ describe('approval tools', () => {
       root = project();
       portal.configureApproval('project', { agentReview: true });
       portal.approveDesign(identity());
-      portal.recordAgentReview(identity(), 'reviewer', 'sess-1', 'approved', REPORT);
+      portal.recordAgentReview(identity(), 'reviewer', 'sess-1', REPORT);
       let ran = false;
       lockDesign('review-test', 'sess-1', () => { ran = true; return ''; });
       expect(ran).toBe(true);

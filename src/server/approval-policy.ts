@@ -105,7 +105,7 @@ export function resolveApprovalSettings(projectId: string, policy: HostedApprova
     agentReview = instance.agentReview;
     agentReviewFrom = 'instance';
   }
-  return { approver, approverFrom, agentReview, agentReviewFrom };
+  return { approver, approverFrom, agentReview, agentReviewFrom, reviewGate: 'error', reviewGateFrom: 'default' };
 }
 
 // ── approval_policy_store ────────────────────────────────────────────────────

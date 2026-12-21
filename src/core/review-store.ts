@@ -47,7 +47,20 @@ function parseReview(text: string): DesignReview | null {
     if (!ok) return null;
     // A review written before the report existed carried string findings: read it without them.
     const { findings: _old, ...rest } = v as DesignReview & { findings?: unknown };
-    return rest as DesignReview;
+    const review = rest as DesignReview;
+    // A ruling stored as plain text before FindingRuling existed reads as one whose reason is that
+    // text, by unknown, at the time of the review that holds it.
+    if (review.report && Array.isArray(review.report.findings)) {
+      review.report = {
+        ...review.report,
+        findings: review.report.findings.map((finding) => {
+          const held = (finding as { ruling?: unknown }).ruling;
+          if (typeof held !== 'string') return finding;
+          return { ...finding, ruling: { by: 'unknown', at: review.at, ...(held.length > 0 ? { reason: held } : {}) } };
+        }),
+      };
+    }
+    return review;
   } catch {
     return null;
   }
@@ -75,6 +88,22 @@ export class ReviewStore {
   latest(by: ApprovalApprover): DesignReview | null {
     const text = readOrNull(reviewFile(by));
     return text === null ? null : parseReview(text);
+  }
+
+  /**
+   * Replace the latest agent review with this one only while the stored agent review is still the
+   * one it replaces (the same stateId and recorded time); false, writing nothing, otherwise.
+   */
+  swap(review: DesignReview, stateId: string, at: string): boolean {
+    // Step 1: agent.yaml as it is stored now; absent, unreadable or unparsable is none.
+    const text = readOrNull(reviewFile('agent'));
+    const held = text === null ? null : parseReview(text);
+    // Steps 2-3: no longer the expected review: answer false, writing nothing.
+    if (!held || held.stateId !== stateId || held.at !== at) return false;
+    // Step 4: write the review over the one just read.
+    files.writeText(reviewFile('agent'), serializeYaml(review));
+    // Step 5.
+    return true;
   }
 
   /** Record where the dev server serves this project. */

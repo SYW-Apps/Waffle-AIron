@@ -13,6 +13,7 @@ import { computeApprovalId } from '../../src/core/validation.js';
 import * as portal from '../../src/core/index.js';
 import { ReviewStore } from '../../src/core/review-store.js';
 import { ApprovalSettingsStore } from '../../src/core/approval-settings.js';
+import { ReviewOrchestrator } from '../../src/core/reviews.js';
 import type { SubsystemSpec, ComponentSpec } from '../../src/models/index.js';
 
 // ---------------------------------------------------------------------------
@@ -111,15 +112,15 @@ describe('approval settings and reviews', () => {
   describe('settings and configure', () => {
     it('resolves to a human approver with agent review off, from the built-in default', () => {
       root = project();
-      expect(portal.approvalSettings()).toEqual({ approver: 'human', approverFrom: 'default', agentReview: false, agentReviewFrom: 'default' });
+      expect(portal.approvalSettings()).toEqual({ approver: 'human', approverFrom: 'default', agentReview: false, agentReviewFrom: 'default', reviewGate: 'error', reviewGateFrom: 'default' });
     });
 
     it('takes each field from the project, else the machine, and says which level it came from', () => {
       root = project();
       portal.configureApproval('machine', { approver: 'agent', agentReview: true });
-      expect(portal.approvalSettings()).toEqual({ approver: 'agent', approverFrom: 'machine', agentReview: true, agentReviewFrom: 'machine' });
+      expect(portal.approvalSettings()).toEqual({ approver: 'agent', approverFrom: 'machine', agentReview: true, agentReviewFrom: 'machine', reviewGate: 'error', reviewGateFrom: 'default' });
       portal.configureApproval('project', { agentReview: false });
-      expect(portal.approvalSettings()).toEqual({ approver: 'agent', approverFrom: 'machine', agentReview: false, agentReviewFrom: 'project', agentReviewRoot: expect.any(String) });
+      expect(portal.approvalSettings()).toEqual({ approver: 'agent', approverFrom: 'machine', agentReview: false, agentReviewFrom: 'project', agentReviewRoot: expect.any(String), reviewGate: 'error', reviewGateFrom: 'default' });
       // Another project root sees only the machine default.
       expect(portal.approvalSettings(path.join(root, 'elsewhere'))).toMatchObject({ approverFrom: 'machine', agentReview: true, agentReviewFrom: 'machine' });
     });
@@ -132,6 +133,7 @@ describe('approval settings and reviews', () => {
       // reset with one field: the other falls back to the wider level.
       expect(portal.configureApproval('project', { approver: 'human' }, true)).toEqual({
         approver: 'human', approverFrom: 'project', approverRoot: expect.any(String), agentReview: false, agentReviewFrom: 'default',
+        reviewGate: 'error', reviewGateFrom: 'default',
       });
       // reset with nothing: the override is gone.
       expect(portal.configureApproval('project', {}, true)).toMatchObject({ approverFrom: 'default', agentReviewFrom: 'default' });
@@ -152,6 +154,7 @@ describe('approval settings and reviews', () => {
       expect(portal.approvalSettings(member)).toEqual({
         approver: 'agent', approverFrom: 'family', approverRoot: familyRoot,
         agentReview: true, agentReviewFrom: 'family', agentReviewRoot: familyRoot,
+        reviewGate: 'error', reviewGateFrom: 'default',
       });
       // The member's own setting wins for its field; the other still follows the family.
       portal.configureApproval('project', { agentReview: false }, false, member);
@@ -163,12 +166,33 @@ describe('approval settings and reviews', () => {
     it('names where agent review was read when it refuses an agent review', () => {
       root = project();
       portal.configureApproval('project', { agentReview: false });
-      expect(() => portal.recordAgentReview(identity(), 'reviewer', 'session', 'approved', okReport())).toThrow(/agent review is off, from this project's own setting/);
+      expect(() => portal.recordAgentReview(identity(), 'reviewer', 'session', okReport())).toThrow(/agent review is off, from this project's own setting/);
     });
 
     it('refuses the default level', () => {
       root = project();
       expect(() => portal.configureApproval('default', { approver: 'agent' })).toThrow(/default level cannot be changed/);
+    });
+
+    it('refuses a review gate of note, and takes the gate through every level like the other fields', () => {
+      root = project();
+      expect(() => portal.configureApproval('project', { reviewGate: 'note' })).toThrow(/review gate is warning, error or critical/);
+      expect(new ApprovalSettingsStore().load().projects).toEqual({});
+      portal.configureApproval('machine', { reviewGate: 'critical' });
+      expect(portal.approvalSettings()).toMatchObject({ reviewGate: 'critical', reviewGateFrom: 'machine' });
+      expect(portal.approvalSettings()).not.toHaveProperty('reviewGateRoot');
+      portal.configureApproval('project', { reviewGate: 'warning' });
+      expect(portal.approvalSettings()).toMatchObject({ reviewGate: 'warning', reviewGateFrom: 'project', reviewGateRoot: expect.any(String) });
+      // A member project without its own gate follows the family root's.
+      const member = path.join(root, 'core');
+      fs.mkdirSync(path.join(member, '.wai', 'specs'), { recursive: true });
+      fs.writeFileSync(path.join(member, '.wai', 'project.yaml'), JSON.stringify({ schemaVersion: '1.0.0', name: 'core', projectType: 'backend', rules: {}, createdAt: now, updatedAt: now }));
+      const config = JSON.parse(fs.readFileSync(path.join(root, '.wai', 'project.yaml'), 'utf8')) as Record<string, unknown>;
+      fs.writeFileSync(path.join(root, '.wai', 'project.yaml'), JSON.stringify({ ...config, members: { core: 'core' } }));
+      expect(portal.approvalSettings(member)).toMatchObject({ reviewGate: 'warning', reviewGateFrom: 'family', reviewGateRoot: portal.approvalSettings().reviewGateRoot });
+      // A stored gate of note (never written by configure) reads as unset.
+      fs.writeFileSync(path.join(configDir, 'approval.json'), JSON.stringify({ machine: { reviewGate: 'note' }, projects: {} }));
+      expect(portal.approvalSettings()).toMatchObject({ reviewGate: 'error', reviewGateFrom: 'default' });
     });
 
     it('keeps the settings in the settings folder, under the normalized project root', () => {
@@ -232,7 +256,7 @@ describe('approval settings and reviews', () => {
     it('refuses an agent review while the settings ask for none, with a matchable code', () => {
       root = project();
       let thrown: unknown;
-      try { portal.recordAgentReview(identity(), 'reviewer-bot', 's1', 'approved', okReport()); } catch (e) { thrown = e; }
+      try { portal.recordAgentReview(identity(), 'reviewer-bot', 's1', okReport()); } catch (e) { thrown = e; }
       expect((thrown as { code?: string }).code).toBe('AGENT_REVIEW_NOT_ENABLED');
       expect((thrown as Error).message).toContain('wairon approval --agent-review on');
       expect(new ReviewStore().latest('agent')).toBeNull();
@@ -244,7 +268,7 @@ describe('approval settings and reviews', () => {
       const id = identity();
       expect(portal.lockReadiness(id, 'locker-session').missing[0]).toMatch(/No agent has reviewed/);
 
-      const review = portal.recordAgentReview(id, 'reviewer-bot', 'reviewer-session', 'approved', okReport());
+      const review = portal.recordAgentReview(id, 'reviewer-bot', 'reviewer-session', okReport());
       expect(review.reviewer).toEqual({ id: 'reviewer-bot', source: 'agent' });
       expect(review.session).toBe('reviewer-session');
 
@@ -259,7 +283,7 @@ describe('approval settings and reviews', () => {
       portal.configureApproval('project', { approver: 'agent', agentReview: true });
       const before = identity();
       expect(portal.lockReadiness(before).lastAgentReview).toBeUndefined();
-      portal.recordAgentReview(before, 'reviewer-bot', 'reviewer-session', 'approved', okReport());
+      portal.recordAgentReview(before, 'reviewer-bot', 'reviewer-session', okReport());
       updateSpec('component', 'worker', { description: 'the design moved' });
       invalidateSpecCache();
       const now2 = portal.lockReadiness(identity());
@@ -278,38 +302,241 @@ describe('approval settings and reviews', () => {
       root = project();
       portal.configureApproval('project', { approver: 'agent', agentReview: true });
       const id = identity();
-      portal.recordAgentReview(id, 'self', 'same-session', 'approved', okReport());
+      portal.recordAgentReview(id, 'self', 'same-session', okReport());
       const own = portal.lockReadiness(id, 'same-session');
       expect(own.ready).toBe(true);
       expect(own.agentReview?.session).toBe('same-session');
       expect(portal.lockReadiness(id, 'other-session').ready).toBe(true);
     });
 
-    it('quotes the findings of an agent review that asked for changes', () => {
+    it('names each blocking finding of an agent review that asks for changes, with its number and the ignore command', () => {
       root = project();
       portal.configureApproval('project', { approver: 'agent', agentReview: true });
       const id = identity();
-      portal.recordAgentReview(id, 'reviewer-bot', 'r', 'changes', okReport([
-        { ref: 'dom/worker', text: 'The store holds state in the orchestrator.', origin: 'new' },
+      const review = portal.recordAgentReview(id, 'reviewer-bot', 'r', okReport([
+        { ref: 'dom/worker', text: 'The store holds state in the orchestrator.', severity: 'error', origin: 'new' },
+        { ref: 'dom/style', text: 'A clumsy name.', severity: 'note', origin: 'new' },
       ]));
+      expect(review.verdict).toBe('changes');
       const r = portal.lockReadiness(id, 'x');
       expect(r.ready).toBe(false);
       expect(r.agentReview?.verdict).toBe('changes');
-      expect(r.missing[0]).toContain('dom/worker: The store holds state in the orchestrator.');
+      expect(r.missing).toHaveLength(1);
+      expect(r.missing[0]).toContain('Finding 1 (error) dom/worker: The store holds state in the orchestrator.');
+      expect(r.missing[0]).toContain(`wairon review ignore 1 --review ${review.at}`);
+      expect(r.missing.join(' ')).not.toContain('dom/style');
     });
 
-    it('quotes only the open findings, leaving out the ones the human ruled on', () => {
+    it('derives the verdict from the findings against the review gate, on record and on every read', () => {
       root = project();
       portal.configureApproval('project', { approver: 'agent', agentReview: true });
       const id = identity();
-      portal.recordAgentReview(id, 'reviewer-bot', 'r', 'changes', okReport([
-        { ref: 'dom/ruled', text: 'An overruled claim.', origin: 'new', ruling: 'The design stands.' },
-        { ref: 'dom/open', text: 'An open claim.', origin: 'new' },
+      // A note and a warning do not block under the default gate (error).
+      const review = portal.recordAgentReview(id, 'bot', 'r', okReport([
+        { ref: 'a', text: 'wording', severity: 'note', origin: 'new' },
+        { ref: 'b', text: 'a gap', severity: 'warning', origin: 'new' },
       ]));
-      const missing = portal.lockReadiness(id, 'x').missing.join(' ');
-      expect(missing).toContain('Its open findings: dom/open: An open claim.');
-      expect(missing).not.toContain('dom/ruled');
-      expect(missing).not.toContain('not kept');
+      expect(review.verdict).toBe('approved');
+      expect(portal.lockReadiness(id).ready).toBe(true);
+      // Lowering the gate to warning changes the answer without a new review.
+      portal.configureApproval('project', { reviewGate: 'warning' });
+      const lowered = portal.lockReadiness(id);
+      expect(lowered.ready).toBe(false);
+      expect(lowered.agentReview?.verdict).toBe('changes');
+      expect(lowered.missing).toHaveLength(1);
+      expect(lowered.missing[0]).toContain('Finding 1 (warning) b: a gap');
+      // Raising it to critical clears an error finding.
+      portal.recordAgentReview(id, 'bot', 'r', okReport([{ ref: 'c', text: 'broken', severity: 'error', origin: 'new' }]));
+      expect(portal.lockReadiness(id).ready).toBe(false);
+      portal.configureApproval('project', { reviewGate: 'critical' });
+      expect(portal.lockReadiness(id).ready).toBe(true);
+    });
+
+    it('reads a finding without a severity as error', () => {
+      const finding: portal.ReviewFinding = { ref: 'a', text: 'old', origin: 'new' };
+      expect(portal.findingBlocks(finding, 'error')).toBe(true);
+      expect(portal.findingBlocks(finding, 'critical')).toBe(false);
+      expect(portal.findingBlocks({ ...finding, ruling: { by: 'me', at: now } }, 'note')).toBe(false);
+      expect(portal.blockingFindings(okReport([finding, { ...finding, severity: 'note' }, { ...finding, severity: 'critical' }]), 'error')).toEqual([0, 2]);
+    });
+
+    it('stores the findings sorted: security first, then severity, highest first, otherwise in the given order', () => {
+      root = project();
+      portal.configureApproval('project', { approver: 'agent', agentReview: true });
+      const review = portal.recordAgentReview(identity(), 'bot', 'r', okReport([
+        { ref: 'n1', text: 'a note', severity: 'note', origin: 'new' },
+        { ref: 'e1', text: 'an error', severity: 'error', origin: 'new' },
+        { ref: 'w1', text: 'a warning', severity: 'warning', origin: 'new', security: true },
+        { ref: 'c1', text: 'critical', severity: 'critical', origin: 'new' },
+        { ref: 'e2', text: 'another error', severity: 'error', origin: 'new' },
+        { ref: 's1', text: 'security note', severity: 'note', origin: 'new', security: true },
+      ]));
+      const order = ['w1', 's1', 'c1', 'e1', 'e2', 'n1'];
+      expect(review.report?.findings.map((f) => f.ref)).toEqual(order);
+      expect(new ReviewStore().latest('agent')?.report?.findings.map((f) => f.ref)).toEqual(order);
+    });
+
+    it('refuses a report whose finding carries a ruling (REVIEW_RULING_SENT), and one that accounts for nothing, storing nothing', () => {
+      root = project();
+      portal.configureApproval('project', { approver: 'agent', agentReview: true });
+      const id = identity();
+      const thrown = (fn: () => unknown): { code?: string; message: string } | undefined => {
+        try { fn(); } catch (e) { return e as { code?: string; message: string }; }
+        return undefined;
+      };
+      const sent = thrown(() => portal.recordAgentReview(id, 'bot', 'r', okReport([
+        { ref: 'dom/worker', text: 'A thing.', severity: 'error', origin: 'recurrence', ruling: { by: 'bot', at: now, reason: 'stands' } },
+      ])));
+      expect(sent?.code).toBe('REVIEW_RULING_SENT');
+      expect(sent?.message).toContain('report.findings[0].ruling (dom/worker: A thing.)');
+      expect(thrown(() => portal.recordAgentReview(id, 'bot', 'r', { findings: [], checked: [], unchecked: [] }))?.code).toBe('REVIEW_UNACCOUNTED');
+      expect(new ReviewStore().latest('agent')).toBeNull();
+      // A report of changes with no finding is no longer refused: its verdict is approved.
+      expect(portal.recordAgentReview(id, 'bot', 'r', okReport()).verdict).toBe('approved');
+    });
+
+    it('carries a human ruling onto an identical finding of the next review, once, and lets a changed one open again', () => {
+      root = project();
+      portal.configureApproval('project', { approver: 'agent', agentReview: true });
+      const id = identity();
+      const same = { ref: 'dom/a', spec: 'worker', text: 'Same claim.', severity: 'error' as const, origin: 'new' as const };
+      const first = portal.recordAgentReview(id, 'bot', 'r', okReport([same, { ...same, ref: 'dom/b', text: 'Will change.' }]));
+      const ruled = portal.ruleFindings(id, first.at, [{ index: 0, reason: 'a false positive' }, { index: 1 }], false, undefined, { id: 'robbe', source: 'git' });
+      expect(ruled.verdict).toBe('approved');
+      const second = portal.recordAgentReview(id, 'bot', 'r', okReport([
+        same, same, { ...same, ref: 'dom/b', text: 'Changed wording.' },
+      ]));
+      const findings = second.report?.findings ?? [];
+      expect(findings[0].ruling).toMatchObject({ by: 'robbe', reason: 'a false positive', via: 'carried' });
+      // The earlier ruling is carried at most once: the second identical finding stays open.
+      expect(findings[1].ruling).toBeUndefined();
+      // A finding changed in its text is open again.
+      expect(findings[2].ruling).toBeUndefined();
+      expect(second.verdict).toBe('changes');
+      // A severity change is a change too.
+      portal.ruleFindings(id, second.at, [{ index: 1 }, { index: 2 }]);
+      const third = portal.recordAgentReview(id, 'bot', 'r', okReport([{ ...same, severity: 'critical' }]));
+      expect(third.report?.findings[0].ruling).toBeUndefined();
+    });
+
+    it('refuses a human Approve while the agent review of this identity names a blocking finding (REVIEW_FINDINGS_OPEN)', () => {
+      root = project();
+      portal.configureApproval('project', { approver: 'human', agentReview: true });
+      const id = identity();
+      // No agent review of this identity yet: not refused here.
+      expect(portal.approveDesign(id).verdict).toBe('approved');
+      const review = portal.recordAgentReview(id, 'bot', 'r', okReport([
+        { ref: 'dom/a', text: 'Broken.', severity: 'critical', origin: 'new', security: true },
+        { ref: 'dom/b', text: 'Wording.', severity: 'note', origin: 'new' },
+      ]));
+      let thrown: { code?: string; message: string } | undefined;
+      try { portal.approveDesign(id); } catch (e) { thrown = e as { code?: string; message: string }; }
+      expect(thrown?.code).toBe('REVIEW_FINDINGS_OPEN');
+      expect(thrown?.message).toContain('1 (critical, security) dom/a: Broken.');
+      expect(thrown?.message).toContain(`wairon review ignore 1 --review ${review.at}`);
+      expect(thrown?.message).not.toContain('dom/b');
+      // Ignored, it no longer blocks.
+      portal.ruleFindings(id, review.at, [{ index: 0, reason: 'decided knowingly' }]);
+      expect(portal.approveDesign(id).verdict).toBe('approved');
+      // The settings a caller passes are the ones judged: with agent review off nothing is refused.
+      portal.ruleFindings(id, review.at, [{ index: 0 }], true);
+      expect(() => portal.approveDesign(id)).toThrow(/REVIEW_FINDINGS_OPEN/);
+      const off = { ...portal.approvalSettings(), agentReview: false };
+      expect(portal.approveDesign(id, undefined, undefined, off).verdict).toBe('approved');
+    });
+
+    it('rules on several findings at once, records who and why, and undoes rulings', () => {
+      root = project();
+      portal.configureApproval('project', { approver: 'agent', agentReview: true });
+      const id = identity();
+      const review = portal.recordAgentReview(id, 'bot', 'r', okReport([
+        { ref: 'a', text: 'one', severity: 'error', origin: 'new' },
+        { ref: 'b', text: 'two', severity: 'error', origin: 'new' },
+        { ref: 'c', text: 'three', severity: 'warning', origin: 'new' },
+      ]));
+      const ruled = portal.ruleFindings(id, review.at, [{ index: 0, reason: 'false positive' }, { index: 1 }], false, undefined, { id: 'host-user', source: 'hosted' });
+      expect(ruled.report?.findings[0].ruling).toMatchObject({ by: 'host-user [authenticated]', reason: 'false positive' });
+      expect(ruled.report?.findings[0].ruling?.via).toBeUndefined();
+      expect(ruled.report?.findings[1].ruling).toMatchObject({ by: 'host-user [authenticated]' });
+      expect(ruled.report?.findings[1].ruling).not.toHaveProperty('reason');
+      expect(ruled.report?.findings[2].ruling).toBeUndefined();
+      expect(ruled.verdict).toBe('approved');
+      // Only the rulings changed: identity, reviewer, session and time stay.
+      const stored = new ReviewStore().latest('agent');
+      expect(stored).toMatchObject({ stateId: id, at: review.at, session: 'r', reviewer: { id: 'bot' } });
+      expect(portal.lockReadiness(id).ready).toBe(true);
+      // Undo: open again; an undo of a finding without a ruling leaves it as it is.
+      const undone = portal.ruleFindings(id, review.at, [{ index: 1 }, { index: 2 }], true);
+      expect(undone.report?.findings[0].ruling).toBeDefined();
+      expect(undone.report?.findings[1].ruling).toBeUndefined();
+      expect(undone.report?.findings[2].ruling).toBeUndefined();
+      expect(undone.verdict).toBe('changes');
+      expect(portal.lockReadiness(id).missing[0]).toContain('Finding 2 (error) b: two');
+    });
+
+    it('refuses a ruling with no review, on a stale review, or on an unknown position, writing nothing', () => {
+      root = project();
+      portal.configureApproval('project', { approver: 'agent', agentReview: true });
+      const id = identity();
+      const code = (fn: () => unknown): string | undefined => {
+        try { fn(); } catch (e) { return (e as { code?: string }).code; }
+        return undefined;
+      };
+      expect(code(() => portal.ruleFindings(id, now, [{ index: 0 }]))).toBe('RULING_REVIEW_MISSING');
+      const review = portal.recordAgentReview(id, 'bot', 'r', okReport([{ ref: 'a', text: 'one', severity: 'error', origin: 'new' }]));
+      // Another recorded time: a newer review replaced the one shown.
+      expect(code(() => portal.ruleFindings(id, '2000-01-01T00:00:00Z', [{ index: 0 }]))).toBe('RULING_REVIEW_STALE');
+      let unknown: Error | undefined;
+      try { portal.ruleFindings(id, review.at, [{ index: 0 }, { index: 3 }]); } catch (e) { unknown = e as Error; }
+      expect((unknown as { code?: string } | undefined)?.code).toBe('RULING_FINDING_UNKNOWN');
+      expect(unknown?.message).toContain('holds 1 finding');
+      expect(unknown?.message).toContain('no finding 4');
+      expect(new ReviewStore().latest('agent')?.report?.findings[0].ruling).toBeUndefined();
+      // The design moved since the review: a new review is owed.
+      changeDesign();
+      expect(code(() => portal.ruleFindings(identity(), review.at, [{ index: 0 }]))).toBe('RULING_REVIEW_STALE');
+    });
+
+    it('refuses a ruling whose save finds the stored review replaced (the swap answers false)', () => {
+      root = project();
+      portal.configureApproval('project', { approver: 'agent', agentReview: true });
+      const id = identity();
+      const review = portal.recordAgentReview(id, 'bot', 'r', okReport([{ ref: 'a', text: 'one', severity: 'error', origin: 'new' }]));
+      class RacedStore extends ReviewStore {
+        override swap(): boolean { return false; }
+      }
+      const orchestrator = new ReviewOrchestrator(new RacedStore());
+      let thrown: { code?: string } | undefined;
+      try { orchestrator.ruleFindings(id, review.at, [{ index: 0 }]); } catch (e) { thrown = e as { code?: string }; }
+      expect(thrown?.code).toBe('RULING_REVIEW_STALE');
+      expect(new ReviewStore().latest('agent')?.report?.findings[0].ruling).toBeUndefined();
+    });
+
+    it('swaps the agent review only while the stored one is the one expected', () => {
+      root = project();
+      portal.configureApproval('project', { approver: 'agent', agentReview: true });
+      const id = identity();
+      const store = new ReviewStore();
+      const review = portal.recordAgentReview(id, 'bot', 'r', okReport([{ ref: 'a', text: 'one', severity: 'error', origin: 'new' }]));
+      const held = store.latest('agent') as portal.DesignReview;
+      expect(store.swap({ ...held, session: 'changed' }, id, '2000-01-01T00:00:00Z')).toBe(false);
+      expect(store.swap({ ...held, session: 'changed' }, 'sha256:other', review.at)).toBe(false);
+      expect(store.latest('agent')?.session).toBe('r');
+      expect(store.swap({ ...held, session: 'changed' }, held.stateId, review.at)).toBe(true);
+      expect(store.latest('agent')?.session).toBe('changed');
+    });
+
+    it('reads a ruling stored as plain text as one by unknown at the review\'s time', () => {
+      root = project();
+      const id = identity();
+      fs.mkdirSync(path.join(root, '.wai', '.local', 'reviews'), { recursive: true });
+      fs.writeFileSync(path.join(root, '.wai', '.local', 'reviews', 'agent.yaml'), [
+        `stateId: ${id}`, 'specs: {}', 'by: agent', 'reviewer:', '  id: old-bot', '  source: agent', 'verdict: approved',
+        'report:', '  findings:', '    - ref: a', '      text: old', '      origin: new', '      ruling: The design stands.',
+        '  checked: []', '  unchecked: []', `at: '${now}'`, '',
+      ].join('\n'));
+      const loaded = new ReviewStore().latest('agent');
+      expect(loaded?.report?.findings[0].ruling).toEqual({ by: 'unknown', at: now, reason: 'The design stands.' });
     });
 
     it('says the findings of a review recorded before reports existed were not kept', () => {
@@ -326,28 +553,6 @@ describe('approval settings and reviews', () => {
       expect(missing).toContain('Its findings were not kept');
       expect(missing).toContain("the reviewer's own answer names them, or a new review lists them again");
       expect(missing).not.toContain('an old sentence');
-    });
-
-    it('refuses changes with no open finding (none, or every one ruled), and a report that accounts for nothing', () => {
-      root = project();
-      portal.configureApproval('project', { approver: 'agent', agentReview: true });
-      const id = identity();
-      const code = (fn: () => unknown): string | undefined => {
-        try { fn(); } catch (e) { return (e as { code?: string }).code; }
-        return undefined;
-      };
-      expect(code(() => portal.recordAgentReview(id, 'bot', 'r', 'changes', okReport()))).toBe('REVIEW_FINDINGS_MISSING');
-      expect(code(() => portal.recordAgentReview(id, 'bot', 'r', 'changes', okReport([
-        { ref: 'dom/worker', text: 'A thing.', origin: 'recurrence', ruling: 'The design stands: reason.' },
-      ])))).toBe('REVIEW_FINDINGS_MISSING');
-      expect(code(() => portal.recordAgentReview(id, 'bot', 'r', 'approved', { findings: [], checked: [], unchecked: [] }))).toBe('REVIEW_UNACCOUNTED');
-      expect(new ReviewStore().latest('agent')).toBeNull();
-      // One open finding beside a ruled one is accepted.
-      const review = portal.recordAgentReview(id, 'bot', 'r', 'changes', okReport([
-        { ref: 'a', text: 'ruled', origin: 'new', ruling: 'stands' },
-        { ref: 'b', text: 'open', origin: 'new' },
-      ]));
-      expect(review.report?.findings).toHaveLength(2);
     });
 
     it('loads a stored review written with string findings, without them', () => {
@@ -371,7 +576,7 @@ describe('approval settings and reviews', () => {
       expect(portal.lockReadiness(id, 'x').missing).toHaveLength(2);
       portal.approveDesign(id);
       expect(portal.lockReadiness(id, 'x').missing).toHaveLength(1);
-      portal.recordAgentReview(id, 'reviewer-bot', 'r', 'approved', okReport());
+      portal.recordAgentReview(id, 'reviewer-bot', 'r', okReport());
       const ready = portal.lockReadiness(id, 'x');
       expect(ready.ready).toBe(true);
       expect(ready.approval).toBeDefined();
@@ -542,7 +747,7 @@ describe('approval settings and reviews', () => {
 
 describe('design_review.summary and review_report.fromInput', () => {
   const report: portal.ReviewReport = {
-    findings: [{ ref: 'dom/worker', text: 'A wrong claim.', origin: 'new' }],
+    findings: [{ ref: 'dom/worker', text: 'A wrong claim.', severity: 'error', origin: 'new' }],
     checked: [{ ref: 'dom/worker', claim: 'the worker exists', evidence: 'src/worker.ts:1' }],
     unchecked: [{ ref: 'dom/other', claim: 'not read' }],
   };
@@ -570,11 +775,11 @@ describe('design_review.summary and review_report.fromInput', () => {
   it('fromInput accepts a valid report and keeps only its own fields', () => {
     const full = {
       ...report,
-      findings: [{ ...report.findings[0], ruling: 'stands', extra: 1 }],
+      findings: [{ ...report.findings[0], spec: 'worker', security: true, extra: 1 }],
       codeExamined: ['worker'], codeNotExamined: ['other'], stray: true,
     };
     expect(portal.reviewReportFromInput(full)).toEqual({
-      findings: [{ ref: 'dom/worker', text: 'A wrong claim.', origin: 'new', ruling: 'stands' }],
+      findings: [{ ref: 'dom/worker', spec: 'worker', text: 'A wrong claim.', severity: 'error', security: true, origin: 'new' }],
       checked: report.checked, unchecked: report.unchecked, codeExamined: ['worker'], codeNotExamined: ['other'],
     });
     expect(portal.reviewReportFromInput(report)).toEqual(report);
@@ -587,11 +792,24 @@ describe('design_review.summary and review_report.fromInput', () => {
     };
     expect(refusal(undefined)).toContain('report is missing');
     expect(refusal({ ...report, checked: undefined })).toContain('report.checked');
-    expect(refusal({ ...report, findings: [{ ref: 'a', text: 'b', origin: 'old' }] })).toContain('report.findings[0].origin');
-    expect(refusal({ ...report, findings: [{ ref: '', text: 'b', origin: 'new' }] })).toContain('report.findings[0].ref');
+    expect(refusal({ ...report, findings: [{ ref: 'a', text: 'b', severity: 'error', origin: 'old' }] })).toContain('report.findings[0].origin');
+    expect(refusal({ ...report, findings: [{ ref: '', text: 'b', severity: 'error', origin: 'new' }] })).toContain('report.findings[0].ref');
+    expect(refusal({ ...report, findings: [{ ref: 'a', text: 'b', origin: 'new' }] })).toContain('report.findings[0].severity');
+    expect(refusal({ ...report, findings: [{ ref: 'a', text: 'b', severity: 'blocker', origin: 'new' }] })).toContain('report.findings[0].severity');
+    expect(refusal({ ...report, findings: [{ ref: 'a', text: 'b', severity: 'note', security: 'yes', origin: 'new' }] })).toContain('report.findings[0].security');
     expect(refusal({ ...report, checked: [{ ref: 'a', claim: 'b' }] })).toContain('report.checked[0].evidence');
     expect(refusal({ ...report, unchecked: [{ ref: 'a', claim: 'b', reason: 3 }] })).toContain('report.unchecked[0].reason');
     expect(refusal({ ...report, codeExamined: 'worker' })).toContain('report.codeExamined');
     expect(refusal({ ...report, codeNotExamined: [''] })).toContain('report.codeNotExamined[0]');
+  });
+
+  it('fromInput refuses a finding that carries a ruling with REVIEW_RULING_SENT, naming the finding and the field', () => {
+    let thrown: { code?: string; message: string } | undefined;
+    try {
+      portal.reviewReportFromInput({ ...report, findings: [report.findings[0], { ...report.findings[0], ref: 'dom/x', ruling: 'stands' }] });
+    } catch (e) { thrown = e as { code?: string; message: string }; }
+    expect(thrown?.code).toBe('REVIEW_RULING_SENT');
+    expect(thrown?.message).toContain('report.findings[1].ruling (dom/x: A wrong claim.)');
+    expect(thrown?.message).not.toContain('report.findings[0]');
   });
 });

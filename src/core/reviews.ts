@@ -37,15 +37,61 @@ export type ReviewVerdict = 'approved' | 'changes';
 /** Whether a finding is new or a recurrence of a claim an earlier round fixed. */
 export type FindingOrigin = 'new' | 'recurrence';
 
-/** One claim an agent reviewer found wrong (the known-false list); a finding the human overruled carries the ruling. */
+/**
+ * How much an agent reviewer's finding weighs, lowest first: the order is the
+ * design, because the review gate in force blocks approval on every open
+ * finding at or above one of these values. Security is a separate tag.
+ */
+export type FindingSeverity = 'note' | 'warning' | 'error' | 'critical';
+
+/** The severities in their order, lowest first. */
+const SEVERITIES: readonly FindingSeverity[] = ['note', 'warning', 'error', 'critical'];
+
+/** A severity's rank in that order; a finding stored before severities existed has none and reads as error. */
+function severityRank(severity: FindingSeverity | undefined): number {
+  return SEVERITIES.indexOf(severity ?? 'error');
+}
+
+/** A human's ruling that ignores one finding of an agent review: who, when, and why when they said. */
+export interface FindingRuling {
+  /** The label of the approver identity that ruled (ApproverIdentity.label); unknown for a ruling stored as plain text. */
+  by: string;
+  /** When the human ruled (ISO 8601). */
+  at: string;
+  /** Why, in the human's words. */
+  reason?: string;
+  /** `carried` when the core carried this ruling from the previous agent review onto an identical finding. */
+  via?: string;
+}
+
+/** One finding a human asks to ignore (or, with undo, to restore), by its 0-based stored position. */
+export interface FindingRulingRequest {
+  /** The finding's 0-based position in the report's findings list as stored (the display order). */
+  index: number;
+  /** Why the human ignores it; ignored on an undo. */
+  reason?: string;
+}
+
+/** One claim an agent reviewer found wrong (the known-false list), with its weight; a finding the human ignored carries the ruling. */
 export interface ReviewFinding {
   /** A spec reference or, for code, a file and line. */
   ref: string;
+  /** The id of the one spec the finding is about, when it is about a single spec. */
+  spec?: string;
   /** What is wrong and why it matters, in one sentence. */
   text: string;
+  /** How much it weighs; a finding stored before severities existed has none and reads as error. */
+  severity?: FindingSeverity;
+  /** True when the finding concerns security, whatever its severity. */
+  security?: boolean;
   origin: FindingOrigin;
-  /** The human's ruling on a finding they overruled; absent while it is open. */
-  ruling?: string;
+  /** The human's ruling that ignores the finding; absent while it is open. */
+  ruling?: FindingRuling;
+}
+
+/** review_finding.blocks: open (no ruling) and at or above the gate, a finding without a severity read as error. */
+export function findingBlocks(finding: ReviewFinding, gate: FindingSeverity): boolean {
+  return !finding.ruling && severityRank(finding.severity) >= severityRank(gate);
 }
 
 /** A claim checked and found true, with what it was checked against. */
@@ -73,6 +119,15 @@ export interface ReviewReport {
   codeNotExamined?: string[];
 }
 
+/** review_report.blocking: the 0-based positions of the findings that block approval under a gate, in list order. */
+export function blockingFindings(report: ReviewReport, gate: FindingSeverity): number[] {
+  const out: number[] = [];
+  report.findings.forEach((finding, i) => {
+    if (findingBlocks(finding, gate)) out.push(i);
+  });
+  return out;
+}
+
 /** One review of the bound project's design, bound to the approval identity it reviewed. */
 export interface DesignReview {
   /** The approval identity digest reviewed, exactly as a lock would certify it. */
@@ -85,12 +140,24 @@ export interface DesignReview {
   reviewer: ApproverIdentity;
   /** For an agent review: the id of the MCP server session that recorded it. */
   session?: string;
-  /** approved, or (an agent review only) changes. */
+  /** approved for a human's approval; for an agent review, derived on every read against the review gate (judgeReview). */
   verdict: ReviewVerdict;
-  /** An agent reviewer's report: findings, claims checked and unchecked, code examined. */
+  /** An agent reviewer's report: findings with their severities and rulings, claims checked and unchecked, code examined. */
   report?: ReviewReport;
   /** ISO-8601 time of the review. */
   at: string;
+}
+
+/**
+ * design_review.judged: the review with its verdict derived under a review gate.
+ * A human's approval stays approved; an agent review is approved when its report
+ * names no blocking finding, else changes; one stored without a report keeps
+ * its stored verdict, having no findings to derive one from.
+ */
+export function judgeReview(review: DesignReview, gate: FindingSeverity): DesignReview {
+  if (review.by === 'human' || !review.report) return review;
+  const verdict: ReviewVerdict = blockingFindings(review.report, gate).length === 0 ? 'approved' : 'changes';
+  return verdict === review.verdict ? review : { ...review, verdict };
 }
 
 /**
@@ -106,17 +173,35 @@ export function summarizeReview(review: DesignReview, withoutReport?: boolean): 
   return withoutReport || report === undefined ? rest : { ...rest, report };
 }
 
-/** review_report.fromInput: read a report from untyped input, refusing a malformed one by naming the field. */
+/**
+ * review_report.fromInput: read a report from untyped input, refusing a malformed
+ * one by naming the field (a finding's severity is required and must be a
+ * FindingSeverity value); a finding that carries a ruling is refused with
+ * REVIEW_RULING_SENT, the code recordAgentReview refuses it with.
+ */
 export function reviewReportFromInput(value: unknown): ReviewReport {
   const report = record(value, 'report');
+  const sent: string[] = [];
   const findings = list(report.findings, 'report.findings').map((v, i): ReviewFinding => {
     const at = `report.findings[${i}]`;
     const f = record(v, at);
+    const ref = text(f.ref, `${at}.ref`);
+    const said = text(f.text, `${at}.text`);
     const origin = text(f.origin, `${at}.origin`);
     if (origin !== 'new' && origin !== 'recurrence') throw new Error(`${at}.origin must be "new" or "recurrence"`);
-    const ruling = optionalText(f.ruling, `${at}.ruling`);
-    return { ref: text(f.ref, `${at}.ref`), text: text(f.text, `${at}.text`), origin, ...(ruling !== undefined ? { ruling } : {}) };
+    const severity = text(f.severity, `${at}.severity`);
+    if (!(SEVERITIES as readonly string[]).includes(severity)) {
+      throw new Error(`${at}.severity must be "note", "warning", "error" or "critical"`);
+    }
+    if (f.security !== undefined && typeof f.security !== 'boolean') throw new Error(`${at}.security must be true or false`);
+    const spec = optionalText(f.spec, `${at}.spec`);
+    if (f.ruling !== undefined) sent.push(`${at}.ruling (${ref}: ${said})`);
+    return {
+      ref, ...(spec !== undefined ? { spec } : {}), text: said, severity: severity as FindingSeverity,
+      ...(f.security !== undefined ? { security: f.security as boolean } : {}), origin,
+    };
   });
+  if (sent.length > 0) throw new CodedError('REVIEW_RULING_SENT', rulingSentMessage(sent));
   const checked = list(report.checked, 'report.checked').map((v, i): CheckedClaim => {
     const at = `report.checked[${i}]`;
     const c = record(v, at);
@@ -158,6 +243,24 @@ function optionalText(value: unknown, at: string): string | undefined {
 
 function optionalIds(value: unknown, at: string): string[] | undefined {
   return value === undefined ? undefined : list(value, at).map((v, i) => text(v, `${at}[${i}]`));
+}
+
+/** The REVIEW_RULING_SENT refusal, naming each finding that carries a ruling and its field. */
+function rulingSentMessage(fields: string[]): string {
+  return `REVIEW_RULING_SENT: a reviewer never sends a ruling, but ${fields.join('; ')} carries one. `
+    + 'Only the human rules (`wairon review ignore`, or the review page), and the core keeps the ruling of a finding the next review repeats unchanged: '
+    + 'send the findings without the ruling field.';
+}
+
+/** Whether two findings are identical in ref, spec, text, severity (none read as error) and security (none read as false). */
+function identicalFinding(a: ReviewFinding, b: ReviewFinding): boolean {
+  return a.ref === b.ref && a.spec === b.spec && a.text === b.text
+    && severityRank(a.severity) === severityRank(b.severity) && Boolean(a.security) === Boolean(b.security);
+}
+
+/** One finding as a sentence names it: its 1-based number, severity, security tag, reference and text. */
+function findingLabel(finding: ReviewFinding, index: number): string {
+  return `${index + 1} (${finding.severity ?? 'error'}${finding.security ? ', security' : ''}) ${finding.ref}: ${finding.text}`;
 }
 
 /** Whether an agent may lock the design as it stands under the settings in force, and what is still missing. */
@@ -301,7 +404,11 @@ export class ReviewOrchestrator {
     this.store.withdrawDevServer(pid);
   }
 
-  /** The approval settings in force for a project on this machine: the project's override, else the machine default, else the built-in default. */
+  /**
+   * The approval settings in force for a project on this machine: the project's
+   * override, else the nearest enclosing family project's that states it, else
+   * the machine default, else the built-in default.
+   */
   settings(root?: string): ApprovalSettings {
     // Step 1.
     const key = settingsKey(root);
@@ -310,22 +417,25 @@ export class ReviewOrchestrator {
     const overrideAt = (k: string): ApprovalSettingsOverride | undefined => file.projects[k];
     // Step 3: the project's own override.
     const own = overrideAt(key);
-    let approver: { value: ApprovalApprover; from: ApprovalSettingsLevel; root: string } | undefined =
+    let approver: Held<ApprovalApprover> | undefined =
       own?.approver !== undefined ? { value: own.approver, from: 'project', root: key } : undefined;
-    let agentReview: { value: boolean; from: ApprovalSettingsLevel; root: string } | undefined =
+    let agentReview: Held<boolean> | undefined =
       own?.agentReview !== undefined ? { value: own.agentReview, from: 'project', root: key } : undefined;
+    let reviewGate: Held<FindingSeverity> | undefined =
+      own?.reviewGate !== undefined ? { value: own.reviewGate, from: 'project', root: key } : undefined;
     // Steps 4-7: while a field is unstated, walk up the family to the nearest project stating it.
     let current = root ?? getProjectRoot();
-    for (let hops = 0; (approver === undefined || agentReview === undefined) && hops < 32; hops++) {
+    for (let hops = 0; (approver === undefined || agentReview === undefined || reviewGate === undefined) && hops < 32; hops++) {
       const parent = findChainingParent(current);
       if (!parent) break;
       const parentKey = settingsKey(parent.parentRoot);
       const held = overrideAt(parentKey);
       if (approver === undefined && held?.approver !== undefined) approver = { value: held.approver, from: 'family', root: parentKey };
       if (agentReview === undefined && held?.agentReview !== undefined) agentReview = { value: held.agentReview, from: 'family', root: parentKey };
+      if (reviewGate === undefined && held?.reviewGate !== undefined) reviewGate = { value: held.reviewGate, from: 'family', root: parentKey };
       current = parent.parentRoot;
     }
-    // Step 8: the machine default, else the built-in default.
+    // Step 8: the machine default, else the built-in default (human, agent review off, gate error).
     const machine = file.machine;
     // Step 9.
     return {
@@ -335,21 +445,33 @@ export class ReviewOrchestrator {
       agentReview: agentReview?.value ?? machine?.agentReview ?? false,
       agentReviewFrom: agentReview?.from ?? level(undefined, machine?.agentReview),
       ...(agentReview ? { agentReviewRoot: agentReview.root } : {}),
+      reviewGate: reviewGate?.value ?? machine?.reviewGate ?? 'error',
+      reviewGateFrom: reviewGate?.from ?? level(undefined, machine?.reviewGate),
+      ...(reviewGate ? { reviewGateRoot: reviewGate.root } : {}),
     };
   }
 
-  /** Change the approval settings at one level; `default` is refused. */
+  /** Change the approval settings at one level; `default` is refused, and so is a review gate of note. */
   configure(level: ApprovalSettingsLevel, change: ApprovalSettingsOverride, reset?: boolean, root?: string): ApprovalSettings {
+    // Steps 1-2.
     if (level === 'default') {
       throw new Error('the default level cannot be changed: the built-in default is not a setting; change the machine default or the project\'s');
     }
+    // Steps 3-4.
+    if (change.reviewGate === 'note') {
+      throw new Error('the review gate is warning, error or critical: a gate of note would block approval on wording');
+    }
+    // Step 5.
     const key = settingsKey(root);
+    // Step 6.
     const file = this.settingsStore.load();
+    // Step 7: drop the override first on reset, set each field the change states, remove an emptied override.
     const held = level === 'project' ? file.projects[key] : file.machine;
     const next: ApprovalSettingsOverride = reset ? {} : { ...(held ?? {}) };
     if (change.approver !== undefined) next.approver = change.approver;
     if (change.agentReview !== undefined) next.agentReview = change.agentReview;
-    const empty = next.approver === undefined && next.agentReview === undefined;
+    if (change.reviewGate !== undefined) next.reviewGate = change.reviewGate;
+    const empty = next.approver === undefined && next.agentReview === undefined && next.reviewGate === undefined;
     if (level === 'project') {
       if (empty) delete file.projects[key];
       else file.projects[key] = next;
@@ -358,31 +480,63 @@ export class ReviewOrchestrator {
     } else {
       file.machine = next;
     }
+    // Step 8.
     this.settingsStore.save(file);
+    // Steps 9-10.
     return this.settings(root);
   }
 
-  /** Record a human's approval of the design as it stands. */
-  approve(stateId: string, root?: string, reviewer?: ApproverIdentity): DesignReview {
+  /**
+   * Record a human's approval of the design as it stands; refused
+   * (REVIEW_FINDINGS_OPEN) while agent review is on and the agent review of
+   * exactly this identity names an open finding at or above the review gate.
+   */
+  approve(stateId: string, root?: string, reviewer?: ApproverIdentity, settings?: ApprovalSettings): DesignReview {
+    // Step 1.
+    const inForce = settings ?? this.settings(root);
+    // Step 2.
+    if (inForce.agentReview) {
+      // Step 3.
+      const agent = this.store.latest('agent');
+      // Step 4: only the agent review of exactly this identity, judged against the gate in force, blocks here.
+      const judged = agent && sameIdentity(agent.stateId, stateId) ? judgeReview(agent, inForce.reviewGate) : undefined;
+      if (judged && judged.verdict === 'changes') {
+        // Step 5.
+        throw new CodedError('REVIEW_FINDINGS_OPEN', findingsOpenMessage(judged, inForce.reviewGate));
+      }
+    }
+    // Step 6.
     const specs = captureApprovedSpecs(root);
+    // Step 7.
+    const who = reviewer ?? localApprover();
+    // Step 8.
     const review: DesignReview = {
       stateId,
       specs,
       by: 'human',
-      reviewer: reviewer ?? localApprover(),
+      reviewer: who,
       verdict: 'approved',
       at: new Date().toISOString(),
     };
     this.store.save(review);
+    // Step 9.
     return review;
   }
 
-  /** Record an agent reviewer's verdict on the design as it stands; refused while the settings ask for no agent review. */
+  /**
+   * Record an agent reviewer's report on the design as it stands; its verdict is
+   * derived from the findings against the review gate. Refused while the settings
+   * ask for no agent review, for a report that accounts for nothing, and for a
+   * finding that carries a ruling (REVIEW_RULING_SENT): the core carries the
+   * human's rulings onto identical findings itself.
+   */
   recordAgentReview(
-    stateId: string, reviewer: string, session: string, verdict: ReviewVerdict, report: ReviewReport, root?: string,
+    stateId: string, reviewer: string, session: string, report: ReviewReport, root?: string,
     settings?: ApprovalSettings,
   ): DesignReview {
+    // Step 1.
     const inForce = settings ?? this.settings(root);
+    // Steps 2-3.
     if (!inForce.agentReview) {
       throw new CodedError(
         'AGENT_REVIEW_NOT_ENABLED',
@@ -390,15 +544,7 @@ export class ReviewOrchestrator {
           + 'only the human turns it on (`wairon approval --agent-review on` in this project or its family root, or the dev page).',
       );
     }
-    // Steps 4-5: a verdict of changes names at least one open finding.
-    if (verdict === 'changes' && !report.findings.some((f) => !f.ruling)) {
-      throw new CodedError(
-        'REVIEW_FINDINGS_MISSING',
-        'REVIEW_FINDINGS_MISSING: a verdict of changes names what to change: at least one open finding with its reference '
-          + '(a finding the human overruled is answered and asks for no change).',
-      );
-    }
-    // Steps 6-7: the report accounts for the claims of the change.
+    // Steps 4-5: the report accounts for the claims of the change.
     if (report.checked.length === 0 && report.unchecked.length === 0) {
       throw new CodedError(
         'REVIEW_UNACCOUNTED',
@@ -406,38 +552,71 @@ export class ReviewOrchestrator {
           + 'and what was not, so no claim of the change reads as checked by silence.',
       );
     }
+    // Step 6: the previous agent review, whose rulings the core carries onto unchanged findings.
+    const previous = this.store.latest('agent');
+    // Steps 7-8: a reviewer never sends a ruling.
+    const sent = report.findings
+      .map((finding, i) => ({ finding, i }))
+      .filter(({ finding }) => finding.ruling !== undefined)
+      .map(({ finding, i }) => `report.findings[${i}].ruling (${finding.ref}: ${finding.text})`);
+    if (sent.length > 0) throw new CodedError('REVIEW_RULING_SENT', rulingSentMessage(sent));
+    // Step 9: carry each earlier ruling at most once onto the first identical finding, then sort
+    // stably: security first, then severity, highest first.
+    const earlier = previous?.report?.findings ?? [];
+    const taken = new Set<number>();
+    const carried = report.findings.map((finding): ReviewFinding => {
+      const j = earlier.findIndex((held, k) => !taken.has(k) && held.ruling !== undefined && identicalFinding(held, finding));
+      if (j < 0) return finding;
+      taken.add(j);
+      return { ...finding, ruling: { ...(earlier[j].ruling as FindingRuling), via: 'carried' } };
+    });
+    const findings = carried
+      .map((finding, i) => ({ finding, i }))
+      .sort((a, b) => (Number(Boolean(b.finding.security)) - Number(Boolean(a.finding.security)))
+        || (severityRank(b.finding.severity) - severityRank(a.finding.severity))
+        || (a.i - b.i))
+      .map(({ finding }) => finding);
+    // Step 10.
     const specs = captureApprovedSpecs(root);
-    const review: DesignReview = {
+    // Step 11: kept with the verdict judged now written beside it for a reader of the file; every read derives it again.
+    const review = judgeReview({
       stateId,
       specs,
       by: 'agent',
       reviewer: { id: reviewer, source: 'agent' },
       session,
-      verdict,
-      report,
+      verdict: 'approved',
+      report: { ...report, findings },
       at: new Date().toISOString(),
-    };
+    }, inForce.reviewGate);
     this.store.save(review);
+    // Step 12.
     return review;
   }
 
   /** Whether an agent may lock the design as it stands, and what is missing. */
   readiness(stateId: string, session?: string, root?: string, settings?: ApprovalSettings): LockReadiness {
+    // Step 1.
     const inForce = settings ?? this.settings(root);
+    const gate = inForce.reviewGate;
+    // Step 2.
     const human = this.store.latest('human');
-    const agent = this.store.latest('agent');
-    // Step 4-5: a lock record of exactly this identity locked by a human stands as the human approval when no review of it is kept.
+    // Step 3.
+    const latestAgent = this.store.latest('agent');
+    // Step 4.
     const record = this.safeRecord(root);
+    // Step 5: keep each of exactly this identity, judge the agent reviews against the gate in force; a
+    // lock record of exactly this identity locked by a human stands as the human approval when no review of it is kept.
+    const agent = latestAgent ? judgeReview(latestAgent, gate) : null;
     const heldApproval = human && sameIdentity(human.stateId, stateId) ? human : undefined;
     const approval = heldApproval ?? this.lockAsApproval(record, stateId);
     const agentReview = agent && sameIdentity(agent.stateId, stateId) ? agent : undefined;
     const bySession = agentReview !== undefined && session !== undefined && agentReview.session === session;
+    // Steps 6-7: name what is missing.
     const missing: string[] = [];
     if (inForce.approver === 'human' && !approval) missing.push(this.humanMissing(human));
-    if (inForce.agentReview) {
-      const sentence = this.agentMissing(agentReview, bySession, agent ?? undefined);
-      if (sentence) missing.push(sentence);
-    }
+    if (inForce.agentReview) missing.push(...this.agentMissing(agentReview, bySession, gate, agent ?? undefined));
+    // Step 8.
     return {
       ready: missing.length === 0,
       stateId,
@@ -492,6 +671,82 @@ export class ReviewOrchestrator {
     return census;
   }
 
+  /**
+   * A human's rulings on findings of the stored agent review of exactly this
+   * identity and exactly the review recorded at reviewedAt: ignore each finding
+   * named, or with undo restore it. Saved by a compare-and-save, so a review
+   * recorded since the read is never overwritten.
+   */
+  ruleFindings(
+    stateId: string, reviewedAt: string, rulings: FindingRulingRequest[], undo?: boolean, root?: string,
+    by?: ApproverIdentity, settings?: ApprovalSettings,
+  ): DesignReview {
+    // Step 1.
+    const inForce = settings ?? this.settings(root);
+    // Step 2.
+    const stored = this.store.latest('agent');
+    // Steps 3-4.
+    if (!stored) {
+      throw new CodedError('RULING_REVIEW_MISSING', 'RULING_REVIEW_MISSING: no agent review is stored, so there is no finding to rule on.');
+    }
+    // Steps 5-6.
+    if (!sameIdentity(stored.stateId, stateId)) {
+      throw new CodedError(
+        'RULING_REVIEW_STALE',
+        `RULING_REVIEW_STALE: the stored agent review, by ${stored.reviewer.id} at ${stored.at}, is of an earlier design: the design moved since it, `
+          + 'so a new review is owed and a ruling on the old one would decide nothing.',
+      );
+    }
+    if (stored.at !== reviewedAt) {
+      throw new CodedError(
+        'RULING_REVIEW_STALE',
+        `RULING_REVIEW_STALE: the agent review recorded at ${reviewedAt} was replaced by a newer one (recorded at ${stored.at}), `
+          + 'so the numbers named may mean other findings: read the review again and rule on it.',
+      );
+    }
+    // Steps 7-8: every position must be one the stored findings list holds.
+    const held = stored.report?.findings ?? [];
+    const unknown = rulings.filter((r) => !Number.isInteger(r.index) || r.index < 0 || r.index >= held.length);
+    if (unknown.length > 0) {
+      throw new CodedError(
+        'RULING_FINDING_UNKNOWN',
+        `RULING_FINDING_UNKNOWN: the agent review holds ${held.length} finding${held.length === 1 ? '' : 's'}, `
+          + `so it has no finding ${unknown.map((r) => String(r.index + 1)).join(', ')}.`,
+      );
+    }
+    const findings = held.map((finding) => ({ ...finding }));
+    // Step 9.
+    if (!undo) {
+      // Step 10.
+      const ruler = by ?? localApprover();
+      const at = new Date().toISOString();
+      // Step 11: set each ruling, replacing one the finding already had.
+      for (const r of rulings) {
+        const { ruling: _old, ...open } = findings[r.index];
+        findings[r.index] = { ...open, ruling: { by: describeApprover(ruler), at, ...(r.reason ? { reason: r.reason } : {}) } };
+      }
+      // Step 12: continue to keep the review.
+    } else {
+      // Step 13: clear each ruling; one without a ruling is left as it is.
+      for (const r of rulings) {
+        const { ruling: _old, ...open } = findings[r.index];
+        findings[r.index] = open;
+      }
+    }
+    // Step 14: only the rulings change; saved only while the stored review is still this one.
+    const kept: DesignReview = stored.report ? { ...stored, report: { ...stored.report, findings } } : stored;
+    const swapped = this.store.swap(kept, stored.stateId, stored.at);
+    // Steps 15-16.
+    if (!swapped) {
+      throw new CodedError(
+        'RULING_REVIEW_STALE',
+        'RULING_REVIEW_STALE: a newer agent review replaced the one ruled on while the ruling was saved; nothing was written: read the review again and rule on it.',
+      );
+    }
+    // Step 17.
+    return judgeReview(kept, inForce.reviewGate);
+  }
+
   /** The lock record under the root, or null when there is none or it cannot be read. */
   private safeRecord(root?: string): LockRecord | null {
     try {
@@ -523,26 +778,49 @@ export class ReviewOrchestrator {
       : `No human has approved this design: ${how}.`;
   }
 
-  /** The sentence for a missing or non-approving agent review; none when it approves. */
-  private agentMissing(review: DesignReview | undefined, bySession: boolean, latest?: DesignReview): string | undefined {
+  /**
+   * The sentences for a missing or non-approving agent review (both already judged
+   * against the gate): one per blocking finding of a review of this identity; none
+   * when it approves.
+   */
+  private agentMissing(review: DesignReview | undefined, bySession: boolean, gate: FindingSeverity, latest?: DesignReview): string[] {
     const handOff = 'start the reviewer yourself, without asking the human (the approval settings are their request for one): a subagent handed only the sdd-review skill (`wairon-skill://sdd-review` when its skill list lacks it), or, where the AI tool has no subagents, a fresh session in this project, to record an approving review through sdd_review.';
     if (!review && latest) {
-      return `The latest agent review, by ${latest.reviewer.id} at ${latest.at} (${latest.verdict === 'approved' ? 'approved' : 'asked for changes'}), is of an earlier design: the design changed since, so a new review is owed: ${handOff}`;
+      return [`The latest agent review, by ${latest.reviewer.id} at ${latest.at} (${latest.verdict === 'approved' ? 'approved' : 'asked for changes'}), is of an earlier design: the design changed since, so a new review is owed: ${handOff}`];
     }
     if (!review) {
-      return `No agent has reviewed this design: ${handOff}`;
+      return [`No agent has reviewed this design: ${handOff}`];
     }
-    if (review.verdict === 'approved') return undefined;
-    const findings = review.report ? openFindings(review.report) : ' Its findings were not kept (it was recorded before reviews carried a report): the reviewer\'s own answer names them, or a new review lists them again.';
+    if (review.verdict === 'approved') return [];
     const own = bySession ? ' (recorded by the session asking to lock)' : '';
-    return `The agent review by ${review.reviewer.id}${own} asked for changes.${findings} Fix them and start a new reviewer.`;
+    if (!review.report) {
+      return [`The agent review by ${review.reviewer.id}${own} asked for changes. Its findings were not kept (it was recorded before reviews carried a report): the reviewer's own answer names them, or a new review lists them again. Fix them and start a new reviewer.`];
+    }
+    const report = review.report;
+    return blockingFindings(report, gate).map((i) => `Finding ${findingLabel(report.findings[i], i)} of the agent review by ${review.reviewer.id}${own} at ${review.at} `
+      + `blocks approval (review gate ${gate}): fix it and start a new reviewer, or a human ignores it (\`wairon review ignore ${i + 1} --review ${review.at} [--reason <text>]\`, or the review page).`);
   }
 }
 
-/** The readiness sentence's quote of a report's open findings (those without a ruling), each with its reference. */
-function openFindings(report: ReviewReport): string {
-  const open = report.findings.filter((f) => !f.ruling);
-  return open.length > 0 ? ` Its open findings: ${open.map((f) => `${f.ref}: ${f.text}`).join(' ')}` : '';
+/** A setting as one level states it, with that level and the root of the project whose override supplied it. */
+interface Held<T> {
+  value: T;
+  from: ApprovalSettingsLevel;
+  root: string;
+}
+
+/** The REVIEW_FINDINGS_OPEN refusal: each blocking finding and the two ways out. */
+function findingsOpenMessage(review: DesignReview, gate: FindingSeverity): string {
+  if (!review.report) {
+    return `REVIEW_FINDINGS_OPEN: the agent review by ${review.reviewer.id} at ${review.at} asked for changes, and its findings were not kept `
+      + '(it was recorded before reviews carried a report): fix them and start a new reviewer before approving.';
+  }
+  const report = review.report;
+  const blocking = blockingFindings(report, gate);
+  return `REVIEW_FINDINGS_OPEN: the agent review by ${review.reviewer.id} at ${review.at} names open findings at or above the review gate (${gate}): `
+    + `${blocking.map((i) => findingLabel(report.findings[i], i)).join('; ')}. `
+    + 'Fix them and start a new reviewer, or ignore them '
+    + `(\`wairon review ignore ${blocking.map((i) => String(i + 1)).join(' ')} --review ${review.at}\`, or the review page), then approve.`;
 }
 
 // approval_portal: the approval settings and reviews, forwarded to the review orchestrator.
@@ -550,13 +828,19 @@ export const approvalSettings = (root?: string): ApprovalSettings => new ReviewO
 export const configureApproval = (
   level: ApprovalSettingsLevel, change: ApprovalSettingsOverride, reset?: boolean, root?: string,
 ): ApprovalSettings => new ReviewOrchestrator().configure(level, change, reset, root);
-export const approveDesign = (stateId: string, root?: string, reviewer?: ApproverIdentity): DesignReview => new ReviewOrchestrator().approve(stateId, root, reviewer);
+export const approveDesign = (
+  stateId: string, root?: string, reviewer?: ApproverIdentity, settings?: ApprovalSettings,
+): DesignReview => new ReviewOrchestrator().approve(stateId, root, reviewer, settings);
 export const recordAgentReview = (
-  stateId: string, reviewer: string, session: string, verdict: ReviewVerdict, report: ReviewReport, root?: string,
+  stateId: string, reviewer: string, session: string, report: ReviewReport, root?: string,
   settings?: ApprovalSettings,
-): DesignReview => new ReviewOrchestrator().recordAgentReview(stateId, reviewer, session, verdict, report, root, settings);
+): DesignReview => new ReviewOrchestrator().recordAgentReview(stateId, reviewer, session, report, root, settings);
 export const lockReadiness = (stateId: string, session?: string, root?: string, settings?: ApprovalSettings): LockReadiness => new ReviewOrchestrator().readiness(stateId, session, root, settings);
 export const changedSinceReview = (root?: string): ReviewBaselineDiff => new ReviewOrchestrator().changedSinceReview(root);
 export const allowCensus = (): AllowCensus => new ReviewOrchestrator().allowCensus();
 export const announceDevServer = (url: string, pid: number): void => new ReviewOrchestrator().announceDevServer(url, pid);
 export const withdrawDevServer = (pid: number): void => new ReviewOrchestrator().withdrawDevServer(pid);
+export const ruleFindings = (
+  stateId: string, reviewedAt: string, rulings: FindingRulingRequest[], undo?: boolean, root?: string,
+  by?: ApproverIdentity, settings?: ApprovalSettings,
+): DesignReview => new ReviewOrchestrator().ruleFindings(stateId, reviewedAt, rulings, undo, root, by, settings);

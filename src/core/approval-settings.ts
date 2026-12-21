@@ -1,6 +1,7 @@
 import * as os from 'os';
 import * as path from 'path';
 import { files } from '../io/index.js';
+import type { FindingSeverity } from './reviews.js';
 
 // ---------------------------------------------------------------------------
 // Approval Settings Store (sdd_core)
@@ -35,12 +36,20 @@ export interface ApprovalSettings {
   approverRoot?: string;
   /** The root of the project whose override supplied `agentReview` (project or family level, local only). */
   agentReviewRoot?: string;
+  /** The lowest severity whose open findings in the agent review block approval (warning, error or critical); error by default. */
+  reviewGate: FindingSeverity;
+  /** The level `reviewGate` was taken from. */
+  reviewGateFrom: ApprovalSettingsLevel;
+  /** The root of the project whose override supplied `reviewGate` (project or family level, local only). */
+  reviewGateRoot?: string;
 }
 
 /** The approval settings one level states: a field left out takes the next wider level's value. */
 export interface ApprovalSettingsOverride {
   approver?: ApprovalApprover;
   agentReview?: boolean;
+  /** The lowest severity whose open findings block approval: warning, error or critical (note is refused). */
+  reviewGate?: FindingSeverity;
 }
 
 /** This machine's approval settings file. */
@@ -68,6 +77,8 @@ function readOverride(value: unknown): ApprovalSettingsOverride {
     const v = value as Record<string, unknown>;
     if (v.approver === 'human' || v.approver === 'agent') out.approver = v.approver;
     if (typeof v.agentReview === 'boolean') out.agentReview = v.agentReview;
+    // A gate of note is never written (configure refuses it), so a stored one reads as unset like any invalid value.
+    if (v.reviewGate === 'warning' || v.reviewGate === 'error' || v.reviewGate === 'critical') out.reviewGate = v.reviewGate;
   }
   return out;
 }
