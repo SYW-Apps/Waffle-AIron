@@ -5481,7 +5481,9 @@ methods:
         targetComponent: remote_orchestrator
         targetMethod: resetAttached
       - stepNumber: 4
-        description: 'Report the outcome verbatim: a refusal is never printed as a reset (exit non-zero)'
+        description: >-
+          Report the outcome as the local reset prints it (a dry run's changes per project
+          included): a refusal is never printed as a reset (exit non-zero)
         type: return
         outcome: reset or refused
       - stepNumber: 5
@@ -5500,7 +5502,8 @@ methods:
       - stepNumber: 7
         description: >-
           Print what each project was, or would be, reset to, and whether changes no checkpoint held
-          were discarded
+          were discarded; on a dry run also each project's changes: the specs the reset would add,
+          change, remove and move, by path
         type: return
         outcome: reset
 lint:
@@ -5603,4 +5606,4 @@ lint:
           repair plans, generated files, skills, lock, packs, baselines, plugins, MCP)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-21T07:29:12.289Z'
+updatedAt: '2026-12-21T19:09:49.100Z'

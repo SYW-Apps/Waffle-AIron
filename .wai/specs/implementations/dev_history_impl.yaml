@@ -804,58 +804,86 @@ methods:
         description: A dry run?
         type: branch
         condition: the request asks dryRun
-        onFalseStep: 4
+        onFalseStep: 8
       - stepNumber: 2
+        description: For each staging, what the reset would change in its project's design
+        type: loop
+        loopKind: forEach
+        over: the stagings
+        endStep: 5
+      - stepNumber: 3
+        description: >-
+          Read the design digests of the project's design as it stands in dev, each by its approval
+          key with its kind and id
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: designDigests
+      - stepNumber: 4
+        description: Read the design digests of the staged copy (laid out as the project root) the same way
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: designDigests
+      - stepNumber: 5
+        description: >-
+          Compare the two by approval key into its ProjectReset's changes (SpecChanges), over only
+          what the reset replaces: the project's own specs and its contained parts' (keys under
+          members/<alias>/ of a part outside the root, a sibling checkout or a git part, are left
+          out on both sides, since the reset never touches it). A key only the staged copy holds is
+          added, one only dev holds removed, one both hold with another digest changed; a spec of
+          the same kind and id at another key on each side is moved (marked changed when its digest
+          differs), never added and removed. No history is read: a staging has none
+        type: local
+      - stepNumber: 6
         description: Throw every staging away
         type: call
         targetComponent: dev_history
         targetMethod: discard
-      - stepNumber: 3
+      - stepNumber: 7
         description: >-
-          Answer what each project would be reset to, whether the design as it stands would be
-          discarded, wrote false
+          Answer what each project would be reset to and what it would change, whether the design as
+          it stands would be discarded, wrote false
         type: return
         outcome: dry run
-      - stepNumber: 4
+      - stepNumber: 8
         description: 'The swaps run guarded: a failure puts back every project already swapped'
         type: try
-        endStep: 8
+        endStep: 12
         catches:
           - error: any failure, a CommitFailure included
-            step: 13
-      - stepNumber: 5
+            step: 17
+      - stepNumber: 9
         description: For each staging, the members by their depth, deepest first, then the bound project last
         type: loop
         loopKind: forEach
         over: the stagings, deepest first, the bound project last
-        endStep: 8
-      - stepNumber: 6
+        endStep: 12
+      - stepNumber: 10
         description: Renew the family's locks before this project's swap (keep-alive)
         type: call
         targetComponent: dev_history
         targetMethod: renewFamily
-      - stepNumber: 7
+      - stepNumber: 11
         description: Bind the project's own root for the next call, restoring the binding afterwards
         type: local
-      - stepNumber: 8
+      - stepNumber: 12
         description: >-
           Swap its design set in from its staged copy, and count it as committed with the backup its
           commit answered
         type: call
         targetComponent: tree_transfer_orchestrator
         targetMethod: commitStagedDesign
-      - stepNumber: 9
+      - stepNumber: 13
         description: For each project reset
         type: loop
         loopKind: forEach
         over: the projects reset
-        endStep: 11
-      - stepNumber: 10
+        endStep: 15
+      - stepNumber: 14
         description: Renew the family's locks before this project's log entry (keep-alive)
         type: call
         targetComponent: dev_history
         targetMethod: renewFamily
-      - stepNumber: 11
+      - stepNumber: 15
         description: >-
           Log a reset entry at the project's own root (bound for the call, then restored): the
           source, whether the design as it stood was discarded, now, by and via (best effort: a
@@ -863,13 +891,13 @@ methods:
         type: call
         targetComponent: dev_history
         targetMethod: log
-      - stepNumber: 12
+      - stepNumber: 16
         description: >-
           Answer what each project was reset to, whether the design as it stood was discarded, wrote
           true
         type: return
         outcome: reset
-      - stepNumber: 13
+      - stepNumber: 17
         label: undo
         description: >-
           Put back every project already swapped, the last first (the one whose swap failed was
@@ -877,12 +905,12 @@ methods:
         type: call
         targetComponent: dev_history
         targetMethod: undo
-      - stepNumber: 14
+      - stepNumber: 18
         description: Throw away every staging not committed
         type: call
         targetComponent: dev_history
         targetMethod: discard
-      - stepNumber: 15
+      - stepNumber: 19
         description: >-
           Raise the failure naming the project whose swap failed and its cause, and every path the
           undo and the discard left behind (none: dev is as it was)
@@ -988,4 +1016,4 @@ methods:
         outcome: renewed
 status: complete
 createdAt: '2026-12-19T23:55:55.909Z'
-updatedAt: '2026-12-20T19:56:57.749Z'
+updatedAt: '2026-12-21T19:14:49.254Z'

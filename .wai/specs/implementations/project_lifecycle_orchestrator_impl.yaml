@@ -846,9 +846,9 @@ methods:
         description: Record the audit append failure as a server diagnostic and continue
         type: local
       - stepNumber: 13
-        description: Return the recorded review
+        description: Return the recorded review with the review gate of the hosted settings read at step 5
         type: return
-        outcome: the design review recording the verdict
+        outcome: the recorded review and its gate
   - name: lockProject
     narrative:
       - stepNumber: 1
@@ -1592,8 +1592,9 @@ methods:
       - stepNumber: 8
         label: remove
         description: >-
-          Remove the named checkpoint (a missing name refuses), the caller's subject as who removes
-          it, and as via the agent label the call names, else the caller's token label when it calls
+          Remove the named checkpoint (a missing name refuses), with who removes it the label of the
+          caller subject's approver identity (PrincipalSubject.approver, ApproverIdentity.label),
+          and as via the agent label the call names, else the caller's token label when it calls
           with an API key (a web session names neither: no via, a human removed it)
         type: call
         targetComponent: hosted_dev_history
@@ -1614,8 +1615,9 @@ methods:
         targetMethod: authorizeFamily
       - stepNumber: 11
         description: >-
-          Take the checkpoint with the members authorized, the caller's subject as who takes it, and
-          as via the agent label the call names, else the caller's token label when it calls with an
+          Take the checkpoint with the members authorized, with who takes it the label of the caller
+          subject's approver identity (PrincipalSubject.approver, ApproverIdentity.label), and as
+          via the agent label the call names, else the caller's token label when it calls with an
           API key (a web session names neither: no via, a human took it)
         type: call
         targetComponent: hosted_dev_history
@@ -1707,9 +1709,10 @@ methods:
         targetMethod: authorizeFamily
       - stepNumber: 6
         description: >-
-          Build the ResetRequest: the source, discard, dryRun, the caller's authenticated subject as
-          who resets, and as via the agent label the call names, else the caller's token label when
-          it calls with an API key (a web session names neither: no via, a human reset it)
+          Build the ResetRequest: the source, discard, dryRun, as who resets the label of the caller
+          subject's approver identity (PrincipalSubject.approver, ApproverIdentity.label), and as
+          via the agent label the call names, else the caller's token label when it calls with an
+          API key (a web session names neither: no via, a human reset it)
         type: local
       - stepNumber: 7
         description: >-
@@ -1831,4 +1834,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-12-21T00:44:34.408Z'
+updatedAt: '2026-12-21T19:10:04.199Z'

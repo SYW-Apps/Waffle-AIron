@@ -29,7 +29,11 @@ fields:
     optional: false
   - name: takenBy
     type: string
-    description: Who took it (git author, else user@host; on a hosting server the authenticated subject)
+    description: >-
+      Who took it: the git author, else user@host; on a hosting server the label of the
+      authenticated subject's approver identity (PrincipalSubject.approver, then
+      ApproverIdentity.label: `<display name> (<user id>) [authenticated]`, or `<user id>
+      [authenticated]` when it has no display name), the same line a hosted lock and a ruling show
     optional: false
   - name: via
     type: string
@@ -63,4 +67,4 @@ methods:
       reset would lose changes no checkpoint holds
 sourcePath: src/models/history.ts
 createdAt: '2026-12-19T23:51:29.835Z'
-updatedAt: '2026-12-20T19:59:09.663Z'
+updatedAt: '2026-12-21T19:12:29.817Z'

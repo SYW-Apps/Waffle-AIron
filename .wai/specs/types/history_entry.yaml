@@ -18,7 +18,8 @@ fields:
     type: string
     description: >-
       Who: the lock's approver, or the identity that took, removed or reset (git author, else
-      user@host)
+      user@host; on a hosting server the label of the authenticated subject's approver identity,
+      ApproverIdentity.label, as Checkpoint.takenBy)
     optional: false
   - name: via
     type: string
@@ -47,4 +48,4 @@ fields:
 methods: []
 sourcePath: src/models/history.ts
 createdAt: '2026-12-19T23:51:17.035Z'
-updatedAt: '2026-12-19T23:51:17.712Z'
+updatedAt: '2026-12-21T19:10:11.233Z'

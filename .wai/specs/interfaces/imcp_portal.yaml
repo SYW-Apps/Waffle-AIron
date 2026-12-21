@@ -1950,7 +1950,8 @@ methods:
       no checkpoint holds (take one, or pass discard), a dry run excepted (its discarded says the
       reset would drop them), when the source's project id or parts differ, when an alias the source
       uses is declared differently, and with git (cut a hotfix branch from the released version's
-      stage-branch commit instead). Locally it runs `wairon reset` with this agent as the one
+      stage-branch commit instead). A dry run also names, per project, the specs the reset would
+      add, change, remove and move. Locally it runs `wairon reset` with this agent as the one
       running it (--via); attached to a hosted project it resets on the instance. On the hosted data
       plane the hosting request orchestrator serves it (project:write over the project and every
       member). dryRun writes nothing.
@@ -1961,4 +1962,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-21T07:38:09.539Z'
+updatedAt: '2026-12-21T19:09:52.311Z'

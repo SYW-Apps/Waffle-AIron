@@ -220,11 +220,12 @@ methods:
       a ruling (REVIEW_RULING_SENT: a reviewer never sends one), carries the human's rulings from
       the previous review onto findings repeated unchanged, stores the findings in display order,
       derives the verdict from them against the project's review gate (the reviewer gives none) and
-      refuses a report naming no claim as checked and none as unchecked. Audited.
+      refuses a report naming no claim as checked and none as unchecked. Answers the review with the
+      gate it was judged against, so the answer can mark the blocking findings. Audited.
     signature: >-
       recordAgentReview(credential: string, projectId: string, report: ReviewReport, reviewerLabel:
-      string, session: string): DesignReview
-    returns: DesignReview
+      string, session: string): RecordedReview
+    returns: RecordedReview
     params:
       - name: credential
         type: string
@@ -570,4 +571,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-16T00:08:59.412Z'
-updatedAt: '2026-12-21T00:44:31.068Z'
+updatedAt: '2026-12-21T19:04:33.032Z'

@@ -242,6 +242,18 @@ methods:
         description: The alias of a direct member project, ruled on at its own root
         optional: true
     effect: write
+  - name: findings
+    description: >-
+      The served project's findings as the lock will judge them (the as-complete gate), run on the
+      validation thread so an Approve sent while they are computed is answered at once. For the
+      review screen and the lock dialog. Refused outside the local development server.
+    signature: 'findings(sessionId: string): async ValidationResult'
+    returns: async ValidationResult
+    params:
+      - name: sessionId
+        type: string
+        description: The dev session
+    effect: read
 status: complete
 createdAt: '2026-11-07T02:41:40.170Z'
-updatedAt: '2026-12-21T00:35:30.355Z'
+updatedAt: '2026-12-21T19:05:02.476Z'
