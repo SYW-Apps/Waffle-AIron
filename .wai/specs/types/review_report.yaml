@@ -9,13 +9,19 @@ description: >-
   "looked and found nothing". The review's verdict is not part of it: it follows from the findings
   against the review gate in force (DesignReview.judged). The next round reads it as information,
   never as ground already covered. Each review replaces the last, so a ruling lasts only while each
-  next reviewer carries the ignored finding forward with its ruling (naming itself in the ruling's
-  via), for as long as the claim it is about still stands; the sdd-review skill asks for that.
+  next reviewer carries the ignored finding forward with its ruling unchanged, for as long as the
+  claim it is about still stands; the sdd-review skill asks for that, and the core accepts a ruling
+  only when the previous review held it on the same finding (it sets via itself). A reviewer never
+  makes a ruling.
 subsystem: sdd_core
 fields:
   - name: findings
     type: list<ReviewFinding>
-    description: The known-false list, security findings first, then by severity, highest first
+    description: >-
+      The known-false list, stored sorted when the review is recorded: security findings first, then
+      by severity, highest first, otherwise in the order the reviewer gave (a stable sort). The
+      stored position is the number every display shows (CLI, dev page, hosted review page), counted
+      from 1, and an ignored finding keeps its number
     optional: false
   - name: checked
     type: list<CheckedClaim>
@@ -45,9 +51,10 @@ methods:
       Read a report from untyped input (a hosted tool call's arguments, which no MCP input schema
       checked), refusing a malformed one by naming the field that is missing or of the wrong shape:
       a finding without a severity, or with one that is not a FindingSeverity value, is refused like
-      any other missing field, and a ruling must be the structured FindingRuling. The local
-      sdd_review tool's input schema is its wire binding; this is the one reading of the shape every
-      other door shares.
+      any other missing field, and a ruling must be the structured FindingRuling. Shape only:
+      whether a ruling may be carried at all (the previous review must hold it on the same finding)
+      is review_orchestrator.recordAgentReview's to judge. The local sdd_review tool's input schema
+      is its wire binding; this is the one reading of the shape every other door shares.
     symbol: reviewReportFromInput
   - name: blocking
     signature: 'blocking(gate: FindingSeverity): list<int>'
@@ -63,4 +70,4 @@ methods:
 sourcePath: src/core/reviews.ts
 symbol: ReviewReport
 createdAt: '2026-12-11T17:40:03.533Z'
-updatedAt: '2026-12-21T00:00:45.925Z'
+updatedAt: '2026-12-21T00:32:27.135Z'

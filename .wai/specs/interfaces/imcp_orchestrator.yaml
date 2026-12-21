@@ -755,9 +755,11 @@ methods:
     description: >-
       The sdd_review tool workflow: validate the design as the lock will, refuse one with design
       errors, and record this session's report on the design as it stands as the agent review
-      (refused for a report naming no claim as checked and none as unchecked), answering the review
-      recorded without the per-spec digests the store keeps, its verdict derived from the findings
-      against the review gate in force: the reviewer gives none.
+      (refused for a report naming no claim as checked and none as unchecked, and for a ruling the
+      previous review does not hold on the same finding: a reviewer only carries a human's ruling
+      forward), answering the review recorded without the per-spec digests the store keeps, its
+      findings in stored order and its verdict derived from them against the review gate in force:
+      the reviewer gives none.
     signature: 'review(report: ReviewReport): ReviewSummary'
     returns: ReviewSummary
     params:
@@ -765,10 +767,10 @@ methods:
         type: ReviewReport
         description: >-
           The findings (known false, each with its severity, its security tag where it concerns
-          security, the spec it is about where it is about one, new or a recurrence, and the human's
-          ruling where an ignored finding is carried forward), the claims checked with their
-          evidence (known true), the claims left unchecked, and after implementation the components
-          whose code was and was not examined
+          security, the spec it is about where it is about one, new or a recurrence, and, only for a
+          finding the human ignored in the previous review, that ruling carried forward unchanged),
+          the claims checked with their evidence (known true), the claims left unchecked, and after
+          implementation the components whose code was and was not examined
     effect: write
   - name: lock
     description: >-
@@ -888,4 +890,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-21T00:15:05.815Z'
+updatedAt: '2026-12-21T00:32:45.734Z'

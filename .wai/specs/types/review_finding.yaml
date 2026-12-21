@@ -37,7 +37,7 @@ fields:
     type: bool
     description: >-
       True when the finding concerns security (authentication, authorization, secrets, injection,
-      data exposure), whatever its severity; security findings are listed first
+      data exposure), whatever its severity; security findings are stored first
     optional: true
   - name: origin
     type: FindingOrigin
@@ -45,7 +45,10 @@ fields:
     optional: false
   - name: ruling
     type: FindingRuling
-    description: The human's ruling that ignores the finding; absent while it is open
+    description: >-
+      The human's ruling that ignores the finding; absent while it is open. Set only by a human
+      (review_orchestrator.ruleFindings); a reviewer may only carry the previous review's ruling
+      forward unchanged on the same finding
     optional: true
 methods:
   - name: blocks
@@ -62,4 +65,4 @@ methods:
 sourcePath: src/core/reviews.ts
 symbol: ReviewFinding
 createdAt: '2026-12-11T17:39:46.036Z'
-updatedAt: '2026-12-21T00:00:34.218Z'
+updatedAt: '2026-12-21T00:37:24.002Z'

@@ -1830,14 +1830,18 @@ methods:
       a broken contract or a doctrine rule broken; warning for a gap, an ambiguity or an unstated
       decision an implementer would have to guess; note for wording, naming or style), security true
       on anything about authentication, authorization, secrets, injection or data exposure whatever
-      its severity, the spec id it is about whenever it is about one spec, new or a recurrence of a
-      claim an earlier round fixed, and, only for a finding the human ignored that you carry
-      forward, its ruling as it stands (by, at, reason) with your own label in via; the claims you
-      checked and found true, each with what you checked it against (a file and line, or a search
-      and its result; never a spec sentence or a comment); the claims of the change you did not
-      check; and after implementation the components whose code you read for what the design never
-      asked for and those you did not; a reference is a spec reference or, for code, a file and
-      line. For the reviewer the sdd-review skill describes: a subagent the author started and
+      its severity, the spec id it is about whenever it is about one spec, and new or a recurrence
+      of a claim an earlier round fixed; the claims you checked and found true, each with what you
+      checked it against (a file and line, or a search and its result; never a spec sentence or a
+      comment); the claims of the change you did not check; and after implementation the components
+      whose code you read for what the design never asked for and those you did not; a reference is
+      a spec reference or, for code, a file and line. You never rule on a finding: only the human
+      ignores one. A finding the human ignored in the previous review whose claim still stands is
+      carried forward with the same ref and spec and its ruling exactly as sdd_get_status shows it
+      (by, at, reason); the server sets via to your label. A ruling the previous review does not
+      hold on that finding is refused (RULING_NOT_CARRIED) and nothing is recorded. The findings are
+      stored sorted (security first, then by severity), and their stored numbers are the ones the
+      human sees. For the reviewer the sdd-review skill describes: a subagent the author started and
       handed only the review, or a fresh session opened in this project where the AI tool has no
       subagents — never the author reviewing its own work in its own context. Accepted only while
       the approval settings ask for an agent review; otherwise refused, naming the settings. Refused
@@ -1954,4 +1958,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-21T00:15:49.715Z'
+updatedAt: '2026-12-21T00:32:41.314Z'

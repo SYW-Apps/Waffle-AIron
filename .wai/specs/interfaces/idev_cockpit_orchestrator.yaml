@@ -218,13 +218,18 @@ methods:
       one of an earlier design, a position it does not hold). Answers the review as now stored, its
       verdict derived against the review gate.
     signature: >-
-      ruleFindings(sessionId: string, rulings: list<FindingRulingRequest>, undo?: bool, member?:
-      string): DesignReview
+      ruleFindings(sessionId: string, reviewedAt: string, rulings: list<FindingRulingRequest>,
+      undo?: bool, member?: string): DesignReview
     returns: DesignReview
     params:
       - name: sessionId
         type: string
         description: The dev session
+      - name: reviewedAt
+        type: string
+        description: >-
+          The recorded time of the agent review the page showed; a newer review is refused
+          (RULING_REVIEW_STALE), so the page reads it again
       - name: rulings
         type: list<FindingRulingRequest>
         description: The findings to rule on, by position, each with its reason
@@ -239,4 +244,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-11-07T02:41:40.170Z'
-updatedAt: '2026-12-21T00:16:39.313Z'
+updatedAt: '2026-12-21T00:35:30.355Z'

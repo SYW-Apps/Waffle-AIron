@@ -115,11 +115,17 @@ methods:
       Record an agent reviewer's report on the design as it stands, with its own label and the
       session that recorded it, replacing the previous agent review. The reviewer gives no verdict:
       the review's verdict is derived from its findings against the review gate in force
-      (DesignReview.judged), here for the answer and again on every later read. Refused while the
-      settings in force do not ask for an agent review: this machine's for the project, unless the
-      caller passes the settings in force (a hosted instance passes its project's). Refused when the
-      report names no claim as checked and none as unchecked: a review leaves nothing in an unknown
-      state. A finding carried forward with its ruling stays ignored.
+      (DesignReview.judged), here for the answer and again on every later read. The findings are
+      stored sorted (security findings first, then by severity, highest first, otherwise in the
+      order given), so the stored position IS the number every display shows. A reviewer never makes
+      a ruling, it only carries one forward: a finding sent with a ruling is accepted only when the
+      previous agent review holds a finding with the same ref and spec carrying a ruling with the
+      same by, at and reason; the core then sets that ruling's via to this reviewer's label itself
+      (whatever via was sent). Any other ruling is refused (RULING_NOT_CARRIED), naming the finding,
+      and nothing is stored. Refused while the settings in force do not ask for an agent review:
+      this machine's for the project, unless the caller passes the settings in force (a hosted
+      instance passes its project's). Refused when the report names no claim as checked and none as
+      unchecked: a review leaves nothing in an unknown state.
     signature: >-
       recordAgentReview(stateId: string, reviewer: string, session: string, report: ReviewReport,
       root?: string, settings?: ApprovalSettings): DesignReview
@@ -155,6 +161,11 @@ methods:
         summary: >-
           The report names no claim as checked and none as unchecked, so every claim of the change
           would read as unknown
+      - code: RULING_NOT_CARRIED
+        severity: error
+        summary: >-
+          A finding arrived with a ruling the previous agent review does not hold on the same
+          finding: a reviewer only carries a human's ruling forward, it never makes one
   - name: readiness
     description: >-
       Whether the lock may run for the design as it stands: under approver human, a human approval
@@ -217,27 +228,33 @@ methods:
     effect: read
   - name: ruleFindings
     description: >-
-      A human's rulings on findings of the stored agent review of exactly this identity: ignore each
-      finding named (its ruling records who, when and the reason given), or with undo clear their
-      rulings so they are open again. Several at once in one write. Ignoring a finding that already
-      has a ruling replaces it; an undo of a finding without one leaves it as it is. Refused when no
-      agent review is stored (RULING_REVIEW_MISSING), when the stored one is of another identity:
-      the design moved since it, so a new review is owed and a ruling on the old one would decide
-      nothing (RULING_REVIEW_STALE), and for a position the review's findings list does not hold,
-      naming how many it holds (RULING_FINDING_UNKNOWN); a refusal writes nothing. Human-only:
-      called from the human's CLI (`wairon review ignore`), the local dev page and a hosted
-      project's review page, never from an MCP tool. The ruler is this machine's approver identity
-      unless the caller names one (a hosted instance names the authenticated principal). Answers the
-      review as now stored, its verdict derived against the settings in force (this machine's for
-      the project unless the caller passes them).
+      A human's rulings on findings of the stored agent review of exactly this identity and exactly
+      the review the human was shown (named by its recorded time): ignore each finding named (its
+      ruling records who, when and the reason given), or with undo clear their rulings so they are
+      open again. Findings are named by their stored position, the number every display shows
+      (ignored ones keep theirs). Several at once in one write. Ignoring a finding that already has
+      a ruling replaces it; an undo of a finding without one leaves it as it is. Refused when no
+      agent review is stored (RULING_REVIEW_MISSING); when the stored one is of another identity
+      (the design moved since it, so a new review is owed and a ruling on the old one would decide
+      nothing) or is not the review recorded at reviewedAt (a newer review replaced it, so the
+      positions named may mean other findings) (RULING_REVIEW_STALE); and for a position the
+      review's findings list does not hold, naming how many it holds (RULING_FINDING_UNKNOWN); a
+      refusal writes nothing. Human-only: called from the human's CLI (`wairon review ignore`), the
+      local dev page and a hosted project's review page, never from an MCP tool. The ruler is this
+      machine's approver identity unless the caller names one (a hosted instance names the
+      authenticated principal). Answers the review as now stored, its verdict derived against the
+      settings in force (this machine's for the project unless the caller passes them).
     signature: >-
-      ruleFindings(stateId: string, rulings: list<FindingRulingRequest>, undo?: bool, root?: string,
-      by?: ApproverIdentity, settings?: ApprovalSettings): DesignReview
+      ruleFindings(stateId: string, reviewedAt: string, rulings: list<FindingRulingRequest>, undo?:
+      bool, root?: string, by?: ApproverIdentity, settings?: ApprovalSettings): DesignReview
     returns: DesignReview
     params:
       - name: stateId
         type: string
         description: The approval identity digest as it stands now
+      - name: reviewedAt
+        type: string
+        description: The recorded time (DesignReview.at) of the agent review the human was shown and rules on
       - name: rulings
         type: list<FindingRulingRequest>
         description: The findings to rule on, by position, each with its reason
@@ -265,11 +282,11 @@ methods:
       - code: RULING_REVIEW_STALE
         severity: error
         summary: >-
-          The stored agent review is of an earlier design: the design moved since it, so a new
-          review is owed before any of its findings is ruled on
+          The stored agent review is not the one the human ruled on: of an earlier design (a new
+          review is owed), or replaced by a newer review since it was shown
       - code: RULING_FINDING_UNKNOWN
         severity: error
         summary: A ruling names a finding position the agent review's findings list does not hold
 status: complete
 createdAt: '2026-11-07T02:37:33.473Z'
-updatedAt: '2026-12-21T00:06:05.046Z'
+updatedAt: '2026-12-21T00:31:02.340Z'

@@ -214,11 +214,40 @@ methods:
         type: throw
         error: REVIEW_UNACCOUNTED
       - stepNumber: 6
+        description: 'Read the previous agent review: the only place a ruling the report carries may come from'
+        type: call
+        targetComponent: review_store
+        targetMethod: latest
+      - stepNumber: 7
+        description: >-
+          Does a finding carry a ruling the previous review does not hold: no previous review, no
+          finding there with the same ref and spec, or one whose ruling differs in by, at or reason
+          (via is not compared)?
+        type: branch
+        condition: >-
+          a finding of the report carries a ruling that no finding of the previous agent review with
+          the same ref and spec carries with the same by, at and reason
+        onFalseStep: 9
+      - stepNumber: 8
+        description: >-
+          Refuse (RULING_NOT_CARRIED), storing nothing: name each such finding (its reference and
+          text) and that a reviewer only carries a human's ruling forward unchanged; only the human
+          rules (`wairon review ignore`, or the review page)
+        type: throw
+        error: RULING_NOT_CARRIED
+      - stepNumber: 9
+        description: >-
+          Set the via of every carried ruling to this reviewer's label, whatever via was sent, and
+          sort the findings: security findings first, then by severity, highest first (a finding
+          without one as error), keeping the given order otherwise (a stable sort), so the stored
+          position is the number every display shows
+        type: local
+      - stepNumber: 10
         description: Digest every own spec file of the tree as it stands
         type: call
         targetComponent: approval_comparison
         targetMethod: captureApprovedSpecs
-      - stepNumber: 7
+      - stepNumber: 11
         description: >-
           Keep the review as the latest agent review: the identity given, those digests, by agent,
           the reviewer's label with source agent, the session, the report and the time, with the
@@ -228,7 +257,7 @@ methods:
         type: call
         targetComponent: review_store
         targetMethod: save
-      - stepNumber: 8
+      - stepNumber: 12
         description: >-
           Return it judged against the settings' review gate (DesignReview.judged): approved when no
           open finding is at or above the gate, else changes
@@ -427,21 +456,26 @@ methods:
         type: throw
         error: RULING_REVIEW_MISSING
       - stepNumber: 5
-        description: Is it of another identity?
+        description: >-
+          Is it not the review the human ruled on: of another identity, or recorded at another time
+          than reviewedAt?
         type: branch
-        condition: the stored agent review's identity is not the identity given
+        condition: >-
+          the stored agent review's identity is not the identity given, or its recorded time is not
+          reviewedAt
         onFalseStep: 7
       - stepNumber: 6
         description: >-
-          Refuse (RULING_REVIEW_STALE), writing nothing: the design moved since that review (naming
-          its reviewer and time), so a new review is owed; a ruling on the old one would decide
-          nothing
+          Refuse (RULING_REVIEW_STALE), writing nothing: of another identity, the design moved since
+          that review (naming its reviewer and time), so a new review is owed and a ruling on the
+          old one would decide nothing; recorded at another time, a newer review replaced the one
+          shown, so the numbers named may mean other findings: read the review again and rule on it
         type: throw
         error: RULING_REVIEW_STALE
       - stepNumber: 7
         description: >-
           Does a ruling name a position the report's findings list does not hold (none when the
-          review has no report)?
+          review has no report)? Positions are the stored order, the numbers every display shows
         type: branch
         condition: a requested index is below 0 or not below the number of findings
         onFalseStep: 9
@@ -493,4 +527,4 @@ methods:
         outcome: the review as now stored
 status: complete
 createdAt: '2026-11-07T02:38:00.333Z'
-updatedAt: '2026-12-21T00:12:43.342Z'
+updatedAt: '2026-12-21T00:32:17.593Z'

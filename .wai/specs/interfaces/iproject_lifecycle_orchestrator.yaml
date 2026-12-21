@@ -216,8 +216,10 @@ methods:
       the data plane): authenticate the caller and require project:write over the project; read the
       project's hosted approval settings and refuse with AGENT_REVIEW_NOT_ENABLED when they ask for
       no agent review; capture the approval identity and record the report, the reviewer's label and
-      the session through the core review under those settings, which derives the verdict from the
-      findings against the project's review gate (the reviewer gives none) and refuses a report
+      the session through the core review under those settings, which stores the findings in display
+      order, derives the verdict from them against the project's review gate (the reviewer gives
+      none), refuses a ruling the previous review does not hold on the same finding
+      (RULING_NOT_CARRIED: a reviewer only carries a human's ruling forward) and refuses a report
       naming no claim as checked and none as unchecked. Audited.
     signature: >-
       recordAgentReview(credential: string, projectId: string, report: ReviewReport, reviewerLabel:
@@ -543,14 +545,19 @@ methods:
       hold). Audited at security level. Answers the review as now stored, its verdict derived
       against the project's review gate.
     signature: >-
-      ruleFindings(credential: string, projectId: string, rulings: list<FindingRulingRequest>,
-      undo?: bool): DesignReview
+      ruleFindings(credential: string, projectId: string, reviewedAt: string, rulings:
+      list<FindingRulingRequest>, undo?: bool): DesignReview
     returns: DesignReview
     params:
       - name: credential
         type: string
       - name: projectId
         type: string
+      - name: reviewedAt
+        type: string
+        description: >-
+          The recorded time of the agent review the human was shown and rules on; a newer review is
+          refused (RULING_REVIEW_STALE)
       - name: rulings
         type: list<FindingRulingRequest>
         description: The findings to rule on, by position, each with its reason
@@ -563,4 +570,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-16T00:08:59.412Z'
-updatedAt: '2026-12-21T00:17:07.726Z'
+updatedAt: '2026-12-21T00:33:56.674Z'

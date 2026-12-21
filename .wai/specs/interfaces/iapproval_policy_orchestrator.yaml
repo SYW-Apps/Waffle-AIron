@@ -35,11 +35,13 @@ methods:
     effect: read
   - name: configureProject
     description: >-
-      Change a project's own override: authenticate and require project:admin over the project. A
-      change that sets a field the instance default enforces is refused, naming the field. With
-      reset the project's override is dropped first, so a field the change leaves out falls back to
-      the instance default. Persists through the store, audits at security level, and answers the
-      settings now in force for the project.
+      Change a project's own override (who approves, whether an agent review comes first, the review
+      gate): authenticate and require project:admin over the project. A review gate of note is
+      refused, as the local configure refuses it (it would block approval on wording; the gate is
+      warning, error or critical). A change that sets a field the instance default enforces is
+      refused, naming the field. With reset the project's override is dropped first, so a field the
+      change leaves out falls back to the instance default. Persists through the store, audits at
+      security level, and answers the settings now in force for the project.
     signature: >-
       configureProject(credential: string, projectId: string, change: ApprovalSettingsOverride,
       reset?: bool): ApprovalSettings
@@ -72,11 +74,12 @@ methods:
     effect: read
   - name: configureInstance
     description: >-
-      Change the instance default: authenticate and require instance-level project:admin. With reset
-      the stored default is dropped first, so a field the change leaves out states nothing;
-      otherwise a field left out keeps its stored value. Persists through the store, audits at
-      security level, and answers the default now stored. Tightening it (enforced) takes effect for
-      the next lock of every project.
+      Change the instance default: authenticate and require instance-level project:admin. A review
+      gate of note is refused, as the local configure refuses it (the gate is warning, error or
+      critical). With reset the stored default is dropped first, so a field the change leaves out
+      states nothing; otherwise a field left out keeps its stored value. Persists through the store,
+      audits at security level, and answers the default now stored. Tightening it (enforced) takes
+      effect for the next lock of every project.
     signature: >-
       configureInstance(credential: string, change: HostedApprovalDefault, reset?: bool):
       HostedApprovalDefault
@@ -96,4 +99,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-12-03T20:06:24.387Z'
-updatedAt: '2026-12-03T20:06:26.509Z'
+updatedAt: '2026-12-21T00:32:56.549Z'

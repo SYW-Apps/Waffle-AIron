@@ -3,14 +3,17 @@ id: finding_ruling_request
 name: FindingRulingRequest
 description: >-
   One finding a human asks to ignore (or, with undo, to restore), by its place in the stored agent
-  review's findings list, with the reason they give.
+  review's findings list, with the reason they give. The review it applies to is named beside the
+  requests (ruleFindings' stateId and reviewedAt), so a position never lands on a newer review's
+  finding.
 subsystem: sdd_core
 fields:
   - name: index
     type: int
     description: >-
-      The finding's 0-based position in the report's findings list as stored (the CLI shows and
-      accepts the 1-based number, and subtracts one)
+      The finding's 0-based position in the report's findings list as stored, which is the display
+      order (every display shows it as the 1-based number; the CLI accepts that number and subtracts
+      one)
     optional: false
   - name: reason
     type: string
@@ -20,4 +23,4 @@ methods: []
 sourcePath: src/core/reviews.ts
 symbol: FindingRulingRequest
 createdAt: '2026-12-21T00:00:24.681Z'
-updatedAt: '2026-12-21T00:00:25.459Z'
+updatedAt: '2026-12-21T00:32:31.994Z'

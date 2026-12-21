@@ -1794,15 +1794,17 @@ methods:
       specs changed since the last approval (each with its current design digest, which keys the
       viewer's own 'seen' mark), marks the components they touch on the canvas, shows the approval
       settings, the agent review's verdict derived against the gate and its report when there is one
-      (each finding with its severity, security tag, reference, new or recurrence, and, when
-      ignored, who ignored it, when and why; open findings selectable to ignore one at a time or
-      together, ignored ones offering Undo; the checked claims with their evidence and the unchecked
-      claims, folded under their counts; the components whose code was and was not examined), and
-      one Approve button while the design as it stands is not approved, disabled while open findings
-      at or above the gate block it; every node, edge, method and step offers a copy button giving
-      its reference (`<subsystem>/<component>`, `<from> -> <to> (dependsOn)`,
-      `<implementation>.<method> step <n> -> <component>.<method>`) to paste into the agent
-      conversation.
+      (each finding numbered by its stored position, from 1, in stored order, which already puts
+      security findings first and then sorts by severity; with its severity, security tag,
+      reference, new or recurrence, and, when ignored, who ignored it, when and why, an ignored
+      finding keeping its number; open findings selectable to ignore one at a time or together,
+      ignored ones offering Undo, each ruling sent with the review's recorded time; the checked
+      claims with their evidence and the unchecked claims, folded under their counts; the components
+      whose code was and was not examined), and one Approve button while the design as it stands is
+      not approved, disabled while open findings at or above the gate block it; every node, edge,
+      method and step offers a copy button giving its reference (`<subsystem>/<component>`, `<from>
+      -> <to> (dependsOn)`, `<implementation>.<method> step <n> -> <component>.<method>`) to paste
+      into the agent conversation.
     signature: 'getDevReview(sessionId: string, member?: string): dev_review_state'
     returns: dev_review_state
     params:
@@ -1882,13 +1884,14 @@ methods:
       the last approval (each with its current design digest, keying the viewer's 'seen' mark),
       marks the components they touch on the canvas, shows the approval settings and where each came
       from (project, instance or default; the review gate among them), the agent review's verdict
-      derived against the gate and its report when there is one (as the dev page shows it, with
-      Ignore and Undo offered only to a caller who may approve: approval:decide over the project),
-      what is still missing for the lock, each blocking finding named, and one Approve button while
-      the design as it stands is not approved and the caller may approve it, disabled while open
-      findings at or above the gate block it; every node, edge, method and step offers a copy button
-      giving its reference to paste into the agent conversation. The page offers Lock only once the
-      design is approved.
+      derived against the gate and its report when there is one (as the dev page shows it: findings
+      numbered by stored position, ignored ones keeping their numbers, with Ignore and Undo offered
+      only to a caller who may approve: approval:decide over the project, each ruling sent with the
+      review's recorded time), what is still missing for the lock, each blocking finding named, and
+      one Approve button while the design as it stands is not approved and the caller may approve
+      it, disabled while open findings at or above the gate block it; every node, edge, method and
+      step offers a copy button giving its reference to paste into the agent conversation. The page
+      offers Lock only once the design is approved.
     signature: 'getProjectReview(sessionId: string, projectId: string): DevReviewState'
     returns: DevReviewState
     params:
@@ -2022,12 +2025,15 @@ methods:
       with a reason, or with undo restore them (dev_cockpit_orchestrator.ruleFindings). Mounted only
       under devMode.
     signature: >-
-      ruleDevFindings(sessionId: string, rulings: list<FindingRulingRequest>, undo?: bool, member?:
-      string): DesignReview
+      ruleDevFindings(sessionId: string, reviewedAt: string, rulings: list<FindingRulingRequest>,
+      undo?: bool, member?: string): DesignReview
     returns: DesignReview
     params:
       - name: sessionId
         type: string
+      - name: reviewedAt
+        type: string
+        description: The recorded time of the agent review the page showed
       - name: rulings
         type: list<FindingRulingRequest>
         description: The findings to rule on, by position, each with its reason
@@ -2049,8 +2055,8 @@ methods:
       undo restore them: forwards to web_project_orchestrator.ruleFindings (approval:decide over the
       project's own record). The review page offers Ignore only to a caller who may approve.
     signature: >-
-      ruleProjectFindings(sessionId: string, projectId: string, rulings: list<FindingRulingRequest>,
-      undo?: bool): DesignReview
+      ruleProjectFindings(sessionId: string, projectId: string, reviewedAt: string, rulings:
+      list<FindingRulingRequest>, undo?: bool): DesignReview
     returns: DesignReview
     params:
       - name: sessionId
@@ -2058,6 +2064,9 @@ methods:
       - name: projectId
         type: string
         description: The hosted project record id
+      - name: reviewedAt
+        type: string
+        description: The recorded time of the agent review the page showed
       - name: rulings
         type: list<FindingRulingRequest>
         description: The findings to rule on, by position, each with its reason
@@ -2071,4 +2080,4 @@ methods:
       path: /web/projects/review/rule
 status: complete
 createdAt: '2026-07-11T11:33:26.673Z'
-updatedAt: '2026-12-21T00:18:14.335Z'
+updatedAt: '2026-12-21T00:37:20.263Z'

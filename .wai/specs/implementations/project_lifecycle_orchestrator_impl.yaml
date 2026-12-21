@@ -813,12 +813,13 @@ methods:
       - stepNumber: 8
         description: >-
           Record the report, the reviewer's label and the session, passing the hosted settings in
-          force; the core review derives the verdict from the findings against the project's review
-          gate. A label passed empty is the caller's token (agent token <id>, or agent when the
-          caller holds no token); a session passed empty is the caller's token id (unknown session
-          when the caller holds no token). The core review refuses with AGENT_REVIEW_NOT_ENABLED
-          while the settings ask for no agent review, and refuses a report naming no claim as
-          checked and none as unchecked
+          force; the core review stores the findings in display order and derives the verdict from
+          them against the project's review gate. A label passed empty is the caller's token (agent
+          token <id>, or agent when the caller holds no token); a session passed empty is the
+          caller's token id (unknown session when the caller holds no token). The core review
+          refuses with AGENT_REVIEW_NOT_ENABLED while the settings ask for no agent review, refuses
+          a ruling the previous review does not hold on the same finding (RULING_NOT_CARRIED) and
+          refuses a report naming no claim as checked and none as unchecked
         type: call
         targetComponent: host_core_adapter
         targetMethod: recordAgentReview
@@ -1792,10 +1793,11 @@ methods:
         targetMethod: identity
       - stepNumber: 8
         description: >-
-          Set or (with undo) clear the rulings of the findings named, the ruler the caller's
-          authenticated subject's approver() with source hosted, under the hosted settings; the core
-          review refuses, writing nothing, with no agent review, one of an earlier design, or a
-          position it does not hold
+          Set or (with undo) clear the rulings of the findings named on the agent review recorded at
+          reviewedAt (the one the page showed), the ruler the caller's authenticated subject's
+          approver() with source hosted, under the hosted settings; the core review refuses, writing
+          nothing, with no agent review, one of an earlier design or one a newer review replaced, or
+          a position it does not hold
         type: call
         targetComponent: host_core_adapter
         targetMethod: ruleFindings
@@ -1828,4 +1830,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-12-21T00:17:47.116Z'
+updatedAt: '2026-12-21T00:37:07.013Z'

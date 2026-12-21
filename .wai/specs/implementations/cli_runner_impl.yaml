@@ -4831,7 +4831,7 @@ methods:
         description: Ignoring (or restoring) findings?
         type: branch
         condition: the action is ignore
-        onFalseStep: 14
+        onFalseStep: 15
       - stepNumber: 9
         description: No finding numbers given?
         type: branch
@@ -4845,44 +4845,52 @@ methods:
         error: name the findings to ignore by their numbers
       - stepNumber: 11
         description: >-
-          Rule on the findings of the agent review of that identity: each number less one as its
-          position, with the --reason given, or with --undo clearing their rulings (refused, writing
-          nothing, when no agent review is stored, when it is of an earlier design, or for a number
-          it does not hold)
+          Read the agent review of that identity as `wairon review` shows it: its recorded time
+          names the review the numbers refer to (its stored positions are the numbers shown)
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: lockReadiness
+      - stepNumber: 12
+        description: >-
+          Rule on the findings of that agent review, naming its recorded time: each number less one
+          as its position, with the --reason given, or with --undo clearing their rulings (refused,
+          writing nothing, when no agent review is stored, when it is of an earlier design or a
+          newer review replaced it, or for a number it does not hold)
         type: call
         targetComponent: cli_core_adapter
         targetMethod: ruleFindings
-      - stepNumber: 12
+      - stepNumber: 13
         description: Read whether the lock may run now
         type: call
         targetComponent: cli_core_adapter
         targetMethod: lockReadiness
-      - stepNumber: 13
+      - stepNumber: 14
         description: >-
           Print each finding ruled on (its number, severity and reference, and who ignored it, when
           and why, or that it is open again), the review's verdict now under the review gate, and
           whether the design may be approved and locked or what is still missing
         type: return
         outcome: ruled
-      - stepNumber: 14
+      - stepNumber: 15
         label: show
         description: Read what changed since the human last approved or locked
         type: call
         targetComponent: cli_core_adapter
         targetMethod: changedSinceReview
-      - stepNumber: 15
+      - stepNumber: 16
         description: Read whether the lock may run now, with the settings and the reviews of this identity
         type: call
         targetComponent: cli_core_adapter
         targetMethod: lockReadiness
-      - stepNumber: 16
+      - stepNumber: 17
         description: >-
           Print the baseline and the specs added, changed and removed since it (past a dozen per
           kind the first few and a count), the settings with where each came from (the review gate
           among them), the agent review with its verdict derived against the gate and its report
-          when there is one (each finding numbered, security findings first, with its severity,
-          security tag, reference, new or recurrence, and, when ignored, who ignored it, when and
-          why, shown apart from the open ones; how many claims were checked and left unchecked; the
+          when there is one (each finding numbered by its stored position, from 1: the stored order
+          already puts security findings first, then by severity; with its severity, security tag,
+          reference, new or recurrence, and, when ignored, who ignored it, when and why, marked
+          ignored while keeping its number; how many claims were checked and left unchecked; the
           components whose code was and was not examined), the open findings that block approval
           with `wairon review ignore <n>` to ignore one, and whether this design is approved already
           or how to approve it (`wairon review approve`, or the dev page)
@@ -5599,4 +5607,4 @@ lint:
           repair plans, generated files, skills, lock, packs, baselines, plugins, MCP)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-21T00:14:44.249Z'
+updatedAt: '2026-12-21T00:37:00.744Z'
