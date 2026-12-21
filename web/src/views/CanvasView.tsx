@@ -274,7 +274,7 @@ export function CanvasView({
     });
     handleRef.current = handle;
     if (changesOnlyRef.current) handle.highlight(changedRef.current);
-    applyFindingMarks(handle, marksRef.current);
+    handle.setFindingMarks(marksRef.current);
     return () => {
       handle.destroy();
       handleRef.current = null;
@@ -329,7 +329,7 @@ export function CanvasView({
   // The severity dots follow the open findings without remounting the graph.
   const marksKey = JSON.stringify(findingMarks);
   useEffect(() => {
-    if (handleRef.current) applyFindingMarks(handleRef.current, marksRef.current);
+    handleRef.current?.setFindingMarks(marksRef.current);
   }, [marksKey]);
 
   // The dev page's project actions changed (the approval moved): draw the sidebar again.
@@ -380,13 +380,4 @@ export function CanvasView({
       )}
     </AsyncView>
   );
-}
-
-/**
- * Hand the severity dots to the engine. The engine (generated from src/core/canvas.ts) has no node-mark hook
- * for review findings yet; once its handle offers setFindingMarks(marks) the dots draw, until then this is a no-op.
- */
-function applyFindingMarks(handle: CanvasHandle, marks: Record<string, FindingSeverity> | undefined): void {
-  const h = handle as CanvasHandle & { setFindingMarks?: (m: Record<string, FindingSeverity>) => void };
-  if (typeof h.setFindingMarks === 'function') h.setFindingMarks(marks ?? {});
 }

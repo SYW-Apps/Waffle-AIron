@@ -1641,6 +1641,8 @@ var MODEL = __MODEL_JSON__;
   // review touch, and the reference builders + clipboard hook. Without the hooks no copy button shows.
   var changedSet = {};
   if (typeof opts !== 'undefined' && opts && opts.changedComponents) opts.changedComponents.forEach(function (id) { changedSet[id] = true; });
+  // The highest open agent-review finding severity per component (the dev page's review), drawn as a dot.
+  var findingMarkSet = {};
   var REFS = (typeof opts !== 'undefined' && opts && opts.refs && typeof opts.onCopyRef === 'function') ? opts.refs : null;
   // Stage J: true while openRoute is applying a URL-driven view change, so the
   // onViewChange callback is suppressed and we do not loop URL -> engine -> URL.
@@ -1798,6 +1800,10 @@ var MODEL = __MODEL_JSON__;
     },
   };
 
+  // A finding-severity dot as an image (a filled circle with a light ring, critical drawn larger).
+  function sevDotImage(color) {
+    return 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"><circle cx="6" cy="6" r="4.6" fill="' + color + '" stroke="#ffffff" stroke-width="1.4"/></svg>');
+  }
   function buildStyle(t) {
     var routingStyle = state.lineStyle === 'taxi'
       ? { 'curve-style': 'taxi', 'taxi-direction': 'horizontal', 'taxi-turn': 54, 'taxi-turn-min-distance': 34 }
@@ -1884,6 +1890,13 @@ var MODEL = __MODEL_JSON__;
       // A component the changes under review touch: a quiet amber halo beneath the box (an underlay,
       // so geometry never moves), distinct from the cyan/blue selection overlay.
       { selector: '.changedNode', style: { 'underlay-color': t.warn, 'underlay-opacity': 0.34, 'underlay-padding': 5, 'underlay-shape': 'round-rectangle' } },
+      // The highest open agent-review finding on a component: a small dot in the box's top-right corner (a
+      // background image, so geometry never moves). Critical and error red, warning amber, note grey.
+      { selector: '.sevDot', style: { 'background-width': 11, 'background-height': 11, 'background-position-x': '100%', 'background-position-y': '0%', 'background-offset-x': -4, 'background-offset-y': 4, 'background-fit': 'none', 'background-clip': 'none', 'background-image-opacity': 1 } },
+      { selector: '.sevDot.sev-critical', style: { 'background-image': sevDotImage(t.relBad) } },
+      { selector: '.sevDot.sev-error', style: { 'background-image': sevDotImage(t.relBad) } },
+      { selector: '.sevDot.sev-warning', style: { 'background-image': sevDotImage(t.warn) } },
+      { selector: '.sevDot.sev-note', style: { 'background-image': sevDotImage(t.relUnknown) } },
       // Overlay only (no border) — a border changes node geometry, which nudges
       // the compound parent and makes hover flicker; overlay never affects layout.
       { selector: '.sel', style: { 'overlay-color': t.selGlow, 'overlay-opacity': 0.34, 'overlay-padding': 6 } },
@@ -2020,7 +2033,8 @@ var MODEL = __MODEL_JSON__;
       (HAS_IMPLEMENTS ? '<br><span style="color:' + t.pageEdge + '">- - \u25B7 dashed, hollow head</span> = implements an abstraction' : '') +
       (HAS_WEAK ? '<br><span style="color:' + t.weakEdge + '">thin grey</span> = uses a type of that project · <span style="color:' + t.weakEdge + '">\u00B7\u00B7\u00B7 dotted</span> = declared, nothing used yet' : '') +
       relationLegend(t) +
-      (Object.keys(changedSet).length ? '<br><span style="color:' + t.warn + '">\\u25A3 amber halo</span> = touched by the changes under review' : '');
+      (Object.keys(changedSet).length ? '<br><span style="color:' + t.warn + '">\\u25A3 amber halo</span> = touched by the changes under review' : '') +
+      (Object.keys(findingMarkSet).length ? '<br><span style="color:' + t.relBad + '">\\u25CF</span> <span style="color:' + t.warn + '">\\u25CF</span> <span style="color:' + t.relUnknown + '">\\u25CF</span> dot = the highest open agent-review finding (error, warning, note)' : '');
   }
 
   // ---- view layout ---------------------------------------------------------------
@@ -4622,6 +4636,7 @@ var MODEL = __MODEL_JSON__;
     if (fit) fitView();
     if (typeof edgeRouter !== 'undefined' && edgeRouter) edgeRouter.schedule();
     applyChangedMarks();
+    applyFindingMarks();
     applyHighlight();
   }
   // The node a component shows as in this view: itself, its inner tile, or (when it sits inside a box this
@@ -4644,6 +4659,29 @@ var MODEL = __MODEL_JSON__;
       var n = nodeForComponent(id);
       if (n.length) n.addClass('changedNode');
     });
+  }
+  // Mark each component's highest open finding with a dot: on the node, its inner tile, or the closed box
+  // holding it (the highest severity among the components a box holds wins).
+  var SEV_RANK = { note: 0, warning: 1, error: 2, critical: 3 };
+  function applyFindingMarks() {
+    if (typeof cy === 'undefined' || !cy) return;
+    cy.nodes().removeClass('sevDot sev-critical sev-error sev-warning sev-note');
+    var best = {};
+    Object.keys(findingMarkSet).forEach(function (id) {
+      var sev = findingMarkSet[id];
+      if (!(sev in SEV_RANK)) return;
+      var n = nodeForComponent(id);
+      if (!n.length) return;
+      var key = n.id();
+      if (!best[key] || SEV_RANK[sev] > SEV_RANK[best[key].sev]) best[key] = { n: n, sev: sev };
+    });
+    Object.keys(best).forEach(function (key) { best[key].n.addClass('sevDot sev-' + best[key].sev); });
+  }
+  function setFindingSeverities(marks) {
+    findingMarkSet = {};
+    Object.keys(marks || {}).forEach(function (id) { findingMarkSet[id] = marks[id]; });
+    applyFindingMarks();
+    renderLegend();
   }
   function setChangedComponents(ids) {
     changedSet = {};

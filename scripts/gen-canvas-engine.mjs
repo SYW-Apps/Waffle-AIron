@@ -103,6 +103,8 @@ export interface CanvasHandle {
   openRoute(route: string): void;
   /** Mark the components the changes under review touch (the dev page's review); replaces the previous set. */
   setChanged(ids: string[]): void;
+  /** Mark each component with its highest open agent-review finding (a severity dot); replaces the previous marks. */
+  setFindingMarks(marks: Record<string, 'note' | 'warning' | 'error' | 'critical'>): void;
   /** Redraw the details sidebar (the host's project actions changed). */
   refreshPanel(): void;
   /** Keep these components (and the boxes holding them) and let everything else recede; follows view changes. */
@@ -236,6 +238,10 @@ ${eng}
     // The components the changes under review touch, drawn with a quiet halo (opts.changedComponents seeds it).
     setChanged(ids) {
       try { if (typeof setChangedComponents === 'function') setChangedComponents(ids); } catch (e) { /* ignore */ }
+    },
+    // The highest open agent-review finding per component, drawn as a severity dot (the dev page's review).
+    setFindingMarks(marks) {
+      try { if (typeof setFindingSeverities === 'function') setFindingSeverities(marks); } catch (e) { /* ignore */ }
     },
     // The host's project actions changed (the approval cockpit): draw the sidebar again.
     refreshPanel() {
