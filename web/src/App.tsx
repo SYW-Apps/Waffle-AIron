@@ -32,9 +32,9 @@ import { OriginPanel } from './views/OriginPanel';
 import { hasOrigin } from './views/originLogic';
 import { DevBanner } from './views/DevBanner';
 import { UpgradeGate } from './views/UpgradeGate';
-import { ApprovalBanner, ApprovalToggles, BranchChip, CockpitProvider, LockInPlaceButton, SettingsCog, useApproval, useCopyRef, useProjectActions, useReviewState } from './views/DevCockpit';
+import { ApprovalBanner, ApprovalToggles, BranchChip, CockpitProvider, LockInPlaceButton, SettingsCog, useApproval, useCopyRef, useDevFindingRuling, useProjectActions, useReviewState } from './views/DevCockpit';
 import { markedSpecs, parseMoved } from './views/devCockpitLogic';
-import { shownAgentReview } from './views/reviewLogic';
+import { gateOf, shownAgentReview } from './views/reviewLogic';
 import { Select, Tabs } from './ui';
 import { devPageTitle, hostedPageTitle, projectLabel } from './views/devCockpitLogic';
 import { get, post, raw } from './api';
@@ -140,6 +140,7 @@ function DevCanvas() {
   const reviewState = useReviewState();
   const changedComponents = reviewState?.changedComponents;
   const agentReview = useMemo(() => shownAgentReview(reviewState), [reviewState]);
+  const ruleFindings = useDevFindingRuling(reviewState);
   const [changesOnly, setChangesOnly] = useState(false);
   const changedCount = changedComponents?.length ?? 0;
   const copyRef = useCopyRef();
@@ -174,6 +175,8 @@ function DevCanvas() {
         changedComponents={changedComponents}
         changesOnly={changesOnly && changedCount > 0}
         agentReview={agentReview}
+        reviewGate={gateOf(reviewState?.readiness.settings)}
+        ruleFindings={ruleFindings}
         onCopyRef={(t) => void copyRef(t)}
         projectActions={projectActions.projectActions}
         onProjectAction={projectActions.onProjectAction}

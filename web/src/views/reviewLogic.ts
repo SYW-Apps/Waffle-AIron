@@ -5,7 +5,7 @@
  * Free of React and of the browser (storage is passed in), so it is testable on its own.
  */
 
-import type { DesignReview, DevReviewState, ReviewReport, SpecChange } from '../types';
+import type { ApprovalSettings, DesignReview, DevReviewState, FindingRuling, FindingRulingRequest, FindingSeverity, ReviewFinding, ReviewReport, SpecChange } from '../types';
 import { fieldChangesOf, movedKind, type MovedSpec, type ScopeNode } from './devCockpitLogic';
 
 // ── Kinds ────────────────────────────────────────────────────────────────────
@@ -246,10 +246,21 @@ export interface ReportSlice {
 export function reportAbout(report: ReviewReport | undefined, ids: string[]): ReportSlice {
   if (!report) return { findings: [], verified: [], notVerified: [] };
   return {
-    findings: report.findings.filter((f) => refNames(f.ref, ids)),
+    findings: findingsAbout(report, ids).map((x) => x.finding),
     verified: report.checked.filter((c) => refNames(c.ref, ids)),
     notVerified: report.unchecked.filter((u) => refNames(u.ref, ids)),
   };
+}
+
+/**
+ * The findings about some specs, each with its 0-based stored position (what a ruling names): a finding whose
+ * `spec` is one of the ids, or whose reference names one.
+ */
+export function findingsAbout(report: ReviewReport | undefined, ids: string[]): { finding: ReviewFinding; index: number }[] {
+  const want = new Set(ids);
+  return (report?.findings ?? []).flatMap((finding, index) =>
+    (finding.spec && want.has(finding.spec)) || refNames(finding.ref, ids) ? [{ finding, index }] : [],
+  );
 }
 
 export function sliceSize(s: ReportSlice): number {
@@ -293,6 +304,17 @@ export function specDigest(review: DevReviewState | undefined, m: Pick<MovedSpec
   const fields = m.mark === '~' ? fieldChangesOf(review, m) : undefined;
   if (fields && fields.length > 0) return `f:${shortHash(JSON.stringify(fields))}`;
   return `s:${m.mark}:${review?.readiness.stateId ?? ''}`;
+}
+
+/** The server's current design digest of a changed spec (DevReviewState.specDigests, keyed as the diff names it), when it gives one. */
+export function serverDigestOf(review: DevReviewState | undefined, path: string): string | undefined {
+  const map = review?.specDigests;
+  if (!map) return undefined;
+  if (map[path]) return map[path];
+  const slash = (t: string) => t.split('\\').join('/');
+  const want = slash(path);
+  for (const [k, v] of Object.entries(map)) if (slash(k) === want) return v;
+  return undefined;
 }
 
 const SEEN_PREFIX = 'wairon:review-seen:';
@@ -349,6 +371,197 @@ export function toggleAll(sel: ReadonlySet<string>, keys: string[]): Set<string>
 /** The finding keys a selection model uses: stable within one report (ref, text and position). */
 export function findingKey(f: { ref: string; text: string }, n: number): string {
   return `${n}:${shortHash(`${f.ref} | ${f.text}`)}`;
+}
+
+/** The 0-based stored position a finding key names (its leading number); null for a key not made by findingKey. */
+export function keyIndex(key: string): number | null {
+  const m = /^(\d+):/.exec(key);
+  return m ? Number(m[1]) : null;
+}
+
+/** The 0-based positions a selection names, ascending, each once. */
+export function selectedIndices(sel: ReadonlySet<string>): number[] {
+  const out = new Set<number>();
+  for (const k of sel) {
+    const i = keyIndex(k);
+    if (i !== null) out.add(i);
+  }
+  return [...out].sort((a, b) => a - b);
+}
+
+/** The keys of the open (not ignored) findings: what "select all open" selects. */
+export function openFindingKeys(findings: ReviewFinding[]): string[] {
+  return findings.flatMap((f, n) => (f.ruling ? [] : [findingKey(f, n)]));
+}
+
+// ── Severities, the review gate and rulings ──────────────────────────────────
+
+/** The severities, lowest first: the order the review gate compares in. */
+export const SEVERITIES: readonly FindingSeverity[] = ['note', 'warning', 'error', 'critical'];
+
+/** The gates a project may set (note is refused by the server). */
+export const REVIEW_GATES: readonly FindingSeverity[] = ['warning', 'error', 'critical'];
+
+/** A finding's severity; one stored before severities existed reads as error. */
+export function severityOf(f: Pick<ReviewFinding, 'severity'>): FindingSeverity {
+  return f.severity ?? 'error';
+}
+
+export function severityRank(s: FindingSeverity | undefined): number {
+  return SEVERITIES.indexOf(s ?? 'error');
+}
+
+/** The gate in force; a server that names none applies error. */
+export function gateOf(settings: Pick<ApprovalSettings, 'reviewGate'> | undefined): FindingSeverity {
+  return settings?.reviewGate ?? 'error';
+}
+
+/** Whether a finding blocks approval under a gate: open (no ruling) and at or above it. */
+export function findingBlocks(f: Pick<ReviewFinding, 'severity' | 'ruling'>, gate: FindingSeverity): boolean {
+  return !f.ruling && severityRank(f.severity) >= severityRank(gate);
+}
+
+/** The 0-based positions of the findings that block approval under a gate. */
+export function blockingIndices(report: Pick<ReviewReport, 'findings'> | undefined, gate: FindingSeverity): number[] {
+  const out: number[] = [];
+  (report?.findings ?? []).forEach((f, i) => {
+    if (findingBlocks(f, gate)) out.push(i);
+  });
+  return out;
+}
+
+/**
+ * How many findings block Approve on a review page: only the agent review of the design as it stands counts
+ * (one of an earlier version blocks nothing, a new review is owed instead).
+ */
+export function blockingCount(review: DevReviewState | undefined): number {
+  const r = review?.readiness.agentReview;
+  return r ? blockingIndices(r.report, gateOf(review?.readiness.settings)).length : 0;
+}
+
+/** Counts over a report: open findings per severity, open security findings, and how many are ignored. */
+export interface SeverityCounts {
+  critical: number;
+  error: number;
+  warning: number;
+  note: number;
+  security: number;
+  ignored: number;
+}
+
+export function severityCounts(findings: ReviewFinding[] | undefined): SeverityCounts {
+  const c: SeverityCounts = { critical: 0, error: 0, warning: 0, note: 0, security: 0, ignored: 0 };
+  for (const f of findings ?? []) {
+    if (f.ruling) {
+      c.ignored++;
+      continue;
+    }
+    c[severityOf(f)]++;
+    if (f.security) c.security++;
+  }
+  return c;
+}
+
+/** The approve bar's line: what blocks (with the gate), or the open findings below the gate that do not. */
+export function approveBlockLine(review: DevReviewState | undefined): string {
+  const gate = gateOf(review?.readiness.settings);
+  const blocking = blockingCount(review);
+  if (blocking > 0) return `${blocking} open finding${blocking === 1 ? '' : 's'} at or above ${gate} block${blocking === 1 ? 's' : ''} approval`;
+  const c = severityCounts(review?.readiness.agentReview?.report?.findings);
+  const below = SEVERITIES.filter((s) => severityRank(s) < severityRank(gate) && c[s] > 0).reverse();
+  return below.length ? `Open below the gate: ${below.map((s) => `${c[s]} ${s}${c[s] === 1 ? '' : 's'}`).join(', ')}` : '';
+}
+
+/** The highest severity among a list of findings that are still open; null when none is. */
+export function highestOpen(findings: ReviewFinding[]): FindingSeverity | null {
+  let best: FindingSeverity | null = null;
+  for (const f of findings) {
+    if (f.ruling) continue;
+    if (best === null || severityRank(f.severity) > severityRank(best)) best = severityOf(f);
+  }
+  return best;
+}
+
+/**
+ * The component each open finding is about, with the highest severity per component: the finding's `spec`
+ * when it names one (a contract or implementation counts for its component), else the most specific spec its
+ * reference names. A finding about a subsystem or type marks that node.
+ */
+export function findingMarks(findings: ReviewFinding[] | undefined, nodes: ScopeNode[]): Record<string, FindingSeverity> {
+  const out: Record<string, FindingSeverity> = {};
+  for (const f of findings ?? []) {
+    if (f.ruling) continue;
+    const target = findingTarget(f, nodes);
+    if (!target) continue;
+    let id = target.id;
+    if (target.kind === 'interface' || target.kind === 'implementation') {
+      const n = nodeOf(nodes, target.id, target.kind);
+      if (n?.parentId) id = n.parentId;
+    }
+    if (!(id in out) || severityRank(f.severity) > severityRank(out[id])) out[id] = severityOf(f);
+  }
+  return out;
+}
+
+/** The spec a finding is about: its `spec` field when the tree holds that id, else what its reference names. */
+export function findingTarget(f: Pick<ReviewFinding, 'ref' | 'spec'>, nodes: ScopeNode[]): SpecRef | null {
+  if (f.spec) {
+    const hits = nodes.filter((n) => n.id === f.spec && n.kind in REF_RANK);
+    if (hits.length > 0) {
+      const best = hits.sort((a, b) => REF_RANK[a.kind] - REF_RANK[b.kind])[0];
+      return { kind: best.kind, id: best.id };
+    }
+  }
+  return resolveRef(f.ref, nodes);
+}
+
+/** One line on a ruling: who ignored it, when, why, and whether the core carried it from the previous review. */
+export function rulingLine(r: FindingRuling, when: (iso: string) => string = (iso) => new Date(iso).toLocaleString()): string {
+  const at = r.at ? ` ${when(r.at)}` : '';
+  return `Ignored by ${r.by || 'unknown'}${at}${r.reason ? `: ${r.reason}` : ''}${r.via === 'carried' ? ' (carried from the previous review)' : ''}`;
+}
+
+/** The rulings a call sends: one per position, each with the one reason (none on an undo). */
+export function rulingRequests(indices: number[], reason?: string, undo?: boolean): FindingRulingRequest[] {
+  const why = undo ? undefined : reason?.trim() || undefined;
+  return [...new Set(indices)].sort((a, b) => a - b).map((index) => (why ? { index, reason: why } : { index }));
+}
+
+/** The body of POST /web/dev/review/rule (member: a direct member project) or /web/projects/review/rule (projectId). */
+export function ruleBody(
+  reviewedAt: string,
+  indices: number[],
+  opts: { reason?: string; undo?: boolean; member?: string; projectId?: string } = {},
+): { reviewedAt: string; rulings: FindingRulingRequest[]; undo?: boolean; member?: string; projectId?: string } {
+  return {
+    ...(opts.projectId !== undefined ? { projectId: opts.projectId } : {}),
+    reviewedAt,
+    rulings: rulingRequests(indices, opts.reason, opts.undo),
+    ...(opts.undo ? { undo: true } : {}),
+    ...(opts.member ? { member: opts.member } : {}),
+  };
+}
+
+/**
+ * The body that undoes a ruling call: the same review and the same positions with the opposite action. An
+ * ignore's undo restores (no reasons); a restore's undo ignores again, each with the reason it carried before
+ * (`prior`, by position) when it had one.
+ */
+export function undoBody<B extends { rulings: FindingRulingRequest[]; undo?: boolean }>(body: B, prior: Record<number, string> = {}): B {
+  const { undo, ...rest } = body;
+  const rulings = body.rulings.map((r) => (undo && prior[r.index] ? { index: r.index, reason: prior[r.index] } : { index: r.index }));
+  return { ...rest, rulings, ...(undo ? {} : { undo: true }) } as B;
+}
+
+/** The toast after a ruling call. */
+export function rulingToast(count: number, undo: boolean): string {
+  return `${undo ? 'Restored' : 'Ignored'} ${count} finding${count === 1 ? '' : 's'}`;
+}
+
+/** Whether an error answers that a newer agent review replaced the one ruled on. */
+export function isStaleRuling(e: unknown): boolean {
+  const m = e instanceof Error ? e.message : String(e ?? '');
+  return /RULING_REVIEW_STALE/.test(m);
 }
 
 // ── Canvas model as scope nodes ──────────────────────────────────────────────

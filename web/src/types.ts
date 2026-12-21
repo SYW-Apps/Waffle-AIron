@@ -530,12 +530,20 @@ export interface ApprovalSettings {
   approverRoot?: string;
   /** The project root whose override supplied `agentReview` (project or family level). */
   agentReviewRoot?: string;
+  /** The lowest severity whose open findings in the agent review block approval (warning, error or critical); error by default. */
+  reviewGate: FindingSeverity;
+  /** The level `reviewGate` was taken from. */
+  reviewGateFrom: ApprovalSettingsLevel;
+  /** The project root whose override supplied `reviewGate` (project or family level). */
+  reviewGateRoot?: string;
 }
 
 /** The approval settings one level states: a field left out takes the next wider level's value. */
 export interface ApprovalSettingsOverride {
   approver?: ApprovalApprover;
   agentReview?: boolean;
+  /** The lowest severity whose open findings block approval: warning, error or critical (note is refused). */
+  reviewGate?: FindingSeverity;
 }
 
 /** One review of the design as it stands: a human's approval, or an agent reviewer's verdict. */
@@ -549,12 +557,34 @@ export interface DesignReview {
   at: string;
 }
 
-/** A claim an agent reviewer found wrong; `ruling` is the human's answer when they overruled it. */
+/** How much an agent reviewer's finding weighs, lowest first; a finding stored without one reads as error. */
+export type FindingSeverity = 'note' | 'warning' | 'error' | 'critical';
+
+/** A human's ruling that ignores one finding: who, when, why when they said, and `carried` when the core carried it from the previous review. */
+export interface FindingRuling {
+  by: string;
+  at: string;
+  reason?: string;
+  via?: string;
+}
+
+/** One finding a human asks to ignore (or, with undo, to restore), by its 0-based stored position. */
+export interface FindingRulingRequest {
+  index: number;
+  reason?: string;
+}
+
+/** A claim an agent reviewer found wrong, with its weight; `ruling` is present while a human ignores it. */
 export interface ReviewFinding {
   ref: string;
+  /** The id of the one spec the finding is about, when it is about a single spec. */
+  spec?: string;
   text: string;
+  severity?: FindingSeverity;
+  /** True when the finding concerns security, whatever its severity. */
+  security?: boolean;
   origin: 'new' | 'recurrence';
-  ruling?: string;
+  ruling?: FindingRuling;
 }
 
 /** What an agent review found and covered: known false, known true, known unchecked, and the code read. */
@@ -614,6 +644,8 @@ export interface DevReviewState {
   /** The components whose own spec, contract or implementation changed or was added, for the canvas and tree to mark. */
   changedComponents: string[];
   readiness: LockReadiness;
+  /** For each spec added or changed since the baseline, by the path the diff names it under: its current design digest (keys the per-viewer seen marks). */
+  specDigests?: Record<string, string>;
 }
 
 /** A direct member project's approval state (mirrors the server's ProjectApproval). */

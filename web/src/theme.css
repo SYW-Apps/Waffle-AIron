@@ -599,6 +599,7 @@ select.syw-select:not([multiple]):not([size]) {
 }
 .toast-stack:not(:popover-open) { display: none; }
 .syw-alert.toast { box-shadow: var(--shadow); font-weight: 600; }
+.toast .toast-action { margin-left: auto; flex: 0 0 auto; }
 
 /* ── Canvas view ─────────────────────────────────────────────────────────── */
 .canvas-view { display: flex; flex-direction: column; height: 100%; position: relative; }
@@ -1002,7 +1003,19 @@ details.change-group > summary.change-group-head { cursor: pointer; padding: 2px
 .review-card.tone-bad { border-left-color: var(--bad); }
 .review-card.tone-ok { border-left-color: var(--ok); }
 .review-card.tone-neutral { border-left-color: var(--border-strong); }
-.review-card.is-ruled { opacity: .75; }
+.review-card.is-ruled { opacity: .62; }
+.review-card.is-ruled:hover, .review-card.is-ruled:focus-within { opacity: .9; }
+.review-card.is-blocking { box-shadow: inset 3px 0 0 var(--bad); }
+.finding-number { font-size: 12px; font-weight: 700; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+.sev-chip { text-transform: lowercase; font-weight: 700; }
+.sev-chip.sev-critical { color: var(--on-accent, #fff); background: var(--bad); border-color: var(--bad); }
+.sev-chip.sev-note { color: var(--ink-dim); }
+.severity-counts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.findings-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; border: 1px dashed var(--border); border-radius: var(--radius-sm); }
+.findings-bulk-all { gap: 6px; margin: 0; font-size: 12.5px; font-weight: 600; }
+.ruling-buttons { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.ruling-reason { width: 200px; max-width: 100%; min-height: 28px; font-size: 12.5px; }
+.review-blocked { color: var(--bad); font-weight: 600; }
 .change-card { border-left-color: var(--warn); }
 .change-card.is-removed { border-left-color: var(--bad); }
 .change-card.is-removed .change-id { text-decoration: line-through; color: var(--ink-dim); }
@@ -1035,6 +1048,9 @@ details.change-group > summary.change-group-head { cursor: pointer; padding: 2px
   .review-summary { grid-template-columns: 1fr; }
   .review-component { padding-left: 8px; }
   .review-footer > .syw-button { flex: 1 1 auto; }
+  .findings-bulk .syw-button, .ruling-buttons .syw-button { min-height: 40px; }
+  .ruling-reason { flex: 1 1 100%; width: 100%; min-height: 40px; }
+  .findings-bulk-all { min-height: 40px; }
   .lock-inplace .syw-button { min-height: 40px; }
 }
 

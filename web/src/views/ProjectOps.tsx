@@ -23,6 +23,8 @@ import {
 import { GitCredentialCard, GitPatSummary } from '../components/GitCredentialCard';
 import { SharingTab } from './Sharing';
 import { CopyRef, FieldChanges, ReviewFindings } from './DevCockpit';
+import { SeverityCounts, useFindingRuling, type RuleFindings } from './ReviewCards';
+import { approveBlockLine, blockingCount, findingTarget, gateOf, REVIEW_GATES } from './reviewLogic';
 import {
   agentReviewLine,
   baselineLine,
@@ -52,6 +54,7 @@ import type {
   DesignReview,
   DevReviewState,
   DoctrineChange,
+  FindingSeverity,
   GitBackingStatus,
   ClonedFrom,
   CloneOutcome,
@@ -1062,9 +1065,10 @@ function ChangedSpecs(props: { projectId: string; review: DevReviewState; nodes:
   );
 }
 
-/** The latest agent review of the design as it stands: its verdict and findings. */
-function AgentReviewSection(props: { review: DevReviewState }) {
+/** The latest agent review of the design as it stands: its verdict, counts and findings, each with Ignore or Restore. */
+function AgentReviewSection(props: { review: DevReviewState; nodes: ScopeNode[]; rule?: RuleFindings }) {
   const r: DesignReview | null = props.review.readiness.agentReview;
+  const gate = gateOf(props.review.readiness.settings);
   return (
     <section className="stack-sm">
       <h4>Agent review</h4>
@@ -1074,7 +1078,8 @@ function AgentReviewSection(props: { review: DevReviewState }) {
       </p>
       {r && r.verdict === 'changes' && <Badge tone="warn">changes requested</Badge>}
       {r && r.verdict === 'approved' && <Badge tone="ok">approved</Badge>}
-      {r && <ReviewFindings r={r} />}
+      {r && <SeverityCounts findings={r.report?.findings} gate={gate} />}
+      {r && <ReviewFindings r={r} gate={gate} rule={props.rule} resolve={(f) => findingTarget(f, props.nodes)} />}
     </section>
   );
 }
@@ -1121,6 +1126,19 @@ function ProjectApprovalSettings(props: { projectId: string; settings: ApprovalS
       </div>
       <div className="settings-cmd-row">
         <div className="settings-cmd-text">
+          <strong>Review gate</strong>
+          <span className="hint">Open agent-review findings at {gateOf(s)} or above block approval. {origin(s.reviewGateFrom ?? 'default')}</span>
+        </div>
+        <Select
+          value={gateOf(s)}
+          onChange={(v) => {
+            if (v !== gateOf(s)) void apply({ reviewGate: v as FindingSeverity });
+          }}
+          options={REVIEW_GATES.map((g) => ({ value: g, label: g }))}
+        />
+      </div>
+      <div className="settings-cmd-row">
+        <div className="settings-cmd-text">
           <strong>This project&rsquo;s own settings</strong>
           <span className="hint">Changing them needs project:admin over the project. Reset drops them, so the instance default applies.</span>
         </div>
@@ -1145,6 +1163,13 @@ export function ProjectReviewTab({ projectId }: { projectId: string }) {
     [`project:${projectId}`],
   );
 
+  const rule = useFindingRuling({
+    path: '/web/projects/review/rule',
+    review: review.data?.readiness.agentReview,
+    scope: { projectId },
+    reload: () => review.reload(),
+  });
+
   async function approve() {
     await post<DesignReview>('/web/projects/review/approve', { projectId });
     toast.ok('Approved');
@@ -1160,6 +1185,8 @@ export function ProjectReviewTab({ projectId }: { projectId: string }) {
     <AsyncView state={review}>
       {(r) => {
         const approved = designApproved(r);
+        const blocking = blockingCount(r);
+        const blockLine = approveBlockLine(r);
         return (
           <div className="stack-lg">
             <section className="stack-sm">
@@ -1172,10 +1199,11 @@ export function ProjectReviewTab({ projectId }: { projectId: string }) {
               {r.readiness.missing.length > 0 && <p className="hint">Before the lock can run: {r.readiness.missing.join(' ')}</p>}
               <div className="row-actions">
                 {offersApprove(r) && (
-                  <AsyncButton variant="primary" action={approve} onError={toast.bad}>
+                  <AsyncButton variant="primary" action={approve} onError={toast.bad} disabled={blocking > 0}>
                     Approve
                   </AsyncButton>
                 )}
+                {offersApprove(r) && blockLine && <span className={blocking > 0 ? 'hint review-blocked' : 'hint'}>{blockLine}</span>}
                 {r.readiness.ready && (
                   <AsyncButton variant="primary" action={lock} onError={toast.bad}>
                     Lock
@@ -1184,7 +1212,7 @@ export function ProjectReviewTab({ projectId }: { projectId: string }) {
               </div>
               {offersApprove(r) && <p className="hint">Approving needs approval:decide over this project. The lock does not validate or approve anything itself: it carries out an approval.</p>}
             </section>
-            <AgentReviewSection review={r} />
+            <AgentReviewSection review={r} nodes={nodes.data?.nodes ?? []} rule={rule} />
             <section className="stack-sm">
               <h4>Approval settings</h4>
               <ProjectApprovalSettings projectId={projectId} settings={r.readiness.settings} onChanged={review.reload} />

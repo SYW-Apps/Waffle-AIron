@@ -1,6 +1,8 @@
+import { useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import type { DesignReview } from '../types';
-import { relatedIds, reportAbout, resolveRef, sliceSize, type SpecRef } from './reviewLogic';
+import type { DesignReview, FindingSeverity } from '../types';
+import { findingBlocks, findingTarget, findingsAbout, relatedIds, reportAbout, rulingLine, severityOf, sliceSize, type SpecRef } from './reviewLogic';
+import type { RuleFindings } from './ReviewCards';
 import type { ScopeNode } from './devCockpitLogic';
 
 /**
@@ -19,6 +21,10 @@ export interface PanelReviewSource {
   current: boolean;
   nodes: ScopeNode[];
   onJump?: (t: SpecRef) => void;
+  /** The review gate in force: blocking findings are marked. */
+  gate?: FindingSeverity;
+  /** Ignore or restore findings (the page sends the call and shows the toast); no buttons without it. */
+  rule?: RuleFindings;
 }
 
 const PANEL_CSS = `
@@ -30,22 +36,47 @@ const PANEL_CSS = `
 .wr-review .issue .wr-detail { display:block; margin-top:4px; color:var(--dim); }
 .wr-review .wr-row { display:flex; justify-content:flex-end; margin-top:6px; }
 .wr-review .flowbtn { min-height:28px; }
+.wr-review .wr-row { gap:6px; }
+.wr-review .wr-sev { display:inline-block; margin:0 6px 0 0; padding:0 6px; border-radius:9px; font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:.03em; border:1px solid currentColor; }
+.wr-review .wr-sev-critical { color:#fff; background:var(--syw-color-danger, #d64545); border-color:var(--syw-color-danger, #d64545); }
+.wr-review .wr-sev-error, .wr-review .wr-sev-security { color:var(--syw-color-danger, #d64545); }
+.wr-review .wr-sev-warning { color:var(--syw-color-warning, #c98a14); }
+.wr-review .wr-sev-note { color:var(--dim); }
+.wr-review .issue.wr-ruled { opacity:.65; border-left-color:var(--dim); }
+.wr-review .issue.wr-error, .wr-review .issue.wr-critical { border-left-color:var(--syw-color-danger, #d64545); }
+.wr-review .issue.wr-note { border-left-color:var(--dim); }
 @media (pointer: coarse) { .wr-review .flowbtn { min-height:40px; padding:4px 12px; } }
 `;
 
 function PanelReview(props: { kind: string; id: string; source: PanelReviewSource }) {
-  const { review, current, nodes, onJump } = props.source;
+  const { review, current, nodes, onJump, gate, rule } = props.source;
+  const [busy, setBusy] = useState(false);
   const ids = relatedIds(props.kind, props.id, nodes);
   const slice = reportAbout(review?.report, ids);
+  const findings = findingsAbout(review?.report, ids);
   if (!review || sliceSize(slice) === 0) return null;
-  const jump = (ref: string) => {
-    const t = resolveRef(ref, nodes);
-    if (!t || !onJump) return null;
+  // A ruling is offered on the review of the design as it stands only (the server refuses an earlier one).
+  const canRule = !!rule && current;
+  const act = (index: number, undo: boolean) => async () => {
+    setBusy(true);
+    try {
+      await rule!([index], undo ? { undo } : {});
+    } finally {
+      setBusy(false);
+    }
+  };
+  const row = (f: { ref: string; spec?: string }, extra?: ReactNode) => {
+    const t = findingTarget(f, nodes);
+    const show = t && onJump;
+    if (!show && !extra) return null;
     return (
       <div className="wr-row">
-        <button type="button" className="flowbtn" title={`Show ${t.kind} ${t.id}`} onClick={() => onJump(t)}>
-          show {t.id}
-        </button>
+        {extra}
+        {show && (
+          <button type="button" className="flowbtn" title={`Show ${t.kind} ${t.id}`} onClick={() => onJump(t)}>
+            show {t.id}
+          </button>
+        )}
       </div>
     );
   };
@@ -61,16 +92,31 @@ function PanelReview(props: { kind: string; id: string; source: PanelReviewSourc
           {current ? '' : ' (an earlier version of the design)'}
         </p>
         {slice.findings.length > 0 && <div className="wr-sub">Findings</div>}
-        {slice.findings.map((f, n) => (
-          <div key={`f${n}`} className="issue warning">
-            <code>{f.ref}</code>
-            {f.origin === 'recurrence' && <span className="sev">recurring</span>}
-            <br />
-            {f.text}
-            {f.ruling && <span className="wr-detail">Ruling: {f.ruling}</span>}
-            {jump(f.ref)}
-          </div>
-        ))}
+        {findings.map(({ finding: f, index }) => {
+          const sev = severityOf(f);
+          const blocks = current && gate ? findingBlocks(f, gate) : false;
+          return (
+            <div key={`f${index}`} className={`issue warning wr-${f.ruling ? 'ruled' : sev}`}>
+              <span className="wr-num">#{index + 1} </span>
+              <span className={`wr-sev wr-sev-${sev}`}>{sev}</span>
+              {f.security && <span className="wr-sev wr-sev-security">security</span>}
+              {blocks && <span className="wr-sev wr-sev-error">blocks</span>}
+              <code>{f.ref}</code>
+              {f.origin === 'recurrence' && <span className="sev">recurring</span>}
+              <br />
+              {f.text}
+              {f.ruling && <span className="wr-detail">{rulingLine(f.ruling)}</span>}
+              {row(
+                f,
+                canRule ? (
+                  <button type="button" className="flowbtn" disabled={busy} onClick={act(index, !!f.ruling)}>
+                    {f.ruling ? 'Restore' : 'Ignore'}
+                  </button>
+                ) : undefined,
+              )}
+            </div>
+          );
+        })}
         {slice.verified.length > 0 && <div className="wr-sub">Verified by the agent</div>}
         {slice.verified.map((c, n) => (
           <div key={`v${n}`} className="issue wr-ok">

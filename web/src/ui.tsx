@@ -715,13 +715,19 @@ export function AsyncView<T>(props: { state: Async<T>; children: (data: T) => Re
 
 // ── Toasts ───────────────────────────────────────────────────────────────────
 
+/** A button a toast offers (Undo): it runs once, and the toast closes when it is pressed. */
+export interface ToastAction {
+  label: string;
+  run: () => void | Promise<void>;
+}
 interface Toast {
   id: number;
   message: string;
   tone: 'ok' | 'bad';
+  action?: ToastAction;
 }
 interface ToastApi {
-  ok: (message: string) => void;
+  ok: (message: string, action?: ToastAction) => void;
   bad: (message: string) => void;
 }
 const ToastContext = createContext<ToastApi>({ ok: () => {}, bad: () => {} });
@@ -731,15 +737,15 @@ export function ToastProvider(props: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const nextId = useRef(1);
   const stackRef = useRef<HTMLDivElement | null>(null);
-  const push = useCallback((message: string, tone: 'ok' | 'bad') => {
+  const push = useCallback((message: string, tone: 'ok' | 'bad', action?: ToastAction) => {
     const id = nextId.current++;
     // Errors stay until dismissed (so a failure is never missed); routine
-    // messages time out. Both are dismissible.
-    setToasts((t) => [...t, { id, message, tone }]);
-    if (tone === 'ok') setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 5000);
+    // messages time out (one with an action stays longer, to leave time for it). Both are dismissible.
+    setToasts((t) => [...t, { id, message, tone, action }]);
+    if (tone === 'ok') setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), action ? 10000 : 5000);
   }, []);
   const dismiss = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
-  const api = useMemo<ToastApi>(() => ({ ok: (m) => push(m, 'ok'), bad: (m) => push(m, 'bad') }), [push]);
+  const api = useMemo<ToastApi>(() => ({ ok: (m, a) => push(m, 'ok', a), bad: (m) => push(m, 'bad') }), [push]);
 
   // The stack is a manual popover so it enters the TOP LAYER: a toast raised
   // while a modal dialog is open must render above the dialog and its backdrop.
@@ -768,6 +774,19 @@ export function ToastProvider(props: { children: ReactNode }) {
             <span aria-hidden="true">{t.tone === 'ok' ? '✓' : '⚠'}</span>
             <div className="alert-line">
               <span>{t.message}</span>
+              {t.action && (
+                <button
+                  type="button"
+                  className="syw-button btn-sm toast-action"
+                  onClick={() => {
+                    const run = t.action!.run;
+                    dismiss(t.id);
+                    void run();
+                  }}
+                >
+                  {t.action.label}
+                </button>
+              )}
               <button
                 type="button"
                 className="syw-button syw-button--ghost icon-btn"

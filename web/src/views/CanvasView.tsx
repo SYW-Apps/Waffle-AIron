@@ -8,9 +8,10 @@ import { engineTheme, engineVars } from '../theme/canvasBridge';
 import { mountCanvas, type CanvasHandle } from '../canvas/engine';
 import { DEMO } from '../demo/flag';
 import { canvasRefs, type ProjectActionRef, type ProjectActions } from './devCockpitLogic';
-import type { DesignReview } from '../types';
-import { canvasTarget, nodesFromModel, type SpecRef } from './reviewLogic';
+import type { DesignReview, FindingSeverity } from '../types';
+import { canvasTarget, findingMarks as marksOf, nodesFromModel, type SpecRef } from './reviewLogic';
 import { panelReviewExtras } from './canvasReviewOverlay';
+import type { RuleFindings } from './ReviewCards';
 
 /**
  * The architecture canvas, mounted directly in React (no iframe) from the shared
@@ -29,6 +30,8 @@ export function CanvasView({
   projectActionsKey,
   changesOnly = false,
   agentReview,
+  reviewGate,
+  ruleFindings,
 }: {
   projectId: string;
   route?: string;
@@ -51,6 +54,10 @@ export function CanvasView({
   changesOnly?: boolean;
   /** The dev page's review: the agent review whose findings and claims the details panel shows for the selection. */
   agentReview?: { review: DesignReview; current: boolean } | null;
+  /** The dev page's review: the review gate in force (the panel marks blocking findings). */
+  reviewGate?: FindingSeverity;
+  /** The dev page's review: ignore or restore findings from the details panel. */
+  ruleFindings?: RuleFindings;
 }) {
   const state = useAsync<unknown>(
     () => get('/web/canvas-model?projectId=' + encodeURIComponent(projectId)),
@@ -89,6 +96,11 @@ export function CanvasView({
   changesOnlyRef.current = changesOnly;
   const agentReviewRef = useRef(agentReview);
   agentReviewRef.current = agentReview;
+  const reviewGateRef = useRef(reviewGate);
+  reviewGateRef.current = reviewGate;
+  const ruleRef = useRef(ruleFindings);
+  ruleRef.current = ruleFindings;
+
   // A refetch that answers the same model keeps the mounted graph (and the reader's
   // pan and zoom): the mount effect follows the model's content, not each response.
   const modelText = useMemo(() => (state.data === undefined ? '' : JSON.stringify(state.data)), [state.data]);
@@ -98,6 +110,14 @@ export function CanvasView({
   const modelNodes = useMemo(() => nodesFromModel(model), [model]);
   const modelNodesRef = useRef(modelNodes);
   modelNodesRef.current = modelNodes;
+  // The highest open finding severity per node a finding of the review of the design as it stands names
+  // (its spec, else its reference), for a severity dot on that node.
+  const findingMarks = useMemo(
+    () => (agentReview?.current ? marksOf(agentReview.review.report?.findings, modelNodes) : {}),
+    [agentReview, modelNodes],
+  );
+  const marksRef = useRef(findingMarks);
+  marksRef.current = findingMarks;
   // A jump from a review reference: the view holding that spec, with a component selected.
   const jumpRef = useRef<(t: SpecRef) => void>(() => {});
   // The route we last synced with the engine (either seeded at mount, pushed to
@@ -248,10 +268,13 @@ export function CanvasView({
               current: !!agentReviewRef.current?.current,
               nodes: modelNodesRef.current,
               onJump: (t: SpecRef) => jumpRef.current(t),
+              gate: reviewGateRef.current,
+              rule: ruleRef.current ? (indices, how) => ruleRef.current!(indices, how) : undefined,
             })),
     });
     handleRef.current = handle;
     if (changesOnlyRef.current) handle.highlight(changedRef.current);
+    applyFindingMarks(handle, marksRef.current);
     return () => {
       handle.destroy();
       handleRef.current = null;
@@ -290,7 +313,10 @@ export function CanvasView({
     if (changesOnly) handleRef.current?.highlight(changedRef.current);
     else handleRef.current?.clearHighlight();
   }, [changesOnly, changedKey]);
-  const agentReviewKey = agentReview ? `${agentReview.review.stateId}|${agentReview.review.at}|${agentReview.current}` : '';
+  // A ruling changes no time or state id, so the key also follows which findings are ignored, and the gate.
+  const agentReviewKey = agentReview
+    ? `${agentReview.review.stateId}|${agentReview.review.at}|${agentReview.current}|${reviewGate ?? ''}|${!!ruleFindings}|${(agentReview.review.report?.findings ?? []).map((f) => (f.ruling ? 1 : 0)).join('')}`
+    : '';
   const firstReviewDraw = useRef(true);
   useEffect(() => {
     if (firstReviewDraw.current) {
@@ -299,6 +325,12 @@ export function CanvasView({
     }
     handleRef.current?.refreshPanel();
   }, [agentReviewKey]);
+
+  // The severity dots follow the open findings without remounting the graph.
+  const marksKey = JSON.stringify(findingMarks);
+  useEffect(() => {
+    if (handleRef.current) applyFindingMarks(handleRef.current, marksRef.current);
+  }, [marksKey]);
 
   // The dev page's project actions changed (the approval moved): draw the sidebar again.
   useEffect(() => {
@@ -348,4 +380,13 @@ export function CanvasView({
       )}
     </AsyncView>
   );
+}
+
+/**
+ * Hand the severity dots to the engine. The engine (generated from src/core/canvas.ts) has no node-mark hook
+ * for review findings yet; once its handle offers setFindingMarks(marks) the dots draw, until then this is a no-op.
+ */
+function applyFindingMarks(handle: CanvasHandle, marks: Record<string, FindingSeverity> | undefined): void {
+  const h = handle as CanvasHandle & { setFindingMarks?: (m: Record<string, FindingSeverity>) => void };
+  if (typeof h.setFindingMarks === 'function') h.setFindingMarks(marks ?? {});
 }
