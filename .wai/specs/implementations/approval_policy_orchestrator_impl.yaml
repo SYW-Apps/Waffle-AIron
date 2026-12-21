@@ -95,6 +95,17 @@ methods:
         type: throw
         error: the review gate is warning, error or critical
       - stepNumber: 7
+        description: Does the change set the desktop notification?
+        type: branch
+        condition: the change states notify
+        onFalseStep: 9
+      - stepNumber: 8
+        description: >-
+          Refuse, writing nothing: a hosted server shows no desktop notification, so notify is a
+          local setting only (`wairon approval --notify` on the human's machine)
+        type: throw
+        error: notify is a local setting
+      - stepNumber: 9
         description: >-
           Replace the policy through the store with a change that runs under its lock: it names the
           fields the change sets that the instance default enforces (HostedApprovalDefault.lockedBy)
@@ -104,31 +115,31 @@ methods:
         type: call
         targetComponent: approval_policy_store
         targetMethod: update
-      - stepNumber: 8
+      - stepNumber: 10
         description: Resolve the project's settings from the policy just written (HostedApprovalPolicy.resolve)
         type: local
-      - stepNumber: 9
+      - stepNumber: 11
         description: Append a redacted audit event without letting a failure fail the change
         type: try
-        endStep: 11
+        endStep: 13
         catches:
           - error: audit append failure
-            step: 12
-      - stepNumber: 10
+            step: 14
+      - stepNumber: 12
         description: >-
           Append the redacted approval.settings.changed audit event (security level) naming the
           project and the fields set
         type: call
         targetComponent: audit_repository
         targetMethod: append
-      - stepNumber: 11
+      - stepNumber: 13
         description: On a successful append, continue to the return and skip the audit-failure handler
         type: jump
-        toStep: 13
-      - stepNumber: 12
+        toStep: 15
+      - stepNumber: 14
         description: Record the audit append failure as a server diagnostic and continue
         type: local
-      - stepNumber: 13
+      - stepNumber: 15
         description: Return the settings now in force
         type: return
         outcome: the approval settings now in force for the project
@@ -231,4 +242,4 @@ methods:
         outcome: the instance approval default now stored
 status: complete
 createdAt: '2026-12-03T20:06:52.461Z'
-updatedAt: '2026-12-21T00:32:59.800Z'
+updatedAt: '2026-12-21T07:37:40.926Z'

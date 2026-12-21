@@ -147,8 +147,9 @@ methods:
   - name: configureApproval
     description: >-
       Change the approval settings at the project or machine level: who approves, whether an agent
-      review comes first, and the review gate (review_orchestrator.configure). The human's CLI and
-      the local dev page call it; no MCP tool does.
+      review comes first, the review gate, and the desktop notification of a waiting agent
+      (review_orchestrator.configure). The human's CLI and the local dev page call it; no MCP tool
+      does.
     signature: >-
       configureApproval(level: ApprovalSettingsLevel, change: ApprovalSettingsOverride, reset?:
       bool, root?: string): ApprovalSettings
@@ -332,4 +333,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-09-25T17:32:24.931Z'
-updatedAt: '2026-12-21T00:44:01.976Z'
+updatedAt: '2026-12-21T07:29:21.747Z'

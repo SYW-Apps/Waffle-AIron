@@ -69,13 +69,14 @@ methods:
       expected. Answers true when it wrote; false, writing nothing, when the stored one is absent or
       another (a newer review replaced it). The check reads agent.yaml immediately before the write,
       in the same call, so a review recorded between the caller's read and its write is never
-      overwritten by a ruling meant for the older one. It does not lock the file across processes: a
-      review written in the instant between this call's read and its write is the one race left, and
-      the next read of the review shows it. Only an agent review is swapped; recordAgentReview's own
-      save stays the unconditional save, so the reverse race is a known limit too: a ruling saved
-      after recordAgentReview read the previous review and before it saved is not carried into the
-      new review, and the finding it ruled reads open again (it fails closed: it blocks until it is
-      ignored once more).
+      overwritten by a ruling meant for the older one. Two races remain, both known limits. First,
+      it does not lock the file across processes: a review written in the instant between this
+      call's read and its write is overwritten, and the next read of the review shows which one
+      holds. Second, only an agent review is swapped, and recordAgentReview's own save stays the
+      unconditional save: a ruling saved after recordAgentReview read the previous review and before
+      it saved is not carried into the new review, so when the new review repeats that finding
+      unchanged it reads open there again, and blocks when it is at or above the review gate (it
+      fails closed: it blocks until it is ignored once more).
     signature: 'swap(review: DesignReview, stateId: string, at: string): bool'
     returns: bool
     params:
@@ -91,4 +92,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-11-07T02:36:54.020Z'
-updatedAt: '2026-12-21T00:52:42.752Z'
+updatedAt: '2026-12-21T07:38:12.904Z'

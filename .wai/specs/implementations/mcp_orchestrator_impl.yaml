@@ -1270,7 +1270,7 @@ methods:
         condition: the readiness is not ready and the timeout (default 3600 seconds) has not passed
         loopKind: while
         over: the request is pending and the timeout (default 3600 seconds) has not passed
-        endStep: 4
+        endStep: 7
       - stepNumber: 2
         description: Compute the approval identity of the design as it stands now
         type: call
@@ -1283,11 +1283,37 @@ methods:
         targetMethod: lockReadiness
       - stepNumber: 4
         description: >-
+          Is the human's approval now the one piece missing, with the desktop notification on and
+          none shown yet in this call? (not ready; the settings in force carry notify on; no human
+          approval of this identity; with agent review on, the agent review of this identity
+          approves; the call waits at all, its timeout above 0)
+        type: branch
+        condition: >-
+          only the human's approval is missing, notify is on, no notice was shown in this call and
+          the timeout is above 0
+        onFalseStep: 7
+      - stepNumber: 5
+        description: Read the bound project's configuration, for the project's id the notice names
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: loadProjectConfig
+      - stepNumber: 6
+        description: >-
+          Show one desktop notification, without waiting for it: title `wairon: <project id> waits
+          for your approval`, message how to approve (the dev page's Approve, or `wairon review
+          approve`) and the project's root, link the dev page's URL when the readiness names one; it
+          is shown once per call, so an agent that waits again shows it again
+        type: call
+        targetComponent: desktop_notice_adapter
+        targetMethod: notify
+        detach: true
+      - stepNumber: 7
+        description: >-
           While not ready, wait two seconds; every three minutes of waiting, send a progress
           notification on the call's progress token (when the client sent one) so a long wait is
           never cut off as idle
         type: local
-      - stepNumber: 5
+      - stepNumber: 8
         description: >-
           Answer the readiness: ready (call sdd_lock now), or what is still missing, each blocking
           finding of the agent review named with its number, severity and reference and the two ways
@@ -1372,11 +1398,19 @@ methods:
         targetMethod: recordAgentReview
       - stepNumber: 7
         description: >-
+          Read the lock readiness of that identity, for the review gate in force (its settings) the
+          answer marks the findings against
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: lockReadiness
+      - stepNumber: 8
+        description: >-
           Answer the review recorded as its summary (DesignReview.summary: identity, verdict derived
           against the review gate in force, reviewer, session, report and time, never the per-spec
-          digests the store keeps beside it, which would swamp the answer), with the open findings
-          at or above the gate that make it ask for changes, and that it counts only for the design
-          as it stands: a change after it needs a new review
+          digests the store keeps beside it, which would swamp the answer), naming the gate and
+          marking each finding at or above it that is open as blocking (ReviewReport.blocking), so
+          the reviewer's own answer says which findings ask for changes, and that it counts only for
+          the design as it stands: a change after it needs a new review
         type: return
         outcome: the review
     symbol: sdd_review
@@ -1526,4 +1560,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-21T00:44:43.728Z'
+updatedAt: '2026-12-21T07:31:41.879Z'
