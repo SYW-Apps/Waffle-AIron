@@ -20,7 +20,8 @@ import * as approvalPolicy from './approval-policy.js';
 import * as hostCore from './adapters/core.js';
 import { runWithProjectRoot } from '../utils/fs.js';
 import type { DevReviewState } from './dev-commands.js';
-import type { DesignReview, LockReadiness, ReviewReport, ReviewVerdict } from '../core/index.js';
+import type { DesignReview, LockReadiness, ReviewBaselineDiff, ReviewReport } from '../core/index.js';
+import type { FindingRulingRequest } from '../core/reviews.js';
 import type { ApproverIdentity } from '../models/lock.js';
 import type { LockRecord } from '../core/lockfile.js';
 import { evaluateCloneRequest, evaluateInitRequest, executeApprovedClone, executeApprovedInit } from './policy.js';
@@ -509,6 +510,20 @@ function componentsOf(paths: readonly string[]): string[] {
   return [...out].sort();
 }
 
+/** The spec paths a diff names as added or changed (a moved-and-changed spec by its path now). */
+function changedPaths(diff: NonNullable<ReviewBaselineDiff['diff']>): string[] {
+  return [...diff.added, ...diff.changed, ...diff.movedAndChanged.map((e) => (e.split(' -> ')[1] ?? e).replace(/ \(group .*\)$/, ''))];
+}
+
+/** The current design digest of each named spec path, keyed by that path (a path no longer on disk is left out). */
+function digestsOf(paths: readonly string[], current: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const p of paths) {
+    if (current[p] !== undefined) out[p] = current[p];
+  }
+  return out;
+}
+
 /**
  * What the human reviewing a hosted project's design is shown, as the dev page
  * shows it locally: what changed since a human last approved or locked, the
@@ -528,13 +543,15 @@ export function reviewProject(cfg: HostConfig, credential: string | null, projec
   return runWithProjectRoot(root, () => {
     // Step 8: what changed since a human last approved or locked.
     const changed = hostCore.changedSinceReview();
-    // Step 9: whether the lock may run, under the hosted settings.
+    // Step 9: the current design digest of every own spec, as an approval keys them.
+    const paths = changed.diff ? changedPaths(changed.diff) : [];
+    const specDigests = changed.diff ? digestsOf(paths, hostCore.captureApprovedSpecs(root)) : {};
+    // Step 10: whether the lock may run, under the hosted settings.
     const readiness = hostCore.lockReadiness(stateId, undefined, root, settings);
-    // Steps 10-12: the components those changes touch.
-    const diff = changed.diff;
-    const changedComponents = diff ? componentsOf([...diff.added, ...diff.changed, ...diff.movedAndChanged.map((e) => (e.split(' -> ')[1] ?? e).replace(/ \(group .*\)$/, ''))]) : [];
-    // Step 13: a member is a record of its own, so no member is named.
-    return { member: null, changed, changedComponents, readiness };
+    // Steps 11-13: the components those changes touch.
+    const changedComponents = changed.diff ? componentsOf(paths) : [];
+    // Step 14: a member is a record of its own, so no member is named.
+    return { member: null, changed, changedComponents, readiness, specDigests };
   });
 }
 
@@ -554,13 +571,16 @@ export function approveDesign(cfg: HostConfig, credential: string | null, projec
   if (authorize(cfg.dataDir, principal, APPROVAL_DECIDE_CAPABILITY, 'project', projectId).value !== 'yes') {
     throw new ForbiddenError('approving a design requires approval:decide over the project');
   }
-  // Step 5.
+  // Step 5: the settings hosted for the project, the agent review judged against their gate.
+  const settings = approvalPolicy.settings(cfg, projectId);
+  // Step 6.
   const root = rootOf(cfg, projectId);
-  // Step 6: the identity this approval is bound to.
+  // Step 7: the identity this approval is bound to.
   const stateId = hostedLock.identity(cfg, projectId);
-  // Step 7: the human's approval of that identity, the caller's approver as the reviewer.
-  const review = runWithProjectRoot(root, () => hostCore.approveDesign(stateId, root, approverOf(principal.subject)));
-  // Steps 8-11.
+  // Step 8: the human's approval of that identity under the hosted settings, the caller's approver as the
+  // reviewer (refused, naming each blocking finding, while the agent review names an open one at or above the gate).
+  const review = runWithProjectRoot(root, () => hostCore.approveDesign(stateId, root, approverOf(principal.subject), settings));
+  // Steps 9-12.
   tryAppendAudit(
     cfg,
     buildAuditEvent(principal, 'design.approved', 'security', {
@@ -574,24 +594,25 @@ export function approveDesign(cfg: HostConfig, credential: string | null, projec
 }
 
 /**
- * Record an agent reviewer's verdict on the hosted design as it stands (what
+ * Record an agent reviewer's report on the hosted design as it stands (what
  * sdd_review does on the data plane): project:write over the project, then the
- * verdict, report, the reviewer's label and the session are recorded through
- * the core review under the project's hosted settings, which refuse with
- * AGENT_REVIEW_NOT_ENABLED while they ask for no agent review. Audited.
+ * report, the reviewer's label and the session are recorded through the core
+ * review under the project's hosted settings, which derives the verdict against
+ * the project's review gate (the reviewer gives none), carries the human's
+ * rulings from the previous review onto findings repeated unchanged, and refuses
+ * with AGENT_REVIEW_NOT_ENABLED while the settings ask for no agent review.
+ * Audited.
  */
 export function recordAgentReview(
   cfg: HostConfig,
   credential: string | null,
   projectId: string,
-  verdict: ReviewVerdict,
   report: ReviewReport,
   reviewerLabel: string,
   session: string,
 ): DesignReview {
   // Step 1.
   const principal = requirePrincipal(cfg, credential);
-  if (verdict !== 'approved' && verdict !== 'changes') throw new Error('verdict must be "approved" or "changes"');
   // Steps 2-4: an agent reviewer acts for a writer, never as an approver.
   if (authorize(cfg.dataDir, principal, PROJECT_WRITE_CAPABILITY, 'project', projectId).value !== 'yes') {
     throw new ForbiddenError('recording a review requires project:write over the project');
@@ -614,7 +635,61 @@ export function recordAgentReview(
     buildAuditEvent(principal, 'design.reviewed', 'security', {
       target: projectId,
       projectId,
-      metadata: JSON.stringify({ stateId: shortIdentity(stateId), verdict, reviewer: label }),
+      metadata: JSON.stringify({ stateId: shortIdentity(stateId), verdict: review.verdict, reviewer: label }),
+    }),
+  );
+  // Step 13.
+  return review;
+}
+
+/**
+ * A human's rulings on findings of the agent review of a hosted design as it
+ * stands (the review page's Ignore and Undo): ruling is deciding, so the caller
+ * needs approval:decide over the project's OWN record (never project:write: an
+ * agent reviewer acting for a writer must not ignore its own findings). The
+ * rulings are set or, with undo, cleared through the core review under the
+ * project's hosted settings, the caller's authenticated subject the ruler with
+ * source hosted; the core refuses, writing nothing, with no agent review, one of
+ * an earlier design or one a newer review replaced, or a position it does not
+ * hold. Audited at security level. Answers the review as now stored, its
+ * verdict derived against the project's review gate.
+ */
+export function ruleFindings(
+  cfg: HostConfig,
+  credential: string | null,
+  projectId: string,
+  reviewedAt: string,
+  rulings: FindingRulingRequest[],
+  undo?: boolean,
+): DesignReview {
+  // Step 1.
+  const principal = requirePrincipal(cfg, credential);
+  // Steps 2-4: ignoring a finding is deciding, never the right to edit.
+  if (authorize(cfg.dataDir, principal, APPROVAL_DECIDE_CAPABILITY, 'project', projectId).value !== 'yes') {
+    throw new ForbiddenError('ignoring a review finding requires approval:decide over the project');
+  }
+  // Step 5.
+  const settings = approvalPolicy.settings(cfg, projectId);
+  // Step 6.
+  const root = rootOf(cfg, projectId);
+  // Step 7: only the agent review of this identity is ruled on.
+  const stateId = hostedLock.identity(cfg, projectId);
+  // Step 8: the rulings on the review the page showed, the caller's approver the ruler.
+  const ruler = approverOf(principal.subject);
+  const review = runWithProjectRoot(root, () =>
+    hostCore.ruleFindings(stateId, reviewedAt, rulings, undo === true, root, ruler, settings));
+  // Steps 9-12.
+  tryAppendAudit(
+    cfg,
+    buildAuditEvent(principal, 'review.findings.ruled', 'security', {
+      target: projectId,
+      projectId,
+      metadata: JSON.stringify({
+        stateId: shortIdentity(stateId),
+        findings: rulings.map((r) => r.index + 1),
+        ruling: undo === true ? 'restored' : 'ignored',
+        ruler: ruler.id,
+      }),
     }),
   );
   // Step 13.

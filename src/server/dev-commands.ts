@@ -5,6 +5,7 @@ import * as hostCore from './adapters/core.js';
 import { ForbiddenError, UnauthenticatedError } from './errors.js';
 import type { ApprovalVerdict } from '../core/approval.js';
 import type { ApprovalSettings, ApprovalSettingsLevel, ApprovalSettingsOverride, DesignReview, LockReadiness, OriginReport, ReviewBaselineDiff } from '../core/index.js';
+import type { FindingRulingRequest } from '../core/reviews.js';
 import { describeApprover, lockRatified, type ProjectApproval } from '../models/lock.js';
 import { familyApprovals, computeApprovalId } from './adapters/validator.js';
 import type { HostConfig } from './types.js';
@@ -89,6 +90,8 @@ export interface DevReviewState {
   changedComponents: string[];
   /** The settings in force, the human approval and agent review of the design as it stands, and what the lock still needs. */
   readiness: LockReadiness;
+  /** For each spec added or changed since the baseline, keyed as the diff names it (a moved-and-changed spec by its path now), its current design digest; empty when there is no baseline. */
+  specDigests: Record<string, string>;
 }
 
 /** The served project's approval state for the dev page: whether it carries a lock, who locked it when, and what the lock says about the tree now. */
@@ -212,6 +215,20 @@ function componentsOf(paths: readonly string[]): string[] {
   return [...out].sort();
 }
 
+/** The spec paths a diff names as added or changed (a moved-and-changed spec by its path now). */
+function changedPaths(diff: NonNullable<ReviewBaselineDiff['diff']>): string[] {
+  return [...diff.added, ...diff.changed, ...diff.movedAndChanged.map((e) => (e.split(' -> ')[1] ?? e).replace(/ \(group .*\)$/, ''))];
+}
+
+/** The current design digest of each named spec path, keyed by that path (a path no longer on disk is left out). */
+function digestsOf(paths: readonly string[], current: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const p of paths) {
+    if (current[p] !== undefined) out[p] = current[p];
+  }
+  return out;
+}
+
 /** The root a review or approval is read at: the served project's, or a named direct member project's at its own folder. */
 function reviewRoot(root: string, member?: string): string {
   // Steps 5-9: a member alias names a direct member project, whose folder the review is read at.
@@ -228,14 +245,17 @@ export function review(cfg: HostConfig, sessionId: string, member?: string): Dev
     // Step 10: the identity of the design as it stands.
     const id = computeApprovalId();
     const stateId = `${id.algorithm}:${id.digest}`;
-    // Steps 11-12: what changed since the human last looked, and whether the lock may run.
+    // Step 11: what changed since the human last looked.
     const changed = hostCore.changedSinceReview();
+    // Step 12: the current design digest of every own spec, as an approval keys them.
+    const paths = changed.diff ? changedPaths(changed.diff) : [];
+    const specDigests = changed.diff ? digestsOf(paths, hostCore.captureApprovedSpecs(root)) : {};
+    // Step 13: whether the lock may run (the agent review's verdict derived against the gate).
     const readiness = hostCore.lockReadiness(stateId);
-    // Step 13: the components those changes touch.
-    const diff = changed.diff;
-    const changedComponents = diff ? componentsOf([...diff.added, ...diff.changed, ...diff.movedAndChanged.map((e) => (e.split(' -> ')[1] ?? e).replace(/ \(group .*\)$/, ''))]) : [];
-    // Step 14.
-    return { member: member !== undefined && member !== '' ? member : null, changed, changedComponents, readiness };
+    // Steps 14-16: the components those changes touch.
+    const changedComponents = changed.diff ? componentsOf(paths) : [];
+    // Step 17.
+    return { member: member !== undefined && member !== '' ? member : null, changed, changedComponents, readiness, specDigests };
   });
 }
 
@@ -249,6 +269,34 @@ export function approve(cfg: HostConfig, sessionId: string, member?: string): De
     // Steps 10-12: the identity as it stands, and the approval recorded for it.
     const id = computeApprovalId();
     return hostCore.approveDesign(`${id.algorithm}:${id.digest}`);
+  });
+}
+
+/**
+ * dev_cockpit_orchestrator.ruleFindings — the page's Ignore, Ignore selected and Undo: rule on findings of
+ * the agent review of the design as it stands (a direct member project's at its own root when one is named),
+ * the one recorded at reviewedAt, ignoring each named with its reason or, with undo, restoring them. The
+ * ruler is this machine's approver and the settings this machine's. Refused outside the local development
+ * server, and as the core refuses (no agent review, one of an earlier design or one a newer review replaced,
+ * a position it does not hold). Answers the review as now stored.
+ */
+export function ruleFindings(
+  cfg: HostConfig,
+  sessionId: string,
+  reviewedAt: string,
+  rulings: FindingRulingRequest[],
+  undo?: boolean,
+  member?: string,
+): DesignReview {
+  // Steps 1-4: refused outside the local development server; the session authenticated; the served root.
+  const served = servedRoot(cfg, sessionId);
+  // Steps 5-9.
+  const root = reviewRoot(served, member);
+  return runWithProjectRoot(root, () => {
+    // Step 10: the identity of the design as it stands.
+    const id = computeApprovalId();
+    // Steps 11-12: the rulings on the review the page showed, answered as now stored.
+    return hostCore.ruleFindings(`${id.algorithm}:${id.digest}`, reviewedAt, rulings, undo === true);
   });
 }
 

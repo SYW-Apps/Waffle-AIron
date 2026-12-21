@@ -7,13 +7,15 @@ import { authorize } from './authorization.js';
 import { appendAuditEvent, effectiveAuditPolicy } from './audit.js';
 import { UnauthenticatedError, ForbiddenError } from './errors.js';
 import type { ApprovalApprover, ApprovalSettings, ApprovalSettingsOverride } from '../core/approval-settings.js';
+import type { FindingSeverity } from '../core/reviews.js';
 import type { AuditEvent, HostConfig, Principal, PrincipalSubject } from './types.js';
 
 // ---------------------------------------------------------------------------
 // Approval Policy (sdd_host)
 //
-// Who approves a hosted project's design, and whether an agent review comes
-// first. Two components share this file:
+// Who approves a hosted project's design, whether an agent review comes
+// first, and the review gate (the lowest severity whose open findings in the
+// agent review block approval). Two components share this file:
 //
 //   approval_policy_store         read-through file I/O over
 //                                 <dataDir>/approval-policy.json: every read parses the
@@ -42,6 +44,8 @@ export interface HostedApprovalDefault {
   agentReview?: boolean;
   /** True when the fields stated here bind every project, over the project's own override. */
   enforced?: boolean;
+  /** The lowest severity whose open findings in the agent review block approval (warning, error or critical). */
+  reviewGate?: FindingSeverity;
 }
 
 /** hosted_approval_policy — the instance default and each project's override, keyed by hosted record id. */
@@ -57,7 +61,7 @@ export type HostedApprovalPolicyChange = (policy: HostedApprovalPolicy | null) =
 
 /**
  * hosted_approval_default.lockedBy — the fields a change would set that this
- * default enforces, by name (approver, agentReview): what a project's
+ * default enforces, by name (approver, agentReview, reviewGate): what a project's
  * configuration is refused for while the default is enforced. Empty when the
  * default is not enforced or states none of the fields the change sets.
  */
@@ -66,6 +70,7 @@ export function enforcedFieldsSet(change: ApprovalSettingsOverride, held?: Hoste
   const locked: string[] = [];
   if (held.approver !== undefined && change.approver !== undefined) locked.push('approver');
   if (held.agentReview !== undefined && change.agentReview !== undefined) locked.push('agentReview');
+  if (held.reviewGate !== undefined && change.reviewGate !== undefined) locked.push('reviewGate');
   return locked;
 }
 
@@ -74,8 +79,8 @@ export function enforcedFieldsSet(change: ApprovalSettingsOverride, held?: Hoste
  * with the level it came from: per field, the instance default when it is
  * enforced and states the field (instance); else the project's override
  * (project); else the instance default (instance); else the built-in default,
- * human approval with agent review off (default). Never reads a machine or
- * person level.
+ * human approval with agent review off and a review gate of error (default).
+ * Never reads a machine or person level.
  */
 export function resolveApprovalSettings(projectId: string, policy: HostedApprovalPolicy | null): ApprovalSettings {
   const instance = policy?.instance;
@@ -105,7 +110,19 @@ export function resolveApprovalSettings(projectId: string, policy: HostedApprova
     agentReview = instance.agentReview;
     agentReviewFrom = 'instance';
   }
-  return { approver, approverFrom, agentReview, agentReviewFrom, reviewGate: 'error', reviewGateFrom: 'default' };
+  let reviewGate: FindingSeverity = 'error';
+  let reviewGateFrom: ApprovalSettings['reviewGateFrom'] = 'default';
+  if (enforced && instance?.reviewGate !== undefined) {
+    reviewGate = instance.reviewGate;
+    reviewGateFrom = 'instance';
+  } else if (own?.reviewGate !== undefined) {
+    reviewGate = own.reviewGate;
+    reviewGateFrom = 'project';
+  } else if (instance?.reviewGate !== undefined) {
+    reviewGate = instance.reviewGate;
+    reviewGateFrom = 'instance';
+  }
+  return { approver, approverFrom, agentReview, agentReviewFrom, reviewGate, reviewGateFrom };
 }
 
 // ── approval_policy_store ────────────────────────────────────────────────────
@@ -128,6 +145,13 @@ function checkAgentReview(value: unknown, p: string): boolean | undefined {
   throw new Error(`Malformed approval policy at ${p}: agentReview must be true or false.`);
 }
 
+/** A stored reviewGate value, or a storage error naming the file: warning, error or critical (note is never written). */
+function checkReviewGate(value: unknown, p: string): FindingSeverity | undefined {
+  if (value === undefined) return undefined;
+  if (value === 'warning' || value === 'error' || value === 'critical') return value;
+  throw new Error(`Malformed approval policy at ${p}: reviewGate must be "warning", "error" or "critical".`);
+}
+
 /** One stored override, structurally checked. */
 function checkOverride(value: unknown, p: string): ApprovalSettingsOverride {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -136,7 +160,12 @@ function checkOverride(value: unknown, p: string): ApprovalSettingsOverride {
   const v = value as Record<string, unknown>;
   const approver = checkApprover(v.approver, p);
   const agentReview = checkAgentReview(v.agentReview, p);
-  return { ...(approver !== undefined ? { approver } : {}), ...(agentReview !== undefined ? { agentReview } : {}) };
+  const reviewGate = checkReviewGate(v.reviewGate, p);
+  return {
+    ...(approver !== undefined ? { approver } : {}),
+    ...(agentReview !== undefined ? { agentReview } : {}),
+    ...(reviewGate !== undefined ? { reviewGate } : {}),
+  };
 }
 
 /** The parsed file as a policy, or a storage error naming the file: a persisted policy is never silently dropped. */
@@ -153,6 +182,7 @@ function checkPolicy(parsed: unknown, p: string): HostedApprovalPolicy {
     const i = raw.instance as Record<string, unknown>;
     const approver = checkApprover(i.approver, p);
     const agentReview = checkAgentReview(i.agentReview, p);
+    const reviewGate = checkReviewGate(i.reviewGate, p);
     if (i.enforced !== undefined && typeof i.enforced !== 'boolean') {
       throw new Error(`Malformed approval policy at ${p}: enforced must be true or false.`);
     }
@@ -160,6 +190,7 @@ function checkPolicy(parsed: unknown, p: string): HostedApprovalPolicy {
       ...(approver !== undefined ? { approver } : {}),
       ...(agentReview !== undefined ? { agentReview } : {}),
       ...(i.enforced !== undefined ? { enforced: i.enforced as boolean } : {}),
+      ...(reviewGate !== undefined ? { reviewGate } : {}),
     };
   }
   if (raw.projects !== undefined) {
@@ -291,7 +322,19 @@ function changedOverride(held: ApprovalSettingsOverride | undefined, change: App
   const next: ApprovalSettingsOverride = reset ? {} : { ...(held ?? {}) };
   if (change.approver !== undefined) next.approver = change.approver;
   if (change.agentReview !== undefined) next.agentReview = change.agentReview;
+  if (change.reviewGate !== undefined) next.reviewGate = change.reviewGate;
   return next;
+}
+
+/** Refuse a change that sets the review gate to note, writing nothing: a gate of note would block approval on wording. */
+function refuseNoteGate(change: { reviewGate?: unknown }): void {
+  if (change.reviewGate === undefined) return;
+  if (change.reviewGate === 'note') {
+    throw new Error('the review gate is warning, error or critical: a gate of note would block approval on wording. Nothing was written.');
+  }
+  if (change.reviewGate !== 'warning' && change.reviewGate !== 'error' && change.reviewGate !== 'critical') {
+    throw new Error('the review gate is warning, error or critical. Nothing was written.');
+  }
 }
 
 /**
@@ -314,7 +357,9 @@ export function configureProject(
   if (authorize(cfg.dataDir, principal, 'project:admin', 'project', projectId).value !== 'yes') {
     throw new ForbiddenError('changing the approval settings requires project:admin over the project');
   }
-  // Step 5: runs under the store's lock, so the enforced check and the write see one policy.
+  // Steps 5-6: a gate of note is refused, writing nothing.
+  refuseNoteGate(change);
+  // Step 7: runs under the store's lock, so the enforced check and the write see one policy.
   const written = new ApprovalPolicyStore(cfg.dataDir).update((policy) => {
     const locked = enforcedFieldsSet(change, policy?.instance);
     if (locked.length > 0) {
@@ -328,15 +373,15 @@ export function configureProject(
     else projects[projectId] = next;
     return { ...(policy?.instance !== undefined ? { instance: policy.instance } : {}), projects };
   });
-  // Step 6.
+  // Step 8.
   const now = resolveApprovalSettings(projectId, written);
-  // Steps 7-10.
+  // Steps 9-12.
   tryAppendAudit(cfg, principal, 'approval.settings.changed', {
     target: projectId,
     projectId,
     metadata: JSON.stringify({ fields: fieldsOf(change), reset: reset === true }),
   });
-  // Step 11.
+  // Step 13.
   return now;
 }
 
@@ -379,20 +424,23 @@ export function configureInstance(
 ): HostedApprovalDefault {
   // Steps 1-4.
   const principal = requireInstanceAdmin(cfg, credential);
-  // Step 5.
+  // Steps 5-6: a gate of note is refused, writing nothing.
+  refuseNoteGate(change);
+  // Step 7.
   const written = new ApprovalPolicyStore(cfg.dataDir).update((policy) => {
     const next: HostedApprovalDefault = reset ? {} : { ...(policy?.instance ?? {}) };
     if (change.approver !== undefined) next.approver = change.approver;
     if (change.agentReview !== undefined) next.agentReview = change.agentReview;
     if (change.enforced !== undefined) next.enforced = change.enforced;
+    if (change.reviewGate !== undefined) next.reviewGate = change.reviewGate;
     const projects = policy?.projects ?? {};
     return Object.keys(next).length === 0 ? { projects } : { instance: next, projects };
   });
-  // Steps 6-9.
+  // Steps 8-11.
   tryAppendAudit(cfg, principal, 'approval.default.changed', {
     target: 'approval-policy',
     metadata: JSON.stringify({ fields: fieldsOf(change), reset: reset === true }),
   });
-  // Step 10.
+  // Step 12.
   return written.instance ?? emptyDefault();
 }

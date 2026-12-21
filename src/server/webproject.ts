@@ -14,10 +14,12 @@ import {
   lockProject as lifecycleLockProject,
   reviewProject as lifecycleReviewProject,
   approveDesign as lifecycleApproveDesign,
+  ruleFindings as lifecycleRuleFindings,
 } from './projectlifecycle.js';
 import * as approvalPolicy from './approval-policy.js';
 import type { ApprovalSettings, ApprovalSettingsOverride, DesignReview } from '../core/index.js';
 import type { DevReviewState } from './dev-commands.js';
+import type { FindingRulingRequest } from '../core/reviews.js';
 import type {
   DevStatus,
   GovernedProjectCreation,
@@ -150,6 +152,23 @@ export function review(cfg: HostConfig, sessionId: string, projectId: string): D
  */
 export function approve(cfg: HostConfig, sessionId: string, projectId: string): DesignReview {
   return lifecycleApproveDesign(cfg, sessionId, projectId); // step 1 (forward)
+}
+
+/**
+ * iweb_project_orchestrator.ruleFindings — the review page's Ignore and Undo on
+ * findings of a project's agent review. Forwards to
+ * project_lifecycle_orchestrator.ruleFindings with the session as the
+ * credential (approval:decide over the project enforced there).
+ */
+export function ruleFindings(
+  cfg: HostConfig,
+  sessionId: string,
+  projectId: string,
+  reviewedAt: string,
+  rulings: FindingRulingRequest[],
+  undo?: boolean,
+): DesignReview {
+  return lifecycleRuleFindings(cfg, sessionId, projectId, reviewedAt, rulings, undo); // step 1 (forward)
 }
 
 /**
