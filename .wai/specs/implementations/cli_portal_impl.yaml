@@ -781,7 +781,7 @@ methods:
       - stepNumber: 1
         description: >-
           Dispatch `wairon review` with its optional action, the finding numbers after it and the
-          --reason and --undo flags to cli_runner.runReview.
+          --review, --reason and --undo flags to cli_runner.runReview.
         type: call
         targetComponent: cli_runner
         targetMethod: runReview
@@ -916,4 +916,4 @@ methods:
     symbol: reset <source>
 status: complete
 createdAt: '2026-10-04T18:14:22.930Z'
-updatedAt: '2026-12-21T00:14:55.823Z'
+updatedAt: '2026-12-21T00:46:43.608Z'

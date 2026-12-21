@@ -532,14 +532,14 @@ methods:
         description: >-
           Record the agent reviewer's report on the BOUND record's design as it stands: the report
           read from the tool arguments through ReviewReport.fromInput (a malformed report is
-          refused, naming the field: a finding without a severity among them; a verdict argument is
-          not read), passing no reviewer label and no session, so the project lifecycle takes both
-          from the caller's token (the hosted data plane carries no MCP client name); refused with
-          AGENT_REVIEW_NOT_ENABLED when the project's hosted approval settings ask for no agent
-          review, and by the core review for a report naming no claim as checked and none as
-          unchecked or for a ruling the previous review does not hold on the same finding
-          (RULING_NOT_CARRIED); its findings are stored in display order and its verdict is derived
-          from them against the project's review gate
+          refused, naming the field: a finding without a severity, or one carrying a ruling, among
+          them; a verdict argument is not read), passing no reviewer label and no session, so the
+          project lifecycle takes both from the caller's token (the hosted data plane carries no MCP
+          client name); refused with AGENT_REVIEW_NOT_ENABLED when the project's hosted approval
+          settings ask for no agent review, and by the core review for a report naming no claim as
+          checked and none as unchecked; the core carries the human's rulings onto findings repeated
+          unchanged, stores the findings in display order and derives the verdict from them against
+          the project's review gate
         type: call
         targetComponent: project_lifecycle_orchestrator
         targetMethod: recordAgentReview
@@ -978,4 +978,4 @@ lint:
           sdd_host_import_tree's inline-or-link choice)
 status: complete
 createdAt: '2026-07-04T12:54:20.000Z'
-updatedAt: '2026-12-21T00:33:30.451Z'
+updatedAt: '2026-12-21T00:44:37.274Z'

@@ -202,8 +202,8 @@ methods:
       Record an agent reviewer's report on the design as it stands
       (review_orchestrator.recordAgentReview), its verdict derived from the findings against the
       review gate in force, never given by the reviewer, and its findings stored in display order. A
-      reviewer only carries a human's ruling forward, never makes one: a ruling the previous agent
-      review does not hold on the same finding is refused (RULING_NOT_CARRIED). Refused while the
+      reviewer never sends a ruling (a finding carrying one is refused, REVIEW_RULING_SENT); the
+      core carries the human's rulings onto findings repeated unchanged itself. Refused while the
       settings in force ask for no agent review: this machine's, unless the caller passes the
       settings in force (a hosted instance passes its project's); refused too for a report that
       names no claim as checked and none as unchecked.
@@ -332,4 +332,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-09-25T17:32:24.931Z'
-updatedAt: '2026-12-21T00:31:45.734Z'
+updatedAt: '2026-12-21T00:44:01.976Z'

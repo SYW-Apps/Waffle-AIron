@@ -796,15 +796,16 @@ methods:
           agent review whatever identity it names (saying when the design moved after it) with its
           verdict derived against the review gate and its whole report: each finding numbered with
           its severity, security tag, spec, reference, new or recurrence, and, when the human
-          ignored it, its ruling (who, when, why, and the reviewer that carried it forward), so the
-          next reviewer carries each ruling forward unchanged; each claim checked with its evidence;
-          each claim left unchecked with its reason; the components whose code was and was not
-          examined, so the next reviewer reads it as information and not as ground already covered;
-          and what the lock still needs, each blocking finding named, or, when the lock already
-          certifies this identity, that the design is locked (when and by whom, an agent's
-          unratified lock naming `wairon lock` to ratify it) and nothing is owed. In the summary
-          too, without the field lines; the report's lists appear in the summary as well, since the
-          reviewer reads the summary
+          ignored it, its ruling (who, when, why, and carried when the server carried it from an
+          earlier review), so the next reviewer knows that repeating the finding unchanged keeps the
+          ruling and never sends one itself; each claim checked with its evidence; each claim left
+          unchecked with its reason; the components whose code was and was not examined, so the next
+          reviewer reads it as information and not as ground already covered; and what the lock
+          still needs, each blocking finding named, or, when the lock already certifies this
+          identity, that the design is locked (when and by whom, an agent's unratified lock naming
+          `wairon lock` to ratify it) and nothing is owed. In the summary too, without the field
+          lines; the report's lists appear in the summary as well, since the reviewer reads the
+          summary
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: lockReadiness
@@ -1525,4 +1526,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-21T00:15:28.392Z'
+updatedAt: '2026-12-21T00:44:43.728Z'

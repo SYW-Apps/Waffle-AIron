@@ -16,10 +16,10 @@ description: >-
   authorization, secrets, injection or data exposure whatever its level, the spec it is about
   whenever it is about one, and new or a recurrence; claims checked with their evidence; claims left
   unchecked; after implementation, the components whose code it read and did not. A reviewer never
-  rules on a finding (only the human ignores one); it only carries a human's ruling forward
-  unchanged, on the same finding (same ref and spec) with the ruling exactly as the previous review
-  holds it, for as long as the claim still stands, and the server sets via. It runs as a subagent
-  where the AI tool has them, else in a fresh session the human opens in the same project.
+  sends a ruling (only the human ignores a finding); a finding the human ignored whose claim still
+  stands is repeated unchanged (same ref, spec, text, severity and security), and the server carries
+  its ruling. It runs as a subagent where the AI tool has them, else in a fresh session the human
+  opens in the same project.
 parentSystem: Waffle-AIron
 publicInterfaces:
   - details: Provides skill exporting services.
@@ -27,4 +27,4 @@ publicInterfaces:
 trustedLinks: []
 status: complete
 createdAt: '2026-06-10T19:28:00.000Z'
-updatedAt: '2026-12-21T00:32:49.249Z'
+updatedAt: '2026-12-21T00:44:29.275Z'

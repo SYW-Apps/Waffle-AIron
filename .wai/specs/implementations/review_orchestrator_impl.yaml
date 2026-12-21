@@ -154,7 +154,7 @@ methods:
           Refuse (REVIEW_FINDINGS_OPEN), recording nothing: name each blocking finding
           (ReviewReport.blocking: its 1-based number, severity, security tag, reference and text)
           and the two ways out: fix it and start a new reviewer, or ignore it (`wairon review ignore
-          <n>`, or the review page)
+          <n> --review <the review's recorded time>`, or the review page)
         type: throw
         error: REVIEW_FINDINGS_OPEN
       - stepNumber: 6
@@ -214,33 +214,32 @@ methods:
         type: throw
         error: REVIEW_UNACCOUNTED
       - stepNumber: 6
-        description: 'Read the previous agent review: the only place a ruling the report carries may come from'
+        description: Read the previous agent review, whose rulings the core carries onto unchanged findings
         type: call
         targetComponent: review_store
         targetMethod: latest
       - stepNumber: 7
-        description: >-
-          Does a finding carry a ruling the previous review does not hold: no previous review, no
-          finding there with the same ref and spec, or one whose ruling differs in by, at or reason
-          (via is not compared)?
+        description: Does a finding of the report carry a ruling? A reviewer never sends one
         type: branch
-        condition: >-
-          a finding of the report carries a ruling that no finding of the previous agent review with
-          the same ref and spec carries with the same by, at and reason
+        condition: any finding of the report carries a ruling
         onFalseStep: 9
       - stepNumber: 8
         description: >-
-          Refuse (RULING_NOT_CARRIED), storing nothing: name each such finding (its reference and
-          text) and that a reviewer only carries a human's ruling forward unchanged; only the human
-          rules (`wairon review ignore`, or the review page)
+          Refuse (REVIEW_RULING_SENT), storing nothing: name each such finding (its reference and
+          text) and the field (ruling), and that a reviewer never sends a ruling: only the human
+          rules (`wairon review ignore`, or the review page), and the core keeps the ruling of a
+          finding repeated unchanged
         type: throw
-        error: RULING_NOT_CARRIED
+        error: REVIEW_RULING_SENT
       - stepNumber: 9
         description: >-
-          Set the via of every carried ruling to this reviewer's label, whatever via was sent, and
-          sort the findings: security findings first, then by severity, highest first (a finding
-          without one as error), keeping the given order otherwise (a stable sort), so the stored
-          position is the number every display shows
+          Carry the human's rulings: for each finding of the report, in the order given, copy the
+          ruling of the first not yet carried finding of the previous agent review that holds one
+          and is identical in ref, spec, text, severity and security (by, at and reason kept, via
+          set to `carried`), so each earlier ruling is carried at most once; then sort the findings:
+          security findings first, then by severity, highest first (a finding without one as error),
+          keeping the given order otherwise (a stable sort), so the stored position is the number
+          every display shows
         type: local
       - stepNumber: 10
         description: Digest every own spec file of the tree as it stands
@@ -249,11 +248,12 @@ methods:
         targetMethod: captureApprovedSpecs
       - stepNumber: 11
         description: >-
-          Keep the review as the latest agent review: the identity given, those digests, by agent,
-          the reviewer's label with source agent, the session, the report and the time, with the
-          verdict judged against the settings' review gate now (DesignReview.judged) written beside
-          them for a reader of the file; no read trusts it for a review with a report: every read
-          derives it again
+          Keep the review as the latest agent review, unconditionally replacing the one before it:
+          the identity given, those digests, by agent, the reviewer's label with source agent, the
+          session, the report (rulings carried, findings sorted) and the time, with the verdict
+          judged against the settings' review gate now (DesignReview.judged) written beside them for
+          a reader of the file; no read trusts it for a review with a report: every read derives it
+          again
         type: call
         targetComponent: review_store
         targetMethod: save
@@ -320,12 +320,13 @@ methods:
           request for one): a subagent handed only the sdd-review skill (`wairon-skill://sdd-review`
           when its skill list lacks it), or, where the AI tool has no subagents, a fresh session in
           this project. One of this identity whose derived verdict is changes: one sentence per
-          blocking finding (ReviewReport.blocking under the gate in force, security findings first),
-          each with its 1-based number, severity, security tag, reference and text, and the two ways
-          to resolve it: fix it and start a new reviewer, or a human ignores it (`wairon review
-          ignore <n> [--reason <text>]`, or the review page); one recorded before reports existed
-          carries no findings any more, so say that its findings were not kept and that the
-          reviewer's own answer names them, or a new review lists them again
+          blocking finding (ReviewReport.blocking under the gate in force, in stored order, which
+          puts security findings first), each with its 1-based number, severity, security tag,
+          reference and text, and the two ways to resolve it: fix it and start a new reviewer, or a
+          human ignores it (`wairon review ignore <n> --review <the review's recorded time>
+          [--reason <text>]`, or the review page); one recorded before reports existed carries no
+          findings any more, so say that its findings were not kept and that the reviewer's own
+          answer names them, or a new review lists them again
         type: local
       - stepNumber: 8
         description: >-
@@ -514,12 +515,25 @@ methods:
       - stepNumber: 14
         label: keep
         description: >-
-          Keep the review as the latest agent review with only its findings' rulings changed: its
-          identity, digests, reviewer, session and time stay as they were
+          Keep the review with only its findings' rulings changed (its identity, digests, reviewer,
+          session and time stay as they were), but only while the stored agent review is still the
+          one recorded at reviewedAt for this identity: a compare-and-save, so a review recorded
+          since the read above is never overwritten
         type: call
         targetComponent: review_store
-        targetMethod: save
+        targetMethod: swap
       - stepNumber: 15
+        description: Was it replaced meanwhile?
+        type: branch
+        condition: the swap answered false
+        onFalseStep: 17
+      - stepNumber: 16
+        description: >-
+          Refuse (RULING_REVIEW_STALE), nothing written: a newer agent review replaced the one ruled
+          on; read the review again and rule on it
+        type: throw
+        error: RULING_REVIEW_STALE
+      - stepNumber: 17
         description: >-
           Return it judged against the settings' review gate (DesignReview.judged), so the caller
           sees at once whether it still blocks
@@ -527,4 +541,4 @@ methods:
         outcome: the review as now stored
 status: complete
 createdAt: '2026-11-07T02:38:00.333Z'
-updatedAt: '2026-12-21T00:32:17.593Z'
+updatedAt: '2026-12-21T00:46:54.737Z'

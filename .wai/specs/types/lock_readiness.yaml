@@ -40,8 +40,8 @@ fields:
       or the dev page's Approve; an agent review through sdd_review; for an agent review of this
       identity with open findings at or above the review gate, one sentence per blocking finding
       naming its number, severity, reference and text, and the two ways to resolve it: fix it and
-      start a new reviewer, or a human ignores it with `wairon review ignore <n>` or the review
-      page); empty when ready
+      start a new reviewer, or a human ignores it with `wairon review ignore <n> --review <the
+      review's recorded time>` or the review page); empty when ready
     optional: false
   - name: lastAgentReview
     type: DesignReview?
@@ -65,4 +65,4 @@ methods: []
 sourcePath: src/core/reviews.ts
 symbol: LockReadiness
 createdAt: '2026-12-03T16:52:22.728Z'
-updatedAt: '2026-12-21T00:01:08.926Z'
+updatedAt: '2026-12-21T00:46:50.543Z'

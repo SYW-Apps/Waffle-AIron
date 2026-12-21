@@ -5,12 +5,12 @@ description: >-
   A human's ruling that ignores one finding of an agent review: who ignored it, when, and why when
   they said. A finding that carries one is ignored: it is answered, it never blocks approval and it
   never makes the review ask for changes. Only a human sets or clears it, with `wairon review
-  ignore` or the review page (review_orchestrator.ruleFindings). A later reviewer may only carry it
-  forward unchanged on the same finding for as long as the claim it is about still stands: the core
-  accepts it only when the previous review held it with the same by, at and reason on a finding with
-  the same ref and spec, and sets via to that reviewer's label itself; any other ruling a reviewer
-  sends is refused (RULING_NOT_CARRIED). A ruling stored as plain text before this shape existed
-  reads as one whose reason is that text, by unknown, at the time of the review that holds it.
+  ignore` or the review page (review_orchestrator.ruleFindings). A reviewer never sends one: when a
+  new agent review is recorded, the core carries each ruling onto the new finding identical in ref,
+  spec, text, severity and security (each ruling at most once), so it lasts while the finding is
+  repeated unchanged and lapses when it changes. A ruling stored as plain text before this shape
+  existed reads as one whose reason is that text, by unknown, at the time of the review that holds
+  it.
 subsystem: sdd_core
 fields:
   - name: by
@@ -31,12 +31,11 @@ fields:
   - name: via
     type: string
     description: >-
-      The label of the agent reviewer whose review carried this ruling forward, set by the core when
-      it records that review (never taken from the reviewer's input); absent on the review the human
-      ruled on
+      `carried` when the core carried this ruling from the previous agent review onto an identical
+      finding of a newer one; absent on the review the human ruled on
     optional: true
 methods: []
 sourcePath: src/core/reviews.ts
 symbol: FindingRuling
 createdAt: '2026-12-21T00:00:21.967Z'
-updatedAt: '2026-12-21T00:32:30.170Z'
+updatedAt: '2026-12-21T00:44:08.820Z'

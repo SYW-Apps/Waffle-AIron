@@ -62,6 +62,30 @@ methods:
     returns: string?
     params: []
     effect: read
+  - name: swap
+    description: >-
+      Replace the latest agent review with this one only while the stored agent review is still the
+      one it replaces: the same approval identity (stateId) and the same recorded time (at) as
+      expected. Answers true when it wrote; false, writing nothing, when the stored one is absent or
+      another (a newer review replaced it). The check reads agent.yaml immediately before the write,
+      in the same call, so a review recorded between the caller's read and its write is never
+      overwritten by a ruling meant for the older one. It does not lock the file across processes: a
+      review written in the instant between this call's read and its write is the one race left, and
+      the next read of the review shows it. Only an agent review is swapped; recordAgentReview's own
+      save stays the unconditional save.
+    signature: 'swap(review: DesignReview, stateId: string, at: string): bool'
+    returns: bool
+    params:
+      - name: review
+        type: DesignReview
+        description: The agent review to keep (its rulings changed)
+      - name: stateId
+        type: string
+        description: The approval identity the stored agent review must name
+      - name: at
+        type: string
+        description: The recorded time the stored agent review must have
+    effect: write
 status: complete
 createdAt: '2026-11-07T02:36:54.020Z'
-updatedAt: '2026-12-03T17:11:55.913Z'
+updatedAt: '2026-12-21T00:45:14.710Z'

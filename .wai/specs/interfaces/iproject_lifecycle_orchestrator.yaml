@@ -216,11 +216,11 @@ methods:
       the data plane): authenticate the caller and require project:write over the project; read the
       project's hosted approval settings and refuse with AGENT_REVIEW_NOT_ENABLED when they ask for
       no agent review; capture the approval identity and record the report, the reviewer's label and
-      the session through the core review under those settings, which stores the findings in display
-      order, derives the verdict from them against the project's review gate (the reviewer gives
-      none), refuses a ruling the previous review does not hold on the same finding
-      (RULING_NOT_CARRIED: a reviewer only carries a human's ruling forward) and refuses a report
-      naming no claim as checked and none as unchecked. Audited.
+      the session through the core review under those settings, which refuses a finding that carries
+      a ruling (REVIEW_RULING_SENT: a reviewer never sends one), carries the human's rulings from
+      the previous review onto findings repeated unchanged, stores the findings in display order,
+      derives the verdict from them against the project's review gate (the reviewer gives none) and
+      refuses a report naming no claim as checked and none as unchecked. Audited.
     signature: >-
       recordAgentReview(credential: string, projectId: string, report: ReviewReport, reviewerLabel:
       string, session: string): DesignReview
@@ -570,4 +570,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-16T00:08:59.412Z'
-updatedAt: '2026-12-21T00:33:56.674Z'
+updatedAt: '2026-12-21T00:44:31.068Z'

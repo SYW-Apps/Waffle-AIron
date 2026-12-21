@@ -1835,23 +1835,22 @@ methods:
       checked it against (a file and line, or a search and its result; never a spec sentence or a
       comment); the claims of the change you did not check; and after implementation the components
       whose code you read for what the design never asked for and those you did not; a reference is
-      a spec reference or, for code, a file and line. You never rule on a finding: only the human
-      ignores one. A finding the human ignored in the previous review whose claim still stands is
-      carried forward with the same ref and spec and its ruling exactly as sdd_get_status shows it
-      (by, at, reason); the server sets via to your label. A ruling the previous review does not
-      hold on that finding is refused (RULING_NOT_CARRIED) and nothing is recorded. The findings are
-      stored sorted (security first, then by severity), and their stored numbers are the ones the
-      human sees. For the reviewer the sdd-review skill describes: a subagent the author started and
-      handed only the review, or a fresh session opened in this project where the AI tool has no
-      subagents — never the author reviewing its own work in its own context. Accepted only while
-      the approval settings ask for an agent review; otherwise refused, naming the settings. Refused
-      for a report naming no claim as checked and none as unchecked (REVIEW_UNACCOUNTED). It
-      validates first: a design with errors is refused. It answers the review recorded, with its
-      derived verdict, without the per-spec digests. A review counts for the design exactly as it
-      stands: any change after it needs a new review. The human sees the report, and which session
-      recorded it, beside their Approve button, and may ignore a finding there or with `wairon
-      review ignore`, which changes the verdict without a new review; the next reviewer reads it in
-      sdd_get_status.
+      a spec reference or, for code, a file and line. You never send a ruling: only the human
+      ignores a finding, and a finding carrying one is refused (REVIEW_RULING_SENT). A finding the
+      human ignored that you repeat unchanged (same ref, spec, text, severity and security as
+      sdd_get_status shows it) keeps its ruling: the server carries it; a finding you change is open
+      again. The findings are stored sorted (security first, then by severity), and their stored
+      numbers are the ones the human sees. For the reviewer the sdd-review skill describes: a
+      subagent the author started and handed only the review, or a fresh session opened in this
+      project where the AI tool has no subagents — never the author reviewing its own work in its
+      own context. Accepted only while the approval settings ask for an agent review; otherwise
+      refused, naming the settings. Refused for a report naming no claim as checked and none as
+      unchecked (REVIEW_UNACCOUNTED). It validates first: a design with errors is refused. It
+      answers the review recorded, with its derived verdict, without the per-spec digests. A review
+      counts for the design exactly as it stands: any change after it needs a new review. The human
+      sees the report, and which session recorded it, beside their Approve button, and may ignore a
+      finding there or with `wairon review ignore`, which changes the verdict without a new review;
+      the next reviewer reads it in sdd_get_status.
     signatureFrom: mcp_orchestrator.review
     endpoint:
       transport: JSONRPC
@@ -1958,4 +1957,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-21T00:32:41.314Z'
+updatedAt: '2026-12-21T00:44:19.673Z'

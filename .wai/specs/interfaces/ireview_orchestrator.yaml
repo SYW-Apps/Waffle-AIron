@@ -113,19 +113,21 @@ methods:
   - name: recordAgentReview
     description: >-
       Record an agent reviewer's report on the design as it stands, with its own label and the
-      session that recorded it, replacing the previous agent review. The reviewer gives no verdict:
-      the review's verdict is derived from its findings against the review gate in force
-      (DesignReview.judged), here for the answer and again on every later read. The findings are
-      stored sorted (security findings first, then by severity, highest first, otherwise in the
-      order given), so the stored position IS the number every display shows. A reviewer never makes
-      a ruling, it only carries one forward: a finding sent with a ruling is accepted only when the
-      previous agent review holds a finding with the same ref and spec carrying a ruling with the
-      same by, at and reason; the core then sets that ruling's via to this reviewer's label itself
-      (whatever via was sent). Any other ruling is refused (RULING_NOT_CARRIED), naming the finding,
-      and nothing is stored. Refused while the settings in force do not ask for an agent review:
-      this machine's for the project, unless the caller passes the settings in force (a hosted
-      instance passes its project's). Refused when the report names no claim as checked and none as
-      unchecked: a review leaves nothing in an unknown state.
+      session that recorded it, replacing the previous agent review (an unconditional save). The
+      reviewer gives no verdict: the review's verdict is derived from its findings against the
+      review gate in force (DesignReview.judged), here for the answer and again on every later read.
+      A reviewer never sends a ruling: a report with a finding that carries one is refused
+      (REVIEW_RULING_SENT), naming the finding and the field, and nothing is stored. The core
+      carries the human's rulings itself: for each finding of the new report, a ruling held by the
+      previous agent review on a finding identical in ref, spec, text, severity and security is
+      copied (by, at and reason kept, via set to `carried`), each earlier ruling carried at most
+      once (the first identical finding in stored order takes it), so a finding the reviewer repeats
+      unchanged stays ignored and a changed one is open again. The findings are stored sorted
+      (security findings first, then by severity, highest first, otherwise in the order given), so
+      the stored position IS the number every display shows. Refused while the settings in force do
+      not ask for an agent review: this machine's for the project, unless the caller passes the
+      settings in force (a hosted instance passes its project's). Refused when the report names no
+      claim as checked and none as unchecked: a review leaves nothing in an unknown state.
     signature: >-
       recordAgentReview(stateId: string, reviewer: string, session: string, report: ReviewReport,
       root?: string, settings?: ApprovalSettings): DesignReview
@@ -161,11 +163,11 @@ methods:
         summary: >-
           The report names no claim as checked and none as unchecked, so every claim of the change
           would read as unknown
-      - code: RULING_NOT_CARRIED
+      - code: REVIEW_RULING_SENT
         severity: error
         summary: >-
-          A finding arrived with a ruling the previous agent review does not hold on the same
-          finding: a reviewer only carries a human's ruling forward, it never makes one
+          A finding of the report carries a ruling: a reviewer never sends one; only the human
+          rules, and the core carries rulings onto unchanged findings itself
   - name: readiness
     description: >-
       Whether the lock may run for the design as it stands: under approver human, a human approval
@@ -237,13 +239,15 @@ methods:
       agent review is stored (RULING_REVIEW_MISSING); when the stored one is of another identity
       (the design moved since it, so a new review is owed and a ruling on the old one would decide
       nothing) or is not the review recorded at reviewedAt (a newer review replaced it, so the
-      positions named may mean other findings) (RULING_REVIEW_STALE); and for a position the
-      review's findings list does not hold, naming how many it holds (RULING_FINDING_UNKNOWN); a
-      refusal writes nothing. Human-only: called from the human's CLI (`wairon review ignore`), the
-      local dev page and a hosted project's review page, never from an MCP tool. The ruler is this
-      machine's approver identity unless the caller names one (a hosted instance names the
-      authenticated principal). Answers the review as now stored, its verdict derived against the
-      settings in force (this machine's for the project unless the caller passes them).
+      positions named may mean other findings) (RULING_REVIEW_STALE), checked when read and again by
+      the save itself, which is a compare-and-save (review_store.swap) that writes only while the
+      stored review is still that one; and for a position the review's findings list does not hold,
+      naming how many it holds (RULING_FINDING_UNKNOWN); a refusal writes nothing. Human-only:
+      called from the human's CLI (`wairon review ignore`), the local dev page and a hosted
+      project's review page, never from an MCP tool. The ruler is this machine's approver identity
+      unless the caller names one (a hosted instance names the authenticated principal). Answers the
+      review as now stored, its verdict derived against the settings in force (this machine's for
+      the project unless the caller passes them).
     signature: >-
       ruleFindings(stateId: string, reviewedAt: string, rulings: list<FindingRulingRequest>, undo?:
       bool, root?: string, by?: ApproverIdentity, settings?: ApprovalSettings): DesignReview
@@ -289,4 +293,4 @@ methods:
         summary: A ruling names a finding position the agent review's findings list does not hold
 status: complete
 createdAt: '2026-11-07T02:37:33.473Z'
-updatedAt: '2026-12-21T00:31:02.340Z'
+updatedAt: '2026-12-21T00:45:33.315Z'
