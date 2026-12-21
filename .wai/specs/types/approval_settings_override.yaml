@@ -27,8 +27,12 @@ fields:
       Whether a local sdd_await_review shows a desktop notification once only the human's approval
       is missing (local levels only: a hosted instance refuses it)
     optional: true
+  - name: reviewRounds
+    type: int
+    description: The review round cap, at least 1 (a value below 1 is refused)
+    optional: true
 methods: []
 sourcePath: src/core/approval-settings.ts
 symbol: ApprovalSettingsOverride
 createdAt: '2026-12-03T16:51:50.484Z'
-updatedAt: '2026-12-21T07:28:49.295Z'
+updatedAt: '2026-12-21T21:19:02.030Z'

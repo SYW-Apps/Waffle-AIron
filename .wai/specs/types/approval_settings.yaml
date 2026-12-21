@@ -5,11 +5,11 @@ description: >-
   The approval settings in force for one project, each with the level it was taken from: locally the
   project's override, else the nearest enclosing family project's override that states it, else the
   machine default, else the built-in default (human approves, agent review off, review gate error,
-  desktop notification on); on a hosted instance the project's override unless the instance default
-  is enforced, else the instance default, else the built-in default, never with a desktop
-  notification (a hosted server has no desktop to show one on). Read on every call, so a change made
-  in the CLI, the dev page or the instance's admin holds for a running agent session at once, and an
-  agent review's derived verdict follows a changed review gate without a new review.
+  review round cap 5, desktop notification on); on a hosted instance the project's override unless
+  the instance default is enforced, else the instance default, else the built-in default, never with
+  a desktop notification (a hosted server has no desktop to show one on). Read on every call, so a
+  change made in the CLI, the dev page or the instance's admin holds for a running agent session at
+  once, and an agent review's derived verdict follows a changed review gate without a new review.
 subsystem: sdd_core
 fields:
   - name: approver
@@ -75,8 +75,25 @@ fields:
       The root of the project whose override supplied `notify`, when it came from the project or
       family level
     optional: true
+  - name: reviewRounds
+    type: int
+    description: >-
+      The review round cap: once a review series holds this many rounds without approving, it stops
+      converging, and the agent brings the ledger to the human instead of starting another reviewer
+      (a stop signal, never a refusal: the human may ask for more rounds). At least 1; 5 by default
+    optional: false
+  - name: reviewRoundsFrom
+    type: ApprovalSettingsLevel
+    description: The level `reviewRounds` was taken from
+    optional: false
+  - name: reviewRoundsRoot
+    type: string
+    description: >-
+      The root of the project whose override supplied `reviewRounds`, when it came from the project
+      or family level (local only)
+    optional: true
 methods: []
 sourcePath: src/core/approval-settings.ts
 symbol: ApprovalSettings
 createdAt: '2026-12-03T16:52:04.736Z'
-updatedAt: '2026-12-21T07:28:48.096Z'
+updatedAt: '2026-12-21T21:19:00.807Z'

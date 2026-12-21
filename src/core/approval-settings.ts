@@ -43,6 +43,15 @@ export interface ApprovalSettings {
   /** The root of the project whose override supplied `reviewGate` (project or family level, local only). */
   reviewGateRoot?: string;
   /**
+   * The review round cap: once a review series holds this many rounds without approving it stops
+   * converging, and the agent brings the ledger to the human (a stop signal, never a refusal). At least 1; 5 by default.
+   */
+  reviewRounds: number;
+  /** The level `reviewRounds` was taken from. */
+  reviewRoundsFrom: ApprovalSettingsLevel;
+  /** The root of the project whose override supplied `reviewRounds` (project or family level, local only). */
+  reviewRoundsRoot?: string;
+  /**
    * Whether sdd_await_review shows a desktop notification when only the human's approval is missing; on by
    * default. Local only: a hosted instance's settings carry none, and a hosted server never shows one.
    */
@@ -59,6 +68,8 @@ export interface ApprovalSettingsOverride {
   agentReview?: boolean;
   /** The lowest severity whose open findings block approval: warning, error or critical (note is refused). */
   reviewGate?: FindingSeverity;
+  /** The review round cap, at least 1 (a value below 1 is refused). */
+  reviewRounds?: number;
   /** Whether sdd_await_review shows a desktop notification (local levels only; a hosted server refuses it). */
   notify?: boolean;
 }
@@ -91,6 +102,8 @@ function readOverride(value: unknown): ApprovalSettingsOverride {
     // A gate of note is never written (configure refuses it), so a stored one reads as unset like any invalid value.
     if (v.reviewGate === 'warning' || v.reviewGate === 'error' || v.reviewGate === 'critical') out.reviewGate = v.reviewGate;
     if (typeof v.notify === 'boolean') out.notify = v.notify;
+    // A cap below 1 is never written (configure refuses it), so a stored one reads as unset like any invalid value.
+    if (typeof v.reviewRounds === 'number' && Number.isInteger(v.reviewRounds) && v.reviewRounds >= 1) out.reviewRounds = v.reviewRounds;
   }
   return out;
 }

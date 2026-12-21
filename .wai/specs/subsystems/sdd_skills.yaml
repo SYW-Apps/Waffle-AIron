@@ -15,11 +15,16 @@ description: >-
   have to guess; note: wording, naming, style), security tagged on anything about authentication,
   authorization, secrets, injection or data exposure whatever its level, the spec it is about
   whenever it is about one, and new or a recurrence; claims checked with their evidence; claims left
-  unchecked; after implementation, the components whose code it read and did not. A reviewer never
-  sends a ruling (only the human ignores a finding); a finding the human ignored whose claim still
-  stands is repeated unchanged (same ref, spec, text, severity and security), and the server carries
-  its ruling. It runs as a subagent where the AI tool has them, else in a fresh session the human
-  opens in the same project.
+  unchecked; after implementation, the components whose code it read and did not. Reviews converge
+  as a series since the last lock: the skill reads the round owed in sdd_get_status (full: the whole
+  change; delta: the ledger and the specs changed since the latest round, checking each open
+  finding's fix and what the fixes reach, never re-opening settled parts the change does not touch;
+  sweep: the whole change cold once more after an approving delta round), continues a ledger finding
+  by its series id, sends a claim found false again with the id it had as a recurrence, and never
+  reports a settled finding anew. A reviewer never sends a ruling (only the human ignores a
+  finding); a finding the human ignored whose claim still stands is repeated unchanged (same ref,
+  spec, text, severity and security), and the server carries its ruling. It runs as a subagent where
+  the AI tool has them, else in a fresh session the human opens in the same project.
 parentSystem: Waffle-AIron
 publicInterfaces:
   - details: Provides skill exporting services.
@@ -27,4 +32,4 @@ publicInterfaces:
 trustedLinks: []
 status: complete
 createdAt: '2026-06-10T19:28:00.000Z'
-updatedAt: '2026-12-21T00:44:29.275Z'
+updatedAt: '2026-12-21T21:26:21.628Z'

@@ -168,10 +168,10 @@ methods:
     effect: read
   - name: configure
     description: >-
-      The page's settings controls: change who approves, whether an agent review comes first and the
-      review gate (warning, error or critical), for the served project or (level machine) every
-      project on this machine. The page is the human's, as the CLI is; no MCP tool reaches this.
-      Refused outside the local development server.
+      The page's settings controls: change who approves, whether an agent review comes first, the
+      review gate (warning, error or critical) and the review round cap (at least 1), for the served
+      project or (level machine) every project on this machine. The page is the human's, as the CLI
+      is; no MCP tool reaches this. Refused outside the local development server.
     signature: >-
       configure(sessionId: string, level: ApprovalSettingsLevel, change: ApprovalSettingsOverride,
       reset?: bool): ApprovalSettings
@@ -256,4 +256,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-11-07T02:41:40.170Z'
-updatedAt: '2026-12-21T19:05:02.476Z'
+updatedAt: '2026-12-21T21:25:34.994Z'

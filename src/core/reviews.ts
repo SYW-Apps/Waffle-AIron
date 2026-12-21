@@ -87,6 +87,11 @@ export interface ReviewFinding {
   origin: FindingOrigin;
   /** The human's ruling that ignores the finding; absent while it is open. */
   ruling?: FindingRuling;
+  /**
+   * Its id in the review series (`R<round>.<n>`): assigned by the core to a finding sent without one; a
+   * reviewer sends the id of a ledger finding it continues. A finding stored before series existed has none.
+   */
+  id?: string;
 }
 
 /** review_finding.blocks: open (no ruling) and at or above the gate, a finding without a severity read as error. */
@@ -146,6 +151,126 @@ export interface DesignReview {
   report?: ReviewReport;
   /** ISO-8601 time of the review. */
   at: string;
+  /** For an agent review: its round in the review series; absent on a human's approval and before series existed. */
+  round?: number;
+  /** For an agent review: what its round was asked to read. */
+  kind?: ReviewRoundKind;
+}
+
+/** The built-in review round cap. */
+export const DEFAULT_REVIEW_ROUNDS = 5;
+
+/** What one round of a review series reads: the whole change, what moved since the round before, or the whole change once more. */
+export type ReviewRoundKind = 'full' | 'delta' | 'sweep';
+
+/** Where one finding of a review series stands after its latest round. */
+export type LedgerStatus = 'open' | 'ignored' | 'settled';
+
+/** One finding of a review series as the ledger carries it across rounds. */
+export interface LedgerEntry {
+  /** `R<round>.<n>`: the round that first reported it and its 1-based position there. */
+  id: string;
+  firstRound: number;
+  lastRound: number;
+  ref: string;
+  spec?: string;
+  text: string;
+  severity: FindingSeverity;
+  security?: boolean;
+  status: LedgerStatus;
+}
+
+/** One agent review round of a review series. */
+export interface ReviewRound {
+  round: number;
+  kind: ReviewRoundKind;
+  stateId: string;
+  /** The reviewer's label. */
+  reviewer: string;
+  /** Its time, equal to the recorded agent review's. */
+  at: string;
+  /** How many of its findings blocked under the review gate in force when it was recorded. */
+  blocking: number;
+  /** Its findings as recorded, each with its series id. */
+  findings: ReviewFinding[];
+}
+
+/** The agent review rounds of the bound project's design since its last lock. */
+export interface ReviewSeries {
+  /** The identity the lock record certified when the series began; absent when there was none. */
+  baseline?: string;
+  rounds: ReviewRound[];
+}
+
+/** The review series as a reader needs it (carried on the lock readiness). */
+export interface SeriesState {
+  rounds: number;
+  cap: number;
+  /** The round owed; absent when none is (the agent review of this design counts, or the series stopped). */
+  next?: ReviewRoundKind;
+  /** The spec files changed since the latest round, by approval key, prefixed `+ `, `~ ` or `- `. */
+  changedSinceRound: string[];
+  /** Why the series stopped converging; absent while it converges. */
+  stopped?: string;
+  ledger: LedgerEntry[];
+}
+
+/**
+ * review_series.ledger: every finding of the series by its id, first reported first. One the
+ * latest round reports is ignored when the latest agent review (recorded at that round's time)
+ * holds a ruling on it, else open; one no later round reports is settled.
+ */
+export function seriesLedger(series: ReviewSeries, latest: DesignReview | null | undefined): LedgerEntry[] {
+  const entries = new Map<string, LedgerEntry>();
+  for (const round of series.rounds) {
+    for (const finding of round.findings) {
+      if (!finding.id) continue;
+      const held = entries.get(finding.id);
+      entries.set(finding.id, {
+        id: finding.id,
+        firstRound: held?.firstRound ?? round.round,
+        lastRound: round.round,
+        ref: finding.ref,
+        ...(finding.spec !== undefined ? { spec: finding.spec } : {}),
+        text: finding.text,
+        severity: finding.severity ?? 'error',
+        ...(finding.security ? { security: true } : {}),
+        status: 'open',
+      });
+    }
+  }
+  const last = series.rounds.at(-1);
+  const ruled = new Set<string>();
+  if (last && latest && latest.at === last.at) {
+    for (const finding of latest.report?.findings ?? []) if (finding.id && finding.ruling) ruled.add(finding.id);
+  }
+  return [...entries.values()].map((entry) => ({
+    ...entry,
+    status: last === undefined || entry.lastRound < last.round ? 'settled' : ruled.has(entry.id) ? 'ignored' : 'open',
+  }));
+}
+
+/** review_series.next: full with no round yet; sweep after an approving delta round; delta otherwise. */
+export function seriesNext(series: ReviewSeries, approved: boolean): ReviewRoundKind {
+  const last = series.rounds.at(-1);
+  if (!last) return 'full';
+  return last.kind === 'delta' && approved ? 'sweep' : 'delta';
+}
+
+/**
+ * review_series.stopped: why the series stopped converging, judged on the blocking counts its
+ * rounds recorded; none while its latest round recorded none blocking.
+ */
+export function seriesStopped(series: ReviewSeries, cap: number): string | undefined {
+  const rounds = series.rounds;
+  const last = rounds.at(-1);
+  if (!last || last.blocking === 0) return undefined;
+  if (rounds.length >= cap) return `the series reached its cap of ${cap} rounds`;
+  if (rounds.length >= 3) {
+    const [b1, b2, b3] = rounds.slice(-3).map((r) => r.blocking);
+    if (b1 <= b2 && b2 <= b3) return `the blocking findings did not fall for two rounds: ${b1}, ${b2}, ${b3}`;
+  }
+  return undefined;
 }
 
 /**
@@ -195,10 +320,12 @@ export function reviewReportFromInput(value: unknown): ReviewReport {
     }
     if (f.security !== undefined && typeof f.security !== 'boolean') throw new Error(`${at}.security must be true or false`);
     const spec = optionalText(f.spec, `${at}.spec`);
+    const id = optionalText(f.id, `${at}.id`);
     if (f.ruling !== undefined) sent.push(`${at}.ruling (${ref}: ${said})`);
     return {
       ref, ...(spec !== undefined ? { spec } : {}), text: said, severity: severity as FindingSeverity,
       ...(f.security !== undefined ? { security: f.security as boolean } : {}), origin,
+      ...(id !== undefined ? { id } : {}),
     };
   });
   if (sent.length > 0) throw new CodedError('REVIEW_RULING_SENT', rulingSentMessage(sent));
@@ -260,7 +387,7 @@ function identicalFinding(a: ReviewFinding, b: ReviewFinding): boolean {
 
 /** One finding as a sentence names it: its 1-based number, severity, security tag, reference and text. */
 function findingLabel(finding: ReviewFinding, index: number): string {
-  return `${index + 1} (${finding.severity ?? 'error'}${finding.security ? ', security' : ''}) ${finding.ref}: ${finding.text}`;
+  return `${index + 1}${finding.id ? ` [${finding.id}]` : ''} (${finding.severity ?? 'error'}${finding.security ? ', security' : ''}) ${finding.ref}: ${finding.text}`;
 }
 
 /** Whether an agent may lock the design as it stands under the settings in force, and what is still missing. */
@@ -279,6 +406,8 @@ export interface LockReadiness {
   missing: string[];
   /** The URL of the dev page announced for this project, when one runs: it takes the human's approval. */
   devPage?: string;
+  /** With agent review on: the review series since the last lock. */
+  series?: SeriesState;
   /**
    * `<time> by <who>` of the lock record when it already certifies exactly this
    * identity (an agent's unratified lock says so); absent otherwise. It changes
@@ -427,9 +556,11 @@ export class ReviewOrchestrator {
       own?.reviewGate !== undefined ? { value: own.reviewGate, from: 'project', root: key } : undefined;
     let notify: Held<boolean> | undefined =
       own?.notify !== undefined ? { value: own.notify, from: 'project', root: key } : undefined;
+    let reviewRounds: Held<number> | undefined =
+      own?.reviewRounds !== undefined ? { value: own.reviewRounds, from: 'project', root: key } : undefined;
     // Steps 4-7: while a field is unstated, walk up the family to the nearest project stating it.
     let current = root ?? getProjectRoot();
-    for (let hops = 0; (approver === undefined || agentReview === undefined || reviewGate === undefined || notify === undefined) && hops < 32; hops++) {
+    for (let hops = 0; (approver === undefined || agentReview === undefined || reviewGate === undefined || notify === undefined || reviewRounds === undefined) && hops < 32; hops++) {
       const parent = findChainingParent(current);
       if (!parent) break;
       const parentKey = settingsKey(parent.parentRoot);
@@ -438,9 +569,10 @@ export class ReviewOrchestrator {
       if (agentReview === undefined && held?.agentReview !== undefined) agentReview = { value: held.agentReview, from: 'family', root: parentKey };
       if (reviewGate === undefined && held?.reviewGate !== undefined) reviewGate = { value: held.reviewGate, from: 'family', root: parentKey };
       if (notify === undefined && held?.notify !== undefined) notify = { value: held.notify, from: 'family', root: parentKey };
+      if (reviewRounds === undefined && held?.reviewRounds !== undefined) reviewRounds = { value: held.reviewRounds, from: 'family', root: parentKey };
       current = parent.parentRoot;
     }
-    // Step 8: the machine default, else the built-in default (human, agent review off, gate error, notification on).
+    // Step 8: the machine default, else the built-in default (human, agent review off, gate error, round cap 5, notification on).
     const machine = file.machine;
     // Step 9.
     return {
@@ -453,6 +585,9 @@ export class ReviewOrchestrator {
       reviewGate: reviewGate?.value ?? machine?.reviewGate ?? 'error',
       reviewGateFrom: reviewGate?.from ?? level(undefined, machine?.reviewGate),
       ...(reviewGate ? { reviewGateRoot: reviewGate.root } : {}),
+      reviewRounds: reviewRounds?.value ?? machine?.reviewRounds ?? DEFAULT_REVIEW_ROUNDS,
+      reviewRoundsFrom: reviewRounds?.from ?? level(undefined, machine?.reviewRounds),
+      ...(reviewRounds ? { reviewRoundsRoot: reviewRounds.root } : {}),
       notify: notify?.value ?? machine?.notify ?? true,
       notifyFrom: notify?.from ?? level(undefined, machine?.notify),
       ...(notify ? { notifyRoot: notify.root } : {}),
@@ -469,6 +604,10 @@ export class ReviewOrchestrator {
     if (change.reviewGate === 'note') {
       throw new Error('the review gate is warning, error or critical: a gate of note would block approval on wording');
     }
+    // Steps 5-6.
+    if (change.reviewRounds !== undefined && !(Number.isInteger(change.reviewRounds) && change.reviewRounds >= 1)) {
+      throw new Error(`the review round cap is a whole number of rounds, at least 1 (got ${String(change.reviewRounds)})`);
+    }
     // Step 5.
     const key = settingsKey(root);
     // Step 6.
@@ -480,7 +619,9 @@ export class ReviewOrchestrator {
     if (change.agentReview !== undefined) next.agentReview = change.agentReview;
     if (change.reviewGate !== undefined) next.reviewGate = change.reviewGate;
     if (change.notify !== undefined) next.notify = change.notify;
-    const empty = next.approver === undefined && next.agentReview === undefined && next.reviewGate === undefined && next.notify === undefined;
+    if (change.reviewRounds !== undefined) next.reviewRounds = change.reviewRounds;
+    const empty = next.approver === undefined && next.agentReview === undefined && next.reviewGate === undefined
+      && next.notify === undefined && next.reviewRounds === undefined;
     if (level === 'project') {
       if (empty) delete file.projects[key];
       else file.projects[key] = next;
@@ -569,8 +710,31 @@ export class ReviewOrchestrator {
       .filter(({ finding }) => finding.ruling !== undefined)
       .map(({ finding, i }) => `report.findings[${i}].ruling (${finding.ref}: ${finding.text})`);
     if (sent.length > 0) throw new CodedError('REVIEW_RULING_SENT', rulingSentMessage(sent));
-    // Step 9: carry each earlier ruling at most once onto the first identical finding, then sort
-    // stably: security first, then severity, highest first.
+    // Step 9.
+    const kept = this.store.series();
+    // Step 10: the series' baseline is the identity the lock record certifies now.
+    const baseline = this.safeRecord(root)?.stateId.digest;
+    // Step 11: the series this round joins, the round's number and its kind.
+    const series = currentSeries(kept, baseline);
+    const round = (series.rounds.at(-1)?.round ?? 0) + 1;
+    const previousApproved = previous ? judgeReview(previous, inForce.reviewGate).verdict === 'approved' : false;
+    const kind = seriesNext(series, previousApproved);
+    // Steps 12-13: a finding may name only an id the ledger holds, and each id once.
+    const ledgerIds = new Set(series.rounds.flatMap((r) => r.findings.map((f) => f.id)).filter((id): id is string => id !== undefined));
+    const named = new Map<string, number>();
+    for (const finding of report.findings) if (finding.id !== undefined) named.set(finding.id, (named.get(finding.id) ?? 0) + 1);
+    const wrongIds = report.findings
+      .filter((finding) => finding.id !== undefined && (!ledgerIds.has(finding.id) || (named.get(finding.id) ?? 0) > 1))
+      .map((finding) => `${finding.id} (${finding.ref}: ${finding.text})`);
+    if (wrongIds.length > 0) {
+      throw new CodedError(
+        'REVIEW_FINDING_ID',
+        `REVIEW_FINDING_ID: ${[...new Set(wrongIds)].join('; ')} names a series id the ledger does not hold, or one another finding of the report names too. `
+          + 'Send only the id of a ledger finding you continue (sdd_get_status lists the ledger), once; leave the id out on a new finding.',
+      );
+    }
+    // Step 14: carry each earlier ruling at most once onto the first identical finding, then sort
+    // stably: security first, then severity, highest first; then give each finding its series id.
     const earlier = previous?.report?.findings ?? [];
     const taken = new Set<number>();
     const carried = report.findings.map((finding): ReviewFinding => {
@@ -585,9 +749,9 @@ export class ReviewOrchestrator {
         || (severityRank(b.finding.severity) - severityRank(a.finding.severity))
         || (a.i - b.i))
       .map(({ finding }) => finding);
-    // Step 10.
+    const withIds = assignSeriesIds(findings, series.rounds.at(-1)?.findings ?? [], round);
+    // Step 15.
     const specs = captureApprovedSpecs(root);
-    // Step 11: kept with the verdict judged now written beside it for a reader of the file; every read derives it again.
     const review = judgeReview({
       stateId,
       specs,
@@ -595,11 +759,25 @@ export class ReviewOrchestrator {
       reviewer: { id: reviewer, source: 'agent' },
       session,
       verdict: 'approved',
-      report: { ...report, findings },
+      report: { ...report, findings: withIds },
       at: new Date().toISOString(),
+      round,
+      kind,
     }, inForce.reviewGate);
+    // Step 16: the round appended to the series.
+    const next: ReviewSeries = {
+      ...(series.baseline !== undefined ? { baseline: series.baseline } : {}),
+      rounds: [...series.rounds, {
+        round, kind, stateId, reviewer, at: review.at,
+        blocking: blockingFindings(review.report as ReviewReport, inForce.reviewGate).length,
+        findings: withIds,
+      }],
+    };
+    // Step 17: the series first, so a failed write stores no review.
+    this.store.saveSeries(next);
+    // Step 18: kept with the verdict judged now written beside it for a reader of the file; every read derives it again.
     this.store.save(review);
-    // Step 12.
+    // Step 19.
     return review;
   }
 
@@ -621,12 +799,14 @@ export class ReviewOrchestrator {
     const approval = heldApproval ?? this.lockAsApproval(record, stateId);
     const agentReview = agent && sameIdentity(agent.stateId, stateId) ? agent : undefined;
     const bySession = agentReview !== undefined && session !== undefined && agentReview.session === session;
-    // Step 6: the dev page that takes a missing human approval (and that a notification of it links to).
+    // Steps 7-9: with agent review on, the series as it stands and its state.
+    const series = inForce.agentReview ? this.seriesState(record, agent ?? undefined, agentReview, inForce, root) : undefined;
+    // Step 10: the dev page that takes a missing human approval (and that a notification of it links to).
     const devPage = this.store.devServer() ?? undefined;
     // Step 7: name what is missing.
     const missing: string[] = [];
     if (inForce.approver === 'human' && !approval) missing.push(this.humanMissing(human, devPage));
-    if (inForce.agentReview) missing.push(...this.agentMissing(agentReview, bySession, gate, agent ?? undefined));
+    if (inForce.agentReview) missing.push(...this.agentMissing(agentReview, bySession, gate, agent ?? undefined, series));
     // Step 8.
     return {
       ready: missing.length === 0,
@@ -637,6 +817,7 @@ export class ReviewOrchestrator {
       ...(agent ? { lastAgentReview: agent } : {}),
       missing,
       ...(devPage ? { devPage } : {}),
+      ...(series ? { series } : {}),
       ...(record && sameIdentity(record.stateId.digest, stateId)
         ? { locked: `${approvalStamp(record)}${lockRatified(record) ? '' : " (an agent's lock, not yet ratified by a human: their `wairon lock` on this design ratifies it)"}` }
         : {}),
@@ -794,23 +975,104 @@ export class ReviewOrchestrator {
    * against the gate): one per blocking finding of a review of this identity; none
    * when it approves.
    */
-  private agentMissing(review: DesignReview | undefined, bySession: boolean, gate: FindingSeverity, latest?: DesignReview): string[] {
-    const handOff = 'start the reviewer yourself, without asking the human (the approval settings are their request for one): a subagent handed only the sdd-review skill (`wairon-skill://sdd-review` when its skill list lacks it), or, where the AI tool has no subagents, a fresh session in this project, to record an approving review through sdd_review.';
+  private agentMissing(
+    review: DesignReview | undefined, bySession: boolean, gate: FindingSeverity, latest?: DesignReview, series?: SeriesState,
+  ): string[] {
+    // A stop wins: while the latest agent review asks for changes, the human decides how to go on.
+    const stopSentence = series?.stopped !== undefined && latest?.verdict !== 'approved'
+      ? [`The review series stopped converging: ${series.stopped}. Do not start another reviewer: bring the ledger (sdd_get_status, `
+        + '`wairon review` or the dev page) to the human, who decides how to go on: more rounds, fixing chosen findings, ignoring the rest and approving, or checking chosen findings by hand.']
+      : [];
+    const owed = series?.next === 'delta'
+      ? 'a delta round, reading the ledger and the specs changed since the latest round'
+      : series?.next === 'sweep' ? 'a sweep round, reading the whole change cold once more' : 'a full round, reading the whole change';
+    const handOff = `start the reviewer yourself for ${owed}, without asking the human (the approval settings are their request for one): a subagent handed only the sdd-review skill (\`wairon-skill://sdd-review\` when its skill list lacks it), or, where the AI tool has no subagents, a fresh session in this project, to record an approving review through sdd_review.`;
+    if (stopSentence.length > 0 && !(review && review.verdict === 'approved')) {
+      // The design moved, or its review asks for changes: the stop names what the human holds; its blocking findings stay listed.
+      if (!review || !review.report) return stopSentence;
+      return [...stopSentence, ...this.blockingSentences(review, bySession, gate)];
+    }
     if (!review && latest) {
       return [`The latest agent review, by ${latest.reviewer.id} at ${latest.at} (${latest.verdict === 'approved' ? 'approved' : 'asked for changes'}), is of an earlier design: the design changed since, so a new review is owed: ${handOff}`];
     }
     if (!review) {
       return [`No agent has reviewed this design: ${handOff}`];
     }
-    if (review.verdict === 'approved') return [];
+    if (review.verdict === 'approved') {
+      // An approving delta round leaves a sweep owed, unless the series stopped (a stop waives it).
+      if (review.kind === 'delta' && series?.stopped === undefined) {
+        return [`The agent review by ${review.reviewer.id} at ${review.at} approves from a delta round: a sweep round is owed before the lock. Start the reviewer yourself for a sweep round, reading the whole change cold once more, without asking the human: a subagent handed only the sdd-review skill.`];
+      }
+      return [];
+    }
     const own = bySession ? ' (recorded by the session asking to lock)' : '';
     if (!review.report) {
       return [`The agent review by ${review.reviewer.id}${own} asked for changes. Its findings were not kept (it was recorded before reviews carried a report): the reviewer's own answer names them, or a new review lists them again. Fix them and start a new reviewer.`];
     }
+    return this.blockingSentences(review, bySession, gate);
+  }
+
+  /** One sentence per blocking finding of a review with its report, with the two ways out. */
+  private blockingSentences(review: DesignReview, bySession: boolean, gate: FindingSeverity): string[] {
+    const own = bySession ? ' (recorded by the session asking to lock)' : '';
     const report = review.report;
+    if (!report) return [];
     return blockingFindings(report, gate).map((i) => `Finding ${findingLabel(report.findings[i], i)} of the agent review by ${review.reviewer.id}${own} at ${review.at} `
       + `blocks approval (review gate ${gate}): fix it and start a new reviewer, or a human ignores it (\`wairon review ignore ${i + 1} --review ${review.at} [--reason <text>]\`, or the review page).`);
   }
+
+  /** readiness steps 7-9: the series as it stands (empty once the lock record moved past its baseline) and its state. */
+  private seriesState(
+    record: LockRecord | null, latest: DesignReview | undefined, current: DesignReview | undefined, inForce: ApprovalSettings, root?: string,
+  ): SeriesState {
+    // Step 5 read the series kept; it stands only while its baseline is the lock record's identity now.
+    const series = currentSeries(this.store.series(), record?.stateId.digest);
+    const approved = latest?.verdict === 'approved';
+    const stopped = seriesStopped(series, inForce.reviewRounds);
+    // Steps 7-8: the specs changed since the latest round, from the digests the latest agent review kept.
+    let changedSinceRound: string[] = [];
+    if (series.rounds.length > 0 && latest && latest.at === series.rounds.at(-1)?.at) {
+      const diff = diffAgainstSpecs(latest.specs, root);
+      changedSinceRound = [
+        ...diff.added.map((k) => `+ ${k}`), ...diff.changed.map((k) => `~ ${k}`), ...diff.removed.map((k) => `- ${k}`),
+      ];
+    }
+    // Step 9: the round owed, left out on a stop or when the review of this design approves and counts.
+    const counts = current?.verdict === 'approved' && current.kind !== 'delta';
+    const next = stopped === undefined && !counts ? seriesNext(series, approved) : undefined;
+    return {
+      rounds: series.rounds.length,
+      cap: inForce.reviewRounds,
+      ...(next !== undefined ? { next } : {}),
+      changedSinceRound,
+      ...(stopped !== undefined ? { stopped } : {}),
+      ledger: seriesLedger(series, latest),
+    };
+  }
+}
+
+/** The series a round joins or a reader sees: the kept one while its baseline is the lock record's identity now, else a new empty one. */
+function currentSeries(kept: ReviewSeries | null, baseline: string | undefined): ReviewSeries {
+  const same = kept !== null && (kept.baseline === baseline
+    || (kept.baseline !== undefined && baseline !== undefined && sameIdentity(kept.baseline, baseline)));
+  if (same) return kept;
+  return { ...(baseline !== undefined ? { baseline } : {}), rounds: [] };
+}
+
+/**
+ * recordAgentReview step 14: each finding's series id. Ids the report sends are taken first; a finding
+ * sent without one takes the id of the first not yet taken finding of the latest round identical to it,
+ * else `R<round>.<n>` by its 1-based stored position.
+ */
+function assignSeriesIds(findings: ReviewFinding[], latestRound: ReviewFinding[], round: number): ReviewFinding[] {
+  const taken = new Set(findings.map((f) => f.id).filter((id): id is string => id !== undefined));
+  return findings.map((finding, i) => {
+    if (finding.id !== undefined) return finding;
+    const same = latestRound.find((held) => held.id !== undefined && !taken.has(held.id) && identicalFinding(held, finding));
+    const id = same?.id ?? `R${round}.${i + 1}`;
+    taken.add(id);
+    return { ...finding, id };
+  });
 }
 
 /** A setting as one level states it, with that level and the root of the project whose override supplied it. */

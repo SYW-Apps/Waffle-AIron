@@ -46,6 +46,8 @@ export interface HostedApprovalDefault {
   enforced?: boolean;
   /** The lowest severity whose open findings in the agent review block approval (warning, error or critical). */
   reviewGate?: FindingSeverity;
+  /** The review round cap (at least 1). */
+  reviewRounds?: number;
 }
 
 /** hosted_approval_policy — the instance default and each project's override, keyed by hosted record id. */
@@ -61,7 +63,7 @@ export type HostedApprovalPolicyChange = (policy: HostedApprovalPolicy | null) =
 
 /**
  * hosted_approval_default.lockedBy — the fields a change would set that this
- * default enforces, by name (approver, agentReview, reviewGate): what a project's
+ * default enforces, by name (approver, agentReview, reviewGate, reviewRounds): what a project's
  * configuration is refused for while the default is enforced. Empty when the
  * default is not enforced or states none of the fields the change sets.
  */
@@ -71,6 +73,7 @@ export function enforcedFieldsSet(change: ApprovalSettingsOverride, held?: Hoste
   if (held.approver !== undefined && change.approver !== undefined) locked.push('approver');
   if (held.agentReview !== undefined && change.agentReview !== undefined) locked.push('agentReview');
   if (held.reviewGate !== undefined && change.reviewGate !== undefined) locked.push('reviewGate');
+  if (held.reviewRounds !== undefined && change.reviewRounds !== undefined) locked.push('reviewRounds');
   return locked;
 }
 
@@ -122,7 +125,20 @@ export function resolveApprovalSettings(projectId: string, policy: HostedApprova
     reviewGate = instance.reviewGate;
     reviewGateFrom = 'instance';
   }
-  return { approver, approverFrom, agentReview, agentReviewFrom, reviewGate, reviewGateFrom };
+  // The built-in default, as the built-in gate above: a review round cap of 5.
+  let reviewRounds = 5;
+  let reviewRoundsFrom: ApprovalSettings['reviewRoundsFrom'] = 'default';
+  if (enforced && instance?.reviewRounds !== undefined) {
+    reviewRounds = instance.reviewRounds;
+    reviewRoundsFrom = 'instance';
+  } else if (own?.reviewRounds !== undefined) {
+    reviewRounds = own.reviewRounds;
+    reviewRoundsFrom = 'project';
+  } else if (instance?.reviewRounds !== undefined) {
+    reviewRounds = instance.reviewRounds;
+    reviewRoundsFrom = 'instance';
+  }
+  return { approver, approverFrom, agentReview, agentReviewFrom, reviewGate, reviewGateFrom, reviewRounds, reviewRoundsFrom };
 }
 
 // ── approval_policy_store ────────────────────────────────────────────────────
@@ -152,6 +168,13 @@ function checkReviewGate(value: unknown, p: string): FindingSeverity | undefined
   throw new Error(`Malformed approval policy at ${p}: reviewGate must be "warning", "error" or "critical".`);
 }
 
+/** A stored reviewRounds value, or a storage error naming the file: a whole number of at least 1. */
+function checkReviewRounds(value: unknown, p: string): number | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 1) return value;
+  throw new Error(`Malformed approval policy at ${p}: reviewRounds must be a whole number of at least 1.`);
+}
+
 /** One stored override, structurally checked. */
 function checkOverride(value: unknown, p: string): ApprovalSettingsOverride {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -161,10 +184,12 @@ function checkOverride(value: unknown, p: string): ApprovalSettingsOverride {
   const approver = checkApprover(v.approver, p);
   const agentReview = checkAgentReview(v.agentReview, p);
   const reviewGate = checkReviewGate(v.reviewGate, p);
+  const reviewRounds = checkReviewRounds(v.reviewRounds, p);
   return {
     ...(approver !== undefined ? { approver } : {}),
     ...(agentReview !== undefined ? { agentReview } : {}),
     ...(reviewGate !== undefined ? { reviewGate } : {}),
+    ...(reviewRounds !== undefined ? { reviewRounds } : {}),
   };
 }
 
@@ -183,6 +208,7 @@ function checkPolicy(parsed: unknown, p: string): HostedApprovalPolicy {
     const approver = checkApprover(i.approver, p);
     const agentReview = checkAgentReview(i.agentReview, p);
     const reviewGate = checkReviewGate(i.reviewGate, p);
+    const reviewRounds = checkReviewRounds(i.reviewRounds, p);
     if (i.enforced !== undefined && typeof i.enforced !== 'boolean') {
       throw new Error(`Malformed approval policy at ${p}: enforced must be true or false.`);
     }
@@ -191,6 +217,7 @@ function checkPolicy(parsed: unknown, p: string): HostedApprovalPolicy {
       ...(agentReview !== undefined ? { agentReview } : {}),
       ...(i.enforced !== undefined ? { enforced: i.enforced as boolean } : {}),
       ...(reviewGate !== undefined ? { reviewGate } : {}),
+      ...(reviewRounds !== undefined ? { reviewRounds } : {}),
     };
   }
   if (raw.projects !== undefined) {
@@ -323,11 +350,19 @@ function changedOverride(held: ApprovalSettingsOverride | undefined, change: App
   if (change.approver !== undefined) next.approver = change.approver;
   if (change.agentReview !== undefined) next.agentReview = change.agentReview;
   if (change.reviewGate !== undefined) next.reviewGate = change.reviewGate;
+  if (change.reviewRounds !== undefined) next.reviewRounds = change.reviewRounds;
   return next;
 }
 
-/** Refuse a change that sets the review gate to note, writing nothing: a gate of note would block approval on wording. */
-function refuseNoteGate(change: { reviewGate?: unknown }): void {
+/**
+ * Refuse a change that sets the review gate to note, or the review round cap below 1, writing nothing: a gate
+ * of note would block approval on wording, and the cap is a whole number of rounds.
+ */
+function refuseNoteGate(change: { reviewGate?: unknown; reviewRounds?: unknown }): void {
+  if (change.reviewRounds !== undefined
+    && !(typeof change.reviewRounds === 'number' && Number.isInteger(change.reviewRounds) && change.reviewRounds >= 1)) {
+    throw new Error('the review round cap is a whole number of rounds, at least 1. Nothing was written.');
+  }
   if (change.reviewGate === undefined) return;
   if (change.reviewGate === 'note') {
     throw new Error('the review gate is warning, error or critical: a gate of note would block approval on wording. Nothing was written.');
@@ -437,6 +472,7 @@ export function configureInstance(
     if (change.agentReview !== undefined) next.agentReview = change.agentReview;
     if (change.enforced !== undefined) next.enforced = change.enforced;
     if (change.reviewGate !== undefined) next.reviewGate = change.reviewGate;
+    if (change.reviewRounds !== undefined) next.reviewRounds = change.reviewRounds;
     const projects = policy?.projects ?? {};
     return Object.keys(next).length === 0 ? { projects } : { instance: next, projects };
   });

@@ -801,17 +801,33 @@ with no terminal and no `--yes` writes nothing.
 ### `wairon review [approve | ignore <n...> --review <at> [--reason <text>] [--undo]]`
 Without an action, show what the human is asked to look at: the specs added,
 changed and removed since the baseline (your last approval or lock, named with
-its time and approver), the approval settings in force (the review gate among
-them), the latest agent review with its recorded time, its verdict under the
-review gate and its findings, and whether the design as it stands is approved
-already and what is still missing before an agent may lock. Each finding is
-numbered by its stored position, from 1 (security findings first, then by
-severity), and shows its severity (`note`, `warning`, `error` or `critical`),
+its time and approver), the approval settings in force (the review gate and the
+review round cap among them), the latest agent review with its recorded time, its
+round and kind, its verdict under the review gate and its findings, the review
+series, and whether the design as it stands is approved already and what is still
+missing before an agent may lock. Each finding is numbered by its stored position,
+from 1 (security findings first, then by severity), and shows its series id
+(`R<round>.<n>`), its severity (`note`, `warning`, `error` or `critical`),
 a `security` tag when it concerns security, its reference, whether it is new or a
 recurrence, and, once ignored, who ignored it, when, why, and whether the ruling
 was carried from the previous review onto the identical finding. An ignored
 finding keeps its number. When open findings at or above the review gate block
 approval, the review prints the exact command that ignores them.
+
+While agent review is on, the review also prints the **review series**: the agent
+review rounds of the design since its last lock. Each round is `full` (the
+whole change), `delta` (the ledger and the specs changed since the round
+before) or `sweep` (the whole change cold once more, owed after a delta round
+approves). The series block names its rounds against the round cap, the round
+owed next and what it reads, the specs changed since the latest round, and its
+**ledger**: every finding of the series with its id, the first and latest round
+that reported it, its status (`open`, `ignored` by you, or `settled` when no
+later round reported it), its severity and reference. When the series stops
+converging (it reached the round cap, or its blocking findings did not fall for
+two rounds) the review says why: the agent starts no other reviewer and brings
+the ledger to you, and the decision is yours: more rounds (raise
+`--review-rounds`), fixing chosen findings, ignoring the rest and approving, or
+checking chosen findings by hand. A stop is a signal, never a refusal.
 
 `wairon review ignore <n...> --review <at> [--reason <text>]` ignores findings of
 the agent review recorded at `<at>`, by the numbers `wairon review` shows (a false
@@ -835,13 +851,17 @@ spec that moves afterwards makes it count for nothing, and the agent's lock
 refuses until the design is approved again. The agent then locks it with
 `sdd_lock`, or you lock it yourself with `wairon lock`.
 
-### `wairon approval [--by human|agent] [--agent-review on|off] [--review-gate warning|error|critical] [--notify on|off] [--machine] [--reset]`
+### `wairon approval [--by human|agent] [--agent-review on|off] [--review-gate warning|error|critical] [--review-rounds <n>] [--notify on|off] [--machine] [--reset]`
 Show or change the approval settings: who approves before an agent may lock
 (`human`, the default, or `agent`), whether an approving agent review of the
 design comes first (`--agent-review on`; a reviewer with fresh context records it with
 `sdd_review`, by the `sdd-review` skill), and the review gate (`--review-gate`):
 the lowest severity whose open findings in the agent review block approval
 (`error` by default; `note` is never a gate, it would block approval on wording),
+the review round cap (`--review-rounds`, a whole number of at least 1, 5 by
+default): how many rounds a review series runs without approving before it stops
+and the agent brings its ledger to you (a value that is not a whole number of at
+least 1 is refused, naming it),
 and the desktop notification (`--notify`, on by default): while an agent waits
 for your approval with `sdd_await_review` and your approval is the one piece
 missing, it shows one desktop notification per wait, linking the dev page when

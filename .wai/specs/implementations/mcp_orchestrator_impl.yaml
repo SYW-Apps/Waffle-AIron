@@ -789,23 +789,29 @@ methods:
       - stepNumber: 11
         description: >-
           Read the lock readiness of that identity, for a Review section: the project id and the
-          identity under review, the approval settings (the review gate among them), the baseline
-          with the changed specs (the reviewer's work list, each spec read with sdd_get_spec), under
-          each changed spec the paths of its changed fields with their change (a long list cut with
-          a count of the rest; a spec without kept fields says it changed as a whole), the latest
-          agent review whatever identity it names (saying when the design moved after it) with its
-          verdict derived against the review gate and its whole report: each finding numbered with
-          its severity, security tag, spec, reference, new or recurrence, and, when the human
-          ignored it, its ruling (who, when, why, and carried when the server carried it from an
-          earlier review), so the next reviewer knows that repeating the finding unchanged keeps the
-          ruling and never sends one itself; each claim checked with its evidence; each claim left
-          unchecked with its reason; the components whose code was and was not examined, so the next
-          reviewer reads it as information and not as ground already covered; and what the lock
-          still needs, each blocking finding named, or, when the lock already certifies this
-          identity, that the design is locked (when and by whom, an agent's unratified lock naming
-          `wairon lock` to ratify it) and nothing is owed. In the summary too, without the field
-          lines; the report's lists appear in the summary as well, since the reviewer reads the
-          summary
+          identity under review, the approval settings (the review gate and the review round cap
+          among them), the baseline with the changed specs (the reviewer's work list, each spec read
+          with sdd_get_spec), under each changed spec the paths of its changed fields with their
+          change (a long list cut with a count of the rest; a spec without kept fields says it
+          changed as a whole), the latest agent review whatever identity it names (saying when the
+          design moved after it) with its round and kind, its verdict derived against the review
+          gate and its whole report: each finding numbered with its series id, severity, security
+          tag, spec, reference, new or recurrence, and, when the human ignored it, its ruling (who,
+          when, why, and carried when the server carried it from an earlier review), so the next
+          reviewer knows that repeating the finding unchanged keeps the ruling and never sends one
+          itself; each claim checked with its evidence; each claim left unchecked with its reason;
+          the components whose code was and was not examined, so the next reviewer reads it as
+          information and not as ground already covered; with agent review on, the review series:
+          the round owed next and what it reads (full: the whole change; delta: the ledger and the
+          specs changed since the latest round, listed; sweep: the whole change cold once more), its
+          rounds against the cap, why it stopped when it did, and its ledger, each entry with its
+          id, first and latest round, status, severity, reference and text, so the next reviewer
+          continues an open finding by its id, sends a claim found false again with the id it had,
+          and never reports a settled one anew; and what the lock still needs, each blocking finding
+          named, or, when the lock already certifies this identity, that the design is locked (when
+          and by whom, an agent's unratified lock naming `wairon lock` to ratify it) and nothing is
+          owed. In the summary too, without the field lines; the report's lists appear in the
+          summary as well, since the reviewer reads the summary
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: lockReadiness
@@ -1265,11 +1271,18 @@ methods:
   - name: awaitReview
     narrative:
       - stepNumber: 1
-        description: Wait until the lock may run
+        description: >-
+          Wait until the lock may run, or the review series stopped converging while its latest
+          agent review asks for changes (only the human can say how to go on then, so the wait
+          answers at once)
         type: loop
-        condition: the readiness is not ready and the timeout (default 3600 seconds) has not passed
+        condition: >-
+          the readiness is not ready, its series has not stopped with the latest agent review asking
+          for changes, and the timeout (default 3600 seconds) has not passed
         loopKind: while
-        over: the request is pending and the timeout (default 3600 seconds) has not passed
+        over: >-
+          the readiness is not ready, its series has not stopped with the latest agent review asking
+          for changes, and the timeout (default 3600 seconds) has not passed
         endStep: 7
       - stepNumber: 2
         description: Compute the approval identity of the design as it stands now
@@ -1283,14 +1296,17 @@ methods:
         targetMethod: lockReadiness
       - stepNumber: 4
         description: >-
-          Is the human's approval now the one piece missing, with the desktop notification on and
-          none shown yet in this call? (not ready; the settings in force carry notify on; no human
+          Does the human now hold the next step, with the desktop notification on and none shown yet
+          in this call? Either the human's approval is the one piece missing (not ready; no human
           approval of this identity; with agent review on, the agent review of this identity
-          approves; the call waits at all, its timeout above 0)
+          approves and counts), or the review series stopped converging with its latest agent review
+          asking for changes; the settings in force carry notify on; the call waits at all, its
+          timeout above 0
         type: branch
         condition: >-
-          only the human's approval is missing, notify is on, no notice was shown in this call and
-          the timeout is above 0
+          only the human's approval is missing, or the series stopped with the latest agent review
+          asking for changes; notify is on, no notice was shown in this call and the timeout is
+          above 0
         onFalseStep: 7
       - stepNumber: 5
         description: Read the bound project's configuration, for the project's id the notice names
@@ -1299,10 +1315,13 @@ methods:
         targetMethod: loadProjectConfig
       - stepNumber: 6
         description: >-
-          Show one desktop notification, without waiting for it: title `wairon: <project id> waits
-          for your approval`, message how to approve (the dev page's Approve, or `wairon review
-          approve`) and the project's root, link the dev page's URL when the readiness names one; it
-          is shown once per call, so an agent that waits again shows it again
+          Show one desktop notification, without waiting for it: for a missing approval, title
+          `wairon: <project id> waits for your approval`, message how to approve (the dev page's
+          Approve, or `wairon review approve`) and the project's root; for a stopped series, title
+          `wairon: <project id> review stopped`, message why it stopped and that the agent brings
+          you its ledger to decide how to go on, and the project's root; either links the dev page's
+          URL when the readiness names one; it is shown once per call, so an agent that waits again
+          shows it again
         type: call
         targetComponent: desktop_notice_adapter
         targetMethod: notify
@@ -1316,9 +1335,11 @@ methods:
       - stepNumber: 8
         description: >-
           Answer the readiness: ready (call sdd_lock now), or what is still missing, each blocking
-          finding of the agent review named with its number, severity and reference and the two ways
-          out (fix it and start a new reviewer, or the human ignores it); a timeout says to wait
-          again
+          finding of the agent review named with its number, series id, severity and reference and
+          the two ways out (fix it and start a new reviewer, or the human ignores it), the round
+          owed (delta, or the sweep after an approving delta round) when another reviewer should
+          start, and, when the series stopped, why, and that the agent brings the ledger to the
+          human instead of starting another reviewer; a timeout says to wait again
         type: return
         outcome: the readiness
     symbol: sdd_await_review
@@ -1406,11 +1427,12 @@ methods:
       - stepNumber: 8
         description: >-
           Answer the review recorded as its summary (DesignReview.summary: identity, verdict derived
-          against the review gate in force, reviewer, session, report and time, never the per-spec
-          digests the store keeps beside it, which would swamp the answer), naming the gate and
-          marking each finding at or above it that is open as blocking (ReviewReport.blocking), so
-          the reviewer's own answer says which findings ask for changes, and that it counts only for
-          the design as it stands: a change after it needs a new review
+          against the review gate in force, reviewer, session, its round and kind, report and time,
+          never the per-spec digests the store keeps beside it, which would swamp the answer),
+          naming the gate and marking each finding at or above it that is open as blocking
+          (ReviewReport.blocking), each finding with its series id, so the reviewer's own answer
+          says which findings ask for changes, and that it counts only for the design as it stands:
+          a change after it needs a new review
         type: return
         outcome: the review
     symbol: sdd_review
@@ -1560,4 +1582,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-21T07:31:41.879Z'
+updatedAt: '2026-12-21T21:33:28.457Z'

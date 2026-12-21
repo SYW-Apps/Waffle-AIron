@@ -5,7 +5,7 @@ description: >-
   What a hosted instance holds about approval: its default and each project's override, keyed by
   hosted project record id (a member is a record of its own). One JSON file in the data dir; absent
   means no default and no override, so the built-in default holds (a human approves, no agent
-  review, review gate error).
+  review, review gate error, review round cap 5).
 subsystem: sdd_host
 fields:
   - name: instance
@@ -26,12 +26,12 @@ methods:
     returns: ApprovalSettings
     description: >-
       The settings in force for one project, each with the level it came from: per field (approver,
-      agentReview, reviewGate), the instance default when it is enforced and states the field (level
-      instance); else the project's override (project); else the instance default (instance); else
-      the built-in default, human approval with agent review off and review gate error (default).
-      Never reads a machine or person level.
+      agentReview, reviewGate, reviewRounds), the instance default when it is enforced and states
+      the field (level instance); else the project's override (project); else the instance default
+      (instance); else the built-in default, human approval with agent review off, review gate error
+      and review round cap 5 (default). Never reads a machine or person level.
     sourcePath: src/server/approval-policy.ts
     symbol: resolveApprovalSettings
 sourcePath: src/server/approval-policy.ts
 createdAt: '2026-12-03T20:06:00.478Z'
-updatedAt: '2026-12-21T00:01:24.929Z'
+updatedAt: '2026-12-21T21:19:13.077Z'

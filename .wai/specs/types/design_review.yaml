@@ -61,6 +61,18 @@ fields:
       evidence, what it left unchecked, and the components whose code it examined; shown to a human
       beside the Approve button and to the next reviewer in sdd_get_status
     optional: true
+  - name: round
+    type: int
+    description: >-
+      For an agent review: its round in the review series; absent on a human's approval and on one
+      stored before series existed
+    optional: true
+  - name: kind
+    type: ReviewRoundKind
+    description: >-
+      For an agent review: what its round was asked to read (full, delta or sweep); an approving
+      delta round leaves a sweep owed before the lock
+    optional: true
 methods:
   - name: summary
     signature: 'summary(withoutReport?: bool): ReviewSummary'
@@ -90,4 +102,4 @@ componentClass: review_store
 sourcePath: src/core/reviews.ts
 symbol: DesignReview
 createdAt: '2026-12-03T16:52:18.064Z'
-updatedAt: '2026-12-21T00:00:57.100Z'
+updatedAt: '2026-12-21T21:18:57.114Z'

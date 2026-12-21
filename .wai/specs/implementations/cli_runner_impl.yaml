@@ -4881,15 +4881,18 @@ methods:
         description: >-
           Print the baseline and the specs added, changed and removed since it (past a dozen per
           kind the first few and a count), the settings with where each came from (the review gate
-          among them), the agent review with its recorded time, its verdict derived against the gate
-          and its report when there is one (each finding numbered by its stored position, from 1:
-          the stored order already puts security findings first, then by severity; with its
-          severity, security tag, reference, new or recurrence, and, when ignored, who ignored it,
-          when and why, marked ignored while keeping its number; how many claims were checked and
-          left unchecked; the components whose code was and was not examined), the open findings
-          that block approval with the exact command to ignore them (`wairon review ignore <n...>
-          --review <that recorded time> [--reason <text>]`), and whether this design is approved
-          already or how to approve it (`wairon review approve`, or the dev page)
+          and the review round cap among them), the agent review with its recorded time, its round
+          and kind, its verdict derived against the gate and its report when there is one (each
+          finding numbered by its stored position, from 1: the stored order already puts security
+          findings first, then by severity; with its series id, severity, security tag, reference,
+          new or recurrence, and, when ignored, who ignored it, when and why, marked ignored while
+          keeping its number; how many claims were checked and left unchecked; the components whose
+          code was and was not examined), the open findings that block approval with the exact
+          command to ignore them (`wairon review ignore <n...> --review <that recorded time>
+          [--reason <text>]`), the review series when agent review is on (its rounds against the
+          cap, what the next round reads, why it stopped when it did, and its ledger, each entry
+          with its id, first and latest round, status, severity and reference), and whether this
+          design is approved already or how to approve it (`wairon review approve`, or the dev page)
         type: return
         outcome: shown
   - name: runApproval
@@ -4898,7 +4901,9 @@ methods:
       - stepNumber: 1
         description: Any setting to change?
         type: branch
-        condition: neither --by, --agent-review, --review-gate, --notify nor --reset is given
+        condition: >-
+          neither --by, --agent-review, --review-gate, --review-rounds, --notify nor --reset is
+          given
         onFalseStep: 4
       - stepNumber: 2
         description: Read the settings in force
@@ -4915,7 +4920,8 @@ methods:
         label: change
         description: >-
           Refuse a --by other than human or agent, an --agent-review or a --notify other than on or
-          off, and a --review-gate other than warning, error or critical, naming the values
+          off, a --review-gate other than warning, error or critical, and a --review-rounds that is
+          not a whole number of at least 1, naming the values
         type: local
       - stepNumber: 5
         description: Change the settings at the machine level under --machine, else at this project's
@@ -5606,4 +5612,4 @@ lint:
           repair plans, generated files, skills, lock, packs, baselines, plugins, MCP)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-21T19:09:49.100Z'
+updatedAt: '2026-12-21T21:22:19.895Z'

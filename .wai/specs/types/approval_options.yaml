@@ -34,7 +34,11 @@ fields:
       --notify on|off: whether a waiting agent shows a desktop notification once only your approval
       is missing
     optional: true
+  - name: reviewRounds
+    type: int
+    description: '--review-rounds <n>: the review round cap, at least 1'
+    optional: true
 methods: []
 sourcePath: src/commands/approval.ts
 createdAt: '2026-12-03T16:57:56.583Z'
-updatedAt: '2026-12-21T07:28:50.490Z'
+updatedAt: '2026-12-21T21:19:03.138Z'

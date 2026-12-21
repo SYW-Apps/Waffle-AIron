@@ -11,7 +11,10 @@ fields:
     type: bool
     description: >-
       True when every review the settings require exists for this identity and approves it: an agent
-      review approves when it names no open finding at or above the review gate in force
+      review approves when it names no open finding at or above the review gate in force, and with
+      agent review on it counts only when its round was a full or sweep round, or it names no round
+      (recorded before series existed, read as full), or the review series stopped (an approving
+      delta round leaves a sweep owed otherwise)
     optional: false
   - name: stateId
     type: string
@@ -37,11 +40,14 @@ fields:
     type: list<string>
     description: >-
       One sentence per missing piece, naming how to supply it (the human's `wairon review approve`
-      or the dev page's Approve; an agent review through sdd_review; for an agent review of this
-      identity with open findings at or above the review gate, one sentence per blocking finding
-      naming its number, severity, reference and text, and the two ways to resolve it: fix it and
-      start a new reviewer, or a human ignores it with `wairon review ignore <n> --review <the
-      review's recorded time>` or the review page); empty when ready
+      or the dev page's Approve; an agent review through sdd_review, naming the kind of round owed;
+      for an agent review of this identity with open findings at or above the review gate, one
+      sentence per blocking finding naming its number, series id, severity, reference and text, and
+      the two ways to resolve it: fix it and start a new reviewer, or a human ignores it with
+      `wairon review ignore <n> --review <the review's recorded time>` or the review page; for an
+      approving delta round, that a sweep round is owed; for a series that stopped converging, why,
+      and that the agent brings the ledger to the human instead of starting another reviewer); empty
+      when ready
     optional: false
   - name: lastAgentReview
     type: DesignReview?
@@ -67,8 +73,15 @@ fields:
       The URL of the dev server announced for this project, when one runs, so a notification or a
       message can point at the page that takes the approval
     optional: true
+  - name: series
+    type: SeriesState
+    description: >-
+      With agent review on: the review series since the last lock, its rounds, the cap, what the
+      next round reads, the specs changed since its latest round, whether it stopped converging, and
+      its ledger. Absent while agent review is off
+    optional: true
 methods: []
 sourcePath: src/core/reviews.ts
 symbol: LockReadiness
 createdAt: '2026-12-03T16:52:22.728Z'
-updatedAt: '2026-12-21T07:28:51.383Z'
+updatedAt: '2026-12-21T21:37:40.439Z'

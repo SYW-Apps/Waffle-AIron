@@ -45,19 +45,19 @@ const policyFile = (): string => path.join(dataDir, 'approval-policy.json');
 
 describe('the resolution of the settings in force', () => {
   it('is the built-in default with no policy: a human approves, no agent review', () => {
-    expect(resolveApprovalSettings('p', null)).toEqual({ approver: 'human', approverFrom: 'default', agentReview: false, agentReviewFrom: 'default', reviewGate: 'error', reviewGateFrom: 'default' });
-    expect(settings(cfg, 'p')).toEqual({ approver: 'human', approverFrom: 'default', agentReview: false, agentReviewFrom: 'default', reviewGate: 'error', reviewGateFrom: 'default' });
+    expect(resolveApprovalSettings('p', null)).toEqual({ approver: 'human', approverFrom: 'default', agentReview: false, agentReviewFrom: 'default', reviewGate: 'error', reviewGateFrom: 'default', reviewRounds: 5, reviewRoundsFrom: 'default' });
+    expect(settings(cfg, 'p')).toEqual({ approver: 'human', approverFrom: 'default', agentReview: false, agentReviewFrom: 'default', reviewGate: 'error', reviewGateFrom: 'default', reviewRounds: 5, reviewRoundsFrom: 'default' });
   });
 
   it('takes the project override over a plain instance default, and the instance default over the built-in one, per field', () => {
     const policy = { instance: { approver: 'agent' as const, agentReview: true }, projects: { p: { agentReview: false } } };
-    expect(resolveApprovalSettings('p', policy)).toEqual({ approver: 'agent', approverFrom: 'instance', agentReview: false, agentReviewFrom: 'project', reviewGate: 'error', reviewGateFrom: 'default' });
-    expect(resolveApprovalSettings('other', policy)).toEqual({ approver: 'agent', approverFrom: 'instance', agentReview: true, agentReviewFrom: 'instance', reviewGate: 'error', reviewGateFrom: 'default' });
+    expect(resolveApprovalSettings('p', policy)).toEqual({ approver: 'agent', approverFrom: 'instance', agentReview: false, agentReviewFrom: 'project', reviewGate: 'error', reviewGateFrom: 'default', reviewRounds: 5, reviewRoundsFrom: 'default' });
+    expect(resolveApprovalSettings('other', policy)).toEqual({ approver: 'agent', approverFrom: 'instance', agentReview: true, agentReviewFrom: 'instance', reviewGate: 'error', reviewGateFrom: 'default', reviewRounds: 5, reviewRoundsFrom: 'default' });
   });
 
   it('takes an enforced instance default over the project override, only for the fields it states', () => {
     const policy = { instance: { approver: 'human' as const, enforced: true }, projects: { p: { approver: 'agent' as const, agentReview: true } } };
-    expect(resolveApprovalSettings('p', policy)).toEqual({ approver: 'human', approverFrom: 'instance', agentReview: true, agentReviewFrom: 'project', reviewGate: 'error', reviewGateFrom: 'default' });
+    expect(resolveApprovalSettings('p', policy)).toEqual({ approver: 'human', approverFrom: 'instance', agentReview: true, agentReviewFrom: 'project', reviewGate: 'error', reviewGateFrom: 'default', reviewRounds: 5, reviewRoundsFrom: 'default' });
   });
 
   it('names the fields a change sets that an enforced default states, and none for an unenforced one', () => {

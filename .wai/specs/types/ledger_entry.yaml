@@ -1,0 +1,52 @@
+kind: value-object
+id: ledger_entry
+name: LedgerEntry
+description: >-
+  One finding of a review series as the ledger carries it across rounds: its stable id, the rounds
+  that reported it, its latest wording and weight, and where it stands. A human triages the ledger
+  at a stop instead of re-reviewing the design; a reviewer reads it so a settled finding is never
+  reported again.
+subsystem: sdd_core
+fields:
+  - name: id
+    type: string
+    description: >-
+      The finding's id in the series, `R<round>.<n>`: the round that first reported it and its
+      1-based position there; kept by every later round that continues it
+    optional: false
+  - name: firstRound
+    type: int
+    description: The round that first reported it
+    optional: false
+  - name: lastRound
+    type: int
+    description: The latest round that reported it
+    optional: false
+  - name: ref
+    type: string
+    description: Where the wrong claim is, as the latest round that reported it wrote it
+    optional: false
+  - name: spec
+    type: string
+    description: The id of the one spec it is about, when it is about one
+    optional: true
+  - name: text
+    type: string
+    description: What is wrong and why it matters, as the latest round that reported it wrote it
+    optional: false
+  - name: severity
+    type: FindingSeverity
+    description: Its weight in the latest round that reported it
+    optional: false
+  - name: security
+    type: bool
+    description: True when it concerns security
+    optional: true
+  - name: status
+    type: LedgerStatus
+    description: Where it stands after the latest round
+    optional: false
+methods: []
+sourcePath: src/core/reviews.ts
+createdAt: '2026-12-21T21:18:28.084Z'
+updatedAt: '2026-12-21T21:18:28.773Z'

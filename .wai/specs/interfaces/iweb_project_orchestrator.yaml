@@ -135,9 +135,10 @@ methods:
   - name: configureApprovalSettings
     description: >-
       Change a project's own approval override (who approves, whether an agent review comes first,
-      the review gate); forwards to approval_policy_orchestrator.configureProject with the session
-      as the credential (project:admin over the project enforced there, and a field an enforced
-      instance default states refused).
+      the review gate, the review round cap); forwards to
+      approval_policy_orchestrator.configureProject with the session as the credential
+      (project:admin over the project enforced there, and a field an enforced instance default
+      states refused).
     signature: >-
       configureApprovalSettings(sessionId: string, projectId: string, change:
       ApprovalSettingsOverride, reset?: bool): ApprovalSettings
@@ -184,4 +185,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-13T20:36:24.967Z'
-updatedAt: '2026-12-21T00:35:13.145Z'
+updatedAt: '2026-12-21T21:33:59.803Z'

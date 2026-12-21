@@ -1790,21 +1790,25 @@ methods:
       (dev_cockpit_orchestrator.review). Mounted only under devMode. CLIENT CONTRACT: the app reads
       this on start and on every `reviews` realtime nudge (a review recorded anywhere, a ruling, or
       the tree changing). The review screen shows a summary bar (the specs changed, the agent
-      review's findings counted by severity with the security count, and the review gate), lists the
-      specs changed since the last approval (each with its current design digest, which keys the
-      viewer's own 'seen' mark), marks the components they touch on the canvas, shows the approval
-      settings, the agent review's verdict derived against the gate and its report when there is one
-      (each finding numbered by its stored position, from 1, in stored order, which already puts
-      security findings first and then sorts by severity; with its severity, security tag,
-      reference, new or recurrence, and, when ignored, who ignored it, when and why, an ignored
-      finding keeping its number; open findings selectable to ignore one at a time or together,
-      ignored ones offering Undo, each ruling sent with the review's recorded time; the checked
-      claims with their evidence and the unchecked claims, folded under their counts; the components
-      whose code was and was not examined), and one Approve button while the design as it stands is
-      not approved, disabled while open findings at or above the gate block it; every node, edge,
-      method and step offers a copy button giving its reference (`<subsystem>/<component>`, `<from>
-      -> <to> (dependsOn)`, `<implementation>.<method> step <n> -> <component>.<method>`) to paste
-      into the agent conversation.
+      review's findings counted by severity with the security count, the review gate, and with agent
+      review on the review round against the cap and its kind), lists the specs changed since the
+      last approval (each with its current design digest, which keys the viewer's own 'seen' mark),
+      marks the components they touch on the canvas, shows the approval settings, the agent review's
+      verdict derived against the gate and its report when there is one (each finding numbered by
+      its stored position, from 1, in stored order, which already puts security findings first and
+      then sorts by severity; with its series id, severity, security tag, reference, new or
+      recurrence, and, when ignored, who ignored it, when and why, an ignored finding keeping its
+      number; open findings selectable to ignore one at a time or together, ignored ones offering
+      Undo, each ruling sent with the review's recorded time; the checked claims with their evidence
+      and the unchecked claims, folded under their counts; the components whose code was and was not
+      examined), a notice when a sweep round is owed, and, when the review series stopped
+      converging, a banner saying why, that the decision is the human's, and the series ledger (each
+      finding with its id, its first and latest round, its status, severity and reference), folded
+      under its count; and one Approve button while the design as it stands is not approved,
+      disabled while open findings at or above the gate block it; every node, edge, method and step
+      offers a copy button giving its reference (`<subsystem>/<component>`, `<from> -> <to>
+      (dependsOn)`, `<implementation>.<method> step <n> -> <component>.<method>`) to paste into the
+      agent conversation.
     signature: 'getDevReview(sessionId: string, member?: string): dev_review_state'
     returns: dev_review_state
     params:
@@ -1853,8 +1857,8 @@ methods:
       path: /web/dev/approval-settings
   - name: setDevApprovalSettings
     description: >-
-      Local development server only: change the approval settings, the review gate among them
-      (dev_cockpit_orchestrator.configure). Mounted only under devMode.
+      Local development server only: change the approval settings, the review gate and the review
+      round cap among them (dev_cockpit_orchestrator.configure). Mounted only under devMode.
     signature: >-
       setDevApprovalSettings(sessionId: string, level: ApprovalSettingsLevel, change:
       ApprovalSettingsOverride, reset?: bool): ApprovalSettings
@@ -2097,4 +2101,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-07-11T11:33:26.673Z'
-updatedAt: '2026-12-21T19:05:11.065Z'
+updatedAt: '2026-12-21T21:25:31.206Z'
