@@ -29,10 +29,12 @@ export interface AgentLockResult {
 export interface Invocation {
   command: string;
   args: string[];
+  /** The environment the call runs with; absent: this process's own. */
+  env?: NodeJS.ProcessEnv;
 }
 
 /** The program run for the lock; a test passes a fake. Throws as processes.run does. */
-export type LockRunner = (command: string, args: readonly string[], cwd: string) => string;
+export type LockRunner = (command: string, args: readonly string[], cwd: string, env?: NodeJS.ProcessEnv) => string;
 
 /**
  * How this server was started, so the lock is the same build: the packaged binary
@@ -40,7 +42,13 @@ export type LockRunner = (command: string, args: readonly string[], cwd: string)
  * CLI script it runs (`wairon mcp serve` is that script with `mcp serve`).
  */
 export function ownInvocation(): Invocation {
-  if ((process as NodeJS.Process & { pkg?: unknown }).pkg) return { command: process.execPath, args: [] };
+  // A packaged binary that spawns a child sets PKG_EXECPATH to its own path in the child's
+  // environment (unless one is set), and a binary started with that value runs as plain node,
+  // reading its first argument as a script path: `lock` would be loaded as <cwd>/lock. An empty
+  // PKG_EXECPATH keeps the child the CLI.
+  if ((process as NodeJS.Process & { pkg?: unknown }).pkg) {
+    return { command: process.execPath, args: [], env: { ...process.env, PKG_EXECPATH: '' } };
+  }
   const script = process.argv[1];
   return { command: process.execPath, args: [...process.execArgv, ...(script ? [script] : [])] };
 }
@@ -53,8 +61,8 @@ export function stripAnsi(text: string): string {
 }
 
 /** The default LockRunner: the shared process adapter, no shell, output piped. */
-const runProcess: LockRunner = (command, args, cwd) =>
-  processes.run(command, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 10 * 60 * 1000 });
+const runProcess: LockRunner = (command, args, cwd, env) =>
+  processes.run(command, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 10 * 60 * 1000, ...(env ? { env } : {}) });
 
 /** What a failed run printed: its stdout then stderr. */
 function failureOutput(e: unknown): string {
@@ -79,7 +87,7 @@ export function runAgentLock(
   const args = [...invocation.args, 'lock', '--yes', '--via', client, '--session', session];
   let output: string;
   try {
-    output = run(invocation.command, args, root);
+    output = run(invocation.command, args, root, invocation.env);
   } catch (e) {
     return { locked: false, approver: null, ratified: false, missing: [], output: stripAnsi(failureOutput(e)).trim() };
   }
