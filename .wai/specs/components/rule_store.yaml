@@ -5,10 +5,11 @@ description: >-
   programmatic pack rules, held in registration order. A ram-projection rebuilt on each validation
   run (seeded from code, then extended from loaded packs), never persisted to disk.
 subsystem: sdd_validator
+group: val_rules
 componentType: Store
 owns: []
 dependsOn: []
 durability: ram-projection
 status: complete
 createdAt: '2026-07-14T19:16:56.217Z'
-updatedAt: '2026-07-14T20:16:06.021Z'
+updatedAt: '2026-12-22T01:41:45.466Z'

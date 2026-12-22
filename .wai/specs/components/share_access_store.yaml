@@ -8,6 +8,7 @@ description: >-
   unauthenticated surface. Loaded per call; append via write-temp-then-rename. Owned by the share
   access repository; never depended on directly.
 subsystem: sdd_host
+group: host_sharing
 componentType: Store
 owns: []
 dependsOn:
@@ -16,4 +17,4 @@ dependsOn:
 durability: read-through
 status: complete
 createdAt: '2026-07-17T22:09:07.884Z'
-updatedAt: '2026-10-31T23:24:19.095Z'
+updatedAt: '2026-12-22T01:37:35.475Z'

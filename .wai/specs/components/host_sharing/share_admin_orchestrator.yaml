@@ -1,0 +1,26 @@
+id: share_admin_orchestrator
+name: Share Admin Orchestrator
+description: >-
+  Owns the OWNER-side share-link workflows on the authenticated web surface, permission-rules-gated
+  on the new share:create capability over the target's scope: create a share link (capture the
+  snapshot via share_snapshots, mint a 256-bit unguessable token, persist ONLY its salted hash,
+  return the raw token to the creator exactly once), refresh a link's snapshot, update a link
+  (enabled / expiry / download permissions / embedding allowlist), disable or remove it, list a
+  scope's links, and read a link's access log. Every mint, disable, and permission change is audited
+  at security level; the raw token is never stored or re-derivable.
+subsystem: sdd_host
+group: host_sharing
+componentType: Orchestrator
+owns: []
+dependsOn:
+  - authentication
+  - authorization
+  - share_link_repository
+  - share_snapshot_repository
+  - share_access_repository
+  - share_snapshots
+  - audit_repository
+  - credential_repository
+status: complete
+createdAt: '2026-07-17T22:09:46.658Z'
+updatedAt: '2026-12-22T01:37:24.769Z'

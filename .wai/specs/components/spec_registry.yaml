@@ -18,10 +18,11 @@ description: >-
   a leading `::` or a member path. One maintenance write serves the member-boundary writers
   (internalize, promote, demote): re-saving a spec with every reference in that canonical form.
 subsystem: sdd_core
+group: core_spec_tree
 componentType: Registry
 owns: []
 dependsOn:
   - spec_file_store
 status: complete
 createdAt: '2026-07-18T22:57:53.067Z'
-updatedAt: '2026-11-21T16:12:42.841Z'
+updatedAt: '2026-12-22T01:39:59.025Z'

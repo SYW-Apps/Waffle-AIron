@@ -4,6 +4,7 @@ description: >-
   Read path of the project repository: record listings and the authorization-narrowed root
   resolution (a selector can never widen a principal's scope; only active projects resolve).
 subsystem: sdd_host
+group: host_projects
 componentType: Index
 owns: []
 dependsOn:
@@ -35,4 +36,4 @@ lint:
           configuration
 status: complete
 createdAt: '2026-07-19T08:59:51.799Z'
-updatedAt: '2026-12-11T12:04:14.916Z'
+updatedAt: '2026-12-22T01:36:43.280Z'

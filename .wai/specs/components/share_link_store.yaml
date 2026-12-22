@@ -10,6 +10,7 @@ description: >-
   write-temp-then-rename so a crashed write leaves the prior state intact. Owned by the share link
   repository; never depended on directly by consumers.
 subsystem: sdd_host
+group: host_sharing
 componentType: Store
 owns: []
 dependsOn:
@@ -18,4 +19,4 @@ dependsOn:
 durability: read-through
 status: complete
 createdAt: '2026-07-17T22:08:52.402Z'
-updatedAt: '2026-10-31T23:24:23.144Z'
+updatedAt: '2026-12-22T01:37:28.411Z'

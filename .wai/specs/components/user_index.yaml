@@ -5,6 +5,7 @@ description: >-
   status without owning writes. Project-membership filtering is NOT a user-store question: it lives
   on the identity orchestrator, which intersects this listing with the permission grid.
 subsystem: sdd_host
+group: host_identity
 componentType: Index
 owns: []
 dependsOn:
@@ -13,4 +14,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-08T20:14:40.372Z'
-updatedAt: '2026-07-16T15:05:24.755Z'
+updatedAt: '2026-12-22T01:35:53.412Z'

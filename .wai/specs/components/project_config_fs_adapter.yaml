@@ -7,10 +7,11 @@ description: >-
   and unknown keys survive every write. It applies no schema and no defaults — the schema belongs to
   the store.
 subsystem: sdd_core
+group: core_project_config
 componentType: Adapter
 owns: []
 dependsOn:
   - files_adapter
 status: complete
 createdAt: '2026-09-13T01:31:06.695Z'
-updatedAt: '2026-10-31T23:23:33.628Z'
+updatedAt: '2026-12-22T01:40:53.799Z'

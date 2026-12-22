@@ -1,0 +1,17 @@
+id: validator_core_adapter
+name: Validator Core Client Adapter
+description: Local client adapter in sdd_validator to cross the subsystem boundary to sdd_core.
+subsystem: sdd_validator
+group: val_bridges
+componentType: Adapter
+owns: []
+dependsOn:
+  - spec_tree_portal
+  - approval_portal
+  - project_config_portal
+  - extension_portal
+  - inputs_portal
+  - stage_portal
+status: complete
+createdAt: '2026-06-19T12:00:00Z'
+updatedAt: '2026-12-22T02:01:44.209Z'

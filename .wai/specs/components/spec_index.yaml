@@ -31,6 +31,7 @@ description: >-
   `path` is a declaration problem instead, reported as MEMBER_DECLARATION_INVALID with `wairon
   upgrade` as the fix.
 subsystem: sdd_core
+group: core_spec_tree
 componentType: Index
 owns: []
 dependsOn:
@@ -63,4 +64,4 @@ lint:
           commit, decl.source?.dir) materialises a git part's files for the scan
 status: complete
 createdAt: '2026-07-18T22:57:53.159Z'
-updatedAt: '2026-12-19T19:13:40.609Z'
+updatedAt: '2026-12-22T01:39:58.356Z'

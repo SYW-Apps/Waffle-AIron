@@ -9,10 +9,11 @@ description: >-
   id; only a deliberate writer sets one. Read and write paths stay decoupled, so it never touches
   the index.
 subsystem: sdd_core
+group: core_project_config
 componentType: Registry
 owns: []
 dependsOn:
   - project_config_store
 status: complete
 createdAt: '2026-09-13T01:31:12.008Z'
-updatedAt: '2026-09-26T21:10:38.791Z'
+updatedAt: '2026-12-22T01:40:53.105Z'

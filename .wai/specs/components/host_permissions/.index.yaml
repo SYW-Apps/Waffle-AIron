@@ -1,0 +1,18 @@
+kind: group
+id: host_permissions
+name: Permissions
+description: >-
+  What a principal may do: the permission grid, roles, the pure resolution rules, the approval
+  requests a permission of value "approval" opens, and their administration.
+holds: components
+intent: >-
+  Authorization is decided once, the same way, for every action on the instance; its grid, roles,
+  rules and the requests an approval-valued permission opens are that one decision and belong in one
+  place.
+responsibility: >-
+  Deciding and administering what each principal may do where: the permission-assignment grid,
+  roles, the hierarchical resolution and visibility rules, membership reach, the authorization entry
+  every workflow calls, and the approval requests for privileged actions it opens.
+subsystem: sdd_host
+createdAt: '2026-12-22T01:34:36.623Z'
+updatedAt: '2026-12-22T02:01:18.622Z'

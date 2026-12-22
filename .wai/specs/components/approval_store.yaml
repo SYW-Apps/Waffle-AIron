@@ -4,6 +4,7 @@ description: >-
   Authoritative in-memory representation of hosted approval requests loaded from the data root.
   Stores redacted privileged-action requests and decisions, never raw credentials or secrets.
 subsystem: sdd_host
+group: host_permissions
 componentType: Store
 owns: []
 dependsOn:
@@ -12,4 +13,4 @@ dependsOn:
 durability: read-through
 status: complete
 createdAt: '2026-07-09T07:19:05.554Z'
-updatedAt: '2026-10-31T23:22:07.143Z'
+updatedAt: '2026-12-22T02:01:36.907Z'

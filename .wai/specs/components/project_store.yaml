@@ -4,6 +4,7 @@ description: >-
   Persisted hosted-project records (id, status, isolated rootPath) in the data-dir project registry
   file. Read-through: every access loads the backing file fresh.
 subsystem: sdd_host
+group: host_projects
 componentType: Store
 owns: []
 dependsOn:
@@ -12,4 +13,4 @@ dependsOn:
 durability: read-through
 status: complete
 createdAt: '2026-07-19T08:59:49.280Z'
-updatedAt: '2026-10-31T23:23:49.916Z'
+updatedAt: '2026-12-22T01:36:42.647Z'

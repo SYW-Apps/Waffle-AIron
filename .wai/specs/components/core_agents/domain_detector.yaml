@@ -1,0 +1,19 @@
+id: domain_detector
+name: Domain Detector
+description: >-
+  Proposing domains a repository looks like it has, by reading its directory structure — workspace
+  packages, service directories, anything that walks like a scoped area. It only ever PROPOSES:
+  `wairon domains scan` shows candidates and a human decides, because a directory that looks like a
+  domain and a domain somebody wants are different things and only one of them belongs in the
+  configuration. It is told what is already tracked so it does not offer the same area twice, and it
+  derives ids from paths, prefixing a parent directory where a bare name would collide.
+subsystem: sdd_core
+group: core_agents
+componentType: Orchestrator
+owns: []
+dependsOn:
+  - files_adapter
+dependencyClass: read
+status: complete
+createdAt: '2026-09-20T22:06:26.823Z'
+updatedAt: '2026-12-22T01:41:13.046Z'

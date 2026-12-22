@@ -5,10 +5,11 @@ description: >-
   it names under .wai/externals/<alias>.yaml. Owned by the externals Repository; the only block that
   touches those files.
 subsystem: sdd_core
+group: core_references
 componentType: Adapter
 owns: []
 dependsOn:
   - files_adapter
 status: complete
 createdAt: '2026-09-26T18:11:27.615Z'
-updatedAt: '2026-12-17T21:26:23.631Z'
+updatedAt: '2026-12-22T01:40:14.723Z'

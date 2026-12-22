@@ -4,6 +4,7 @@ description: >-
   Authoritative in-memory representation of admin-defined permission roles, loaded from the hosted
   data root. Administrative instance state, not part of any project's SDD subsystem tree.
 subsystem: sdd_host
+group: host_permissions
 componentType: Store
 owns: []
 dependsOn:
@@ -12,4 +13,4 @@ dependsOn:
 durability: read-through
 status: complete
 createdAt: '2026-07-15T20:26:52.362Z'
-updatedAt: '2026-10-31T23:24:10.719Z'
+updatedAt: '2026-12-22T01:36:13.486Z'

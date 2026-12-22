@@ -2,6 +2,7 @@ id: role_index
 name: Role Index
 description: 'Read-path projection over permission roles: single-role lookup and full listing.'
 subsystem: sdd_host
+group: host_permissions
 componentType: Index
 owns: []
 dependsOn:
@@ -10,4 +11,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-15T20:26:55.347Z'
-updatedAt: '2026-09-17T20:37:01.115Z'
+updatedAt: '2026-12-22T01:36:14.172Z'

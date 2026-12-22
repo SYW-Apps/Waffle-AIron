@@ -1,0 +1,36 @@
+id: review_orchestrator
+name: Review Orchestrator
+description: >-
+  Who approves a design before an agent may lock it, and the reviews that approve it. The approval
+  settings (approver human or agent, agent review on or off, the review gate: the lowest finding
+  severity whose open findings block approval, the review round cap, and whether a waiting agent
+  shows a desktop notification) are read per project from this machine's settings file on every call
+  and changed only by the human's CLI and the local dev page; a member project with no override of
+  its own for a setting takes it from the nearest enclosing project of its family that states it, so
+  a setting made at the family root holds for its members. A human's approval and an agent
+  reviewer's report are each bound to the approval identity they reviewed, so a design that moves
+  after them is unapproved again. An agent review's verdict is never the reviewer's: it is derived
+  on every read from the review's open findings against the review gate in force, so a changed gate
+  or an ignored finding changes it without a new review. Agent reviews converge as a series since
+  the last lock: each is a numbered round of a kind (full, delta or sweep), its findings carry
+  stable series ids across rounds (the ledger), an approving delta round leaves a sweep owed, and a
+  series that reaches the round cap or whose blocking findings stop falling for two rounds stops,
+  handing the decision to the human. Rulings that ignore findings (ruleFindings) are the human's
+  alone, made from the CLI or a review page; a reviewer only carries one forward unchanged.
+  Readiness says whether the reviews the settings require exist and approve for the design as it
+  stands, naming each blocking finding, the round owed and whether the series stopped, and what
+  changed since the human last approved or locked. Approving is never locking: the lock is the
+  mechanical run an agent performs once readiness says it may.
+subsystem: sdd_core
+group: core_approval
+componentType: Orchestrator
+owns: []
+dependsOn:
+  - review_store
+  - approval_comparison
+  - local_approver
+  - approval_settings_store
+  - spec_loader
+status: complete
+createdAt: '2026-11-07T02:37:25.763Z'
+updatedAt: '2026-12-22T01:40:28.204Z'

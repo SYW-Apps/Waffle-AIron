@@ -4,10 +4,11 @@ description: >-
   File I/O for this project's own snapshot files under .wai/surfaces/ — the only block that touches
   them: reads every snapshot on each store read, writes and deletes on each store write.
 subsystem: sdd_core
+group: core_references
 componentType: Adapter
 owns: []
 dependsOn:
   - files_adapter
 status: complete
 createdAt: '2026-07-10T23:12:23.201Z'
-updatedAt: '2026-12-17T21:26:26.989Z'
+updatedAt: '2026-12-22T01:40:21.784Z'

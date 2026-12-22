@@ -5,10 +5,11 @@ description: >-
   and the full known-issue-code set used to validate lint.allow references. Shares the store's
   references; never mutates, never goes stale.
 subsystem: sdd_validator
+group: val_rules
 componentType: Index
 owns: []
 dependsOn:
   - rule_store
 status: complete
 createdAt: '2026-07-14T19:17:00.705Z'
-updatedAt: '2026-07-14T20:16:07.434Z'
+updatedAt: '2026-12-22T01:41:46.144Z'

@@ -5,6 +5,7 @@ description: >-
   data root. Relations describe visibility and dependency between isolated hosted projects without
   merging their spec trees.
 subsystem: sdd_host
+group: host_landscape
 componentType: Store
 owns: []
 dependsOn:
@@ -13,4 +14,4 @@ dependsOn:
 durability: read-through
 status: complete
 createdAt: '2026-07-08T21:12:18.352Z'
-updatedAt: '2026-10-31T23:23:41.531Z'
+updatedAt: '2026-12-22T01:36:34.118Z'

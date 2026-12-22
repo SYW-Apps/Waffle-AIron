@@ -1,0 +1,83 @@
+id: project_lifecycle_orchestrator
+name: Project Lifecycle Orchestrator
+description: >-
+  Project lifecycle actions: initialization, cloning, the lock, and the review of a hosted design
+  that precedes it; the stage actions (promotion, prune, import) and dev's history (checkpoints and
+  the reset of dev), each authorized here (the action's permission over the project and, for a
+  family root's promotion, checkpoint or reset, over every member of its family subtree) and carried
+  out by its pre-authorized workflow. Initialization and cloning are execute-primary: the caller's
+  resolved permission decides the path (yes executes directly through the pre-authorized
+  entrypoints, approval creates a pending ApprovalRequest - the security exception added for
+  separation of duties - no forbids, 403 + invisible), evaluated against the active instance pack
+  policy first (a clone also needs the caller's project:read over its source); approved init and
+  clone requests auto-execute on decision and are marked completed. Deciding requires a yes
+  approval:decide over the request's project, and a decision's decidedBy MUST differ from the
+  request's requestedBy (self-approval rejected); a caller whose own permission is yes executes
+  directly, so the guard cannot deadlock a single-admin instance. The lock is an ACTION, never an
+  approval request: approving a design and locking it are separate acts. A design is reviewed here:
+  what changed, the readiness, the human's Approve and the human's rulings that ignore or restore
+  findings of the agent review (ruleFindings), each decided by approval:decide over the project's
+  own record, and the recording of an agent reviewer's report, which needs project:write and decides
+  nothing: its verdict is derived from its open findings against the project's review gate, and a
+  reviewer can only carry a human's ruling forward, never make one. The lock - by a caller holding
+  approval:decide or project:write - validates, reads the readiness of the design as it stands under
+  the project's hosted approval settings and refuses naming what is missing until the approval the
+  settings require exists, then carries it out through hosted_lock.execute with the approver the
+  review recorded. A reset of dev needs project:write and no approval: it restores an approved state
+  with its lock record as recorded. Records audit events best-effort, named by the thing they change
+  and what happened to it (stage.promoted, stage.reverted, stage.pruned, stage.imported,
+  checkpoint.taken, checkpoint.removed, dev.reset, review.findings.ruled).
+subsystem: sdd_host
+group: host_design_lifecycle
+componentType: Orchestrator
+owns: []
+dependsOn:
+  - authentication
+  - approval_repository
+  - project_policy_orchestrator
+  - audit_repository
+  - authorization
+  - project_repository
+  - hosted_lock
+  - approval_policy_orchestrator
+  - host_core_adapter
+  - hosted_promotion
+  - hosted_dev_history
+  - review_notice_orchestrator
+lint:
+  allow:
+    - code: GOD_COMPONENT
+      reason: >-
+        The project lifecycle is the hosted data plane's one authorization front for every project
+        action (initialization, cloning, the review and the lock, promotion, prune and import,
+        checkpoints and the reset of dev): for each it authenticates, resolves the action's
+        permission over the project and its family, and audits, then hands the work to the
+        pre-authorized workflow that owns it. Its fan-out is that spine (authentication,
+        authorization, audit_repository), the records and settings it reads to decide
+        (project_repository, approval_repository, approval_policy_orchestrator,
+        project_policy_orchestrator, host_core_adapter) and one workflow per action family
+        (hosted_lock, hosted_promotion, hosted_dev_history, review_notice_orchestrator for the
+        notices a waiting review raises). Each action's work already lives in its own workflow;
+        splitting the front by action family would duplicate the authenticate-authorize-audit spine
+        and the family authorization (authorizeFamily) it shares, and would move the extra
+        dependency onto the request orchestrator, which dispatches to it and holds ten already.
+      evidence:
+        - >-
+          project_lifecycle_orchestrator dependsOn has 12 entries: authentication,
+          approval_repository, project_policy_orchestrator, audit_repository, authorization,
+          project_repository, hosted_lock, approval_policy_orchestrator, host_core_adapter,
+          hosted_promotion, hosted_dev_history, review_notice_orchestrator
+        - >-
+          Four are per-action workflows it hands pre-authorized work to (hosted_lock,
+          hosted_promotion, hosted_dev_history, review_notice_orchestrator);
+          host_request_orchestrator dependsOn has 10 entries
+    - code: EXCESSIVE_DEPENDENCIES
+      reason: >-
+        The same twelve dependencies GOD_COMPONENT counts, for the same reason: the one
+        authorization front of every hosted project action, each action family's work handed to its
+        own pre-authorized workflow.
+      evidence:
+        - project_lifecycle_orchestrator dependsOn has 12 entries; the configured limit is 10
+status: complete
+createdAt: '2026-07-16T00:08:29.572Z'
+updatedAt: '2026-12-22T01:36:50.320Z'

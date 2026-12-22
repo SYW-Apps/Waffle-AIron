@@ -4,6 +4,7 @@ description: >-
   Authoritative in-memory representation of hosted users and service principals loaded from the
   hosted data root. Owns no workflow decisions; it is the state holder behind the user repository.
 subsystem: sdd_host
+group: host_identity
 componentType: Store
 owns: []
 dependsOn:
@@ -12,4 +13,4 @@ dependsOn:
 durability: read-through
 status: complete
 createdAt: '2026-07-08T20:14:31.257Z'
-updatedAt: '2026-10-31T23:24:35.693Z'
+updatedAt: '2026-12-22T01:35:52.720Z'

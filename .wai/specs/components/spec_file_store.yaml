@@ -12,6 +12,7 @@ description: >-
   part of it: they serve project config, pack manifests, templates, variants, surface snapshots and
   the registry too, so they belong to no component.
 subsystem: sdd_core
+group: core_spec_tree
 componentType: Store
 owns: []
 dependsOn:
@@ -19,4 +20,4 @@ dependsOn:
 durability: read-through
 status: complete
 createdAt: '2026-07-18T22:57:52.990Z'
-updatedAt: '2026-10-31T23:24:27.437Z'
+updatedAt: '2026-12-22T01:39:57.522Z'

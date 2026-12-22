@@ -1,0 +1,18 @@
+kind: group
+id: val_rules
+name: Rules
+description: >-
+  The conformance rules the gates run, by family, the rule set that registers and orders them, and
+  the reach projections the wiring rules and gates judge over.
+holds: components
+intent: >-
+  The rules are the doctrine wairon enforces; they grow by family, run over projections built for
+  them, and are registered into one ordered set, independent of how a gate gathers its inputs or
+  caches its answer.
+responsibility: >-
+  Judging a design against the doctrine: each rule family's judgements, the narrative-graph and
+  reach-model projections they judge over, and the rule repository that seeds, registers and orders
+  the built-in and pack rules for every run.
+subsystem: sdd_validator
+createdAt: '2026-12-22T01:37:06.617Z'
+updatedAt: '2026-12-22T02:01:23.633Z'

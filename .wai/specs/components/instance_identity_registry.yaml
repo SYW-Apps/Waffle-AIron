@@ -6,10 +6,11 @@ description: >-
   re-seeding is a no-op returning the existing record (create-once, idempotent). Ids are never
   regenerated or rotated.
 subsystem: sdd_host
+group: host_runtime
 componentType: Registry
 owns: []
 dependsOn:
   - instance_identity_store
 status: complete
 createdAt: '2026-07-16T00:23:54.754Z'
-updatedAt: '2026-07-16T15:04:52.931Z'
+updatedAt: '2026-12-22T01:35:43.515Z'

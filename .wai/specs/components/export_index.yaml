@@ -11,6 +11,7 @@ description: >-
   Project Family Index of the same Repository — the sanctioned exceptional case of an Index
   projecting another Index, never in a cycle (the family index depends on the Spec Index alone).
 subsystem: sdd_core
+group: core_spec_tree
 componentType: Index
 owns: []
 dependsOn:
@@ -18,4 +19,4 @@ dependsOn:
   - project_family_index
 status: complete
 createdAt: '2026-09-26T16:08:20.637Z'
-updatedAt: '2026-09-27T10:37:38.546Z'
+updatedAt: '2026-12-22T02:01:39.442Z'

@@ -5,10 +5,11 @@ description: >-
   (the public access path), fetch a record by id, and list records by target scope or creator (the
   owner management path). Never mutates.
 subsystem: sdd_host
+group: host_sharing
 componentType: Index
 owns: []
 dependsOn:
   - share_link_store
 status: complete
 createdAt: '2026-07-17T22:09:16.880Z'
-updatedAt: '2026-07-18T09:37:24.085Z'
+updatedAt: '2026-12-22T01:37:29.290Z'

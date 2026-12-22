@@ -1,0 +1,16 @@
+kind: group
+id: host_sharing
+name: Sharing
+description: >-
+  Public share links: their records, the immutable snapshots they serve, the access log, the
+  owner-side administration and the public unauthenticated portal.
+holds: components
+intent: >-
+  Share links are the one way in that needs no sign-in, gated by a token alone; keeping every part
+  of them together keeps that exposed surface easy to audit as one.
+responsibility: >-
+  Everything behind public share links: the token-gated public portal and access workflow, link
+  records, captured snapshots, the per-link access log and the owner's administration of links.
+subsystem: sdd_host
+createdAt: '2026-12-22T01:35:00.806Z'
+updatedAt: '2026-12-22T01:35:01.255Z'

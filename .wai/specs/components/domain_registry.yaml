@@ -7,10 +7,11 @@ description: >-
   spec tree and is not registry business at all: refusing an id the spec tree already answers to
   needs both sources at once, which is workflow, and `domain_curator` does it before it calls here.
 subsystem: sdd_core
+group: core_agents
 componentType: Registry
 owns: []
 dependsOn:
   - topology_store
 status: complete
 createdAt: '2026-09-20T22:01:24.004Z'
-updatedAt: '2026-09-20T22:43:46.069Z'
+updatedAt: '2026-12-22T01:41:14.669Z'
