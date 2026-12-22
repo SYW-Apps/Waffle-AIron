@@ -6,11 +6,12 @@ description: >-
   owner-side administration and the public unauthenticated portal.
 holds: components
 intent: >-
-  Share links are the one way in that needs no sign-in, gated by a token alone; keeping every part
-  of them together keeps that exposed surface easy to audit as one.
+  Share links open the instance to callers who never sign in, gated by a token alone (as transfer
+  links and signed diagram views are, each kept with its own workflow); keeping every part of share
+  links together keeps that exposed surface easy to audit as one.
 responsibility: >-
   Everything behind public share links: the token-gated public portal and access workflow, link
   records, captured snapshots, the per-link access log and the owner's administration of links.
 subsystem: sdd_host
 createdAt: '2026-12-22T01:35:00.806Z'
-updatedAt: '2026-12-22T01:35:01.255Z'
+updatedAt: '2026-12-22T18:16:40.813Z'

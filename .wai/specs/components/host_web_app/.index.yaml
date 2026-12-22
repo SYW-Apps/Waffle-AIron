@@ -6,12 +6,14 @@ description: >-
   routes.
 holds: components
 intent: >-
-  The web portal and its bridging orchestrators translate browser routes into the instance's
-  workflows; they hold no domain of their own, so they read apart from the domains they front.
+  The web portal and the orchestrators behind its routes translate browser routes into the
+  instance's workflows, and own the few workflows only the browser runs (the organization tree and
+  the identity-provider form's key names); beside the cache of the views they build they hold no
+  domain of their own, so they read apart from the domains they front.
 responsibility: >-
   Serving the browser web app: the web portal, the orchestrators that bridge its routes to the
-  instance's workflows (graph, projects, admin, instance admin) and the cache of built views it
-  reads.
+  instance's workflows (graph, projects, admin) and the instance-structure workflows the browser
+  administers, and the cache of built views it reads.
 subsystem: sdd_host
 createdAt: '2026-12-22T01:35:03.400Z'
-updatedAt: '2026-12-22T01:35:03.846Z'
+updatedAt: '2026-12-22T18:27:52.344Z'

@@ -1670,12 +1670,17 @@ methods:
         description: >-
           Compare the file each group was read from with the folder its chain names
           (group_spec.chain under its home's folder for what it holds), and each grouped type's,
-          component's, contract's, implementation's and subsystem's file with its group's folder
-          (ctx.typeFiles, componentFiles, interfaceFiles, implementationFiles, subsystemFiles);
-          report TYPE_GROUP_MISPLACED for a type group or type that differs and GROUP_MISPLACED for
-          a component, contract, implementation, subsystem or group holding components or subsystems
-          that differs, saying `wairon doctor --fix` moves it. A group whose chain is broken or
-          cyclic is not compared: its errors are already reported
+          component's, contract's, implementation's and subsystem's file with its group's folder (a
+          component counts as grouped when it, or the pattern owning it, names a group)
+          (ctx.typeFiles, componentFiles, interfaceFiles, implementationFiles, subsystemFiles); a
+          pattern's owned member is compared with its owner's place instead (inside the owner's
+          folder in the nested layout, in the owner's group folder in the flat one), whatever group
+          the member names; a member in another layout than its owner (one nested, the other flat)
+          is not compared, since neither place can be named for it. Report TYPE_GROUP_MISPLACED for
+          a type group or type that differs and GROUP_MISPLACED for a component, contract,
+          implementation, subsystem or group holding components or subsystems that differs, saying
+          `wairon doctor --fix` moves it. A group whose chain is broken or cyclic is not compared:
+          its errors are already reported
         type: local
       - stepNumber: 10
         description: Nothing more to judge
@@ -2574,4 +2579,4 @@ methods:
     exportedVia: settingTypesRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-19T21:38:33.338Z'
+updatedAt: '2026-12-22T18:48:08.077Z'

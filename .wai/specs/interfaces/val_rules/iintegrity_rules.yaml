@@ -866,9 +866,10 @@ methods:
       judged last and softer: a type group, or a type whose file does not sit in its group's folder,
       is TYPE_GROUP_MISPLACED; a component's, contract's, implementation's or subsystem's file, or
       the file of a group holding components or subsystems, that does not sit inside the folder its
-      group chain names is GROUP_MISPLACED (both warnings that `wairon doctor --fix` repairs by
-      moving the file; nothing resolves through the folder, so the design is unaffected). Ids stay
-      global and bare, so no rule here concerns an id.
+      group chain names — a pattern's owned member's, the place its owner's files sit — is
+      GROUP_MISPLACED (both warnings that `wairon doctor --fix` repairs by moving the file; nothing
+      resolves through the folder, so the design is unaffected). Ids stay global and bare, so no
+      rule here concerns an id.
     signature: 'groups(ctx: RuleContext): void'
     returns: void
     params:
@@ -907,8 +908,8 @@ methods:
         severity: warning
         summary: >-
           A component, contract, implementation or subsystem file, or the file of a group holding
-          components or subsystems, does not sit in the folder its group chain names; doctor --fix
-          moves it
+          components or subsystems, does not sit in the folder its group chain names (an owned
+          member: beside its owner); doctor --fix moves it
       - code: GROUP_UNREASONED
         severity: warning
         summary: >-
@@ -1150,13 +1151,14 @@ methods:
       Rule setting-declarations. Judges each component's settings (component_spec.settings) by name
       and secrecy: a name that is not an identifier in the project's method casing
       (rule_context.methodCasingOf: the configured `methods` casing, else the casing the project's
-      contracts already use), such as DATABASE_URL or ConnectionStrings__X, whose platform spelling
-      belongs in an implementation's settingBindings (SETTING_NAME_INVALID, naming the casing); two
-      settings of one component sharing a name, compared by reference_resolution.nameKey so
-      databaseUrl and database_url are one setting (SETTING_NAME_DUPLICATE); and a secret that
-      carries a default, which puts a secret's fallback in the tree (SETTING_SECRET_DEFAULT, a
-      notice). A setting's type and its default are setting-types', run right after it. Judged at
-      validate time on the component's own fields, so it holds at every design depth.
+      own contract and type methods already use), such as DATABASE_URL or ConnectionStrings__X,
+      whose platform spelling belongs in an implementation's settingBindings (SETTING_NAME_INVALID,
+      naming the casing); two settings of one component sharing a name, compared by
+      reference_resolution.nameKey so databaseUrl and database_url are one setting
+      (SETTING_NAME_DUPLICATE); and a secret that carries a default, which puts a secret's fallback
+      in the tree (SETTING_SECRET_DEFAULT, a notice). A setting's type and its default are
+      setting-types', run right after it. Judged at validate time on the component's own fields, so
+      it holds at every design depth.
     signature: 'settingDeclarations(ctx: RuleContext): void'
     returns: void
     params:
@@ -1275,4 +1277,4 @@ methods:
           holds, or one of its enum's values
 status: complete
 createdAt: '2026-09-14T06:05:51.190Z'
-updatedAt: '2026-12-19T19:13:35.320Z'
+updatedAt: '2026-12-22T18:27:27.584Z'

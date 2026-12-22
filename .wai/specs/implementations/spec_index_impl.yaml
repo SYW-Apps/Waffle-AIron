@@ -643,10 +643,13 @@ methods:
         type: local
       - stepNumber: 3
         description: >-
-          An owned member nests inside its owning pattern's folder — only an owner of the
-          component's OWN project: a member's Repository owning a component of the same local id is
-          another project's, and neither the placement nor the layout normalization after a write
-          ever draws a local component into its folder
+          An owned member's files sit with its owner's, whatever group the member names: in the
+          nested layout inside its owning pattern's folder, in the flat one in the folder the
+          owner's group chain names (components/<owner's chain>/<id>.yaml, the top of components/
+          for an ungrouped owner) — only an owner of the component's OWN project: a member's
+          Repository owning a component of the same local id is another project's, and neither the
+          placement nor the layout normalization after a write ever draws a local component into its
+          folder
         type: local
       - stepNumber: 4
         description: >-
@@ -784,4 +787,4 @@ methods:
     symbol: loadGroupSpecs
 status: complete
 createdAt: '2026-07-18T22:57:53.605Z'
-updatedAt: '2026-12-19T21:38:55.989Z'
+updatedAt: '2026-12-22T18:19:22.401Z'

@@ -6,12 +6,12 @@ description: >-
   the sign-in throttle.
 holds: components
 intent: >-
-  Every request starts by turning a credential into a principal; the users, providers and sessions
-  behind that answer change together and apart from what the principal may then do.
+  Every signed-in request starts by turning a credential into a principal; the users, providers and
+  sessions behind that answer change together and apart from what the principal may then do.
 responsibility: >-
   Resolving a caller to an authenticated principal and keeping the identities behind it: hosted
   users, OIDC providers, browser sessions, the password throttle and the identity administration
   surface.
 subsystem: sdd_host
 createdAt: '2026-12-22T01:34:35.157Z'
-updatedAt: '2026-12-22T01:34:35.585Z'
+updatedAt: '2026-12-22T18:16:41.932Z'

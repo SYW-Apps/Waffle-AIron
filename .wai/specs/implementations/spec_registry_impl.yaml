@@ -133,7 +133,8 @@ methods:
           owning subsystem. A component (with its contract and implementation), a subsystem and a
           type follow their group: the file sits in the group's folder under its home (a component's
           files in the group chain under its subsystem's folder, a subsystem's folder in the group
-          chain under the specs folder)
+          chain under the specs folder). A pattern's owned member follows its owner instead of its
+          own group, as spec_index.componentPath places it
         type: local
       - stepNumber: 3
         description: Is the home read-only?
@@ -179,7 +180,10 @@ methods:
           --fix` to move. A component whose group changed takes its contract and implementation
           along: each is written at the new folder and the file it left removed in the same save,
           and a subsystem takes its whole folder, so a regroup is one write and never leaves a
-          component's files in two folders
+          component's files in two folders. A pattern whose group changed takes its owned members
+          along the same way: in the nested layout they travel inside its folder, in the flat one
+          each member's component, contract and implementation file that sat with the pattern moves
+          to the pattern's new folder in the same save
         type: call
         targetComponent: spec_file_store
         targetMethod: remove
@@ -419,4 +423,4 @@ lint:
           prepare*ForWrite plus the kind's schema safeParse
 status: complete
 createdAt: '2026-07-18T22:57:53.545Z'
-updatedAt: '2026-12-12T16:26:18.508Z'
+updatedAt: '2026-12-22T18:19:26.892Z'

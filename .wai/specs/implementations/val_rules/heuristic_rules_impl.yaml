@@ -345,7 +345,9 @@ methods:
       - stepNumber: 23
         label: typeMethodCheck
         description: >-
-          When namingConfig.methods is set, check every method in t.methods by name against it
+          Check every method in t.methods by name against ctx.methodCasingOf(t.id), the owning
+          project's method casing — the same casing its contract methods are judged by, whose voters
+          include the type methods themselves (naming_rule_config.methodCasingFor) —
           (NAMING_CONVENTION_VIOLATION or INVALID_NAMING_PATTERN, against t.id).
         type: local
     symbol: check
@@ -1384,4 +1386,4 @@ methods:
     exportedVia: stepRestatesCalleeRule
 status: complete
 createdAt: '2026-09-14T23:24:48.087Z'
-updatedAt: '2026-12-22T02:49:14.252Z'
+updatedAt: '2026-12-22T18:39:29.041Z'

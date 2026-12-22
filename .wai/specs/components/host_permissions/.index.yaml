@@ -12,7 +12,8 @@ intent: >-
 responsibility: >-
   Deciding and administering what each principal may do where: the permission-assignment grid,
   roles, the hierarchical resolution and visibility rules, membership reach, the authorization entry
-  every workflow calls, and the approval requests for privileged actions it opens.
+  the instance's signed-in workflows call, and the approval requests for privileged actions it
+  opens.
 subsystem: sdd_host
 createdAt: '2026-12-22T01:34:36.623Z'
-updatedAt: '2026-12-22T02:01:18.622Z'
+updatedAt: '2026-12-22T18:16:42.806Z'

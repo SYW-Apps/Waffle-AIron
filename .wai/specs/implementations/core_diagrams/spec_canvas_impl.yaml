@@ -196,16 +196,18 @@ methods:
           focuses its node on click; one that names none is listed as the project's), takes the
           issues overlay's first-visit default from the host's showIssues option, and draws a
           partial model as it is. A method's flowchart labels each step box with its number, its
-          kind's mark (a branch's diamond, a loop's arrow, a return's or throw's sign, a register's
-          or try's prefix) and its text, plus a call step's catch suffix and its call-target line
-          with the drill-in mark. The text is the step's title when it has one, whatever the step's
-          kind; without one, the text its kind gives (a branch its condition, a switch what it
-          switches on, a loop its kind and range, a return its outcome, a throw its error, any other
-          step its description). A title replaces only that text: the number, the mark, the catch
-          suffix and the call line stay. In the box the text is wrapped and clamped, the cut marked
-          by an ellipsis; the flowchart downloads carry the same label whole, never clamped. A
-          step's whole text shows on hover and in the Steps view, which lists each step's title
-          above its description
+          kind's mark (a branch's or a switch's diamond, a loop's arrow, a parallel's bars, a jump's
+          arrow, a return's or a throw's sign, a register's or a try's sign with its word) and its
+          text, plus a call step's catch suffix and its call-target line with the drill-in mark. The
+          text is the step's title when it has one, whatever the step's kind; without one, the text
+          its kind gives (a branch its condition, a switch the word switch and what it switches on,
+          a loop its kind and range, a return the word return and its outcome, a throw the word
+          throw and its error, any other step its description). A title replaces only that text: the
+          number, the mark, the catch suffix and the call line stay. In the box the text is wrapped
+          and clamped, the cut marked by an ellipsis; the flowchart downloads carry the label whole,
+          never clamped, with a call's target joined onto it after an arrow and without the drill-in
+          mark, which only the page acts on. A step's whole text shows on hover and in the Steps
+          view, which lists each step's title above its description
         type: local
       - stepNumber: 3
         label: layouts
@@ -219,26 +221,28 @@ methods:
           entrypoint at depth 0, and every other box sits one depth below the deepest box linking
           into it, a cycle broken where it closes. Top-down draws the depths as rows from top to
           bottom, Layered as columns from left to right. Within a row or column each box moves
-          toward the average position of the boxes it links with, swept down and up a few times: a
-          box several callers share sits centred under them, the boxes one entrypoint reaches stay
-          together, and lines cross as little as the sweeps find. A link that skips depths keeps a
-          lane of its own through each depth it skips, so the orthogonal and curved line modes take
-          it past those depths' boxes; a straight line is drawn as it is. Concentric puts the
+          toward the average position of the boxes it links with, swept down and up, the order with
+          the fewest crossings kept, then neighbouring boxes swapped while a swap lowers them: a box
+          several callers share sits centred under them, the boxes one entrypoint reaches stay
+          together, and lines cross as little as this finds. A link that skips depths keeps a lane
+          of its own through each depth it skips, so the orthogonal and curved line modes take it
+          past those depths' boxes; a straight line is drawn as it is. Concentric puts the
           most-linked boxes at the centre and rings the rest outward by link count; each ring starts
-          in depth order, entrypoints toward the top, then each box takes the average angle of the
-          boxes it links with, swept outward and inward, so a box with one link sits beside that box
-          instead of across the diagram. A ring is spaced for each box's width and height where it
-          stands on the ring, so no two boxes overlap. Force relaxes Layered's placement by physics;
-          Grid packs the boxes in rows by link count, most-linked first. Inside an opened container
-          its boxes are placed by the same layout (Grid there too by link count, where it went by id
-          before), except Force, whose physics runs on the view's top level only, so a container's
-          boxes are placed by Concentric. The toolbar's Reach toggle changes what selecting a box
-          focuses: while it is on, the selected box (an opened container together with the boxes it
-          holds), every box it reaches by following links in their direction, transitively, and the
-          lines between them stay, and everything else dims, its callers included; the travelling
-          dot runs along every line that stays. Off, selection focuses the box and its direct
-          neighbours both ways as before. Reach and Changes only dim independently: a box either one
-          dims stays dimmed
+          in depth order, entrypoints toward the top, then, in passes outward and inward, its boxes
+          take its slots one at a time, the box with the most placed neighbours first, each the free
+          slot nearest the average angle of those neighbours, so a box with one link sits beside
+          that box instead of across the diagram. A ring is spaced for each box's width and height
+          where it stands on the ring, so no two boxes overlap. Force relaxes by physics from the
+          depth columns, each column started lower than the one before; Grid packs the boxes in rows
+          by link count, most-linked first. Inside an opened container its boxes are placed by the
+          same layout (Grid there too by link count, where it went by id before), except Force,
+          whose physics runs on the view's top level only, so a container's boxes are placed by
+          Concentric. The toolbar's Reach toggle changes what selecting a box focuses: while it is
+          on, the selected box (an opened container together with the boxes it holds), every box it
+          reaches by following links in their direction, transitively, and the lines between them
+          stay, and everything else dims, its callers included; the travelling dot runs along every
+          line that stays. Off, selection focuses the box and its direct neighbours both ways as
+          before. Reach and Changes only dim independently: a box either one dims stays dimmed
         type: local
       - stepNumber: 4
         description: >-
@@ -258,4 +262,4 @@ methods:
     symbol: renderCanvasHtml
 status: complete
 createdAt: '2026-09-20T16:38:14.590Z'
-updatedAt: '2026-12-22T17:28:31.999Z'
+updatedAt: '2026-12-22T18:17:44.916Z'

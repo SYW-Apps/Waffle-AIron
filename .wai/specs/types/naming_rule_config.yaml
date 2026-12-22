@@ -13,10 +13,10 @@ fields:
   - name: methods
     type: string
     description: >-
-      Casing for contract method names (e.g. camelCase, snake_case). When unset, the project keeps
-      the casing its own contract methods already use (see methodCasingFor). The target language
-      never decides it: a contract's names are neutral and are rendered per language in code (see
-      methodCodeName), so one contract validates the same whatever language realizes it
+      Casing for method names, a contract's and a type's (e.g. camelCase, snake_case). When unset,
+      the project keeps the casing its own methods already use (see methodCasingFor). The target
+      language never decides it: a contract's names are neutral and are rendered per language in
+      code (see methodCodeName), so one contract validates the same whatever language realizes it
     optional: true
   - name: types
     type: string
@@ -62,31 +62,34 @@ methods:
         type: list<string>
         description: >-
           The voters, as the caller gathers them (one-word names fit every casing and decide
-          nothing): the project's OWN contract method names, drafts included, minus the methods an
-          `alias::name` extension-point entry of `implements` declares (only those methods; the
-          contract's other methods vote) and minus externals' pinned contracts and member projects'
-          contracts — another project's casing does not vote here. A name being written is left out
-          (it never votes for itself), except when the project's other methods hold no multi-word
-          name at all: then the names being written are passed, and they decide
+          nothing): the project's OWN method names — its contracts' methods and its types' methods,
+          drafts included — minus the methods an `alias::name` extension-point entry of `implements`
+          declares (only those methods; the contract's other methods vote) and minus externals'
+          pinned contracts and types and member projects' contracts and types — another project's
+          casing does not vote here. A name being written is left out (it never votes for itself),
+          except when the project's other methods hold no multi-word name at all: then the names
+          being written are passed, and they decide
     returns: string
     description: >-
-      The casing a contract method name must have in this project: the configured `methods` casing
-      when set, else the casing most of the given multi-word names use (camelCase, PascalCase or
-      snake_case; a tie, or no multi-word name, is camelCase). It counts whatever names it is given;
-      its callers — the naming-conventions rule and the authoring, derive and rename tools — all
-      pass the same voters: the project's own contract method names, drafts included, minus the
-      methods an `alias::name` extension-point entry of `implements` declares (only those methods;
-      the contract's other methods vote) and minus externals' pinned contracts and member projects'
-      contracts. A name being written (one the store does not already hold: a new name, or one this
-      write renames to; restating an existing contract leaves its stored names voting) never votes
-      for itself: define and update judge a new or changed contract's names against the casing the
-      project's other methods already hold, and rename against the project's methods without the one
-      renamed, so one write never flips a project's casing — except when the project's other methods
-      hold no multi-word name at all, when the names being written decide (so a new Rust project's
-      first snake_case contract is accepted). A project that wants another casing sets
-      rules.naming.methods. The target language plays no part: a Rust tree that stores snake_case
-      keeps it, a TypeScript tree keeps camelCase, and a clone into another language keeps its
-      names. Pure
+      The casing a contract or type method name must have in this project: the configured `methods`
+      casing when set, else the casing most of the given multi-word names use (camelCase, PascalCase
+      or snake_case; a tie, or no multi-word name, is camelCase). It counts whatever names it is
+      given; its callers — the naming-conventions rule and the authoring, derive and rename tools —
+      all pass the same voters: the project's own contract and type method names, drafts included,
+      minus the methods an `alias::name` extension-point entry of `implements` declares (only those
+      methods; the contract's other methods vote) and minus externals' pinned contracts and member
+      projects' contracts and types. A project whose methods live mostly on its types (a shared
+      library of value objects) is judged by the casing those methods use, not by a default its few
+      contracts happen to fall to. A name being written (one the store does not already hold: a new
+      name, or one this write renames to; restating an existing contract or type leaves its stored
+      names voting) never votes for itself: define and update judge a new or changed contract's or
+      type's names against the casing the project's other methods already hold, and rename against
+      the project's methods without the one renamed, so one write never flips a project's casing —
+      except when the project's other methods hold no multi-word name at all, when the names being
+      written decide (so a new Rust project's first snake_case contract is accepted). A project that
+      wants another casing sets rules.naming.methods. The target language plays no part: a Rust tree
+      that stores snake_case keeps it, a TypeScript tree keeps camelCase, and a clone into another
+      language keeps its names. Pure
   - name: methodCodeName
     signature: 'methodCodeName(name: string, symbol: string?, language: string?): string'
     params:
@@ -193,4 +196,4 @@ methods:
     sourcePath: src/models/method-names.ts
 sourcePath: src/models/project.ts
 createdAt: '2026-07-06T20:47:01.138Z'
-updatedAt: '2026-12-13T14:47:33.029Z'
+updatedAt: '2026-12-22T18:20:07.812Z'
