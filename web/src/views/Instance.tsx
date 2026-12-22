@@ -22,6 +22,7 @@ import {
 import { GitCredentialCard, GitPatSummary } from '../components/GitCredentialCard';
 import { InfoTip } from '../components/InfoTip';
 import { UnitSelect } from '../components/UnitSelect';
+import { InstanceNoticeSettingsTab } from './ReviewNotices';
 import type {
   ApprovalApprover,
   AvailableProfile,
@@ -662,6 +663,7 @@ const TABS = [
   { id: 'policy', label: 'Policy' },
   { id: 'exposure', label: 'Exposure' },
   { id: 'approval', label: 'Approval' },
+  { id: 'notices', label: 'Review notices' },
   { id: 'backups', label: 'Backups' },
 ];
 
@@ -672,7 +674,7 @@ export function Instance() {
       <div className="view-head">
         <div>
           <h2>Instance settings</h2>
-          <p className="hint">Instance-wide packs, project policy, control-plane exposure, the approval default, and backup repositories.</p>
+          <p className="hint">Instance-wide packs, project policy, control-plane exposure, the approval default, review notices, and backup repositories.</p>
         </div>
       </div>
       <Tabs idBase="instance" label="Instance settings" tabs={TABS} active={tab} onSelect={setTab} />
@@ -681,6 +683,7 @@ export function Instance() {
         {tab === 'policy' && <PolicyTab />}
         {tab === 'exposure' && <ExposureTab />}
         {tab === 'approval' && <ApprovalDefaultTab />}
+        {tab === 'notices' && <InstanceNoticeSettingsTab />}
         {tab === 'backups' && <BackupsTab />}
       </TabPanel>
     </div>

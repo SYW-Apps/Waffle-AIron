@@ -17,6 +17,7 @@ import type { Checkpoint, CheckpointAction, CheckpointAnswer, CheckpointTaken, R
 import type { PromotionOutcome, PromotionRun, StageVersion } from '../models/stages.js';
 import type { StageHolding } from '../validator/stages.js';
 import * as approvalPolicy from './approval-policy.js';
+import * as reviewNotices from './review-notices.js';
 import * as hostCore from './adapters/core.js';
 import { runWithProjectRoot } from '../utils/fs.js';
 import type { DevReviewState } from './dev-commands.js';
@@ -410,14 +411,20 @@ export function lockProject(
   }
   // Step 15: lock the project's own record, expecting the identity approved.
   const lock = hostedLock.execute(cfg, projectId, approval.approver, approval.identity, via).record;
-  // Step 16.
+  // Steps 16-19: the design is locked, so no inbox keeps saying it waits; a failure never fails the lock.
+  try {
+    reviewNotices.settle(cfg.dataDir, projectId);
+  } catch (err) {
+    console.error(`[projectlifecycle] settling the review notices of "${projectId}" failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  // Step 20.
   const outcome: ProjectActionOutcome = {
     status: 'completed',
     action: 'project:lock',
     summary: `Locked project "${projectId}" (status: ${lock.status}). ${codeBesideClaim(lock)}.`,
     lock,
   };
-  // Steps 17-20.
+  // Steps 21-24.
   tryAppendAudit(
     cfg,
     buildAuditEvent(principal, 'lifecycle.completed', 'security', {
@@ -581,7 +588,13 @@ export function approveDesign(cfg: HostConfig, credential: string | null, projec
   // Step 8: the human's approval of that identity under the hosted settings, the caller's approver as the
   // reviewer (refused, naming each blocking finding, while the agent review names an open one at or above the gate).
   const review = runWithProjectRoot(root, () => hostCore.approveDesign(stateId, root, approverOf(principal.subject), settings));
-  // Steps 9-12.
+  // Steps 9-12: the human approved, so no inbox keeps saying the design waits; a failure never fails the approval.
+  try {
+    reviewNotices.settle(cfg.dataDir, projectId);
+  } catch (err) {
+    console.error(`[projectlifecycle] settling the review notices of "${projectId}" failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  // Steps 13-16.
   tryAppendAudit(
     cfg,
     buildAuditEvent(principal, 'design.approved', 'security', {
@@ -590,7 +603,7 @@ export function approveDesign(cfg: HostConfig, credential: string | null, projec
       metadata: JSON.stringify({ stateId: shortIdentity(stateId), approver: review.reviewer.id }),
     }),
   );
-  // Step 12.
+  // Step 17.
   return review;
 }
 
@@ -734,15 +747,37 @@ export async function readiness(
   const deadline = Date.now() + Math.max(0, Math.min(asked, AWAIT_MAX_TIMEOUT_S)) * 1000;
   let latest: LockReadiness;
   let first = true;
+  // Step 11: a waiting call's notice stays open until a raise answered a notice or failed.
+  let noticeOpen = asked > 0;
+  const via = historyViaOf(principal, credential, undefined);
   do {
     // Step 7: a short interval between reads.
     if (!first) await new Promise((resolve) => setTimeout(resolve, Math.min(AWAIT_POLL_INTERVAL_MS, Math.max(0, deadline - Date.now()))));
     first = false;
     // Steps 8-10.
     latest = readinessNow(cfg, root, projectId, asking);
-  } while (!latest.ready && Date.now() < deadline);
-  // Step 11.
+    // Steps 11-15: raise the notice the readiness calls for; a failure never fails the wait.
+    if (noticeOpen) {
+      try {
+        if (reviewNotices.raise(cfg, principal, projectId, latest, via) !== null) noticeOpen = false;
+      } catch (err) {
+        noticeOpen = false;
+        console.error(`[projectlifecycle] raising the review notice of "${projectId}" failed: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    // Step 16: the loop's condition decides whether to read again.
+  } while (!latest.ready && !seriesStoppedOnChanges(latest) && Date.now() < deadline);
+  // Step 17.
   return latest;
+}
+
+/**
+ * Whether the review series stopped converging while the latest agent review
+ * asks for changes: only a human can say how to go on, so a wait answers at once.
+ */
+function seriesStoppedOnChanges(readiness: LockReadiness): boolean {
+  return !readiness.ready && readiness.series?.stopped !== undefined
+    && readiness.lastAgentReview !== undefined && readiness.lastAgentReview.verdict !== 'approved';
 }
 
 /**

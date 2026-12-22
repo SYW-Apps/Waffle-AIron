@@ -2,6 +2,8 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import * as webadmin from './webadmin.js';
 import * as webproject from './webproject.js';
 import * as projectops from './projectops.js';
+import * as reviewNotices from './review-notices.js';
+import type { NoticeChannelChange, NoticeChannelView, ReviewLinkTarget, ReviewNotice } from './review-notices.js';
 import type { HostedApprovalDefault } from './approval-policy.js';
 import { getHealthReport, getUsage } from './operations.js';
 import { listPendingRequests, decideRequest } from './projectlifecycle.js';
@@ -2662,6 +2664,57 @@ function opsSetExposure(cfg: HostConfig, sessionId: string, policy: HostExposure
   return projectops.setExposurePolicy(cfg, sessionId, policy);
 }
 
+// ── Review notices (session-scoped /web/inbox, /web/review-links/<token>, /web/review-notice-channels) ──
+
+/** The caller's review notices; forwards to review_notice_orchestrator.inbox. */
+function getInbox(cfg: HostConfig, sessionId: string): ReviewNotice[] {
+  return reviewNotices.inbox(cfg, sessionId);
+}
+
+/** Take one notice out of the caller's inbox; forwards to review_notice_orchestrator.dismiss. */
+function dismissInboxEntry(cfg: HostConfig, sessionId: string, noticeId: string): void {
+  reviewNotices.dismiss(cfg, sessionId, noticeId);
+}
+
+/** Where a review link leads; forwards to review_notice_orchestrator.openLink. */
+function openReviewLink(cfg: HostConfig, sessionId: string, token: string): ReviewLinkTarget {
+  return reviewNotices.openLink(cfg, sessionId, token);
+}
+
+/** The review notice settings of the instance or a project; forwards to review_notice_orchestrator.channels. */
+function getReviewNoticeChannels(cfg: HostConfig, sessionId: string, projectId?: string): NoticeChannelView {
+  return reviewNotices.channels(cfg, sessionId, projectId);
+}
+
+/** Change the review notice settings of the instance or a project; forwards to review_notice_orchestrator.configureChannels. */
+function setReviewNoticeChannels(cfg: HostConfig, sessionId: string, change: NoticeChannelChange, projectId?: string): NoticeChannelView {
+  return reviewNotices.configureChannels(cfg, sessionId, change, projectId);
+}
+
+/** A notice channel change as the request body states it: each field of the right type, or a refusal naming it. */
+function noticeChannelChangeOf(value: unknown): NoticeChannelChange {
+  const raw = bodyObject(value, 'change');
+  const change: NoticeChannelChange = {};
+  const text = (value: unknown, field: string): string | undefined => {
+    if (value === undefined) return undefined;
+    if (typeof value !== 'string') throw new Error(`change.${field} must be a string`);
+    return value;
+  };
+  const publicUrl = text(raw.publicUrl, 'publicUrl');
+  const webhookUrl = text(raw.webhookUrl, 'webhookUrl');
+  const webhookSecret = text(raw.webhookSecret, 'webhookSecret');
+  if (publicUrl !== undefined) change.publicUrl = publicUrl;
+  if (webhookUrl !== undefined) change.webhookUrl = webhookUrl;
+  if (webhookSecret !== undefined) change.webhookSecret = webhookSecret;
+  if (raw.recipients !== undefined) {
+    if (!Array.isArray(raw.recipients) || !raw.recipients.every((r) => typeof r === 'string')) {
+      throw new Error('change.recipients must be a list of user ids');
+    }
+    change.recipients = raw.recipients as string[];
+  }
+  return change;
+}
+
 // ── Review and approval settings (session-scoped /web/projects/review*, /web/projects/approval-settings, /web/admin/approval-default) ──
 
 /** What the human reviewing a project's design is shown; forwards to web_project_orchestrator.review. */
@@ -2999,6 +3052,30 @@ export async function handleWebRequest(
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
       res.end(html);
       return;
+    }
+
+    // ── Review notices (any signed-in user; settings by their administrators) ──
+    // GET /web/inbox → the caller's review notices.
+    if (req.method === 'GET' && parts.length === 2 && parts[1] === 'inbox') {
+      return sendJson(res, 200, { notices: getInbox(cfg, sessionId) });
+    }
+    // POST /web/inbox/dismiss { noticeId } → take one notice out of the caller's inbox.
+    if (req.method === 'POST' && parts.length === 3 && parts[1] === 'inbox' && parts[2] === 'dismiss') {
+      dismissInboxEntry(cfg, sessionId, String(body?.noticeId ?? ''));
+      return sendJson(res, 200, { ok: true });
+    }
+    // GET /web/review-links/<token> → where a review link leads (project:read over its project).
+    if (req.method === 'GET' && parts.length === 3 && parts[1] === 'review-links') {
+      return sendJson(res, 200, openReviewLink(cfg, sessionId, parts[2]));
+    }
+    // GET /web/review-notice-channels?projectId= → the settings of the instance (none) or a project.
+    if (req.method === 'GET' && parts.length === 2 && parts[1] === 'review-notice-channels') {
+      return sendJson(res, 200, getReviewNoticeChannels(cfg, sessionId, url.searchParams.get('projectId') || undefined));
+    }
+    // POST /web/review-notice-channels { change, projectId? } → change them (audited); the secret is write-only.
+    if (req.method === 'POST' && parts.length === 2 && parts[1] === 'review-notice-channels') {
+      const projectId = typeof body?.projectId === 'string' && body.projectId !== '' ? body.projectId : undefined;
+      return sendJson(res, 200, setReviewNoticeChannels(cfg, sessionId, noticeChannelChangeOf(body?.change), projectId));
     }
 
     // ── Agent-token self-service (any signed-in user) ────────────────────────

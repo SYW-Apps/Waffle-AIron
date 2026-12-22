@@ -20,6 +20,7 @@ import { remapScope, listAssignments, setAssignment } from './permissions.js';
 import { deletePlacement, listProjectPlacements, placeProject } from './organization.js';
 import { appendAuditEvent, effectiveAuditPolicy } from './audit.js';
 import { relink, compare, narrowing, carryPlan } from './member-reach.js';
+import * as reviewNotices from './review-notices.js';
 
 /** The subject a carry plan names for everyone without settings of their own. */
 const EVERYONE = 'everyone';
@@ -588,6 +589,9 @@ function rekey(dataDir: string, world: PermissionWorld, users: HostedUserRecordL
   // Steps 10-11: the key entries naming the old id.
   const keys = listCredentials(dataDir, oldId).filter((k) => k.projects.includes(oldId));
   for (const k of keys) renarrowCredential(dataDir, k.id, [...new Set(k.projects.map((e) => (e === oldId ? newId : e)))]);
+  // Step 11: the member's review notices, notice settings and webhook secret, carried to the new
+  // id so the renamed project keeps them and a project created later under the old id inherits none.
+  reviewNotices.rename(dataDir, oldId, newId);
   // Step 12: the old record, its stage and checkpoint folders moved to the new id's (its released
   // versions and checkpoints follow the project); its children are relocated under the new id as the loop reaches them.
   removeProjectRecord(dataDir, oldId, newId);
