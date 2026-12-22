@@ -36,7 +36,19 @@ interface CatalogEntry { family: string; folder: string; method: string; descrip
 type SpecDocument = any;
 
 const methodName = (ruleName: string): string => ruleName.replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase());
-const readSpec = (...segments: string[]): SpecDocument => yaml.load(fs.readFileSync(path.join(SPECS, ...segments), 'utf8'));
+/** A spec file by name under its kind's folder, at any group depth (a grouped spec lives in its group's folder). */
+const findSpec = (dir: string, name: string): string | undefined => {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, entry.name);
+    if (entry.isDirectory()) { const hit = findSpec(p, name); if (hit) return hit; } else if (entry.name === name) return p;
+  }
+  return undefined;
+};
+const readSpec = (kind: string, name: string): SpecDocument => {
+  const file = findSpec(path.join(SPECS, kind), name);
+  if (!file) throw new Error(`no spec file ${name} under ${kind}`);
+  return yaml.load(fs.readFileSync(file, 'utf8'));
+};
 const byCode = (a: Finding, b: Finding) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0);
 
 const catalog: CatalogEntry[] = Object.entries(FAMILY_FOLDERS).flatMap(([family, folder]) => {
