@@ -48,7 +48,7 @@ import {
 } from '../models/type-grammar.js';
 import { fitsMethodCasing, methodCasingFor, type RulesConfig } from '../models/project.js';
 import { identifierProblem, reservedWordProblem } from '../models/identifiers.js';
-import { castingVoters, ownContractMethodNames, siblingIndex } from '../models/method-names.js';
+import { castingVoters, ownContractMethodNames, ownTypeMethodNames, siblingIndex } from '../models/method-names.js';
 import type { CallersToReview, MethodMoveReport, SpecChangeReport, SpecIndex, SpecWriteHooks, WritableSpecKind } from './specs.js';
 import type { SpecMove } from './provision.js';
 import type { ExportUse } from '../models/exports.js';
@@ -397,8 +397,19 @@ function introducedNameProblems(kind: WritableSpecKind, candidate: unknown, stor
     ? [...scanAllSpecs({ memberDepth: 0 }).interfaces.filter((i) => i.id !== candidateId),
       { ...(spec as InterfaceSpec), methods: (Array.isArray(spec.methods) ? spec.methods : []).filter((m) => typeof m?.name === 'string' && !writing.includes(m.name)) } as InterfaceSpec]
     : scanAllSpecs({ memberDepth: 0 }).interfaces;
-  const voters = writing.filter((n) => !dictated(spec.implements, n));
-  const own = ownContractMethodNames(contracts, (contract, method) => dictated(contract.implements, method));
+  // The project's own types' methods vote too; a type candidate's names it introduces do not
+  // (they decide only when no other method holds a multi-word name, as a contract's do).
+  const typeWriting = kind === 'type' && Array.isArray(spec.methods)
+    ? new Set(spec.methods.map((m) => m?.name).filter((n): n is string => typeof n === 'string' && !held?.methods?.some((h) => h?.name === n)))
+    : new Set<string>();
+  const voters = [...writing.filter((n) => !dictated(spec.implements, n)), ...typeWriting];
+  const types = kind === 'type'
+    ? [...scanAllSpecs({ memberDepth: 0 }).types.filter((t) => t.id !== candidateId), { id: candidateId ?? '', methods: Array.isArray(spec.methods) ? spec.methods : [] }]
+    : scanAllSpecs({ memberDepth: 0 }).types;
+  const own = [
+    ...ownContractMethodNames(contracts, (contract, method) => dictated(contract.implements, method)),
+    ...ownTypeMethodNames(types, (typeId, method) => typeId === candidateId && typeWriting.has(method)),
+  ];
   const casing = methodCasingFor(loadProjectConfig()?.rules?.naming, castingVoters(own, voters));
   const problems: string[] = [];
   const judge = (name: unknown, what: 'method' | 'param' | 'field', where: string, isNew: boolean): void => {
@@ -420,7 +431,9 @@ function introducedNameProblems(kind: WritableSpecKind, candidate: unknown, stor
   for (const m of methods) {
     const before = held?.methods?.find((h) => h?.name === m?.name);
     judge(m?.name, 'method', `method "${String(m?.name)}"`, !before);
-    if (kind === 'interface' && !before && typeof m?.name === 'string' && !dictated(spec.implements, m.name)
+    // A new contract or type method is judged in the project's method casing (a contract's
+    // methods an `alias::name` extension point declares are the producer's to name).
+    if (!before && typeof m?.name === 'string' && (kind === 'type' || !dictated(spec.implements, m.name))
       && identifierProblem(m.name, 'method') === null && !fitsMethodCasing(m.name, casing)) {
       problems.push(`method "${m.name}": not an identifier in this project's method casing (${casing}) — sdd_rename_method refuses it the same way`);
     }

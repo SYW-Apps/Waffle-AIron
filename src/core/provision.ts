@@ -73,7 +73,7 @@ import { getProjectRoot, runWithProjectRoot, ensureDir, listFilesRecursive, remo
 import { readYamlFile, writeYamlFile } from '../utils/yaml.js';
 import { WaironError } from '../utils/errors.js';
 import { identifierProblem, reservedWordProblem } from '../models/identifiers.js';
-import { castingVoters, methodCodeNames, ownContractMethodNames, siblingNamesOf, type VotingContract } from '../models/method-names.js';
+import { castingVoters, methodCodeNames, ownContractMethodNames, ownTypeMethodNames, siblingNamesOf, type VotingContract } from '../models/method-names.js';
 import { languageOfSourcePath } from '../models/code-model.js';
 import { aliasGrammarProblem, admits, declaredMembers, DesignDepthSchema, methodCasingFor, readExternalSource, type ExternalDeclaration, type ExternalSource, effectiveProjectId, memberLocationOf, parseMemberSource, requiredPolicies, EXTERNAL_ALIAS_RE, type InternalizeDestination, type MemberDeclaration, type MemberKind, type MemberStorage, type PackRequirement, type PackSelection, type ProjectConfig } from '../models/project.js';
 // extension_orchestrator: the installed packs a member's required packs are pinned from.
@@ -4518,7 +4518,9 @@ export function projectMethodCasing(contracts: readonly InterfaceSpec[], renamin
     return names.has(name);
   };
   const own = contracts.filter((i) => (owners.get(i.id) ?? '') === '');
-  const others = ownContractMethodNames(own, taken);
+  // The project's own types' methods vote beside its contracts' (naming_rule_config.methodCasingFor).
+  const ownTypes = loadTypeSpecs().filter((t) => (owners.get(t.id) ?? '') === '');
+  const others = [...ownContractMethodNames(own, taken), ...ownTypeMethodNames(ownTypes)];
   return methodCasingFor(projectConfigRepository.load()?.rules?.naming, castingVoters(others, renaming?.to !== undefined ? [renaming.to] : []));
 }
 

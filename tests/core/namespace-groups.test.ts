@@ -33,7 +33,7 @@ import {
 } from '../../src/core/specs.js';
 import { moveSpec, renameSpecId } from '../../src/core/provision.js';
 import { deleteSpec, writeSpec } from '../../src/core/authoring.js';
-import type { GroupSpec } from '../../src/models/specs.js';
+import { misplacedGroupMembers, type GroupSpec } from '../../src/models/specs.js';
 
 const now = '2026-01-01T00:00:00.000Z';
 
@@ -165,6 +165,26 @@ describe.each([['nested'], ['flat']] as const)('namespace groups, %s layout', (l
     expect(loadComponentSpec('gateway')?.group).toBeUndefined();
   });
 
+  it("an owned member's files sit with its owner and follow the owner's regroup", () => {
+    saveGroupSpec(group('invoicing', 'components', { subsystem: 'billing' }));
+    saveGroupSpec(group('payments', 'components', { subsystem: 'billing' }));
+    addComponent('ledger_repo', { componentType: 'Repository', owns: ['ledger_store'], group: 'invoicing' });
+    addComponent('ledger_store', { componentType: 'Store' });
+    const before = filesOf('ledger_store');
+    expect(before).toEqual(flat
+      ? ['.wai/specs/components/invoicing/ledger_store.yaml', '.wai/specs/interfaces/invoicing/iledger_store.yaml', '.wai/specs/implementations/invoicing/ledger_store_impl.yaml']
+      : ['.wai/specs/billing/invoicing/ledger_repo/ledger_store/.index.yaml', '.wai/specs/billing/invoicing/ledger_repo/ledger_store/.interface.yaml', '.wai/specs/billing/invoicing/ledger_repo/ledger_store/.implementation.yaml']);
+    for (const f of before) expect(fs.existsSync(path.join(proj, f)), f).toBe(true);
+
+    saveComponentSpec(component('ledger_repo', { componentType: 'Repository', owns: ['ledger_store'], group: 'payments' }));
+    invalidateSpecCache();
+    const after = filesOf('ledger_store');
+    expect(after.every((f) => f.includes('payments')), after.join(', ')).toBe(true);
+    for (const f of after) expect(fs.existsSync(path.join(proj, f)), f).toBe(true);
+    for (const f of before) expect(fs.existsSync(path.join(proj, f)), `${f} left behind`).toBe(false);
+    expect(loadComponentSpec('ledger_store')?.componentType).toBe('Store');
+  });
+
   it('a subsystem regroup moves its whole folder (nested) or its file (flat), and an ungroup moves it back', () => {
     saveGroupSpec(group('domains', 'subsystems'));
     const before = rel(proj, getSubsystemPath('ledger'));
@@ -285,5 +305,37 @@ describe.each([['nested'], ['flat']] as const)('namespace groups, %s layout', (l
     expect(rel(proj, getSubsystemPath('ledger'))).toBe(flat ? '.wai/specs/subsystems/core/areas/ledger.yaml' : '.wai/specs/core/areas/ledger/.index.yaml');
     expect(fs.existsSync(getSubsystemPath('ledger'))).toBe(true);
     expect(loadSubsystemSpec('ledger')?.group).toBe('areas');
+  });
+});
+
+describe('GROUP_MISPLACED judges an owned member by its owner (integrity_rules.groups step 9)', () => {
+  const input = (memberFile: string) => ({
+    groups: [group('invoicing', 'components', { subsystem: 'billing' })],
+    groupFiles: { invoicing: 'p/.wai/specs/components/invoicing/.index.yaml' },
+    subsystems: [],
+    components: [{ id: 'repo', group: 'invoicing', subsystem: 'billing', owns: ['store'] }, { id: 'store', subsystem: 'billing', owns: [] }],
+    interfaces: [], implementations: [], subsystemFiles: {},
+    componentFiles: { repo: 'p/.wai/specs/components/invoicing/repo.yaml', store: memberFile },
+    interfaceFiles: {}, implementationFiles: {},
+  });
+  it('flat: a member outside its owner\'s group folder is misplaced; one beside its owner is not', () => {
+    expect(misplacedGroupMembers(input('p/.wai/specs/components/store.yaml')).map((m) => [m.id, m.expectedDir])).toEqual([['store', 'p/.wai/specs/components/invoicing']]);
+    expect(misplacedGroupMembers(input('p/.wai/specs/components/invoicing/store.yaml'))).toEqual([]);
+  });
+  it('a member naming its own group still sits with an ungrouped owner; nested, inside the owner\'s folder', () => {
+    const base = input('p/.wai/specs/components/invoicing/store.yaml');
+    const ungroupedOwner = {
+      ...base,
+      components: [{ id: 'repo', subsystem: 'billing', owns: ['store'] }, { id: 'store', group: 'invoicing', subsystem: 'billing', owns: [] }],
+      componentFiles: { repo: 'p/.wai/specs/components/repo.yaml', store: 'p/.wai/specs/components/invoicing/store.yaml' },
+    };
+    expect(misplacedGroupMembers(ungroupedOwner).map((m) => [m.id, m.expectedDir])).toEqual([['store', 'p/.wai/specs/components']]);
+    const nested = {
+      ...base,
+      groupFiles: { invoicing: 'p/.wai/specs/billing/invoicing/.index.yaml' },
+      subsystemFiles: { billing: 'p/.wai/specs/billing/.index.yaml' },
+      componentFiles: { repo: 'p/.wai/specs/billing/invoicing/repo/.index.yaml', store: 'p/.wai/specs/billing/store/.index.yaml' },
+    };
+    expect(misplacedGroupMembers(nested).map((m) => [m.id, m.expectedDir])).toEqual([['store', 'p/.wai/specs/billing/invoicing/repo/store']]);
   });
 });

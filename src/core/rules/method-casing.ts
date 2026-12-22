@@ -73,7 +73,7 @@ const resolvers = new WeakMap<RuleContext, (specId: string) => string>();
 
 /**
  * rule_context.methodCasingOf — the method casing of the project that owns the
- * spec. Each project's own contract method names are collected on first ask
+ * spec. Each project's own contract and type method names are collected on first ask
  * and kept for the run — drafts vote; a method a contract takes from another
  * project's extension point does not, and neither does a contained member
  * project's contract. The configured `methods` casing in force for the spec's
@@ -102,6 +102,11 @@ function resolverFor(ctx: RuleContext): (specId: string) => string {
       if (ctx.projectOf(intf.id) !== project) continue;
       const dictated = extensionPointMethodNames(ctx, intf.id, intf.implements);
       for (const m of intf.methods) if (!dictated.has(m.name)) names.push(m.name);
+    }
+    // The project's own types' methods vote beside its contracts' (naming_rule_config.methodCasingFor).
+    for (const type of ctx.types) {
+      if (type.id.includes('::') || ctx.projectOf(type.id) !== project) continue;
+      for (const m of type.methods ?? []) if (typeof m?.name === 'string') names.push(m.name);
     }
     observedByProject.set(project, names);
     return names;

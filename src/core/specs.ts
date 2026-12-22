@@ -5074,12 +5074,15 @@ export class SpecWorkspace {
     // (patterns never own patterns, so it is exactly one level). The owner is
     // one of the id's own project: a member's Repository owning a component
     // of the same local id is another project's, and its folder is not a home.
+    // In the flat layout an owned member's file sits beside its owner's, in the
+    // folder the owner's group chain names (spec_index.componentPath step 3).
     const owner = findOwner(id, index.components.filter((c) => this.inHomeOf(c.id, id)));
     if (owner) {
       const ownerPath = index.paths.component[owner.id];
       if (ownerPath && ownerPath.endsWith('.index.yaml')) {
         return path.join(path.dirname(ownerPath), id, '.index.yaml');
       }
+      if (ownerPath) return path.join(path.dirname(ownerPath), `${id}.yaml`);
     }
 
     if (subsystemId) {
@@ -5194,10 +5197,17 @@ export class SpecWorkspace {
     return group ? groupChain(group, groups).map((id) => splitNamespace(id).localId) : [];
   }
 
-  /** The group folders a component's flat contract or implementation file sits in (the component's group chain). */
+  /** The group folders a component's flat contract or implementation file sits in (the component's group chain; an owned member's owner's). */
   private contractGroupSegments(componentId: string | undefined): string[] {
     if (componentId === undefined) return [];
-    return this.groupSegments(this.scanAll().components.find((c) => c.id === componentId)?.group);
+    return this.groupSegments(this.placingGroup(componentId));
+  }
+
+  /** The group whose folder a component's flat files sit in: its owner's for a pattern's owned member, else its own. */
+  private placingGroup(componentId: string): string | undefined {
+    const index = this.scanAll();
+    const owner = findOwner(componentId, index.components.filter((c) => this.inHomeOf(c.id, componentId)));
+    return (owner ?? index.components.find((c) => c.id === componentId))?.group;
   }
 
   /** The specs folder of the root (the bound project or the part) holding a file. */
@@ -5280,9 +5290,24 @@ export class SpecWorkspace {
       renamePath(from, to);
       this.pruneEmptyFolders(path.dirname(from), this.specsFolderHolding(recorded));
     } else {
+      // A pattern's owned members that sat beside it move with it (spec_registry.save step 8).
+      const index = this.scanAll();
+      const members = (spec.owns ?? [])
+        .map((m) => splitNamespace(m).localId)
+        .filter((m) => m !== spec.id && this.inHomeOf(spec.id, m))
+        .map((m) => ({ id: m, file: index.paths.component[m] }))
+        .filter((m): m is { id: string; file: string } => m.file !== undefined && !m.file.endsWith('.index.yaml') && samePlace(path.dirname(m.file), path.dirname(recorded)));
+      const memberMoves = members.map((m) => ({ id: m.id, from: m.file, to: path.join(path.dirname(target), path.basename(m.file)) }));
+      for (const move of memberMoves) {
+        this.assertHomeWritable(move.to);
+        if (ioFiles.exists(move.to)) throw new Error(`Refusing to move component "${move.id}" with its owner "${spec.id}" to ${path.relative(this.rootDir, move.to)}: another file already holds it.`);
+      }
       ensureDir(path.dirname(target));
       renamePath(recorded, target);
+      for (const move of memberMoves) renamePath(move.from, move.to);
       this.pruneEmptyFolders(path.dirname(recorded), this.flatFolderHolding(recorded, 'components'));
+      dropScannedIndexes();
+      for (const move of memberMoves) this.placeContractFiles(move.id, this.groupSegments(spec.group));
     }
     dropScannedIndexes();
     this.placeContractFiles(spec.id, this.groupSegments(spec.group));
@@ -6309,7 +6334,8 @@ export class SpecWorkspace {
   private settleGroupMembers(groupIds: Set<string>): void {
     const index = this.scanAll();
     for (const c of index.components) {
-      if (c.group !== undefined && groupIds.has(c.group)) this.placeContractFiles(c.id, this.groupSegments(c.group));
+      const placing = this.placingGroup(c.id);
+      if (placing !== undefined && groupIds.has(placing)) this.placeContractFiles(c.id, this.groupSegments(placing));
     }
   }
 
