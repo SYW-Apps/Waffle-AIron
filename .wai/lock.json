@@ -4,31 +4,17 @@
     "algorithm": "sha256+design+policy",
     "digest": "fc1cec53c7d10412103e0a0cd2b4d32b10ab297b4bbe09dd9030bce597941338"
   },
-  "lockedAt": "2026-12-22T17:31:23.222Z",
+  "lockedAt": "2026-12-22T18:11:33.061Z",
   "lockedBy": {
-    "id": "claude-code",
-    "source": "agent"
+    "id": "Robbe-Vr <robbe.vrijenhoek@kpnmail.nl>",
+    "source": "git"
   },
-  "lockedVia": "claude-code",
-  "review": {
-    "stateId": "sha256+design+policy:fc1cec53c7d10412103e0a0cd2b4d32b10ab297b4bbe09dd9030bce597941338",
-    "by": "agent",
-    "reviewer": {
-      "id": "claude-code",
-      "source": "agent"
-    },
-    "session": "d188698d-450c-453d-a754-e3503482a408",
-    "verdict": "approved",
-    "at": "2026-12-22T17:29:57.124Z",
-    "round": 5,
-    "kind": "sweep"
-  },
-  "validatorVersion": "7.0.0-dev.71",
+  "validatorVersion": "7.0.0-dev.69",
   "validationResult": {
     "valid": true,
     "errors": 0,
     "warnings": 0,
-    "notices": 148
+    "notices": 2
   },
   "status": "ready",
   "projectId": "waffle-airon",
@@ -2188,12 +2174,12 @@
   },
   "code": {
     "analyzer": {
-      "validatorVersion": "7.0.0-dev.71",
+      "validatorVersion": "7.0.0-dev.69",
       "doctrineDigest": "2c49a055da12a5724560e64a520a80611626b4ee7410e78ccc74975a38a02418",
       "grade": "exact"
     },
     "errors": 0,
-    "warnings": 0,
+    "warnings": 2,
     "notices": 127
   }
 }
