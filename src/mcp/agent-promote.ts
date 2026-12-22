@@ -1,6 +1,5 @@
-import { processes } from '../io/index.js';
 import { getProjectRoot } from '../utils/fs.js';
-import { ownInvocation, stripAnsi, type Invocation, type LockRunner } from './agent-lock.js';
+import { ownInvocation, runProcess, stripAnsi, type Invocation, type LockRunner } from './agent-lock.js';
 
 // ---------------------------------------------------------------------------
 // agent_promotion_result — what sdd_promote_stage answers, and the unattended
@@ -61,9 +60,7 @@ export async function promoteStage(
   try {
     // Step 1.
     // A test passes its own runner; otherwise the shared process adapter, no shell, output piped.
-    output = options.run
-      ? options.run(invocation.command, args, root)
-      : processes.run(invocation.command, args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 10 * 60 * 1000 });
+    output = (options.run ?? runProcess)(invocation.command, args, root, invocation.env);
   } catch (e) {
     return { promoted: false, dryRun: false, output: stripAnsi(failureOutput(e)).trim() };
   }
