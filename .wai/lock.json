@@ -2,16 +2,16 @@
   "format": 4,
   "stateId": {
     "algorithm": "sha256+design+policy",
-    "digest": "9936b89680593db23747ac9c0b3afb81234be3933b5ea37facffa2499f62081e"
+    "digest": "1a9d93eac62a970d2d2fea1cde9dc935cb891a4810329f6fdaf99f8c8581e6ba"
   },
-  "lockedAt": "2026-12-22T18:59:42.587Z",
+  "lockedAt": "2026-12-22T19:18:51.162Z",
   "lockedBy": {
     "id": "claude-code",
     "source": "agent"
   },
   "lockedVia": "claude-code",
   "review": {
-    "stateId": "sha256+design+policy:9936b89680593db23747ac9c0b3afb81234be3933b5ea37facffa2499f62081e",
+    "stateId": "sha256+design+policy:1a9d93eac62a970d2d2fea1cde9dc935cb891a4810329f6fdaf99f8c8581e6ba",
     "by": "agent",
     "reviewer": {
       "id": "claude-code",
@@ -19,8 +19,8 @@
     },
     "session": "d188698d-450c-453d-a754-e3503482a408",
     "verdict": "approved",
-    "at": "2026-12-22T18:57:41.440Z",
-    "round": 4,
+    "at": "2026-12-22T19:16:30.455Z",
+    "round": 3,
     "kind": "sweep"
   },
   "validatorVersion": "7.0.0-dev.71",
@@ -478,7 +478,7 @@
     ".wai/specs/implementations/cli_producer_adapter_impl.yaml": "8912d8673b69fe7216636bb24fa560099b74588538c52a3084ea78e8b7333519",
     ".wai/specs/implementations/cli_remote_adapter_impl.yaml": "03b106d66874a4a8c5256e7abbb85966f23be430caef418acac573589133b0c3",
     ".wai/specs/implementations/cli_rules_adapter_impl.yaml": "292d0a13ca35dfb926a19dce8ba1a3fd723d705d89cb4611a05be747bde1dbae",
-    ".wai/specs/implementations/cli_runner_impl.yaml": "d8675a6a95579f41909c629aabd5a7f17649c6ecbebc50cba5444ce0baf90f72",
+    ".wai/specs/implementations/cli_runner_impl.yaml": "283d601adc4cef42662015c17c7b656257140072e1f214b15e2caf3b135a59b6",
     ".wai/specs/implementations/cli_skills_adapter_impl.yaml": "474f9b058c52e74e6b2b41ec9c77fc39f21945949d88aa4c958ef0bed298ec4f",
     ".wai/specs/implementations/cli_surfaces_client_adapter_impl.yaml": "023ce11a35d9f8f2684e1acdfe116d9c476f4d9a451d10987c4a83743cb3edad",
     ".wai/specs/implementations/cli_upgrade_adapter_impl.yaml": "c5ecf287fad973bf799d6cdd999500f2779a8c7d0fc83e8c13c213379c59bb0f",
@@ -833,7 +833,7 @@
     ".wai/specs/implementations/val_rules/edge_verdicts_impl.yaml": "770a0dd9a4e2811ccabef06714f970b7cb018b7edbf1f8c1d261bcbb0fb8284f",
     ".wai/specs/implementations/val_rules/extension_rules_impl.yaml": "eb51c7e104d03c9d953850aa88595bfd12774d4df693ec26ef06357aae091862",
     ".wai/specs/implementations/val_rules/heuristic_rules_impl.yaml": "f0e8b86742bcff2e1589a7daf95146ffd14050547358297b092d06f4171b02f4",
-    ".wai/specs/implementations/val_rules/integrity_rules_impl.yaml": "ba43622a7ffde66240e9418729381cc3789cbed6057f71b34cc3546c4c475bc1",
+    ".wai/specs/implementations/val_rules/integrity_rules_impl.yaml": "187432c6f3987567a7414d48c7b4f606ed3bb9d14e51a4d7910c250ef4de13af",
     ".wai/specs/implementations/val_rules/intrinsic_rules_impl.yaml": "1a768ad642ee18ba724c501b33f610c9a694e464f73a83c5e0ddb327373f693e",
     ".wai/specs/implementations/val_rules/narrative_graph_projector_impl.yaml": "2e03b6c7000ac16647dab8139bdcac28388d3ecb4c3506903df4944ed283044d",
     ".wai/specs/implementations/val_rules/narrative_rules_impl.yaml": "99c6f190bce42ee86fb1e46b8009e68591bf56f1eb6e9f20e1147890258689cb",
@@ -1702,7 +1702,7 @@
     ".wai/specs/types/modelled_call.yaml": "7176eb0880558c8df7f22cb4f5c408f6e9a49abb9aa2462df76d1c8f52efce63",
     ".wai/specs/types/module_imports.yaml": "fb573b4017ff3b54b3d0f633319237b1c78412fe36fb642e00e515c1c4c0b0e7",
     ".wai/specs/types/named_openapi_spec.yaml": "77e01b1442b6e9bb7e24348b81226a428fdb93ffafc2cb0b5e9b15e6a6ee37e4",
-    ".wai/specs/types/naming_rule_config.yaml": "936bd584c206894a297ec91941567b25b2cf3fe850f192e0429dd0ac70564a39",
+    ".wai/specs/types/naming_rule_config.yaml": "1b652fe0fb88b94e070ae34a11b362e3b7c1c4d4c31472f7b9092b27977f79b1",
     ".wai/specs/types/narrative_edge.yaml": "84160e527766cd75046a21c0973e1db746089dc798d8356cc29843a39a558c13",
     ".wai/specs/types/narrative_reach.yaml": "f37675ce95f9c8a6d2feb0b702194a73ce9ce46ed2f951ecbf1fd206475e90f0",
     ".wai/specs/types/narrative_step.yaml": "f2e1aa46077d796ac3761ecc328d670a7865272f822e2c276cb51483eba7432a",
@@ -2182,7 +2182,7 @@
   "parts": {
     "catalogue": "ab8ae6eba25071dfc731fc04110fe9255308b90690e8ad888a0a2f9e1b7dfbbb",
     "composition": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
-    "design": "6ba424d5845ed4c3571e9479ec1c93fb92e1ea056c6377f3dd5d2aef45eb496b",
+    "design": "10426ef1763c5ade96002d4d1145a51e3524127d3f056816fc6d821e2824bbca",
     "rules": "4a60b488dd62b4e35c19f985d3270f68efb5079a629a91ce3f665cd87a51c0c4",
     "selections": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },

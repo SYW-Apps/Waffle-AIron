@@ -1882,8 +1882,9 @@ methods:
         description: >-
           Read the bound project's own components, and move each misplaced component
           (GROUP_MISPLACED) with its contract and implementation files together to the folder
-          GROUP_MISPLACED names (its group's, or for a pattern's owned member its owner's), printing
-          every move; ids and contents never change
+          GROUP_MISPLACED names (its group's, or for a pattern's owned member its owner's), a flat
+          pattern taking the owned members that sat beside it along in the same run, printing every
+          move; ids and contents never change
         type: call
         targetComponent: cli_core_adapter
         targetMethod: loadComponentSpecs
@@ -5613,4 +5614,4 @@ lint:
           repair plans, generated files, skills, lock, packs, baselines, plugins, MCP)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-22T18:27:23.736Z'
+updatedAt: '2026-12-22T19:02:22.293Z'
