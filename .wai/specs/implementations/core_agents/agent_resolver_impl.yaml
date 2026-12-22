@@ -476,33 +476,34 @@ methods:
           returns, transitively through their types' fields and a signature type's params and
           returns) and, for each named scalar stating a wire format, append to the brief's
           typeMapping one line naming the type, the primitive it holds and its wire form (the `as`
-          it travels as, its grammar or regex, its time zone, its bool spellings, its example), and
-          for each enum whose values state wire spellings one line naming the type and each value
-          with its wire spelling; the lines follow the dialect's mapping lines, or stand alone when
-          the language has no type table, and are rendered into the '## Types in <language>' section
-          (else a '## Wire formats' section of their own), saying once that the code writes and
-          reads each value in exactly that form on the project's wire, the same in every language,
-          while the contract keeps the neutral type. Deadline: for each contract method the record
-          implements whose deadline policy is required or optional, one line in a '## Deadlines'
-          section naming the method, its policy (required: every caller passes one; optional: a
-          caller may) and its limit when it states one (the upper bound a deadline may carry), and
-          saying once how the code carries it, naming exactly the carriers the parameter check
-          accepts without injectedParams (conformance_rules_impl.paramConformance deadlineParam):
-          ONE parameter the contract does not list, leading in Go and trailing elsewhere by the
-          language's convention, that is either typed as a cancellation or context mechanic of the
-          not-neutral list (a context.Context in Go, a CancellationToken in C#, an AbortSignal in
-          TypeScript, a Rust cancellation type — tokio_util's CancellationToken, the futures crate's
-          AbortHandle or AbortRegistration — or Python's anyio or trio CancelScope; a reference or
-          pointer to one, or a path-qualified spelling, counts the same) or left unannotated under
-          one of the names ct, ctx, cancellationToken, cancel, signal, abortSignal, deadline,
-          timeout. Any other carrier — a typed timeout argument (`timeout: number`, a TimeSpan), an
-          options object holding a signal — is declared in the implementation's injectedParams; a
-          request handle such as HttpContext is no deadline carrier and is declared there too. Never
-          a contract parameter (DEADLINE_RESTATED, RUNTIME_MECHANIC_IN_CONTRACT). For Go it says
-          plainly that no Go parameter reader exists, so the leading `ctx context.Context` is the
-          convention to follow and is not checked. The section names the position for the record's
-          language when one is known, else states the rule. A record that reaches no wire format and
-          implements no method with a deadline gets none of these lines
+          it travels as, its grammar or regex, its time zone, its bool spellings, an open value's
+          format, its example), and for each enum whose values state wire spellings one line naming
+          the type and each value with its wire spelling; the lines follow the dialect's mapping
+          lines, or stand alone when the language has no type table, and are rendered into the '##
+          Types in <language>' section (else a '## Wire formats' section of their own), saying once
+          that the code writes and reads each value in exactly that form on the project's wire, the
+          same in every language, while the contract keeps the neutral type. Deadline: for each
+          contract method the record implements whose deadline policy is required or optional, one
+          line in a '## Deadlines' section naming the method, its policy (required: every caller
+          passes one; optional: a caller may) and its limit when it states one (the upper bound a
+          deadline may carry), and saying once how the code carries it, naming exactly the carriers
+          the parameter check accepts without injectedParams
+          (conformance_rules_impl.paramConformance deadlineParam): ONE parameter the contract does
+          not list, leading in Go and trailing elsewhere by the language's convention, that is
+          either typed as a cancellation or context mechanic of the not-neutral list (a
+          context.Context in Go, a CancellationToken in C#, an AbortSignal in TypeScript, a Rust
+          cancellation type — tokio_util's CancellationToken, the futures crate's AbortHandle or
+          AbortRegistration — or Python's anyio or trio CancelScope; a reference or pointer to one,
+          or a path-qualified spelling, counts the same) or left unannotated under one of the names
+          ct, ctx, cancellationToken, cancel, signal, abortSignal, deadline, timeout. Any other
+          carrier — a typed timeout argument (`timeout: number`, a TimeSpan), an options object
+          holding a signal — is declared in the implementation's injectedParams; a request handle
+          such as HttpContext is no deadline carrier and is declared there too. Never a contract
+          parameter (DEADLINE_RESTATED, RUNTIME_MECHANIC_IN_CONTRACT). For Go it says plainly that
+          no Go parameter reader exists, so the leading `ctx context.Context` is the convention to
+          follow and is not checked. The section names the position for the record's language when
+          one is known, else states the rule. A record that reaches no wire format and implements no
+          method with a deadline gets none of these lines
         type: local
       - stepNumber: 23
         description: >-
@@ -555,4 +556,4 @@ lint:
           resolveLayer (:290).
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-17T21:45:51.152Z'
+updatedAt: '2026-12-22T23:10:09.337Z'

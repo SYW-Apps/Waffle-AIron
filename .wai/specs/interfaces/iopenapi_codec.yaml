@@ -26,13 +26,14 @@ methods:
       a string whose `enum` is its spellings, and comes back a named scalar holding bool with those
       spellings, never an enum of them); a named component of type string carrying `enum` and
       neither mark into an enum type; a named component whose schema is one primitive's (no
-      properties) into a named scalar holding it, so a wairon-rendered document round-trips; a wire
-      form reads back too: a named scalar component carrying `x-wairon-holds` holds that primitive —
-      never the primitive its schema's type and format would state; one carrying
-      `x-wairon-wire-spellings` without it holds bool — and its wire `as` is read only from
-      `x-wairon-wire-as`, exactly as stated, a component without that mark having no `as` whatever
-      its schema's type (so a bool with spellings and no `as` reads back with no `as`, and a date
-      with a grammar and an explicit `as: string` keeps it), with `pattern` its regex,
+      properties) into a named scalar holding it, so a wairon-rendered document round-trips; a
+      component carrying `x-wairon-holds: any` into an open value with the format
+      `x-wairon-wire-format` names; a wire form reads back too: a named scalar component carrying
+      `x-wairon-holds` holds that primitive — never the primitive its schema's type and format would
+      state; one carrying `x-wairon-wire-spellings` without it holds bool — and its wire `as` is
+      read only from `x-wairon-wire-as`, exactly as stated, a component without that mark having no
+      `as` whatever its schema's type (so a bool with spellings and no `as` reads back with no `as`,
+      and a date with a grammar and an explicit `as: string` keeps it), with `pattern` its regex,
       `x-wairon-wire-grammar` its grammar, `x-wairon-time-zone` its time zone,
       `x-wairon-wire-spellings` its bool spellings (`{true: <spelling>, false: <spelling>}`) and
       `example` its example; an enum component carrying `x-wairon-enum-wire` reads its value names
@@ -218,34 +219,36 @@ methods:
       null, a union oneOf its $refs, `async T` as T, a named type a $ref, an enum a string component
       with its values, a named scalar the schema of what it holds, a field's description carried on
       its property; a non-canonical position unconstrained with a description naming it). The schema
-      is the WIRE form, since that is what a client sends and reads: a named scalar with a wire
-      format writes `type` from its `as` (no date or date-time `format` when the wire carries text
-      of its own grammar), the stated `as` itself as `x-wairon-wire-as` whenever the design states
-      one and never when it does not, `pattern` from its regex, `x-wairon-wire-grammar`,
-      `x-wairon-time-zone`, its bool spellings as the `enum` of a string with
-      `x-wairon-wire-spellings` holding `{true: <spelling>, false: <spelling>}`, its example as
-      `example`, and the primitive it holds as `x-wairon-holds` whenever the written schema's type
-      and format do not state that primitive — when the wire carries another (`as`), and also when a
-      date or datetime scalar's grammar leaves out the `format` its plain rendering carries, or a
-      bool's spellings write it as a string — so an import rebuilds what it holds from the one mark
-      and its `as` from the other, never from the schema's type; an enum whose values state wire
-      spellings lists the wire spellings (a value's wire, else its name) as its `enum` and maps each
-      value name to its spelling under `x-wairon-enum-wire`, so an import reads the names back. A
-      plain `date` with no wire format exports as `format: date`, as before. Which `x::name` is
-      foreign is decided by the context's declared aliases (open_api_render_context.declaredAliases:
-      the project's externals and members). A type named `alias::name` whose prefix IS a declared
-      alias — one an operation names, or a guard's or capability's failure type — resolves strictly
-      from that external's pinned snapshot (or that member project's surface as it exports it now)
-      in the context: when the context holds no snapshot for it, or the snapshot holds no such type,
-      it is unresolved, never taken for an own type that happens to carry the same local name. An
-      `x::name` whose prefix is no declared alias — an own subsystem-qualified reference
-      (`billing::entry`, held in the closure as `entry`), or a producer closure's own qualified
-      reference inside that producer's closure — keeps the own-type resolution, its suffix fallback
-      included. A type is identified by the project that owns it and its id there, so one reached
-      under two aliases, under a member's project id, or through another producer's closure is ONE
-      component, keyed `<alias>.<id>` by the first alias the context holds it under; every key
-      matches `^[a-zA-Z0-9._-]+$` (a qualified id's `::` written as `.`), and every $ref names a key
-      the document holds. A general limit, in every type position: the codec resolves only this
+      is the WIRE form, since that is what a client sends and reads: an open value (a named scalar
+      holding any) writes a schema with no `type`, `x-wairon-holds: any` and its format as
+      `x-wairon-wire-format`; a named scalar with a wire format writes `type` from its `as` (no date
+      or date-time `format` when the wire carries text of its own grammar), the stated `as` itself
+      as `x-wairon-wire-as` whenever the design states one and never when it does not, `pattern`
+      from its regex, `x-wairon-wire-grammar`, `x-wairon-time-zone`, its bool spellings as the
+      `enum` of a string with `x-wairon-wire-spellings` holding `{true: <spelling>, false:
+      <spelling>}`, its example as `example`, and the primitive it holds as `x-wairon-holds`
+      whenever the written schema's type and format do not state that primitive — when the wire
+      carries another (`as`), and also when a date or datetime scalar's grammar leaves out the
+      `format` its plain rendering carries, or a bool's spellings write it as a string — so an
+      import rebuilds what it holds from the one mark and its `as` from the other, never from the
+      schema's type; an enum whose values state wire spellings lists the wire spellings (a value's
+      wire, else its name) as its `enum` and maps each value name to its spelling under
+      `x-wairon-enum-wire`, so an import reads the names back. A plain `date` with no wire format
+      exports as `format: date`, as before. Which `x::name` is foreign is decided by the context's
+      declared aliases (open_api_render_context.declaredAliases: the project's externals and
+      members). A type named `alias::name` whose prefix IS a declared alias — one an operation
+      names, or a guard's or capability's failure type — resolves strictly from that external's
+      pinned snapshot (or that member project's surface as it exports it now) in the context: when
+      the context holds no snapshot for it, or the snapshot holds no such type, it is unresolved,
+      never taken for an own type that happens to carry the same local name. An `x::name` whose
+      prefix is no declared alias — an own subsystem-qualified reference (`billing::entry`, held in
+      the closure as `entry`), or a producer closure's own qualified reference inside that
+      producer's closure — keeps the own-type resolution, its suffix fallback included. A type is
+      identified by the project that owns it and its id there, so one reached under two aliases,
+      under a member's project id, or through another producer's closure is ONE component, keyed
+      `<alias>.<id>` by the first alias the context holds it under; every key matches
+      `^[a-zA-Z0-9._-]+$` (a qualified id's `::` written as `.`), and every $ref names a key the
+      document holds. A general limit, in every type position: the codec resolves only this
       project's own type ids and `alias::name` references, so a foreign type written as a bare name
       — one a `*` import supplies, or, for a verb's own E or any operation type, any bare name a
       `use` imports (the projector spells only a guard's or capability's failure type as
@@ -317,4 +320,4 @@ methods:
         type: PortalAuth?
 status: complete
 createdAt: '2026-07-10T23:13:57.188Z'
-updatedAt: '2026-12-15T11:05:22.508Z'
+updatedAt: '2026-12-22T23:10:18.344Z'

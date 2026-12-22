@@ -46,7 +46,9 @@ fields:
     optional: true
   - name: holds
     type: string
-    description: A named scalar's one primitive, in place of fields; only on a value-object that declares it
+    description: >-
+      A named scalar's one primitive (or any, for an open value), in place of fields; only on a
+      value-object that declares it
     optional: true
   - name: formerly
     type: list<string>
@@ -79,4 +81,4 @@ fields:
 methods: []
 sourcePath: src/models/specs.ts
 createdAt: '2026-07-10T23:11:32.022Z'
-updatedAt: '2026-12-14T22:19:01.602Z'
+updatedAt: '2026-12-22T23:10:42.213Z'

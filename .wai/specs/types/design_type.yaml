@@ -2,8 +2,9 @@ kind: value-object
 id: design_type
 name: DesignType
 description: >-
-  One exported type: an entity, value-object (a named scalar when it holds one primitive), signature
-  (a named function type) or enum, with every type position canonical and parsed.
+  One exported type: an entity, value-object (a named scalar when it holds one primitive, an open
+  value when it holds any), signature (a named function type) or enum, with every type position
+  canonical and parsed.
 subsystem: sdd_surfaces
 fields:
   - name: key
@@ -47,7 +48,7 @@ fields:
     optional: false
   - name: holds
     type: string
-    description: A named scalar's primitive
+    description: A named scalar's primitive, or any for an open value
     optional: true
   - name: invariants
     type: list<Invariant>
@@ -83,7 +84,13 @@ fields:
       A kinded value-object's discriminator field: the enum field whose value says which kind a
       value is
     optional: true
+  - name: wire
+    type: wire_format
+    description: >-
+      A named scalar's wire format as the type states it, an open value's format among it, so the
+      export carries what travels as the design says
+    optional: true
 methods: []
 sourcePath: src/models/design-export.ts
 createdAt: '2026-10-04T13:53:30.105Z'
-updatedAt: '2026-12-08T17:59:15.564Z'
+updatedAt: '2026-12-22T23:25:39.214Z'

@@ -119,14 +119,15 @@ methods:
           (type_expression.isMany), `0..1` when the field is optional or its type is `T?`, else `1`;
           no edge to an enum or a named scalar, each a value domain rather than an entity relation.
           An enum node lists its values in place of fields; a signature type node shows its derived
-          text; a named scalar node is drawn compactly, its name with the primitive it holds and no
-          field rows. Groups add containers, never edges: when the types in scope exceed the cluster
-          threshold (400) the client clusters them by TIER — first one cluster per subsystem (shared
-          types under their own), and opening a cluster shows that home's top-level groups as
-          clusters and its ungrouped types as nodes, a group opening into its child groups and its
-          own types the same way — so no view ever draws more than the threshold; cross-cluster
-          edges are aggregated between the clusters shown, as they are between subsystem clusters
-          today. Below the threshold the groups draw as collapsible containers around their types
+          text; a named scalar node is drawn compactly, its name with the primitive it holds (an
+          open value: any and its wire format) and no field rows. Groups add containers, never
+          edges: when the types in scope exceed the cluster threshold (400) the client clusters them
+          by TIER — first one cluster per subsystem (shared types under their own), and opening a
+          cluster shows that home's top-level groups as clusters and its ungrouped types as nodes, a
+          group opening into its child groups and its own types the same way — so no view ever draws
+          more than the threshold; cross-cluster edges are aggregated between the clusters shown, as
+          they are between subsystem clusters today. Below the threshold the groups draw as
+          collapsible containers around their types
         type: local
       - stepNumber: 13
         description: >-
@@ -262,4 +263,4 @@ methods:
     symbol: renderCanvasHtml
 status: complete
 createdAt: '2026-09-20T16:38:14.590Z'
-updatedAt: '2026-12-22T18:17:44.916Z'
+updatedAt: '2026-12-22T23:02:53.279Z'
