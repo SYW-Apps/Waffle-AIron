@@ -42,8 +42,10 @@ function runCli(args: string[], options: { root?: string; invocation?: Invocatio
   const full = [...invocation.args, ...args];
   try {
     const output = options.run
-      ? options.run(invocation.command, full, root)
-      : processes.run(invocation.command, full, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 10 * 60 * 1000 });
+      ? options.run(invocation.command, full, root, invocation.env)
+      : processes.run(invocation.command, full, {
+        cwd: root, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 10 * 60 * 1000, ...(invocation.env ? { env: invocation.env } : {}),
+      });
     return { succeeded: true, output: stripAnsi(output).trim() };
   } catch (e) {
     return { succeeded: false, output: stripAnsi(failureOutput(e)).trim() };
