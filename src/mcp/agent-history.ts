@@ -1,5 +1,6 @@
+import { processes } from '../io/index.js';
 import { getProjectRoot } from '../utils/fs.js';
-import { ownInvocation, runProcess, stripAnsi, type Invocation, type LockRunner } from './agent-lock.js';
+import { ownInvocation, stripAnsi, type Invocation, type LockRunner } from './agent-lock.js';
 import type { CheckpointAction } from '../models/history.js';
 
 // ---------------------------------------------------------------------------
@@ -40,7 +41,11 @@ function runCli(args: string[], options: { root?: string; invocation?: Invocatio
   const invocation = options.invocation ?? ownInvocation();
   const full = [...invocation.args, ...args];
   try {
-    const output = (options.run ?? runProcess)(invocation.command, full, root, invocation.env);
+    const output = options.run
+      ? options.run(invocation.command, full, root, invocation.env)
+      : processes.run(invocation.command, full, {
+        cwd: root, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 10 * 60 * 1000, ...(invocation.env ? { env: invocation.env } : {}),
+      });
     return { succeeded: true, output: stripAnsi(output).trim() };
   } catch (e) {
     return { succeeded: false, output: stripAnsi(failureOutput(e)).trim() };

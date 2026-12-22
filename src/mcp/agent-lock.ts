@@ -61,7 +61,7 @@ export function stripAnsi(text: string): string {
 }
 
 /** The default LockRunner: the shared process adapter, no shell, output piped. */
-export const runProcess: LockRunner = (command, args, cwd, env) =>
+const runProcess: LockRunner = (command, args, cwd, env) =>
   processes.run(command, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 10 * 60 * 1000, ...(env ? { env } : {}) });
 
 /** What a failed run printed: its stdout then stderr. */
