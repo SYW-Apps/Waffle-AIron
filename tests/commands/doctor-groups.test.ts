@@ -150,6 +150,35 @@ describe('doctor --fix repairs type group placement', () => {
     expect(path.dirname(after.component['ledger-store']).endsWith(path.join('posting', 'ledger-store'))).toBe(true);
   });
 
+  it('flat: moves a misplaced pattern with the owned members beside it, and their contracts, in one run', async () => {
+    const REASON = { intent: 'These members belong apart from the rest because they change together.', responsibility: 'Holds exactly the members that serve that one purpose, and nothing else.' };
+    const specs = path.join(rootDir, '.wai', 'specs');
+    const doc = (rel: string, body: Record<string, unknown>): void => writeYamlFile(path.join(specs, ...rel.split('/')), { ...body, createdAt: now, updatedAt: now });
+    doc('subsystems/billing.yaml', { id: 'billing', name: 'billing', description: 'd', parentSystem: 'contracts', publicInterfaces: [], status: 'draft' });
+    for (const [id, type, owns] of [['repo', 'Repository', ['store']], ['store', 'Store', []]] as const) {
+      doc(`components/${id}.yaml`, { id, name: id, description: 'd', subsystem: 'billing', componentType: type, owns, dependsOn: [], status: 'draft', ...(id === 'repo' ? { group: 'ledgering' } : {}) });
+      doc(`interfaces/i${id}.yaml`, { id: `i${id}`, name: `I${id}`, description: 'd', component: id, methods: [{ name: 'run', description: 'd', params: [], returns: 'void' }], status: 'draft' });
+    }
+    invalidateSpecCache();
+    saveGroupSpec({ kind: 'group', id: 'ledgering', name: 'ledgering', holds: 'components', subsystem: 'billing', ...REASON, createdAt: now, updatedAt: now } as any);
+    invalidateSpecCache();
+    const groupDir = path.dirname(scanAllSpecs().paths.group['ledgering']);
+    const misplacedMembers = (): string[] => validateProject().issues.filter((i) => i.code === 'GROUP_MISPLACED').map((i) => i.specId ?? '');
+    expect(misplacedMembers()).toEqual(expect.arrayContaining(['repo', 'irepo']));
+
+    process.chdir(rootDir);
+    setProjectRoot(rootDir);
+    invalidateSpecCache();
+    await runDoctor({ fix: true, yes: true });
+
+    invalidateSpecCache();
+    expect(misplacedMembers()).toEqual([]);
+    const after = scanAllSpecs().paths;
+    expect(path.dirname(after.component['repo'])).toBe(groupDir);
+    expect(path.dirname(after.component['store'])).toBe(groupDir);
+    expect(path.dirname(after.interface['istore'])).toBe(path.join(specs, 'interfaces', 'ledgering'));
+  });
+
   it('says a hand move is needed, not doctor, when the destination is taken', () => {
     saveGroupSpec({ kind: 'group', id: 'alpha', name: 'alpha', createdAt: now, updatedAt: now } as any);
     saveGroupSpec({ kind: 'group', id: 'beta', name: 'beta', createdAt: now, updatedAt: now } as any);

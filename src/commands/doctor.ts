@@ -964,19 +964,33 @@ function repairProjectSpecs(who: string): void {
 function repairGroupPlacement(who: string): void {
   const at = whoPrefix(who);
   try {
+    const moves = placeGroupFiles();
+    if (moves.length > 0) {
+      console.log(`  ${icon('ok')} ${at}Moved ${moves.length} group and grouped file(s) to the folder their group chain names:`);
+      for (const move of moves) console.log(`      ${move}`);
+    }
+  } catch (e) {
+    console.log(`  ${icon('error')} ${at}Group placement repair failed: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+/** The group placement repair's moves, made and described. */
+function placeGroupFiles(): string[] {
+  {
     const own = <T extends { id: string }>(spec: T): boolean => !spec.id.includes('::');
     const groups = loadGroupSpecs().filter(own);
-    if (groups.length === 0) return;
+    if (groups.length === 0) return [];
     const scan = scanAllSpecs();
     const paths = scan.paths;
     const typeGroups = groups.filter((g) => holdsOf(g) === 'types');
+    const components = loadComponentSpecs().filter(own);
     const misplaced: Array<{ kind: string; id: string; file: string; expectedDir?: string; folder: boolean }> = [
       ...misplacedGroupFiles(typeGroups, paths.group, paths.type, loadTypeSpecs().filter(own)).map((m) => ({ ...m, folder: m.kind === 'group' })),
       ...misplacedGroupMembers({
         groups,
         groupFiles: paths.group,
         subsystems: loadSubsystemSpecs().filter(own),
-        components: loadComponentSpecs().filter(own),
+        components,
         interfaces: scan.interfaces.filter(own),
         implementations: scan.implementations.filter(own),
         subsystemFiles: paths.subsystem,
@@ -985,7 +999,7 @@ function repairGroupPlacement(who: string): void {
         implementationFiles: paths.implementation,
       }),
     ];
-    if (misplaced.length === 0) return;
+    if (misplaced.length === 0) return [];
     // Folders already renamed: a later path under one is remapped to where it went.
     const renamed: Array<[string, string]> = [];
     const remap = (p: string): string => {
@@ -1022,14 +1036,21 @@ function repairGroupPlacement(who: string): void {
         ensureDir(expected);
         renamePath(from, to);
         moves.push(`${m.kind} ${m.id}: ${path.relative(getProjectRoot(), from)} → ${path.relative(getProjectRoot(), to)}`);
+        // A flat pattern takes the owned members that sat beside it along (their place is beside it).
+        if (m.kind === 'component') {
+          for (const memberId of components.find((c) => c.id === m.id)?.owns ?? []) {
+            const memberFile = paths.component[memberId];
+            if (memberFile === undefined || memberId === m.id || path.basename(memberFile) === '.index.yaml') continue;
+            const mFrom = remap(path.normalize(memberFile));
+            const mTo = path.join(expected, path.basename(mFrom));
+            if (path.dirname(mFrom) !== path.dirname(from) || pathExists(mTo)) continue;
+            renamePath(mFrom, mTo);
+            moves.push(`component ${memberId}: ${path.relative(getProjectRoot(), mFrom)} → ${path.relative(getProjectRoot(), mTo)}`);
+          }
+        }
       }
     }
-    if (moves.length > 0) {
-      console.log(`  ${icon('ok')} ${at}Moved ${moves.length} group and grouped file(s) to the folder their group chain names:`);
-      for (const move of moves) console.log(`      ${move}`);
-    }
-  } catch (e) {
-    console.log(`  ${icon('error')} ${at}Group placement repair failed: ${e instanceof Error ? e.message : String(e)}`);
+    return moves;
   }
 }
 

@@ -3883,7 +3883,8 @@ function judgeOwnedMember(
   const g = owner.group === undefined ? undefined : sound.get(owner.group);
   if (owner.group !== undefined && g === undefined) return;
   const chain = g !== undefined ? chainIds(g, input.groups) : [];
-  const componentsRoot = up(wanted, chain.length);
+  // The owner's group names where the contract files go, wherever the owner's own file sits now.
+  const componentsRoot = g !== undefined ? up(dirOf(input.groupFiles[g.id]), chain.length) : wanted;
   if (baseOf(componentsRoot) !== 'components') return;
   const sibling = (name: string): string => [`${dirOf(componentsRoot)}/${name}`, ...chain].join('/');
   for (const i of input.interfaces.filter((x) => x.component === id)) {
