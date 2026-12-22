@@ -1,0 +1,35 @@
+kind: value-object
+id: notice_channel_view
+name: NoticeChannelView
+description: >-
+  The review notice settings of the instance or one project as an administrator reads them: never
+  the signing secret, only whether one is set, and never a webhook URL whole (a chat tool's webhook
+  URL is itself a credential).
+subsystem: sdd_host
+fields:
+  - name: publicUrl
+    type: string
+    description: 'Instance view: the public base URL'
+    optional: true
+  - name: webhookUrl
+    type: string
+    description: >-
+      The scheme and host of this level's webhook (`https://hooks.example.com`), when one is set;
+      the path and query are never answered
+    optional: true
+  - name: webhookSigned
+    type: bool
+    description: Whether this level's webhook payload is signed
+    optional: false
+  - name: inheritsWebhook
+    type: bool
+    description: 'Project view: true when the project has no webhook of its own and posts to the instance''s'
+    optional: false
+  - name: recipients
+    type: list<string>
+    description: 'Project view: the configured recipients; absent on the default'
+    optional: true
+methods: []
+sourcePath: src/server/review-notices.ts
+createdAt: '2026-12-21T22:54:11.822Z'
+updatedAt: '2026-12-21T23:04:50.387Z'

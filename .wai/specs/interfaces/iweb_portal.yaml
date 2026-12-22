@@ -2099,6 +2099,103 @@ methods:
       method: GET
       path: /web/dev/findings
     effect: read
+  - name: getInbox
+    description: >-
+      The caller's review notices (review_notice_orchestrator.inbox): the designs waiting for them.
+      CLIENT CONTRACT: the hosted app shows a bell in its top bar with the count, read on start, on
+      focus and once a minute while open; its list names each project, what waits (an approval, or a
+      stopped review series with why), when and by whose agent, opens the project's review page on
+      click, and dismisses an entry.
+    signature: 'getInbox(sessionId: string): list<ReviewNotice>'
+    returns: list<ReviewNotice>
+    params:
+      - name: sessionId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/inbox
+    effect: read
+  - name: dismissInboxEntry
+    description: >-
+      Take one notice out of the caller's inbox (review_notice_orchestrator.dismiss). A web
+      mutation: it takes the same cross-site request check as every other state-changing /web route.
+    signature: 'dismissInboxEntry(sessionId: string, noticeId: string): void'
+    returns: void
+    params:
+      - name: sessionId
+        type: string
+      - name: noticeId
+        type: string
+        description: The notice's id
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/inbox/dismiss
+    effect: write
+  - name: openReviewLink
+    description: >-
+      Where a review link leads (review_notice_orchestrator.openLink): a sign-in is required (the
+      app's `/r/<token>` route signs in first and comes back), then project:read. CLIENT CONTRACT:
+      the app opens the project's review page, saying when the design moved since the notice; an
+      unknown or expired link says so.
+    signature: 'openReviewLink(sessionId: string, token: string): ReviewLinkTarget'
+    returns: ReviewLinkTarget
+    params:
+      - name: sessionId
+        type: string
+      - name: token
+        type: string
+        description: The link's token
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/review-links/{token}
+    effect: read
+  - name: getReviewNoticeChannels
+    description: >-
+      The review notice settings of the instance (no projectId: project:admin at instance scope) or
+      of a project (project:admin over it) (review_notice_orchestrator.channels). CLIENT CONTRACT:
+      the instance admin settings show the public URL and the instance webhook (scheme and host)
+      with whether it is signed; a project's settings show its recipients (the default named when
+      none are set) and whether it posts to its own webhook or the instance's, the webhook itself
+      (scheme and host) shown and editable only to a caller holding project:admin at instance scope.
+    signature: 'getReviewNoticeChannels(sessionId: string, projectId?: string): NoticeChannelView'
+    returns: NoticeChannelView
+    params:
+      - name: sessionId
+        type: string
+      - name: projectId
+        type: string
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/review-notice-channels
+    effect: read
+  - name: setReviewNoticeChannels
+    description: >-
+      Change the review notice settings of the instance or a project
+      (review_notice_orchestrator.configureChannels). The webhook secret field is write-only: the
+      page never shows it, only whether one is set. A web mutation: it takes the same cross-site
+      request check as every other state-changing /web route.
+    signature: >-
+      setReviewNoticeChannels(sessionId: string, change: NoticeChannelChange, projectId?: string):
+      NoticeChannelView
+    returns: NoticeChannelView
+    params:
+      - name: sessionId
+        type: string
+      - name: change
+        type: NoticeChannelChange
+      - name: projectId
+        type: string
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/review-notice-channels
+    effect: write
 status: complete
 createdAt: '2026-07-11T11:33:26.673Z'
-updatedAt: '2026-12-21T21:25:31.206Z'
+updatedAt: '2026-12-21T23:20:42.043Z'

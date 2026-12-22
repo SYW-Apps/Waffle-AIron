@@ -1181,6 +1181,52 @@ methods:
         type: call
         targetComponent: dev_cockpit_orchestrator
         targetMethod: findings
+  - name: getInbox
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Forward the session to review_notice_orchestrator.inbox, and hand back its result for the
+          router to encode
+        type: call
+        targetComponent: review_notice_orchestrator
+        targetMethod: inbox
+  - name: dismissInboxEntry
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Forward the session and the notice id the router decoded to
+          review_notice_orchestrator.dismiss
+        type: call
+        targetComponent: review_notice_orchestrator
+        targetMethod: dismiss
+  - name: openReviewLink
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Forward the session and the token from the path to review_notice_orchestrator.openLink,
+          and hand back its result for the router to encode
+        type: call
+        targetComponent: review_notice_orchestrator
+        targetMethod: openLink
+  - name: getReviewNoticeChannels
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Forward the session and the projectId query (none for the instance) to
+          review_notice_orchestrator.channels, and hand back its result for the router to encode
+        type: call
+        targetComponent: review_notice_orchestrator
+        targetMethod: channels
+  - name: setReviewNoticeChannels
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Forward the session, the decoded change and the projectId (none for the instance) to
+          review_notice_orchestrator.configureChannels, and hand back its result for the router to
+          encode
+        type: call
+        targetComponent: review_notice_orchestrator
+        targetMethod: configureChannels
 status: complete
 createdAt: '2026-07-11T11:36:51.270Z'
-updatedAt: '2026-12-21T19:05:12.126Z'
+updatedAt: '2026-12-21T22:57:21.401Z'

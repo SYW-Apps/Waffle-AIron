@@ -1,0 +1,27 @@
+kind: value-object
+id: notice_channel_settings
+name: NoticeChannelSettings
+description: >-
+  What a hosted instance holds about review notices: the public URL its links are built on, the
+  instance webhook, and each project's settings by record id. One JSON file in the data dir; absent
+  means no webhook, no public URL and every project on the default recipients.
+subsystem: sdd_host
+fields:
+  - name: publicUrl
+    type: string
+    description: >-
+      The instance's public base URL (http or https, no trailing slash) a webhook's link is built
+      on; without it a webhook payload carries the link's path only
+    optional: true
+  - name: webhook
+    type: WebhookChannel
+    description: The instance webhook every project without its own posts to
+    optional: true
+  - name: projects
+    type: map<string, ProjectNoticeSettings>
+    description: Each project's settings by record id; a project absent has none
+    optional: false
+methods: []
+sourcePath: src/server/review-notices.ts
+createdAt: '2026-12-21T22:54:05.097Z'
+updatedAt: '2026-12-21T22:54:05.713Z'

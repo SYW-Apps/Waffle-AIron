@@ -747,27 +747,48 @@ methods:
         targetComponent: host_core_adapter
         targetMethod: approveDesign
       - stepNumber: 9
-        description: Append a redacted audit event without letting a failure fail the approval
+        description: Settle the project's review notices without letting a failure fail the approval
         type: try
         endStep: 11
         catches:
-          - error: audit append failure
+          - error: settle failure
             step: 12
       - stepNumber: 10
+        description: >-
+          Settle the project's review notices: the human approved, so no inbox keeps saying the
+          design waits
+        type: call
+        targetComponent: review_notice_orchestrator
+        targetMethod: settle
+      - stepNumber: 11
+        description: 'Settled: continue to the audit and skip the settle-failure handler'
+        type: jump
+        toStep: 13
+      - stepNumber: 12
+        description: Record the settle failure as a server diagnostic and continue
+        type: local
+      - stepNumber: 13
+        description: Append a redacted audit event without letting a failure fail the approval
+        type: try
+        endStep: 15
+        catches:
+          - error: audit append failure
+            step: 16
+      - stepNumber: 14
         description: >-
           Append the redacted design.approved audit event (security level) naming the project, the
           identity and the approver
         type: call
         targetComponent: audit_repository
         targetMethod: append
-      - stepNumber: 11
+      - stepNumber: 15
         description: On a successful append, continue to the return and skip the audit-failure handler
         type: jump
-        toStep: 13
-      - stepNumber: 12
+        toStep: 17
+      - stepNumber: 16
         description: Record the audit append failure as a server diagnostic and continue
         type: local
-      - stepNumber: 13
+      - stepNumber: 17
         description: Return the recorded approval
         type: return
         outcome: the design review recording the approval
@@ -967,32 +988,53 @@ methods:
         targetComponent: hosted_lock
         targetMethod: execute
       - stepNumber: 16
+        description: Settle the project's review notices without letting a failure fail the lock
+        type: try
+        endStep: 18
+        catches:
+          - error: settle failure
+            step: 19
+      - stepNumber: 17
+        description: >-
+          Settle the project's review notices: the design is locked, so no inbox keeps saying it
+          waits
+        type: call
+        targetComponent: review_notice_orchestrator
+        targetMethod: settle
+      - stepNumber: 18
+        description: 'Settled: continue and skip the settle-failure handler'
+        type: jump
+        toStep: 20
+      - stepNumber: 19
+        description: Record the settle failure as a server diagnostic and continue
+        type: local
+      - stepNumber: 20
         description: >-
           Build a completed ProjectActionOutcome (action project:lock) carrying the lock record of
           the HostedLockOutcome the lock answered
         type: local
-      - stepNumber: 17
+      - stepNumber: 21
         description: Append a redacted audit event without letting a failure fail the action
         type: try
-        endStep: 19
+        endStep: 23
         catches:
           - error: audit append failure
-            step: 20
-      - stepNumber: 18
+            step: 24
+      - stepNumber: 22
         description: >-
           Append the redacted project-lifecycle audit event (security level) naming the approver
           and, for an agent's lock, the label it ran under
         type: call
         targetComponent: audit_repository
         targetMethod: append
-      - stepNumber: 19
+      - stepNumber: 23
         description: On a successful append, continue to the return and skip the audit-failure handler
         type: jump
-        toStep: 21
-      - stepNumber: 20
+        toStep: 25
+      - stepNumber: 24
         description: Record the audit append failure as a server diagnostic and continue
         type: local
-      - stepNumber: 21
+      - stepNumber: 25
         description: Return the completed project action outcome
         type: return
         outcome: the project action outcome
@@ -1025,12 +1067,15 @@ methods:
         targetMethod: existingRoot
       - stepNumber: 6
         description: >-
-          Read, and while the design is not ready and the timeout (none asked: one read) has not
-          elapsed read again
+          Read, and while the design is not ready, its review series has not stopped while the
+          latest agent review asks for changes (only a human can say how to go on then, so the wait
+          answers at once), and the timeout (none asked: one read) has not elapsed, read again
         type: loop
-        condition: the design is not ready and the timeout has not elapsed
+        condition: >-
+          the design is not ready, its series has not stopped on changes, and the timeout has not
+          elapsed
         loopKind: doWhile
-        endStep: 10
+        endStep: 16
       - stepNumber: 7
         description: Wait a short interval (not on the first pass)
         type: local
@@ -1055,8 +1100,51 @@ methods:
         targetMethod: lockReadiness
       - stepNumber: 11
         description: >-
+          Does the call wait (a timeout above 0), and is its notice still open? A call's notice is
+          done once a raise answered a notice (a new one, or one kept earlier) or failed: a raise
+          that answered none (nothing waits for a human yet, say while the agent review is still
+          owed) leaves it open, so a later pass of the same call raises the notice the moment the
+          human holds the next step; a failure closes it, so a broken notice store costs one
+          diagnostic per call, never one per poll
+        type: branch
+        condition: the call waits and its notice is still open
+        onFalseStep: 16
+      - stepNumber: 12
+        description: Raise the notice without letting a failure fail the wait
+        type: try
+        endStep: 14
+        catches:
+          - error: notice failure
+            step: 15
+      - stepNumber: 13
+        description: >-
+          Raise the review notice the readiness calls for (the human's approval the one piece
+          missing, or a stopped series), with the caller and, as the agent label, the caller's token
+          label when it calls with an API key (a web session names none): none when nothing waits
+          for a human; the notice service raises each once per project, identity and kind, and its
+          webhook never fails the wait
+        type: call
+        targetComponent: review_notice_orchestrator
+        targetMethod: raise
+      - stepNumber: 14
+        description: 'Raised (or none called for): continue to the end of this pass and skip the failure handler'
+        type: jump
+        toStep: 16
+      - stepNumber: 15
+        description: >-
+          Record the notice failure as a server diagnostic; the wait goes on and answers the
+          readiness as ever
+        type: local
+      - stepNumber: 16
+        label: pass-end
+        description: >-
+          End of this pass: the loop's condition decides whether to read again (a notice already
+          raised skips to here, keeping the wait going)
+        type: local
+      - stepNumber: 17
+        description: >-
           Return the latest readiness: ready, or naming what is still missing when the timeout
-          elapsed first
+          elapsed first or the review series stopped
         type: return
         outcome: the lock readiness
   - name: cloneProject
@@ -1836,4 +1924,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-12-21T21:33:56.137Z'
+updatedAt: '2026-12-21T23:51:07.793Z'

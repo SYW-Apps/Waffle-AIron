@@ -1,0 +1,40 @@
+id: review_notice_store_impl
+name: Review Notice Store Implementation
+description: >-
+  src/server/review-notices.ts: review-notices.json under the data root, read fresh and replaced
+  under its write lock.
+contract: ireview_notice_store
+sourcePath: src/server/review-notices.ts
+methods:
+  - name: load
+    narrative:
+      - stepNumber: 1
+        description: Read review-notices.json under the data root; absent is no notice
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 2
+        description: >-
+          Parse it, checking each notice's shape (a file that does not parse raises a storage error
+          naming it), and keep those not past their expiry
+        type: local
+      - stepNumber: 3
+        description: Answer them
+        type: return
+        outcome: the notices
+  - name: update
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Under the file's write lock, read the notices fresh, drop the expired, apply the change
+          and replace the file with its answer (a change that throws writes nothing)
+        type: call
+        targetComponent: file_write_lock
+        targetMethod: run
+      - stepNumber: 2
+        description: Answer the notices written
+        type: return
+        outcome: the notices
+status: complete
+createdAt: '2026-12-21T22:55:50.877Z'
+updatedAt: '2026-12-21T22:55:51.070Z'

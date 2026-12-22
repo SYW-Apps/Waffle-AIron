@@ -1,0 +1,24 @@
+kind: value-object
+id: webhook_channel
+name: WebhookChannel
+description: >-
+  An outgoing webhook review notices are posted to, as kept: its URL and, when the payload is
+  signed, the key of the secret repository entry holding the signing secret (the secret itself is
+  never kept here nor answered).
+subsystem: sdd_host
+fields:
+  - name: url
+    type: string
+    description: An http or https URL
+    optional: false
+  - name: secretKey
+    type: string
+    description: >-
+      The secret repository key holding the HMAC-SHA256 secret the payload is signed with
+      (`review-webhook:instance` for the instance, `review-webhook:project:<project id>` for a
+      project: the two forms never collide); absent when the payload is not signed
+    optional: true
+methods: []
+sourcePath: src/server/review-notices.ts
+createdAt: '2026-12-21T22:53:56.644Z'
+updatedAt: '2026-12-21T23:26:40.857Z'

@@ -1,0 +1,592 @@
+id: review_notice_orchestrator_impl
+name: Review Notice Orchestrator Implementation
+description: >-
+  src/server/review-notices.ts: review notices raised from the hosted wait, the inbox, the review
+  links and the notice settings, over the notice and channel stores.
+contract: ireview_notice_orchestrator
+sourcePath: src/server/review-notices.ts
+methods:
+  - name: raise
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Take the notice's kind from the readiness: stopped when its series stopped and the latest
+          agent review asks for changes; approval when the human's approval is the one piece missing
+          (not ready, approver human, no human approval of this identity, and with agent review on
+          the agent review of this identity approves and counts: its round was not a delta round, or
+          the series stopped); none otherwise
+        type: local
+      - stepNumber: 2
+        description: Is there a kind?
+        type: branch
+        condition: the readiness calls for a notice
+        onTrueStep: 4
+        onFalseStep: 3
+      - stepNumber: 3
+        description: 'Answer none: nothing waits for a human'
+        type: return
+        outcome: none
+      - stepNumber: 4
+        description: Read the notices kept
+        type: call
+        targetComponent: review_notice_store
+        targetMethod: load
+      - stepNumber: 5
+        description: Is an unexpired notice of this project, identity and kind already kept?
+        type: branch
+        condition: a kept notice names this project, identity and kind
+        onFalseStep: 7
+      - stepNumber: 6
+        description: 'Answer it: a notice is raised once, so an agent waiting again never repeats it'
+        type: return
+        outcome: the earlier notice
+      - stepNumber: 7
+        description: Read the review notice settings
+        type: call
+        targetComponent: notice_channel_store
+        targetMethod: load
+      - stepNumber: 8
+        description: Choose the recipients
+        type: call
+        targetComponent: review_notice_orchestrator
+        targetMethod: recipients
+      - stepNumber: 9
+        description: Is there no recipient?
+        type: branch
+        condition: no recipient was chosen
+        onFalseStep: 11
+      - stepNumber: 10
+        description: >-
+          Answer none: a notice no one could receive is not raised (the wait still answers what is
+          missing)
+        type: return
+        outcome: none
+      - stepNumber: 11
+        description: >-
+          Build the notice: a new id of 32 random bytes in base64url, the project, the identity, the
+          kind, its sentence (for approval that the design waits for a human approval; for stopped,
+          why the series stopped and that the ledger is the human's to decide on), the recipients,
+          the label of the caller subject's approver identity (ApproverIdentity.label; the master
+          credential's when it has no subject), the agent label given, now, and an expiry seven days
+          out
+        type: local
+      - stepNumber: 12
+        description: >-
+          Keep it beside the others (dropping expired ones), unless a notice of this project,
+          identity and kind was kept since the read at step 4
+        type: call
+        targetComponent: review_notice_store
+        targetMethod: update
+      - stepNumber: 13
+        description: Was a concurrent notice kept first?
+        type: branch
+        condition: the update found a notice of this project, identity and kind kept since step 4
+        onFalseStep: 15
+      - stepNumber: 14
+        description: 'Answer that one: its raise posts and audits it, so this one does neither'
+        type: return
+        outcome: the concurrent notice
+      - stepNumber: 15
+        description: Post it to the webhook, without waiting
+        type: call
+        targetComponent: review_notice_orchestrator
+        targetMethod: deliver
+      - stepNumber: 16
+        description: >-
+          Audit the notice raised without letting a failure fail the raise (after the post, so a
+          failed audit never loses the delivery)
+        type: try
+        endStep: 18
+        catches:
+          - error: audit append failure
+            step: 19
+      - stepNumber: 17
+        description: >-
+          Audit the notice raised (review.notice.raised: the project, the kind, the identity's short
+          form and the recipients)
+        type: call
+        targetComponent: audit_repository
+        targetMethod: append
+      - stepNumber: 18
+        description: 'Audited: continue to the answer and skip the failure handler'
+        type: jump
+        toStep: 20
+      - stepNumber: 19
+        description: Record the audit failure as a server diagnostic and continue
+        type: local
+      - stepNumber: 20
+        description: Answer the notice
+        type: return
+        outcome: the notice
+  - name: recipients
+    narrative:
+      - stepNumber: 1
+        description: Read every active user, for the candidates and their subjects
+        type: call
+        targetComponent: user_repository
+        targetMethod: list
+      - stepNumber: 2
+        description: >-
+          Take the candidates: the project's configured recipients when it names some (each an
+          active user); else the caller's own user, when it has one (the master credential has none)
+        type: local
+      - stepNumber: 3
+        description: For each candidate
+        type: loop
+        loopKind: forEach
+        over: the candidates
+        endStep: 4
+      - stepNumber: 4
+        description: >-
+          Resolve the candidate's project:read over the project, and, for the caller's own user as
+          the default candidate, its approval:decide too; keep a candidate who may read it (and, as
+          the default, may approve it)
+        type: call
+        targetComponent: authorization
+        targetMethod: explain
+      - stepNumber: 5
+        description: >-
+          Did the default leave no one (no configured list, and the caller's own user may not
+          approve or read it)?
+        type: branch
+        condition: no configured list was set and no candidate was kept
+        onFalseStep: 8
+      - stepNumber: 6
+        description: For each active user
+        type: loop
+        loopKind: forEach
+        over: the active users
+        endStep: 7
+      - stepNumber: 7
+        description: >-
+          Resolve the user's approval:decide and project:read over the project, and keep each who
+          holds both
+        type: call
+        targetComponent: authorization
+        targetMethod: explain
+      - stepNumber: 8
+        description: Answer those kept
+        type: return
+        outcome: the recipients
+  - name: deliver
+    narrative:
+      - stepNumber: 1
+        description: Is a webhook set, the project's own, else the instance's?
+        type: branch
+        condition: the project or the instance has a webhook
+        onTrueStep: 3
+        onFalseStep: 2
+      - stepNumber: 2
+        description: Nothing to post
+        type: return
+        outcome: none
+      - stepNumber: 3
+        description: When the webhook names a secret key, read the signing secret (an empty value is no secret)
+        type: call
+        targetComponent: secret_repository
+        targetMethod: resolve
+      - stepNumber: 4
+        description: Does the webhook name a secret key whose secret is missing or empty?
+        type: branch
+        condition: the webhook names a secret key and no non-empty secret is stored under it
+        onFalseStep: 7
+      - stepNumber: 5
+        description: >-
+          Audit the refused delivery (review.notice.webhook_unsigned: the project, the notice id and
+          the webhook by its scheme and host, never the URL whole)
+        type: call
+        targetComponent: audit_repository
+        targetMethod: append
+      - stepNumber: 6
+        description: >-
+          Refuse it rather than post it unsigned: a lost secret never downgrades a signed channel
+          silently
+        type: return
+        outcome: refused
+      - stepNumber: 7
+        description: >-
+          Build the delivery: JSON with event (`review.waiting` or `review.stopped`), the notice id
+          as the delivery id, the project id, the identity, the reason, the recipients (id and
+          display name), the link (the public URL plus `/r/<id>`, or the path alone without one),
+          the time, and a one-line `text` naming the project and the link for chat tools; the
+          headers `X-Wairon-Delivery: <notice id>` and `X-Wairon-Timestamp: <unix seconds>`, and,
+          with a secret, `X-Wairon-Signature: sha256=<hex HMAC-SHA256 of '<timestamp>.<body>'>`, so
+          a receiver can reject a stale or replayed delivery
+        type: local
+      - stepNumber: 8
+        description: >-
+          Post it, without waiting: a response other than 2xx, a timeout (10 seconds) or an error is
+          audited (review.notice.webhook_failed, naming the status or the error and the webhook by
+          its scheme and host only, never the secret) and never raised
+        type: call
+        targetComponent: http_client_adapter
+        targetMethod: request
+        detach: true
+      - stepNumber: 9
+        description: Done
+        type: return
+        outcome: posted
+  - name: inbox
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: Read the notices kept
+        type: call
+        targetComponent: review_notice_store
+        targetMethod: load
+      - stepNumber: 3
+        description: >-
+          Keep those addressed to the caller's user that it has not dismissed; none for a caller
+          without a user
+        type: local
+      - stepNumber: 4
+        description: For each project they name
+        type: loop
+        loopKind: forEach
+        over: the projects of the notices kept
+        endStep: 6
+      - stepNumber: 5
+        description: >-
+          Resolve the caller's project:read over it; drop its notices when it is not yes (access
+          revoked since the notice)
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 6
+        description: >-
+          Compute the approval identity of its design as it stands; drop its notices naming another
+          identity (the design moved since)
+        type: call
+        targetComponent: hosted_lock
+        targetMethod: identity
+      - stepNumber: 7
+        description: >-
+          Of those left, keep only the newest per project and kind (after the identity filter, so a
+          design that returned to an earlier identity shows that notice), and answer them newest
+          first
+        type: return
+        outcome: the inbox
+  - name: dismiss
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: >-
+          Add the caller's user to the notice's dismissedBy; refused as not found, writing nothing,
+          when no unexpired notice has that id or the caller is not one of its recipients
+        type: call
+        targetComponent: review_notice_store
+        targetMethod: update
+      - stepNumber: 3
+        description: Done
+        type: return
+        outcome: dismissed
+  - name: settle
+    narrative:
+      - stepNumber: 1
+        description: Remove every notice of the project
+        type: call
+        targetComponent: review_notice_store
+        targetMethod: update
+      - stepNumber: 2
+        description: Done
+        type: return
+        outcome: settled
+  - name: rename
+    narrative:
+      - stepNumber: 1
+        description: When the project's webhook names a secret, read it from `review-webhook:project:<old id>`
+        type: call
+        targetComponent: secret_repository
+        targetMethod: resolve
+      - stepNumber: 2
+        description: >-
+          Write it under `review-webhook:project:<new id>` first, so the settings never name a key
+          that holds no secret
+        type: call
+        targetComponent: secret_repository
+        targetMethod: write
+      - stepNumber: 3
+        description: >-
+          Move the project's settings (recipients and webhook, its secret key renamed to
+          `review-webhook:project:<new id>`) to the new id, replacing whatever the new id held
+        type: call
+        targetComponent: notice_channel_store
+        targetMethod: update
+      - stepNumber: 4
+        description: Move the project's notices to the new id
+        type: call
+        targetComponent: review_notice_store
+        targetMethod: update
+      - stepNumber: 5
+        description: >-
+          Overwrite `review-webhook:project:<old id>` with an empty value, so no secret stays under
+          the old id
+        type: call
+        targetComponent: secret_repository
+        targetMethod: write
+      - stepNumber: 6
+        description: Done
+        type: return
+        outcome: renamed
+  - name: forget
+    narrative:
+      - stepNumber: 1
+        description: Remove every notice of the project
+        type: call
+        targetComponent: review_notice_store
+        targetMethod: update
+      - stepNumber: 2
+        description: Remove the project's settings (recipients and webhook)
+        type: call
+        targetComponent: notice_channel_store
+        targetMethod: update
+      - stepNumber: 3
+        description: >-
+          Overwrite `review-webhook:project:<project id>` with an empty value, so no secret of the
+          destroyed project is left behind
+        type: call
+        targetComponent: secret_repository
+        targetMethod: write
+      - stepNumber: 4
+        description: Done
+        type: return
+        outcome: forgotten
+  - name: openLink
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: Read the notices kept
+        type: call
+        targetComponent: review_notice_store
+        targetMethod: load
+      - stepNumber: 3
+        description: Does an unexpired notice have that id?
+        type: branch
+        condition: a kept notice has the token as its id
+        onTrueStep: 5
+        onFalseStep: 4
+      - stepNumber: 4
+        description: Refuse as not found (an unknown, an expired and a settled link answer alike)
+        type: throw
+        error: not found
+      - stepNumber: 5
+        description: Resolve the caller's project:read over the notice's project
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 6
+        description: May the caller read it?
+        type: branch
+        condition: project:read resolves yes
+        onTrueStep: 8
+        onFalseStep: 7
+      - stepNumber: 7
+        description: >-
+          Refuse as not found, as for an unknown link: a link never says that a project the caller
+          may not read exists
+        type: throw
+        error: not found
+      - stepNumber: 8
+        description: Compute the approval identity of the project's design as it stands
+        type: call
+        targetComponent: hosted_lock
+        targetMethod: identity
+      - stepNumber: 9
+        description: >-
+          Answer the project, the notice's identity, kind and reason, and moved when the identity as
+          it stands differs
+        type: return
+        outcome: the link's target
+  - name: channels
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: >-
+          Resolve the caller's project:admin at instance scope, and for a project also over the
+          project
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: >-
+          Allowed? The instance level needs project:admin at instance scope; a project's level needs
+          project:admin over the project, and shows its webhook only to a caller holding
+          project:admin at instance scope
+        type: branch
+        condition: the caller administers the level asked
+        onTrueStep: 5
+        onFalseStep: 4
+      - stepNumber: 4
+        description: >-
+          Refuse: reading the notice settings needs project:admin over the project, or at instance
+          scope for the instance
+        type: throw
+        error: Forbidden
+      - stepNumber: 5
+        description: For a project, check a project record holds its id
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 6
+        description: No such project?
+        type: branch
+        condition: a project id was given and no record holds it
+        onFalseStep: 8
+      - stepNumber: 7
+        description: Refuse as not found
+        type: throw
+        error: not found
+      - stepNumber: 8
+        description: Read the review notice settings
+        type: call
+        targetComponent: notice_channel_store
+        targetMethod: load
+      - stepNumber: 9
+        description: >-
+          When the level's webhook names a secret key, read whether a non-empty secret is stored
+          under it: it reads as signed only then
+        type: call
+        targetComponent: secret_repository
+        targetMethod: resolve
+      - stepNumber: 10
+        description: >-
+          Answer the level's view: its webhook by scheme and host and whether it is signed, for the
+          instance the public URL, for a project its recipients and whether it posts to the
+          instance's webhook; never a secret nor a webhook URL whole
+        type: return
+        outcome: the view
+  - name: configureChannels
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: >-
+          Resolve the caller's project:admin at instance scope, and for a project also over the
+          project
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: >-
+          Allowed? The instance level and any webhook or webhook secret, at either level, need
+          project:admin at instance scope (a webhook makes the server send requests where its setter
+          chooses; no address is restricted further, which is accepted deliberately for the
+          instance's own administrators); a project's recipients need project:admin over the project
+        type: branch
+        condition: the caller may change every field the change states
+        onTrueStep: 5
+        onFalseStep: 4
+      - stepNumber: 4
+        description: Refuse, writing nothing, naming the permission the change needs
+        type: throw
+        error: Forbidden
+      - stepNumber: 5
+        description: For a project, check a project record holds its id
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 6
+        description: No such project?
+        type: branch
+        condition: a project id was given and no record holds it
+        onFalseStep: 8
+      - stepNumber: 7
+        description: >-
+          Refuse as not found, writing nothing: no settings, webhook or secret is kept for a project
+          that does not exist
+        type: throw
+        error: not found
+      - stepNumber: 8
+        description: >-
+          Refuse, writing nothing, a webhook or public URL that is not http or https, a publicUrl at
+          project level, recipients at instance level, and a webhook secret at a level that has no
+          webhook and whose change sets none
+        type: local
+      - stepNumber: 9
+        description: With recipients, read the users to check each names an active one
+        type: call
+        targetComponent: user_repository
+        targetMethod: list
+      - stepNumber: 10
+        description: For each recipient
+        type: loop
+        loopKind: forEach
+        over: the recipients
+        endStep: 11
+      - stepNumber: 11
+        description: Resolve its project:read over the project
+        type: call
+        targetComponent: authorization
+        targetMethod: explain
+      - stepNumber: 12
+        description: Does a recipient name no active user, or one who may not read the project?
+        type: branch
+        condition: a recipient is not an active user, or may not read the project
+        onFalseStep: 14
+      - stepNumber: 13
+        description: Refuse, writing nothing, naming each
+        type: throw
+        error: recipients must be active users who may read the project
+      - stepNumber: 14
+        description: >-
+          When the change sets a secret, or empties it or the webhook URL, write the secret
+          repository entry `review-webhook:instance`, or `review-webhook:project:<project id>` for a
+          project: the secret given, or an empty value that leaves no secret behind
+        type: call
+        targetComponent: secret_repository
+        targetMethod: write
+      - stepNumber: 15
+        description: >-
+          Change the level's settings: each field the change states (an empty text clears it; empty
+          recipients return the project to the default; an empty webhook URL removes the webhook; a
+          secret set names its key, an empty secret drops the key)
+        type: call
+        targetComponent: notice_channel_store
+        targetMethod: update
+      - stepNumber: 16
+        description: Audit the change without letting a failure undo it
+        type: try
+        endStep: 18
+        catches:
+          - error: audit append failure
+            step: 19
+      - stepNumber: 17
+        description: >-
+          Audit the change at security level (review.notice.channels_changed: the level and the
+          fields changed, never a secret nor a webhook URL whole)
+        type: call
+        targetComponent: audit_repository
+        targetMethod: append
+      - stepNumber: 18
+        description: 'Audited: continue to the answer and skip the failure handler'
+        type: jump
+        toStep: 20
+      - stepNumber: 19
+        description: Record the audit failure as a server diagnostic and continue
+        type: local
+      - stepNumber: 20
+        description: Answer the level's view now
+        type: return
+        outcome: the view
+status: complete
+createdAt: '2026-12-21T22:55:44.912Z'
+updatedAt: '2026-12-21T23:50:50.084Z'

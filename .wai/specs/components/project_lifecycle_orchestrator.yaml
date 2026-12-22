@@ -42,6 +42,7 @@ dependsOn:
   - host_core_adapter
   - hosted_promotion
   - hosted_dev_history
+  - review_notice_orchestrator
 lint:
   allow:
     - code: GOD_COMPONENT
@@ -54,27 +55,28 @@ lint:
         authorization, audit_repository), the records and settings it reads to decide
         (project_repository, approval_repository, approval_policy_orchestrator,
         project_policy_orchestrator, host_core_adapter) and one workflow per action family
-        (hosted_lock, hosted_promotion, hosted_dev_history). Each action's work already lives in its
-        own workflow; splitting the front by action family would duplicate the
-        authenticate-authorize-audit spine and the family authorization (authorizeFamily) it shares,
-        and would move the eleventh dependency onto the request orchestrator, which dispatches to it
-        and holds ten already.
+        (hosted_lock, hosted_promotion, hosted_dev_history, review_notice_orchestrator for the
+        notices a waiting review raises). Each action's work already lives in its own workflow;
+        splitting the front by action family would duplicate the authenticate-authorize-audit spine
+        and the family authorization (authorizeFamily) it shares, and would move the extra
+        dependency onto the request orchestrator, which dispatches to it and holds ten already.
       evidence:
         - >-
-          project_lifecycle_orchestrator dependsOn has 11 entries: authentication,
+          project_lifecycle_orchestrator dependsOn has 12 entries: authentication,
           approval_repository, project_policy_orchestrator, audit_repository, authorization,
           project_repository, hosted_lock, approval_policy_orchestrator, host_core_adapter,
-          hosted_promotion, hosted_dev_history
+          hosted_promotion, hosted_dev_history, review_notice_orchestrator
         - >-
-          Three are per-action workflows it hands pre-authorized work to (hosted_lock,
-          hosted_promotion, hosted_dev_history); host_request_orchestrator dependsOn has 10 entries
+          Four are per-action workflows it hands pre-authorized work to (hosted_lock,
+          hosted_promotion, hosted_dev_history, review_notice_orchestrator);
+          host_request_orchestrator dependsOn has 10 entries
     - code: EXCESSIVE_DEPENDENCIES
       reason: >-
-        The same eleven dependencies GOD_COMPONENT counts, for the same reason: the one
+        The same twelve dependencies GOD_COMPONENT counts, for the same reason: the one
         authorization front of every hosted project action, each action family's work handed to its
         own pre-authorized workflow.
       evidence:
-        - project_lifecycle_orchestrator dependsOn has 11 entries; the configured limit is 10
+        - project_lifecycle_orchestrator dependsOn has 12 entries; the configured limit is 10
 status: complete
 createdAt: '2026-07-16T00:08:29.572Z'
-updatedAt: '2026-12-21T00:33:17.476Z'
+updatedAt: '2026-12-21T22:56:36.779Z'

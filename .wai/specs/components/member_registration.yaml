@@ -48,6 +48,35 @@ dependsOn:
   - host_migration_adapter
   - host_git_adapter
   - files_adapter
+  - review_notice_orchestrator
+lint:
+  allow:
+    - code: GOD_COMPONENT
+      reason: >-
+        The member registration reconciles one hosted family's records with its declaration, and a
+        member's rename must carry everything keyed by the record id: its permission scopes and unit
+        references, its API key narrowings, its stage and checkpoint folders, and its review notice
+        settings and secret. Each dependency is the owner of one of those id-keyed things (or the
+        audit, the permission reads and the files beside them); splitting the rename would leave a
+        record renamed with some of its id-keyed state behind, the exact failure that carrying all
+        of them in one workflow prevents.
+      evidence:
+        - >-
+          member_registration dependsOn has 12 entries, files_adapter (shared) among them:
+          project_repository, organization_repository, permission_repository, user_repository,
+          credential_repository, audit_repository, authorization, member_reach_rules,
+          host_migration_adapter, host_git_adapter, files_adapter, review_notice_orchestrator
+        - >-
+          review_notice_orchestrator is the twelfth: the rename carries the member's notice settings
+          and webhook secret (member_registration_impl.reconcile step 11)
+    - code: EXCESSIVE_DEPENDENCIES
+      reason: >-
+        The same dependencies GOD_COMPONENT counts, for the same reason: one owner per thing a
+        member's rename must carry to its new id.
+      evidence:
+        - >-
+          member_registration counts 11 dependencies beyond the shared files_adapter; the configured
+          limit is 10
 status: complete
 createdAt: '2026-10-01T16:31:44.124Z'
-updatedAt: '2026-10-31T23:25:41.625Z'
+updatedAt: '2026-12-21T23:31:03.188Z'

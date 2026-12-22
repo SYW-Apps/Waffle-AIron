@@ -1606,8 +1606,11 @@ methods:
       and the agent may wait again. Locally, once the human holds the next step (their approval is
       the one piece missing, or the series stopped), it shows one desktop notification per call
       naming the project (and opening the dev page where the platform allows), unless the human
-      turned it off (`wairon approval --notify off`); the agent needs no notification of its own for
-      the handoff. The design is read anew on every poll: editing it while waiting makes an earlier
+      turned it off (`wairon approval --notify off`); on a hosted instance it raises one review
+      notice instead, an inbox entry for the project's recipients (by default you, when you may
+      approve it, else everyone who may) with a link to its review page, posted to the project's or
+      the instance's webhook when one is set. The agent needs no notification of its own for the
+      handoff. The design is read anew on every poll: editing it while waiting makes an earlier
       approval count for nothing, and a finding the human ignores meanwhile counts at once. Before
       waiting, tell the human in the conversation what changed and what to look at. When an agent
       review is needed, start the reviewer yourself: the approval settings are the human's standing
@@ -1977,4 +1980,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-21T21:37:34.132Z'
+updatedAt: '2026-12-21T22:59:01.741Z'
