@@ -1,0 +1,22 @@
+kind: group
+id: host_front_doors
+name: Data plane and admin API
+description: >-
+  The instance's machine-facing entrypoints: the MCP data plane with its per-request workflow, the
+  separately bound admin API, the local operator's in-process admin door, and the operations seam
+  the web and MCP surfaces share.
+holds: components
+intent: >-
+  Agents, automation and the local operator reach the instance through these doors, which dispatch
+  each request to workflows that authenticate the credential presented, apart from the health probes
+  and the local door's own calls (registration at boot, a registered-project read, starting the
+  listener); those doors and the operations seam behind them are the shape of the instance from
+  outside.
+responsibility: >-
+  The machine-facing ways in: the streamable HTTP MCP endpoint and its per-request workflow, the
+  control-plane admin API with its workflows, the in-process admin front door of the local CLI
+  (`wairon host`, `wairon serve`, `wairon dev`), and the one operations seam the web portal and the
+  MCP data plane both surface.
+subsystem: sdd_host
+createdAt: '2026-12-22T01:35:04.940Z'
+updatedAt: '2026-12-22T02:09:51.977Z'

@@ -1,0 +1,17 @@
+kind: group
+id: host_landscape
+name: Organization and landscape
+description: >-
+  How projects relate across the instance: organization units, placements, cross-project relations,
+  public surfaces and the landscape graph.
+holds: components
+intent: >-
+  The landscape is the instance-wide view across projects; it reads and maintains relations between
+  records rather than any one project's own design.
+responsibility: >-
+  The instance-wide map of projects: organization units and placements, cross-project relations,
+  exported public-surface snapshots, the consumer side of surface exchange, and the landscape graph
+  and its administration.
+subsystem: sdd_host
+createdAt: '2026-12-22T01:34:37.410Z'
+updatedAt: '2026-12-22T01:34:37.892Z'

@@ -1,0 +1,17 @@
+kind: group
+id: val_code_model
+name: Code model
+description: >-
+  Reading the code a design names: source analysis, binding modules, the code model and its cache,
+  and the content fingerprints that tell when files changed.
+holds: components
+intent: >-
+  Conformance needs facts about the code, read once and kept until the files change; that reading
+  and caching is I/O-heavy machinery the rules only consume.
+responsibility: >-
+  Building the facts about code that conformance judges: analysing the source files and binding
+  modules the specs name, the cached code model, and the per-file and per-list content fingerprints
+  that decide when to rebuild it.
+subsystem: sdd_validator
+createdAt: '2026-12-22T01:37:08.791Z'
+updatedAt: '2026-12-22T01:37:09.278Z'

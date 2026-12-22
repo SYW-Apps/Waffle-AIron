@@ -936,6 +936,11 @@
                             "type": "string",
                             "minLength": 1
                           },
+                          "title": {
+                            "type": "string",
+                            "maxLength": 80,
+                            "pattern": "^[^\\r\\n]*$"
+                          },
                           "description": {
                             "type": "string"
                           },

@@ -1,0 +1,16 @@
+id: project_store
+name: Project Record Store
+description: >-
+  Persisted hosted-project records (id, status, isolated rootPath) in the data-dir project registry
+  file. Read-through: every access loads the backing file fresh.
+subsystem: sdd_host
+group: host_projects
+componentType: Store
+owns: []
+dependsOn:
+  - file_write_lock
+  - files_adapter
+durability: read-through
+status: complete
+createdAt: '2026-07-19T08:59:49.280Z'
+updatedAt: '2026-12-22T01:36:42.647Z'

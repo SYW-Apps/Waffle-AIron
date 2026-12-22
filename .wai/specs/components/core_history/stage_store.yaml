@@ -1,0 +1,31 @@
+id: stage_store
+name: Stage Store
+description: >-
+  A project's released versions where no git branch holds them, held in the bound project's stage
+  folder: a git-less project's .wai/stages/ (locally, and on the local development server, `wairon
+  dev`, which places nothing), or, on a hosting server, the folder the hosting server's stage
+  placement answers for the bound root: its record's <data directory>/stages/<record id>/, outside
+  the project's tree and therefore outside its git repository (a git-backed hosted project's working
+  tree never holds it, so no commit, merge or import touches it, and the data directory's backups
+  carry it). Each hosting server adds its placement for the process when it starts and removes only
+  its own when it stops; every project binding in the process carries the placements, so every plane
+  and every root bound under another (a member, a path or family producer) is placed alike, by the
+  server whose records hold the root; a root no placement answers a folder for refuses rather than
+  reading <root>/.wai/stages/. In the folder: per stage a folder of versions, each its record
+  (<stage>/<number>.yaml, a StageVersion) beside its design archive (<stage>/<number>.waitree), per
+  stage its record (<stage>.yaml, a StageRecord: the version it holds now and its append-only
+  history of entries), and numbers.yaml. Read-through, like the lock store: every read is a read of
+  the files, so a version written by another process is seen at once. A stage removed from the
+  ladder keeps its folder: its versions stay, held by no stage, until pruned. A local git project
+  keeps nothing here: its versions are its stage branches' history. The tree export never carries
+  .wai/stages/.
+subsystem: sdd_core
+group: core_history
+componentType: Store
+owns: []
+dependsOn:
+  - files_adapter
+durability: read-through
+status: complete
+createdAt: '2026-12-18T10:35:07.115Z'
+updatedAt: '2026-12-22T01:40:41.453Z'

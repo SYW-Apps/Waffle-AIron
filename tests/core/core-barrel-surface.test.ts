@@ -34,6 +34,13 @@ const BARREL_FILE = path.join(REPO_ROOT, 'src', 'core', 'index.ts');
 interface MethodSpec { name: string; symbol?: string }
 interface SpecDoc { kind?: string; methods?: MethodSpec[] }
 
+/** A spec file by name under its kind's folder, at any group depth. */
+function specFile(kind: string, name: string): string {
+  const found = walkYaml(path.join(SPECS, kind)).find((f) => path.basename(f) === name);
+  if (!found) throw new Error(`no spec file ${name} under ${kind}`);
+  return found;
+}
+
 function readYaml<T>(file: string): T {
   return yaml.load(fs.readFileSync(file, 'utf8')) as T;
 }
@@ -71,8 +78,9 @@ const PORTALS = [
 function contractNames(): Set<string> {
   const names = new Set<string>();
   for (const portal of PORTALS) {
-    const iface = readYaml<SpecDoc>(path.join(SPECS, 'interfaces', `i${portal}.yaml`));
-    const impl = readYaml<SpecDoc>(path.join(SPECS, 'implementations', `${portal}_impl.yaml`));
+    // A grouped spec lives in its group's folder, so each file is found by name under its kind's folder.
+    const iface = readYaml<SpecDoc>(specFile('interfaces', `i${portal}.yaml`));
+    const impl = readYaml<SpecDoc>(specFile('implementations', `${portal}_impl.yaml`));
     const symbolOf = new Map<string, string>();
     for (const m of impl.methods ?? []) if (m.symbol) symbolOf.set(m.name, m.symbol);
     for (const m of iface.methods ?? []) names.add(symbolOf.get(m.name) ?? m.name);

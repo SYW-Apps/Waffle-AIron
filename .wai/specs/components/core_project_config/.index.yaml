@@ -1,0 +1,14 @@
+kind: group
+id: core_project_config
+name: Project configuration
+description: A project's own configuration, `.wai/project.yaml`, and its catalogue of external systems.
+holds: components
+intent: >-
+  A project's settings and the external systems it declares are written by the project's owners and
+  read by every other part; they change apart from the design they configure.
+responsibility: >-
+  Holding what a project configures about itself: the validated project configuration with its read
+  and write faces and portal, and the catalogue of external systems its design reaches.
+subsystem: sdd_core
+createdAt: '2026-12-22T01:36:26.080Z'
+updatedAt: '2026-12-22T01:36:26.456Z'

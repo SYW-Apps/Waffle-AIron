@@ -1,0 +1,16 @@
+id: public_surface_store
+name: Public Surface Store
+description: >-
+  Authoritative in-memory representation of exported project public-surface snapshots loaded from
+  the hosted data root. It stores redacted snapshots only, never full private project specs.
+subsystem: sdd_host
+group: host_landscape
+componentType: Store
+owns: []
+dependsOn:
+  - file_write_lock
+  - files_adapter
+durability: read-through
+status: complete
+createdAt: '2026-07-08T21:12:36.807Z'
+updatedAt: '2026-12-22T01:36:37.422Z'

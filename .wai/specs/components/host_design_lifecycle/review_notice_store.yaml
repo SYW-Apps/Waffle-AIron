@@ -1,0 +1,18 @@
+id: review_notice_store
+name: Review Notice Store
+description: >-
+  The hosted instance's review notices, in one JSON file under the data root (review-notices.json):
+  each notice that a project's design waits for a human, with its recipients and who dismissed it.
+  Read-through: every read parses the file fresh, every change replaces it under its own write lock.
+  A notice past its expiry is dropped on the next write.
+subsystem: sdd_host
+group: host_design_lifecycle
+componentType: Store
+owns: []
+dependsOn:
+  - file_write_lock
+  - files_adapter
+durability: read-through
+status: complete
+createdAt: '2026-12-21T22:54:25.365Z'
+updatedAt: '2026-12-22T01:37:04.661Z'

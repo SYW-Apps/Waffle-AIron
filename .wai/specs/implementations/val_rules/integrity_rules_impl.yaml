@@ -1,0 +1,2582 @@
+id: integrity_rules_impl
+name: Integrity Rules Implementation
+description: The integrity rule family's methods, one per rule file under src/core/rules/integrity/.
+contract: iintegrity_rules
+simPath: tests/core/validation.test.ts
+methods:
+  - name: hierarchyIntegrity
+    sourcePath: src/core/rules/integrity/hierarchy-integrity.ts
+    narrative:
+      - stepNumber: 1
+        label: l1Start
+        description: For each loaded subsystem, check whether it is in draft or design status (informational).
+        type: loop
+        loopKind: forEach
+        over: ctx.subsystems
+        endStep: 4
+      - stepNumber: 2
+        description: 'Branch: is the subsystem''s status draft or design?'
+        type: branch
+        condition: sub.isDraft()
+        onFalseStep: 4
+      - stepNumber: 3
+        description: >-
+          Report DRAFT_SUBSYSTEM_WARNING (warning; draft context true) naming the subsystem as being
+          in draft/design status.
+        type: local
+      - stepNumber: 4
+        label: l1End
+        description: Continue with the next subsystem.
+        type: local
+      - stepNumber: 5
+        label: l2Start
+        description: For each loaded component, check whether it (or an ancestor) is in draft or design status.
+        type: loop
+        loopKind: forEach
+        over: ctx.components
+        endStep: 8
+      - stepNumber: 6
+        description: 'Branch: does ctx.isComponentDraft report the component as draft?'
+        type: branch
+        condition: ctx.isComponentDraft(comp.id) is true
+        onFalseStep: 8
+      - stepNumber: 7
+        description: >-
+          Report DRAFT_COMPONENT_WARNING (warning; draft context true) naming the component as being
+          in draft/design status.
+        type: local
+      - stepNumber: 8
+        label: l2End
+        description: Continue with the next component.
+        type: local
+      - stepNumber: 9
+        label: l3Start
+        description: For each loaded subsystem, check that it references the L0 system.
+        type: loop
+        loopKind: forEach
+        over: ctx.subsystems
+        endStep: 12
+      - stepNumber: 10
+        description: 'Branch: is the subsystem orphaned from the L0 system?'
+        type: branch
+        condition: >-
+          sub.parentSystem is missing, or it is set but does not equal the system name while the
+          subsystem id carries no "::" namespace hop (a root-level subsystem)
+        onFalseStep: 12
+      - stepNumber: 11
+        description: >-
+          Report ORPHANED_SUBSYSTEM (warning; draft context from sub.isDraft()) naming the subsystem
+          and the system it fails to reference.
+        type: local
+      - stepNumber: 12
+        label: l3End
+        description: Continue with the next subsystem.
+        type: local
+      - stepNumber: 13
+        label: l4Start
+        description: For each loaded component, check that its declared subsystem exists.
+        type: loop
+        loopKind: forEach
+        over: ctx.components
+        endStep: 16
+      - stepNumber: 14
+        description: 'Branch: does comp.subsystem reference a non-existent subsystem?'
+        type: branch
+        condition: ctx.subsystemIds does not contain comp.subsystem
+        onFalseStep: 16
+      - stepNumber: 15
+        description: >-
+          Report INVALID_SUBSYSTEM_REFERENCE (error; draft context from
+          ctx.isComponentDraft(comp.id)) naming the component and the non-existent subsystem it
+          references.
+        type: local
+      - stepNumber: 16
+        label: l4End
+        description: Continue with the next component.
+        type: local
+      - stepNumber: 17
+        label: l5Start
+        description: For each loaded interface, check that its owning component exists.
+        type: loop
+        loopKind: forEach
+        over: ctx.interfaces
+        endStep: 20
+      - stepNumber: 18
+        description: 'Branch: does intf.component reference a non-existent component?'
+        type: branch
+        condition: ctx.componentIds does not contain intf.component
+        onFalseStep: 20
+      - stepNumber: 19
+        description: >-
+          Report INVALID_COMPONENT_REFERENCE (error; draft context from
+          ctx.isComponentDraft(intf.component) or the interface's own draft/design status) naming
+          the interface and the non-existent component it references.
+        type: local
+      - stepNumber: 20
+        label: l5End
+        description: Continue with the next interface.
+        type: local
+      - stepNumber: 21
+        label: l6Start
+        description: For each loaded implementation, check that its contract interface exists.
+        type: loop
+        loopKind: forEach
+        over: ctx.implementations
+        endStep: 24
+      - stepNumber: 22
+        description: 'Branch: does impl.contract reference a non-existent interface?'
+        type: branch
+        condition: ctx.interfaceIds does not contain impl.contract
+        onFalseStep: 24
+      - stepNumber: 23
+        description: >-
+          Report INVALID_INTERFACE_REFERENCE (error; draft context ctx.isImplementationDraft(impl),
+          which here is the implementation's own draft/design status since its contract does not
+          resolve) naming the implementation and the non-existent interface contract it references.
+        type: local
+      - stepNumber: 24
+        label: l6End
+        description: Continue with the next implementation.
+        type: local
+    symbol: check
+    exportedVia: hierarchyRule
+  - name: roundtripSerialization
+    sourcePath: src/core/rules/integrity/roundtrip-serialization.ts
+    narrative:
+      - stepNumber: 1
+        label: rtStart
+        description: For each writer dry-run finding gathered by the validator before rules run (no I/O here).
+        type: loop
+        loopKind: forEach
+        over: ctx.roundTripIssues
+        endStep: 2
+      - stepNumber: 2
+        label: rtEnd
+        description: Report ROUNDTRIP_SERIALIZATION (error) using the issue's own message and specId verbatim.
+        type: local
+    symbol: check
+    exportedVia: roundtripRule
+  - name: lintAllows
+    sourcePath: src/core/rules/integrity/lint-allows.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the codes only the family run judges over every member (network_arbiter.familyCodes):
+          an allow of one is a known code here, and only the family run can tell that it covers
+          nothing
+        type: call
+        targetComponent: network_arbiter
+        targetMethod: familyCodes
+      - stepNumber: 2
+        label: laStart
+        description: For each per-spec lint.allow entry gathered by the validator.
+        type: loop
+        loopKind: forEach
+        over: ctx.lintAllows
+        endStep: 19
+      - stepNumber: 3
+        description: 'Branch: does no registered rule emit a.code?'
+        type: branch
+        condition: ctx.knownIssueCodes does not contain a.code, and neither do the family codes
+        onFalseStep: 6
+      - stepNumber: 4
+        description: >-
+          Report the allow: RETIRED_LINT_ALLOW_CODE (notice) when ctx.retiredIssueCodes contains
+          a.code — the finding it silenced is no longer reported, so the allow can be removed, and a
+          project upgraded across the retirement keeps passing --ci — else UNKNOWN_LINT_ALLOW_CODE
+          (warning) naming the spec and the unknown allowed code.
+        type: local
+      - stepNumber: 5
+        description: Continue with the next lint allow (mirrors the source's continue).
+        type: jump
+        toStep: 19
+      - stepNumber: 6
+        label: laErrorCheck
+        description: >-
+          Ask ctx.sitesReported for what this run DID report of that code on that spec: the sites
+          its findings named, whether any of them named none, and whether any landed as an error;
+          isError = one landed as an error, or none fired there and ctx.severityOf(a.code, a.specId)
+          is error
+        type: local
+      - stepNumber: 7
+        description: >-
+          Branch: does the allow name a code that is an error on this spec? Errors always surface,
+          so such an allow covers nothing whether or not it matched a finding
+        type: branch
+        condition: isError
+        onFalseStep: 10
+      - stepNumber: 8
+        description: >-
+          Report UNUSED_LINT_ALLOW (warning) naming the spec, the allowed code and the site it names
+          if it names one, then what to do first — the code is an error (and whether it fired here),
+          and an error cannot be allowed: lint.allow silences warnings and notices only, so fix what
+          the finding names or remove the allow; a project may re-tune the code's severity in
+          rules.sddRuleSeverity — and its stated reason last, cut to its first 80 characters, so the
+          instruction is never buried behind a long reason
+        type: local
+      - stepNumber: 9
+        description: Continue with the next lint allow.
+        type: jump
+        toStep: 19
+      - stepNumber: 10
+        label: laCondition
+        description: >-
+          Branch: does the allow state a `while` the allowed code cannot prove? Such an allow covers
+          nothing (addIssue never lets it match), so it is reported for what it is rather than as
+          unused
+        type: branch
+        condition: >-
+          a.while is present, and a.code declares no measures (ctx.issueCodeMeasures), or a.while
+          names a measure a.code does not declare, or a limit below 0 or above that measure's cap
+        onFalseStep: 13
+      - stepNumber: 11
+        description: >-
+          Report LINT_ALLOW_CONDITION_INVALID (warning) naming the spec, the allowed code and the
+          site it names if it names one, then what to do first — the measures the code declares with
+          each one's cap (or that it declares none, so the shortcut cannot be proven by a `while`),
+          and each entry that is not one of them or exceeds its cap — and that the allow covers
+          nothing until it is corrected, its stated reason last, cut to its first 80 characters
+        type: local
+      - stepNumber: 12
+        description: Continue with the next lint allow.
+        type: jump
+        toStep: 19
+      - stepNumber: 13
+        label: laUsed
+        description: >-
+          Branch: did the allow match no finding this run, for a code this gate judges? A family
+          code this gate saw no finding of is the family run's to judge
+          (family_validator.checkReach)
+        type: branch
+        condition: a.used is false, and a.code is not one of the family codes
+        onFalseStep: 19
+      - stepNumber: 14
+        description: >-
+          Branch: could this code not be judged at the allow's site? Either a finding that blocks it
+          fires there — a type position that does not parse cannot be judged neutral — or the design
+          holds nothing it is judged from there: the depth gate skips the code at the spec's
+          effective design depth, or the code is judged only from narratives
+          (RuleCode.judgedFromNarratives) and the allow sits on a component, a contract or an
+          implementation whose component (the spec itself, a contract's component, an
+          implementation's contract's component) has no implementation with narrative steps
+          (ctx.interfacesByComponent, ctx.implementationsByContract). An allow on any other spec (a
+          subsystem, a type, the L0) is never unjudged for want of narratives. The allow is then
+          unjudged, not unused
+        type: branch
+        condition: >-
+          some code in a.code's unjudgedBy (RuleCode.unjudgedBy) fired at a.at on a.specId; or
+          ctx.depthUnjudged(a.code, a.specId) names a depth; or a.code is judgedFromNarratives,
+          a.specId is a component, contract or implementation, and no implementation of its
+          component has narrative steps
+        onFalseStep: 17
+      - stepNumber: 15
+        description: >-
+          Report UNJUDGED_LINT_ALLOW (notice) naming the spec, the allowed code, the site, and what
+          keeps it from being judged there — the blocking finding, the depth the code needs and the
+          depth in force, or that the component has no narratives — the instruction first: keep the
+          allow until that finding is fixed or the design is taken that deep again, when the allowed
+          code is judged again — never that it can be removed — and its stated reason last, cut to
+          its first 80 characters.
+        type: local
+      - stepNumber: 16
+        description: Continue with the next lint allow.
+        type: jump
+        toStep: 19
+      - stepNumber: 17
+        label: laCause
+        description: >-
+          Name the cause, the first that holds, each leading with what to do: (1) the allow names a
+          site for a code whose findings here carry none — drop the `at`; (2) the code fired at
+          sites this allow does not name — retarget an allow that names a site, or give an allow
+          that names none an `at`, one per site with its own reason, then the sites that did fire;
+          (3) a code whose catalogue entry declares a recode transition from a.code
+          (RuleCode.recodedFrom) fired at the allow's site — retarget the allow to that code,
+          keeping its reason, naming the old code, the new one and the version that moved it, and
+          that `wairon doctor --fix` retargets it; only declared transitions are paired, never two
+          codes that merely fire at one site; (4) a component's allow of UNUSED_METHOD, left where
+          that code was reported before wairon 6.0.0 moved it onto the contract, at the method —
+          read the component's contracts (ctx.interfacesByComponent) and the methods UNUSED_METHOD
+          fires at on each (ctx.sitesReported): move the allow to the contract, one allow per method
+          with `at: <method>` and its own reason, naming each contract and its firing methods, and
+          that `wairon doctor --fix` moves it; when none fires because the component is itself
+          unreached (UNUSED_COMPONENT), model its caller or retarget the allow to UNUSED_COMPONENT —
+          or, when an allow of UNUSED_COMPONENT already covers it, that this one adds nothing and
+          can go — never remove the decision; (5) otherwise the finding did not fire at all this
+          run: the stale allow, to remove
+        type: local
+      - stepNumber: 18
+        description: >-
+          Report UNUSED_LINT_ALLOW (warning) naming the spec, the allowed code and the site it names
+          if it names one, then that cause with what to do, and its stated reason last, cut to its
+          first 80 characters, so the instruction is never buried behind a long reason.
+        type: local
+      - stepNumber: 19
+        label: laEnd
+        description: Continue with the next lint allow.
+        type: local
+    symbol: check
+    exportedVia: lintAllowsRule
+  - name: typeDeclarations
+    sourcePath: src/core/rules/integrity/type-declarations.ts
+    narrative:
+      - stepNumber: 1
+        label: types
+        description: >-
+          For each loaded type, check what it declares about itself: its owning subsystem and
+          whether it models anything at all.
+        type: loop
+        loopKind: forEach
+        over: ctx.types
+        endStep: 6
+      - stepNumber: 2
+        description: >-
+          Find sub = ctx.subsystems matching t.subsystem by id, and compute isDraftCtx as true when
+          sub exists and its status is "draft" or "design", else false.
+        type: local
+      - stepNumber: 3
+        description: 'Branch: does the type declare a subsystem that ctx.subsystemIds does not contain?'
+        type: branch
+        condition: t.subsystem is set and ctx.subsystemIds does not contain it
+        onFalseStep: 5
+      - stepNumber: 4
+        description: >-
+          Report INVALID_SUBSYSTEM_REFERENCE (error; isDraftCtx) naming the type and the
+          non-existent subsystem it references.
+        type: local
+      - stepNumber: 5
+        label: checkHollow
+        description: >-
+          Branch: does the type model nothing — no fields, no methods, no enum values, no signature
+          returns and no named scalar holds?
+        type: branch
+        condition: >-
+          the type has no fields, no methods, no values, no returns and no holds (each absent or an
+          empty list)
+        onFalseStep: 1
+      - stepNumber: 6
+        label: typesEnd
+        description: >-
+          Report HOLLOW_TYPE (warning; isDraftCtx) naming the type and its kind as a placeholder
+          with nothing to inform implementers or the ERD.
+        type: local
+    symbol: check
+    exportedVia: typeDeclarationsRule
+  - name: fieldTypeReferences
+    sourcePath: src/core/rules/integrity/field-type-references.ts
+    narrative:
+      - stepNumber: 1
+        label: types
+        description: For each loaded type, resolve the type identifiers its fields name.
+        type: loop
+        loopKind: forEach
+        over: ctx.types
+        endStep: 8
+      - stepNumber: 2
+        description: >-
+          Find sub = ctx.subsystems matching t.subsystem by id, and compute isDraftCtx as true when
+          sub exists and its status is "draft" or "design", else false.
+        type: local
+      - stepNumber: 3
+        description: 'Branch: does the type declare a fields list at all?'
+        type: branch
+        condition: t.fields is set
+        onFalseStep: 1
+      - stepNumber: 4
+        label: fields
+        description: For each field declared on the type.
+        type: loop
+        loopKind: forEach
+        over: t.fields
+        endStep: 8
+      - stepNumber: 5
+        description: >-
+          refs = t.fieldTypeRefs(field.type) — the type identifiers the field's type names, with the
+          type's own generic parameters already left out.
+        type: local
+      - stepNumber: 6
+        label: refs
+        description: For each type identifier the field's type names.
+        type: loop
+        loopKind: forEach
+        over: refs
+        endStep: 8
+      - stepNumber: 7
+        description: 'Branch: does the reference fail to resolve?'
+        type: branch
+        condition: >-
+          ctx.isTypeResolved(ref, no generics, t.subsystem) is false (the reference resolves to
+          neither a builtin nor a defined type, read from the type's own subsystem first;
+          t.fieldTypeRefs already left the type's own generic parameters out)
+        onFalseStep: 6
+      - stepNumber: 8
+        label: refsEnd
+        description: >-
+          Report UNDEFINED_TYPE_REFERENCE (error; isDraftCtx) naming the type, the field, and the
+          undefined reference.
+        type: local
+    symbol: check
+    exportedVia: fieldTypeReferencesRule
+  - name: signatureTypeReferences
+    sourcePath: src/core/rules/integrity/signature-type-references.ts
+    narrative:
+      - stepNumber: 1
+        label: interfaces
+        description: For each loaded interface, check every method signature's type references.
+        type: loop
+        loopKind: forEach
+        over: ctx.interfaces
+        endStep: 8
+      - stepNumber: 2
+        description: >-
+          Compute isDraftCtx as ctx.isComponentDraft(intf.component) or the interface's own status
+          being "draft"/"design"; interfaceGenerics = intf.genericParameters().
+        type: local
+      - stepNumber: 3
+        label: methods
+        description: For each method on the interface.
+        type: loop
+        loopKind: forEach
+        over: intf.methods
+        endStep: 8
+      - stepNumber: 4
+        description: >-
+          Skip a method that takes its signature from a source: its params are its source's, judged
+          once where the source declares them.
+        type: branch
+        condition: m names no signatureFrom
+        onFalseStep: 3
+      - stepNumber: 5
+        description: >-
+          methodGenerics = m.genericParameters(); allGenerics = the union of interfaceGenerics and
+          methodGenerics; refs = m.typeRefs().
+        type: local
+      - stepNumber: 6
+        label: refs
+        description: For each type identifier the method's signature names.
+        type: loop
+        loopKind: forEach
+        over: refs
+        endStep: 8
+      - stepNumber: 7
+        description: 'Branch: does the reference fail to resolve?'
+        type: branch
+        condition: >-
+          ctx.isTypeResolved(ref, allGenerics, the subsystem of the component ctx.componentMap holds
+          for intf.component) is false (the reference does not resolve to a builtin, an in-scope
+          generic, or a defined type, read from the contract's own subsystem first)
+        onFalseStep: 6
+      - stepNumber: 8
+        label: refsEnd
+        description: >-
+          Report UNDEFINED_TYPE_REFERENCE (error; isDraftCtx) naming the method, the interface, and
+          the undefined reference.
+        type: local
+      - stepNumber: 9
+        label: types
+        description: For each loaded type, check the type references its structured signatures name.
+        type: loop
+        loopKind: forEach
+        over: ctx.types
+        endStep: 13
+      - stepNumber: 10
+        description: >-
+          isDraftCtx = the owning subsystem (t.subsystem in ctx.subsystems) having status draft or
+          design; typeGenerics = t.genericParameters(); refs = m.typeRefs() for every method m of t
+          that carries params (its params and returns), then t.signatureTypeRefs() (a signature
+          type's params and returns; none on an entity or a value-object).
+        type: local
+      - stepNumber: 11
+        label: typeRefs
+        description: For each type identifier those signatures name.
+        type: loop
+        loopKind: forEach
+        over: refs
+        endStep: 13
+      - stepNumber: 12
+        description: 'Branch: does the reference fail to resolve?'
+        type: branch
+        condition: ctx.isTypeResolved(ref, typeGenerics, t.subsystem) is false
+        onFalseStep: 11
+      - stepNumber: 13
+        label: typeRefsEnd
+        description: >-
+          Report UNDEFINED_TYPE_REFERENCE (error; isDraftCtx) on the type, naming the type method or
+          the signature type and the undefined reference.
+        type: local
+    symbol: check
+    exportedVia: signatureTypeReferencesRule
+  - name: reservedIdSegments
+    sourcePath: src/core/rules/integrity/reserved-id-segments.ts
+    narrative:
+      - stepNumber: 1
+        label: ridStart
+        description: >-
+          For each spec id in the tree, with the kind label its findings name it by (ctx.specIds():
+          the subsystem, component, interface, implementation and type ids, in that order).
+        type: loop
+        loopKind: forEach
+        over: ctx.specIds()
+        endStep: 3
+      - stepNumber: 2
+        description: 'Branch: is the id in scope and does it spend a segment on the reserved keyword?'
+        type: branch
+        condition: >-
+          the id is in scope (ctx.isSpecInScope) and its "::" segments include the reserved keyword
+          "super"
+        onFalseStep: 1
+      - stepNumber: 3
+        label: ridReport
+        description: >-
+          Report RESERVED_ID_SEGMENT (error) naming the id and its kind label, and warning that a
+          stored reference to it would be consumed as a namespace hop and resolve to a different
+          spec.
+        type: local
+    symbol: check
+    exportedVia: reservedIdSegmentsRule
+  - name: publicSurfaceBinding
+    sourcePath: src/core/rules/integrity/public-surface-binding.ts
+    narrative:
+      - stepNumber: 1
+        label: psbSubStart
+        description: For each loaded subsystem, check what backs every declared public interface entry.
+        type: loop
+        loopKind: forEach
+        over: ctx.subsystems
+        endStep: 15
+      - stepNumber: 2
+        description: isDraftCtx = sub.isDraft().
+        type: local
+      - stepNumber: 3
+        label: psbPiStart
+        description: >-
+          For each OWN component entry declared on the subsystem — an entry with neither `from` nor
+          `typeDef`; a re-export or a type export is the export-tables rule's to judge.
+        type: loop
+        loopKind: forEach
+        over: the subsystem's own component entries (sub.publicInterfaces without from or typeDef)
+        endStep: 15
+      - stepNumber: 4
+        description: 'Branch: is pi.component unset?'
+        type: branch
+        condition: the entry declares no backing component (pi.component is unset)
+        onFalseStep: 7
+      - stepNumber: 5
+        description: >-
+          Report PUBLIC_INTERFACE_UNBOUND (error; isDraftCtx) naming the subsystem and the entry's
+          declared type, with no backing component bound.
+        type: local
+      - stepNumber: 6
+        description: >-
+          Skip the rest of this entry's checks and continue with the next public interface (mirrors
+          the source's continue).
+        type: jump
+        toStep: 3
+      - stepNumber: 7
+        label: psbHasComponent
+        description: backing = ctx.componentMap.get(pi.component).
+        type: local
+      - stepNumber: 8
+        description: 'Branch: does pi.component resolve to no existing component?'
+        type: branch
+        condition: no component matches pi.component in ctx.componentMap (backing is undefined)
+        onFalseStep: 11
+      - stepNumber: 9
+        description: >-
+          Report PUBLIC_INTERFACE_INVALID_COMPONENT (error; isDraftCtx) naming the subsystem and the
+          non-existent component pi.component references.
+        type: local
+      - stepNumber: 10
+        description: >-
+          Skip the rest of this entry's checks and continue with the next public interface (mirrors
+          the source's continue).
+        type: jump
+        toStep: 3
+      - stepNumber: 11
+        label: psbOwnership
+        description: >-
+          Branch: does the subsystem own the backing component — is backing.subsystem equal to
+          sub.id, or does it start with sub.id + "::"?
+        type: branch
+        condition: the subsystem does not own the backing component (isSubsystemOwner is false)
+        onFalseStep: 14
+      - stepNumber: 12
+        label: psbForeignReport
+        description: >-
+          Report PUBLIC_INTERFACE_FOREIGN_COMPONENT (error; isDraftCtx) naming the subsystem, the
+          component, and the subsystem it actually belongs to — a subsystem may only publish its own
+          components.
+        type: local
+      - stepNumber: 13
+        description: >-
+          Skip the rest of this entry's checks and continue with the next public interface (mirrors
+          the source's continue).
+        type: jump
+        toStep: 3
+      - stepNumber: 14
+        label: psbNotPortal
+        description: >-
+          Branch: is the backing component something other than a Portal? Nothing can use it: a hop
+          from another subsystem enters through a published Portal, and another project consumes
+          only a Portal's verbs — unless it is an Adapter the subsystem publishes as shared, which
+          every subsystem calls directly (public-surface-shared judges it), or an extension point
+          the entry publishes with role implement, an Adapter or an abstract component consumers
+          realize rather than call
+        type: branch
+        condition: >-
+          backing.componentType is not Portal, ctx.sharedSet for sub.id does not contain backing.id,
+          and not (pi.role is implement and (backing.componentType is Adapter or backing.abstract is
+          true))
+        onFalseStep: 3
+      - stepNumber: 15
+        description: >-
+          Report PUBLIC_INTERFACE_NOT_PORTAL (warning; isDraftCtx) naming the subsystem, the
+          component and its type, and the remedy: publish the Portal that dispatches to it, publish
+          an Adapter as shared, or drop the entry.
+        type: local
+    symbol: check
+    exportedVia: publicSurfaceBindingRule
+  - name: publicSurfaceBoundContract
+    sourcePath: src/core/rules/integrity/public-surface-bound-contract.ts
+    narrative:
+      - stepNumber: 1
+        label: pscSubStart
+        description: >-
+          For each loaded subsystem, check the L3 interface every declared public interface entry
+          binds.
+        type: loop
+        loopKind: forEach
+        over: ctx.subsystems
+        endStep: 11
+      - stepNumber: 2
+        description: isDraftCtx = sub.isDraft().
+        type: local
+      - stepNumber: 3
+        label: pscPiStart
+        description: >-
+          For each OWN component entry declared on the subsystem — an entry with neither `from` nor
+          `typeDef`; a re-export's narrowing is the export-tables rule's to judge.
+        type: loop
+        loopKind: forEach
+        over: the subsystem's own component entries (sub.publicInterfaces without from or typeDef)
+        endStep: 11
+      - stepNumber: 4
+        description: 'Branch: does the entry bind an L3 interface at all?'
+        type: branch
+        condition: the entry names a bound L3 interface (pi.interface is set)
+        onFalseStep: 3
+      - stepNumber: 5
+        description: >-
+          Branch: public-surface-binding's preconditions, restated — does the entry name a component
+          that resolves? Against an entry that names nothing real the ownership comparison is
+          trivially true for every interface, so it can only misfire: continue with the next entry.
+        type: branch
+        condition: the entry names a backing component and ctx.componentMap has it
+        onFalseStep: 3
+      - stepNumber: 6
+        description: intf = ctx.interfaceMap.get(pi.interface).
+        type: local
+      - stepNumber: 7
+        description: 'Branch: does pi.interface resolve to no existing interface?'
+        type: branch
+        condition: no interface matches pi.interface in ctx.interfaceMap (intf is undefined)
+        onTrueStep: 8
+        onFalseStep: 10
+      - stepNumber: 8
+        label: pscMissingInterface
+        description: >-
+          Report PUBLIC_INTERFACE_INVALID_INTERFACE (error; isDraftCtx) naming the subsystem and the
+          non-existent interface pi.interface references.
+        type: local
+      - stepNumber: 9
+        description: Continue with the next public interface entry (already resolved as missing).
+        type: jump
+        toStep: 3
+      - stepNumber: 10
+        label: pscInterfaceOwner
+        description: >-
+          Branch: does the resolved interface belong to a different component than the one the entry
+          publishes?
+        type: branch
+        condition: >-
+          the resolved interface belongs to a different component than pi.component (intf.component
+          !== pi.component)
+        onFalseStep: 3
+      - stepNumber: 11
+        label: pscForeignInterface
+        description: >-
+          Report PUBLIC_INTERFACE_INVALID_INTERFACE (error; isDraftCtx) naming the subsystem, the
+          interface pi.interface, the component it is bound to (pi.component), and the component it
+          actually belongs to (intf.component).
+        type: local
+    symbol: check
+    exportedVia: publicSurfaceBoundContractRule
+  - name: publicSurfaceConsumers
+    sourcePath: src/core/rules/integrity/public-surface-consumers.ts
+    narrative:
+      - stepNumber: 1
+        label: entry
+        description: >-
+          For each loaded subsystem, each of its publicInterfaces entries, and each subsystem id
+          that entry's consumers names
+        type: loop
+        loopKind: forEach
+        over: every consumers id of every publicInterfaces entry of every subsystem in ctx.subsystems
+        endStep: 3
+      - stepNumber: 2
+        description: Does the id name a subsystem of this tree?
+        type: branch
+        condition: no subsystem in ctx.subsystems has that id
+        onFalseStep: 1
+      - stepNumber: 3
+        label: unknown
+        description: >-
+          Report PUBLIC_INTERFACE_UNKNOWN_CONSUMER (error, on the declaring subsystem's id; draft
+          context when that subsystem is draft) naming the entry's component and the consumer id
+          that resolves to no subsystem
+        type: local
+      - stepNumber: 4
+        description: 'Done: every consumers id resolved or reported'
+        type: return
+        outcome: judged
+    symbol: check
+    exportedVia: publicSurfaceConsumersRule
+  - name: projectIdentity
+    sourcePath: src/core/rules/integrity/project-identity.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the project identity the validator resolved into the rule context
+          (ctx.projectIdentity)
+        type: local
+      - stepNumber: 2
+        description: Is there an identity to judge?
+        type: branch
+        condition: the context carries no project identity (no readable configuration)
+        onFalseStep: 4
+      - stepNumber: 3
+        description: >-
+          No identity of the root's own to judge: judged (a member's id is the family run's check,
+          family_validator.checkMembers)
+        type: jump
+        toStep: 12
+      - stepNumber: 4
+        label: defaulted
+        description: Does the identity carry a defaulted problem?
+        type: branch
+        condition: the identity's problems include one of kind defaulted
+        onFalseStep: 6
+      - stepNumber: 5
+        description: >-
+          Report PROJECT_ID_DEFAULTED (notice), naming the display name and the id derived from it,
+          that no save writes it into project.yaml for the project, that stage 3 requires an
+          explicit id, and how to declare one
+        type: local
+      - stepNumber: 6
+        label: ambiguous
+        description: Does the identity carry an ambiguous problem?
+        type: branch
+        condition: the identity's problems include one of kind ambiguous
+        onFalseStep: 8
+      - stepNumber: 7
+        description: >-
+          Report PROJECT_ID_AMBIGUOUS (warning) with the problem's detail: the display name that
+          yields no slug, or the declared id and the grammar it breaks
+        type: local
+      - stepNumber: 8
+        label: renamed
+        description: Does the identity carry a renamed problem?
+        type: branch
+        condition: the identity's problems include one of kind renamed
+        onFalseStep: 10
+      - stepNumber: 9
+        description: >-
+          Report PROJECT_ID_RENAMED (notice), naming the id the lock approved, the id project.yaml
+          declares now and that the rename moved the approved one into previousIds, and that only
+          the re-lock is owed; a lock taken now clears it
+        type: local
+      - stepNumber: 10
+        label: changed
+        description: Does the identity carry a changed problem?
+        type: branch
+        condition: the identity's problems include one of kind changed
+        onFalseStep: 12
+      - stepNumber: 11
+        description: >-
+          Report PROJECT_ID_CHANGED (error), naming the id the lock approved and the id project.yaml
+          resolves to now, and the two ways out: restore the approved id, or rename deliberately and
+          re-lock
+        type: local
+      - stepNumber: 12
+        label: judged
+        description: The identity is judged
+        type: return
+        outcome: judged
+    symbol: check
+    exportedVia: projectIdentityRule
+  - name: exportTables
+    sourcePath: src/core/rules/integrity/export-tables.ts
+    narrative:
+      - stepNumber: 1
+        description: Read the export tables the validator resolved into the rule context (ctx.exportTables)
+        type: local
+      - stepNumber: 2
+        description: Are there tables to judge?
+        type: branch
+        condition: the context carries no export tables (a candidate run)
+        onFalseStep: 4
+      - stepNumber: 3
+        description: 'Nothing to judge: report nothing'
+        type: return
+        outcome: no tables
+      - stepNumber: 4
+        label: each-problem
+        description: For each problem of each table
+        type: loop
+        loopKind: forEach
+        over: the problems every table records
+        endStep: 17
+      - stepNumber: 5
+        description: >-
+          Report by the problem's kind, anchored to the table's owner (a subsystem, or the L0 system
+          spec), in the owner's draft context
+        type: switch
+        'on': the problem's kind
+        cases:
+          - value: duplicate
+            step: 6
+          - value: named-cycle
+            step: 8
+          - value: wildcard-cycle
+            step: 10
+          - value: invalid
+            step: 12
+          - value: unconsumable
+            step: 14
+          - value: widens
+            step: 16
+        defaultStep: 17
+      - stepNumber: 6
+        label: duplicate
+        description: >-
+          Report EXPORT_ID_DUPLICATE (error), naming the public name and the targets competing for
+          it, and that the name is left out of the table until one wildcard is narrowed or an
+          explicit entry picks the target
+        type: local
+      - stepNumber: 7
+        description: Next problem
+        type: jump
+        toStep: 17
+      - stepNumber: 8
+        label: named-cycle
+        description: >-
+          Report EXPORT_CYCLE (error), naming the public name and the levels on the loop: the chain
+          never reaches a component or type
+        type: local
+      - stepNumber: 9
+        description: Next problem
+        type: jump
+        toStep: 17
+      - stepNumber: 10
+        label: wildcard-cycle
+        description: >-
+          Report EXPORT_CYCLE (warning), naming the levels that re-export each other through
+          wildcards: the tables resolved to their union, but the levels form one circular module
+          surface
+        type: local
+      - stepNumber: 11
+        description: Next problem
+        type: jump
+        toStep: 17
+      - stepNumber: 12
+        label: invalid
+        description: >-
+          Report EXPORT_INVALID (error), naming the entry and what is wrong with it — and, for a
+          named re-export whose source no longer exports the item but records it in a rename trace,
+          the name the source renamed it to ("did you mean"), so the re-export is fixed by following
+          the rename
+        type: local
+      - stepNumber: 13
+        description: Next problem
+        type: jump
+        toStep: 17
+      - stepNumber: 14
+        label: unconsumable
+        description: >-
+          Report EXPORT_UNCONSUMABLE (error since stage 4), naming the public name and the target's
+          stereotype: only a Portal (a gateway is a Portal variant) or an Observer can serve a
+          caller across the boundary, and an entry with role implement may also be an Adapter or an
+          abstract component
+        type: local
+      - stepNumber: 15
+        description: Next problem
+        type: jump
+        toStep: 17
+      - stepNumber: 16
+        label: widens
+        description: >-
+          Report EXPORT_WIDENS_AUDIENCE (error), naming the public name, the audience the L0 entry
+          declares and the narrower audience of the member's or external's export it re-exports: a
+          re-export can narrow reach, never widen it, as `pub use` of a `pub(crate)` item does not
+          compile
+        type: local
+      - stepNumber: 17
+        label: reported
+        description: The problem is reported
+        type: local
+      - stepNumber: 18
+        label: audiences
+        description: >-
+          For each entry of the bound project's own L0 table exported to `department`: report
+          EXPORT_AUDIENCE_NARROW (notice) naming the public name, that a path, git or hosted
+          consumer outside the family is read at `instance` and does not see it, that only this
+          project's family — and, on a hosted instance, the units of the owning department — can,
+          and that whether any consumer is hosted cannot be told from this tree: widen it to
+          instance if a sibling checkout or a git consumer uses it, or keep it (and allow the
+          notice) when its consumers are hosted department units. A notice, never failing the gate:
+          the audience may be exactly what is meant
+        type: local
+      - stepNumber: 19
+        description: Every problem is judged
+        type: return
+        outcome: judged
+    symbol: check
+    exportedVia: exportTablesRule
+  - name: externalDeclarations
+    sourcePath: src/core/rules/integrity/external-declarations.ts
+    narrative:
+      - stepNumber: 1
+        description: Read the project graph from the rule context (ctx.projectFamily)
+        type: local
+      - stepNumber: 2
+        description: Is there a graph to read?
+        type: branch
+        condition: the context carries no project graph (a candidate run)
+        onFalseStep: 4
+      - stepNumber: 3
+        description: 'Nothing to judge: report nothing'
+        type: return
+        outcome: no graph
+      - stepNumber: 4
+        label: each-external
+        description: >-
+          For each external the bound project declares (a contained member's declarations are its
+          own gate's: the findings name no spec, so the rule selects the bound root's node instead
+          of relying on the owner filter)
+        type: loop
+        loopKind: forEach
+        over: the bound root node's bound externals
+        endStep: 7
+      - stepNumber: 5
+        description: Is it unresolved?
+        type: branch
+        condition: >-
+          the external's sourceKind is unresolved, and the bound root holds no pin for it
+          (ctx.pinnedExternals has no entry and snapshot for the alias): a pin is what its gate
+          judges against, and nothing is climbed to find the producer
+        onFalseStep: 7
+      - stepNumber: 6
+        description: >-
+          Report EXTERNAL_UNRESOLVED (notice), naming the declaring project, the alias, the producer
+          id and the external's problem (a malformed alias or id, an alias `members` already
+          declares, no family project and no source.path, two family projects answering to the id,
+          or a family project at source.path answering to another id), and how to fix it in
+          .wai/project.yaml. When the problem is that no project this root contains answers to the
+          id and nothing is pinned, say the true reason: a parent or sibling is never climbed to
+          from this project's own gate, so the pin is the only thing it is judged against — run
+          `wairon externals pin <alias>` here (or give it a source.path)
+        type: local
+      - stepNumber: 7
+        label: checked
+        description: The external's declaration is checked
+        type: local
+      - stepNumber: 8
+        label: each-import
+        description: >-
+          For each name an external or member of the bound project imports by name (a `*` imports
+          whatever is exported, so it lists nothing to check)
+        type: loop
+        loopKind: forEach
+        over: the named `use` entries of the bound root's externals and members
+        endStep: 13
+      - stepNumber: 9
+        description: >-
+          Is it exported? Look the name up by nameKey among the public names the producer exports to
+          this project: a contained member's resolved L0 table, an external's pin
+          (ctx.pinnedExternals). An external holding no pin is skipped here: project-boundaries
+          reports it once as EXTERNAL_UNPINNED
+        type: branch
+        condition: the producer's table is known and carries no public name with that nameKey
+        onFalseStep: 11
+      - stepNumber: 10
+        label: unimported
+        description: >-
+          Report IMPORT_UNRESOLVED (error) naming the declaring project, the alias, the name and the
+          closest public names the producer does export
+        type: local
+      - stepNumber: 11
+        label: shadow-check
+        description: >-
+          Does a spec of the bound project itself share the name's nameKey (its own components,
+          interfaces and types from the rule context)?
+        type: branch
+        condition: the project owns a spec whose id has the name's nameKey
+        onFalseStep: 13
+      - stepNumber: 12
+        label: shadowed
+        description: >-
+          Report IMPORT_SHADOWED_BY_LOCAL (error) naming the declaring project, the alias, the name
+          and the local spec that hides it: every bare reference binds the local spec, so the named
+          import never takes effect — rename one, or drop the import
+        type: local
+      - stepNumber: 13
+        label: import-checked
+        description: The import is checked
+        type: local
+      - stepNumber: 14
+        description: Every declaration is judged
+        type: return
+        outcome: judged
+    symbol: check
+    exportedVia: externalDeclarationsRule
+  - name: localIds
+    sourcePath: src/core/rules/integrity/local-ids.ts
+    narrative:
+      - stepNumber: 1
+        description: Read the project graph from the rule context (ctx.projectFamily)
+        type: local
+      - stepNumber: 2
+        description: Is there a graph to read?
+        type: branch
+        condition: the context carries no project graph (a candidate run)
+        onFalseStep: 4
+      - stepNumber: 3
+        description: 'Nothing to judge: report nothing'
+        type: return
+        outcome: no graph
+      - stepNumber: 4
+        label: duplicates
+        description: For each duplicate-spec problem the scan met
+        type: loop
+        loopKind: forEach
+        over: the graph's duplicate-spec problems
+        endStep: 5
+      - stepNumber: 5
+        description: >-
+          Report DUPLICATE_SPEC_ID (error) on the key, when it is in scope, naming the project and
+          both files that declare it, and that every reference to it could mean either. For two
+          types of different subsystems (the problem carries qualifiedIds) the message adds that
+          either half can be renamed by its qualified id: sdd_rename_type <subA>::<id> <new id> or
+          sdd_rename_type <subB>::<id> <new id>; for any other duplicate it says to rename the kept
+          one with its tool, after which the other loads
+        type: local
+      - stepNumber: 6
+        label: shadows
+        description: For each project of the family
+        type: loop
+        loopKind: forEach
+        over: the graph's nodes
+        endStep: 9
+      - stepNumber: 7
+        description: Does a spec the project owns have a local id equal to one of its aliases?
+        type: branch
+        condition: >-
+          some key the project owns (ProjectFamily.owners) has a local id equal to a key of the
+          node's alias table
+        onFalseStep: 9
+      - stepNumber: 8
+        label: shadow-reported
+        description: >-
+          Report LOCAL_ID_SHADOWS_PROJECT (warning) on each such spec, in scope and in its draft
+          context, naming the local id, the member or external the alias names, and that a bare `x`
+          is the local spec while `x::name` reaches the other project — rename the spec or the alias
+        type: local
+      - stepNumber: 9
+        label: project-judged
+        description: The project's ids are judged
+        type: local
+      - stepNumber: 10
+        description: Every id is judged
+        type: return
+        outcome: judged
+    symbol: check
+    exportedVia: localIdsRule
+  - name: memberDeclarations
+    sourcePath: src/core/rules/integrity/member-declarations.ts
+    narrative:
+      - stepNumber: 1
+        description: Read the project graph from the rule context (ctx.projectFamily)
+        type: local
+      - stepNumber: 2
+        description: Is there a graph to read?
+        type: branch
+        condition: the context carries no project graph (a candidate run)
+        onFalseStep: 4
+      - stepNumber: 3
+        description: 'Nothing to judge: report nothing'
+        type: return
+        outcome: no graph
+      - stepNumber: 4
+        description: >-
+          For each stage-8 member problem at the bound root: a kind-mismatch (content contradicting
+          what is declared, a routed declaration problem included) or a part-unavailable (a part
+          whose files cannot be read, never a declaration problem)
+        type: loop
+        loopKind: forEach
+        over: >-
+          the bound root's part-unavailable and kind-mismatch problems (stage 8; a member's own
+          members are that member's gate's)
+        endStep: 5
+      - stepNumber: 5
+        description: >-
+          Report it: a kind-mismatch as MEMBER_KIND_MISMATCH (error) naming the alias, what the
+          content makes it and what contradicts it, and the fix (drop or correct the `as`, member
+          promote / demote, add the id or move the fields to the parent, write or correct the
+          PartOf, drop the `use`); a part-unavailable as PART_UNAVAILABLE (error) naming the
+          storage, the directory or source and why
+        type: local
+      - stepNumber: 6
+        label: declarations
+        description: >-
+          For each member-refused problem at the bound root whose cause is declaration (cause loader
+          is the loader issue's, PROJECTPATH_ESCAPE never reported twice; cause routed is the
+          kind-mismatch reported above; no declaration problem is a part-unavailable)
+        type: loop
+        loopKind: forEach
+        over: the bound root's member-refused problems with cause declaration
+        endStep: 7
+      - stepNumber: 7
+        description: >-
+          Report it as MEMBER_DECLARATION_INVALID (error) naming the alias and the declaration's
+          problem (its detail) with its fix, picked from the problem's fault
+          (MemberDeclarationFault), never from the detail's words: use, write the `use` as a list of
+          `*` or public names; alias, rename it to fit the alias grammar; as, write `as: part` or
+          `as: project` or drop it; source, give exactly one source in the location grammar (a git
+          source as `<url>#<full commit>`, a relative path); no-source, give the member exactly one
+          source; git-only-field, drop `ref` or `dir`, which only a git source carries;
+          long-form-path, run `wairon upgrade`, which rewrites the wairon-5 long-form `path` as
+          `source`; externals, keep the alias in one of the two sections. A problem carrying no
+          fault is worded with the general fix (exactly one source in the location grammar): the
+          member is not followed
+        type: local
+      - stepNumber: 8
+        description: Every member declaration is judged
+        type: return
+        outcome: judged
+    symbol: check
+    exportedVia: memberDeclarationsRule
+  - name: signatureText
+    sourcePath: src/core/rules/integrity/signature-text.ts
+    narrative:
+      - stepNumber: 1
+        description: For each stale text the loader recorded
+        type: loop
+        loopKind: forEach
+        over: ctx.signatureFacts.staleTexts, in scope
+        endStep: 2
+      - stepNumber: 2
+        description: >-
+          Report SIGNATURE_TEXT_STALE at the method on its interface or type, quoting the stored
+          text and the derived one, and naming doctor --fix as the repair
+        type: local
+    symbol: check
+    exportedVia: signatureTextRule
+  - name: signatureTypes
+    sourcePath: src/core/rules/integrity/signature-types.ts
+    narrative:
+      - stepNumber: 1
+        description: For each loaded type
+        type: loop
+        loopKind: forEach
+        over: ctx.types, in scope
+        endStep: 4
+      - stepNumber: 2
+        description: Is it a signature?
+        type: branch
+        condition: the type's kind is signature
+        onFalseStep: 4
+      - stepNumber: 3
+        description: >-
+          Report SIGNATURE_TYPE_MEMBERS naming every member a signature cannot carry — fields,
+          methods, invariants, componentClass, database, table, linkedEntity — and a missing returns
+        type: local
+      - stepNumber: 4
+        description: >-
+          On an entity or value-object, report SIGNATURE_TYPE_MEMBERS when it carries params or
+          returns
+        type: local
+    symbol: check
+    exportedVia: signatureTypesRule
+  - name: signatureSources
+    sourcePath: src/core/rules/integrity/signature-sources.ts
+    narrative:
+      - stepNumber: 1
+        description: For each source fact the loader recorded
+        type: loop
+        loopKind: forEach
+        over: ctx.signatureFacts.sources, in scope
+        endStep: 14
+      - stepNumber: 2
+        description: Dispatch on what resolving the source found
+        type: switch
+        'on': fact.outcome
+        cases:
+          - value: unresolved
+            step: 3
+          - value: chained
+            step: 7
+          - value: restated
+            step: 9
+          - value: ambiguous
+            step: 5
+        defaultStep: 12
+      - stepNumber: 3
+        label: unresolved
+        description: >-
+          Report SIGNATURE_SOURCE_UNRESOLVED at the method, naming what the source matched if
+          anything — a type of another kind, or nothing — and, for an exported contract's method
+          (`alias::name.method`) the producer renamed, the name its rename trace carries it to (read
+          from the pin, else a contained member's live table), so the fix reads "follow the rename";
+          the message names an exported contract's method among the valid sources
+        type: local
+      - stepNumber: 4
+        description: Done with this fact
+        type: jump
+        toStep: 14
+      - stepNumber: 5
+        label: ambiguous
+        description: >-
+          Report SIGNATURE_SOURCE_AMBIGUOUS at the method, naming both candidates — the contract
+          method and the signature type the value resolves to — and telling the author to qualify
+          the reference so only one reading matches
+        type: local
+      - stepNumber: 6
+        description: Done with this fact
+        type: jump
+        toStep: 14
+      - stepNumber: 7
+        label: chained
+        description: >-
+          Report SIGNATURE_SOURCE_CHAINED at the method, naming the source's own source and, when
+          that is a signature type, suggesting it be named directly
+        type: local
+      - stepNumber: 8
+        description: Done with this fact
+        type: jump
+        toStep: 14
+      - stepNumber: 9
+        label: restated
+        description: >-
+          Does the restatement differ from the source? An equal one is only redundant, left to the
+          doctor's repair. Either way the edge is judged on the resolved fact the loader records
+          right after every restated one, never here, so it is reported once
+        type: branch
+        condition: fact.differs
+        onFalseStep: 14
+      - stepNumber: 10
+        description: Report SIGNATURE_SOURCE_RESTATED at the method, naming what differs
+        type: local
+      - stepNumber: 11
+        description: Done with this fact
+        type: jump
+        toStep: 14
+      - stepNumber: 12
+        label: edge
+        description: Is a method source off the design's edges?
+        type: branch
+        condition: >-
+          the fact's form is method and the source lives in the owning component's own project, and
+          the target's component is in neither the owning component's dependsOn nor its owns
+          (ctx.componentMap) and is not an abstraction of ctx.abstractionsOf the owning component
+          (an implementer takes a signature from an abstraction it implements, directly or through a
+          chain, whatever its level). Another project's export — `alias::name.method`, whether the
+          alias is a declared external (an `export` source) or a member whose export resolves to its
+          component — is reached through the declared relation to that project, never a dependsOn
+          edge: one reference, one verdict, whichever relation names it. (An extension point a
+          consumer implements is the clearest case: the producer calls the implementer, so a
+          dependsOn on the producer's component would claim a call in the wrong direction.)
+        onFalseStep: 14
+      - stepNumber: 13
+        description: >-
+          Report SIGNATURE_SOURCE_OFF_EDGE at the method, naming the target's component and the edge
+          that would license it: a dependsOn or owns, or implementing it
+        type: local
+      - stepNumber: 14
+        label: next
+        description: Move on to the next fact
+        type: local
+    symbol: check
+    exportedVia: signatureSourcesRule
+  - name: typeExpressions
+    sourcePath: src/core/rules/integrity/type-expressions.ts
+    narrative:
+      - stepNumber: 1
+        description: Are there type-spelling facts to judge?
+        type: branch
+        condition: the run carries ctx.typeSpellingFacts (a candidate run does not)
+        onFalseStep: 6
+      - stepNumber: 2
+        description: For each recorded problem
+        type: loop
+        loopKind: forEach
+        over: ctx.typeSpellingFacts.problems, in scope
+        endStep: 3
+      - stepNumber: 3
+        description: >-
+          Report the problem as a warning under its own code (TYPE_EXPRESSION_INVALID,
+          TYPE_POSITION_INVALID, TYPE_FORM_UNSUPPORTED or TYPE_NOT_NEUTRAL) on the spec holding it,
+          at the method or field its path names, with the position's text, what is wrong and the
+          replacement it names — except a bare generic head with no arguments that is also, ignoring
+          case, a type id of this project or a name an external or member exports (ctx.importOfName,
+          ctx.importHint): that one names the type it most likely means and says to rename it
+          (sdd_rename_type) and reference the new id, never the generic form — a warning on load
+          whatever the code, since the writer already refuses each of them at write time
+        type: local
+      - stepNumber: 4
+        description: For each recorded respelling
+        type: loop
+        loopKind: forEach
+        over: ctx.typeSpellingFacts.respellings, in scope
+        endStep: 5
+      - stepNumber: 5
+        description: >-
+          Report TYPE_SPELLING_STALE on the spec holding it, at the method, field or setting its
+          path names (a component's settings[].type among the positions), with the written and the
+          canonical text, saying any save or doctor --fix rewrites it: doctor --fix re-saves the
+          holding spec — an interface, a type, or, for a setting's type, the component
+        type: local
+      - stepNumber: 6
+        label: shadowed
+        description: >-
+          For each type id, and each export's public name for a type — whether or not the run
+          carries type-spelling facts
+        type: loop
+        loopKind: forEach
+        over: ctx.types in scope, and the public names (`as`) the export tables give types
+        endStep: 7
+      - stepNumber: 7
+        label: shadowReport
+        description: >-
+          When the name is type vocabulary ignoring case (isTypeVocabulary: a primitive, an alias, a
+          generic head or a legacy builtin), report TYPE_NAME_SHADOWED_BY_VOCABULARY on the type
+          spec, or on the spec holding the export table at that export: no bare reference can name
+          it, a qualified alias::name still reaches it, rename it with sdd_rename_type
+        type: local
+      - stepNumber: 8
+        label: done
+        description: Nothing else to judge
+        type: return
+        outcome: void
+    symbol: check
+    exportedVia: typeExpressionsRule
+  - name: enumTypes
+    sourcePath: src/core/rules/integrity/enum-types.ts
+    narrative:
+      - stepNumber: 1
+        description: For each loaded type
+        type: loop
+        loopKind: forEach
+        over: ctx.types, in scope
+        endStep: 4
+      - stepNumber: 2
+        description: Is it an enum?
+        type: branch
+        condition: the type's kind is enum
+        onFalseStep: 4
+      - stepNumber: 3
+        description: >-
+          Report ENUM_MEMBERS naming what is wrong: no values; each pair of values equal by nameKey;
+          each member an enum cannot carry — fields, params, returns, invariants, componentClass,
+          database, table, linkedEntity
+        type: local
+      - stepNumber: 4
+        description: On a type of any other kind, report ENUM_MEMBERS when it carries values
+        type: local
+    symbol: check
+    exportedVia: enumTypesRule
+  - name: namedScalarTypes
+    sourcePath: src/core/rules/integrity/named-scalar-types.ts
+    narrative:
+      - stepNumber: 1
+        description: For each loaded type
+        type: loop
+        loopKind: forEach
+        over: ctx.types, in scope
+        endStep: 4
+      - stepNumber: 2
+        description: Does it declare holds?
+        type: branch
+        condition: the type's holds is set
+        onFalseStep: 4
+      - stepNumber: 3
+        description: >-
+          Report NAMED_SCALAR_MEMBERS naming what is wrong: holds on a kind other than value-object
+          (an entity, an enum or a signature type, where it means nothing); each member a named
+          scalar cannot carry beside it — fields, componentClass, database, table, linkedEntity.
+          Whether holds names a primitive is left to type-expressions
+        type: local
+      - stepNumber: 4
+        description: Nothing to judge on a type without holds
+        type: local
+    symbol: check
+    exportedVia: namedScalarTypesRule
+  - name: renameTraces
+    sourcePath: src/core/rules/integrity/rename-traces.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Collect the live keys by kind: component, interface and implementation ids, type ids per
+          owner, and `<interface>.<method>` for every declared contract method
+        type: local
+      - stepNumber: 2
+        description: For each element in scope that carries a rename trace
+        type: loop
+        loopKind: forEach
+        over: >-
+          the components, interfaces, implementations and types with previousIds, and the contract
+          methods with previousNames, in scope
+        endStep: 6
+      - stepNumber: 3
+        description: For each entry of its trace
+        type: loop
+        loopKind: forEach
+        over: the element's trace entries
+        endStep: 6
+      - stepNumber: 4
+        description: >-
+          Does the entry name the element's own current key, a live element of the same kind, or one
+          another element of that kind already claimed?
+        type: branch
+        condition: >-
+          the entry is the element's own key, a live key of the element's kind (a type within its
+          owner), or it was already claimed by another element's trace
+        onFalseStep: 6
+      - stepNumber: 5
+        description: >-
+          Report RENAME_TRACE_CONFLICT on the element, naming the entry and the other holder (or,
+          for its own current name, that a trace holds former names only and the entry is to be
+          unset), and the way out: rename the newcomer, or unset the entry and accept that a
+          consumer reads a delete plus an add
+        type: local
+      - stepNumber: 6
+        description: Record the entry as claimed by this element
+        type: local
+      - stepNumber: 7
+        description: 'Done: every conflict reported'
+        type: return
+    symbol: check
+    exportedVia: renameTracesRule
+  - name: memberNames
+    sourcePath: src/core/rules/integrity/member-names.ts
+    narrative:
+      - stepNumber: 1
+        label: holders
+        description: >-
+          For each interface and each type in scope, with the effective target language of its
+          subsystem (ctx.targetLanguageFor, for reserved words) and the method casing of the project
+          that owns it (ctx.methodCasingOf)
+        type: loop
+        loopKind: forEach
+        over: the interfaces and types in scope
+        endStep: 5
+      - stepNumber: 2
+        description: >-
+          Gather its named members by where they live: the methods of the contract or type, each
+          method's parameters, and the type's fields
+        type: local
+      - stepNumber: 3
+        description: >-
+          Report DUPLICATE_MEMBER_NAME (error) once for every name two members of one place share,
+          naming the place and the name: a lookup by name would bind one of them at random
+        type: local
+      - stepNumber: 4
+        description: >-
+          Ask identifier.reservedIn for every method, parameter and field name against the target
+          language, by its kind: a method name as that language's code spells it,
+          naming_rule_config.methodCodeName(name, none, the target language) (PascalCase Match is
+          reserved in Rust as match; lock is fine in C# as Lock), a parameter or field as written
+        type: local
+      - stepNumber: 5
+        label: reserved
+        description: >-
+          Report RESERVED_IDENTIFIER (error) for each name the language reserves and cannot escape,
+          carrying identifier.reservedIn's sentence: the language and an alternative that fits the
+          casing; a reserved word the language spells as an ordinary identifier (Rust r#type except
+          crate, self, Self and super; C# @class; a Kotlin backtick) is the
+          RESERVED_IDENTIFIER_ESCAPED notice instead, carrying identifier.escapedIn's sentence,
+          which suggests no rename
+        type: local
+      - stepNumber: 6
+        description: 'Done: every duplicate and every reserved word reported'
+        type: return
+    symbol: check
+    exportedVia: memberNamesRule
+  - name: typeRefScope
+    sourcePath: src/core/rules/integrity/type-ref-scope.ts
+    narrative:
+      - stepNumber: 1
+        label: contracts
+        description: For each type identifier a contract method names
+        type: loop
+        loopKind: forEach
+        over: >-
+          each interface intf of ctx.interfaces, each method m of it that names no signatureFrom
+          (its params are its source's, judged where the source declares them), and each ref of
+          m.typeRefs()
+        endStep: 2
+      - stepNumber: 2
+        label: contractsEnd
+        description: >-
+          Note the reference as written in the contract: from = the subsystem of the component
+          ctx.componentMap holds for intf.component, isDraftCtx =
+          ctx.isComponentDraft(intf.component) or the interface's own status being draft or design,
+          owner = intf.id, position = `method <name> param <param>` or `method <name> returns`. The
+          private helper noteTypeRef(owner, ref, from, isDraftCtx, position) skips a builtin
+          (ctx.isBuiltinType(ref) holds) and records the position under (owner, ref), keeping the
+          order written; nothing is reported yet
+        type: local
+      - stepNumber: 3
+        label: types
+        description: For each type identifier a type names
+        type: loop
+        loopKind: forEach
+        over: >-
+          each type t of ctx.types and each ref of t.fieldTypeRefs(field.type) for every field, of
+          m.typeRefs() for every method m carrying params, and of t.signatureTypeRefs()
+        endStep: 4
+      - stepNumber: 4
+        label: typesEnd
+        description: >-
+          Note the reference as written in the type, exactly as step 2 does: from = t.subsystem,
+          isDraftCtx = the subsystem in ctx.subsystems whose id is t.subsystem having status draft
+          or design, owner = t.id, position = `field <name>`, `method <name> param <param>`, `method
+          <name> returns`, `signature param <param>` or `signature returns`
+        type: local
+      - stepNumber: 5
+        label: exports
+        description: For each exported type
+        type: loop
+        loopKind: forEach
+        over: >-
+          each publicInterfaces entry carrying a typeDef, of every subsystem in ctx.subsystems and
+          of ctx.system
+        endStep: 6
+      - stepNumber: 6
+        label: exportsEnd
+        description: >-
+          Note the typeDef as written in the entry, exactly as step 2 does: owner = the subsystem
+          (or the system) spec holding the entry, from = that subsystem's id (none for the L0),
+          isDraftCtx = that subsystem having status draft or design (none for the L0), position =
+          `export entry <as>` (the entry's public name)
+        type: local
+      - stepNumber: 7
+        label: settings
+        description: For each type a setting declares
+        type: loop
+        loopKind: forEach
+        over: each component comp of ctx.components and each setting of comp.settings
+        endStep: 8
+      - stepNumber: 8
+        label: settingsEnd
+        description: >-
+          Note setting.type as written on the component, exactly as step 2 does: owner = comp.id,
+          from = comp.subsystem, isDraftCtx = ctx.isComponentDraft(comp.id), position = `setting
+          <name>`
+        type: local
+      - stepNumber: 9
+        label: report
+        description: For each written reference of each spec
+        type: loop
+        loopKind: forEach
+        over: each (owner, ref) noted by steps 2, 4, 6 and 8, in the order first noted
+        endStep: 10
+      - stepNumber: 10
+        label: reportEnd
+        description: >-
+          Judge the reference once per (owner, ref), however many positions note it and however many
+          other specs or referents the type has: resolve it with type_ref_resolution.resolve(ref,
+          from, ctx.types). When the outcome is ambiguous: AMBIGUOUS_TYPE_REF (warning; isDraftCtx)
+          on the owner, reading `<ref> in <owner> matches <n> types: <id> (subsystem <subsystem>),
+          ... — write it as subsystem::name to say which is meant (at <position>, <position>)`. When
+          it is resolved and shadowedBy is set: AMBIGUOUS_TYPE_REF (warning; isDraftCtx) on the
+          owner, reading `<ref> in <owner> binds to <qualified id of the bound type>, while <where>
+          holds <shadowedBy>, also named <Name> — write the type's id, or subsystem::name, to say
+          which is meant (at <position>, <position>)`, where <where> is `subsystem <s>` when that
+          type has a subsystem and `the project level` when it has none. When it is resolved, the
+          ref is a bare name (no `::` and no `.`) and ctx.importOfName(ref) names a `*` import
+          supplying it: LOCAL_SHADOWS_IMPORT (notice) on the owner, reading `<ref> in <owner>
+          resolves to the local <qualified id of the bound type>; <alias::publicName>, which <use
+          line> also brings in, is hidden here — write <alias::publicName> to use the import (at
+          <position>, <position>)`: the local type wins, and the notice is how the winner is seen.
+          Every `(at ...)` lists EVERY position noted for that (owner, ref), in the order written. A
+          resolved reference without a shadow or a hidden import, and an unresolved one
+          (UNDEFINED_TYPE_REFERENCE's to report), report nothing here
+        type: local
+    symbol: check
+    exportedVia: typeRefScopeRule
+  - name: groups
+    sourcePath: src/core/rules/integrity/groups.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Index the groups by id from ctx.groups (an absent list is no groups), each with what it
+          holds (types when absent), and the type ids each group holds
+        type: local
+      - stepNumber: 2
+        description: For each type that names a group
+        type: loop
+        loopKind: forEach
+        over: ctx.types, in scope, that name a group
+        endStep: 3
+      - stepNumber: 3
+        description: >-
+          When the named group is not among the groups, report TYPE_GROUP_UNKNOWN on the type,
+          quoting the missing group's id so a typo reads as one
+        type: local
+      - stepNumber: 4
+        description: >-
+          For each component and subsystem, in scope, that names a group: report GROUP_UNKNOWN on it
+          when the group is not among the groups, quoting the missing id; otherwise report
+          GROUP_HOLDS_MISMATCH when the group holds another kind than the member's (components for a
+          component, subsystems for a subsystem) or when a component's group is homed in a subsystem
+          other than the component's own, naming both
+        type: local
+      - stepNumber: 5
+        description: For each group
+        type: loop
+        loopKind: forEach
+        over: the groups, in scope
+        endStep: 7
+      - stepNumber: 6
+        description: >-
+          When it names a parent, report GROUP_PARENT_UNKNOWN if the parent is not a declared group,
+          and GROUP_PARENT_CROSS_HOME if it is one but lives in another home (a subsystem's folder
+          against the system's or another subsystem's) or holds another kind than this group, naming
+          both
+        type: local
+      - stepNumber: 7
+        description: >-
+          Follow the parent chain with group_spec.cycles; report GROUP_CYCLE once per cycle, on the
+          group with the smallest id, naming every group in it
+        type: local
+      - stepNumber: 8
+        description: >-
+          For every group of any kind, existing type groups included, report GROUP_UNREASONED when
+          its intent or its responsibility is missing or under 40 characters; the message says why
+          the reasoning is required (a group exists only when it can be reasoned) and that where no
+          honest reason can be written the decomposition is reconsidered instead of the members
+          being forced under a name
+        type: local
+      - stepNumber: 9
+        description: >-
+          Compare the file each group was read from with the folder its chain names
+          (group_spec.chain under its home's folder for what it holds), and each grouped type's,
+          component's, contract's, implementation's and subsystem's file with its group's folder
+          (ctx.typeFiles, componentFiles, interfaceFiles, implementationFiles, subsystemFiles);
+          every pattern's owned member, grouped or not, is compared with its owner's place instead
+          (inside the owner's folder in the nested layout, beside the owner's file in the flat one,
+          its contract and implementation in the owner's group chain), whatever group the member
+          names; a member in another layout than its owner (one nested, the other flat) is not
+          compared, since moving a file cannot turn a flat file into a nested folder or back. Report
+          TYPE_GROUP_MISPLACED for a type group or type that differs and GROUP_MISPLACED for a
+          component, contract, implementation, subsystem or group holding components or subsystems
+          that differs, saying `wairon doctor --fix` moves it. A group whose chain is broken or
+          cyclic is not compared: its errors are already reported
+        type: local
+      - stepNumber: 10
+        description: Nothing more to judge
+        type: return
+        outcome: findings reported
+    symbol: check
+    exportedVia: typeGroupsRule
+  - name: publicSurfaceShared
+    sourcePath: src/core/rules/integrity/public-surface-shared.ts
+    narrative:
+      - stepNumber: 1
+        label: pssSubStart
+        description: For each loaded subsystem, judge every entry that publishes its component as shared.
+        type: loop
+        loopKind: forEach
+        over: ctx.subsystems
+        endStep: 12
+      - stepNumber: 2
+        description: isDraftCtx = sub.isDraft().
+        type: local
+      - stepNumber: 3
+        label: pssEntry
+        description: >-
+          For each OWN component entry of the subsystem that says shared — neither `from` nor
+          `typeDef`, shared: true; a re-export publishes nothing of its own.
+        type: loop
+        loopKind: forEach
+        over: the subsystem's own component entries whose shared is true
+        endStep: 12
+      - stepNumber: 4
+        description: backing = ctx.componentMap.get(pi.component).
+        type: local
+      - stepNumber: 5
+        description: >-
+          Branch: is the entry unbound, its component missing, or a component the subsystem does not
+          own? public-surface-binding reports each, so nothing reliable is said here.
+        type: branch
+        condition: >-
+          pi.component is unset, backing is undefined, or backing.subsystem is neither sub.id nor
+          starts with sub.id + "::"
+        onFalseStep: 7
+      - stepNumber: 6
+        description: Continue with the next entry.
+        type: jump
+        toStep: 3
+      - stepNumber: 7
+        label: pssNotAdapter
+        description: >-
+          Branch: is the component something other than an Adapter? Only an Adapter is the generic
+          I/O every subsystem may call directly
+        type: branch
+        condition: backing.componentType is not Adapter
+        onFalseStep: 10
+      - stepNumber: 8
+        description: >-
+          Report PUBLIC_INTERFACE_SHARED_NOT_ADAPTER (error; isDraftCtx) naming the subsystem, the
+          component and its type: only an Adapter may be published as shared — publish a Portal for
+          anything else, or drop shared.
+        type: local
+      - stepNumber: 9
+        description: Continue with the next entry.
+        type: jump
+        toStep: 3
+      - stepNumber: 10
+        label: pssOwned
+        description: 'Branch: does a pattern or a Supervisor own the Adapter?'
+        type: branch
+        condition: ctx.ownershipIndex() names an owner of backing.id
+        onFalseStep: 12
+      - stepNumber: 11
+        description: >-
+          Report SHARED_ADAPTER_OWNED (error; isDraftCtx) naming the subsystem, the Adapter and its
+          owner: a member is private to its owner, so it cannot be every subsystem's — publish an
+          Adapter no pattern owns, or drop shared.
+        type: local
+      - stepNumber: 12
+        label: pssDeps
+        description: >-
+          For each id in backing.dependsOn that resolves in ctx.componentMap to neither an
+          Orchestrator whose dependencyClass is pure nor an Adapter ctx.sharedSet holds for its
+          subsystem, report SHARED_ADAPTER_DEPENDENCY (error; isDraftCtx) naming the subsystem, the
+          Adapter and the dependency with its type: a shared Adapter holds no state and reaches
+          nothing a deployable would have to share. An id resolving nothing is
+          INVALID_DEPENDENCY_REFERENCE's, never reported here.
+        type: local
+    symbol: check
+    exportedVia: publicSurfaceSharedRule
+  - name: loweredSeverities
+    sourcePath: src/core/rules/integrity/lowered-severities.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the project's rules.sddRuleSeverity and rules.severityReasons from the run's
+          configuration
+        type: local
+      - stepNumber: 2
+        label: eachSet
+        description: For each code the project sets a severity for
+        type: loop
+        loopKind: forEach
+        over: rules.sddRuleSeverity
+        endStep: 8
+      - stepNumber: 3
+        description: >-
+          Is the code one a registered rule declares, set below that declared default (error >
+          warning > notice > off)?
+        type: branch
+        condition: ctx.knownIssueCodes holds the code and the set severity ranks below its default
+        onFalseStep: 8
+      - stepNumber: 4
+        description: Does severityReasons give a reason for it?
+        type: branch
+        condition: severityReasons holds a non-empty reason for the code
+        onFalseStep: 7
+      - stepNumber: 5
+        description: >-
+          Report RULE_LOWERED (notice) naming the code, its default, the project's severity and the
+          reason
+        type: local
+      - stepNumber: 6
+        description: On to the next code
+        type: jump
+        toStep: 8
+      - stepNumber: 7
+        label: noReason
+        description: >-
+          Report RULE_LOWERED_WITHOUT_REASON (warning) naming the code and both severities, asking
+          for the reason (sdd_update_rules `why`) or for the default back
+        type: local
+      - stepNumber: 8
+        label: eachSetEnd
+        description: End of the codes set
+        type: local
+      - stepNumber: 9
+        label: eachReason
+        description: For each code severityReasons gives a reason for
+        type: loop
+        loopKind: forEach
+        over: rules.severityReasons
+        endStep: 12
+      - stepNumber: 10
+        description: Is the reason kept for a code the project does not lower?
+        type: branch
+        condition: sddRuleSeverity does not set the code below the default its rule declares
+        onFalseStep: 12
+      - stepNumber: 11
+        description: >-
+          Report STALE_SEVERITY_REASON (warning): a reason kept for a rule the project does not
+          lower
+        type: local
+      - stepNumber: 12
+        label: eachReasonEnd
+        description: End of the reasons
+        type: local
+    symbol: check
+    exportedVia: loweredSeveritiesRule
+  - name: implementsContracts
+    sourcePath: src/core/rules/integrity/implements-contracts.ts
+    narrative:
+      - stepNumber: 1
+        label: contracts
+        description: For each in-scope contract that implements an abstraction or extension point
+        type: loop
+        loopKind: forEach
+        over: the in-scope interfaces of ctx.interfaces that declare implements
+        endStep: 13
+      - stepNumber: 2
+        description: >-
+          entries = the interface's implements as a list (a single string is a one-element list);
+          implementer = ctx.componentMap of its component
+        type: local
+      - stepNumber: 3
+        label: entries
+        description: For each entry the contract implements
+        type: loop
+        loopKind: forEach
+        over: entries
+        endStep: 12
+      - stepNumber: 4
+        description: >-
+          Resolve the entry to the methods it asks for. An `alias::name` entry goes to its contract
+          entry (rule_context.resolveCrossProject, then the entry's methods): a contained member's
+          live table, or a declared external's pin. A local entry goes to
+          ctx.interfaceMethodsOf(entry), the contract of that abstract component
+        type: local
+      - stepNumber: 5
+        description: >-
+          An unresolved or unexported reference is project-boundaries' finding, and a local entry
+          that is no abstraction is implements-compatibility's
+        type: branch
+        condition: >-
+          an `alias::name` entry resolved to an entry exported with role implement, or a local entry
+          names an abstract component
+        onFalseStep: 12
+      - stepNumber: 6
+        label: methods
+        description: For each method of the abstraction or extension point
+        type: loop
+        loopKind: forEach
+        over: the entry's methods
+        endStep: 11
+      - stepNumber: 7
+        label: prose
+        description: >-
+          prose = the interface declares the method and it, or the entry's method, carries a prose
+          signature and no params: such a side has no param list to compare, and reading it as zero
+          params would report a mismatch that is not there, or miss one that is. When prose holds,
+          report IMPLEMENTS_PARAMS_UNCOMPARED (notice, on intf.id, sited at the method; draft
+          context as below) naming each prose-only side by its contract id, worded so one side reads
+          apart from both ("only <id> states a prose signature", "both <id> and <id> state"), and
+          the way out: sdd_derive_params gives it structured params. The returns are still compared
+          below
+        type: local
+      - stepNumber: 8
+        description: Does the interface declare it with the same params, returns, deadline policy and scopes?
+        type: branch
+        condition: >-
+          the interface lacks the method, or declares it with other returns, or with another
+          deadline policy (an absent deadline read as none on either side; the limit is not
+          compared, it is the method's own upper bound — an extension point's policy read from its
+          pinned or live contract entry), or with other scopes (compared as sets of scope names,
+          order and repeats ignored, an absent list read as empty on either side; an extension
+          point's scopes read from its pinned or live contract entry, as its policy is), or — both
+          sides stating structured params — other params. Types are compared semantically, not by
+          spelling: every type expression in canonical form, the extension point's named types read
+          as the public names its producer exports them by, and the implementer's `alias::name` and
+          the bare name its `use` imports from that alias both read as `name` — so `geo::coordinate`
+          and the producer's own `coordinate` are one type
+        onFalseStep: 11
+      - stepNumber: 9
+        description: >-
+          Is it a verb this transport deliberately does not serve? A Portal parity abstraction lets
+          an implementer leave out a verb with a stated reason
+        type: branch
+        condition: >-
+          the interface lacks the method and lists it in omits, the implementer and the abstraction
+          both being Portals
+        onTrueStep: 11
+        onFalseStep: 10
+      - stepNumber: 10
+        description: >-
+          Report IMPLEMENTS_MISMATCH (error, on intf.id, sited at the method; draft context when
+          intf.status is draft or design) naming the extension point or abstraction, the method and
+          what differs — the params, the returns, the deadline policy, naming the policy each side
+          states (`deadline required on the abstraction, none here`), or the scopes, naming the
+          scopes each side states and those one side lacks (`scopes [orders:write] on the
+          abstraction, [] here`) — and, when the interface lacks the method but still declares a
+          former name the producer's rename trace records for it, that it was renamed from that
+          name, to rename it; for a Portal implementer lacking the verb, that it is to be served or
+          listed in omits with a reason
+        type: local
+      - stepNumber: 11
+        label: methodsEnd
+        description: Continue with the next method
+        type: local
+      - stepNumber: 12
+        label: entryEnd
+        description: Continue with the next entry
+        type: local
+      - stepNumber: 13
+        label: contractEnd
+        description: Continue with the next contract
+        type: local
+    symbol: check
+    exportedVia: implementsContractsRule
+  - name: implementsCompatibility
+    sourcePath: src/core/rules/integrity/implements-compatibility.ts
+    narrative:
+      - stepNumber: 1
+        label: contracts
+        description: >-
+          For each in-scope contract that implements something; implementer = ctx.componentMap of
+          its component
+        type: loop
+        loopKind: forEach
+        over: the in-scope interfaces of ctx.interfaces that declare implements
+        endStep: 14
+      - stepNumber: 2
+        label: entries
+        description: For each entry the contract implements
+        type: loop
+        loopKind: forEach
+        over: the contract's implements entries (a single string is a one-element list)
+        endStep: 13
+      - stepNumber: 3
+        description: Is it a local entry that is no abstraction?
+        type: branch
+        condition: the entry has no `::` and names no abstract component of ctx.componentMap
+        onTrueStep: 4
+        onFalseStep: 6
+      - stepNumber: 4
+        description: >-
+          Report IMPLEMENTS_NOT_ABSTRACT (error, on intf.id; draft context when intf.status is draft
+          or design) naming the entry and whether it names a component that is not abstract or none
+          at all: an implements entry names an abstraction, so mark that component abstract or
+          implement one that is
+        type: local
+      - stepNumber: 5
+        description: Nothing to compare against
+        type: jump
+        toStep: 13
+      - stepNumber: 6
+        description: >-
+          Resolve the entry to its methods as implements-contracts does; an `alias::name` entry that
+          does not resolve with role implement is project-boundaries' finding and is skipped
+        type: local
+      - stepNumber: 7
+        label: methods
+        description: For each method the contract declares of the abstraction or extension point
+        type: loop
+        loopKind: forEach
+        over: the entry's methods the interface declares
+        endStep: 10
+      - stepNumber: 8
+        description: >-
+          Is the implemented method's effect wider than the one callers were promised? A side that
+          states none is not judged
+        type: branch
+        condition: >-
+          both sides state an effect and the implementer's is wider than the abstraction's or
+          extension point's (none ⊂ read ⊂ lifecycle ⊂ write; io matches only io or none)
+        onFalseStep: 10
+      - stepNumber: 9
+        description: >-
+          Report IMPLEMENTS_EFFECT_WIDER (error, on intf.id, sited at the method; draft context when
+          intf.status is draft or design) naming both effects: a caller may rely on the
+          abstraction's effect, so an implementer does no more than it states
+        type: local
+      - stepNumber: 10
+        label: methodsEnd
+        description: Continue with the next method
+        type: local
+      - stepNumber: 11
+        description: Does the implementer depend on more than callers were promised?
+        type: branch
+        condition: >-
+          the implementer's dependencyClass is wider than the abstraction's or extension point's
+          (pure ⊂ read ⊂ unset, a workflow), judged where the entry states one
+        onFalseStep: 13
+      - stepNumber: 12
+        description: >-
+          Report IMPLEMENTS_EFFECT_WIDER (error, on the implementer's component id; draft context
+          ctx.isComponentDraft) naming both classes: logic that callers rely on as pure or read
+          stays so in every implementer
+        type: local
+      - stepNumber: 13
+        label: entryEnd
+        description: Continue with the next entry
+        type: local
+      - stepNumber: 14
+        label: contractEnd
+        description: Continue with the next contract
+        type: local
+    symbol: check
+    exportedVia: implementsCompatibilityRule
+  - name: implementsConsistency
+    sourcePath: src/core/rules/integrity/implements-consistency.ts
+    narrative:
+      - stepNumber: 1
+        label: contracts
+        description: >-
+          For each in-scope contract that implements something or states omissions; implementer =
+          ctx.componentMap of its component
+        type: loop
+        loopKind: forEach
+        over: the in-scope interfaces of ctx.interfaces that declare implements or omits
+        endStep: 6
+      - stepNumber: 2
+        description: >-
+          Do two implemented abstractions or extension points ask one method name to be two things?
+          Each entry's methods are read as implements-contracts reads them; one that does not
+          resolve is skipped. Params and returns are compared exactly as implements-contracts
+          compares them, every type expression in canonical form with the producer's own name and
+          the consumer's alias::name read as one type, never by a name's last segment
+        type: branch
+        condition: >-
+          the contract implements two or more entries, and a method name occurs in more than one of
+          them with different params (types compared semantically), returns or effect
+        onFalseStep: 4
+      - stepNumber: 3
+        description: >-
+          Report IMPLEMENTS_CONFLICT (error, on intf.id, sited at the method; draft context when
+          intf.status is draft or design) naming both entries and what differs: one method cannot
+          serve both, so split the contract or align the abstractions
+        type: local
+      - stepNumber: 4
+        label: omissions
+        description: >-
+          Are the contract's omissions where only a concrete Portal implementing a Portal
+          abstraction may state them? The Portal abstractions it implements are read through
+          ctx.abstractionsOf, so a verb of any level of a chain may be named
+        type: branch
+        condition: >-
+          intf.omits is set, and the implementer is not a concrete Portal implementing a Portal
+          abstraction (an abstract Portal never omits), or an omission names a method no Portal
+          abstraction of ctx.abstractionsOf the implementer declares
+        onFalseStep: 6
+      - stepNumber: 5
+        description: >-
+          Report OMISSION_NOT_ALLOWED (error, on intf.id, sited at the omission; draft context when
+          intf.status is draft or design) naming the method and why: omits states the verbs one
+          concrete transport deliberately does not serve of a Portal abstraction it implements,
+          directly or through the chain, each with its reason
+        type: local
+      - stepNumber: 6
+        label: contractEnd
+        description: Continue with the next contract
+        type: local
+    symbol: check
+    exportedVia: implementsConsistencyRule
+  - name: projectUseCycles
+    sourcePath: src/core/rules/integrity/project-use-cycles.ts
+    narrative:
+      - stepNumber: 1
+        description: Read the project graph from the rule context (ctx.projectFamily)
+        type: local
+      - stepNumber: 2
+        description: Is there a graph to read?
+        type: branch
+        condition: the context carries no project graph (a candidate run)
+        onFalseStep: 4
+      - stepNumber: 3
+        description: 'Nothing to judge: report nothing'
+        type: return
+        outcome: no graph
+      - stepNumber: 4
+        description: >-
+          Build the use graph: an edge from consumer to producer for each cross-project reference of
+          the graph (project_family.references) whose consumer and producer are different projects,
+          keeping the first reference of each edge as its witness. Membership and parts add no edge:
+          containment is no use
+        type: local
+      - stepNumber: 5
+        description: Is the bound project on a loop of that graph?
+        type: branch
+        condition: a path of edges leads from the bound project back to itself
+        onFalseStep: 7
+      - stepNumber: 6
+        description: >-
+          Report PROJECT_USE_CYCLE (error; no spec: the uses are the projects') once, naming the
+          projects around the shortest loop in order, each edge with its witness (the referring spec
+          and the name it writes), and the fix: move what both sides use into a project of its own
+          that each uses, or make the member a part again (member demote)
+        type: local
+      - stepNumber: 7
+        description: Every loop through the bound project is judged
+        type: return
+        outcome: judged
+    symbol: check
+    exportedVia: projectUseCyclesRule
+  - name: externalLinks
+    sourcePath: src/core/rules/integrity/external-links.ts
+    narrative:
+      - stepNumber: 1
+        label: components
+        description: Check each component
+        type: loop
+        loopKind: forEach
+        over: ctx.components
+        endStep: 5
+      - stepNumber: 2
+        description: Check each of its external links
+        type: loop
+        loopKind: forEach
+        over: component.externalLinks
+        endStep: 5
+      - stepNumber: 3
+        description: >-
+          Parse link.url as a URL; it is safe when it parses, its scheme is https (or http with the
+          host localhost or 127.0.0.1), and it names no user name or password
+        type: local
+      - stepNumber: 4
+        description: A safe link is left alone
+        type: branch
+        condition: the link is safe
+        onTrueStep: 1
+        onFalseStep: 5
+      - stepNumber: 5
+        label: report
+        description: >-
+          Report EXTERNAL_LINK_UNSAFE (error; spec component.id; draft context from the component)
+          naming the link's label or url (shortened) and why: not a URL, the scheme it uses, or
+          credentials in it — and the accepted form
+        type: local
+    symbol: check
+    exportedVia: externalLinksRule
+  - name: externalReaches
+    sourcePath: src/core/rules/integrity/external-reaches.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          For each project of the run that has a catalogue (ctx.catalogueOf on its L0), report each
+          problem the read met as EXTERNAL_CATALOGUE_INVALID (error) on that project's L0, naming
+          the file and the problem's message
+        type: loop
+        loopKind: forEach
+        over: the run's projects
+        endStep: 2
+      - stepNumber: 2
+        label: problems
+        description: Report the project's catalogue problems, once per file
+        type: local
+      - stepNumber: 3
+        label: impls
+        description: >-
+          For each implementation that declares reaches, its contract's component resolving: every
+          reach of a concrete component, and of an abstraction only the reaches of runtime entries
+          its project's catalogue holds (an abstraction's other reaches, and one the catalogue
+          lacks, are abstraction-shape's finding as behaviour)
+        type: loop
+        loopKind: forEach
+        over: ctx.implementations
+        endStep: 12
+      - stepNumber: 4
+        description: >-
+          Read the project's catalogue (ctx.catalogueOf(impl.id)) and the project's own subsystem
+          ids, member aliases and external aliases, each by nameKey: the member aliases from the
+          project's node in the graph and, for the bound root, also from ctx.declaredMembers (a
+          declared member the scan did not follow included)
+        type: local
+      - stepNumber: 5
+        description: For each reach, read it (external_reach.read)
+        type: loop
+        loopKind: forEach
+        over: impl.reaches
+        endStep: 12
+      - stepNumber: 6
+        description: Entry missing (or an empty id)?
+        type: branch
+        condition: the catalogue holds no entry with the reach's id
+        onFalseStep: 8
+      - stepNumber: 7
+        description: >-
+          Report EXTERNAL_SYSTEM_UNKNOWN (error; draft context ctx.isImplementationDraft(impl)) on
+          the implementation at the reach, naming the catalogue folder, the nearest entry ids and
+          sdd_set_external_system; continue with the next reach
+        type: jump
+        toStep: 12
+      - stepNumber: 8
+        label: own_code
+        description: >-
+          When the entry's id is, by nameKey, a subsystem id, a member alias or an external alias of
+          the project, report EXTERNAL_SYSTEM_IS_OWN_CODE (warning) on the implementation at the
+          reach, naming which and that the project's own code is reached by dependsOn or alias::name
+        type: local
+      - stepNumber: 9
+        description: Version named?
+        type: branch
+        condition: the reach names a version
+        onFalseStep: 11
+      - stepNumber: 10
+        description: >-
+          When external_system.version finds none (or the version is empty), report
+          EXTERNAL_VERSION_UNKNOWN (error) at the reach, naming the versions listed; continue with
+          the next reach
+        type: jump
+        toStep: 12
+      - stepNumber: 11
+        label: missing
+        description: >-
+          When the entry lists versions, report EXTERNAL_VERSION_MISSING (warning) at the reach,
+          naming the versions listed
+        type: local
+      - stepNumber: 12
+        label: reach_done
+        description: This reach is judged
+        type: local
+    symbol: check
+    exportedVia: externalReachesRule
+  - name: kindedTypes
+    sourcePath: src/core/rules/integrity/kinded-types.ts
+    narrative:
+      - stepNumber: 1
+        description: For each loaded type
+        type: loop
+        loopKind: forEach
+        over: ctx.types, in scope
+        endStep: 4
+      - stepNumber: 2
+        description: Is it kinded, or does one of its fields say which kinds carry it?
+        type: branch
+        condition: the type names a discriminator, or a field of it carries when
+        onFalseStep: 4
+      - stepNumber: 3
+        description: >-
+          Report KINDED_TYPE_INVALID (error, on the type, sited at the discriminator or at the
+          field) for each of: a field carrying when on a type that names no discriminator (a when
+          says which kinds carry a field, so the type names its discriminator first); a
+          discriminator on a type that is not a value-object, or beside holds; a discriminator
+          naming no field of the type; its field's type not an enum type the tree declares
+          (ctx.typeMap); the discriminator field carrying when; a when value that is not a value of
+          that enum, naming the enum's values
+        type: local
+      - stepNumber: 4
+        description: Continue with the next type
+        type: local
+    symbol: check
+    exportedVia: kindedTypesRule
+  - name: settingDeclarations
+    sourcePath: src/core/rules/integrity/setting-declarations.ts
+    narrative:
+      - stepNumber: 1
+        label: component
+        description: For each loaded component that declares settings
+        type: loop
+        loopKind: forEach
+        over: ctx.components, in scope, whose settings is non-empty
+        endStep: 10
+      - stepNumber: 2
+        description: >-
+          seen = the name keys (reference_resolution.nameKey) already met on this component; draft =
+          ctx.isComponentDraft(comp.id); casing = ctx.methodCasingOf(comp.id), the project's method
+          casing a setting name follows
+        type: local
+      - stepNumber: 3
+        label: setting
+        description: For each setting of the component, in declared order
+        type: loop
+        loopKind: forEach
+        over: comp.settings
+        endStep: 10
+      - stepNumber: 4
+        description: >-
+          Is the name not an identifier in the project's method casing? An identifier starts with a
+          letter and holds only letters and digits (and the underscores the casing itself writes),
+          and it matches casing as naming-conventions matches a contract method name: never
+          DATABASE_URL, never ConnectionStrings__X
+        type: branch
+        condition: setting.name is not an identifier, or does not match casing
+        onFalseStep: 6
+      - stepNumber: 5
+        description: >-
+          Report SETTING_NAME_INVALID (warning, on comp.id; draft context draft) naming the setting,
+          the casing it should follow (and whether the project configured it or its contracts' names
+          chose it), and that the platform's own spelling of the name belongs in an implementation's
+          settingBindings
+        type: local
+      - stepNumber: 6
+        label: duplicate
+        description: >-
+          Is the name already taken on this component? Names are compared by nameKey, so databaseUrl
+          and database_url are one setting
+        type: branch
+        condition: seen holds nameKey(setting.name)
+        onFalseStep: 8
+      - stepNumber: 7
+        description: >-
+          Report SETTING_NAME_DUPLICATE (error, on comp.id; draft context draft) naming both
+          spellings and that only one declaration of it can be handed in
+        type: local
+      - stepNumber: 8
+        label: remember
+        description: Add nameKey(setting.name) to seen
+        type: local
+      - stepNumber: 9
+        description: Is a secret given a default?
+        type: branch
+        condition: setting.secret is true and setting.default is set
+        onFalseStep: 3
+      - stepNumber: 10
+        label: secretReport
+        description: >-
+          Report SETTING_SECRET_DEFAULT (notice, on comp.id) naming the setting: a secret's fallback
+          sits in the tree, readable by everyone who reads the design; leave it required
+        type: local
+    symbol: check
+    exportedVia: settingDeclarationsRule
+  - name: settingBindings
+    sourcePath: src/core/rules/integrity/setting-bindings.ts
+    narrative:
+      - stepNumber: 1
+        label: impl
+        description: >-
+          For each loaded implementation that declares settingBindings, judge its keys. A binding
+          belongs to its own implementation: several implementations of one contract (one engine per
+          deployment, a Postgres and a MySQL realization) each bind a setting for their own
+          realization, so different names across them are legitimate and never compared
+        type: loop
+        loopKind: forEach
+        over: ctx.implementations, in scope, whose settingBindings is non-empty
+        endStep: 5
+      - stepNumber: 2
+        description: >-
+          comp = the component of ctx.interfaceMap.get(impl.contract), resolved through
+          ctx.componentMap; declared = the names of comp.settings (none when comp is unresolved:
+          hierarchy-integrity reports the dangling contract)
+        type: local
+      - stepNumber: 3
+        label: binding
+        description: For each (setting, name) of impl.settingBindings, in written order
+        type: loop
+        loopKind: forEach
+        over: impl.settingBindings
+        endStep: 5
+      - stepNumber: 4
+        description: Does the key name a setting the component does not declare?
+        type: branch
+        condition: comp is resolved and declared lacks setting
+        onFalseStep: 3
+      - stepNumber: 5
+        label: unknown
+        description: >-
+          Report SETTING_BINDING_UNKNOWN (warning, on impl.id) naming the key, the component and the
+          settings it declares
+        type: local
+    symbol: check
+    exportedVia: settingBindingsRule
+  - name: wireFormats
+    sourcePath: src/core/rules/integrity/wire-formats.ts
+    narrative:
+      - stepNumber: 1
+        label: typeLoop
+        description: For each loaded type
+        type: loop
+        loopKind: forEach
+        over: ctx.types, in scope
+        endStep: 11
+      - stepNumber: 2
+        description: >-
+          Is it an enum? Its values' wire spellings are judged; a type-level wire on it is judged
+          below with the rest
+        type: branch
+        condition: type.kind is enum
+        onFalseStep: 4
+      - stepNumber: 3
+        description: >-
+          Judge only the values a stated wire spelling touches: take the values that state `wire`,
+          and each value that states none whose name equals a spelling another value's `wire` states
+          (it would collide with it); group those by their wire spelling (value.wire, else
+          value.name, compared exactly: a spelling is data) and report WIRE_FORMAT_INVALID for each
+          group of two or more, naming the enum, the values and the spelling they share, located on
+          the enum at values. An enum none of whose values states `wire` is not judged here, and two
+          values sharing a NAME with no wire on either are no wire fault: a duplicated value name is
+          the enum rule's business, never WIRE_FORMAT_INVALID
+        type: local
+      - stepNumber: 4
+        description: Does it declare a wire format?
+        type: branch
+        condition: type.wire is set
+        onFalseStep: 1
+      - stepNumber: 5
+        description: >-
+          Is it anything but a named scalar? On an entity, an enum, a signature or a value-object
+          with fields the wire's fields mean nothing
+        type: branch
+        condition: type.kind is not value-object, or type.holds is not set
+        onFalseStep: 8
+      - stepNumber: 6
+        description: >-
+          Report WIRE_FORMAT_INVALID located on the type at wire, naming the kind it is (an entity,
+          an enum, a signature, a value-object with fields) and that only a named scalar (a
+          value-object with holds) takes a wire format
+        type: local
+      - stepNumber: 7
+        description: 'Nothing more to judge on this type''s wire: continue with the next type'
+        type: jump
+        toStep: 1
+      - stepNumber: 8
+        label: heldChecks
+        description: >-
+          Read held = the canonical primitive type.holds names. Report WIRE_FORMAT_INVALID located
+          at wire.timeZone when it is set and held is neither date nor datetime; at wire.spellings
+          when it is set and held is not bool; and at wire.spellings when its true and false
+          spellings are equal (compared exactly: a spelling is data), naming the spelling both
+          share, since a reader could not tell true from false
+        type: local
+      - stepNumber: 9
+        description: >-
+          Report WIRE_FORMAT_INVALID located at wire.as when it is set and, read as a type position,
+          is not one of the primitives string, int, float, bool (an alias such as boolean reads as
+          its primitive); and located at wire.spellings when spellings is set beside an `as` that
+          reads as any primitive but string, naming that `as`: spellings travel as the strings they
+          are, so a bool spelled "Y"/"N" takes no `as` or `as: string`
+        type: local
+      - stepNumber: 10
+        description: >-
+          Report WIRE_FORMAT_INVALID located at wire.regex when it is set and does not compile as a
+          regular expression, naming the compiler's reason
+        type: local
+      - stepNumber: 11
+        description: Every fault of this type is reported; continue with the next type
+        type: local
+    symbol: check
+    exportedVia: wireFormatsRule
+  - name: settingTypes
+    sourcePath: src/core/rules/integrity/setting-types.ts
+    narrative:
+      - stepNumber: 1
+        label: component
+        description: For each loaded component that declares settings
+        type: loop
+        loopKind: forEach
+        over: ctx.components, in scope, whose settings is non-empty
+        endStep: 13
+      - stepNumber: 2
+        description: draft = ctx.isComponentDraft(comp.id)
+        type: local
+      - stepNumber: 3
+        label: setting
+        description: For each setting of the component, in declared order
+        type: loop
+        loopKind: forEach
+        over: comp.settings
+        endStep: 13
+      - stepNumber: 4
+        description: >-
+          Does the setting's type resolve to nothing? setting.type is a type position like a
+          field's: read from the component's own subsystem first; an `alias::name` the scan recorded
+          is resolved here and judged by the family rules
+        type: branch
+        condition: ctx.isTypeResolved(setting.type, no generics, comp.subsystem) is false
+        onFalseStep: 7
+      - stepNumber: 5
+        description: >-
+          Report UNDEFINED_TYPE_REFERENCE (error, on comp.id; draft context draft) naming the
+          setting, the component and the undefined reference; its default is not judged
+        type: local
+      - stepNumber: 6
+        description: Continue with the next setting
+        type: jump
+        toStep: 3
+      - stepNumber: 7
+        label: classify
+        description: >-
+          Classify the type, read first as its canonical expression (type_expression.parse: an alias
+          spelling such as boolean, str, u32, json or object respelled to the primitive it stands
+          for): a primitive scalar (the canonical type is one of string, int, float, bool, bytes,
+          date, datetime, duration); an own named type (one ctx.resolveTypeRef resolves to a single
+          type among this project's own types, from the component's subsystem first — never a
+          contained member's type, which ctx.types also holds); an ambiguous one (a bare name
+          ctx.resolveTypeRef answers ambiguous: several own types match and nothing in the
+          component's subsystem settles which is meant, which isTypeResolved counts as resolved); or
+          a foreign one (an `alias::name`, or a bare name ctx.resolveTypeRef does not resolve but an
+          import supplies, a contained member's included). A type expression that is no single name
+          (a collection, a map, a union) is classified as not a scalar, and so is a builtin that
+          holds no one value: any and void, an alias that canonicalises to any (json, object,
+          unknown), and a legacy builtin with no neutral meaning, which reads as any
+        type: local
+      - stepNumber: 8
+        description: >-
+          Is it another project's type, or an ambiguous one? A foreign type's shape is the
+          producer's, which this run does not hold; an ambiguous name has no one type to judge, and
+          type-ref-scope already reports it (AMBIGUOUS_TYPE_REF, naming every candidate). Neither
+          its kind nor its default is judged here
+        type: branch
+        condition: the type is foreign or ambiguous
+        onTrueStep: 3
+        onFalseStep: 9
+      - stepNumber: 9
+        label: scalarCheck
+        description: >-
+          Is the type neither a primitive scalar, a named scalar nor an enum? A setting is handed in
+          as one value: a primitive, a value-object that holds one (a named scalar), or one value of
+          an enum (a log level)
+        type: branch
+        condition: >-
+          the type is not a primitive scalar, and is a builtin that is no scalar (any, void, or what
+          canonicalises to any), is no single name, or names an own type that is neither a
+          value-object with holds nor an enum — an entity, a record (a value-object with fields), a
+          kinded value-object or a signature type
+        onFalseStep: 12
+      - stepNumber: 10
+        description: >-
+          Report SETTING_TYPE_NOT_SCALAR (error, on comp.id; draft context draft) naming the
+          setting, its type as written and what that type is (any, void, an alias of any such as
+          json, an entity, a record, a kinded value-object, a signature, a collection, a union), and
+          the fix: a primitive, a named scalar holding one, or an enum; its default is not judged.
+          The writer refuses such a type too; this holds the rule at the gate for a spec stored by
+          hand or by an older build
+        type: local
+      - stepNumber: 11
+        description: Continue with the next setting
+        type: jump
+        toStep: 3
+      - stepNumber: 12
+        label: defaultCheck
+        description: >-
+          Does the default not read as a value of the type? For a primitive or a named scalar, a
+          literal of the primitive it holds — held = the type's canonical spelling when it is a
+          primitive, else the named scalar's holds, read canonical too, so an alias spelling such as
+          boolean is judged as bool and str as string (setting.defaultFault(held)); for an enum, one
+          of its value names
+        type: branch
+        condition: >-
+          setting.default is set, and either the type is an enum whose value names do not include
+          it, or it is a primitive or named scalar and setting.defaultFault(held) answers a fault
+        onFalseStep: 3
+      - stepNumber: 13
+        label: defaultReport
+        description: >-
+          Report SETTING_DEFAULT_INVALID (error, on comp.id; draft context draft) naming the
+          setting, its type, the default and the fault: the literal form the type takes (a duration
+          as a number and a unit: 500ms, 30s, 5m, 2h), or, for an enum, its value names
+        type: local
+    symbol: check
+    exportedVia: settingTypesRule
+status: complete
+createdAt: '2026-09-14T23:14:34.746Z'
+updatedAt: '2026-12-22T19:08:48.913Z'

@@ -1522,6 +1522,14 @@ export const NarrativeStepSchema = z.object({
    * persist so later deltas can reference existing steps symbolically.
    */
   label: z.string().min(1).optional(),
+  /**
+   * A one-line name for the step (the flowchart box shows it in place of the
+   * description's own text). At most 80 characters, no line break.
+   */
+  title: z.string()
+    .max(80, 'A step title is at most 80 characters: it is the one-line name the flowchart box shows; the description holds the full text')
+    .regex(/^[^\r\n]*$/, 'A step title is one line: it holds no line break')
+    .optional(),
   description: z.string(),
   type: NarrativeStepTypeSchema,
   targetComponent: z.string().optional(), // Required if type is 'call', 'register' or 'dispatch', references L2 Component id
@@ -3807,20 +3815,31 @@ function judgeSubsystems(input: GroupLayoutInput, sound: Map<string, GroupSpec>,
 }
 
 function judgeComponents(input: GroupLayoutInput, sound: Map<string, GroupSpec>, out: MisplacedGroupMember[]): void {
-  const owned = new Set(input.components.flatMap((c) => c.owns ?? []));
+  // A pattern's owned member is placed by its owner, whatever group it names: inside the
+  // owner's folder when nested, beside the owner's file when flat.
+  const ownerOf = new Map<string, Pick<ComponentSpec, 'id' | 'group' | 'subsystem'>>();
+  for (const o of input.components) for (const m of o.owns ?? []) if (m !== o.id) ownerOf.set(m, o);
   for (const c of input.components) {
-    const g = c.group === undefined ? undefined : sound.get(c.group);
     const file = input.componentFiles[c.id];
-    if (g === undefined || holdsOf(g) !== 'components' || (g.subsystem ?? '') !== c.subsystem || file === undefined || owned.has(c.id) || c.id.includes('::')) continue;
+    if (file === undefined || c.id.includes('::')) continue;
+    const owner = ownerOf.get(c.id);
+    if (owner !== undefined) {
+      judgeOwnedMember(input, sound, c.id, file, owner, out);
+      continue;
+    }
+    const placer = c;
+    const g = placer.group === undefined ? undefined : sound.get(placer.group);
+    if (g === undefined || holdsOf(g) !== 'components' || (g.subsystem ?? '') !== placer.subsystem) continue;
     const chain = chainIds(g, input.groups);
     const groupFolder = dirOf(input.groupFiles[g.id]);
+    const whose = `its group "${g.id}"`;
     if (baseOf(file) === '.index.yaml') {
       // Nested: the contract and implementation travel with the folder.
       const wanted = `${groupFolder}/${c.id}`;
-      if (!same(dirOf(file), wanted)) out.push({ kind: 'component', id: c.id, file, expectedDir: wanted, folder: true, reason: `component "${c.id}" sits in ${dirOf(file)}, not in the folder of its group "${g.id}" (${wanted})` });
+      if (!same(dirOf(file), wanted)) out.push({ kind: 'component', id: c.id, file, expectedDir: wanted, folder: true, reason: `component "${c.id}" sits in ${dirOf(file)}, not in the folder of ${whose} (${wanted})` });
       continue;
     }
-    if (!same(dirOf(file), groupFolder)) out.push({ kind: 'component', id: c.id, file, expectedDir: groupFolder, folder: false, reason: `component "${c.id}" sits in ${dirOf(file)}, not in the folder of its group "${g.id}" (${groupFolder})` });
+    if (!same(dirOf(file), groupFolder)) out.push({ kind: 'component', id: c.id, file, expectedDir: groupFolder, folder: false, reason: `component "${c.id}" sits in ${dirOf(file)}, not in the folder of ${whose} (${groupFolder})` });
     // The contract and implementation folders mirror the components folder the chain sits under.
     const componentsRoot = up(groupFolder, chain.length);
     if (baseOf(componentsRoot) !== 'components') continue;
@@ -3834,6 +3853,48 @@ function judgeComponents(input: GroupLayoutInput, sound: Map<string, GroupSpec>,
         const mwanted = sibling('implementations');
         if (mf !== undefined && baseOf(mf) !== '.implementation.yaml' && !same(dirOf(mf), mwanted)) out.push({ kind: 'implementation', id: m.id, file: mf, expectedDir: mwanted, folder: false, reason: `implementation "${m.id}" sits in ${dirOf(mf)}, not in the folder of its component's group "${g.id}" (${mwanted})` });
       }
+    }
+  }
+}
+
+/**
+ * An owned member's files sit with its owner's (integrity_rules.groups step 9):
+ * nested, its folder inside the owner's; flat, its file beside the owner's and
+ * its contract and implementation in the owner's group chain. An owner in
+ * another layout than its member, or one whose group chain is broken, is not
+ * judged here.
+ */
+function judgeOwnedMember(
+  input: GroupLayoutInput, sound: Map<string, GroupSpec>, id: string, file: string,
+  owner: Pick<ComponentSpec, 'id' | 'group' | 'subsystem'>, out: MisplacedGroupMember[],
+): void {
+  const ownerFile = input.componentFiles[owner.id];
+  if (ownerFile === undefined) return;
+  const nested = baseOf(file) === '.index.yaml';
+  if (nested !== (baseOf(ownerFile) === '.index.yaml')) return;
+  if (nested) {
+    const wanted = `${dirOf(ownerFile)}/${id}`;
+    if (!same(dirOf(file), wanted)) out.push({ kind: 'component', id, file, expectedDir: wanted, folder: true, reason: `owned member "${id}" sits in ${dirOf(file)}, not inside its owner "${owner.id}"'s folder (${wanted})` });
+    return;
+  }
+  const wanted = dirOf(ownerFile);
+  if (!same(dirOf(file), wanted)) out.push({ kind: 'component', id, file, expectedDir: wanted, folder: false, reason: `owned member "${id}" sits in ${dirOf(file)}, not beside its owner "${owner.id}" (${wanted})` });
+  // The contract and implementation sit in the owner's group chain under interfaces/ and implementations/.
+  const g = owner.group === undefined ? undefined : sound.get(owner.group);
+  if (owner.group !== undefined && g === undefined) return;
+  const chain = g !== undefined ? chainIds(g, input.groups) : [];
+  // The owner's group names where the contract files go, wherever the owner's own file sits now.
+  const componentsRoot = g !== undefined ? up(dirOf(input.groupFiles[g.id]), chain.length) : wanted;
+  if (baseOf(componentsRoot) !== 'components') return;
+  const sibling = (name: string): string => [`${dirOf(componentsRoot)}/${name}`, ...chain].join('/');
+  for (const i of input.interfaces.filter((x) => x.component === id)) {
+    const f = input.interfaceFiles[i.id];
+    const iwanted = sibling('interfaces');
+    if (f !== undefined && baseOf(f) !== '.interface.yaml' && !same(dirOf(f), iwanted)) out.push({ kind: 'contract', id: i.id, file: f, expectedDir: iwanted, folder: false, reason: `contract "${i.id}" sits in ${dirOf(f)}, not with its owner "${owner.id}"'s contract files (${iwanted})` });
+    for (const m of input.implementations.filter((x) => x.contract === i.id)) {
+      const mf = input.implementationFiles[m.id];
+      const mwanted = sibling('implementations');
+      if (mf !== undefined && baseOf(mf) !== '.implementation.yaml' && !same(dirOf(mf), mwanted)) out.push({ kind: 'implementation', id: m.id, file: mf, expectedDir: mwanted, folder: false, reason: `implementation "${m.id}" sits in ${dirOf(mf)}, not with its owner "${owner.id}"'s implementation files (${mwanted})` });
     }
   }
 }

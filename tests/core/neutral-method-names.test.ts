@@ -17,6 +17,7 @@ import {
   nameWords,
   siblingNamesOf,
   ownContractMethodNames,
+  ownTypeMethodNames,
   reservedWordEscape,
   reservedWordProblem,
 } from '../../src/models/index.js';
@@ -169,6 +170,20 @@ describe('the method casing is the project\'s own, never its target language\'s'
       resolveSurfaceRef: () => ({ kind: 'resolved', entry: { role: 'implement', methods: [{ name: 'book_parcel' }, { name: 'quote_parcel' }] } }),
     } as unknown as RuleContext;
     expect(methodCasingOf(ctx, 'iledger')).toBe('camelCase');
+  });
+
+  it('type methods vote: a project whose multi-word methods live on its types keeps their casing', () => {
+    const root = parcels({ language: 'typescript', methods: ['add', 'find'] });
+    writeYamlFile(path.join(root, '.wai', 'specs', 'types', 'parcel_label.yaml'), {
+      kind: 'value-object', id: 'parcel_label', name: 'ParcelLabel', description: 'A printed parcel label.', subsystem: 'parcels',
+      fields: [{ name: 'text', type: 'string', description: 'd' }],
+      methods: ['to_text', 'parse_label', 'with_barcode'].map((name) => ({ name, description: 'd', params: [], returns: 'string' })),
+      createdAt: now, updatedAt: now,
+    });
+    // Only the types hold multi-word names, so their snake_case decides; nothing is reported.
+    expect(findings('NAMING_CONVENTION_VIOLATION')).toEqual([]);
+    // Another project's type does not vote.
+    expect(ownTypeMethodNames([{ id: 'parcel_label', methods: [{ name: 'to_text' }] }, { id: 'ext::label', methods: [{ name: 'fromText' }] }])).toEqual(['to_text']);
   });
 });
 

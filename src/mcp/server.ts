@@ -3722,6 +3722,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   const narrativeStepInput = z.object({
     stepNumber: stepNo().optional().describe('Defaults to the 1-based array position — jump fields reference these numbers'),
     label: labelRef().optional().describe('Optional symbolic anchor for this step (unique per narrative). Every jump-by-number field has a *Label twin resolved against these anchors at write time — prefer labels over hand-counted step numbers'),
+    title: z.string().max(80, 'A step title is at most 80 characters').regex(/^[^\r\n]*$/, 'A step title is one line: no line break').optional().describe('Optional one-line name for this step (at most 80 characters, no line break): the flowchart box shows it in place of the text of the step itself. A call step title says why the caller calls and what it does with the answer, never what the callee does (that is the description of the callee contract)'),
     description: z.string(),
     type: z.enum(['local', 'call', 'dispatch', 'register', 'branch', 'switch', 'loop', 'try', 'parallel', 'jump', 'return', 'throw']),
     targetComponent: z.string().optional().describe('call/register/dispatch: L2 component id (for dispatch, the Portal routed through)'),

@@ -394,6 +394,23 @@ export function ownContractMethodNames(
   return names;
 }
 
+/**
+ * The method names a project's own types hold — voters of
+ * naming_rule_config.methodCasingFor beside its contracts' methods. A type of
+ * another project (an `alias::` id) never votes; `skip` leaves out the names a
+ * write is introducing.
+ */
+export function ownTypeMethodNames(
+  types: readonly { id: string; methods?: readonly { name?: unknown }[] }[],
+  skip: (typeId: string, method: string) => boolean = () => false,
+): string[] {
+  const names: string[] = [];
+  for (const type of types) {
+    if (type.id.includes('::')) continue;
+    for (const m of type.methods ?? []) if (typeof m?.name === 'string' && !skip(type.id, m.name)) names.push(m.name);
+  }
+  return names;
+}
 
 /**
  * The voters naming_rule_config.methodCasingFor is given when a write

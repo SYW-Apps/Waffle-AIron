@@ -131,6 +131,8 @@ export interface CanvasModel {
       steps: {
         n: number;
         text: string;
+        /** The step's one-line title, when it has one: the flowchart box shows it in place of the kind's own text. */
+        title?: string;
         kind: string;
         call?: { component: string; method: string };
         // flow config (present per kind; names kept short — this JSON ships inline in the HTML)
@@ -485,6 +487,7 @@ export function buildCanvasModel(issues: ValidationIssue[] = [], relations?: Pro
           steps: m.narrative.map(s => ({
             n: s.stepNumber,
             text: s.description,
+            ...(s.title ? { title: s.title } : {}),
             kind: s.type,
             ...(s.type === 'call' && s.targetComponent && s.targetMethod
               ? { call: { component: s.targetComponent, method: s.targetMethod } }
@@ -1101,6 +1104,7 @@ body.resizing-panel { cursor:col-resize; user-select:none; }
 body.resizing-panel #cy { pointer-events:none; }
 body:not(.panel-closed) #panelToggle { background:var(--accent); color:#fff; border-color:var(--accent); font-weight:700; }
 #changesBtn[aria-pressed="true"] { background:var(--accent); color:#fff; border-color:var(--accent); font-weight:700; }
+#reachBtn[aria-pressed="true"] { background:var(--accent); color:#fff; border-color:var(--accent); font-weight:700; }
 #changesBtn .tcount { display:inline-block; min-width:16px; padding:0 5px; margin-left:4px; border-radius:999px; background:var(--input-bg); color:var(--warn, #d97706); font-size:10.5px; font-weight:700; text-align:center; }
 #changesBtn[aria-pressed="true"] .tcount { background:rgba(255,255,255,.22); color:#fff; }
 #panel .head { padding:16px 18px 10px; border-bottom:1px solid var(--line); }
@@ -1275,6 +1279,7 @@ body.presentation #exitPresent, body.presentation #presentDetails { display:bloc
     </div>
   </div>
   <button class="tbtn" id="changesBtn" style="display:none" aria-pressed="false" title="Dim everything but the components changed since the approval">Changes only<span class="tcount" id="changesCount"></span></button>
+  <button class="tbtn" id="reachBtn" aria-pressed="false" title="Selecting a box focuses everything it reaches by following its links, callers dimmed">Reach</button>
   <button class="tbtn" id="fitBtn" title="Fit graph to view">Fit</button>
   <button class="tbtn" id="resetBtn" title="Discard this view's saved rearrangement">Reset layout</button>
   <button class="tbtn" id="panelToggle" title="Show or hide the details sidebar">Details</button>
@@ -1282,6 +1287,7 @@ body.presentation #exitPresent, body.presentation #presentDetails { display:bloc
     <button class="tbtn" id="layoutBtn" title="Choose the auto-layout algorithm">Layout: Layered ▾</button>
     <div class="menu">
       <button id="layoutLayered">Layered <span class="hint">dependency columns (default)</span></button>
+      <button id="layoutTopdown">Top-down <span class="hint">entrypoints on top, each call one row lower</span></button>
       <button id="layoutForce">Force <span class="hint">physics relaxation — untangles crossings</span></button>
       <button id="layoutConcentric">Concentric <span class="hint">most-referenced in the centre, rings outward</span></button>
       <button id="layoutGrid">Grid <span class="hint">compact wrapped rows</span></button>
@@ -1633,7 +1639,7 @@ var MODEL = __MODEL_JSON__;
     theme: (typeof opts !== 'undefined' && opts && opts.theme) ? (opts.theme === 'light' ? 'light' : 'syw') : (saved.theme === 'light' ? 'light' : 'syw'),
     typesDetail: ['full', 'fields', 'keys', 'names'].indexOf(saved.typesDetail) >= 0 ? saved.typesDetail : 'full',
     typesRenderAll: false,
-    layout: ['layered', 'force', 'concentric', 'grid'].indexOf(saved.layout) >= 0 ? saved.layout : 'layered',
+    layout: ['layered', 'topdown', 'force', 'concentric', 'grid'].indexOf(saved.layout) >= 0 ? saved.layout : 'layered',
     lineStyle: ['bezier', 'straight', 'taxi'].indexOf(saved.lineStyle) >= 0 ? saved.lineStyle : configuredLineStyle,
     panelOpen: typeof saved.panelOpen === 'boolean' ? saved.panelOpen : !(inBrowser && window.innerWidth < 900),
     panelWidth: typeof saved.panelWidth === 'number' ? saved.panelWidth : 380,
@@ -2117,34 +2123,19 @@ var MODEL = __MODEL_JSON__;
       if (!size[ak] || !size[bk] || ak === bk) return;
       intra[ak + '=>' + bk] = 1;
     });
-    var layer = {};
-    function calc(k, stack) {
-      var key = kidKey(k);
-      if (layer[key] !== undefined) return layer[key];
-      if (stack[key]) return 0;
-      stack[key] = 1;
-      var l = 0;
-      if (k.kind === 'component') {
-        var c = compById[k.id];
-        if (c && (c.componentType === 'Portal' || c.componentType === 'Observer')) { layer[key] = 0; delete stack[key]; return 0; }
-      }
-      Object.keys(intra).forEach(function (ek) {
-        var cut = ek.indexOf('=>');
-        if (ek.slice(cut + 2) !== key) return;
-        var srcKid = kids.filter(function (x) { return kidKey(x) === ek.slice(0, cut); })[0];
-        if (srcKid) l = Math.max(l, calc(srcKid, stack) + 1);
-      });
-      delete stack[key];
-      layer[key] = l;
-      return l;
-    }
-    kids.forEach(function (k) { calc(k, {}); });
+    // Depth over the links between the direct children (render step 3).
+    var dIds = kids.map(kidKey), dByKey = {}, dLinks = [];
+    kids.forEach(function (k) { dByKey[kidKey(k)] = k; });
+    Object.keys(intra).forEach(function (ek) { var cut = ek.indexOf('=>'); dLinks.push({ src: ek.slice(0, cut), tgt: ek.slice(cut + 2) }); });
+    var layer = callDepths(dIds, dLinks, function (key) { return isEntrypoint(dByKey[key]); });
+    var dDeg = linkCounts(dIds, dLinks);
+    var dSize = function (key) { return { w: size[key].w, h: size[key].h }; };
     var tiles = [], contentW = 0, contentH = 0;
     if (state.layout === 'grid') {
       // Row packing by ACTUAL tile size (the fixed per-column grid assumed
-      // uniform tiles); the target row width follows the tile count, widened
-      // to at least the widest single tile.
-      var gsorted = kids.slice().sort(function (a, b) { return a.id < b.id ? -1 : 1; });
+      // uniform tiles), most-linked first; the target row width follows the
+      // tile count, widened to at least the widest single tile.
+      var gsorted = kids.slice().sort(function (a, b) { return (dDeg[kidKey(b)] - dDeg[kidKey(a)]) || (a.id < b.id ? -1 : 1); });
       var target = Math.max(1, Math.ceil(Math.sqrt(kids.length))) * (INNER_W + INNER_GAPX);
       kids.forEach(function (k) { var s0 = size[kidKey(k)]; if (s0.w > target) target = s0.w; });
       var gx = 0, gy = 0, rowH = 0;
@@ -2157,20 +2148,14 @@ var MODEL = __MODEL_JSON__;
         if (gx - INNER_GAPX > contentW) contentW = gx - INNER_GAPX;
         if (gy + rowH > contentH) contentH = gy + rowH;
       });
-    } else if (state.layout === 'concentric' || state.layout === 'force') {
-      var ideg = {};
-      kids.forEach(function (k) { ideg[kidKey(k)] = 0; });
-      Object.keys(intra).forEach(function (ek) {
-        var cut2 = ek.indexOf('=>');
-        var sk = ek.slice(0, cut2), tk = ek.slice(cut2 + 2);
-        if (ideg[sk] !== undefined) ideg[sk]++;
-        if (ideg[tk] !== undefined) ideg[tk]++;
-      });
-      var rel = concentricPositions(
-        kids.map(kidKey),
-        function (key) { return ideg[key] || 0; },
-        function (key) { return { w: size[key].w, h: size[key].h }; }
-      );
+    } else {
+      var rel;
+      if (state.layout === 'concentric' || state.layout === 'force') {
+        rel = concentricPositions(dIds, function (key) { return dDeg[key] || 0; }, dSize, 1, function (key) { return layer[key] || 0; }, dLinks);
+      } else {
+        var deepRows = state.layout === 'topdown';
+        rel = depthPositions(dIds, dLinks, layer, dSize, deepRows, deepRows ? 24 : INNER_GAPX, deepRows ? 16 : INNER_GAPY).pos;
+      }
       // Normalise by the tiles' BOUNDING BOX (not just the centres) so a wide
       // nested container on the rim still clears the container's left/top pad.
       var minL = Infinity, minT = Infinity;
@@ -2187,26 +2172,6 @@ var MODEL = __MODEL_JSON__;
         if (cx + s2.w / 2 > contentW) contentW = cx + s2.w / 2;
         if (cyy + s2.h / 2 > contentH) contentH = cyy + s2.h / 2;
       });
-    } else {
-      // Layered dependency columns: the column is as wide as its widest tile,
-      // and each tile advances by ITS OWN height.
-      var cols = {};
-      kids.forEach(function (k) { var l = layer[kidKey(k)] || 0; (cols[l] = cols[l] || []).push(k); });
-      var colKeys = Object.keys(cols).map(Number).sort(function (a, b) { return a - b; });
-      var x = 0;
-      colKeys.forEach(function (ck) {
-        var col = cols[ck].sort(function (a, b) { return a.id < b.id ? -1 : 1; });
-        var colW = 0, y = 0;
-        col.forEach(function (k) { var s3 = size[kidKey(k)]; if (s3.w > colW) colW = s3.w; });
-        col.forEach(function (k) {
-          var s = size[kidKey(k)];
-          tiles.push({ kid: k, x: x + colW / 2, y: y + s.h / 2, w: s.w, h: s.h, sub: s.sub });
-          y += s.h + INNER_GAPY;
-        });
-        if (y - INNER_GAPY > contentH) contentH = y - INNER_GAPY;
-        x += colW + INNER_GAPX;
-      });
-      contentW = x - INNER_GAPX;
     }
     tiles.forEach(function (t) { t.x += PADI; t.y += HEAD_H; });
     return { tiles: tiles, w: contentW + 2 * PADI, h: HEAD_H + contentH + PADI };
@@ -2375,77 +2340,42 @@ var MODEL = __MODEL_JSON__;
         edges[pBaseIn + edge.from + '=>' + IN(b.kind, b.id)] = { src: pBaseIn + edge.from, tgt: IN(b.kind, b.id), stub: true };
       }
     });
-    // layering
-    var layer = {};
-    function calc(k, stack) {
-      var key = IN(k.kind, k.id);
-      if (layer[key] !== undefined) return layer[key];
-      if (stack[key]) return 0;
-      stack[key] = 1;
-      var l = 0;
-      if (k.kind === 'component') {
-        var c = compById[k.id];
-        if (c && (c.componentType === 'Portal' || c.componentType === 'Observer')) { layer[key] = 0; delete stack[key]; return 0; }
-      }
-      Object.keys(edges).forEach(function (ek) {
-        var e = edges[ek];
-        if (e.tgt !== key) return;
-        var srcKid = kids.filter(function (x) { return IN(x.kind, x.id) === e.src; })[0];
-        if (srcKid) l = Math.max(l, calc(srcKid, stack) + 1);
-      });
-      delete stack[key];
-      layer[key] = l;
-      return l;
-    }
-    kids.forEach(function (k) { calc(k, {}); });
-    var cols = {};
-    kids.forEach(function (k) { var l = layer[IN(k.kind, k.id)] || 0; (cols[l] = cols[l] || []).push(k); });
-    var colKeys = Object.keys(cols).map(Number).sort(function (a, b) { return a - b; });
+    // Depth over the links between the children (render step 3).
+    var kidKey = function (k) { return IN(k.kind, k.id); };
+    var ids = kids.map(kidKey), byKey = {};
+    kids.forEach(function (k) { byKey[kidKey(k)] = k; });
+    var innerLinks = [];
+    Object.keys(edges).forEach(function (ek) { var e = edges[ek]; if (byKey[e.src] && byKey[e.tgt]) innerLinks.push({ src: e.src, tgt: e.tgt }); });
+    var layer = callDepths(ids, innerLinks, function (id) { return isEntrypoint(byKey[id]); });
+    var ideg = linkCounts(ids, innerLinks);
     var inIds = Object.keys(extIn).sort(), outIds = Object.keys(extOut).sort();
     var hasIn = inIds.length > 0, hasOut = outIds.length > 0;
     var PROXY_W = 22, PROXY_H = 22, PROXY_GAP = 8;
     // Inner tile placement mirrors the diagram's chosen layout (ports still flank
-    // the box on the left/right). Layered keeps the dependency columns; Grid and
-    // Concentric re-place the children; Force approximates with Concentric (a
-    // physics sim can't run inside a build-time sub-layout).
+    // the box on the left/right): Layered's depth columns, Top-down's depth rows,
+    // Grid's rows by link count, Concentric's rings; Force approximates with
+    // Concentric (a physics sim can't run inside a build-time sub-layout).
     var leftPad = PADI + (hasIn ? PROXY_W + INNER_GAPX : 0);
-    var tiles = [], x, maxH;
-    var kidKey = function (k) { return IN(k.kind, k.id); };
-    if (state.layout === 'grid' || state.layout === 'concentric' || state.layout === 'force') {
-      var ids = kids.map(kidKey), byKey = {};
-      kids.forEach(function (k) { byKey[kidKey(k)] = k; });
-      var rel;
-      if (state.layout === 'grid') {
-        rel = {};
-        var per = Math.max(1, Math.ceil(Math.sqrt(ids.length)));
-        ids.slice().sort().forEach(function (id, idx) { rel[id] = { x: (idx % per) * (INNER_W + INNER_GAPX), y: Math.floor(idx / per) * (INNER_H + INNER_GAPY) }; });
-      } else {
-        var ideg = {};
-        ids.forEach(function (id) { ideg[id] = 0; });
-        Object.keys(edges).forEach(function (ek) { var e = edges[ek]; if (ideg[e.src] !== undefined) ideg[e.src]++; if (ideg[e.tgt] !== undefined) ideg[e.tgt]++; });
-        rel = concentricPositions(ids, function (id) { return ideg[id] || 0; }, function () { return { w: INNER_W, h: INNER_H }; });
-      }
-      var minX = Infinity, minY = Infinity;
-      ids.forEach(function (id) { var p = rel[id] || { x: 0, y: 0 }; if (p.x < minX) minX = p.x; if (p.y < minY) minY = p.y; });
-      if (minX === Infinity) { minX = 0; minY = 0; }
-      tiles = ids.map(function (id) { var p = rel[id] || { x: 0, y: 0 }; return { kid: byKey[id], x: leftPad + (p.x - minX) + INNER_W / 2, y: HEAD_H + (p.y - minY) + INNER_H / 2 }; });
-      var maxRight = leftPad + INNER_W, maxBottom = HEAD_H + INNER_H;
-      tiles.forEach(function (t) { maxRight = Math.max(maxRight, t.x + INNER_W / 2); maxBottom = Math.max(maxBottom, t.y + INNER_H / 2); });
-      x = maxRight + INNER_GAPX;
-      maxH = maxBottom + INNER_GAPY;
+    var tiles = [], x, maxH, rel;
+    var tileSize = function () { return { w: INNER_W, h: INNER_H }; };
+    if (state.layout === 'grid') {
+      rel = {};
+      var per = Math.max(1, Math.ceil(Math.sqrt(ids.length)));
+      ids.slice().sort(function (a, b) { return (ideg[b] - ideg[a]) || (a < b ? -1 : 1); }).forEach(function (id, idx) { rel[id] = { x: (idx % per) * (INNER_W + INNER_GAPX), y: Math.floor(idx / per) * (INNER_H + INNER_GAPY) }; });
+    } else if (state.layout === 'concentric' || state.layout === 'force') {
+      rel = concentricPositions(ids, function (id) { return ideg[id] || 0; }, tileSize, 1, function (id) { return layer[id] || 0; }, innerLinks);
     } else {
-      x = leftPad; maxH = 0;
-      colKeys.forEach(function (ck) {
-        var col = cols[ck].sort(function (a, b) { return a.id < b.id ? -1 : 1; });
-        var y = HEAD_H;
-        col.forEach(function (k) {
-          tiles.push({ kid: k, x: x + INNER_W / 2, y: y + INNER_H / 2 });
-          y += INNER_H + INNER_GAPY;
-        });
-        maxH = Math.max(maxH, y);
-        x += INNER_W + INNER_GAPX;
-      });
+      var innerRows = state.layout === 'topdown';
+      rel = depthPositions(ids, innerLinks, layer, tileSize, innerRows, innerRows ? 24 : INNER_GAPX, innerRows ? 16 : INNER_GAPY).pos;
     }
+    var minX = Infinity, minY = Infinity;
+    ids.forEach(function (id) { var p = rel[id] || { x: 0, y: 0 }; if (p.x < minX) minX = p.x; if (p.y < minY) minY = p.y; });
+    if (minX === Infinity) { minX = 0; minY = 0; }
+    tiles = ids.map(function (id) { var p = rel[id] || { x: 0, y: 0 }; return { kid: byKey[id], x: leftPad + (p.x - minX) + INNER_W / 2, y: HEAD_H + (p.y - minY) + INNER_H / 2 }; });
+    var maxRight = leftPad + INNER_W, maxBottom = HEAD_H + INNER_H;
+    tiles.forEach(function (t) { maxRight = Math.max(maxRight, t.x + INNER_W / 2); maxBottom = Math.max(maxBottom, t.y + INNER_H / 2); });
+    x = maxRight + INNER_GAPX;
+    maxH = maxBottom + INNER_GAPY;
     var stackMax = Math.max(inIds.length, outIds.length);
     maxH = Math.max(maxH, HEAD_H + stackMax * PROXY_H + Math.max(0, stackMax - 1) * PROXY_GAP + INNER_GAPY);
     var midY = HEAD_H + Math.max(0, (maxH - HEAD_H - INNER_GAPY) / 2);
@@ -2632,8 +2562,13 @@ var MODEL = __MODEL_JSON__;
   // ring's radius is derived from the ACTUAL node sizes it must hold (so it is
   // only as spacious as needed, and dense rings grow), and a tied innermost tier
   // becomes a proper ring rather than a pile at the centre — only a lone top
-  // node truly sits at (0,0). Returns { id: {x, y} } (centres).
-  function concentricPositions(ids, degFn, sizeFn, aspectX, rankFn) {
+  // node truly sits at (0,0). With links (the component views, render step 3) a
+  // ring first takes its order (rankFn: entrypoints toward the top), then each
+  // box takes the slot nearest the average angle of the boxes it links with,
+  // swept outward and inward, and a ring grows until no two boxes overlap by
+  // their width and height where they stand. Without links (the ERD) the
+  // placement is as it always was. Returns { id: {x, y} } (centres).
+  function concentricPositions(ids, degFn, sizeFn, aspectX, rankFn, links) {
     aspectX = aspectX || 1; // >1 widens the rings into landscape ellipses
     if (!ids.length) return {};
     var sorted = ids.slice().sort(function (a, b) { return (degFn(b) - degFn(a)) || (a < b ? -1 : 1); });
@@ -2645,45 +2580,296 @@ var MODEL = __MODEL_JSON__;
       rings.push(sorted.slice(idx, idx + cap));
       idx += cap; rn++;
     }
-    var pos = {}, prevRadius = 0, prevMaxDim = 0;
     var RING_GAP = 80, ARC_GAP = 70;
+    // Each ring: its radius by the chord and ring-gap rules, and its slot angles.
+    var radii = [], slots = [], order = [], dims = [], prevRadius = 0, prevMaxDim = 0;
     rings.forEach(function (members, ri) {
       var maxDim = 0, maxW = 0;
       members.forEach(function (id) { var s = sizeFn(id); if (Math.max(s.w, s.h) > maxDim) maxDim = Math.max(s.w, s.h); if (s.w > maxW) maxW = s.w; });
-      var n = members.length;
-      var radius;
-      if (ri === 0 && n === 1) {
-        radius = 0;
-      } else {
+      var n = members.length, radius;
+      if (ri === 0 && n === 1) radius = 0;
+      else {
         // Chord constraint: adjacent nodes on the ring must clear each other's
         // width, so the radius is derived from the actual node width — not an
         // arc-length estimate (which under-sizes small rings and overlaps).
         var chordR = n >= 2 ? (maxW + ARC_GAP) / (2 * Math.sin(Math.PI / n)) : 0;
         radius = Math.max(chordR, prevRadius + prevMaxDim / 2 + maxDim / 2 + RING_GAP);
       }
-      if (radius === 0) {
-        members.forEach(function (id) { pos[id] = { x: 0, y: 0 }; });
-      } else if (rankFn) {
+      var angs = [], ord = members.slice();
+      if (rankFn) {
         // Flow order: sort the ring by rank (entrypoints first) and lay it out
         // from TOP to BOTTOM on both sides — so entrypoints sit at the top and
         // leaves at the bottom, at the same density (no new overlap).
-        var ordered = members.slice().sort(function (a, b) { return (rankFn(a) - rankFn(b)) || (a < b ? -1 : 1); });
+        ord.sort(function (a, b) { return (rankFn(a) - rankFn(b)) || (a < b ? -1 : 1); });
         var mL = Math.ceil(n / 2), mR = n - mL;
-        ordered.forEach(function (id, i) {
-          var ang = (i % 2 === 0)
+        for (var i = 0; i < n; i++) {
+          angs.push((i % 2 === 0)
             ? -Math.PI / 2 - ((i / 2) + 0.5) / mL * Math.PI          // left column, top → bottom
-            : -Math.PI / 2 + (((i - 1) / 2) + 0.5) / Math.max(1, mR) * Math.PI; // right column
-          pos[id] = { x: Math.cos(ang) * radius * aspectX, y: Math.sin(ang) * radius };
-        });
+            : -Math.PI / 2 + (((i - 1) / 2) + 0.5) / Math.max(1, mR) * Math.PI); // right column
+        }
       } else {
-        members.forEach(function (id, i) {
-          var ang = n === 1 ? -Math.PI / 2 : (i / n) * 2 * Math.PI - Math.PI / 2;
-          pos[id] = { x: Math.cos(ang) * radius * aspectX, y: Math.sin(ang) * radius };
-        });
+        for (var k = 0; k < n; k++) angs.push(n === 1 ? -Math.PI / 2 : (k / n) * 2 * Math.PI - Math.PI / 2);
       }
+      radii.push(radius); slots.push(angs); order.push(ord); dims.push(maxDim);
       prevRadius = radius; prevMaxDim = maxDim;
     });
+    var ang = {}, ringOf = {};
+    order.forEach(function (ord, ri) { ord.forEach(function (id, i) { ang[id] = slots[ri][i]; ringOf[id] = ri; }); });
+    if (links && links.length) {
+      var nb = {};
+      ids.forEach(function (id) { nb[id] = []; });
+      links.forEach(function (l) {
+        if (!nb[l.src] || !nb[l.tgt] || l.src === l.tgt) return;
+        nb[l.src].push(l.tgt); nb[l.tgt].push(l.src);
+      });
+      var norm = function (a) { while (a <= -Math.PI) a += 2 * Math.PI; while (a > Math.PI) a -= 2 * Math.PI; return a; };
+      // One ring: boxes take its slots one at a time, the box with the most placed
+      // neighbours first (a neighbour on another ring, or on this ring once it has
+      // its slot; the centre box has no angle), each the free slot nearest the
+      // average angle of those neighbours — or, with none, nearest its own angle.
+      var arrange = function (ri) {
+        var members = order[ri], n = members.length;
+        if (n < 2 || radii[ri] === 0) return;
+        var free = slots[ri].slice(), done = {}, inRing = {};
+        members.forEach(function (id) { inRing[id] = true; });
+        var anchorsOf = function (id) {
+          var list = [];
+          nb[id].forEach(function (o) {
+            if (radii[ringOf[o]] === 0 || (inRing[o] && !done[o])) return;
+            list.push(ang[o]);
+          });
+          return list;
+        };
+        for (var k = 0; k < n; k++) {
+          var pick = null, pickAnchors = null;
+          for (var m = 0; m < n; m++) {
+            var id = members[m];
+            if (done[id]) continue;
+            var an = anchorsOf(id);
+            if (pick === null || an.length > pickAnchors.length || (an.length === pickAnchors.length && nb[id].length > nb[pick].length)) { pick = id; pickAnchors = an; }
+          }
+          var want = ang[pick];
+          if (pickAnchors.length) {
+            var sx = 0, sy = 0;
+            pickAnchors.forEach(function (a) { sx += Math.cos(a); sy += Math.sin(a); });
+            if (sx || sy) want = Math.atan2(sy, sx);
+          }
+          var bi = 0;
+          for (var j = 1; j < free.length; j++) if (Math.abs(norm(free[j] - want)) < Math.abs(norm(free[bi] - want))) bi = j;
+          ang[pick] = free[bi];
+          free.splice(bi, 1);
+          done[pick] = true;
+        }
+      };
+      for (var pass = 0; pass < 3; pass++) {
+        if (pass % 2 === 0) for (var a1 = 0; a1 < rings.length; a1++) arrange(a1);
+        else for (var a2 = rings.length - 1; a2 >= 0; a2--) arrange(a2);
+      }
+    }
+    var pos = {};
+    var put = function (ri, radius) {
+      order[ri].forEach(function (id) { pos[id] = { x: Math.cos(ang[id]) * radius * aspectX, y: Math.sin(ang[id]) * radius }; });
+    };
+    if (!links || !links.length) {
+      order.forEach(function (ord, ri) { put(ri, radii[ri]); });
+      return pos;
+    }
+    // Grow each ring, inside out, until none of its boxes overlaps a box placed so
+    // far by width and height where it stands on the ellipse.
+    var GAP_X = 30, GAP_Y = 18, placed = [];
+    var clash = function (members) {
+      for (var i = 0; i < members.length; i++) {
+        var a = members[i], pa = pos[a], sa = sizeFn(a);
+        for (var j = 0; j < placed.length + i; j++) {
+          var b = j < placed.length ? placed[j] : members[j - placed.length];
+          if (b === a) continue;
+          var pb = pos[b], sb = sizeFn(b);
+          if (Math.abs(pa.x - pb.x) < (sa.w + sb.w) / 2 + GAP_X && Math.abs(pa.y - pb.y) < (sa.h + sb.h) / 2 + GAP_Y) return true;
+        }
+      }
+      return false;
+    };
+    var lastR = 0, lastDim = 0;
+    order.forEach(function (members, ri) {
+      var radius = radii[ri];
+      if (ri > 0 && radius > 0) radius = Math.max(radius, lastR + lastDim / 2 + dims[ri] / 2 + RING_GAP);
+      put(ri, radius);
+      for (var g = 0; g < 60 && radius > 0 && clash(members); g++) { radius *= 1.08; put(ri, radius); }
+      members.forEach(function (id) { placed.push(id); });
+      lastR = radius; lastDim = dims[ri];
+    });
     return pos;
+  }
+
+  // ---- depth ordering (render step 3) ---------------------------------------------
+  // Call depth over a view's links ({src, tgt} between ids, implements left out by the
+  // caller): an entrypoint (isEntry, or a box no link enters) is depth 0, every other box
+  // one below the deepest box linking into it, a cycle broken where it closes.
+  function callDepths(ids, links, isEntry) {
+    var into = {}, depth = {};
+    ids.forEach(function (id) { into[id] = []; });
+    links.forEach(function (l) { if (into[l.tgt] && into[l.src] && l.src !== l.tgt) into[l.tgt].push(l.src); });
+    function calc(id, stack) {
+      if (depth[id] !== undefined) return depth[id];
+      if (stack[id]) return 0;
+      if (isEntry(id)) { depth[id] = 0; return 0; }
+      stack[id] = 1;
+      var d = 0;
+      into[id].forEach(function (s) { d = Math.max(d, calc(s, stack) + 1); });
+      delete stack[id];
+      depth[id] = d;
+      return d;
+    }
+    ids.forEach(function (id) { calc(id, {}); });
+    return depth;
+  }
+  // Order each depth's boxes and give each its centre along the cross axis (y for
+  // Layered's columns, x for Top-down's rows). A link skipping depths takes a lane
+  // placeholder in each depth it skips, so the line routers find a gap there. Each box
+  // moves toward the average position of the boxes it links with, swept down and up:
+  // first the order (crossings), then the centres (a shared box centred under its
+  // callers). crossSize(id) is the box's extent along the cross axis. Answers
+  // { pos: { id: centre from 0 }, extent }.
+  var LANE_W = 26;
+  function orderDepths(ids, links, depth, crossSize, gap) {
+    var layers = [], size = {}, up = {}, down = {}, maxD = 0;
+    ids.forEach(function (id) { var d = depth[id] || 0; if (d > maxD) maxD = d; size[id] = crossSize(id); });
+    for (var d0 = 0; d0 <= maxD; d0++) layers.push([]);
+    ids.slice().sort().forEach(function (id) { layers[depth[id] || 0].push(id); });
+    function join(a, b) { (down[a] = down[a] || []).push(b); (up[b] = up[b] || []).push(a); }
+    var seen = {}, lanes = 0;
+    links.forEach(function (l) {
+      var a = l.src, b = l.tgt;
+      if (depth[a] === undefined || depth[b] === undefined || a === b) return;
+      if (depth[a] > depth[b]) { var t = a; a = b; b = t; }
+      var da = depth[a], db = depth[b];
+      if (da === db || seen[a + '=>' + b]) return;
+      seen[a + '=>' + b] = 1;
+      var prev = a;
+      for (var k = da + 1; k < db; k++) {
+        var lane = '~lane' + (lanes++);
+        size[lane] = LANE_W; layers[k].push(lane); join(prev, lane); prev = lane;
+      }
+      join(prev, b);
+    });
+    var frac = {};
+    function reindex(L) { L.forEach(function (id, i) { frac[id] = (i + 0.5) / L.length; }); }
+    layers.forEach(reindex);
+    function sweep(L, nb) {
+      var key = {}, at = {};
+      L.forEach(function (id, i) {
+        at[id] = i;
+        var ns = nb[id] || [];
+        if (!ns.length) { key[id] = frac[id]; return; }
+        var s = 0; ns.forEach(function (n) { s += frac[n]; }); key[id] = s / ns.length;
+      });
+      L.sort(function (a, b) { return (key[a] - key[b]) || (at[a] - at[b]); });
+      reindex(L);
+    }
+    // Crossings between depth d and d+1 (every link joins neighbouring depths once lanes are in).
+    var ix = {};
+    function reix() { layers.forEach(function (L) { L.forEach(function (id, i) { ix[id] = i; }); }); }
+    function crossingsBetween(d) {
+      var es = [];
+      layers[d].forEach(function (a) { (down[a] || []).forEach(function (b) { es.push([ix[a], ix[b]]); }); });
+      var c = 0;
+      for (var i = 0; i < es.length; i++) for (var j = i + 1; j < es.length; j++) if ((es[i][0] - es[j][0]) * (es[i][1] - es[j][1]) < 0) c++;
+      return c;
+    }
+    function crossings() { reix(); var c = 0; for (var d = 0; d < maxD; d++) c += crossingsBetween(d); return c; }
+    var best = crossings(), bestLayers = layers.map(function (L) { return L.slice(); });
+    function keepBest() {
+      var c = crossings();
+      if (c < best) { best = c; bestLayers = layers.map(function (L) { return L.slice(); }); }
+    }
+    // Sweep down and up, keeping the order with the fewest crossings seen.
+    for (var it = 0; it < 12 && best > 0; it++) {
+      for (var i1 = 1; i1 <= maxD; i1++) sweep(layers[i1], up);
+      keepBest();
+      for (var i2 = maxD - 1; i2 >= 0; i2--) sweep(layers[i2], down);
+      keepBest();
+    }
+    layers = bestLayers;
+    // Then swap neighbouring boxes while a swap lowers the crossings on either side of their depth.
+    var around = function (d) { return (d > 0 ? crossingsBetween(d - 1) : 0) + (d < maxD ? crossingsBetween(d) : 0); };
+    var improved = best > 0;
+    for (var tp = 0; improved && tp < 4; tp++) {
+      improved = false;
+      for (var dd = 0; dd <= maxD; dd++) {
+        var L = layers[dd];
+        for (var k = 0; k + 1 < L.length; k++) {
+          reix();
+          var before = around(dd);
+          var tmp = L[k]; L[k] = L[k + 1]; L[k + 1] = tmp;
+          reix();
+          if (around(dd) < before) improved = true;
+          else { tmp = L[k]; L[k] = L[k + 1]; L[k + 1] = tmp; }
+        }
+      }
+    }
+    layers.forEach(reindex);
+    var pos = {};
+    layers.forEach(function (L) { var c = 0; L.forEach(function (id) { pos[id] = c + size[id] / 2; c += size[id] + gap; }); });
+    function sep(L, i) { return (size[L[i - 1]] + size[L[i]]) / 2 + gap; }
+    function place(L, nb) {
+      if (!L.length) return;
+      var want = L.map(function (id) {
+        var ns = nb[id] || [];
+        if (!ns.length) return pos[id];
+        var s = 0; ns.forEach(function (n) { s += pos[n]; }); return s / ns.length;
+      });
+      var lo = [], hi = [], n = L.length, i;
+      for (i = 0; i < n; i++) lo[i] = i ? Math.max(want[i], lo[i - 1] + sep(L, i)) : want[i];
+      for (i = n - 1; i >= 0; i--) hi[i] = i < n - 1 ? Math.min(want[i], hi[i + 1] - sep(L, i + 1)) : want[i];
+      var x = [];
+      for (i = 0; i < n; i++) x[i] = (lo[i] + hi[i]) / 2;
+      for (i = 1; i < n; i++) x[i] = Math.max(x[i], x[i - 1] + sep(L, i));
+      L.forEach(function (id, j) { pos[id] = x[j]; });
+    }
+    for (var p = 0; p < 3; p++) {
+      for (var j1 = 1; j1 <= maxD; j1++) place(layers[j1], up);
+      for (var j2 = maxD - 1; j2 >= 0; j2--) place(layers[j2], down);
+    }
+    for (var j3 = 1; j3 <= maxD; j3++) place(layers[j3], up);
+    var min = Infinity, max = -Infinity;
+    Object.keys(pos).forEach(function (id) { min = Math.min(min, pos[id] - size[id] / 2); max = Math.max(max, pos[id] + size[id] / 2); });
+    if (min === Infinity) { min = 0; max = 0; }
+    var out = {};
+    ids.forEach(function (id) { out[id] = pos[id] - min; });
+    return { pos: out, extent: max - min };
+  }
+  // Place boxes by depth on the main axis and orderDepths on the cross axis.
+  // flow = rows (Top-down) when 'rows', columns (Layered) otherwise. sizeFn(id) -> {w,h}.
+  // Answers { pos: { id: {x, y} } (centres from 0,0), w, h }.
+  function depthPositions(ids, links, depth, sizeFn, rows, gapMain, gapCross) {
+    var ord = orderDepths(ids, links, depth, function (id) { var s = sizeFn(id); return rows ? s.w : s.h; }, gapCross);
+    var band = {}, maxD = 0;
+    ids.forEach(function (id) {
+      var d = depth[id] || 0, s = sizeFn(id), m = rows ? s.h : s.w;
+      if (d > maxD) maxD = d;
+      if (!band[d] || m > band[d]) band[d] = m;
+    });
+    var start = {}, c = 0;
+    for (var d = 0; d <= maxD; d++) { start[d] = c; c += (band[d] || 0) + (band[d] ? gapMain : 0); }
+    var mainExtent = Math.max(0, c - gapMain), pos = {};
+    ids.forEach(function (id) {
+      var d2 = depth[id] || 0, mid = start[d2] + (band[d2] || 0) / 2;
+      pos[id] = rows ? { x: ord.pos[id], y: mid } : { x: mid, y: ord.pos[id] };
+    });
+    return { pos: pos, w: rows ? ord.extent : mainExtent, h: rows ? mainExtent : ord.extent };
+  }
+  // An entrypoint by kind: a Portal or an Observer (a box no link enters is one by depth).
+  function isEntrypoint(entry) {
+    if (!entry || entry.kind !== 'component') return false;
+    var c = compById[entry.id];
+    return !!(c && (c.componentType === 'Portal' || c.componentType === 'Observer'));
+  }
+  // Link count per id over the links (implements left out by the caller).
+  function linkCounts(ids, links) {
+    var n = {};
+    ids.forEach(function (id) { n[id] = 0; });
+    links.forEach(function (l) { if (n[l.src] !== undefined) n[l.src]++; if (n[l.tgt] !== undefined) n[l.tgt]++; });
+    return n;
   }
 
   // A group cluster's caption: the group's name, or "(ungrouped)" / "(own types)" for the '~' level.
@@ -3063,49 +3249,34 @@ var MODEL = __MODEL_JSON__;
       return [];
     }
 
-    var layerOf = {};
-    function calcLayer(e, stack) {
-      var key = anchorNodeId(e);
-      if (layerOf[key] !== undefined) return layerOf[key];
-      if (stack[key]) return 0;
-      stack[key] = 1;
-      var l = 0;
-      if (e.kind === 'component') {
-        var c = compById[e.id];
-        if (c && (c.componentType === 'Portal' || c.componentType === 'Observer')) { layerOf[key] = 0; delete stack[key]; return 0; }
-      }
-      Object.keys(ve.agg).forEach(function (k) {
-        var edge = ve.agg[k];
-        if (edge.tgt !== key || edge.kind === 'implements') return;
-        var srcEntry = entries.filter(function (x) { return anchorNodeId(x) === edge.src; })[0];
-        if (srcEntry) l = Math.max(l, calcLayer(srcEntry, stack) + 1);
-      });
-      delete stack[key];
-      layerOf[key] = l;
-      return l;
-    }
-    // Anchor sizes + reference degree, for the layout strategies.
-    var sizeByAnchor = {}, degByAnchor = {};
-    entries.forEach(function (e) { var aid = anchorNodeId(e); sizeByAnchor[aid] = sizeOf(e, inners[aid]); degByAnchor[aid] = 0; });
+    // The view's links (render step 3): its drawn lines except implements.
+    var anchorIds = entries.map(function (e) { return anchorNodeId(e); });
+    var viewLinks = [];
     Object.keys(ve.agg).forEach(function (k) {
       var edge = ve.agg[k];
-      if (edge.kind === 'implements') return;
-      if (degByAnchor[edge.src] !== undefined) degByAnchor[edge.src]++;
-      if (degByAnchor[edge.tgt] !== undefined) degByAnchor[edge.tgt]++;
+      if (edge.kind !== 'implements') viewLinks.push({ src: edge.src, tgt: edge.tgt });
     });
+    var entryByAnchor = {};
+    entries.forEach(function (e) { entryByAnchor[anchorNodeId(e)] = e; });
+    var layerOf = callDepths(anchorIds, viewLinks, function (id) { return isEntrypoint(entryByAnchor[id]); });
+    // Anchor sizes + link count, for the layout strategies.
+    var sizeByAnchor = {};
+    entries.forEach(function (e) { var aid = anchorNodeId(e); sizeByAnchor[aid] = sizeOf(e, inners[aid]); });
+    var degByAnchor = linkCounts(anchorIds, viewLinks);
 
-    // Top-level anchor placement follows the layout picker. Concentric and Grid
-    // are computed here (as presets); Force seeds from Layered and is relaxed by
-    // cytoscape's physics layout afterwards in positionView().
+    // Top-level anchor placement follows the layout picker. Top-down, Layered,
+    // Concentric and Grid are computed here (as presets); Force seeds from the
+    // depth columns and is relaxed by cytoscape's physics layout afterwards in
+    // positionView().
     var posByAnchor = {}, x = 0;
     if (state.layout === 'concentric') {
-      entries.forEach(function (e) { calcLayer(e, {}); }); // dependency depth → flow rank
       var cpos = concentricPositions(
-        entries.map(function (e) { return anchorNodeId(e); }),
+        anchorIds,
         function (id) { return degByAnchor[id] || 0; },
         function (id) { return sizeByAnchor[id]; },
         1.7, // widen into a landscape ellipse — screens are horizontal
-        function (id) { return layerOf[id] || 0; } // entrypoints (layer 0) toward the top
+        function (id) { return layerOf[id] || 0; }, // entrypoints (depth 0) toward the top
+        viewLinks
       );
       entries.forEach(function (e) {
         var aid = anchorNodeId(e), s = sizeByAnchor[aid], p = cpos[aid] || { x: 0, y: 0 };
@@ -3123,15 +3294,24 @@ var MODEL = __MODEL_JSON__;
         gx += s.w + GAP_X; if (s.h > rowH) rowH = s.h;
         if (gx > x) x = gx;
       });
+    } else if (state.layout === 'layered' || state.layout === 'topdown') {
+      // Depth columns (Layered) or rows (Top-down), each ordered by the average
+      // position of the boxes it links with.
+      var rows = state.layout === 'topdown';
+      var dpos = depthPositions(anchorIds, viewLinks, layerOf, function (id) { return sizeByAnchor[id]; }, rows,
+        rows ? 70 : GAP_X, rows ? 40 : GAP_Y);
+      entries.forEach(function (e) {
+        var aid = anchorNodeId(e), s = sizeByAnchor[aid], p = dpos.pos[aid];
+        posByAnchor[aid] = { x: p.x, y: p.y, w: s.w, h: s.h };
+      });
+      x = dpos.w;
     } else {
-      entries.forEach(function (e) { calcLayer(e, {}); });
       var cols = {};
       entries.forEach(function (e) { var l = layerOf[anchorNodeId(e)] || 0; (cols[l] = cols[l] || []).push(e); });
       var colKeys = Object.keys(cols).map(Number).sort(function (a, b) { return a - b; });
       // Force seeds from a DIAGONAL cascade — each dependency layer starts lower,
       // so cose relaxes from an entrypoints-top-left → leaves-bottom-right flow.
-      // Layered stays a pure left-to-right grid (cascade 0), unchanged.
-      var cascade = state.layout === 'force' ? 130 : 0, colIdx = 0;
+      var cascade = 130, colIdx = 0;
       colKeys.forEach(function (ck) {
         var col = cols[ck].sort(function (a, b) { return a.id < b.id ? -1 : 1; });
         var colW = 0, y = colIdx * cascade;
@@ -5500,7 +5680,7 @@ var MODEL = __MODEL_JSON__;
 
   // Layout picker: choose the auto-layout algorithm. Components use cytoscape's
   // native layouts; the ERD maps them onto its table-anchor strategies.
-  var LAYOUT_LABEL = { layered: 'Layered', force: 'Force', concentric: 'Concentric', grid: 'Grid' };
+  var LAYOUT_LABEL = { layered: 'Layered', topdown: 'Top-down', force: 'Force', concentric: 'Concentric', grid: 'Grid' };
   function updateLayoutBtn() {
     var b = document.getElementById('layoutBtn');
     if (b) b.textContent = 'Layout: ' + (LAYOUT_LABEL[state.layout] || 'Layered') + ' \\u25BE';
@@ -5572,7 +5752,7 @@ var MODEL = __MODEL_JSON__;
     // Collapse order = least-used first. A dropdown trigger moves with its
     // WRAPPER (the .dropdown div) so its own menu keeps working from the More
     // menu (menus are fixed-positioned at the trigger's rect).
-    var COLLAPSE = ['themeBtn', 'resetBtn', 'exportBtn', 'layoutBtn', 'presentBtn', 'fitBtn', 'changesBtn', 'panelToggle'];
+    var COLLAPSE = ['themeBtn', 'resetBtn', 'exportBtn', 'layoutBtn', 'presentBtn', 'fitBtn', 'reachBtn', 'changesBtn', 'panelToggle'];
     var markers = {};
     function movableFor(id) {
       var el = document.getElementById(id);
@@ -6149,18 +6329,20 @@ var MODEL = __MODEL_JSON__;
   }
 
   function flowStepLabel(s) {
+    // A title replaces only the text the kind gives; the number, the mark and a call's catch suffix stay.
+    var t = s.title;
     switch (s.kind) {
-      case 'branch': return s.n + '. \\u25C7 ' + (s.cond || s.text);
-      case 'switch': return s.n + '. \\u25C7 switch ' + (s.on || s.text);
-      case 'loop': return s.n + '. \\u27F3 ' + (s.loopKind === 'doWhile' ? 'do' : (s.loopKind || 'forEach')) + (s.over ? ' ' + s.over : s.cond ? ' while ' + s.cond : '');
-      case 'try': return s.n + '. \\u26E8 try \\u2014 ' + s.text;
-      case 'parallel': return s.n + '. \\u2225 ' + s.text;
-      case 'jump': return s.n + '. \\u21B7 ' + s.text;
-      case 'register': return s.n + '. \\u27F2 register \\u2014 ' + s.text;
-      case 'call': return s.n + '. ' + s.text + (s.catches || []).map(function (c) { return ' \\u2014 on ' + c.error + ' \\u2192 ' + c.step; }).join('');
-      case 'return': return s.n + '. \\u23CE return' + (s.outcome ? ' \\u2014 ' + s.outcome : '');
-      case 'throw': return s.n + '. \\u26A1 throw' + (s.err ? ' ' + s.err : '');
-      default: return s.n + '. ' + s.text;
+      case 'branch': return s.n + '. \\u25C7 ' + (t || s.cond || s.text);
+      case 'switch': return s.n + '. \\u25C7 ' + (t || 'switch ' + (s.on || s.text));
+      case 'loop': return s.n + '. \\u27F3 ' + (t || (s.loopKind === 'doWhile' ? 'do' : (s.loopKind || 'forEach')) + (s.over ? ' ' + s.over : s.cond ? ' while ' + s.cond : ''));
+      case 'try': return s.n + '. \\u26E8 try \\u2014 ' + (t || s.text);
+      case 'parallel': return s.n + '. \\u2225 ' + (t || s.text);
+      case 'jump': return s.n + '. \\u21B7 ' + (t || s.text);
+      case 'register': return s.n + '. \\u27F2 register \\u2014 ' + (t || s.text);
+      case 'call': return s.n + '. ' + (t || s.text) + (s.catches || []).map(function (c) { return ' \\u2014 on ' + c.error + ' \\u2192 ' + c.step; }).join('');
+      case 'return': return s.n + '. \\u23CE ' + (t || 'return' + (s.outcome ? ' \\u2014 ' + s.outcome : ''));
+      case 'throw': return s.n + '. \\u26A1 ' + (t || 'throw' + (s.err ? ' ' + s.err : ''));
+      default: return s.n + '. ' + (t || s.text);
     }
   }
 
@@ -6241,7 +6423,7 @@ var MODEL = __MODEL_JSON__;
       var laneN = graph.lane[s.n] || 0;
       eles.push({
         data: {
-          id: id, label: label, full: (stepText.cut || (callText && callText.cut)) ? fullLabel : '',
+          id: id, label: label, full: (stepText.cut || (callText && callText.cut) || s.title) ? fullLabel + (s.title ? '\\n' + s.text : '') : '',
           w: jinfo ? 344 * (jinfo.arms - 1) + 320 : isCond ? 320 : 300,
           // Tall enough for the wrapped lines (14px each), within the 92px row.
           h: jinfo ? 16 : Math.min(80, Math.max(isCall ? 58 : isCond ? 64 : 46, 18 + lineCount * 14)),
@@ -6412,7 +6594,7 @@ var MODEL = __MODEL_JSON__;
           + (s.detach ? ' <span style="opacity:.72">\\u21E2 detached \\u2014 fire &amp; forget</span>' : '');
       }
       var stepRef = REFS ? REFS.step(narrative.implementation || top.comp, top.method, s.n, s.call ? s.call.component : undefined, s.call ? s.call.method : undefined) : '';
-      return '<div class="fstep"><span class="num">' + s.n + '.</span> ' + escText(flowStepText(s)) + callHtml + (stepRef ? ' ' + copyButton(stepRef, 'copy ref') : '') + '</div>';
+      return '<div class="fstep">' + (s.title ? '<div class="ftitle" style="font-weight:600">' + esc(s.title) + '</div>' : '') + '<span class="num">' + s.n + '.</span> ' + escText(flowStepText(s)) + callHtml + (stepRef ? ' ' + copyButton(stepRef, 'copy ref') : '') + '</div>';
     }).join('');
     el.innerHTML = html;
     wireCopyButtons(el);
@@ -6580,6 +6762,51 @@ var MODEL = __MODEL_JSON__;
     cy.elements().removeClass('defocus edgeFocus edgeOut edgeIn edgeEnd');
     if (typeof edgeOverlay !== 'undefined' && edgeOverlay) edgeOverlay.stopFlow();
   }
+  // Reach (render step 3): the selected box (with what it holds), every box it reaches by following
+  // links (drawn lines but implements) in their direction, transitively, and the lines between them
+  // stay; everything else recedes, callers included. The travelling dot runs along every line kept.
+  function applyReach(core) {
+    var reached = core, frontier = core, lines = cy.collection();
+    for (var guard = 0; frontier.length && guard < 10000; guard++) {
+      var out = frontier.connectedEdges().filter(function (e) {
+        return frontier.contains(e.source()) && !e.hasClass('k-implements') && !e.hasClass('datacoupling') && !e.hasClass('revealEdge');
+      });
+      lines = lines.union(out);
+      var next = out.targets().not(reached);
+      // A box reached through a line onto a port or a container keeps what it holds out of it.
+      reached = reached.union(next);
+      frontier = next;
+    }
+    var keep = reached.union(lines);
+    keep = keep.union(reached.ancestors());
+    cy.elements().addClass('defocus');
+    keep.removeClass('defocus');
+    lines.addClass('edgeOut');
+    if (typeof edgeOverlay !== 'undefined' && edgeOverlay) edgeOverlay.startFlow(cy.collection(), lines);
+  }
+  var reachOn = false;
+  function renderReachButton() {
+    var b = document.getElementById('reachBtn');
+    if (!b) return;
+    if (b.setAttribute) b.setAttribute('aria-pressed', reachOn ? 'true' : 'false');
+    b.title = reachOn
+      ? 'Selecting a box focuses its direct neighbours again'
+      : 'Selecting a box focuses everything it reaches by following its links, callers dimmed';
+  }
+  function setReach(on) {
+    reachOn = !!on;
+    renderReachButton();
+    if (state.selected && (state.selectedKind === 'component' || state.selectedKind === 'subsystem' || state.selectedKind === 'group')) {
+      var node = nodeForRef(state.selectedKind, state.selected);
+      if (node.length) applyFocus(node);
+    }
+  }
+  (function () {
+    var b = document.getElementById('reachBtn');
+    if (!b || !b.addEventListener) return;
+    b.addEventListener('click', function () { setReach(!reachOn); });
+    renderReachButton();
+  })();
   // A clicked line: it and the two boxes it joins stand out, everything else recedes.
   function focusEdge(edge) {
     clearFocus();
@@ -6595,6 +6822,7 @@ var MODEL = __MODEL_JSON__;
     if (!node || !node.length) return;
     var core = node;
     if (node.isParent && node.isParent()) core = core.union(node.descendants());
+    if (reachOn) { applyReach(core); return; }
     var edges = core.connectedEdges();
     // A top-level box focuses its EXTERNAL relations (not its own internal
     // wiring); an inner tile or a port focuses the edges WITHIN its boundary too.

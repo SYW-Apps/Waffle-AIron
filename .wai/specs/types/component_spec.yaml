@@ -182,9 +182,13 @@ fields:
       The group (group_spec) this component sits in; absent for a component in no group. The group
       holds components and is homed in the component's own subsystem (GROUP_HOLDS_MISMATCH
       otherwise); it must exist (GROUP_UNKNOWN). The component's files (component, contract and
-      implementation) live in the group's folder (GROUP_MISPLACED). No reference resolves through
+      implementation) live in the group's folder (GROUP_MISPLACED), except a pattern's owned
+      member's, which sit with its owner's whatever group the member names: the member's group is
+      what the canvas draws it in, its files are its owner's module. No reference resolves through
       it, and changing it moves the files: the component's component, contract and implementation
-      together, in one write. Zero functional effect: the id and every reference are unchanged.
+      together, in one write, and a pattern's owned members' files along with the pattern's;
+      changing an owned member's group moves nothing. Zero functional effect: the id and every
+      reference are unchanged.
     optional: true
   - name: guards
     type: list<PortalGuard>
@@ -301,4 +305,4 @@ methods:
     symbol: componentWithoutLinkage
 sourcePath: src/models/specs.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-12-15T01:16:03.471Z'
+updatedAt: '2026-12-22T18:41:02.502Z'

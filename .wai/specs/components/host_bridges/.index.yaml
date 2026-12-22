@@ -1,0 +1,19 @@
+kind: group
+id: host_bridges
+name: Bridges to sibling subsystems
+description: >-
+  The client adapters through which the hosting server reaches wairon's sibling subsystems'
+  published portals: core, git, MCP, migrations, network, producers, SDK, surfaces, upgrade and the
+  validator.
+holds: components
+intent: >-
+  Each hop from sdd_host into a sibling wairon subsystem's published portal goes through one client
+  adapter; together they are where the hosting server meets the rest of wairon, apart from the
+  shared I/O adapters every subsystem uses.
+responsibility: >-
+  Crossing from the hosting server into wairon's sibling subsystems through their published portals,
+  one client adapter per subsystem, so each such boundary has one place to change; the shared sdd_io
+  adapters are not these.
+subsystem: sdd_host
+createdAt: '2026-12-22T01:35:05.847Z'
+updatedAt: '2026-12-22T02:01:15.024Z'

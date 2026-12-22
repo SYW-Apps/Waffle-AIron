@@ -326,6 +326,35 @@ interface Owner {
   method: string;
 }
 
+/**
+ * The modelled method a call lands on, chosen from every method one body realizes
+ * (N:1 identity: a facade and its target, or several components' methods written as
+ * one function). The calling component's own method first, since a call into a body
+ * it realizes itself crosses no boundary; else one the method claims; else the first
+ * by component and method id. The choice never depends on the order specs were
+ * loaded in, so moving a spec file (into a group's folder, say) never changes it.
+ */
+function pickOwner(owners: readonly Owner[] | undefined, component: string, declared?: ReadonlySet<string>): Owner | undefined {
+  if (!owners || owners.length === 0) return undefined;
+  const own = owners.find((o) => o.component === component);
+  if (own) return own;
+  const claimed = declared ? owners.find((o) => declared.has(`${o.component}.${o.method}`)) : undefined;
+  if (claimed) return claimed;
+  return [...owners].sort((a, b) => a.component.localeCompare(b.component) || a.method.localeCompare(b.method))[0];
+}
+
+/** Every modelled method of one file, by anchor key and by bare name; one body may realize several. */
+interface ModelledIndex {
+  byKey: Map<string, Owner[]>;
+  byName: Map<string, Owner[]>;
+}
+
+function addOwner(map: Map<string, Owner[]>, key: string, owner: Owner): void {
+  const list = map.get(key);
+  if (!list) map.set(key, [owner]);
+  else if (!list.some((o) => o.component === owner.component && o.method === owner.method)) list.push(owner);
+}
+
 /** What a claim's target is in code: the names that realize it, and the files they are written in. */
 export interface CallTarget {
   /**
@@ -684,15 +713,15 @@ export const callConformanceRule: SddRule = {
       codeNamesAt(ctx.codeIndex(), pathKey(entry.sourceFile!), entry.method.name, entry.method.symbol, ctx.targetLanguageFor(entry.component.subsystem),
         siblingsIn(ctx, { contract: entry.implementation.contract }, entry.method.name, entry.implementation));
     const anchorOfEntry = (entry: ResolvedMethod): string => bodyNameAt(ctx.codeIndex(), pathKey(entry.sourceFile!), namesOfEntry(entry));
-    const modelledAt = new Map<string, { byKey: Map<string, Owner>; byName: Map<string, Owner> }>();
+    const modelledAt = new Map<string, ModelledIndex>();
     for (const entry of methods) {
       if (!entry.sourceFile) continue;
       const file = pathKey(entry.sourceFile);
-      const at = modelledAt.get(file) ?? { byKey: new Map<string, Owner>(), byName: new Map<string, Owner>() };
+      const at = modelledAt.get(file) ?? { byKey: new Map<string, Owner[]>(), byName: new Map<string, Owner[]>() };
       const owner: Owner = { component: entry.component.id, method: entry.method.name };
       for (const symbol of namesOfEntry(entry)) {
-        at.byKey.set(anchorKey(symbol, entry.method.exportedVia), owner);
-        at.byName.set(symbol, owner);
+        addOwner(at.byKey, anchorKey(symbol, entry.method.exportedVia), owner);
+        addOwner(at.byName, symbol, owner);
       }
       modelledAt.set(file, at);
     }
@@ -975,7 +1004,7 @@ export const callConformanceRule: SddRule = {
       const colocated = modelledAt.get(here);
       const sites = closedCallSites(code, here, fnSymbol, (site) => {
         if (pathKey(site.from ?? here) !== here) return true;
-        const owner = colocated?.byName.get(site.name);
+        const owner = pickOwner(colocated?.byName.get(site.name), component.id, declared);
         return owner !== undefined && !(owner.component === component.id && owner.method === implMethod.name);
       }, implMethod.exportedVia);
       if (!sites) return;
@@ -987,7 +1016,7 @@ export const callConformanceRule: SddRule = {
       const crossings = new Map<string, string>();
       const parameterNames = new Set(Object.values(facts.functionParams ?? {}).flat(2).map(p => p.name));
       const colocatedOwner = (site: CallSiteFact): Owner | undefined => {
-        const own = colocated?.byName.get(site.name);
+        const own = pickOwner(colocated?.byName.get(site.name), component.id, declared);
         if (!own || own.component === component.id || site.enclosingClass) return undefined;
         const bodies = Object.prototype.hasOwnProperty.call(facts.functionBodies ?? {}, site.name) ? facts.functionBodies![site.name] : [];
         if (bodies.length !== 1) return undefined;
@@ -1063,15 +1092,15 @@ export const callConformanceRule: SddRule = {
 
       const here = pathKey(file);
       const fnSymbol = anchorOfEntry(entry);
-      const colocated = modelledAt.get(here) ?? { byKey: new Map<string, Owner>(), byName: new Map<string, Owner>() };
+      const colocated: ModelledIndex = modelledAt.get(here) ?? { byKey: new Map<string, Owner[]>(), byName: new Map<string, Owner[]>() };
       // Which modelled method a site reaches: the one anchored to the body it
       // resolved to in THIS file, else, where the code does not settle the
       // body (or the site was read in another file), whichever is anchored
       // under the bare name, as before.
       const ownerOf = (site: CallSiteFact, bodyKey: string | undefined): Owner | undefined => {
         const inHere = pathKey(site.from ?? here) === here;
-        if (inHere && bodyKey !== undefined && !bodyKey.startsWith('*')) return colocated.byKey.get(bodyKey);
-        return colocated.byName.get(site.name);
+        if (inHere && bodyKey !== undefined && !bodyKey.startsWith('*')) return pickOwner(colocated.byKey.get(bodyKey), component.id, declared);
+        return pickOwner(colocated.byName.get(site.name), component.id, declared);
       };
       // The two directions close over different walks, and the difference is
       // doctrine rather than reuse. Forward closes over EVERYTHING the

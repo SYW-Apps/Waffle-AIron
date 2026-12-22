@@ -1,0 +1,24 @@
+id: origin_comparison
+name: Origin Comparison
+description: >-
+  The origin diff of a clone: how the clone and its source moved since the clone, spec by spec, read
+  from the clone's origin record, the clone's own spec tree and — when it is in reach — the
+  source's. The folder the record names is in reach when it holds the project the clone's clonedFrom
+  names; a folder the caller names is read whenever it holds a project, whatever its id, and an id
+  other than clonedFrom's is reported (the source was renamed). Otherwise the diff says why and
+  answers the clone's side alone. When asked it adds the field view, the source's design view of
+  each moved spec against the clone's, in the words the review cockpit uses. It writes nothing
+  anywhere: merging a change from the source is the author's work through the usual tools. A
+  workflow (no dependencyClass), because it reads origin_store, a Store with no facade.
+subsystem: sdd_core
+group: core_clone_transfer
+componentType: Orchestrator
+owns: []
+dependsOn:
+  - origin_store
+  - approval_comparison
+  - spec_loader
+  - project_config_repository
+status: complete
+createdAt: '2026-12-13T22:17:16.284Z'
+updatedAt: '2026-12-22T01:40:47.138Z'
