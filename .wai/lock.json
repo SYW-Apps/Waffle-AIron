@@ -2,19 +2,33 @@
   "format": 4,
   "stateId": {
     "algorithm": "sha256+design+policy",
-    "digest": "56b46cb3a9cf9cbab6e4600135aa6e49f67b7327ff9f70443950bc6ee165ba5a"
+    "digest": "fc1cec53c7d10412103e0a0cd2b4d32b10ab297b4bbe09dd9030bce597941338"
   },
-  "lockedAt": "2026-12-22T09:01:35.014Z",
+  "lockedAt": "2026-12-22T17:31:23.222Z",
   "lockedBy": {
-    "id": "Robbe-Vr <robbe.vrijenhoek@kpnmail.nl>",
-    "source": "git"
+    "id": "claude-code",
+    "source": "agent"
   },
-  "validatorVersion": "7.0.0-dev.69",
+  "lockedVia": "claude-code",
+  "review": {
+    "stateId": "sha256+design+policy:fc1cec53c7d10412103e0a0cd2b4d32b10ab297b4bbe09dd9030bce597941338",
+    "by": "agent",
+    "reviewer": {
+      "id": "claude-code",
+      "source": "agent"
+    },
+    "session": "d188698d-450c-453d-a754-e3503482a408",
+    "verdict": "approved",
+    "at": "2026-12-22T17:29:57.124Z",
+    "round": 5,
+    "kind": "sweep"
+  },
+  "validatorVersion": "7.0.0-dev.71",
   "validationResult": {
     "valid": true,
     "errors": 0,
     "warnings": 0,
-    "notices": 2
+    "notices": 148
   },
   "status": "ready",
   "projectId": "waffle-airon",
@@ -496,7 +510,7 @@
     ".wai/specs/implementations/core_diagrams/architecture_diagrams_impl.yaml": "aadc51e93ac634c72acfa90b7b112af41003a7be1d2907e9ebf3c8c0df1e2abd",
     ".wai/specs/implementations/core_diagrams/diagram_codec_impl.yaml": "b89f8a0819d976534bdeef5af5cbbfd4cac182dca0ac7a511bd7429610364908",
     ".wai/specs/implementations/core_diagrams/diagram_layout_impl.yaml": "c106b902e388886c4c295336c27c014c7e1e271b52e6527443287b4e34b2f75b",
-    ".wai/specs/implementations/core_diagrams/spec_canvas_impl.yaml": "0bb25839b1943e05eeb1c2b53ebab95d7f25b27357c27cc88ca5627e6de6c3af",
+    ".wai/specs/implementations/core_diagrams/spec_canvas_impl.yaml": "ac473ea6381aa397c7e45d00b20ebd1631549aa19fc7676621f91e859a4b7e25",
     ".wai/specs/implementations/core_extensions/extension_orchestrator_impl.yaml": "b2bca8b3de0225e094e0ef7f643c54561732c3d8501e6641d6673a7d76e94f7b",
     ".wai/specs/implementations/core_extensions/extension_portal_impl.yaml": "6cf70dc3918925d145c7406dcf15e9231245165f1aa4ba2b73c0089efcbec9ed",
     ".wai/specs/implementations/core_extensions/pack_source_adapter_impl.yaml": "0e5683223484b5b9b42fbc235e3acc693867d1146334c7020bb7712b4311a5f9",
@@ -2168,18 +2182,18 @@
   "parts": {
     "catalogue": "ab8ae6eba25071dfc731fc04110fe9255308b90690e8ad888a0a2f9e1b7dfbbb",
     "composition": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
-    "design": "0e20ec1b0893cd5c51de5b95ff8140e958bccd1c24b4d6251da5b2958d519760",
+    "design": "842a343ac044b0acc2911d79370f6625a64a1d1fd1f00c226aec1def03bdba86",
     "rules": "4a60b488dd62b4e35c19f985d3270f68efb5079a629a91ce3f665cd87a51c0c4",
     "selections": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
   "code": {
     "analyzer": {
-      "validatorVersion": "7.0.0-dev.69",
+      "validatorVersion": "7.0.0-dev.71",
       "doctrineDigest": "2c49a055da12a5724560e64a520a80611626b4ee7410e78ccc74975a38a02418",
       "grade": "exact"
     },
     "errors": 0,
-    "warnings": 2,
+    "warnings": 0,
     "notices": 127
   }
 }
