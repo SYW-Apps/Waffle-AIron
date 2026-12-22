@@ -459,16 +459,20 @@ methods:
         targetMethod: load
       - stepNumber: 9
         description: >-
-          When the level's webhook names a secret key, read whether a non-empty secret is stored
-          under it: it reads as signed only then
+          When the webhook the level's notices post to (its own, or for a project without one the
+          instance's) names a secret key, read whether a non-empty secret is stored under it: the
+          level's own webhook reads as signed only then, and the view reads as missing its secret
+          (webhookSecretMissing) when the key is named but no secret is stored, inherited webhook
+          included
         type: call
         targetComponent: secret_repository
         targetMethod: resolve
       - stepNumber: 10
         description: >-
-          Answer the level's view: its webhook by scheme and host and whether it is signed, for the
-          instance the public URL, for a project its recipients and whether it posts to the
-          instance's webhook; never a secret nor a webhook URL whole
+          Answer the level's view: its webhook by scheme and host and whether it is signed, whether
+          the webhook its notices post to is missing its secret, for the instance the public URL,
+          for a project its recipients and whether it posts to the instance's webhook; never a
+          secret nor a webhook URL whole
         type: return
         outcome: the view
   - name: configureChannels
@@ -584,9 +588,11 @@ methods:
         description: Record the audit failure as a server diagnostic and continue
         type: local
       - stepNumber: 20
-        description: Answer the level's view now
+        description: >-
+          Answer the level's view now, as channels answers it (its signing and missing-secret state
+          read the same way, from the secret stored under the key the webhook names)
         type: return
         outcome: the view
 status: complete
 createdAt: '2026-12-21T22:55:44.912Z'
-updatedAt: '2026-12-21T23:50:50.084Z'
+updatedAt: '2026-12-22T00:15:27.098Z'

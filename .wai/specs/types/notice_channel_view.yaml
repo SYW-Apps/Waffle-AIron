@@ -29,7 +29,16 @@ fields:
     type: list<string>
     description: 'Project view: the configured recipients; absent on the default'
     optional: true
+  - name: webhookSecretMissing
+    type: bool
+    description: >-
+      True when the webhook this level's notices post to (its own, or for a project without one the
+      instance's it inherits) names a signing secret that is no longer stored (or is empty): every
+      delivery to it is refused until a secret is set again or signing is turned off, so the page
+      says so instead of showing the webhook as merely unsigned. Shown to every reader of the view,
+      since notices stop arriving for all of them; only an instance administrator can fix it
+    optional: false
 methods: []
 sourcePath: src/server/review-notices.ts
 createdAt: '2026-12-21T22:54:11.822Z'
-updatedAt: '2026-12-21T23:04:50.387Z'
+updatedAt: '2026-12-22T00:15:24.346Z'

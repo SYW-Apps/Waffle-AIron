@@ -92,8 +92,10 @@ methods:
       The review notice settings of the instance (no projectId) or of one existing project (an id no
       project record holds is refused as not found), never with a signing secret and never with a
       webhook URL whole: a webhook shows only its scheme and host, since a chat tool's webhook URL
-      is itself a credential, and it reads as signed only while its secret is actually stored and
-      non-empty. The instance level and every webhook need project:admin at instance scope, as the
+      is itself a credential; it reads as signed only while its secret is actually stored and
+      non-empty, and the view says when the webhook the level's notices post to (its own, or the
+      instance's it inherits) names a secret that is missing, since every delivery to it is then
+      refused. The instance level and every webhook need project:admin at instance scope, as the
       instance approval default does; a project's recipients need project:admin over the project.
     signature: 'channels(credential: string, projectId?: string): NoticeChannelView'
     returns: NoticeChannelView
@@ -233,4 +235,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-12-21T22:55:04.888Z'
-updatedAt: '2026-12-21T23:48:13.972Z'
+updatedAt: '2026-12-22T00:15:31.947Z'
