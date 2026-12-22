@@ -27,6 +27,7 @@ import {
   LifecycleEntrypointSchema,
   NarrativeStepSchema,
   PortalAuthSchema,
+  WireFormatSchema,
 } from './specs.js';
 import type { TypeExpression, TypeVocabulary } from './type-grammar.js';
 
@@ -310,6 +311,8 @@ export const DesignTypeSchema = z.object({
   returns: DesignTypeRefSchema.optional(),
   values: z.array(EnumValueSchema.passthrough()),
   holds: z.string().optional(),
+  /** A named scalar's wire format as the type states it (an open value's format among it). */
+  wire: WireFormatSchema.optional(),
   /** A kinded value-object's discriminator field: the enum field whose value says which kind a value is. */
   discriminator: z.string().optional(),
   invariants: z.array(InvariantSchema.passthrough()),

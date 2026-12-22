@@ -249,6 +249,7 @@ describe('wire formats', () => {
     { id: 'flag', name: 'Flag', kind: 'value-object', fields: [], holds: 'bool', wire: { spellings: { true: 'Y', false: 'N' } } },
     { id: 'count_text', name: 'CountText', kind: 'value-object', fields: [], holds: 'int', wire: { as: 'string', example: '42' } },
     { id: 'day', name: 'Day', kind: 'value-object', fields: [], holds: 'date' },
+    { id: 'wire_value', name: 'WireValue', kind: 'value-object', fields: [], holds: 'any', wire: { format: 'msgpack', example: 'nil' } },
     { id: 'status', name: 'Status', kind: 'enum', fields: [], values: [{ name: 'OPEN', wire: 'open' }, { name: 'CLOSED' }] },
     { id: 'shape_kind', name: 'ShapeKind', kind: 'enum', fields: [], values: [{ name: 'CIRCLE', wire: 'circle' }, { name: 'SQUARE', wire: 'square' }] },
     { id: 'shape', name: 'Shape', kind: 'value-object', discriminator: 'kind', fields: [
@@ -256,7 +257,7 @@ describe('wire formats', () => {
     ] },
     { id: 'parcel', name: 'Parcel', kind: 'value-object', fields: [
       { name: 'due', type: 'delivery_date' }, { name: 'planned', type: 'plain_date' }, { name: 'fragile', type: 'flag' },
-      { name: 'count', type: 'count_text' }, { name: 'day', type: 'day' }, { name: 'status', type: 'status' }, { name: 'shape', type: 'shape' },
+      { name: 'count', type: 'count_text' }, { name: 'day', type: 'day' }, { name: 'payload', type: 'wire_value' }, { name: 'status', type: 'status' }, { name: 'shape', type: 'shape' },
     ] },
   ];
   const wireSnapshot = () => snapshot([{ methods: [method('getParcel', 'GET', '/parcel', 'parcel')] }], wireTypes);
@@ -269,6 +270,8 @@ describe('wire formats', () => {
     expect(schemas.plain_date['x-wairon-wire-as']).toBeUndefined();
     expect(schemas.flag).toMatchObject({ type: 'string', enum: ['Y', 'N'], 'x-wairon-holds': 'bool', 'x-wairon-wire-spellings': { true: 'Y', false: 'N' } });
     expect(schemas.day).toEqual({ type: 'string', format: 'date', title: 'Day' });
+    // An open value: any value of its wire format, so no type constrains it.
+    expect(schemas.wire_value).toEqual({ 'x-wairon-holds': 'any', 'x-wairon-wire-format': 'msgpack', example: 'nil', title: 'WireValue' });
     expect(schemas.status).toMatchObject({ enum: ['open', 'CLOSED'], 'x-wairon-enum-wire': { OPEN: 'open', CLOSED: 'CLOSED' } });
     expect(Object.keys(schemas.shape.discriminator.mapping)).toEqual(['circle', 'square']);
     expect(schemas['shape.CIRCLE'].properties.kind).toEqual({ type: 'string', const: 'circle' });
@@ -277,7 +280,7 @@ describe('wire formats', () => {
   it('round trip: every named scalar, enum and kinded type comes back as designed', () => {
     const types = roundTrip(wireSnapshot()).types;
     const byId = (id: string) => types.find(t => t.id === id);
-    for (const id of ['delivery_date', 'plain_date', 'flag', 'count_text', 'day']) {
+    for (const id of ['delivery_date', 'plain_date', 'flag', 'count_text', 'day', 'wire_value']) {
       const source = wireTypes.find(t => t.id === id)!;
       expect(byId(id), id).toMatchObject({ holds: source.holds, ...(source.wire ? { wire: source.wire } : {}) });
       if (!source.wire) expect(byId(id)!.wire).toBeUndefined();

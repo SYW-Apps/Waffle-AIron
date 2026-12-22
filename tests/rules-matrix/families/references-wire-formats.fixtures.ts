@@ -77,4 +77,51 @@ export default [
       types: [{ id: 'parcel_state', kind: 'enum', fields: [], values: [{ name: 'shipped', wire: 'S' }, { name: 'sorted', wire: 'O' }, { name: 'delivered' }] }],
     },
   }),
+  defineRuleFixture({
+    code: 'WIRE_FORMAT_INVALID',
+    severity: 'error',
+    anchoredTo: 'wire_value',
+    expectFire: true,
+    scenario: 'The carrier webhook payload is held as any value, but nothing says which wire format, so no reader knows whether it is MessagePack or JSON.',
+    tree: {
+      system: SYSTEM,
+      subsystems: [SHIPPING],
+      types: [{ id: 'wire_value', kind: 'value-object', holds: 'any', fields: [] }],
+    },
+  }),
+  defineRuleFixture({
+    code: 'WIRE_FORMAT_INVALID',
+    severity: 'error',
+    anchoredTo: 'wire_value',
+    expectFire: true,
+    scenario: 'The carrier webhook payload is any MessagePack value, but also claims to travel as a string, which narrows an opaque value.',
+    tree: {
+      system: SYSTEM,
+      subsystems: [SHIPPING],
+      types: [{ id: 'wire_value', kind: 'value-object', holds: 'any', fields: [], wire: { format: 'msgpack', as: 'string' } }],
+    },
+  }),
+  defineRuleFixture({
+    code: 'WIRE_FORMAT_INVALID',
+    severity: 'error',
+    anchoredTo: 'delivery_date',
+    expectFire: true,
+    scenario: 'The delivery date names a wire format, which only an open value names; a date travels as the date it holds.',
+    tree: {
+      system: SYSTEM,
+      subsystems: [SHIPPING],
+      types: [deliveryDate({ format: 'msgpack' })],
+    },
+  }),
+  defineRuleFixture({
+    code: 'WIRE_FORMAT_INVALID',
+    expectFire: false,
+    reason: 'An open value naming its wire format, with nothing narrowing it, is a wire format every reader can honour.',
+    scenario: 'The carrier webhook payload is any MessagePack value, and says so.',
+    tree: {
+      system: SYSTEM,
+      subsystems: [SHIPPING],
+      types: [{ id: 'wire_value', kind: 'value-object', holds: 'any', fields: [], wire: { format: 'msgpack' } }],
+    },
+  }),
 ];

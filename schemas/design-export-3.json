@@ -1500,6 +1500,44 @@
               "holds": {
                 "type": "string"
               },
+              "wire": {
+                "type": "object",
+                "properties": {
+                  "as": {
+                    "type": "string"
+                  },
+                  "grammar": {
+                    "type": "string"
+                  },
+                  "regex": {
+                    "type": "string"
+                  },
+                  "timeZone": {
+                    "type": "string"
+                  },
+                  "spellings": {
+                    "type": "object",
+                    "properties": {
+                      "true": {
+                        "type": "string"
+                      },
+                      "false": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "true",
+                      "false"
+                    ]
+                  },
+                  "format": {
+                    "type": "string"
+                  },
+                  "example": {
+                    "type": "string"
+                  }
+                }
+              },
               "discriminator": {
                 "type": "string"
               },

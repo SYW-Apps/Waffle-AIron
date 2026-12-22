@@ -95,6 +95,7 @@ function parcelTracking(o: IntakeOptions = {}): FixtureTree {
       { id: 'log-level', kind: 'enum', description: 'How much the intake logs.', values: [{ name: 'debug' }, { name: 'info' }, { name: 'warn' }] },
       { id: 'tenant-code', kind: 'value-object', description: 'A depot tenant\'s short code.', holds: 'string', fields: [] },
       { id: 'parcel', kind: 'entity', description: 'A parcel moving through the depot network.', fields: [{ name: 'id', type: 'string' }] },
+      { id: 'carrier-payload', kind: 'value-object', description: 'Whatever a carrier webhook sends, as any MessagePack value.', holds: 'any', wire: { format: 'msgpack' }, fields: [] },
     ],
     files: { 'src/tracking/scan-intake.ts': INTAKE_MODULE, ...(o.files ?? {}) },
     ...(o.rules ? { rules: o.rules } : {}),
@@ -182,6 +183,11 @@ export default [
     code: 'SETTING_TYPE_NOT_SCALAR', severity: 'error', anchoredTo: 'scan-intake', expectFire: true,
     scenario: 'The depots a scan may come from are one setting typed as a list of strings.',
     tree: parcelTracking({ settings: [{ name: 'allowedDepots', type: 'list<string>' }] }),
+  }),
+  defineRuleFixture({
+    code: 'SETTING_TYPE_NOT_SCALAR', severity: 'error', anchoredTo: 'scan-intake', expectFire: true,
+    scenario: 'A setting is typed by the carrier payload, an open value: any MessagePack value is no one value a composition root hands in.',
+    tree: parcelTracking({ settings: [{ name: 'samplePayload', type: 'carrier-payload' }] }),
   }),
   defineRuleFixture({
     code: 'SETTING_TYPE_NOT_SCALAR', expectFire: false,

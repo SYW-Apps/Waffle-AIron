@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   PRIMITIVE_TYPES,
   canonicalTypeText,
+  holdsOpenValue,
   interfaceCanonicalTypes,
   isTypeVocabulary,
   parseTypeExpression,
@@ -188,8 +189,15 @@ describe('a named scalar holds one primitive (the holds position)', () => {
     expect(problemOf('number', 'holds')).toBe('TYPE_NOT_NEUTRAL');
   });
 
-  it.each(['any', 'void', 'Invoice', 'string?', 'list<string>', 'map<string, int>', 'Invoice | Refund'])('%s is not a holdable primitive', (text) => {
+  it.each(['void', 'Invoice', 'string?', 'list<string>', 'map<string, int>', 'Invoice | Refund'])('%s is not a holdable primitive', (text) => {
     expect(problemOf(text, 'holds')).toBe('TYPE_POSITION_INVALID');
+  });
+
+  it('any is held by an open value (its wire.format is the wire-formats rule\'s to demand)', () => {
+    expect(parseTypePosition('any', 'holds')).toMatchObject({ canonical: 'any', problem: null });
+    expect(holdsOpenValue('any')).toBe(true);
+    expect(holdsOpenValue('string')).toBe(false);
+    expect(holdsOpenValue(undefined)).toBe(false);
   });
 });
 

@@ -518,6 +518,7 @@ function typeSection(t: TypeSpec, keys: KeyTable): DesignType {
     ...(t.kind === 'signature' && t.returns !== undefined ? { returns: typeRef(t.returns, 'signature-returns', keys, owner) } : {}),
     values: (t.values ?? []).map((v) => ({ ...v })),
     ...(t.holds !== undefined ? { holds: t.holds } : {}),
+    ...(t.wire !== undefined ? { wire: { ...t.wire } } : {}),
     ...(t.discriminator !== undefined ? { discriminator: t.discriminator } : {}),
     invariants: (t.invariants ?? []).map((i) => ({ ...i })),
     ...(t.componentClass !== undefined ? { componentClass: keys.componentRef(t.componentClass) } : {}),

@@ -155,6 +155,20 @@ const PRIMITIVES = new Set(PRIMITIVE_TYPES);
 export const HOLDABLE_PRIMITIVES: readonly string[] = PRIMITIVE_TYPES.filter((p) => p !== 'void' && p !== 'any');
 
 /**
+ * What an OPEN VALUE holds: any value of the wire format its wire.format names
+ * (type_spec.holds). A named scalar may hold it beside the HOLDABLE_PRIMITIVES;
+ * it is no setting value, so those stay the scalar primitives.
+ */
+export const OPEN_VALUE_HOLDS = 'any';
+
+/** Whether a named scalar's holds text reads as an open value (holds any). */
+export function holdsOpenValue(holds: string | undefined): boolean {
+  if (holds === undefined) return false;
+  const expression = parseTypePosition(holds, 'holds').expression;
+  return expression?.form === 'primitive' && expression.name === OPEN_VALUE_HOLDS;
+}
+
+/**
  * Bare aliases of a primitive, matched EXACTLY first (so `Date` is datetime and
  * `date` stays date), then ignoring case over the legacy vocabulary existing
  * trees could hold.
@@ -858,13 +872,16 @@ function appliedName(name: string, args: Raw[], ctx: ReadContext, notes: ReadNot
   return { form: 'applied', name, args: args.map((a) => normalise(a, inner(ctx), notes)) };
 }
 
-/** A named scalar's holds is one primitive other than void and any: never a named type, a collection, an optional or a union. */
+/**
+ * A named scalar's holds is one primitive other than void, any making it an open value:
+ * never a named type, a collection, an optional or a union.
+ */
 function assertHoldable(expression: TypeExpression): void {
-  if (expression.form === 'primitive' && HOLDABLE_PRIMITIVES.includes(expression.name ?? '')) return;
+  if (expression.form === 'primitive' && (HOLDABLE_PRIMITIVES.includes(expression.name ?? '') || expression.name === OPEN_VALUE_HOLDS)) return;
   throw new TypeProblemError(
     'TYPE_POSITION_INVALID',
-    `a named scalar holds one primitive (${HOLDABLE_PRIMITIVES.join(', ')}), not ${canonicalTypeText(expression)}`,
-    'one of those primitives, or fields for a value-object that holds more than one value',
+    `a named scalar holds one primitive (${HOLDABLE_PRIMITIVES.join(', ')}), or any for an open value naming its wire.format, not ${canonicalTypeText(expression)}`,
+    'one of those primitives, any with a wire.format for an open value, or fields for a value-object that holds more than one value',
   );
 }
 

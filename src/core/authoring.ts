@@ -36,6 +36,7 @@ import {
 import {
   componentCanonicalTypes,
   HOLDABLE_PRIMITIVES,
+  holdsOpenValue,
   interfaceCanonicalTypes,
   parseTypePosition,
   typeCanonicalTypes,
@@ -504,7 +505,9 @@ function settingTypeFault(expression: TypeExpression, from: string | undefined, 
   const type = all.find((t) => t.id === resolved.type && t.subsystem === from) ?? all.find((t) => t.id === resolved.type);
   if (!type) return undefined;
   if (type.kind === 'enum') return undefined;
-  if (type.kind === 'value-object' && type.holds !== undefined && type.discriminator === undefined) return undefined;
+  if (type.kind === 'value-object' && type.holds !== undefined && type.discriminator === undefined) {
+    return holdsOpenValue(type.holds) ? 'which is an open value (any value of its wire format), not one value' : undefined;
+  }
   const shape = type.kind === 'entity' ? 'an entity' : type.kind === 'signature' ? 'a signature type'
     : type.discriminator !== undefined ? 'a kinded value-object' : 'a record';
   return `which is ${shape}, not one value`;
