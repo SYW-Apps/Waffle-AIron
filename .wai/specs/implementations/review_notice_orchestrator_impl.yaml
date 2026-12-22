@@ -5,6 +5,9 @@ description: >-
   links and the notice settings, over the notice and channel stores.
 contract: ireview_notice_orchestrator
 sourcePath: src/server/review-notices.ts
+injectedParams:
+  - cfg
+  - dataDir
 methods:
   - name: raise
     narrative:
@@ -205,6 +208,13 @@ methods:
         outcome: refused
       - stepNumber: 7
         description: >-
+          Read the users, for each recipient's display name in the payload (a recipient no longer
+          listed is named by id alone)
+        type: call
+        targetComponent: user_repository
+        targetMethod: list
+      - stepNumber: 8
+        description: >-
           Build the delivery: JSON with event (`review.waiting` or `review.stopped`), the notice id
           as the delivery id, the project id, the identity, the reason, the recipients (id and
           display name), the link (the public URL plus `/r/<id>`, or the path alone without one),
@@ -213,7 +223,7 @@ methods:
           with a secret, `X-Wairon-Signature: sha256=<hex HMAC-SHA256 of '<timestamp>.<body>'>`, so
           a receiver can reject a stale or replayed delivery
         type: local
-      - stepNumber: 8
+      - stepNumber: 9
         description: >-
           Post it, without waiting: a response other than 2xx, a timeout (10 seconds) or an error is
           audited (review.notice.webhook_failed, naming the status or the error and the webhook by
@@ -222,7 +232,7 @@ methods:
         targetComponent: http_client_adapter
         targetMethod: request
         detach: true
-      - stepNumber: 9
+      - stepNumber: 10
         description: Done
         type: return
         outcome: posted
@@ -595,4 +605,4 @@ methods:
         outcome: the view
 status: complete
 createdAt: '2026-12-21T22:55:44.912Z'
-updatedAt: '2026-12-22T00:15:27.098Z'
+updatedAt: '2026-12-22T00:58:30.504Z'
