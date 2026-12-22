@@ -4882,6 +4882,36 @@ export function mountCanvas(host, model, opts = {}) {
     }
   }
 
+  // A flowchart box has a fixed row height, so its text is wrapped and clamped
+  // to the lines that fit: an approximate width per character at the node's
+  // font size, words wrapped greedily, the cut marked with an ellipsis. The
+  // full text shows on hover and in the Steps view.
+  var FLOW_CHAR_PX = 6.4;
+  function flowWrap(text, widthPx, maxLines) {
+    var perLine = Math.max(8, Math.floor(widthPx / FLOW_CHAR_PX));
+    var words = String(text).split(/\s+/).filter(function (w) { return w.length > 0; });
+    var lines = [];
+    var line = '';
+    var cut = false;
+    for (var i = 0; i < words.length; i++) {
+      var w = words[i];
+      while (w.length > perLine) {
+        if (line) { lines.push(line); line = ''; }
+        lines.push(w.slice(0, perLine)); w = w.slice(perLine);
+      }
+      var next = line ? line + ' ' + w : w;
+      if (next.length > perLine) { lines.push(line); line = w; } else { line = next; }
+      if (lines.length >= maxLines) { cut = true; break; }
+    }
+    if (!cut && line) lines.push(line);
+    if (lines.length > maxLines) { lines = lines.slice(0, maxLines); cut = true; }
+    if (cut && lines.length) {
+      var last = lines[lines.length - 1];
+      if (last.length > perLine - 1) last = last.slice(0, perLine - 1);
+      lines[lines.length - 1] = last.replace(/[\s,.;:\u2014-]+$/, '') + '\u2026';
+    }
+    return { text: lines.join('\n'), lines: Math.max(1, lines.length), cut: cut };
+  }
   function renderFlowGraph() {
     var top = flowStack[flowStack.length - 1];
     var c = compById[top.comp];
@@ -4907,7 +4937,14 @@ export function mountCanvas(host, model, opts = {}) {
       var isDetached = isCall && !!s.detach;
       var callable = isCall && !isDetached && openable(s.call.component, s.call.method);
       var isCond = s.kind === 'branch' || s.kind === 'switch' || s.kind === 'loop';
-      var label = flowStepLabel(s) + (isCall && !isDetached ? '\n\u2192 ' + s.call.component + '.' + s.call.method + '()' + (callable ? '  \u21B4' : '') : '');
+      var callLine = isCall && !isDetached ? '\u2192 ' + s.call.component + '.' + s.call.method + '()' + (callable ? '  \u21B4' : '') : '';
+      var fullLabel = flowStepLabel(s) + (callLine ? '\n' + callLine : '');
+      // Wrapped and clamped to the lines a row holds (3 for the step, 1 for the call target).
+      var textW = isCond ? 210 : 280;
+      var stepText = flowWrap(flowStepLabel(s), textW, 3);
+      var callText = callLine ? flowWrap(callLine, textW, 1) : null;
+      var label = stepText.text + (callText ? '\n' + callText.text : '');
+      var lineCount = stepText.lines + (callText ? callText.lines : 0);
       var cls = s.kind === 'branch' || s.kind === 'switch' ? 'flowcond'
         : s.kind === 'loop' ? 'flowloop'
         : s.kind === 'try' ? 'flowtry'
@@ -4922,9 +4959,10 @@ export function mountCanvas(host, model, opts = {}) {
       var laneN = graph.lane[s.n] || 0;
       eles.push({
         data: {
-          id: id, label: label,
+          id: id, label: label, full: (stepText.cut || (callText && callText.cut)) ? fullLabel : '',
           w: jinfo ? 344 * (jinfo.arms - 1) + 320 : isCond ? 320 : 300,
-          h: jinfo ? 16 : isCall ? 58 : isCond ? 64 : 46,
+          // Tall enough for the wrapped lines (14px each), within the 92px row.
+          h: jinfo ? 16 : Math.min(80, Math.max(isCall ? 58 : isCond ? 64 : 46, 18 + lineCount * 14)),
           tw: jinfo ? 344 * (jinfo.arms - 1) + 280 : isCond ? 210 : 280,
           callComp: isCall ? s.call.component : '', callMethod: isCall ? s.call.method : '',
         },
@@ -5033,6 +5071,16 @@ export function mountCanvas(host, model, opts = {}) {
       flowCy.on('dbltap', 'node.drill', function (ev) {
         var d = ev.target.data();
         drillFlow(d.callComp, d.callMethod);
+      });
+      // A clamped step shows its whole text on hover.
+      flowCy.on('mouseover', 'node', function (ev) {
+        var full = ev.target.data('full');
+        var host = ROOT.getElementById('flowCy');
+        if (host) host.title = full || '';
+      });
+      flowCy.on('mouseout', 'node', function () {
+        var host = ROOT.getElementById('flowCy');
+        if (host) host.title = '';
       });
     } else {
       flowCy.batch(function () { flowCy.elements().remove(); flowCy.add(eles); });
