@@ -740,39 +740,44 @@ methods:
         targetComponent: heuristic_rules
         targetMethod: signatureSourceSuggestions
       - stepNumber: 147
+        description: Register step-restates-callee
+        type: register
+        targetComponent: heuristic_rules
+        targetMethod: stepRestatesCallee
+      - stepNumber: 148
         description: Register pack-resolution
         type: register
         targetComponent: extension_rules
         targetMethod: packResolution
-      - stepNumber: 148
+      - stepNumber: 149
         description: Register pack-reproducibility
         type: register
         targetComponent: extension_rules
         targetMethod: packReproducibility
-      - stepNumber: 149
+      - stepNumber: 150
         description: Register pack-requirements
         type: register
         targetComponent: extension_rules
         targetMethod: packRequirements
-      - stepNumber: 150
+      - stepNumber: 151
         description: >-
           Register carried-debt (the rule index later moves it, with lint-allows, after any pack
           rules)
         type: register
         targetComponent: conformance_rules
         targetMethod: carriedDebt
-      - stepNumber: 151
+      - stepNumber: 152
         description: Register lint-allows (the rule index later moves it after any pack rules)
         type: register
         targetComponent: integrity_rules
         targetMethod: lintAllows
-      - stepNumber: 152
+      - stepNumber: 153
         description: For each registered built-in rule, in that order
         type: loop
         loopKind: forEach
         over: the registered built-in rules
-        endStep: 153
-      - stepNumber: 153
+        endStep: 154
+      - stepNumber: 154
         label: append-builtin
         description: Append the rule to the store
         type: call
@@ -813,15 +818,13 @@ lint:
         is the point.
       evidence:
         - >-
-          src/core/rules/repository.ts:153-425 holds the SDD_RULES array;
-          tests/core/rule-catalog.test.ts line 63 compares the catalog methods to SDD_RULES; the
-          spec's own register list is in SDD_RULES order
+          src/core/rules/repository.ts holds the SDD_RULES array; tests/core/rule-catalog.test.ts
+          compares the catalog methods to SDD_RULES; the spec's own register list is in SDD_RULES
+          order
         - >-
-          registerBuiltinRules narrative: 153 steps = 1 call (step 1, rule_store.clear) + 150
-          register steps (2-151) + 1 loop (152) + 1 call (153, rule_store.add); the service platform
-          added 14 rules (settings 6: setting-declarations, setting-types and four more; request
-          pipeline 4; wire/deadline/ports 4: wire-formats, runtime-mechanics, signature-mechanics,
-          platform-calls)
+          registerBuiltinRules narrative: 154 steps = 1 call (step 1, rule_store.clear) + 151
+          register steps (2-152) + 1 loop (153) + 1 call (154, rule_store.add); the service platform
+          added 14 rules, step-restates-callee one more
 status: complete
 createdAt: '2026-07-14T19:17:45.532Z'
-updatedAt: '2026-12-15T01:55:43.971Z'
+updatedAt: '2026-12-22T02:22:42.500Z'

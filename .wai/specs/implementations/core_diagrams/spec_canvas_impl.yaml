@@ -89,7 +89,10 @@ methods:
           params or returns name when that project is another one of the family or a declared
           external, and `declared` from a project to each member or external it declares that no
           other edge between the two projects already shows. Ids stay honest; only the displayed
-          label collapses a subsystem whose key repeats its member's alias
+          label collapses a subsystem whose key repeats its member's alias. Each implementation
+          method's narrative steps come into the model with their number, title (when set),
+          description, type and call target, so the flowchart and the Steps view draw them; a shared
+          snapshot carries them the same way
         type: local
       - stepNumber: 11
         label: groupViews
@@ -192,7 +195,17 @@ methods:
           lists every finding of the model in a Findings panel (a finding that names a drawn spec
           focuses its node on click; one that names none is listed as the project's), takes the
           issues overlay's first-visit default from the host's showIssues option, and draws a
-          partial model as it is
+          partial model as it is. A method's flowchart labels each step box with its number, its
+          kind's mark (a branch's diamond, a loop's arrow, a return's or throw's sign, a register's
+          or try's prefix) and its text, plus a call step's catch suffix and its call-target line
+          with the drill-in mark. The text is the step's title when it has one, whatever the step's
+          kind; without one, the text its kind gives (a branch its condition, a switch what it
+          switches on, a loop its kind and range, a return its outcome, a throw its error, any other
+          step its description). A title replaces only that text: the number, the mark, the catch
+          suffix and the call line stay. In the box the text is wrapped and clamped, the cut marked
+          by an ellipsis; the flowchart downloads carry the same label whole, never clamped. A
+          step's whole text shows on hover and in the Steps view, which lists each step's title
+          above its description
         type: local
       - stepNumber: 3
         description: >-
@@ -212,4 +225,4 @@ methods:
     symbol: renderCanvasHtml
 status: complete
 createdAt: '2026-09-20T16:38:14.590Z'
-updatedAt: '2026-12-09T06:45:11.550Z'
+updatedAt: '2026-12-22T02:29:09.419Z'

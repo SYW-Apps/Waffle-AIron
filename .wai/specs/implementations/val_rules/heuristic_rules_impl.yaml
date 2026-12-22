@@ -2,8 +2,8 @@ id: heuristic_rules_impl
 name: Heuristic Rules Implementation
 description: >-
   The heuristic rule family - coupling health, target-language fit in contracts and in narratives,
-  the binding and boundaries of external systems, naming conventions, and complexity/metadata -
-  implemented under src/core/rules/heuristic/.
+  the binding and boundaries of external systems, naming conventions, complexity/metadata, and call
+  steps restating their callee's contract - implemented under src/core/rules/heuristic/.
 contract: iheuristic_rules
 simPath: tests/core/validation.test.ts
 methods:
@@ -1341,6 +1341,45 @@ methods:
         type: local
     symbol: check
     exportedVia: signatureMechanicsRule
+  - name: stepRestatesCallee
+    sourcePath: src/core/rules/heuristic/step-restates-callee.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Define the content words of a text as a set: the distinct lower-cased words of three or
+          more characters, starting with a letter or underscore and made of letters, digits and
+          underscores, outside a short stop list of function words.
+        type: local
+      - stepNumber: 2
+        label: implLoop
+        description: >-
+          For each of this project's own implementations, each method, each call step with a target
+          component and method.
+        type: loop
+        loopKind: forEach
+        over: the call steps of this project's implementations
+        endStep: 5
+      - stepNumber: 3
+        description: >-
+          Is the step's description longer than 200 characters, its callee a component of this
+          project whose contract declares the target method with a non-empty description?
+        type: branch
+        condition: the step is over 200 characters and its callee's contract method has a description
+        onFalseStep: 5
+      - stepNumber: 4
+        description: >-
+          Take the share of the step's distinct content words that also stand in the callee's
+          description's set, over all the step's distinct content words; at half or more, report
+          STEP_RESTATES_CALLEE as a notice on the implementation at the method, naming the step
+          number, the share, the callee and that the restated part belongs to the callee's contract.
+        type: local
+      - stepNumber: 5
+        description: Next call step.
+        type: local
+      - stepNumber: 6
+        description: Done.
+        type: return
+        outcome: the notices reported
 status: complete
 createdAt: '2026-09-14T23:24:48.087Z'
-updatedAt: '2026-12-17T21:43:50.092Z'
+updatedAt: '2026-12-22T02:22:13.075Z'

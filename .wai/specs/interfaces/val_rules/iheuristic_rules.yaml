@@ -3,7 +3,8 @@ name: Heuristic Rules Interface
 description: >-
   One method per rule, named after it, in run order. Each takes the run's RuleContext, reports
   through its addIssue, and declares the codes it reports as findings. These rules give advisory
-  judgements on size, naming and the fit of external systems.
+  judgements on size, naming, the fit of external systems, and narrative prose that restates what
+  another contract already says.
 component: heuristic_rules
 methods:
   - name: couplingHealth
@@ -419,6 +420,32 @@ methods:
           A signature type's parameter is named as a runtime mechanic (ct, cancellationToken,
           serviceProvider, cancel) that a neutral contract never names: state a deadline on the
           methods that take it, or depend on the collaborator
+  - name: stepRestatesCallee
+    description: >-
+      Rule step-restates-callee. A call step says why its caller calls and what it does with the
+      answer; what the called method does is that method's contract description's, and a reader
+      opens it on demand. A call step longer than 200 characters of which at least half of its
+      distinct content words also stand in the called method's contract description is said as a
+      notice naming the share and the callee, so an author can cut the restated part. A content word
+      is a lower-cased word of three or more characters, starting with a letter or underscore and
+      made of letters, digits and underscores, outside a short stop list of function words; each
+      text is reduced to its set of distinct content words, and the share is the step's words found
+      in the callee's set over all the step's words. Judged on this project's own implementations,
+      against callees whose contract this run reads; a step whose callee's description is empty, or
+      is another project's, is not judged. Advisory: a notice never fails a gate.
+    signature: 'stepRestatesCallee(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: STEP_RESTATES_CALLEE
+        severity: notice
+        summary: >-
+          A long call step (over 200 characters) of which at least half the content words repeat the
+          called method's own contract description: say why the caller calls and what it does with
+          the answer, and leave what the callee does to its contract
 status: complete
 createdAt: '2026-09-14T06:08:59.720Z'
-updatedAt: '2026-12-15T09:15:09.672Z'
+updatedAt: '2026-12-22T02:22:10.874Z'
