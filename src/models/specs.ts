@@ -1522,6 +1522,14 @@ export const NarrativeStepSchema = z.object({
    * persist so later deltas can reference existing steps symbolically.
    */
   label: z.string().min(1).optional(),
+  /**
+   * A one-line name for the step (the flowchart box shows it in place of the
+   * description's own text). At most 80 characters, no line break.
+   */
+  title: z.string()
+    .max(80, 'A step title is at most 80 characters: it is the one-line name the flowchart box shows; the description holds the full text')
+    .regex(/^[^\r\n]*$/, 'A step title is one line: it holds no line break')
+    .optional(),
   description: z.string(),
   type: NarrativeStepTypeSchema,
   targetComponent: z.string().optional(), // Required if type is 'call', 'register' or 'dispatch', references L2 Component id

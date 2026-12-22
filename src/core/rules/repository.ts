@@ -150,6 +150,7 @@ import { signatureMechanicsRule } from './heuristic/signature-mechanics.js';
 import { methodCohesionRule } from './heuristic/method-cohesion.js';
 import { removableForwarderRule } from './heuristic/removable-forwarder.js';
 import { signatureSourceSuggestionsRule } from './heuristic/signature-source-suggestions.js';
+import { stepRestatesCalleeRule } from './heuristic/step-restates-callee.js';
 
 // ---------------------------------------------------------------------------
 // Rule repository (rule_store + rule_registry + rule_index + rule_repository).
@@ -445,6 +446,7 @@ export const SDD_RULES: SddRule[] = [
   methodCohesionRule,
   removableForwarderRule,
   signatureSourceSuggestionsRule,
+  stepRestatesCalleeRule,
   // Pack resolution and reproducibility run late: they are about project
   // CONFIGURATION (does the declared pack set resolve, and can it be reproduced
   // elsewhere?) rather than spec content.

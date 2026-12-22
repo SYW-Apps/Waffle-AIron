@@ -84,7 +84,7 @@ export const STEP_TYPE_FIELDS: Readonly<Record<string, readonly string[]>> = {
  * anchor other steps address it by.
  */
 export const STEP_COMMON_FIELDS: readonly string[] = [
-  'stepNumber', 'label', 'description', 'type', 'assertsInvariants', 'settings',
+  'stepNumber', 'label', 'title', 'description', 'type', 'assertsInvariants', 'settings',
 ];
 
 /** The transient `*Label` twin of each jump-by-number field, resolved and dropped at write time. */

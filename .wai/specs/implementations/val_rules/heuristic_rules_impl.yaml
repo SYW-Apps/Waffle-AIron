@@ -1380,6 +1380,8 @@ methods:
         description: Done.
         type: return
         outcome: the notices reported
+    symbol: check
+    exportedVia: stepRestatesCalleeRule
 status: complete
 createdAt: '2026-09-14T23:24:48.087Z'
-updatedAt: '2026-12-22T02:22:13.075Z'
+updatedAt: '2026-12-22T02:49:14.252Z'

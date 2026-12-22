@@ -4867,18 +4867,20 @@ export function mountCanvas(host, model, opts = {}) {
   }
 
   function flowStepLabel(s) {
+    // A title replaces only the text the kind gives; the number, the mark and a call's catch suffix stay.
+    var t = s.title;
     switch (s.kind) {
-      case 'branch': return s.n + '. \u25C7 ' + (s.cond || s.text);
-      case 'switch': return s.n + '. \u25C7 switch ' + (s.on || s.text);
-      case 'loop': return s.n + '. \u27F3 ' + (s.loopKind === 'doWhile' ? 'do' : (s.loopKind || 'forEach')) + (s.over ? ' ' + s.over : s.cond ? ' while ' + s.cond : '');
-      case 'try': return s.n + '. \u26E8 try \u2014 ' + s.text;
-      case 'parallel': return s.n + '. \u2225 ' + s.text;
-      case 'jump': return s.n + '. \u21B7 ' + s.text;
-      case 'register': return s.n + '. \u27F2 register \u2014 ' + s.text;
-      case 'call': return s.n + '. ' + s.text + (s.catches || []).map(function (c) { return ' \u2014 on ' + c.error + ' \u2192 ' + c.step; }).join('');
-      case 'return': return s.n + '. \u23CE return' + (s.outcome ? ' \u2014 ' + s.outcome : '');
-      case 'throw': return s.n + '. \u26A1 throw' + (s.err ? ' ' + s.err : '');
-      default: return s.n + '. ' + s.text;
+      case 'branch': return s.n + '. \u25C7 ' + (t || s.cond || s.text);
+      case 'switch': return s.n + '. \u25C7 ' + (t || 'switch ' + (s.on || s.text));
+      case 'loop': return s.n + '. \u27F3 ' + (t || (s.loopKind === 'doWhile' ? 'do' : (s.loopKind || 'forEach')) + (s.over ? ' ' + s.over : s.cond ? ' while ' + s.cond : ''));
+      case 'try': return s.n + '. \u26E8 try \u2014 ' + (t || s.text);
+      case 'parallel': return s.n + '. \u2225 ' + (t || s.text);
+      case 'jump': return s.n + '. \u21B7 ' + (t || s.text);
+      case 'register': return s.n + '. \u27F2 register \u2014 ' + (t || s.text);
+      case 'call': return s.n + '. ' + (t || s.text) + (s.catches || []).map(function (c) { return ' \u2014 on ' + c.error + ' \u2192 ' + c.step; }).join('');
+      case 'return': return s.n + '. \u23CE ' + (t || 'return' + (s.outcome ? ' \u2014 ' + s.outcome : ''));
+      case 'throw': return s.n + '. \u26A1 ' + (t || 'throw' + (s.err ? ' ' + s.err : ''));
+      default: return s.n + '. ' + (t || s.text);
     }
   }
 
@@ -4959,7 +4961,7 @@ export function mountCanvas(host, model, opts = {}) {
       var laneN = graph.lane[s.n] || 0;
       eles.push({
         data: {
-          id: id, label: label, full: (stepText.cut || (callText && callText.cut)) ? fullLabel : '',
+          id: id, label: label, full: (stepText.cut || (callText && callText.cut) || s.title) ? fullLabel + (s.title ? '\n' + s.text : '') : '',
           w: jinfo ? 344 * (jinfo.arms - 1) + 320 : isCond ? 320 : 300,
           // Tall enough for the wrapped lines (14px each), within the 92px row.
           h: jinfo ? 16 : Math.min(80, Math.max(isCall ? 58 : isCond ? 64 : 46, 18 + lineCount * 14)),
@@ -5130,7 +5132,7 @@ export function mountCanvas(host, model, opts = {}) {
           + (s.detach ? ' <span style="opacity:.72">\u21E2 detached \u2014 fire &amp; forget</span>' : '');
       }
       var stepRef = REFS ? REFS.step(narrative.implementation || top.comp, top.method, s.n, s.call ? s.call.component : undefined, s.call ? s.call.method : undefined) : '';
-      return '<div class="fstep"><span class="num">' + s.n + '.</span> ' + escText(flowStepText(s)) + callHtml + (stepRef ? ' ' + copyButton(stepRef, 'copy ref') : '') + '</div>';
+      return '<div class="fstep">' + (s.title ? '<div class="ftitle" style="font-weight:600">' + esc(s.title) + '</div>' : '') + '<span class="num">' + s.n + '.</span> ' + escText(flowStepText(s)) + callHtml + (stepRef ? ' ' + copyButton(stepRef, 'copy ref') : '') + '</div>';
     }).join('');
     el.innerHTML = html;
     wireCopyButtons(el);
