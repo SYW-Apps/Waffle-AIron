@@ -1,0 +1,28 @@
+id: inotice_channel_store
+name: Notice Channel Store Interface
+description: Read and change the hosted instance's review notice settings.
+component: notice_channel_store
+methods:
+  - name: load
+    description: >-
+      The review notice settings, read fresh; empty (no public URL, no webhook, no project settings)
+      when the file is absent. A file that does not parse raises a storage error naming it.
+    signature: 'load(): NoticeChannelSettings'
+    returns: NoticeChannelSettings
+    params: []
+    effect: read
+  - name: update
+    description: >-
+      Change the settings under the file's write lock: read them fresh, apply the change and replace
+      the file with what it answers; a change that throws writes nothing. Answers the settings
+      written.
+    signature: 'update(change: NoticeChannelsUpdate): NoticeChannelSettings'
+    returns: NoticeChannelSettings
+    params:
+      - name: change
+        type: NoticeChannelsUpdate
+        description: What the settings become
+    effect: write
+status: complete
+createdAt: '2026-12-21T22:54:49.147Z'
+updatedAt: '2026-12-21T22:54:49.836Z'

@@ -32,6 +32,7 @@ import { OriginPanel } from './views/OriginPanel';
 import { hasOrigin } from './views/originLogic';
 import { DevBanner } from './views/DevBanner';
 import { UpgradeGate } from './views/UpgradeGate';
+import { InboxBell, ReviewLinkRoute } from './views/ReviewNotices';
 import { ApprovalBanner, ApprovalToggles, BranchChip, CockpitProvider, LockInPlaceButton, SettingsCog, useApproval, useCopyRef, useDevFindingRuling, useProjectActions, useReviewState } from './views/DevCockpit';
 import { markedSpecs, parseMoved } from './views/devCockpitLogic';
 import { gateOf, shownAgentReview } from './views/reviewLogic';
@@ -315,6 +316,7 @@ function Shell() {
       <div className="main-col">
         <header className="syw-header topbar">
           <span className="syw-header__spacer" />
+          <InboxBell />
           <RealtimeStatus />
           {ctx && <HeaderMenu ctx={ctx} onSignOut={signOut} />}
         </header>
@@ -325,6 +327,7 @@ function Shell() {
             <Route path="/projects" element={<Projects />} />
             <Route path="/projects/:projectId/*" element={<ProjectOps />} />
             <Route path="/agents" element={<Tokens />} />
+            <Route path="/r/:token" element={<ReviewLinkRoute />} />
             <Route path="/themes" element={<ThemeBuilder />} />
             <Route path="/admin/users" element={<Users />} />
             <Route path="/admin/roles" element={<Roles />} />

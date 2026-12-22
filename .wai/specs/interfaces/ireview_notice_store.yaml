@@ -1,0 +1,28 @@
+id: ireview_notice_store
+name: Review Notice Store Interface
+description: Read and change the hosted instance's review notices.
+component: review_notice_store
+methods:
+  - name: load
+    description: >-
+      Every review notice not past its expiry, read fresh; none when the file is absent. A file that
+      does not parse raises a storage error naming it: a persisted notice is never silently dropped.
+    signature: 'load(): list<ReviewNotice>'
+    returns: list<ReviewNotice>
+    params: []
+    effect: read
+  - name: update
+    description: >-
+      Change the notices under the file's write lock: read them fresh, drop the expired ones, apply
+      the change and replace the file with what it answers; a change that throws writes nothing.
+      Answers the notices written.
+    signature: 'update(change: ReviewNoticesUpdate): list<ReviewNotice>'
+    returns: list<ReviewNotice>
+    params:
+      - name: change
+        type: ReviewNoticesUpdate
+        description: What the notices become
+    effect: write
+status: complete
+createdAt: '2026-12-21T22:54:46.454Z'
+updatedAt: '2026-12-21T22:54:47.350Z'

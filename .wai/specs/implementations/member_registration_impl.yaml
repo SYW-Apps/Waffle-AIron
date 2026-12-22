@@ -321,7 +321,7 @@ methods:
         type: loop
         loopKind: forEach
         over: declared members to register, relocate, rename or return
-        endStep: 13
+        endStep: 14
       - stepNumber: 6
         description: >-
           Is it a project rename (another record id held this parent and path) whose re-key is
@@ -338,7 +338,7 @@ methods:
         condition: >-
           the action is rename, and neither the new id holds settings at its own or a subsystem
           scope, a stage folder or a checkpoint folder, nor is the old or new id also a unit id
-        onFalseStep: 12
+        onFalseStep: 13
       - stepNumber: 7
         label: rekey
         description: >-
@@ -369,6 +369,14 @@ methods:
         targetMethod: renarrow
       - stepNumber: 11
         description: >-
+          Carry the member's review notices, notice settings and webhook secret from the old id to
+          the new one, so the renamed project keeps them and a project created later under the old
+          id inherits none
+        type: call
+        targetComponent: review_notice_orchestrator
+        targetMethod: rename
+      - stepNumber: 12
+        description: >-
           Delete the old member record (a member record's deletion never touches its directory), its
           stage and checkpoint folders moved to the new id's (stagesTo): its released versions and
           their history, and its checkpoints, follow the project, as its settings and keys do; its
@@ -376,7 +384,7 @@ methods:
         type: call
         targetComponent: project_repository
         targetMethod: remove
-      - stepNumber: 12
+      - stepNumber: 13
         label: return
         description: >-
           When the member returns — the family declares it again as a project after its record was
@@ -386,7 +394,7 @@ methods:
         type: call
         targetComponent: project_repository
         targetMethod: setStatus
-      - stepNumber: 13
+      - stepNumber: 14
         label: upsert
         description: >-
           Upsert the member record with its id, parent and path — no grant and no placement: it
@@ -394,15 +402,15 @@ methods:
         type: call
         targetComponent: project_repository
         targetMethod: registerMember
-      - stepNumber: 14
+      - stepNumber: 15
         description: >-
           For every stored member record of the family the family no longer declares as a project
           member — departed, or retired because its member's content is now a part (stage 8: demote)
         type: loop
         loopKind: forEach
         over: departed member records
-        endStep: 15
-      - stepNumber: 15
+        endStep: 16
+      - stepNumber: 16
         description: >-
           Disable it — never delete: its own-scope settings and audit trail stay for an operator and
           for a later promote; a retired record's reason says "part of <parent>", and the part's
@@ -410,7 +418,7 @@ methods:
         type: call
         targetComponent: project_repository
         targetMethod: setStatus
-      - stepNumber: 16
+      - stepNumber: 17
         label: carry
         description: >-
           Carry the subsystem rules that governed the specs of every member registered or returned —
@@ -419,27 +427,27 @@ methods:
         type: call
         targetComponent: member_registration
         targetMethod: carrySubsystemRules
-      - stepNumber: 17
+      - stepNumber: 18
         description: >-
           Read every stored permission assignment, the carried rules just written included, as the
           settings the after-world is built over
         type: call
         targetComponent: permission_repository
         targetMethod: listAssignments
-      - stepNumber: 18
+      - stepNumber: 19
         description: >-
           Build the after-world: parent links added for registered, relocated, returned and renamed
           members, removed for departed ones, holding the rules just carried
         type: call
         targetComponent: member_reach_rules
         targetMethod: relink
-      - stepNumber: 19
+      - stepNumber: 20
         description: For every member whose membership changed
         type: loop
         loopKind: forEach
         over: registered, returned, reparented, renamed and departed members
-        endStep: 20
-      - stepNumber: 20
+        endStep: 21
+      - stepNumber: 21
         description: >-
           Compare its reach before and after (a registration or a return widens it from none, a
           departure narrows it to none, a reparenting moves it, a re-key is equal by construction; a
@@ -450,15 +458,15 @@ methods:
         type: call
         targetComponent: member_reach_rules
         targetMethod: compare
-      - stepNumber: 21
+      - stepNumber: 22
         description: >-
           For every touched project (the tool's written owners plus every record registered,
           returned, relocated, renamed or disabled)
         type: loop
         loopKind: forEach
         over: touched record ids
-        endStep: 23
-      - stepNumber: 22
+        endStep: 24
+      - stepNumber: 23
         description: >-
           Audit the change as its own event — member.registered, member.returned, member.relocated,
           member.renamed (with the settings and key entries moved, or the refused re-key),
@@ -469,7 +477,7 @@ methods:
         type: call
         targetComponent: audit_repository
         targetMethod: append
-      - stepNumber: 23
+      - stepNumber: 24
         label: scope
         description: >-
           Collect its repository scope: the family's one repository root and the project's own .wai/
@@ -477,7 +485,7 @@ methods:
         type: call
         targetComponent: project_repository
         targetMethod: repositoryScope
-      - stepNumber: 24
+      - stepNumber: 25
         description: >-
           Publish ONE commit at the family's repository root whose pathspecs are exactly the touched
           projects' own .wai/ — never another member's tree and never source code; a family that is
@@ -485,7 +493,7 @@ methods:
         type: call
         targetComponent: host_git_adapter
         targetMethod: publish
-      - stepNumber: 25
+      - stepNumber: 26
         description: >-
           Return what was registered, returned, relocated, renamed, disabled, the reach changes, and
           the commit
@@ -1008,6 +1016,18 @@ methods:
         type: return
         outcome: MemberUpgradeReport (dry run)
     symbol: upgradeMembers
+lint:
+  allow:
+    - code: EXCESSIVE_NARRATIVE_STEPS
+      at: reconcile
+      reason: >-
+        reconcile is one pass over the family, and its rename branch carries each id-keyed thing a
+        member owns with one step each (scopes, unit references, key narrowings, notice settings,
+        the record and its folders); a step per carried thing keeps every one visible to the gate's
+        call-step check, which a helper method hiding them in one call would not.
+      evidence:
+        - member_registration_impl.reconcile has 26 steps; the configured limit is 25
+        - steps 7-11 are the rename's carries, one call each
 status: complete
 createdAt: '2026-10-01T16:32:31.247Z'
-updatedAt: '2026-12-20T12:32:51.570Z'
+updatedAt: '2026-12-21T23:31:04.857Z'

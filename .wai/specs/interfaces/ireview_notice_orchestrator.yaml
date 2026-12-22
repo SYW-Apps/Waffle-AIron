@@ -1,0 +1,238 @@
+id: ireview_notice_orchestrator
+name: Review Notice Orchestrator Interface
+description: >-
+  Raise review notices when a hosted design waits for a human, serve each user's inbox and the
+  review links, and keep the notice settings.
+component: review_notice_orchestrator
+methods:
+  - name: raise
+    description: >-
+      Raise the review notice a waiting agent's readiness calls for, for a caller the project
+      lifecycle already authenticated and authorized: approval when the human's approval is the one
+      piece missing (not ready; approver human; no human approval of this identity; with agent
+      review on, the agent review of this identity approves and counts), stopped when the review
+      series stopped while the latest agent review asks for changes; none otherwise. Raised once per
+      project, identity and kind while unexpired: an earlier notice, or one a concurrent raise kept
+      first, is answered instead of a new one, and only the raise that kept the notice audits and
+      posts it. Addressed to the project's configured recipients, else to the caller's own user when
+      it may approve the project (approval:decide answers yes), else to every active user who may;
+      in every case only to users who may read the project (project:read answers yes), so a notice
+      never reaches someone the project is hidden from; a notice no one could receive is not raised.
+      Kept, posted to the project's webhook, else the instance's, when one is set (detached: a
+      failure is audited and never fails the caller), then audited (a failed audit is a server
+      diagnostic). A human approval that lands while a raise is under way can leave an approval
+      notice for an approved design until the lock settles it or it expires; this is accepted.
+    signature: >-
+      raise(principal: Principal, projectId: string, readiness: LockReadiness, via?: string):
+      ReviewNotice?
+    returns: ReviewNotice?
+    params:
+      - name: principal
+        type: Principal
+        description: The authenticated caller whose agent waits
+      - name: projectId
+        type: string
+        description: The project record whose design waits
+      - name: readiness
+        type: LockReadiness
+        description: The readiness the wait read
+      - name: via
+        type: string
+        description: The agent label of the call, when it has one
+        optional: true
+    effect: write
+  - name: inbox
+    description: >-
+      The caller's inbox: every unexpired notice addressed to the caller's user that the caller has
+      not dismissed and that is still current, newest first, keeping only the newest notice per
+      project and kind (a newer one supersedes an older). Current means the caller may still read
+      its project (project:read, checked again on every read, so access revoked since hides it) and
+      the project's design as it stands is still the identity the notice names (a design moved since
+      has a new review owed, and a new notice when it waits again). A caller without a user (the
+      instance master credential) has none.
+    signature: 'inbox(credential: string): list<ReviewNotice>'
+    returns: list<ReviewNotice>
+    params:
+      - name: credential
+        type: string
+        description: The caller's session or token
+    effect: read
+  - name: dismiss
+    description: >-
+      Take one notice out of the caller's inbox (it stays for the other recipients); a notice the
+      caller is no recipient of, or that is gone, is refused as not found.
+    signature: 'dismiss(credential: string, noticeId: string): void'
+    returns: void
+    params:
+      - name: credential
+        type: string
+        description: The caller's session or token
+      - name: noticeId
+        type: string
+        description: The notice's id
+    effect: write
+  - name: openLink
+    description: >-
+      Where a review link leads: the notice its token names (an unknown or expired one is refused as
+      not found, as is one whose project the caller may not read), with whether the design moved
+      since. The link grants nothing: the caller is authenticated, and project:read over the project
+      is required; approving still needs approval:decide on the review page.
+    signature: 'openLink(credential: string, token: string): ReviewLinkTarget'
+    returns: ReviewLinkTarget
+    params:
+      - name: credential
+        type: string
+        description: The caller's session
+      - name: token
+        type: string
+        description: The link's token (the notice id)
+    effect: read
+  - name: channels
+    description: >-
+      The review notice settings of the instance (no projectId) or of one existing project (an id no
+      project record holds is refused as not found), never with a signing secret and never with a
+      webhook URL whole: a webhook shows only its scheme and host, since a chat tool's webhook URL
+      is itself a credential; it reads as signed only while its secret is actually stored and
+      non-empty, and the view says when the webhook the level's notices post to (its own, or the
+      instance's it inherits) names a secret that is missing, since every delivery to it is then
+      refused. The instance level and every webhook need project:admin at instance scope, as the
+      instance approval default does; a project's recipients need project:admin over the project.
+    signature: 'channels(credential: string, projectId?: string): NoticeChannelView'
+    returns: NoticeChannelView
+    params:
+      - name: credential
+        type: string
+        description: The caller's session or token
+      - name: projectId
+        type: string
+        description: The project record, or none for the instance
+        optional: true
+    effect: read
+  - name: configureChannels
+    description: >-
+      Change the review notice settings of the instance (publicUrl and the instance webhook) or of
+      one existing project (its recipients, and its webhook); an id no project record holds is
+      refused as not found, so no settings, webhook or secret is ever kept for a project that does
+      not exist and inherited by one created later under its id. The instance level and any webhook,
+      the instance's or a project's, need project:admin at instance scope: a webhook makes the
+      server send requests to an address of the setter's choosing, so only the instance's own
+      administrators set one, and no address is restricted further (an instance administrator
+      already controls the server; this is accepted deliberately). A project's recipients need
+      project:admin over the project. Refused, writing nothing: a URL that is not http or https, a
+      publicUrl or recipients at the wrong level, a recipient that names no active user or one who
+      may not read the project, and a webhook secret at a level that has no webhook and whose change
+      sets none. A webhook secret is written to the secret repository under
+      `review-webhook:instance`, or `review-webhook:project:<project id>` for a project (the two
+      forms never collide, whatever a project is called), and never kept in the settings or
+      answered; an empty secret, or removing the webhook with an empty URL, overwrites the stored
+      secret with an empty value, so no secret value is left behind. Should one of the two writes
+      fail, the settings and the stored secret can disagree only toward a refused delivery, never an
+      unsigned one (deliver refuses a named secret that is missing). Audited at security level,
+      naming the fields changed and never a secret or a webhook URL whole; a failed audit is a
+      server diagnostic and never undoes the change.
+    signature: >-
+      configureChannels(credential: string, change: NoticeChannelChange, projectId?: string):
+      NoticeChannelView
+    returns: NoticeChannelView
+    params:
+      - name: credential
+        type: string
+        description: The caller's session or token
+      - name: change
+        type: NoticeChannelChange
+        description: The fields to change
+      - name: projectId
+        type: string
+        description: The project record, or none for the instance
+        optional: true
+    effect: write
+  - name: settle
+    description: >-
+      Retire every notice of a project: called when a human approves its design or it is locked (the
+      data plane's approve and lock, and the admin plane's lock), so no inbox keeps saying it waits.
+      Removed from the store, so their links answer not found. Its callers already authorized the
+      approval or the lock.
+    signature: 'settle(projectId: string): void'
+    returns: void
+    params:
+      - name: projectId
+        type: string
+        description: The project whose notices are settled
+    effect: write
+  - name: forget
+    description: >-
+      Drop everything the notice service holds about a project about to be destroyed: its notices,
+      its recipients and webhook settings, and its signing secret (`review-webhook:project:<project
+      id>` overwritten with an empty value), so a project created later under the same id starts
+      with none of them and never posts to the old project's channel. Called by the admin plane's
+      destroy before it removes the project, so a failure leaves the project, and a retry, in place.
+    signature: 'forget(projectId: string): void'
+    returns: void
+    params:
+      - name: projectId
+        type: string
+        description: The destroyed project's record id
+    effect: write
+  - name: rename
+    description: >-
+      Carry everything the notice service holds about a project from its old record id to its new
+      one when a hosted member is renamed: its notices, its recipients and webhook settings, and its
+      signing secret (moved from `review-webhook:project:<old id>` to `review-webhook:project:<new
+      id>`, the old entry overwritten with an empty value), so the renamed project keeps them and a
+      project created later under the old id inherits none. The secret is written under the new key
+      before the settings name it, so a failure part-way leaves at worst a refused delivery, never
+      an unsigned one. The new id holds nothing beforehand: settings are only ever kept for existing
+      projects, and a rename never targets an existing record; should it hold any, the carried ones
+      replace them. Called by the member registration's rename, which already authorized it.
+    signature: 'rename(fromId: string, toId: string): void'
+    returns: void
+    params:
+      - name: fromId
+        type: string
+        description: The old record id
+      - name: toId
+        type: string
+        description: The new record id
+    effect: write
+  - name: recipients
+    description: >-
+      Whom a project's notice goes to (raise's choice of recipients): the project's configured
+      recipients when it names some, else the caller's own user when it may approve the project
+      (approval:decide), else every active user who may; in every case only users who may read the
+      project (project:read). Empty when no one qualifies.
+    signature: >-
+      recipients(principal: Principal, projectId: string, settings: NoticeChannelSettings):
+      list<string>
+    returns: list<string>
+    params:
+      - name: principal
+        type: Principal
+        description: The caller whose agent waits
+      - name: projectId
+        type: string
+        description: The project record
+      - name: settings
+        type: NoticeChannelSettings
+        description: The review notice settings as read
+    effect: read
+  - name: deliver
+    description: >-
+      Post one notice to the project's webhook, else the instance's, when one is set, without
+      waiting: JSON with a delivery id and timestamp, signed with HMAC-SHA256 when the webhook names
+      a secret. A webhook that names a secret key whose secret is missing or empty is never posted
+      unsigned: the delivery is refused and audited (review.notice.webhook_unsigned), so a lost
+      secret never downgrades a signed channel silently. A failed post is audited and never raised.
+      Nothing when no webhook is set.
+    signature: 'deliver(notice: ReviewNotice, settings: NoticeChannelSettings): void'
+    returns: void
+    params:
+      - name: notice
+        type: ReviewNotice
+        description: The notice kept
+      - name: settings
+        type: NoticeChannelSettings
+        description: The review notice settings as read
+    effect: io
+status: complete
+createdAt: '2026-12-21T22:55:04.888Z'
+updatedAt: '2026-12-22T00:15:31.947Z'

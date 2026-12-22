@@ -24,6 +24,7 @@ import {
 import * as hostCore from './adapters/core.js';
 import * as hostGit from './adapters/git.js';
 import * as hostedLock from './hosted-lock.js';
+import * as reviewNotices from './review-notices.js';
 import { familyRelations } from './adapters/validator.js';
 import type { TreeExportResult, TreeImportResult } from '../core/treetransfer.js';
 import type { GitBackingStatus, GitPublish } from '../git/index.js';
@@ -226,6 +227,11 @@ export function destroyProject(cfg: HostConfig, credential: string | null, id: s
   if (authorize(cfg.dataDir, principal, 'project:admin', 'project', id).value !== 'yes') {
     throw new AdminAuthError('Forbidden — destroying a project requires project:admin over it');
   }
+  // Step 5: first drop the review notices, notice settings and webhook secret it holds, so a
+  // project created later under the same id inherits none; a failure fails the destroy before
+  // anything is removed, so a retry still finds the project.
+  reviewNotices.forget(cfg.dataDir, id);
+  // Step 6.
   removeProjectRecord(cfg.dataDir, id);
 }
 
@@ -291,7 +297,15 @@ export function lockProject(cfg: HostConfig, credential: string | null, project:
   const approvedBy = principal.subject
     ? approver(principal.subject)
     : { id: 'master', name: 'instance master credential', source: 'hosted' as const };
-  return hostedLock.execute(cfg, project, approvedBy, expected).record;
+  const record = hostedLock.execute(cfg, project, approvedBy, expected).record;
+  // Steps 8-11: settle the project's review notices without letting a failure fail the lock.
+  try {
+    reviewNotices.settle(cfg.dataDir, project);
+  } catch (err) {
+    console.error(`[admin] settling the review notices of "${project}" failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  // Step 12.
+  return record;
 }
 
 /**

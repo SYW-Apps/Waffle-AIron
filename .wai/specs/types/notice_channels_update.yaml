@@ -1,0 +1,17 @@
+kind: signature
+id: notice_channels_update
+name: NoticeChannelsUpdate
+description: >-
+  What the review notice settings read fresh under the write lock become; one that throws writes
+  nothing.
+subsystem: sdd_host
+fields: []
+methods: []
+sourcePath: src/server/review-notices.ts
+params:
+  - name: settings
+    type: NoticeChannelSettings
+    description: The settings as stored (empty when none are)
+returns: NoticeChannelSettings
+createdAt: '2026-12-21T22:54:39.840Z'
+updatedAt: '2026-12-21T22:54:40.512Z'

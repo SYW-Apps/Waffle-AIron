@@ -48,6 +48,7 @@ import { UnitSelect } from '../components/UnitSelect';
 import { EMPTY_CLONE_FORM, cloneArgs, cloneProblem, cloneResult, hasOrigin, type CloneForm } from './originLogic';
 import { externalTone } from './familyPanelLogic';
 import { SpecsTab } from './SpecsEditor';
+import { ProjectNoticeSettings, ReviewLinkNote } from './ReviewNotices';
 import type {
   ApprovalSettings,
   ApprovalSettingsOverride,
@@ -1218,6 +1219,7 @@ export function ProjectReviewTab({ projectId }: { projectId: string }) {
         return (
           <div className="stack-lg">
             <section className="stack-sm">
+              <ReviewLinkNote projectId={projectId} />
               <div className="row-actions">
                 <h4>Review the design</h4>
                 {approved ? <Badge tone="ok">approved</Badge> : <Badge tone="warn">not ready to lock</Badge>}
@@ -1244,6 +1246,10 @@ export function ProjectReviewTab({ projectId }: { projectId: string }) {
             <section className="stack-sm">
               <h4>Approval settings</h4>
               <ProjectApprovalSettings projectId={projectId} settings={r.readiness.settings} onChanged={review.reload} />
+            </section>
+            <section className="stack-sm">
+              <h4>Review notices</h4>
+              <ProjectNoticeSettings projectId={projectId} />
             </section>
           </div>
         );

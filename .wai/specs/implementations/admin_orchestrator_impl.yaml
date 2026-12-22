@@ -415,11 +415,19 @@ methods:
         type: throw
         error: Forbidden — destroying a project requires project:admin over it
       - stepNumber: 5
+        description: >-
+          First drop the review notices, notice settings and webhook secret the project holds, so a
+          project created later under the same id inherits none of them; a failure here fails the
+          destroy before anything is removed, so a retry still finds the project
+        type: call
+        targetComponent: review_notice_orchestrator
+        targetMethod: forget
+      - stepNumber: 6
         description: Deregister the project and remove its tree
         type: call
         targetComponent: project_repository
         targetMethod: remove
-      - stepNumber: 6
+      - stepNumber: 7
         description: Return once destroyed
         type: return
         outcome: destroyed
@@ -867,6 +875,27 @@ methods:
         targetComponent: hosted_lock
         targetMethod: execute
       - stepNumber: 8
+        description: Settle the project's review notices without letting a failure fail the lock
+        type: try
+        endStep: 10
+        catches:
+          - error: settle failure
+            step: 11
+      - stepNumber: 9
+        description: >-
+          Settle the project's review notices: the design is locked, so no inbox keeps saying it
+          waits
+        type: call
+        targetComponent: review_notice_orchestrator
+        targetMethod: settle
+      - stepNumber: 10
+        description: 'Settled: continue to the return and skip the settle-failure handler'
+        type: jump
+        toStep: 12
+      - stepNumber: 11
+        description: Record the settle failure as a server diagnostic and continue
+        type: local
+      - stepNumber: 12
         description: Return the lock record of the HostedLockOutcome the lock answered
         type: return
         outcome: lock record
@@ -962,4 +991,4 @@ methods:
         outcome: imported tree
 status: complete
 createdAt: '2026-07-04T12:55:04.866Z'
-updatedAt: '2026-12-14T19:14:32.755Z'
+updatedAt: '2026-12-21T23:30:05.929Z'
