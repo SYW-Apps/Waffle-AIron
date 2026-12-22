@@ -152,6 +152,7 @@ header input[type="search"]::placeholder { color:var(--dim); }
 .cbody.resizing-panel #cy { pointer-events:none; }
 .cbody:not(.panel-closed) #panelToggle { background:var(--accent); color:#fff; border-color:var(--accent); font-weight:700; }
 #changesBtn[aria-pressed="true"] { background:var(--accent); color:#fff; border-color:var(--accent); font-weight:700; }
+#reachBtn[aria-pressed="true"] { background:var(--accent); color:#fff; border-color:var(--accent); font-weight:700; }
 #changesBtn .tcount { display:inline-block; min-width:16px; padding:0 5px; margin-left:4px; border-radius:999px; background:var(--input-bg); color:var(--warn, #d97706); font-size:10.5px; font-weight:700; text-align:center; }
 #changesBtn[aria-pressed="true"] .tcount { background:rgba(255,255,255,.22); color:#fff; }
 #panel .head { padding:16px 18px 10px; border-bottom:1px solid var(--line); }
