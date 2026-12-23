@@ -21,6 +21,7 @@ import { runGenerate } from './generate.js';
 import { runDoctor } from './doctor.js';
 import { waironCommand } from './lock.js';
 import { effectiveProjectId } from '../models/project.js';
+import { captureBuildStamp } from '../mcp/build.js';
 // The demo census crosses into sdd_core through cli_core_adapter, like every
 // other sdd_core call the CLI makes — `../core/canvas.js` was this file
 // reaching past the Portal into another subsystem's module.
@@ -562,6 +563,9 @@ export async function runDev(options: HostOptions = {}): Promise<void> {
     // This CLI's own human commands, so the page runs exactly what the terminal runs.
     devCommands: devCommandsFor(cwd, options.commandTree),
   };
+  // The build this process was started from, so the page can say when the build on disk moved on.
+  const buildStamp = captureBuildStamp(process.argv[1] ?? '');
+  if (buildStamp) cfg.buildStamp = buildStamp;
 
   // Register the cwd as the single local project 'local' (idempotent upsert). Its
   // rootPath is the cwd itself, so resolveProjectRoot('local') → the cwd, and the
