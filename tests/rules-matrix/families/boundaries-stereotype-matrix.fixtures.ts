@@ -434,7 +434,7 @@ const OPEN_SLOT_INDEX = {
 
 fixtures.push(defineRuleFixture({
   code: 'INDEX_DOES_IO',
-  severity: 'warning',
+  severity: 'error',
   anchoredTo: 'slot-by-clinician-index',
   expectFire: true,
   scenario:

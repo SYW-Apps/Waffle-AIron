@@ -10,6 +10,9 @@ import { ProjectNotInitializedError, WaironError } from '../utils/errors.js';
 import { rekeyAnchor, type CarriedRekey, type IdentityRename } from '../models/identity-rename.js';
 import {
   ProjectConfigSchema,
+  parseProjectConfigDocument,
+  readableConfigDocument,
+  withoutInheritedFamily,
   PROJECT_ID_RE,
   EXTERNAL_ALIAS_RE,
   aliasGrammarProblem,
@@ -204,7 +207,7 @@ function storeOver(adapter: ProjectConfigFsAdapter, root: string): ProjectConfig
     },
     write(config) {
       // practices.family is inherited at load and never written.
-      const stored = withoutFamily(config);
+      const stored = withoutInheritedFamily(config);
       const checked = ProjectConfigSchema.safeParse(stored);
       if (!checked.success) {
         throw new WaironError(`Refusing to write an invalid .wai/project.yaml at ${root}: ${checked.error.message}`);
@@ -761,18 +764,6 @@ function editDocumentText(text: string, document: PlainValue, root: string): str
 
 /** Parse the document against the schema, defaults applied, with the loader's error on failure. */
 /** The stand-in timestamp a part's configuration (which records none) is read with. */
-const PART_EPOCH = '1970-01-01T00:00:00.000Z';
-
-/**
- * A non-contained part's configuration (stage 8) holds its partOf and nothing
- * a project declares — no name, no timestamps. It is read with an empty name
- * (so it answers to no id) and stand-in timestamps, which are never written:
- * the store writes a part's configuration as its partOf alone.
- */
-function asReadable(document: ProjectConfigDocument | null): ProjectConfigDocument | null {
-  if (!isPlainObject(document) || document.partOf === undefined) return document;
-  return { name: '', createdAt: PART_EPOCH, updatedAt: PART_EPOCH, ...document };
-}
 
 /**
  * The configuration a save writes over a document on disk: a field the document
@@ -791,7 +782,7 @@ function withoutCarriedDefaults(config: ProjectConfig, onDisk: ProjectConfigDocu
   // part stating the schema defaults (rules, targets) would read as declaring
   // project fields.
   if (!isPlainObject(onDisk)) return config;
-  const read = ProjectConfigSchema.safeParse(asReadable(onDisk));
+  const read = ProjectConfigSchema.safeParse(readableConfigDocument(onDisk));
   if (!read.success) return config;
   const stated = withoutDefaultsAt(config as Record<string, unknown>, onDisk, read.data) as ProjectConfig;
   // The stand-ins a part's document reads with are stated once it is no part: it must still read.
@@ -815,17 +806,9 @@ function withoutDefaultsAt(typed: Record<string, unknown>, stated: unknown, read
   return out;
 }
 
-/** The configuration without practices.family: inherited at load, never read from or written to a project's own file. */
-function withoutFamily(config: ProjectConfig): ProjectConfig {
-  if (config.practices?.family === undefined) return config;
-  const { family: _family, ...rest } = config.practices;
-  const { practices: _practices, ...others } = config;
-  return (Object.keys(rest).length > 0 ? { ...others, practices: rest } : others) as ProjectConfig;
-}
-
 function parseConfig(document: ProjectConfigDocument | null, root: string): ProjectConfig {
   try {
-    return withoutFamily(ProjectConfigSchema.parse(asReadable(document)));
+    return parseProjectConfigDocument(document);
   } catch (e: unknown) {
     throw new WaironError(
       `Invalid .wai/project.yaml: ${e instanceof Error ? e.message : String(e)}\n(project root: ${root})`,

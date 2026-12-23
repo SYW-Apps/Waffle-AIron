@@ -117,8 +117,10 @@ standard.
   through it, an Adapter translating with it. It depends only on other pure
   Orchestrators, so it never drags data, I/O or held state into its caller.
 - **Portal** is the inbound boundary; no *local* component may depend on it. It
-  dispatches to Orchestrators and may consult Repository and Index **read** faces
-  for passthrough reads; a write reached from a Portal's narrative or dispatch
+  dispatches to Orchestrators. A small system may let it read a Repository or
+  Index directly, never silently: each such Portal is `PORTAL_READ_SHORTCUT` (a
+  warning) until a `lint.allow` with its reason accepts it; the recommended shape
+  is a read Orchestrator in between. A write reached from a Portal's narrative or dispatch
   table — or a lifecycle change — routes through an Orchestrator
   (`PORTAL_WRITE_SHORTCUT`). It never depends
   on a Store, Registry, Adapter or Query. A Portal may **message a Supervisor by
@@ -177,9 +179,8 @@ standard.
 - **Index** is an optional, read-only **projection over a Store**: it shares the
   Store's per-entry references and is kept in memory. It may depend on its Store and
   pure logic, and does **no IO** — reading data is the Store's work, so an Index
-  that depends on an Adapter is `INDEX_DOES_IO` (a warning while the standard
-  moves, an error in 7.0): put the read on the Store, which may depend on the
-  Adapter. It **never** depends on a Registry — read and write paths are decoupled.
+  that depends on an Adapter is `INDEX_DOES_IO` (an error since 7.0): put the
+  read on the Store, which may depend on the Adapter. It **never** depends on a Registry — read and write paths are decoupled.
   As an **exceptional case**, when one Index's projection is itself worth
   re-presenting another way, a derived Index may depend on another Index — only
   one **owned by the same Repository**, and never in a cycle of Index edges

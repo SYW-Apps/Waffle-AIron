@@ -591,7 +591,8 @@ describe('a Portal calling through the root of a chain lands on a transitive imp
   it('is justified by the dependsOn on the root, with no dependsOn on the implementer two levels down', () => {
     const tree = portalChain({});
     expect(undeclared(tree, 'src/kennel_api.ts', 'src/golden.ts')).toEqual([]);
-    expect(warned(tree)).toEqual([]);
+    // The kennel API reads its data facade directly: the read shortcut is a design finding, not this one.
+    expect(warned(tree).filter((w) => !w.startsWith('PORTAL_READ_SHORTCUT'))).toEqual([]);
   });
   it('is not excused for a call made on the implementer class itself', () => {
     const tree = portalChain({ 'src/kennel_api.ts': "import { GoldenRetriever } from './golden';\nexport function feedAll(): string { return new GoldenRetriever().speak(1); }\n" });

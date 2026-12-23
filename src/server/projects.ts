@@ -1,12 +1,10 @@
 import { files } from '../io/index.js';
 import * as path from 'path';
 import { aiPathsAt } from '../config/paths.js';
-import { readYamlFile } from '../utils/yaml.js';
-import { runWithProjectRoot } from '../utils/fs.js';
-import { resolveContainedProjectPath, loadProjectConfig, loadSubsystemSpecs } from './adapters/core.js';
 import { declaredMembers, effectiveProjectId, PROJECT_ID_RE } from '../models/project.js';
 import { identifierProblem } from '../models/identifiers.js';
 import * as projectStore from './project-store.js';
+import * as projectTreeStore from './project-tree-store.js';
 import type {
   HostedProjectRecord,
   PlannedMemberRecord,
@@ -121,7 +119,7 @@ function derivedRoot(records: HostedProjectRecord[], record: HostedProjectRecord
   const parentRoot = derivedRoot(records, parent, seen);
   if (parentRoot === null) return null;
   try {
-    return resolveContainedProjectPath(parentRoot, record.memberPath);
+    return projectTreeStore.containedPath(parentRoot, record.memberPath);
   } catch {
     return null;
   }
@@ -163,7 +161,7 @@ export function existingProjectRoot(dataDir: string, id: string): string | null 
  */
 export function declaredSubsystemIds(dataDir: string, id: string): string[] | null {
   const root = rootOnDisk(dataDir, id);
-  return root ? subsystemIdsAt(root) : null;
+  return root ? projectTreeStore.subsystemsAt(root) : null;
 }
 
 /**
@@ -212,14 +210,7 @@ function rootOnDisk(dataDir: string, id: string): string | null {
   const records = load(dataDir);
   const rec = records.find((r) => r.id === id);
   const root = rec ? derivedRoot(records, rec) : null;
-  return root && files.exists(root) ? root : null;
-}
-
-/** The local ids of the subsystems the tree at a folder declares (a member's own are its record's, so left out). */
-function subsystemIdsAt(dir: string): string[] {
-  return runWithProjectRoot(dir, () => loadSubsystemSpecs())
-    .map((s) => s.id)
-    .filter((key) => !key.includes('::'));
+  return root && projectTreeStore.exists(root) ? root : null;
 }
 
 /**
@@ -232,8 +223,8 @@ export function partSubsystemIds(dataDir: string, id: string, alias: string): st
   const root = rootOnDisk(dataDir, id);
   const decl = root ? memberDeclarationsOn(root).find((d) => d.alias === alias && d.path && !d.hosted && !d.refused) : undefined;
   if (!root || !decl?.path) return null;
-  const dir = resolveContainedProjectPath(root, decl.path);
-  return files.exists(dir) ? subsystemIdsAt(dir) : null;
+  const dir = projectTreeStore.containedPath(root, decl.path);
+  return projectTreeStore.exists(dir) ? projectTreeStore.subsystemsAt(dir) : null;
 }
 
 /** Allocate an isolated root, create its directory, and persist the record. */
@@ -642,21 +633,9 @@ interface MemberDeclaration {
   hosted?: boolean;
 }
 
-/** A root's project.yaml, read raw; null when it has none or it cannot be read. */
-function rawConfigAt(root: string): Record<string, unknown> | null {
-  try {
-    const file = aiPathsAt(root).projectConfig();
-    if (!files.exists(file)) return null;
-    const raw = readYamlFile(file);
-    return raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
-  } catch {
-    return null;
-  }
-}
-
 /** Every member a root declares in its project.yaml `members`, read the way the spec loader reads them. */
 function memberDeclarationsOn(root: string): MemberDeclaration[] {
-  const config = rawConfigAt(root);
+  const config = projectTreeStore.rawConfig(root);
   const out: MemberDeclaration[] = config
     ? declaredMembers(config as Parameters<typeof declaredMembers>[0]).map((m): MemberDeclaration => {
         if (m.problem) return { alias: m.alias, refused: m.problem };
@@ -669,11 +648,11 @@ function memberDeclarationsOn(root: string): MemberDeclaration[] {
   return out;
 }
 
-/** The project id a member's own project.yaml declares, read through the host core adapter; null when unreadable. */
+/** The project id a member's own project.yaml declares, read through the project tree store; null when unreadable. */
 function projectIdAt(root: string): string | null {
   try {
-    if (!files.exists(root)) return null;
-    const config = runWithProjectRoot(root, () => loadProjectConfig());
+    if (!projectTreeStore.exists(root)) return null;
+    const config = projectTreeStore.configAt(root);
     return config ? effectiveProjectId(config) : null;
   } catch {
     return null;
@@ -682,11 +661,11 @@ function projectIdAt(root: string): string | null {
 
 /** A member directory's own project id, or why none can be read — in words a person acts on. */
 function memberIdAt(dir: string): { id: string } | { reason: string } {
-  if (!files.exists(dir)) return { reason: `its directory ${dir} does not exist` };
-  if (!files.exists(aiPathsAt(dir).projectConfig())) return { reason: `${dir} holds no .wai/project.yaml` };
+  if (!projectTreeStore.exists(dir)) return { reason: `its directory ${dir} does not exist` };
+  if (!projectTreeStore.exists(aiPathsAt(dir).projectConfig())) return { reason: `${dir} holds no .wai/project.yaml` };
   let id: string | null;
   try {
-    const config = runWithProjectRoot(dir, () => loadProjectConfig());
+    const config = projectTreeStore.configAt(dir);
     id = config ? effectiveProjectId(config) : null;
   } catch (e) {
     return { reason: `its .wai/project.yaml cannot be read or fails its schema: ${(e instanceof Error ? e.message : String(e)).replace(/\s+/g, ' ').trim()}` };
@@ -722,7 +701,7 @@ export function planMemberRecords(dataDir: string, id: string): PlannedMemberRec
       if (planned === null) continue;
       out.push(planned);
       if (planned.action !== 'unreadable' && planned.action !== 'retire') {
-        walk(planned.record.id, resolveContainedProjectPath(dir, decl.path as string), planned.qualifier, depth + 1);
+        walk(planned.record.id, projectTreeStore.containedPath(dir, decl.path as string), planned.qualifier, depth + 1);
       }
     }
   };
@@ -733,8 +712,8 @@ export function planMemberRecords(dataDir: string, id: string): PlannedMemberRec
 /** Whether a member root holds a project's content — an id, an L0 or a lock — or is a part (stage 8). */
 function holdsProjectContent(dir: string): boolean {
   const paths = aiPathsAt(dir);
-  if (files.exists(paths.specsSystem()) || files.exists(path.join(paths.root(), 'lock.json'))) return true;
-  return rawConfigAt(dir)?.id !== undefined;
+  if (projectTreeStore.exists(paths.specsSystem()) || projectTreeStore.exists(path.join(paths.root(), 'lock.json'))) return true;
+  return projectTreeStore.rawConfig(dir)?.id !== undefined;
 }
 
 /**
@@ -744,7 +723,7 @@ function holdsProjectContent(dir: string): boolean {
  */
 export function isRetiredPart(record: HostedProjectRecord): boolean {
   return record.status === 'disabled' && record.parentProjectId !== undefined && !!record.rootPath
-    && files.exists(record.rootPath) && !holdsProjectContent(record.rootPath);
+    && projectTreeStore.exists(record.rootPath) && !holdsProjectContent(record.rootPath);
 }
 
 /**
@@ -768,17 +747,17 @@ function planOne(
   if (decl.refused !== undefined || decl.path === undefined) return unreadable(`its declaration cannot be followed: ${decl.refused ?? 'it names no path'}`);
   let dir: string;
   try {
-    dir = resolveContainedProjectPath(parentDir, decl.path);
+    dir = projectTreeStore.containedPath(parentDir, decl.path);
   } catch (e) {
     return unreadable(`its path "${decl.path}" does not stay within its parent: ${e instanceof Error ? e.message : String(e)}`);
   }
   // A project.yaml that cannot be parsed at all is a member nobody can read, never a part: say why.
-  if (files.exists(aiPathsAt(dir).projectConfig()) && rawConfigAt(dir) === null) {
+  if (projectTreeStore.exists(aiPathsAt(dir).projectConfig()) && projectTreeStore.rawConfig(dir) === null) {
     const unparsed = memberIdAt(dir);
     return unreadable('reason' in unparsed ? unparsed.reason : 'its .wai/project.yaml cannot be read');
   }
   // A part is part of its parent's record (stage 8): a record its member held as a project is retired.
-  if (files.exists(dir) && !holdsProjectContent(dir)) {
+  if (projectTreeStore.exists(dir) && !holdsProjectContent(dir)) {
     const memberPath = normalizeMemberPath(decl.path);
     const held = records.find((r) => r.parentProjectId === parentId && r.memberPath === memberPath && r.status === 'active');
     return held ? { record: held, familyRootId, qualifier, action: 'retire', reason: `part of ${parentId}` } : null;

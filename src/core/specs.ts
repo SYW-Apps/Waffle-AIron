@@ -1,7 +1,7 @@
 import { files as ioFiles, gitHead } from '../io/index.js';
 import * as path from 'path';
 import { z } from 'zod';
-import { aiPathsAt, WaiPaths } from '../config/paths.js';
+import type { WaiPaths } from '../config/paths.js';
 import { unparsedSpecSentence } from '../models/unparsed-spec.js';
 import { projectConfigRepository } from '../config/project-config.js';
 import {
@@ -10,6 +10,7 @@ import {
   type MemberDeclarationFault,
   effectiveProjectId,
   ladderProblems,
+  parseProjectConfigDocument,
   type StageDeclaration,
   stageLadder,
   type MemberKind,
@@ -35,8 +36,7 @@ import { readLockRecord, writeLockRecord as persistLockRecord, type LockRecord }
 // icore_orchestrator readLockRecord: the lock store's read, bound by identity and
 // published here so the approval portal forwards to this component, never the store.
 export { readLockRecord };
-import { readYamlFile } from '../utils/yaml.js';
-import { forgetSpecDocuments, inspectLock as inspectLockFile, listSpecFiles, lockTree as lockTreeFile, readSpecFile, touchTree as touchTreeFile, specFileIdentity, statIdentity, removeSpecFile, unlockTree as unlockTreeFile, writeSpecFile, type TreeLockState } from './spec-files.js';
+import { canonicalPath, commitAcross, forgetSpecDocuments, inspectLock as inspectLockFile, listSpecFiles, lockTree as lockTreeFile, materializeCommit, readSpecFile, readSpecText, readTreeDocument, specPathExists, specPathsAt, specsDirAt, touchTree as touchTreeFile, specFileIdentity, removeSpecFile, treeSignature, unlockTree as unlockTreeFile, writeSpecFile, type TreeLockState } from './spec-files.js';
 // git_source_adapter: a git part is read from the content-addressed fetch cache at its pinned commit (stage 8).
 import * as gitSource from './adapters/git-source.js';
 import * as crypto from 'crypto';
@@ -148,7 +148,6 @@ import {
   type ReferenceBinding,
   type ReferenceEdit,
 } from '../models/project-family.js';
-import { projectConfigRepositoryAt } from '../config/project-config.js';
 // The project family index is an owned face of this Repository: the facade
 // forwards its graph 1:1 (spec_loader graph).
 import { projectFamilyGraph } from './project-family.js';
@@ -480,7 +479,7 @@ function emptyIndex(): SpecIndex {
 
 /** A stored spec document as written, or null when there is none or it does not read as an object. */
 function storedDocument(file: string): Record<string, unknown> | null {
-  if (!pathExists(file)) return null;
+  if (!specPathExists(file)) return null;
   try {
     const doc = readSpecFile(file);
     return doc && typeof doc === 'object' && !Array.isArray(doc) ? (doc as Record<string, unknown>) : null;
@@ -525,33 +524,6 @@ function isWithin(dir: string, file: string): boolean {
 // lexically and as the filesystem resolves it (through links). Empty/undefined
 // projectPath is not chaining and is never checked here (callers skip it).
 // ---------------------------------------------------------------------------
-
-/**
- * A path as the filesystem resolves it: its nearest existing ancestor followed
- * through links, with the part that does not exist yet re-appended. Null when an
- * entry exists but cannot be resolved (a dangling link), which containment
- * treats as escaping.
- */
-function canonicalPath(target: string): string | null {
-  let existing = path.resolve(target);
-  const rest: string[] = [];
-  for (;;) {
-    try {
-      ioFiles.lstat(existing);
-      break;
-    } catch {
-      const up = path.dirname(existing);
-      if (up === existing) return path.resolve(target);
-      rest.unshift(path.basename(existing));
-      existing = up;
-    }
-  }
-  try {
-    return path.join(ioFiles.realPathNative(existing), ...rest);
-  } catch {
-    return null;
-  }
-}
 
 /** A chained directory's identity for cycle detection: reached through a link, it is still the same directory. */
 function chainDirKey(dir: string): string {
@@ -634,10 +606,16 @@ interface MemberDeclarationRead {
   pathExternal?: boolean;
 }
 
-/** A project's configuration read through that root's binding; null when it has none or it fails its schema. */
+/**
+ * A root's configuration: its .wai/project.yaml read through the file store and
+ * read as a configuration (the schema with its defaults); null when it has none
+ * or it fails its schema.
+ */
 function configAt(dir: string): ProjectConfig | null {
   try {
-    return projectConfigRepositoryAt(dir).load();
+    const file = specPathsAt(dir).projectConfig();
+    if (!specPathExists(file)) return null;
+    return parseProjectConfigDocument(readTreeDocument(file));
   } catch {
     return null;
   }
@@ -646,7 +624,7 @@ function configAt(dir: string): ProjectConfig | null {
 /** A root's .wai/project.yaml exactly as YAML produced it, or null when there is none or it cannot be read. */
 function rawConfigAt(dir: string): Record<string, unknown> | null {
   try {
-    const document = readYamlFile(aiPathsAt(dir).projectConfig());
+    const document = readTreeDocument(specPathsAt(dir).projectConfig());
     return document && typeof document === 'object' && !Array.isArray(document) ? document as Record<string, unknown> : null;
   } catch {
     return null;
@@ -659,9 +637,9 @@ function rawConfigAt(dir: string): Record<string, unknown> | null {
  * a part. What a member is follows from this, never from a declaration.
  */
 function projectContentAt(dir: string): boolean {
-  const paths = aiPathsAt(dir);
-  if (pathExists(paths.specsSystem())) return true;
-  if (pathExists(path.join(paths.root(), 'lock.json'))) return true;
+  const paths = specPathsAt(dir);
+  if (specPathExists(path.join(specsDirAt(dir), '.index.yaml'))) return true;
+  if (specPathExists(path.join(paths.root(), 'lock.json'))) return true;
   return rawConfigAt(dir)?.id !== undefined;
 }
 
@@ -671,25 +649,11 @@ function projectContentAt(dir: string): boolean {
  */
 function pinnedAsMember(dir: string, alias: string): boolean {
   try {
-    const lock = readYamlFile(path.join(aiPathsAt(dir).root(), 'inputs.lock.yaml')) as { externals?: Record<string, { role?: string }> } | null;
+    const lock = readTreeDocument(path.join(specPathsAt(dir).root(), 'inputs.lock.yaml')) as { externals?: Record<string, { role?: string }> } | null;
     return ownGet(lock?.externals, alias)?.role === 'member';
   } catch {
     return false;
   }
-}
-
-/**
- * The commit of a `../` sibling's work tree, only when it is another git
- * repository than the declaring root's (stage 8): a contained or
- * same-repository member records none and runs no git process.
- */
-function headAcross(rootDir: string, dir: string): string | undefined {
-  const theirs = gitSource.repositoryRoot(dir);
-  if (theirs === null) return undefined;
-  const ours = gitSource.repositoryRoot(rootDir);
-  const key = (p: string): string => (process.platform === 'win32' ? p.toLowerCase() : p);
-  if (ours !== null && key(ours) === key(theirs)) return undefined;
-  return gitSource.head(dir) ?? undefined;
 }
 
 /**
@@ -785,7 +749,7 @@ export function findChainingParent(childRoot: string, ceiling?: string): Chainin
   let dir = path.dirname(childResolved);
   for (let hops = 0; hops < 32; hops++) {
     if (bound && !isWithin(bound, dir)) break;
-    if (pathExists(aiPathsAt(dir).specsDir()) || pathExists(aiPathsAt(dir).projectConfig())) {
+    if (pathExists(specPathsAt(dir).specsDir()) || pathExists(specPathsAt(dir).projectConfig())) {
       for (const member of memberDeclarationsAt(dir)) {
         if (member.problem || member.storage !== 'contained' || member.path.trim() === '') continue;
         try {
@@ -853,7 +817,7 @@ export function inspectChainedRoots(rootDir: string = getProjectRoot()): Chained
       let reason: ChainedRootSkipReason | undefined;
       if (projectPathEscapesRoot(projectDir, member.path, childDir)) reason = 'escapes';
       else if (ancestors.has(chainDirKey(childDir))) reason = 'cyclic';
-      else if (!ioFiles.exists(childDir)) reason = 'missing';
+      else if (!specPathExists(childDir)) reason = 'missing';
       else if (depth >= 32) reason = 'too-deep'; // the bound on chain depth
       if (reason) {
         inspection.skipped.push({ mount: key, alias: member.alias, form: 'members', projectPath: member.path, reason });
@@ -864,7 +828,7 @@ export function inspectChainedRoots(rootDir: string = getProjectRoot()): Chained
       // (stage 8): listed apart when its folder holds a .wai, never walked into
       // (a part declares no members).
       if (!projectContentAt(childDir)) {
-        if (!listed.has(dirKey) && ioFiles.exists(aiPathsAt(childDir).root())) {
+        if (!listed.has(dirKey) && specPathExists(specPathsAt(childDir).root())) {
           listed.add(dirKey);
           inspection.parts.push(path.relative(root, childDir).split(path.sep).join('/'));
         }
@@ -1594,10 +1558,10 @@ function pinnedKindDeclarations(raw: RawRoot): Record<string, string> {
 
 /** A root's inputs lock read through the file store; null when absent or unreadable (a scan never fails on it). */
 function readRootInputsLock(raw: RawRoot): InputsLock | null {
-  const file = path.join(aiPathsAt(raw.dir).root(), 'inputs.lock.yaml');
+  const file = path.join(specPathsAt(raw.dir).root(), 'inputs.lock.yaml');
   try {
-    if (!ioFiles.exists(file)) return null;
-    const parsed = InputsLockSchema.safeParse(readYamlFile(file) ?? {});
+    if (!specPathExists(file)) return null;
+    const parsed = InputsLockSchema.safeParse(readTreeDocument(file) ?? {});
     return parsed.success ? parsed.data : null;
   } catch {
     return null;
@@ -1606,9 +1570,9 @@ function readRootInputsLock(raw: RawRoot): InputsLock | null {
 
 /** A root's pinned snapshot file of one alias read through the file store; absent when missing or unreadable. */
 function readRootSnapshot(raw: RawRoot, alias: string): SurfaceSnapshot | undefined {
-  const file = path.join(aiPathsAt(raw.dir).root(), 'externals', `${alias}.yaml`);
+  const file = path.join(specPathsAt(raw.dir).root(), 'externals', `${alias}.yaml`);
   try {
-    return ioFiles.exists(file) ? SurfaceSnapshotSchema.parse(readYamlFile(file)) : undefined;
+    return specPathExists(file) ? SurfaceSnapshotSchema.parse(readTreeDocument(file)) : undefined;
   } catch {
     return undefined;
   }
@@ -2118,40 +2082,6 @@ function assertPathSafe(id: string, what: string): void {
 /** Whether a document found at an id's path is stored under exactly that id (its last segment), case included. */
 function storedUnder(storedId: unknown, askedId: string): boolean {
   return typeof storedId !== 'string' || storedId === askedId.split('::').pop();
-}
-
-function computeSpecTreeSignature(dirs: string[], files: string[] = [], known?: ReadonlyMap<string, string>): string {
-  const parts: string[] = [];
-  // Each walked root's .wai/project.yaml: an edit to a root's externals re-scans.
-  for (const f of files) {
-    try {
-      const st = ioFiles.stat(f);
-      parts.push(`${f}:${statIdentity(st)}`);
-    } catch {
-      parts.push(`${f}:missing`);
-    }
-  }
-  for (const dir of dirs) {
-    if (!ioFiles.exists(dir)) {
-      parts.push(`${dir}:missing`);
-      continue;
-    }
-    for (const f of listSpecFiles(dir)) {
-      // A document the scan read is signed as it stood when it was read.
-      const identity = known?.get(f);
-      if (identity !== undefined) {
-        parts.push(`${f}:${identity}`);
-        continue;
-      }
-      try {
-        const st = ioFiles.stat(f);
-        parts.push(`${f}:${statIdentity(st)}`);
-      } catch {
-        parts.push(`${f}:gone`);
-      }
-    }
-  }
-  return parts.join('|');
 }
 
 // ---------------------------------------------------------------------------
@@ -3580,7 +3510,7 @@ export class SpecWorkspace {
 
   constructor(rootDir: string) {
     this.rootDir = path.resolve(rootDir);
-    this.paths = aiPathsAt(this.rootDir);
+    this.paths = specPathsAt(this.rootDir);
   }
 
   /**
@@ -3641,11 +3571,11 @@ export class SpecWorkspace {
       // Cache hit — but the files may have been edited externally (hand edits,
       // another process) since we scanned. Re-verify via mtime signature at
       // most once per TTL.
-      const inputsMoved = computeSpecTreeSignature([], this.cachedInputFiles) !== this.cachedInputSignature;
+      const inputsMoved = treeSignature([], this.cachedInputFiles) !== this.cachedInputSignature;
       const now = Date.now();
       if (!inputsMoved && now - this.lastSignatureCheckMs <= SIGNATURE_TTL_MS) return this.cachedIndex;
       this.lastSignatureCheckMs = now;
-      if (!inputsMoved && computeSpecTreeSignature(this.cachedSpecDirs, this.cachedConfigFiles) === this.cachedSignature) return this.cachedIndex;
+      if (!inputsMoved && treeSignature(this.cachedSpecDirs, this.cachedConfigFiles) === this.cachedSignature) return this.cachedIndex;
       this.invalidate();
     }
 
@@ -3668,9 +3598,9 @@ export class SpecWorkspace {
     this.cachedSpecDirs = this.scanVisitedSpecDirs;
     this.cachedConfigFiles = this.scanVisitedConfigFiles;
     this.cachedIdentities = this.scanIdentities;
-    this.cachedSignature = computeSpecTreeSignature(this.cachedSpecDirs, this.cachedConfigFiles, this.cachedIdentities);
+    this.cachedSignature = treeSignature(this.cachedSpecDirs, this.cachedConfigFiles, this.cachedIdentities);
     this.cachedInputFiles = this.scanVisitedInputFiles;
-    this.cachedInputSignature = computeSpecTreeSignature([], this.cachedInputFiles);
+    this.cachedInputSignature = treeSignature([], this.cachedInputFiles);
     this.lastSignatureCheckMs = scanStartMs;
     return this.cachedIndex;
   }
@@ -3766,20 +3696,20 @@ export class SpecWorkspace {
   ): void {
     // Step 2: the root's configuration, through its own binding.
     const config = configAt(dir);
-    this.scanVisitedConfigFiles.push(aiPathsAt(dir).projectConfig());
+    this.scanVisitedConfigFiles.push(specPathsAt(dir).projectConfig());
     // The root's build inputs the scan reads: its inputs lock and each declared external's pinned snapshot.
-    this.scanVisitedInputFiles.push(path.join(aiPathsAt(dir).root(), 'inputs.lock.yaml'));
+    this.scanVisitedInputFiles.push(path.join(specPathsAt(dir).root(), 'inputs.lock.yaml'));
     if (config) {
       for (const declared of declaredExternals(config)) {
-        if (!declared.problem) this.scanVisitedInputFiles.push(path.join(aiPathsAt(dir).root(), 'externals', `${declared.alias}.yaml`));
+        if (!declared.problem) this.scanVisitedInputFiles.push(path.join(specPathsAt(dir).root(), 'externals', `${declared.alias}.yaml`));
       }
       for (const declared of declaredMembers(config)) {
-        if (!declared.problem && (declared.storage === 'git' || declared.storage === 'hosted')) this.scanVisitedInputFiles.push(path.join(aiPathsAt(dir).root(), 'externals', `${declared.alias}.yaml`));
+        if (!declared.problem && (declared.storage === 'git' || declared.storage === 'hosted')) this.scanVisitedInputFiles.push(path.join(specPathsAt(dir).root(), 'externals', `${declared.alias}.yaml`));
       }
     }
     // The bound root's configuration keys its schema does not know: the parse
     // drops them, so a misspelt setting (`requireCod`) would silently do nothing.
-    if (!parent && config) this.reportUnknownConfigKeys(aiPathsAt(dir).projectConfig(), rawConfigAt(dir), config);
+    if (!parent && config) this.reportUnknownConfigKeys(specPathsAt(dir).projectConfig(), rawConfigAt(dir), config);
     const id = config ? effectiveProjectId(config) : null;
     // Step 5: the key — '' for the bound root, else the effective id unless a
     // member already holds it, then the alias path.
@@ -3912,7 +3842,7 @@ export class SpecWorkspace {
       if (decl.problem || decl.sourcePath === undefined || decl.stage !== undefined || raw.memberKeys.has(decl.alias)) continue;
       const dir = path.resolve(raw.dir, decl.sourcePath);
       const key = chainDirKey(dir);
-      if (raws.some((r) => chainDirKey(r.dir) === key) || !ioFiles.exists(dir)) continue;
+      if (raws.some((r) => chainDirKey(r.dir) === key) || !specPathExists(dir)) continue;
       out.push({ alias: decl.alias, path: decl.sourcePath, storage: 'path', source: { path: decl.sourcePath }, use: decl.use, kind: 'project', pathExternal: true });
     }
     return out;
@@ -3965,7 +3895,7 @@ export class SpecWorkspace {
       raw.memberKeys.set(decl.alias, readBefore.record.namespace);
       return null;
     }
-    if (!ioFiles.exists(childDir)) {
+    if (!specPathExists(childDir)) {
       // No loader issue (stage 4 retires SUBPROJECT_NOT_FOUND): a family run
       // reports the absent member, and the declaring project's own gate reports
       // its references into it as unavailable.
@@ -3982,9 +3912,9 @@ export class SpecWorkspace {
 
   /** Read every spec document of one root as written. */
   private readRootSpecs(raw: RawRoot): void {
-    const projectPaths = aiPathsAt(raw.dir);
+    const projectPaths = specPathsAt(raw.dir);
     const systemYaml = path.normalize(projectPaths.specsSystem());
-    if (pathExists(systemYaml)) {
+    if (specPathExists(systemYaml)) {
       try {
         const doc = readSpecFile(systemYaml);
         // A wairon 5 form in a member's L0 is a load error (the bound root's is reported by systemSpecProblem).
@@ -4078,7 +4008,7 @@ export class SpecWorkspace {
    * the externals plane to open; nothing of it is read into this root.
    */
   private recordReferenced(raw: RawRoot, decl: MemberDeclarationRead, dir: string, commit: string | undefined): void {
-    const provenance = commit ?? (decl.storage === 'path' ? headAcross(raw.dir, dir) : undefined);
+    const provenance = commit ?? (decl.storage === 'path' ? commitAcross(raw.dir, dir) : undefined);
     raw.record.referenced.push({
       alias: decl.alias, storage: decl.storage, directory: dir, ...(provenance ? { commit: provenance } : {}),
       partOf: null, subsystems: [], specIds: [], availability: decl.storage === 'git' ? 'cache' : 'live',
@@ -4103,18 +4033,18 @@ export class SpecWorkspace {
       if (!commit) return { unavailable: `the git part "${decl.alias}" (${url}) has no pinned commit` };
       try {
         // Step 9: the pinned commit in the fetch cache — a cached commit needs no network.
-        return { dir: gitSource.fetch(url, commit, decl.source?.dir), commit };
+        return { dir: materializeCommit(url, commit, decl.source?.dir), commit };
       } catch (e) {
         return { unavailable: `the git part "${decl.alias}" (${url} at ${commit}) cannot be read: ${e instanceof Error ? e.message : String(e)}` };
       }
     }
     const dir = path.resolve(raw.dir, decl.path);
     if (decl.storage === 'path') {
-      return ioFiles.exists(dir) ? { dir } : { unavailable: `the part "${decl.alias}" declared at "${decl.path}" has no directory there (${dir})` };
+      return specPathExists(dir) ? { dir } : { unavailable: `the part "${decl.alias}" declared at "${decl.path}" has no directory there (${dir})` };
     }
     // Contained: the containment guard, lexically and through links.
     if (projectPathEscapesRoot(raw.dir, decl.path, dir)) return null;
-    if (!ioFiles.exists(dir)) {
+    if (!specPathExists(dir)) {
       return decl.as === 'part' ? { unavailable: `the part "${decl.alias}" declared at "${decl.path}" has no directory there` } : null;
     }
     return { dir };
@@ -4163,7 +4093,7 @@ export class SpecWorkspace {
    * and record the ScannedPart with its content digest.
    */
   private readPart(raw: RawRoot, decl: MemberDeclarationRead, dir: string, commit: string | undefined): void {
-    const paths = aiPathsAt(dir);
+    const paths = specPathsAt(dir);
     this.scanVisitedConfigFiles.push(paths.projectConfig());
     const config = configAt(dir);
     const partOf = config?.partOf ?? null;
@@ -4172,7 +4102,7 @@ export class SpecWorkspace {
       this.memberProblem(raw, 'kind-mismatch', decl.alias, `the member "${decl.alias}" is a part, and its \`use\` imports nothing: a part's names are already this project's own — drop the \`use\``);
     }
     const files = this.readSpecDocuments(raw, paths.specsDir(), null, dir);
-    const provenance = commit ?? (decl.storage === 'path' ? headAcross(raw.dir, dir) : undefined);
+    const provenance = commit ?? (decl.storage === 'path' ? commitAcross(raw.dir, dir) : undefined);
     raw.record.parts.push({
       alias: decl.alias,
       storage: decl.storage,
@@ -4257,7 +4187,7 @@ export class SpecWorkspace {
     // Track every visited specs dir (even absent ones, so their later creation
     // is picked up) for the freshness signature.
     this.scanVisitedSpecDirs.push(specsDir);
-    if (!pathExists(specsDir)) return [];
+    if (!specPathExists(specsDir)) return [];
     const index = raw.index;
     // The first declaration of a key in one root stays; a second is a duplicate.
     const keep = <T extends { id: string }>(kind: keyof SpecIndex['paths'], list: T[], spec: T, file: string): void => {
@@ -4612,7 +4542,7 @@ export class SpecWorkspace {
     let best: RawRoot | undefined;
     let depth = -1;
     for (const raw of this.cachedRawRoots) {
-      const homes = [aiPathsAt(raw.dir).specsDir(), ...raw.record.parts.map((p) => p.directory).filter((d): d is string => d !== undefined)];
+      const homes = [specPathsAt(raw.dir).specsDir(), ...raw.record.parts.map((p) => p.directory).filter((d): d is string => d !== undefined)];
       for (const home of homes) {
         if (isWithin(home, file) && path.resolve(home).length > depth) {
           best = raw;
@@ -4694,7 +4624,7 @@ export class SpecWorkspace {
     this.assertHomeWritable(file);
     this.assertHomeInReach(file, kind, null);
     const part = this.partHolding(file)?.part;
-    return removeSpecFile(file, part?.directory ? aiPathsAt(part.directory).specsDir() : this.paths.specsDir());
+    return removeSpecFile(file, part?.directory ? specPathsAt(part.directory).specsDir() : this.paths.specsDir());
   }
 
   // -------------------------------------------------------------------------
@@ -4864,7 +4794,7 @@ export class SpecWorkspace {
   private referenceRespellingsOf(kind: WritableSpecKind, id: string, delta: Record<string, unknown>): { position: string; from: string; to: string }[] {
     if (kind === 'system') return [];
     const file = this.storedFileOf(kind, id);
-    if (!file || !pathExists(file)) return [];
+    if (!file || !specPathExists(file)) return [];
     let stored: Record<string, unknown>;
     try {
       stored = JSON.parse(JSON.stringify(readSpecFile(file))) as Record<string, unknown>;
@@ -4979,10 +4909,10 @@ export class SpecWorkspace {
     const project = root.namespace;
     const rel = path.relative(boundDir, root.directory).split(path.sep).join('/') || '.';
     const base = { alias, project, root: rel, source: 'member' as const };
-    const file = aiPathsAt(root.directory).specsSystem();
+    const file = specPathsAt(root.directory).specsSystem();
     let system: SystemSpec | null = null;
     try {
-      system = pathExists(file) ? SystemSpecSchema.parse(readSpecFile(file)) : null;
+      system = specPathExists(file) ? SystemSpecSchema.parse(readSpecFile(file)) : null;
     } catch (e) {
       return { ...base, problem: `the member "${alias}" (project ${project}) has an L0 that cannot be read: ${String((e as Error)?.message ?? e).split('\n')[0]}` };
     }
@@ -5212,13 +5142,13 @@ export class SpecWorkspace {
   /** The specs folder of the root (the bound project or the part) holding a file. */
   private specsFolderHolding(file: string): string {
     const part = this.partHolding(file)?.part;
-    return part?.directory ? aiPathsAt(part.directory).specsDir() : this.paths.specsDir();
+    return part?.directory ? specPathsAt(part.directory).specsDir() : this.paths.specsDir();
   }
 
   /** The flat-layout folder of one kind in the root holding a file. */
   private flatFolderHolding(file: string, kind: 'subsystems' | 'components' | 'interfaces' | 'implementations'): string {
     const part = this.partHolding(file)?.part;
-    const at = part?.directory ? aiPathsAt(part.directory) : this.paths;
+    const at = part?.directory ? specPathsAt(part.directory) : this.paths;
     return kind === 'subsystems' ? at.specsSubsystemsDir()
       : kind === 'components' ? at.specsComponentsDir()
         : kind === 'interfaces' ? at.specsInterfacesDir() : at.specsImplementationsDir();
@@ -5444,7 +5374,7 @@ export class SpecWorkspace {
       if (subPath.endsWith('.index.yaml')) return path.join(path.dirname(subPath), 'types', `${localId}.yaml`);
     }
     const part = this.partHolding(stored)?.part;
-    const typesDir = part?.directory ? aiPathsAt(part.directory).specsTypesDir() : this.paths.specsTypesDir();
+    const typesDir = part?.directory ? specPathsAt(part.directory).specsTypesDir() : this.paths.specsTypesDir();
     return path.join(typesDir, `${localId}.yaml`);
   }
 
@@ -5508,7 +5438,7 @@ export class SpecWorkspace {
 
   loadSystemSpec(): SystemSpec | null {
     const p = this.paths.specsSystem();
-    if (!pathExists(p)) return null;
+    if (!specPathExists(p)) return null;
     const problem = this.systemSpecProblem();
     if (problem === null) return SystemSpecSchema.parse(readSpecFile(p));
     // One line that says what is wrong, said once however often the L0 is read.
@@ -5526,7 +5456,7 @@ export class SpecWorkspace {
    */
   systemSpecProblem(): string | null {
     const p = this.paths.specsSystem();
-    if (!pathExists(p)) return null;
+    if (!specPathExists(p)) return null;
     let raw: unknown;
     try {
       raw = readSpecFile(p);
@@ -5535,7 +5465,7 @@ export class SpecWorkspace {
       return `it is not valid YAML (${first})`;
     }
     if (raw === undefined || raw === null || raw === '') {
-      const text = ioFiles.readText(p);
+      const text = readSpecText(p) ?? '';
       return text.trim() === '' ? 'the file is empty' : 'it holds null, not an L0 mapping';
     }
     if (typeof raw !== 'object' || Array.isArray(raw)) return `it holds ${Array.isArray(raw) ? 'a list' : `a ${typeof raw}`}, not an L0 mapping`;
@@ -5576,7 +5506,7 @@ export class SpecWorkspace {
     if (pathSafeIdProblem(id) !== null) return null;
 
     const p = this.getSubsystemPath(id);
-    if (!pathExists(p)) return null;
+    if (!specPathExists(p)) return null;
     try {
       const raw = readSpecFile(p);
       refuseV5Forms('subsystem', raw);
@@ -5798,7 +5728,7 @@ export class SpecWorkspace {
     if (pathSafeIdProblem(id) !== null) return null;
 
     const p = this.getComponentPath(id);
-    if (!pathExists(p)) return null;
+    if (!specPathExists(p)) return null;
     try {
       const raw = readSpecFile(p) as Record<string, unknown>;
       if (!storedUnder(raw.id, id)) return null;
@@ -5950,7 +5880,7 @@ export class SpecWorkspace {
     if (pathSafeIdProblem(id) !== null) return null;
 
     const p = this.getInterfacePath(id);
-    if (!pathExists(p)) return null;
+    if (!specPathExists(p)) return null;
     try {
       const raw = readSpecFile(p) as Record<string, unknown>;
       if (!storedUnder(raw.id, id)) return null;
@@ -6071,7 +6001,7 @@ export class SpecWorkspace {
     if (pathSafeIdProblem(id) !== null) return null;
 
     const p = this.getImplementationPath(id);
-    if (!pathExists(p)) return null;
+    if (!specPathExists(p)) return null;
     try {
       const raw = readSpecFile(p) as Record<string, unknown>;
       if (!storedUnder(raw.id, id)) return null;
@@ -6359,7 +6289,7 @@ export class SpecWorkspace {
     let at = path.dirname(fromDir);
     // The specs folder the group left: the project's, or the part's it sat in.
     const leftPart = this.partHolding(fromIndex)?.part.directory;
-    const root = path.resolve(leftPart ? aiPathsAt(leftPart).specsDir() : this.paths.specsDir());
+    const root = path.resolve(leftPart ? specPathsAt(leftPart).specsDir() : this.paths.specsDir());
     while (path.resolve(at) !== root && path.resolve(at).startsWith(root) && ioFiles.exists(at) && ioFiles.list(at).length === 0) {
       ioFiles.removeEmptyDir(at);
       at = path.dirname(at);
@@ -6821,7 +6751,7 @@ export class SpecWorkspace {
     if (kind !== 'system') return index.paths[kind as keyof SpecIndex['paths']]?.[id];
     const key = id === 'system' ? '' : id;
     const root = this.cachedRawRoots.find((r) => r.record.namespace === key);
-    return root ? aiPathsAt(root.dir).specsSystem() : undefined;
+    return root ? specPathsAt(root.dir).specsSystem() : undefined;
   }
 
   /** The write preparation of one kind: what the typed writer serializes. */
@@ -6963,7 +6893,7 @@ export class SpecWorkspace {
     const files = new Set<string>();
 
     const sysPath = this.paths.specsSystem();
-    if (pathExists(sysPath)) {
+    if (specPathExists(sysPath)) {
       files.add(path.resolve(sysPath));
     }
 
@@ -6974,9 +6904,8 @@ export class SpecWorkspace {
     }
 
     for (const file of files) {
-      if (ioFiles.exists(file)) {
-        snapshot.set(file, ioFiles.readText(file));
-      }
+      const text = readSpecText(file);
+      if (text !== null) snapshot.set(file, text);
     }
 
     return snapshot;
@@ -6988,7 +6917,7 @@ export class SpecWorkspace {
 
   findLegacySpecFiles(): { path: string; expected: string }[] {
     const specsDir = this.paths.specsDir();
-    if (!pathExists(specsDir)) return [];
+    if (!specPathExists(specsDir)) return [];
     const files = listSpecFiles(specsDir);
     const legacy: { path: string; expected: string }[] = [];
     for (const f of files) {

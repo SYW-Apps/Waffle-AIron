@@ -44,7 +44,7 @@ import type {
 //
 // Two layers live here, mirroring the spec tree:
 //
-//   1. Policy Repository (store + registry + index + facade) — the durable,
+//   1. Policy Repository (store + registry + facade) — the durable,
 //      single-record instance pack/profile policy at <dataDir>/pack-policy.json.
 //      Exported as getPackPolicyRecord / setPackPolicyRecord: pure storage, no
 //      authorization, no null-substitution. The registry stamps updatedAt
@@ -111,11 +111,6 @@ function updatePackPolicy(
   });
 }
 
-/** policy_index.getPackPolicy: the active record as stored, or null. */
-function indexGetPackPolicy(dataDir: string): InstancePackPolicy | null {
-  return storeLoadPackPolicy(dataDir);
-}
-
 /**
  * policy_registry.setPackPolicy. Stamp updatedAt server-side (preserving the
  * orchestrator-supplied updatedBy and the caller's lists/posture verbatim),
@@ -127,9 +122,9 @@ function registrySetPackPolicy(dataDir: string, policy: InstancePackPolicy): Ins
   return stored;
 }
 
-/** policy_repository.getPackPolicy: forwards to the policy index. */
+/** policy_repository.getPackPolicy: forwards to the policy store. */
 export function getPackPolicyRecord(dataDir: string): InstancePackPolicy | null {
-  return indexGetPackPolicy(dataDir);
+  return storeLoadPackPolicy(dataDir);
 }
 
 /** policy_repository.setPackPolicy: forwards to the policy registry. */
@@ -180,12 +175,20 @@ function assertAdminApiMode(value: unknown, where: string): void {
 }
 
 /**
- * Read the persisted instance exposure policy, or null when none has ever been
- * configured (callers substitute the safe default — web UI off, TLS required);
+ * policy_repository.getExposurePolicy: forwards to the policy store. The
+ * persisted instance exposure policy, or null when none has ever been configured
+ * (callers substitute the safe default — web UI off, TLS required).
+ */
+export function getExposurePolicyRecord(dataDir: string): HostExposurePolicy | null {
+  return storeLoadExposurePolicy(dataDir);
+}
+
+/**
+ * policy_store.loadExposure. Read exposure-policy.json fresh: null when absent;
  * an unreadable file, structurally invalid JSON or an adminApiMode other than
  * enabled or disabled fails with a storage error naming the path.
  */
-export function getExposurePolicyRecord(dataDir: string): HostExposurePolicy | null {
+function storeLoadExposurePolicy(dataDir: string): HostExposurePolicy | null {
   const p = exposurePolicyPath(dataDir);
   let raw: string;
   try {
@@ -320,14 +323,18 @@ function updateIdentityProviders(
   });
 }
 
-/**
- * policy_store.load → policy_index.listIdentityProviders →
- * policy_repository.listIdentityProviders. Read every configured identity
- * provider. A missing file yields an empty collection (none ever configured); an
- * unreadable file or structurally invalid JSON fails with a storage error naming
- * the path (losing a persisted provider would silently disable sign-in).
- */
+/** policy_repository.listIdentityProviders: forwards to the policy store. */
 export function listIdentityProviderRecords(dataDir: string): IdentityProviderConfig[] {
+  return storeLoadIdentityProviders(dataDir);
+}
+
+/**
+ * policy_store.loadIdentityProviders. Read identity-providers.json fresh. A
+ * missing file yields an empty collection (none ever configured); an unreadable
+ * file or structurally invalid JSON fails with a storage error naming the path
+ * (losing a persisted provider would silently disable sign-in).
+ */
+function storeLoadIdentityProviders(dataDir: string): IdentityProviderConfig[] {
   const p = identityProvidersPath(dataDir);
   let raw: string;
   try {

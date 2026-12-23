@@ -205,7 +205,7 @@ describe('directEdgeRefusals agrees with the edge rules', () => {
         const declared = run([rule], { components, interfaces, implementations }).map(i => i.code);
         const ctx = context({ components, interfaces, implementations });
         const predicted = directEdgeRefusals(ctx, ctx.componentMap.get('harbor-caller')!, ctx.componentMap.get('harbor-target')!, 'touch')
-          .filter(c => c === 'PORTAL_WRITE_SHORTCUT' || c === 'SUPERVISOR_WRITE_SHORTCUT');
+          .filter(c => c === 'PORTAL_WRITE_SHORTCUT' || c === 'PORTAL_READ_SHORTCUT' || c === 'SUPERVISOR_WRITE_SHORTCUT');
         if (declared.join() !== predicted.join()) disagreements.push(`${callerType} → ${targetType}.touch (${effect ?? 'untagged'}): rule [${declared}] predicate [${predicted}]`);
       }
     }
@@ -224,19 +224,21 @@ describe('directEdgeRefusals agrees with the edge rules', () => {
 // ---------------------------------------------------------------------------
 
 /** tracking-portal → shipment-lookup (forwarder) → the given target and method, plus whatever else the case adds. */
-function forwarderTree(target: unknown, targetContract: unknown, targetMethod: string, extra: Partial<Tree> & { lookup?: Extra; callerMethods?: Extra[] } = {}): Tree {
+function forwarderTree(target: unknown, targetContract: unknown, targetMethod: string, extra: Partial<Tree> & { lookup?: Extra; callerMethods?: Extra[]; callerType?: string } = {}): Tree {
   const targetId = (target as { id: string }).id;
+  // The caller: the tracking portal, or (callerType Orchestrator) the tracking desk's workflow.
+  const callerId = extra.callerType === 'Orchestrator' ? 'tracking-desk' : 'tracking-portal';
   return {
     subsystems: extra.subsystems,
     extensions: extra.extensions,
     components: [
-      comp('tracking-portal', 'Portal', { dependsOn: ['shipment-lookup'] }),
+      comp(callerId, extra.callerType ?? 'Portal', { dependsOn: ['shipment-lookup'] }),
       comp('shipment-lookup', 'Orchestrator', { dependsOn: [targetId], ...(extra.lookup ?? {}) }),
       target,
       ...(extra.components ?? []),
     ],
     interfaces: [
-      intf('itracking_portal', 'tracking-portal', [{ name: 'trackShipment' }]),
+      intf('itracking_portal', callerId, [{ name: 'trackShipment' }]),
       intf('ishipment_lookup', 'shipment-lookup', [{ name: 'findShipment' }]),
       targetContract,
       ...(extra.interfaces ?? []),
@@ -261,12 +263,12 @@ const adapterContract = intf('icarrier_adapter', 'carrier-adapter', [{ name: 'fe
 const findings = (tree: Tree) => run([removableForwarderRule], tree).filter(i => i.code === 'REMOVABLE_FORWARDER');
 
 describe('removable-forwarder — REMOVABLE_FORWARDER', () => {
-  it('fires when the portal could read the repository itself, naming the forwarder, the caller and the target', () => {
-    const issues = findings(forwarderTree(repository, repositoryContract, 'loadShipment'));
+  it('fires when a workflow could read the repository itself, naming the forwarder, the caller and the target', () => {
+    const issues = findings(forwarderTree(repository, repositoryContract, 'loadShipment', { callerType: 'Orchestrator' }));
     expect(issues).toHaveLength(1);
     expect(issues[0].severity).toBe('warning');
     expect(issues[0].specId).toBe('shipment-lookup');
-    expect(issues[0].message).toContain('"tracking-portal" may call "shipment-repository" directly');
+    expect(issues[0].message).toContain('"tracking-desk" may call "shipment-repository" directly');
     expect(issues[0].message).toContain('shipment-lookup.findShipment passes the call to shipment-repository.loadShipment');
     expect(issues[0].message).toContain('lint.allow for REMOVABLE_FORWARDER');
   });
@@ -280,10 +282,11 @@ describe('removable-forwarder — REMOVABLE_FORWARDER', () => {
     expect(findings(forwarderTree(adapter, adapterContract, 'fetchPosition', { extensions }))).toHaveLength(1);
   });
 
-  it('stays silent in front of a write- or lifecycle-effect facade method, and fires in front of an untagged one, as the write-shortcut rule reads them', () => {
+  it('stays silent between a Portal and any facade method: a write is the write shortcut, a read or an untagged method the read shortcut', () => {
     expect(findings(forwarderTree(repository, repositoryContract, 'recordScan'))).toEqual([]);
     expect(findings(forwarderTree(repository, intf('ishipment_repository', 'shipment-repository', [{ name: 'closeShipment', effect: 'lifecycle' }]), 'closeShipment'))).toEqual([]);
-    expect(findings(forwarderTree(repository, repositoryContract, 'describeShipment'))).toHaveLength(1);
+    expect(findings(forwarderTree(repository, repositoryContract, 'describeShipment'))).toEqual([]);
+    expect(findings(forwarderTree(repository, repositoryContract, 'loadShipment'))).toEqual([]);
   });
 
   it('stays silent when one caller could not make the call itself', () => {
@@ -317,7 +320,8 @@ describe('removable-forwarder — REMOVABLE_FORWARDER', () => {
   });
 
   it('reads a Portal dispatch binding as a caller', () => {
-    const tree = forwarderTree(repository, repositoryContract, 'loadShipment', {
+    const rates = comp('rate-desk', 'Orchestrator');
+    const tree = forwarderTree(rates, intf('irate_desk', 'rate-desk', [{ name: 'quote' }]), 'quote', {
       callerMethods: [{ name: 'trackShipment', narrative: [{ stepNumber: 1, type: 'local', description: 'Route through the dispatch table.' }] }],
     });
     (tree.components[0] as Extra).dispatch = [{ capability: 'track', component: 'shipment-lookup', method: 'findShipment' }];
