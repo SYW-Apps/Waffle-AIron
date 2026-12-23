@@ -5014,15 +5014,17 @@ methods:
           Registry owns members, or carries a component field the fold does not merge (anything
           beyond id, name, description, subsystem, group, componentType, owns, dependsOn, settings,
           lint, status and timestamps); its owner would come to own a store another owner already
-          holds (SHARED_OWNED_MEMBER); the store lives in another subsystem than the Registry; a
-          dependency other than the store is not a Store, an Adapter or pure logic (an Orchestrator
-          whose dependencyClass is pure) — what a Store may hold (the store lives in the Registry's
-          subsystem, so an edge the Registry holds crosses no other boundary on the store); its
-          contract implements an abstraction; an implementation of it carries bindings, a router or
-          settingBindings, which belong to one component's realization; two of its contracts declare
-          one method name; the store's contracts already declare one of its method names; or the
-          store's settings hold a different setting of one of its setting names — each read, in a
-          plan, from view
+          holds (SHARED_OWNED_MEMBER), or a standalone store a component outside the owner — other
+          than the Registry and the owner's own members — depends on (that dependant would reach a
+          private member: VISIBILITY_VIOLATION or SUPERVISION_STATE_INTRUSION); the store lives in
+          another subsystem than the Registry; a dependency other than the store is not a Store, an
+          Adapter or pure logic (an Orchestrator whose dependencyClass is pure) — what a Store may
+          hold (the store lives in the Registry's subsystem, so an edge the Registry holds crosses
+          no other boundary on the store); its contract implements an abstraction; an implementation
+          of it carries bindings, a router or settingBindings, which belong to one component's
+          realization; two of its contracts declare one method name; the store's contracts already
+          declare one of its method names; or the store's settings hold a different setting of one
+          of its setting names — each read, in a plan, from view
         type: local
       - stepNumber: 8
         label: refusable
@@ -5289,4 +5291,4 @@ lint:
         - 27 steps counted 2026-12-22 after the type read joined the casing voters (step 7)
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-23T23:08:31.987Z'
+updatedAt: '2026-12-23T23:26:22.734Z'

@@ -22,16 +22,16 @@ fields:
     description: >-
       Each write-path Registry left as it is, as "<registry>: <why>": no single Store to fold into;
       members it owns; a component field the fold does not merge; an owner that would come to own a
-      Store another owner holds; a Store in another subsystem; a dependency a Store may not hold; a
-      contract implementing an abstraction; an implementation carrying bindings, a router or
-      settingBindings; two of its contracts declaring one method name; a method name the Store
-      already declares; a different setting under one of its setting names on the Store (each, in a
-      plan, read from the tree the earlier planned folds leave); a move the method mover refused; or
-      a write that failed — then with how many files (spec files and the project configuration) were
-      put back as they stood before its fold. Each stays REGISTRY_WRITE_PATH until its author
-      resolves it
+      Store another owner holds, or a standalone Store a component outside the owner depends on; a
+      Store in another subsystem; a dependency a Store may not hold; a contract implementing an
+      abstraction; an implementation carrying bindings, a router or settingBindings; two of its
+      contracts declaring one method name; a method name the Store already declares; a different
+      setting under one of its setting names on the Store (each, in a plan, read from the tree the
+      earlier planned folds leave); a move the method mover refused; or a write that failed — then
+      with how many files (spec files and the project configuration) were put back as they stood
+      before its fold. Each stays REGISTRY_WRITE_PATH until its author resolves it
     optional: false
 methods: []
 sourcePath: src/core/registry-fold.ts
 createdAt: '2026-12-23T20:18:21.710Z'
-updatedAt: '2026-12-23T23:01:46.692Z'
+updatedAt: '2026-12-23T23:26:27.619Z'

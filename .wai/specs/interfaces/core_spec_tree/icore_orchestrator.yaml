@@ -1998,37 +1998,40 @@ methods:
       owning it holds exactly one, it depends on several, or its Repository owns several); it owns
       members; it carries a component field the fold does not merge (anything beyond its identity,
       prose, placement, dependencies, settings and lint); its owner would come to own a Store
-      another owner already holds (a block has one owner: SHARED_OWNED_MEMBER); its Store lives in
-      another subsystem than it; a dependency other than its Store is not one a Store may hold
-      (another Store, an Adapter, pure logic); its contract implements an abstraction; an
-      implementation of it carries bindings, a router or settingBindings; two of its contracts
-      declare one method name; the Store already declares one of its method names; or the Store
-      holds a different setting under one of its setting names. In a plan each is read against the
-      stored tree with each fold planned before it applied as the write applies it (its Registry
-      gone, every reference to it naming its Store, the Store holding its methods, joined
-      dependencies and settings), so a plan refuses exactly what the write refuses. It is refused
-      too when the method move refuses it or a write fails (below). Which Registries a Supervisor
-      keeps is component_spec.keptRegistries, the reading registry-shape takes, so the fold folds
-      exactly the Registries the gate calls write paths. A folded Registry's contract methods move
-      onto the Store through moveMethods, each with its implementation entry — narrative, intent,
-      findings and the method-level sourcePath and symbol, so the code it names need not move — its
-      callers' steps, declared calls, dispatch and guard bindings retargeted and its lint allows
-      rekeyed; a call step inside a moved narrative that targets the Store is then a self-call.
-      Every other reference to the Registry is then retargeted to the Store — dependsOn, owns,
-      lifecycle entrypoints, published interfaces, a lint allow's site and covered units — with the
-      duplicates that leaves dropped; its other dependencies and its settings join the Store, its
-      component's lint allows move to the Store, its implementation-level code linkage (injected
-      parameters, reaches, and its harness when the Store names none) joins the Store's
-      implementation, and its component, contracts and implementations are deleted. A write that
-      fails part way puts every spec file and the project configuration (.wai/project.yaml, whose
-      debt register the method move rekeys) back as they stood before that Registry's fold — their
-      bytes are read before its first write; a file it changed is written back, a file it created is
-      removed — refuses that Registry with the error, and goes on with the next. A rerun adds
-      nothing twice: a dependency, setting or lint allow the Store already holds is not added again.
-      Prose is design and is never rewritten: the specs still naming the Registry are listed for
-      their author. A design change: the approval of every spec it touches re-opens and the human
-      re-locks. Idempotent: an applied run leaves no write-path Registry it could fold, so a second
-      run folds nothing. Without apply nothing is written.
+      another owner already holds (a block has one owner: SHARED_OWNED_MEMBER), or a standalone
+      Store that a component outside the owner — other than the Registry and the owner's own members
+      — depends on (the Store would become a private member that dependant may not reach:
+      VISIBILITY_VIOLATION or SUPERVISION_STATE_INTRUSION); its Store lives in another subsystem
+      than it; a dependency other than its Store is not one a Store may hold (another Store, an
+      Adapter, pure logic); its contract implements an abstraction; an implementation of it carries
+      bindings, a router or settingBindings; two of its contracts declare one method name; the Store
+      already declares one of its method names; or the Store holds a different setting under one of
+      its setting names. In a plan each is read against the stored tree with each fold planned
+      before it applied as the write applies it (its Registry gone, every reference to it naming its
+      Store, the Store holding its methods, joined dependencies and settings), so a plan refuses
+      exactly what the write refuses. It is refused too when the method move refuses it or a write
+      fails (below). Which Registries a Supervisor keeps is component_spec.keptRegistries, the
+      reading registry-shape takes, so the fold folds exactly the Registries the gate calls write
+      paths. A folded Registry's contract methods move onto the Store through moveMethods, each with
+      its implementation entry — narrative, intent, findings and the method-level sourcePath and
+      symbol, so the code it names need not move — its callers' steps, declared calls, dispatch and
+      guard bindings retargeted and its lint allows rekeyed; a call step inside a moved narrative
+      that targets the Store is then a self-call. Every other reference to the Registry is then
+      retargeted to the Store — dependsOn, owns, lifecycle entrypoints, published interfaces, a lint
+      allow's site and covered units — with the duplicates that leaves dropped; its other
+      dependencies and its settings join the Store, its component's lint allows move to the Store,
+      its implementation-level code linkage (injected parameters, reaches, and its harness when the
+      Store names none) joins the Store's implementation, and its component, contracts and
+      implementations are deleted. A write that fails part way puts every spec file and the project
+      configuration (.wai/project.yaml, whose debt register the method move rekeys) back as they
+      stood before that Registry's fold — their bytes are read before its first write; a file it
+      changed is written back, a file it created is removed — refuses that Registry with the error,
+      and goes on with the next. A rerun adds nothing twice: a dependency, setting or lint allow the
+      Store already holds is not added again. Prose is design and is never rewritten: the specs
+      still naming the Registry are listed for their author. A design change: the approval of every
+      spec it touches re-opens and the human re-locks. Idempotent: an applied run leaves no
+      write-path Registry it could fold, so a second run folds nothing. Without apply nothing is
+      written.
     signature: 'foldWriteRegistries(apply: bool): registry_fold'
     returns: registry_fold
     params:
@@ -2098,4 +2101,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-23T23:08:46.308Z'
+updatedAt: '2026-12-23T23:26:18.130Z'
