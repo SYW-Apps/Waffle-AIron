@@ -689,10 +689,10 @@ methods:
       shallower and the depth gate therefore skips the code there (UNUSED_METHOD and
       UNUSED_COMPONENT need implementations, as do SETTING_UNUSED — a tree designed only to
       components or interfaces writes no citations — and SETTING_BINDING_UNREALIZED, a code finding;
-      ERROR_UNMAPPED needs interfaces, an expectation held back while a subsystem is designed only
-      to components, whose verbs state no failure types yet); none when the code is judged at that
-      depth. The lint-allows audit reads it to tell an allow the depth does not judge from a stale
-      one
+      ERROR_UNMAPPED and MISSING_CONTRACT need interfaces, expectations held back while a subsystem
+      is designed only to components, where verbs state no failure types and no contract is designed
+      yet); none when the code is judged at that depth. The lint-allows audit reads it to tell an
+      allow the depth does not judge from a stale one
     sourcePath: src/core/rules/depth-gate.ts
   - name: methodCasingOf
     signature: 'methodCasingOf(specId: string): string'
@@ -735,4 +735,4 @@ methods:
     sourcePath: src/core/rules/request-pipeline.ts
 sourcePath: src/core/rules/types.ts
 createdAt: '2026-07-14T18:57:12.033Z'
-updatedAt: '2026-12-19T19:13:20.111Z'
+updatedAt: '2026-12-23T07:26:33.474Z'

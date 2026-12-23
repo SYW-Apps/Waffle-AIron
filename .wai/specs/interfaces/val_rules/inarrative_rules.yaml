@@ -12,7 +12,10 @@ methods:
       an implementation declares is defined on the contract it realizes, and every contract method
       has an implementation. An abstraction's implementation is the exception to the second half: it
       carries code linkage only and its methods are realized by declaration, so it owes no method
-      entries; any it lists must still be on the contract.
+      entries; any it lists must still be on the contract. A component this project holds that no
+      contract is declared for is said as a notice (MISSING_CONTRACT), so a design that validates
+      clean cannot mean that nothing was designed: an expectation the depth gate holds back while
+      the component's subsystem is designed only to components.
     signature: 'contractSymmetry(ctx: RuleContext): void'
     returns: void
     params:
@@ -26,6 +29,9 @@ methods:
       - code: MISSING_IMPLEMENTATION_METHOD
         severity: error
         summary: Contract method missing from the implementation
+      - code: MISSING_CONTRACT
+        severity: notice
+        summary: 'A component no contract is declared for: what it offers is not designed yet'
   - name: narrativeTargetReferences
     description: >-
       Rule narrative-target-references. A narrative call, dispatch or register step must name a
@@ -373,4 +379,4 @@ methods:
         summary: A declared setting is cited by no step, step-less method or auth.from of its component
 status: complete
 createdAt: '2026-09-14T06:06:18.256Z'
-updatedAt: '2026-12-14T22:19:53.441Z'
+updatedAt: '2026-12-23T07:19:47.658Z'

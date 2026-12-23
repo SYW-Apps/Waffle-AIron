@@ -1206,16 +1206,17 @@ methods:
       other than string (int, float or bool), since spellings travel as strings; an `as` that is not
       one of the primitives string, int, float or bool; a `regex` that does not compile as a regular
       expression (it is exported as the OpenAPI pattern, which every client compiles); an open value
-      (a named scalar holding any) that names no `format`, or that states `as`, `grammar`, `regex`,
-      `timeZone` or `spellings` (it is opaque: only its format says how it travels); a `format` on
-      any other named scalar; and two values of one enum whose wire spellings — a value's wire, else
-      its name — are the same, judged only among the values that state `wire` and the values whose
-      name a stated wire spelling would collide with, so a reader could not tell them apart. Two
-      values sharing a name where no wire is stated are no wire fault: a duplicated value name is
-      the enum rule's business. The time zone's name is not checked against the IANA list: the list
-      differs per runtime, and a wrong zone is the implementer's to catch where the code reads it.
-      Judged on every type of the project whatever its status: a wire format a reader cannot honour
-      is unsound, not unfinished. Pure.
+      (a named scalar holding any) that names no `format`, or one that is no format name (lower-case
+      letters, digits, `.`, `+` and `-`, starting with a letter), or that states `as`, `grammar`,
+      `regex`, `timeZone` or `spellings` (it is opaque: only its format says how it travels); a
+      `format` on any other named scalar; and two values of one enum whose wire spellings — a
+      value's wire, else its name — are the same, judged only among the values that state `wire` and
+      the values whose name a stated wire spelling would collide with, so a reader could not tell
+      them apart. Two values sharing a name where no wire is stated are no wire fault: a duplicated
+      value name is the enum rule's business. The time zone's name is not checked against the IANA
+      list: the list differs per runtime, and a wrong zone is the implementer's to catch where the
+      code reads it. Judged on every type of the project whatever its status: a wire format a reader
+      cannot honour is unsound, not unfinished. Pure.
     signature: 'wireFormats(ctx: RuleContext): void'
     returns: void
     params:
@@ -1229,8 +1230,9 @@ methods:
           A wire format no reader can honour: wire on anything but a named scalar, a time zone on a
           type holding no date or datetime, bool spellings on a type holding no bool, spelling true
           and false alike, or beside an `as` other than string, an `as` that is not a primitive, a
-          regex that does not compile, an open value naming no format or narrowing it, a format on
-          another named scalar, or two enum values sharing one wire spelling
+          regex that does not compile, an open value naming no format, one that is no format name,
+          or narrowing it, a format on another named scalar, or two enum values sharing one wire
+          spelling
   - name: settingTypes
     description: >-
       Rule setting-types. Run right after setting-declarations. Judges each component setting's type
@@ -1281,4 +1283,4 @@ methods:
           holds, or one of its enum's values
 status: complete
 createdAt: '2026-09-14T06:05:51.190Z'
-updatedAt: '2026-12-22T23:25:33.945Z'
+updatedAt: '2026-12-23T07:19:57.374Z'

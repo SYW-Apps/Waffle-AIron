@@ -47,11 +47,13 @@ fields:
   - name: format
     type: string
     description: >-
-      The encoding whose values an open value admits, any value it can encode (msgpack, json, cbor).
-      Only on a named scalar holding any, which must name one (WIRE_FORMAT_INVALID otherwise). It
-      names the encoding for readers, briefs and the OpenAPI export; wairon reads nothing inside it
+      The encoding whose values an open value admits, any value it can encode, as a format name:
+      lower-case letters, digits, `.`, `+` and `-`, starting with a letter (msgpack, json, cbor), so
+      one encoding has one spelling and two consumers pinning it compare alike. Only on a named
+      scalar holding any, which must name one (WIRE_FORMAT_INVALID otherwise). It names the encoding
+      for readers, briefs and the OpenAPI export; wairon reads nothing inside it
     optional: true
 methods: []
 sourcePath: src/models/specs.ts
 createdAt: '2026-12-14T22:18:50.033Z'
-updatedAt: '2026-12-22T23:10:24.267Z'
+updatedAt: '2026-12-23T07:19:55.773Z'

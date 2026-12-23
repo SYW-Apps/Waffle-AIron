@@ -622,7 +622,8 @@ methods:
       (`number`: int or float?). A type may also CLAIM code: a sourcePath names the file holding its
       declaration and a symbol binds the code-level name, and the file must then resolve with the
       declaration anchored in it. The answer carries the write receipt as structured content beside
-      the sentence.
+      the sentence. The input may state the spec's lifecycle status, so a type can be authored
+      straight at design or complete instead of being born draft.
     signature: 'addType(spec: TypeSpec, dryRun?: bool): SpecWriteReceipt'
     returns: SpecWriteReceipt
     params:
@@ -1984,4 +1985,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-22T23:09:58.162Z'
+updatedAt: '2026-12-23T07:26:29.313Z'
