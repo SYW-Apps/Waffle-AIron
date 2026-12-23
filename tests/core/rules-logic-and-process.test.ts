@@ -76,7 +76,7 @@ const SHAPE_CODES: ReadonlySet<string> = new Set([
   'INVALID_DEPENDENCY_REFERENCE', 'EXTERNAL_CHECK_UNAVAILABLE', 'SURFACE_REF_AMBIGUOUS',
   'CROSS_SUBSYSTEM_NON_ADAPTER', 'CROSS_SUBSYSTEM_PRIVATE_ACCESS', 'CROSS_SUBSYSTEM_TARGET_NON_PORTAL',
   'ARCHITECTURE_VIOLATION_PORTAL_DEP', 'ARCHITECTURE_VIOLATION_PORTAL_FORBIDDEN_DEP',
-  'ARCHITECTURE_VIOLATION_STORE_DEP', 'ARCHITECTURE_VIOLATION_REGISTRY_DEP', 'ARCHITECTURE_VIOLATION_ADAPTER_DEP',
+  'ARCHITECTURE_VIOLATION_STORE_DEP', 'REGISTRY_WRITE_PATH', 'REGISTRY_UNSUPERVISED', 'ARCHITECTURE_VIOLATION_ADAPTER_DEP',
   'ARCHITECTURE_VIOLATION_INDEX_DEP', 'ARCHITECTURE_VIOLATION_VIEW_DEP', 'PORTAL_WRITE_SHORTCUT',
   'DEPENDENCY_CLASS_VIOLATION', 'ARCHITECTURE_VIOLATION_SUPERVISOR_DEP', 'ACTOR_REACHED_WITHOUT_SUPERVISOR',
   'ARCHITECTURE_VIOLATION_QUERY_DEP',
@@ -156,26 +156,25 @@ describe('logic-dependency-class: an Orchestrator\'s dependencyClass bounds its 
     proj.subsystem('pharmacy-web-ui', 'profile: frontend-reactive');
     proj.component('dose-arbiter', 'pharmacy-web-ui', 'Orchestrator', dependencyClass);
     proj.component('dose-plan-store', 'pharmacy-web-ui', 'Store', 'durability: ram-projection\ndependsOn: [dose-arbiter]');
-    proj.component('dose-plan-registry', 'pharmacy-web-ui', 'Registry', 'dependsOn: [dose-plan-store, dose-arbiter]');
     proj.component('dose-plan-index', 'pharmacy-web-ui', 'Index', 'dependsOn: [dose-plan-store, dose-arbiter]');
     proj.component('pharmacy-db-adapter', 'pharmacy-web-ui', 'Adapter', 'dependsOn: [dose-arbiter]');
     proj.component('dose-summary-view', 'pharmacy-web-ui', 'View', 'dependsOn: [dose-arbiter]');
     const issues = proj.validate();
-    return ['ARCHITECTURE_VIOLATION_STORE_DEP', 'ARCHITECTURE_VIOLATION_REGISTRY_DEP', 'ARCHITECTURE_VIOLATION_INDEX_DEP',
+    return ['ARCHITECTURE_VIOLATION_STORE_DEP', 'ARCHITECTURE_VIOLATION_INDEX_DEP',
       'ARCHITECTURE_VIOLATION_ADAPTER_DEP', 'ARCHITECTURE_VIOLATION_VIEW_DEP']
       .map(code => `${code}:${byCode(issues, code).map(i => i.specId).join(',')}`);
   };
 
-  it('pure logic is allowed under a Store, a Registry, an Index, an Adapter and a View', () => {
+  it('pure logic is allowed under a Store, an Index, an Adapter and a View', () => {
     expect(underEachBlock('dependencyClass: pure')).toEqual([
-      'ARCHITECTURE_VIOLATION_STORE_DEP:', 'ARCHITECTURE_VIOLATION_REGISTRY_DEP:', 'ARCHITECTURE_VIOLATION_INDEX_DEP:',
+      'ARCHITECTURE_VIOLATION_STORE_DEP:', 'ARCHITECTURE_VIOLATION_INDEX_DEP:',
       'ARCHITECTURE_VIOLATION_ADAPTER_DEP:', 'ARCHITECTURE_VIOLATION_VIEW_DEP:',
     ]);
   });
 
   it('a workflow Orchestrator under the same blocks is refused by each of their rules', () => {
     expect(underEachBlock('')).toEqual([
-      'ARCHITECTURE_VIOLATION_STORE_DEP:dose-plan-store', 'ARCHITECTURE_VIOLATION_REGISTRY_DEP:dose-plan-registry',
+      'ARCHITECTURE_VIOLATION_STORE_DEP:dose-plan-store',
       'ARCHITECTURE_VIOLATION_INDEX_DEP:dose-plan-index', 'ARCHITECTURE_VIOLATION_ADAPTER_DEP:pharmacy-db-adapter',
       'ARCHITECTURE_VIOLATION_VIEW_DEP:dose-summary-view',
     ]);
@@ -251,7 +250,7 @@ describe('entrypoint-dependencies: the process layer', () => {
     expect(found[0].message).not.toContain('printer-handle-registry');
   });
 
-  it('names a Registry the Supervisor maintains through lifecycle calls as the by-id alternative, and that Registry draws no REGISTRY_WITHOUT_STORE', () => {
+  it('names a Registry the Supervisor maintains through lifecycle calls as the by-id alternative, and that Registry draws no REGISTRY_UNSUPERVISED', () => {
     const proj = createTempProject();
     proj.subsystem('pharmacy');
     proj.component('refill-workflow', 'pharmacy', 'Orchestrator', 'dependsOn: [label-printer-actor]');
@@ -277,14 +276,14 @@ describe('entrypoint-dependencies: the process layer', () => {
     expect(found.map(i => i.specId)).toEqual(['refill-workflow']);
     expect(found[0].message).toContain('depend on its Supervisor ("printer-supervisor")');
     expect(found[0].message).toContain('"printer-handle-registry", kept by "printer-supervisor"');
-    expect(byCode(issues, 'REGISTRY_WITHOUT_STORE')).toEqual([]);
+    expect(byCode(issues, 'REGISTRY_UNSUPERVISED')).toEqual([]);
   });
 
-  it('control: a standalone Registry no Supervisor maintains still draws REGISTRY_WITHOUT_STORE', () => {
+  it('control: a standalone Registry no Supervisor maintains still draws REGISTRY_UNSUPERVISED', () => {
     const proj = createTempProject();
     proj.subsystem('pharmacy');
     proj.component('printer-handle-registry', 'pharmacy', 'Registry');
-    expect(byCode(proj.validate(), 'REGISTRY_WITHOUT_STORE').map(i => i.specId)).toEqual(['printer-handle-registry']);
+    expect(byCode(proj.validate(), 'REGISTRY_UNSUPERVISED').map(i => i.specId)).toEqual(['printer-handle-registry']);
   });
 
   it('passes when the consumer also depends on a Supervisor that supervises the Actor', () => {

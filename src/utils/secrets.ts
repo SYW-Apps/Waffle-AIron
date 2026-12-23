@@ -4,7 +4,7 @@ import { readJsonForUpdate, replaceFile } from './fs.js';
 import { withFileLock } from './file-lock.js';
 
 // ---------------------------------------------------------------------------
-// Integration secret resolution (secret_write_registry + resolveSecret)
+// Integration secret resolution (secret_store writes + resolveSecret)
 //
 // Secrets (git token, Notion token, diagram signing key) resolve from the
 // data-dir store ($WAIRON_DATA_DIR/auth/secrets.json) first, then env. The store
@@ -77,7 +77,7 @@ export function setSecret(key: string, value: string): void {
   registryWriteSecret(key, value);
 }
 
-/** The write registry's upsert behind setSecret: one locked read-change-write of the whole map. */
+/** secret_store.write behind setSecret: one locked read-change-write of the whole map. */
 function registryWriteSecret(key: string, value: string): void {
   updateStore((store) => ({ ...store, [key]: value }));
 }

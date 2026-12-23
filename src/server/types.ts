@@ -1341,7 +1341,7 @@ export const PASSWORD_SESSION_IDLE_MS = 12 * 60 * 60 * 1000; // 12 hours
  * with a providerId) is the provider's: 7 days. The local-developer session of
  * `wairon dev` (a local-issuer session narrowed to one project, never '*') has
  * none. Any other session is the built-in super-admin's password session: 12
- * hours. Shared by authentication, the registry's prune and the index's due list.
+ * hours. Shared by authentication, the store's prune and the index's due list.
  */
 export function sessionIdleWindowMs(session: WebSession): number | null {
   if (session.providerId) return SSO_SESSION_IDLE_MS;

@@ -17,6 +17,7 @@ import {
   repairTypeSpellings,
   retireTechnologies,
   retireNarrativeDetail,
+  foldWriteRegistries,
   relocateAllows,
   readLockState,
   // Through the core adapter, never ../core/stamp.js or ../utils/ai-guide.js:
@@ -402,6 +403,23 @@ export async function runDoctor(options: DoctorOptions = {}): Promise<void> {
       }
     } catch (e) {
       line(tally, 'warn', `Could not plan the narrative detail retirement: ${e instanceof Error ? e.message : String(e)}`);
+    }
+
+    // ── Write-path Registries ──────────────────────────────────────────────
+    // A Registry is no longer a write path to a Store (7.0), dry-run: each
+    // write-path Registry with the Store it would fold into, and each one the
+    // fold would refuse with why. Silent once the tree holds none.
+    try {
+      const fold = foldWriteRegistries(false);
+      if (fold.folded.length > 0 || fold.refused.length > 0) {
+        console.log(chalk.bold('Write-path Registries'));
+        for (const f of fold.folded) line(tally, 'warn', `${f.registry}: a write path, would fold into Store "${f.store}"${f.methods.length ? ` (${f.methods.join(', ')})` : ''}.`);
+        for (const r of fold.refused) line(tally, 'warn', `${r} — the fold leaves it; resolve it by hand.`);
+        if (fold.folded.length > 0) line(tally, 'warn', 'Run `wairon doctor --fix` to fold them into their Stores (a design change: the human re-locks).');
+        logger.blank();
+      }
+    } catch (e) {
+      line(tally, 'warn', `Could not plan the Registry fold: ${e instanceof Error ? e.message : String(e)}`);
     }
 
     // ── Signatures ─────────────────────────────────────────────────────────
@@ -910,6 +928,25 @@ function repairProjectSpecs(who: string): void {
     }
   } catch (e) {
     console.log(`  ${icon('error')} ${at}Narrative detail retirement failed: ${e instanceof Error ? e.message : String(e)}`);
+  }
+
+  // Fold each write-path Registry into its Store: a Registry is no longer a
+  // write path (7.0). Its methods move with their narratives and code linkage,
+  // every reference follows, its specs go. Before the gate below, so its
+  // findings read the folded tree. A design change: the approval of every spec
+  // it touches re-opens. A Registry it refuses is named with why, never touched.
+  try {
+    const fold = foldWriteRegistries(true);
+    if (fold.folded.length > 0) {
+      console.log(`  ${icon('ok')} ${at}Folded ${fold.folded.length} write-path Registr${fold.folded.length === 1 ? 'y' : 'ies'} into ${fold.folded.length === 1 ? 'its Store' : 'their Stores'}; the approval of each spec touched re-opens:`);
+      for (const f of fold.folded) {
+        console.log(`      ${f.registry} -> ${f.store}: ${f.methods.length} method(s)${f.methods.length ? ` (${f.methods.join(', ')})` : ''}, ${f.retargeted.length} spec(s) retargeted${f.joined.length ? `, dependencies joined: ${f.joined.join(', ')}` : ''}; deleted ${f.deleted.join(', ')}`);
+        if (f.mentions.length > 0) console.log(`        prose still naming "${f.registry}" (reword it): ${f.mentions.join(', ')}`);
+      }
+    }
+    for (const r of fold.refused) console.log(`  ${icon('warn')} ${at}Registry not folded — ${r}`);
+  } catch (e) {
+    console.log(`  ${icon('error')} ${at}Registry fold failed: ${e instanceof Error ? e.message : String(e)}`);
   }
 
   // Move the component allows of UNUSED_METHOD onto the contract methods the

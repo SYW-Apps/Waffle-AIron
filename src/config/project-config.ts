@@ -57,9 +57,9 @@ import { cloneRegistryOver, cloneRepositoryOver, type CloneRepository } from './
 // state takes. This one module realizes the facade and its four owned members
 // (N:1 sourcePath):
 //
-//   project_config_repository   the only way in: reads → index, writes → registry
+//   project_config_repository   the only way in: reads → index, writes → store
 //   project_config_index        the read path, projected from the store
-//   project_config_registry     one intent-level write per method, via the store
+//   project_config_store        also the intent-level writes, one per method (the write path folded into it in 7.0)
 //   project_config_store        read-through holding; round-trips unknown keys
 //   project_config_fs_adapter   raw YAML in and out, nothing else
 //
@@ -111,7 +111,7 @@ export interface ProjectConfigRepository extends CloneRepository {
 /** iproject_config_index — the read half of the facade. */
 type ProjectConfigIndex = Pick<ProjectConfigRepository, 'load' | 'exists' | 'declaresGlobalPacks' | 'specsDir'>;
 
-/** iproject_config_registry — the write half of the facade. */
+/** project_config_store's writes (the write path folded into it in 7.0) — the write half of the facade. */
 type ProjectConfigRegistry = Omit<ProjectConfigRepository, keyof ProjectConfigIndex>;
 
 // ── project_config_fs_adapter ───────────────────────────────────────────────
@@ -437,7 +437,7 @@ function rewriteScalarsInText(text: string, edits: ScalarEdit[], root: string): 
 
 // ── the comment-preserving document write (F82) ─────────────────────────────
 //
-// Every registry save used to re-serialize a plain object, which dropped every
+// Every configuration save used to re-serialize a plain object, which dropped every
 // comment in the file — the debt register's carried-group notes among them.
 // The write is now an edit: the file is parsed with the `yaml` package (v2)
 // into its node tree, whose nodes carry their comments and the exact source
@@ -906,7 +906,7 @@ function overlayLevel(
   return out;
 }
 
-// ── project_config_registry ─────────────────────────────────────────────────
+// ── project_config_store ─────────────────────────────────────────────────
 
 /**
  * What an absent `extensions.useGlobalPacks` means: the schema's own default, read

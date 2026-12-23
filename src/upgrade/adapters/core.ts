@@ -18,6 +18,8 @@ export {
   retireTechnologies,
   // The retirement of the narrative detail dial from the tree (spec_maintenance_portal).
   retireNarrativeDetail,
+  // The fold of each write-path Registry into its Store (spec_maintenance_portal).
+  foldWriteRegistries,
   // One change to the bound (rehearsal) root's own settings: the practice the upgrade selects.
   reviseProject,
   // The walk up to the project that declares the bound root as its member: a root with none is its family's top.

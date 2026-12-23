@@ -151,7 +151,7 @@ export function bindScope(
 ): GitBackingBinding {
   const principal = requirePrincipal(cfg, credential);
   // The shape check precedes the unit lookup so a scope-less 'unit' binding
-  // reports its actual defect (the registry re-validates on write).
+  // reports its actual defect (the store re-validates on write).
   if (binding.scopeKind === 'unit' && !binding.scopeId) {
     throw new Error("A 'unit' backing binding must name its scopeId (the qualified unit id).");
   }

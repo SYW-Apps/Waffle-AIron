@@ -1051,7 +1051,7 @@ const BLOCK_NOUNS: ReadonlySet<string> = new Set([
 /**
  * component_spec.headNoun — the last word of the component's id, which names
  * what the component IS: the head noun of "pack_store_adapter" is "adapter",
- * and of "credential_write_registry" is "registry". Qualifiers before it name
+ * and of "share_snapshot_store" is "store". Qualifiers before it name
  * what the component works on, so only the head noun says what it IS.
  */
 export function headNoun(component: Pick<ComponentSpec, 'id'>): string {

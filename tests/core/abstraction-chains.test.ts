@@ -432,13 +432,13 @@ describe('exemptions of an abstraction implementation', () => {
     expect(issues.filter((i) => i.code === 'INTENT_FLOOR' && /notice_sender_impl|channel_sender_impl/.test(i.message))).toEqual([]);
   });
 
-  it('never judges an abstract Registry as lacking a Store', () => {
+  it('never judges an abstract Registry as unsupervised', () => {
     const tree = chain();
     for (const c of tree.components!) if (['notice-sender', 'channel-sender', 'email-sender', 'sms-sender'].includes(c.id as string)) c.componentType = 'Registry';
     const issues = issuesOf(tree);
-    expect(issues.filter((i) => i.code === 'REGISTRY_WITHOUT_STORE' && (i.specId === 'notice-sender' || i.specId === 'channel-sender'))).toEqual([]);
-    // the concrete implementers still need a Store
-    expect(issues.some((i) => i.code === 'REGISTRY_WITHOUT_STORE' && i.specId === 'email-sender')).toBe(true);
+    expect(issues.filter((i) => i.code === 'REGISTRY_UNSUPERVISED' && (i.specId === 'notice-sender' || i.specId === 'channel-sender'))).toEqual([]);
+    // the concrete implementers are still judged
+    expect(issues.some((i) => i.code === 'REGISTRY_UNSUPERVISED' && i.specId === 'email-sender')).toBe(true);
   });
 });
 

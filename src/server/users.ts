@@ -8,14 +8,14 @@ import { withFileLock } from '../utils/file-lock.js';
 // User Repository (sdd_host)
 //
 // File-backed durable state for hosted human and service-principal accounts at
-// <dataDir>/users.json, mirroring the credential registry's storage convention.
+// <dataDir>/users.json, mirroring the credential store's storage convention.
 //
-// Internally this is the owned store / registry / index triad from the specs:
+// Internally this is the owned store / index pair from the specs:
 //   - store    (loadStore / replaceAll): authoritative record set, disk-backed.
-//   - registry (registryUpsert/…):       the write path — mutate + atomic swap.
+//   - store writes (registryUpsert/…):       the folded write path — mutate + atomic swap.
 //   - index    (indexGetById/…):         the read path — pure projection.
 // The exported functions are the user_repository facade: pure 1:1 forwarding of
-// reads to the index and writes to the registry, with no logic of their own.
+// reads to the index and writes to the store, with no logic of their own.
 // ---------------------------------------------------------------------------
 
 /** Lifecycle statuses a hosted user may hold. The status axis is `active` | `inactive` (per hosted_user_record), and nothing else is stored or accepted
@@ -58,7 +58,7 @@ function loadStore(dataDir: string): HostedUserRecord[] {
 /**
  * Swap the authoritative set to the supplied complete record set in one atomic
  * write-temp-then-rename, so a crash never truncates the file and readers never
- * observe a half-written state. Only called by the registry after a mutation.
+ * observe a half-written state. Only called by the store after a mutation.
  */
 function update(dataDir: string, change: (records: HostedUserRecord[]) => HostedUserRecord[]): HostedUserRecord[] {
   const p = storePath(dataDir);
@@ -75,7 +75,7 @@ function update(dataDir: string, change: (records: HostedUserRecord[]) => Hosted
   });
 }
 
-// ── Registry (write path) ──────────────────────────────────────────────────
+// ── store writes (write path, folded into the store in 7.0) ──────────────────────────────────────────────────
 
 /**
  * Merge the record into the current set by id — inserting when absent, replacing

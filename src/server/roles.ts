@@ -11,9 +11,9 @@ import { withFileLock } from '../utils/file-lock.js';
 // File-backed durable state for permission-role definitions at
 // <dataDir>/roles.json, mirroring the user repository's storage convention.
 //
-// Internally this is the owned store / registry / index triad from the specs:
+// Internally this is the owned store / index pair from the specs:
 //   - store    (load / replaceAll): authoritative record set, disk-backed.
-//   - registry (registryCreate/…):       the write path — mutate + atomic swap.
+//   - store writes (registryCreate/…):       the folded write path — mutate + atomic swap.
 //   - index    (indexGetRole/…):         the read path — pure projection.
 // The exported functions are the role_repository facade: pure 1:1 forwarding.
 //
@@ -91,7 +91,7 @@ function load(dataDir: string): Role[] {
 /**
  * Swap the authoritative set to the supplied complete role set in one atomic
  * write-temp-then-rename, so a crash never truncates the file and readers never
- * observe a half-written state. Only called by the registry after a mutation.
+ * observe a half-written state. Only called by the store after a mutation.
  */
 function update(dataDir: string, change: (roles: Role[]) => Role[]): Role[] {
   const p = storePath(dataDir);
@@ -108,7 +108,7 @@ function update(dataDir: string, change: (roles: Role[]) => Role[]): Role[] {
   });
 }
 
-// ── Registry (write path) ──────────────────────────────────────────────────
+// ── store writes (write path, folded into the store in 7.0) ──────────────────────────────────────────────────
 
 /**
  * Create one role: stamp createdAt, reject a duplicate id (never a silent

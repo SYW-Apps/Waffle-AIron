@@ -11,9 +11,9 @@ import { withFileLock } from '../utils/file-lock.js';
 // File-backed durable state for the permission-assignment grid at
 // <dataDir>/permissions.json, mirroring the user repository's convention.
 //
-// Internally this is the owned store / registry / index triad from the specs:
+// Internally this is the owned store / index pair from the specs:
 //   - store    (load / replaceAll): authoritative record set, disk-backed.
-//   - registry (registrySet/…):          the write path — mutate + atomic swap.
+//   - store writes (registrySet/…):          the folded write path — mutate + atomic swap.
 //   - index    (indexList/…):            the read path — pure projection.
 // The exported functions are the permission_repository facade: 1:1 forwarding.
 //
@@ -85,7 +85,7 @@ function update(
   });
 }
 
-// ── Registry (write path) ──────────────────────────────────────────────────
+// ── store writes (write path, folded into the store in 7.0) ──────────────────────────────────────────────────
 
 /**
  * Upsert one assignment, replacing any existing value for the same natural key

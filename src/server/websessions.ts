@@ -12,7 +12,7 @@ import { isSessionIdleExpired } from './types.js';
 //   - WebSessionStore    : authoritative in-memory holder of the session set,
 //                          loaded from disk (missing file -> empty; corrupt ->
 //                          storage error naming the path).
-//   - WebSessionRegistry : the write path — create (mint a reserved-prefix id,
+//   - WebSessionRegistry : the store's writes (the write path folded into the store in 7.0) — create (mint a reserved-prefix id,
 //                          stamp createdAt/lastSeenAt), touch (activity), remove
 //                          (sign-out / correlated revocation), pruneExpired.
 //                          Persists the complete set durably then refreshes the
@@ -22,7 +22,7 @@ import { isSessionIdleExpired } from './types.js';
 //                          expiry (authentication rejects expired sessions
 //                          on resolution).
 //   - facade             : the exported dataDir-first functions; pure 1:1
-//                          forwarding (writes -> registry, reads -> index).
+//                          forwarding (writes -> store, reads -> index).
 //
 // The session id carries a RESERVED PREFIX (WEB_SESSION_PREFIX) and is itself a
 // first-class credential: authentication recognizes it by that prefix and
@@ -95,7 +95,7 @@ class WebSessionStore {
   }
 
   /** Swap the in-memory set to a complete replacement in one assignment. Only
-   *  called by the registry after durable persistence has succeeded, so index
+   *  called by the store after durable persistence has succeeded, so index
    *  reads always observe a consistent set. */
   /**
    * iweb_session_store.update — under web-sessions.json's write lock, read the
@@ -122,7 +122,7 @@ class WebSessionStore {
   }
 }
 
-// ── registry: write path ─────────────────────────────────────────────────────
+// ── store writes (write path, folded into the store in 7.0) ─────────────────────────────────────────────────────
 
 class WebSessionRegistry {
   constructor(private readonly store: WebSessionStore) {}
@@ -261,7 +261,7 @@ class WebSessionIndex {
 //
 // Pure 1:1 forwarding. Each call materializes the authoritative set from disk
 // (mirroring the rest of the server's read-fresh-per-call storage style), wires
-// the store/registry/index over it, and forwards. Writes go to the registry,
+// the store/index over it, and forwards. Writes go to the store,
 // reads to the index.
 
 /** Persist a new browser session (minting a reserved-prefix id) through the facade (atomic). */

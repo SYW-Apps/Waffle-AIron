@@ -20,7 +20,7 @@ import { resolveSecret } from '../utils/secrets.js';
 // Authentication (sdd_host)
 //
 // The single authentication authority. Data-plane bearer tokens verify against
-// the credential registry; the control-plane master credential verifies against
+// the credential store; the control-plane master credential verifies against
 // WAIRON_ADMIN_TOKEN (an env-injected secret) so the admin API can be reached
 // before any project or key exists (the bootstrap chicken-and-egg). Performs no
 // routing — it only produces a Principal.

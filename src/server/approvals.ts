@@ -13,7 +13,7 @@ import { withFileLock } from '../utils/file-lock.js';
 //   - ApprovalStore    : authoritative in-memory holder of the request set,
 //                        loaded from disk (missing file -> empty; corrupt ->
 //                        storage error naming the path).
-//   - ApprovalRegistry : the write path — create pending, record decisions,
+//   - ApprovalRegistry : the store's writes (the write path folded into the store in 7.0) — create pending, record decisions,
 //                        mark completed, withdraw, expire overdue. Owns the
 //                        pending-and-unexpired state invariants and the
 //                        decidedBy/decidedAt/decisionReason stamping; performs
@@ -23,7 +23,7 @@ import { withFileLock } from '../utils/file-lock.js';
 //                        newest-first queries over the store's set; never mutates.
 //   - facade           : the exported create/decide/getById/list/markCompleted/
 //                        withdraw/expirePending functions; pure 1:1 forwarding to the
-//                        roles above (writes -> registry, reads -> index).
+//                        roles above (writes -> store, reads -> index).
 //
 // An approval request is the record of a privileged action awaiting an
 // authorized decision: the store never silently drops persisted requests
@@ -118,7 +118,7 @@ class ApprovalStore {
   }
 }
 
-// ── registry: write path ────────────────────────────────────────────────────
+// ── store writes (write path, folded into the store in 7.0) ────────────────────────────────────────────────────
 
 class ApprovalRegistry {
   constructor(private readonly store: ApprovalStore) {}
@@ -313,7 +313,7 @@ class ApprovalIndex {
 //
 // Pure 1:1 forwarding. Each call materializes the authoritative set from disk
 // (mirroring the rest of the server's read-fresh-per-call storage style), wires
-// the store/registry/index over it, and forwards. Writes go to the registry,
+// the store/index over it, and forwards. Writes go to the store,
 // reads to the index.
 
 /** Create a new pending approval request through the repository facade (atomic). */

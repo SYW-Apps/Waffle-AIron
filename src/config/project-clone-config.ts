@@ -6,14 +6,14 @@ import type { CloneConfigChange, CloneRelocation } from '../core/clone-plan.js';
 import type { ProjectConfigStore } from './project-config.js';
 
 // ---------------------------------------------------------------------------
-// recordClone (project_config_registry / project_config_repository) — the one
+// recordClone (project_config_store / project_config_repository) — the one
 // write that turns a staged copy of a clone's source configuration into the
-// clone's own. The registry half reads and writes through the store; the
+// clone's own. The store half reads and writes through the store; the
 // repository half is the facade's forward to it. Both are composed into the
 // Repository by src/config/project-config.ts.
 // ---------------------------------------------------------------------------
 
-/** The registry's clone write. */
+/** The store's clone write. */
 export interface CloneRegistry {
   recordClone(change: CloneConfigChange): boolean;
 }
@@ -119,7 +119,7 @@ function cloneConfigOf(config: ProjectConfig, rules: Record<string, unknown>, ch
 }
 
 /**
- * project_config_registry.recordClone, over a store: refuse a clone id outside
+ * project_config_store.recordClone, over a store: refuse a clone id outside
  * the grammar before reading anything, refuse a project without a configuration
  * and a relocation the configuration does not declare, then write the clone's
  * configuration in one write. Answers whether it wrote.
@@ -142,7 +142,7 @@ export function cloneRegistryOver(store: Pick<ProjectConfigStore, 'read' | 'writ
   };
 }
 
-/** project_config_repository.recordClone — the facade's forward to the registry. */
+/** project_config_repository.recordClone — the facade's forward to the store. */
 export function cloneRepositoryOver(registry: CloneRegistry): CloneRepository {
   return {
     recordClone(change: CloneConfigChange): boolean {

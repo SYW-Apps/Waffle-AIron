@@ -185,7 +185,7 @@ All implementation work must strictly adhere to these rules:
      - pure/read `Orchestrator` (`dependencyClass: pure` holds narrow deterministic rules over supplied values, e.g. Scanner, Router, Evaluator, Compiler, and depends only on pure Orchestrators; `dependencyClass: read` also reads through Repositories, Indexes and Adapters, and never writes).
      - `Supervisor` (owns the set of live Actors and their lifecycle, and may own its supervision state — a Store or Registry of its own; reaches shared data only through read- and lifecycle-effect methods, and writes it through a workflow).
      - `Store` (authoritative in-memory/backend state boundary for one aggregate; returns references/pointers directly without copying).
-     - `Registry` (manages registration/CUD write paths).
+     - `Registry` (a directory of live things a Supervisor keeps, through lifecycle calls or as its own supervision state; never a write path to a Store — writes are the Store's own methods).
      - `Index` (handles read-path lookups, optimized query maps).
      - `Query` (a Repository member computing reads over its Store per call; depends only on its Store, a backend Adapter or pure logic).
      - `Actor` (owns one live thing, such as a session, connection, timer or entity instance, and its runtime state; its methods are full flowcharts, and it changes that state only after a commit).
@@ -206,7 +206,7 @@ All implementation work must strictly adhere to these rules:
    - **Another project's code** is reached through what it exports — its member alias or a pinned external — or through a binding module the implementation declares in `bindings`. Importing a name straight out of its source tree that it does not export is `CROSS_PROJECT_SOURCE_IMPORT`.
    - **Strict Layer Isolation & No Persistence Shortcuts**:
      - A `Portal` must **never** depend directly on a `Store`, `Registry`, `Adapter` or `Query`. Passthrough READS may go through a `Repository`/`Index` facade; every WRITE must route through an `Orchestrator` (a Portal narrative call or dispatch-table binding that reaches a write-effect facade method is a `PORTAL_WRITE_SHORTCUT` error).
-     - Held domain state always lives in a dedicated data component, never as fields inside an `Orchestrator`. The default is a `Store` (read logic, workflows and Actors depend on it directly; no `lint.allow` needed); add a `Repository` (owns the `Store`, optional in-memory `Index`es that do no IO, `Query`s, a backend `Adapter`) only when lookups or a backend are worth keeping private behind one facade. Do **not** combine Store/Registry/Index functionality into a single helper component, and never fold state into a consuming component because a link was refused.
+     - Held domain state always lives in a dedicated data component, never as fields inside an `Orchestrator`. The default is a `Store` (read logic, workflows and Actors depend on it directly; no `lint.allow` needed); add a `Repository` (owns the `Store`, optional in-memory `Index`es that do no IO, `Query`s, a backend `Adapter`) only when lookups or a backend are worth keeping private behind one facade. Do **not** combine Store/Index/Query functionality into a single helper component, and never fold state into a consuming component because a link was refused.
 2. **Narrative coding (Level 5)**:
    - Every function body must read top-to-bottom as a sequential list of named, readable steps (Narrative Composition).
    - Maintain one level of abstraction per function. Functions must remain short (~25 lines max).

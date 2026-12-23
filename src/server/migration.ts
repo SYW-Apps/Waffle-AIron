@@ -424,7 +424,7 @@ export function migratePermissionModel(dataDir: string, apply: boolean): Migrati
   }
   for (const [projectId, rows] of ownersByProject) {
     if (rows.length <= 1) continue;
-    // Newest createdAt wins; on a timestamp tie (the registry stamps createdAt
+    // Newest createdAt wins; on a timestamp tie (the store stamps createdAt
     // itself, so rapid re-places can collide) the LATER stored row wins — later
     // insertion is the later placement intent.
     const sorted = rows

@@ -13,7 +13,7 @@ import type {
 } from './types.js';
 
 // ---------------------------------------------------------------------------
-// Project Registry (sdd_host)
+// Project store writes (sdd_host) — the write path folded into the store in 7.0
 //
 // File-backed I/O for hosted-project records at <dataDir>/projects.json, and
 // id → root resolution for request scoping. A family root lives at

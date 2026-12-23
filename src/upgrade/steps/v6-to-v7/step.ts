@@ -291,6 +291,21 @@ function detailChanges(changes: UpgradeChange[], reported: string[]): void {
   }
 }
 
+/**
+ * The planned changes for the Registry as a write path, retired in 7.0: each
+ * write-path Registry folds into its Store, a design change; each one the fold
+ * refuses is reported for its author, since it stays REGISTRY_WRITE_PATH.
+ */
+function registryChanges(changes: UpgradeChange[], reported: string[]): void {
+  const fold = core.foldWriteRegistries(false);
+  for (const f of fold.folded) {
+    changes.push({ spec: f.registry, description: `registry: a Registry is no longer a write path, so "${f.registry}" folds into its Store "${f.store}" (methods ${f.methods.join(', ') || 'none'}; every reference retargeted; its specs deleted)`, design: true });
+  }
+  for (const r of fold.refused) {
+    reported.push(`registry: ${r}. It stays REGISTRY_WRITE_PATH, which the gate refuses: resolve it, then run \`wairon doctor --fix\` to fold it.`);
+  }
+}
+
 /** The built-in practice every project selects by default, and the plan entry that names its selection. */
 const DEFAULT_PRACTICE = 'yagni-by-phase';
 const PRACTICE_CHANGE = `select the built-in ${DEFAULT_PRACTICE} practice for the whole project (practices.use): design for change, build exactly the design`;
@@ -332,9 +347,11 @@ export function plan(root: string): StepPlan {
     technologyChanges(changes, reported);
     // Step 21: the narrative detail retirement, planned.
     detailChanges(changes, reported);
-    // Step 22: the default practice, selected as visible configuration.
+    // Step 22: the fold of each write-path Registry into its Store, planned.
+    registryChanges(changes, reported);
+    // Step 24: the default practice, selected as visible configuration.
     practiceChanges(changes);
-    // Step 23.
+    // Step 25.
     return { step: { ...STEP }, project: root, changes, reported };
   });
 }
@@ -380,9 +397,11 @@ export function write(plan: StepPlan): void {
   core.retireTechnologies(true);
   // Step 19: the narrative detail dial retired after the lock files, for the same reason.
   core.retireNarrativeDetail(true);
-  // Step 20: the default practice, when plan selected it.
+  // Step 20: the write-path Registries folded into their Stores, for the same reason.
+  core.foldWriteRegistries(true);
+  // Step 21: the default practice, when plan selected it.
   if (plan.changes.some((c) => c.description === PRACTICE_CHANGE)) core.reviseProject({ usePractices: [DEFAULT_PRACTICE] }, false);
-  // Step 21.
+  // Step 22.
 }
 
 /** iv6_to_v7_tree_step.whatChanged — the short, user-facing account of what moving to v7 changes for a project. */
@@ -399,6 +418,7 @@ export function whatChanged(): string[] {
     'A lock record whose approval could not be proven unchanged needs one `wairon lock`.',
     `The built-in ${DEFAULT_PRACTICE} practice is selected for the whole project (design for change, build exactly the design): remove it from practices.use, or drop it per scope with !${DEFAULT_PRACTICE}.`,
     "A pack skill that extended a built-in skill (`extends`) no longer loads: its pack moves that text into a practice that fills the skill's slots.",
+    'A Registry is no longer a write path to a Store: each write-path Registry is folded into its Store (its methods, narratives and code linkage moved, every reference retargeted), and one the fold refuses is named for its author.',
   ];
 }
 

@@ -351,7 +351,7 @@ export class SubsystemWriteDenied extends WaironError {
 }
 
 /**
- * Thrown by an in-place rewrite (spec_registry.rewriteInPlace) before anything
+ * Thrown by an in-place rewrite (spec_file_store.rewriteInPlace) before anything
  * changes, naming each spec it cannot take: a write that save would place in
  * another file or follow with a move of a folder (a new spec, another id,
  * another group, a component whose subsystem or `owns` changes), a delete of
@@ -4469,7 +4469,7 @@ export class SpecWorkspace {
   }
 
   /**
-   * spec_registry.save step 2-4 (stage 8): the home a typed writer resolved is
+   * spec_file_store.save step 2-4 (stage 8): the home a typed writer resolved is
    * refused before anything is written when it lies in a part fetched from
    * git — its files are the fetch cache's, read-only.
    */
@@ -4503,7 +4503,7 @@ export class SpecWorkspace {
   }
 
   /**
-   * spec_registry.save step 5 / delete step 2: inside a hosted request, may the
+   * spec_file_store.save step 5 / delete step 2: inside a hosted request, may the
    * request change this spec? Judged against the request's write reach with the
    * home's project root and the spec's owning subsystem — the document written
    * and, when a stored document is replaced or removed, the one stored (a
@@ -5219,7 +5219,7 @@ export class SpecWorkspace {
       renamePath(from, to);
       this.pruneEmptyFolders(path.dirname(from), this.specsFolderHolding(recorded));
     } else {
-      // A pattern's owned members that sat beside it move with it (spec_registry.save step 8).
+      // A pattern's owned members that sat beside it move with it (spec_file_store.save step 8).
       const index = this.scanAll();
       const members = (spec.owns ?? [])
         .map((m) => splitNamespace(m).localId)
@@ -5549,7 +5549,7 @@ export class SpecWorkspace {
   }
 
   /**
-   * spec_registry.saveInterfaceSpec steps 1-2: every method in its stored form
+   * spec_file_store.saveInterfaceSpec steps 1-2: every method in its stored form
    * (method_signature.storedForm — the text a method's params derive, nothing
    * a signatureFrom supplies), then every reference written back relative to
    * the owning project.
@@ -6367,7 +6367,7 @@ export class SpecWorkspace {
   }
 
   /**
-   * spec_registry.moveGroup — write a group at its new placement, its folder
+   * spec_file_store.moveGroup — write a group at its new placement, its folder
    * (its types and the groups beneath it) moving along, then restate the home
    * of each group beneath it. Placement, not an edit: updatedAt is kept.
    */
@@ -6394,7 +6394,7 @@ export class SpecWorkspace {
   }
 
   // -------------------------------------------------------------------------
-  // Kind-generic access (spec_index.load, spec_registry.save / delete)
+  // Kind-generic access (spec_index.load, spec_file_store.save / delete)
   //
   // The one place a kind held as DATA becomes the typed loader, writer or
   // delete of that kind. Every caller that holds the kind as a value — the
@@ -6477,7 +6477,7 @@ export class SpecWorkspace {
   }
 
   /**
-   * spec_registry.rewriteInPlace — rewrite many specs where they stand and
+   * spec_file_store.rewriteInPlace — rewrite many specs where they stand and
    * delete others under ONE scan of the tree: every home is resolved from the
    * index read before the first change, held for the whole call; each delete
    * and write goes through the same typed writer as delete and save (never
@@ -6629,7 +6629,7 @@ export class SpecWorkspace {
   }
 
   /**
-   * spec_registry.normalizeReferences (writeCanonicalReferences) — re-save one spec with every reference
+   * spec_file_store.normalizeReferences (writeCanonicalReferences) — re-save one spec with every reference
    * the loader binds in its canonical form (bare when it lands in the owning
    * project, `alias::publicName` elsewhere), targets unchanged. Refuses before
    * writing when a reference carries a deprecated form and bound outside or
@@ -6683,7 +6683,7 @@ export class SpecWorkspace {
   }
 
   /**
-   * spec_registry.rewriteReferences (respellReferences) — respell references at parsed positions
+   * spec_file_store.rewriteReferences (respellReferences) — respell references at parsed positions
    * of one spec: each edit replaces exactly its `from` at its position in the
    * STORED document (the authored text, never the bound in-memory value, whose
    * keys are the scan's), and nothing else in the document moves. Refuses the
@@ -9346,8 +9346,12 @@ function keepRealizedFile(travelling: MethodImplementation[], realizedIn: Map<st
   const notices: string[] = [];
   for (const entry of travelling) {
     const file = realizedIn.get(entry.name);
-    if (entry.sourcePath || !file || namesFile(targetImpl, file)) continue;
+    if (entry.sourcePath || !file || targetImpl.sourcePath === file) continue;
+    // The entry keeps the file it is realized in; a receiving implementation
+    // that already names that file for another method needs no notice.
+    const named = namesFile(targetImpl, file);
     entry.sourcePath = file;
+    if (named) continue;
     notices.push(`"${entry.name}" was realized in ${file} (from); "${targetImpl.id}" names ${targetImpl.sourcePath ? targetImpl.sourcePath : 'no file'} (to) — `
       + 'moving a method is not moving its code, so it keeps its old file as its own sourcePath until its code moves.');
   }
@@ -9616,7 +9620,7 @@ function current(): SpecWorkspace {
 }
 
 /**
- * spec_registry.invalidateCache — invalidate every workspace's cache and drop the instances. Invalidation must
+ * spec_file_store.invalidateCache — invalidate every workspace's cache and drop the instances. Invalidation must
  * hit the instances themselves (not just the map) because a workspace method
  * may still be mid-flight holding `this` — e.g. saveComponentSpec invalidates
  * globally and then runs normalizeComponentLayout on the same instance, which
@@ -9644,13 +9648,13 @@ function dropScannedIndexes(): void {
   for (const ws of workspaces.values()) ws.dropIndexAfterSave();
 }
 
-/** spec_loader.invalidateCache — forwarded 1:1 to the registry write face. */
+/** spec_loader.invalidateCache — forwarded 1:1 to the file store's write face. */
 export function invalidateSpecCache(): void {
   registryInvalidateCache();
 }
 
 /**
- * spec_registry.lockTree — take the cross-process write lock of the bound
+ * spec_file_store.lockBoundTree — take the cross-process write lock of the bound
  * project's tree, then make every workspace re-read its tree's file signature
  * on its next scan: a write that follows reads what another session wrote
  * before it, never a cache still inside its time-to-live.
@@ -9660,7 +9664,7 @@ function registryLockSpecTree(): void {
   for (const ws of workspaces.values()) ws.expireFreshness();
 }
 
-/** spec_loader.lockTree — forwarded 1:1 to the registry write face. */
+/** spec_loader.lockTree — forwarded 1:1 to the file store's write face. */
 export function lockTree(): void {
   registryLockSpecTree();
 }
@@ -10345,7 +10349,7 @@ export function deleteSpec(kind: WritableSpecKind, id: string): boolean {
 
 /**
  * spec_loader.rewriteInPlace — rewrite many specs where they stand and delete
- * others under one scan of the tree; forwarded 1:1 to the registry write face.
+ * others under one scan of the tree; forwarded 1:1 to the file store's write face.
  */
 export function rewriteInPlace(writes: SpecWrite[], deletes: SpecRef[]): string[] {
   const workspace: SpecWorkspace = current();
@@ -10368,12 +10372,12 @@ export function updateSpec(
  * failed write restores what it already wrote, because a half-moved method
  * leaves callers naming a home it no longer has.
  */
-/** spec_loader.normalizeReferences — forwarded 1:1 to the registry write face. */
+/** spec_loader.normalizeReferences — forwarded 1:1 to the file store's write face. */
 export function normalizeReferences(kind: WritableSpecKind, id: string): boolean {
   return current().writeCanonicalReferences(kind, id);
 }
 
-/** spec_loader.rewriteReferences — forwarded 1:1 to the registry write face. */
+/** spec_loader.rewriteReferences — forwarded 1:1 to the file store's write face. */
 export function rewriteReferences(kind: WritableSpecKind, id: string, edits: ReferenceEdit[]): boolean {
   return current().respellReferences(kind, id, edits);
 }

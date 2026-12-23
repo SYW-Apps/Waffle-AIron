@@ -22,7 +22,7 @@ export function registerLocalDevProject(cfg: HostConfig, id: string, rootPath: s
   // Step 5: the members the project declares on disk, each as the record it should hold or as unreadable
   const planned = planMemberRecords(cfg.dataDir, id);
   // Steps 6–7: every readable member gets its record (parents come first in the plan); no reach screening, no audit.
-  // A record the registry refuses (a clash the plan could not see) is answered as unreadable too: the start never stops.
+  // A record the store refuses (a clash the plan could not see) is answered as unreadable too: the start never stops.
   const members = planned.map((member): PlannedMemberRecord => {
     if (member.action === 'unreadable' || member.action === 'retire') return member;
     try {

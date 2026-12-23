@@ -16,12 +16,16 @@ type Specs = NonNullable<FixtureTree['components']>;
 const pascal = (id: string): string => id.split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join('');
 const contractOf = (id: string): string => `i${id.split('-').join('_')}`;
 
-/** A shipping system: parcel-carrier is the abstraction, road-carrier narrows it in a chain, and dhl and ups implement the narrowest. */
+/**
+ * A shipping system: parcel-carrier is the abstraction, road-carrier narrows it in a chain, and dhl and ups implement the narrowest.
+ * A Registry is a directory of live things a Supervisor keeps (never a write path to a Store, since 7.0), so the Registry
+ * carriers are the carrier Supervisor's supervision state, each keeping the live handles of the parcels it carries.
+ */
 function shipping(stereotype: Stereotype, chained: boolean): FixtureTree {
   const reads = stereotype === 'Index' || stereotype === 'Query';
   const portal = stereotype === 'Portal';
   const owned = stereotype === 'Query';
-  const registry = stereotype === 'Registry';
+  const supervised = stereotype === 'Registry';
   const verb = reads ? 'trackShipment' : 'shipParcel';
   const effect = reads ? 'read' : 'write';
   const method = (extra: Record<string, unknown> = {}) => ({
@@ -40,7 +44,7 @@ function shipping(stereotype: Stereotype, chained: boolean): FixtureTree {
 
   abstractions.forEach((id, at) => {
     const above = at === 0 ? undefined : abstractions[at - 1];
-    components.push({ id, componentType: stereotype, abstract: true, description: 'The contract each carrier of parcels implements.', ...(at === 0 && !portal && !owned ? entry : {}) });
+    components.push({ id, componentType: stereotype, abstract: true, description: 'The contract each carrier of parcels implements.', ...(at === 0 && !portal && !owned && !supervised ? entry : {}) });
     interfaces.push({ id: contractOf(id), component: id, ...(above ? { implements: [above] } : {}), methods: [method()] });
     implementations.push({ id: `${id.split('-').join('_')}_impl`, contract: contractOf(id), sourcePath: `src/${id}.ts`, methods: [{ name: verb }] });
     files[`src/${id}.ts`] = [
@@ -57,7 +61,6 @@ function shipping(stereotype: Stereotype, chained: boolean): FixtureTree {
       description: 'One carrier of parcels, used live beside the others.',
       ...(portal ? { transport: 'InProcess', invokedBy: { kind: 'entry', caller: 'Applications linking the shipping library.' } } : {}),
       ...(stereotype === 'Store' ? { durability: 'ram-projection' } : {}),
-      ...(registry ? { dependsOn: ['parcel-store'] } : {}),
     });
     interfaces.push({ id: contractOf(id), component: id, implements: [narrowest], methods: [method()] });
     implementations.push({
@@ -66,27 +69,39 @@ function shipping(stereotype: Stereotype, chained: boolean): FixtureTree {
       sourcePath: `src/${id}.ts`,
       methods: [{
         name: verb,
-        narrative: [registry
-          ? { stepNumber: 1, type: 'call', description: 'Record the parcel of this carrier in the store.', targetComponent: 'parcel-store', targetMethod: 'keepBooking' }
+        narrative: [supervised
+          ? { stepNumber: 1, type: 'local', description: 'Keep the live handle of the parcel this carrier carries under its reference.' }
           : { stepNumber: 1, type: 'local', description: 'Handle the parcel the way this carrier does, by its reference.' }],
       }],
     });
     files[`src/${id}.ts`] = [
       `import type { ${pascal(narrowest)} } from './${narrowest}';`,
-      ...(registry ? ["import { ParcelStore } from './parcel-store';"] : []),
       `export class ${pascal(id)} implements ${pascal(narrowest)} {`,
-      ...(registry ? ['  constructor(private readonly store: ParcelStore) {}'] : []),
-      `  ${verb}(parcel: string): void { ${registry ? 'this.store.keepBooking(parcel);' : 'void parcel;'} }`,
+      `  ${verb}(parcel: string): void { void parcel; }`,
       '}',
       '',
     ].join('\n');
   });
 
-  if (registry) {
-    components.push({ id: 'parcel-store', componentType: 'Store', durability: 'ram-projection', description: 'Holds the parcels every carrier booked.' });
-    interfaces.push({ id: 'iparcel_store', component: 'parcel-store', methods: [method({ name: 'keepBooking' })] });
-    implementations.push({ id: 'parcel_store_impl', contract: 'iparcel_store', sourcePath: 'src/parcel-store.ts', methods: [{ name: 'keepBooking', narrative: [{ stepNumber: 1, type: 'local', description: 'Keep the parcel under its reference in memory.' }] }] });
-    files['src/parcel-store.ts'] = 'export class ParcelStore { keepBooking(parcel: string): void { void parcel; } }\n';
+  if (supervised) {
+    // The carrier Supervisor keeps every carrier directory as its own supervision state, abstractions and implementers alike.
+    components.push({ id: 'carrier-supervisor', componentType: 'Supervisor', description: 'Supervises the live parcels of every carrier.', owns: [...abstractions, ...concrete], ...entry });
+    interfaces.push({ id: 'icarrier_supervisor', component: 'carrier-supervisor', methods: [method({ name: 'dispatchParcel', effect: undefined })] });
+    implementations.push({
+      id: 'carrier_supervisor_impl', contract: 'icarrier_supervisor', sourcePath: 'src/carrier-supervisor.ts',
+      methods: [{ name: 'dispatchParcel', narrative: [{ stepNumber: 1, type: 'call', description: 'Hand the parcel to the carrier abstraction.', targetComponent: 'parcel-carrier', targetMethod: verb }] }],
+    });
+    files['src/carrier-supervisor.ts'] = [
+      "import type { ParcelCarrier } from './parcel-carrier';",
+      ...abstractions.slice(1).map((id) => `import type { ${pascal(id)} } from './${id}';`),
+      ...concrete.map((id) => `import { ${pascal(id)} } from './${id}';`),
+      'export class CarrierSupervisor {',
+      `  private readonly carriers: ${pascal(narrowest)}[] = [new DhlCarrier(), new UpsCarrier()];`,
+      '  private readonly carrier: ParcelCarrier = this.carriers[0];',
+      `  dispatchParcel(parcel: string): void { this.carrier.${verb}(parcel); }`,
+      '}',
+      '',
+    ].join('\n');
   }
 
   if (owned) {

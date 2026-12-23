@@ -3,7 +3,7 @@ import { load, update } from './credential-store.js';
 import type { ApiKeyRecord } from './types.js';
 
 // ---------------------------------------------------------------------------
-// Credential Registry (sdd_host)
+// Credential store writes (sdd_host) — the write path folded into the store in 7.0
 //
 // File-backed I/O for hashed API-key records at <dataDir>/auth/credentials.json.
 // Keys are stored only as salted SHA-256 hashes and compared in constant time;

@@ -863,7 +863,7 @@ export const ProjectConfigSchema = z.object({
   /**
    * Set only in a project made by a clone (cloned_from): the source project's
    * id, the content state it was cloned from and when. Written once by the
-   * clone (project_config_registry.recordClone), never by an author. It
+   * clone (project_config_store.recordClone), never by an author. It
    * documents the project's origin, like a member's description, and is not
    * part of the approval identity.
    */

@@ -69,6 +69,8 @@ export {
   retireTechnologies,
   // `wairon doctor` (spec_maintenance_portal retireNarrativeDetail): the narrative detail dial retired from the tree.
   retireNarrativeDetail,
+  // `wairon doctor` (spec_maintenance_portal foldWriteRegistries): each write-path Registry folded into its Store.
+  foldWriteRegistries,
   // `wairon doctor --fix` (spec_maintenance_portal relocateAllows).
   relocateAllows,
   renderDiagram,

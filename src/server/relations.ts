@@ -15,7 +15,7 @@ import { withFileLock } from '../utils/file-lock.js';
 //   - ProjectRelationStore    : authoritative in-memory holder of the relation
 //                               set, loaded from disk (missing file -> empty;
 //                               corrupt -> storage error naming the path).
-//   - ProjectRelationRegistry : the write path — upsert (id stamping + status
+//   - ProjectRelationRegistry : the store's writes (the write path folded into the store in 7.0) — upsert (id stamping + status
 //                               defaulting) and remove. Preserves the
 //                               orchestrator-supplied createdAt/createdBy and
 //                               the orchestrator-validated targetPublicInterface;
@@ -25,7 +25,7 @@ import { withFileLock } from '../utils/file-lock.js';
 //                               store's set; never mutates.
 //   - facade                  : the exported upsert/remove/list functions; pure
 //                               1:1 forwarding to the roles above (writes ->
-//                               registry, reads -> index).
+//                               store, reads -> index).
 //
 // A relation is the record of a declared cross-project dependency: the store
 // never silently drops a persisted relation (a lost relation would silently
@@ -107,7 +107,7 @@ class ProjectRelationStore {
   }
 }
 
-// ── registry: write path ────────────────────────────────────────────────────
+// ── store writes (write path, folded into the store in 7.0) ────────────────────────────────────────────────────
 
 class ProjectRelationRegistry {
   constructor(private readonly store: ProjectRelationStore) {}
@@ -184,7 +184,7 @@ class ProjectRelationIndex {
 //
 // Pure 1:1 forwarding. Each call materializes the authoritative set from disk
 // (mirroring the rest of the server's read-fresh-per-call storage style), wires
-// the store/registry/index over it, and forwards. Writes go to the registry,
+// the store/index over it, and forwards. Writes go to the store,
 // reads to the index.
 
 /** Create or update one cross-project relation through the repository facade (atomic). */

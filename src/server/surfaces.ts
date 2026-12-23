@@ -15,7 +15,7 @@ import { withFileLock } from '../utils/file-lock.js';
 //                             set (one per project), loaded from disk (missing
 //                             file -> empty; corrupt -> storage error naming
 //                             the path).
-//   - PublicSurfaceRegistry : the write path — replace one project's snapshot
+//   - PublicSurfaceRegistry : the store's writes (the write path folded into the store in 7.0) — replace one project's snapshot
 //                             (one snapshot per projectId), stamping exportedAt
 //                             server-side while preserving the
 //                             orchestrator-redacted interfaces, systemName,
@@ -26,7 +26,7 @@ import { withFileLock } from '../utils/file-lock.js';
 //                             and single redacted-interface lookup by system
 //                             interface id, over the store's set; never mutates.
 //   - facade                : the exported replace/get/find functions; pure 1:1
-//                             forwarding to the roles above (writes -> registry,
+//                             forwarding to the roles above (writes -> store,
 //                             reads -> index).
 //
 // A public-surface snapshot is the redacted contract a project exposes at one
@@ -87,7 +87,7 @@ class PublicSurfaceStore {
   }
 
   /** Swap the in-memory set to a complete replacement in one assignment. Only
-   *  called by the registry after durable persistence has succeeded, so index
+   *  called by the store after durable persistence has succeeded, so index
    *  reads always observe a consistent set. */
   update(change: (snapshots: ProjectPublicSurfaceSnapshot[]) => ProjectPublicSurfaceSnapshot[]): ProjectPublicSurfaceSnapshot[] {
     const p = storePath(this.dataDir);
@@ -106,7 +106,7 @@ class PublicSurfaceStore {
   }
 }
 
-// ── registry: write path ────────────────────────────────────────────────────
+// ── store writes (write path, folded into the store in 7.0) ────────────────────────────────────────────────────
 
 class PublicSurfaceRegistry {
   constructor(private readonly store: PublicSurfaceStore) {}
@@ -159,7 +159,7 @@ class PublicSurfaceIndex {
 //
 // Pure 1:1 forwarding. Each call materializes the authoritative set from disk
 // (mirroring the rest of the server's read-fresh-per-call storage style), wires
-// the store/registry/index over it, and forwards. Writes go to the registry,
+// the store/index over it, and forwards. Writes go to the store,
 // reads to the index.
 
 /** Replace one project's public-surface snapshot wholesale (atomic). */

@@ -288,7 +288,7 @@ export function upsertUnit(
   // graft that unit's whole subtree + projects into the caller's reach):
   //   - existing unit → the caller must already cover it (its CURRENT position);
   //     metadata updates only — a MOVE (slug/parent change) is reparentUnit's
-  //     job and the registry rejects it here.
+  //     job and the store rejects it here.
   //   - new unit → requires project:admin over its parent; a new ROOT unit
   //     requires instance-level project:admin (an instance-admin bypasses).
   const existing = unit.id ? getOrganizationUnit(cfg.dataDir, unit.id) : null;
@@ -313,7 +313,7 @@ export function upsertUnit(
     validateUnitHierarchy(unit.kind, parentKind);
   }
   // An existing record takes the metadata-update path; anything else is a create
-  // (the registry computes the qualified id and rejects collisions).
+  // (the store computes the qualified id and rejects collisions).
   const stored = existing ? updateUnit(cfg.dataDir, unit) : createUnit(cfg.dataDir, unit);
   tryAppendAudit(cfg, buildAuditEvent(principal, 'unit.upsert', 'info', 'landscape', { target: stored.id }));
   return stored;

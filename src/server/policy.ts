@@ -44,10 +44,10 @@ import type {
 //
 // Two layers live here, mirroring the spec tree:
 //
-//   1. Policy Repository (store + registry + facade) — the durable,
+//   1. Policy Repository (store + facade) — the durable,
 //      single-record instance pack/profile policy at <dataDir>/pack-policy.json.
 //      Exported as getPackPolicyRecord / setPackPolicyRecord: pure storage, no
-//      authorization, no null-substitution. The registry stamps updatedAt
+//      authorization, no null-substitution. The store stamps updatedAt
 //      server-side and preserves the orchestrator-supplied updatedBy; writes go
 //      through write-temp-then-rename; a missing file reads as null and malformed
 //      JSON fails with a storage error naming the path (losing a persisted policy
@@ -112,7 +112,7 @@ function updatePackPolicy(
 }
 
 /**
- * policy_registry.setPackPolicy. Stamp updatedAt server-side (preserving the
+ * policy_store.putPackPolicy. Stamp updatedAt server-side (preserving the
  * orchestrator-supplied updatedBy and the caller's lists/posture verbatim),
  * replace the active record, and return the stored policy.
  */
@@ -127,7 +127,7 @@ export function getPackPolicyRecord(dataDir: string): InstancePackPolicy | null 
   return storeLoadPackPolicy(dataDir);
 }
 
-/** policy_repository.setPackPolicy: forwards to the policy registry. */
+/** policy_repository.putPackPolicy: forwards to the policy registry. */
 export function setPackPolicyRecord(dataDir: string, policy: InstancePackPolicy): InstancePackPolicy {
   return registrySetPackPolicy(dataDir, policy);
 }
@@ -207,12 +207,12 @@ function storeLoadExposurePolicy(dataDir: string): HostExposurePolicy | null {
   return parsed;
 }
 
-/** policy_repository.setExposurePolicy: forwards to the policy registry. */
+/** policy_repository.setExposurePolicy: forwards to the policy store. */
 export function setExposurePolicyRecord(dataDir: string, policy: HostExposurePolicy): HostExposurePolicy {
   return registrySetExposurePolicy(dataDir, policy);
 }
 
-/** policy_registry.setExposurePolicy. Persist the instance exposure policy wholesale via write-temp-then-rename
+/** policy_store.setExposurePolicy. Persist the instance exposure policy wholesale via write-temp-then-rename
  *  and return it. No stamping — the exposure posture is a plain settings object. */
 function registrySetExposurePolicy(dataDir: string, policy: HostExposurePolicy): HostExposurePolicy {
   const p = exposurePolicyPath(dataDir);
@@ -269,7 +269,7 @@ function effectivePolicy(dataDir: string): InstancePackPolicy {
 // discipline as the pack policy: a missing file reads as an empty collection,
 // malformed JSON fails with a storage error naming the path (losing a provider
 // would silently disable sign-in), and writes go through write-temp-then-rename.
-// The registry stamps updatedAt server-side and persists only a clientSecretRef
+// The store stamps updatedAt server-side and persists only a clientSecretRef
 // into the host secret mechanism — never a raw client secret — so the whole
 // config is whitelist-projected to the persisted type before it is written.
 
@@ -351,7 +351,7 @@ function storeLoadIdentityProviders(dataDir: string): IdentityProviderConfig[] {
   }
 }
 
-/** policy_repository.upsertIdentityProvider: forwards to the policy registry. */
+/** policy_repository.upsertIdentityProvider: forwards to the policy store. */
 export function upsertIdentityProviderRecord(
   dataDir: string,
   config: IdentityProviderConfig,
@@ -360,7 +360,7 @@ export function upsertIdentityProviderRecord(
 }
 
 /**
- * policy_registry.upsertIdentityProvider.
+ * policy_store.upsertIdentityProvider.
  * Create or update one identity-provider configuration by id: stamp updatedAt
  * server-side, whitelist-project the config to the persisted type (dropping any
  * field outside it so a raw client secret can never be written, preserving
@@ -380,13 +380,13 @@ function registryUpsertIdentityProvider(
   return stored;
 }
 
-/** policy_repository.removeIdentityProvider: forwards to the policy registry. */
+/** policy_repository.removeIdentityProvider: forwards to the policy store. */
 export function removeIdentityProviderRecord(dataDir: string, id: string): void {
   registryRemoveIdentityProvider(dataDir, id);
 }
 
 /**
- * policy_registry.removeIdentityProvider.
+ * policy_store.removeIdentityProvider.
  * Remove one identity-provider configuration by id, rejecting an unknown id with a
  * not-found error; otherwise persist the reduced collection via
  * write-temp-then-rename. A persistence failure leaves the previous collection
