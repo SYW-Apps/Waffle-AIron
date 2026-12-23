@@ -209,7 +209,7 @@ export interface SpecWriteReceipt {
   id: string;
   name: string;
   replacedExisting: boolean;
-  /** The lifecycle status written; absent for the L0 and a type, which carry none. */
+  /** The lifecycle status written; absent for the L0, which carries none. */
   status?: SpecStatus;
   /** Carried, removed and cleared fields, placement notices and the gate's notice-severity findings — one per entry. */
   notices: string[];
@@ -718,8 +718,8 @@ const TRACED_KINDS: ReadonlySet<WritableSpecKind> = new Set(['component', 'inter
 /** The lifecycle statuses, weakest first. */
 const STATUS_ORDER: readonly SpecStatus[] = ['draft', 'design', 'complete'];
 
-/** The kinds that carry a lifecycle status; the L0 and a type have none. */
-const STATUSED_KINDS: ReadonlySet<WritableSpecKind> = new Set(['subsystem', 'component', 'interface', 'implementation']);
+/** The kinds that carry a lifecycle status; the L0 has none. */
+const STATUSED_KINDS: ReadonlySet<WritableSpecKind> = new Set(['subsystem', 'component', 'interface', 'implementation', 'type']);
 
 /** The sentence a restatement is refused with when its parent is absent. */
 const MISSING_PARENT: Partial<Record<WritableSpecKind, (parentId: string) => string>> = {

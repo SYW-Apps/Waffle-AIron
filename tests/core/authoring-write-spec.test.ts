@@ -465,10 +465,10 @@ describe('writeSpec — a type', () => {
     expect(loadTypeSpec('money')?.subsystem).toBe('shop');
   });
 
-  it('needs no parent, carries no status, and names a removed member', () => {
+  it('needs no parent, is born draft like every spec, and names a removed member', () => {
     project();
     const created = writeSpec(type({ fields: [{ name: 'amount', type: 'float', optional: false }, { name: 'legacy', type: 'string', optional: false }] }));
-    expect(created.status).toBeUndefined();
+    expect(created.status).toBe('draft');
     invalidateSpecCache();
     const receipt = writeSpec(type({ fields: [{ name: 'amount', type: 'float', optional: false }] }));
     expect(receipt.notices.some(n => n.startsWith('REMOVED by this restatement: member "field legacy"'))).toBe(true);
