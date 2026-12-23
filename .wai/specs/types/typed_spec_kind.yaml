@@ -9,7 +9,7 @@ description: >-
   type_expression_problem, and the type-spelling repair that rewrites them, which re-saves a
   component as loaded, already canonical in memory), the respelling writer and a boundary move's
   crossings — so a component's setting type is read, respelled and repaired exactly as a field's.
-  The writer's own canonicalising save (spec_registry save) still covers interface and type
+  The writer's own canonicalising save (spec_file_store save) still covers interface and type
   positions only; a component's setting type reaches disk canonical through the canonicalisation it
   was loaded with. The signature-text records (stale_signature_text, signature_text_repair) only
   ever name interface or type, the kinds that hold method signatures.
@@ -24,4 +24,4 @@ values:
   - name: component
     description: 'A component: each setting''s type (settings[].type)'
 createdAt: '2026-10-04T23:33:36.098Z'
-updatedAt: '2026-12-15T02:12:02.140Z'
+updatedAt: '2026-12-23T20:54:31.835Z'

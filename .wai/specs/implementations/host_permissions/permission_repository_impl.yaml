@@ -13,21 +13,21 @@ methods:
       - stepNumber: 1
         description: Forward to the permission registry
         type: call
-        targetComponent: permission_registry
+        targetComponent: permission_store
         targetMethod: setAssignment
   - name: removeAssignment
     narrative:
       - stepNumber: 1
         description: Forward to the permission registry
         type: call
-        targetComponent: permission_registry
+        targetComponent: permission_store
         targetMethod: removeAssignment
   - name: remapScope
     narrative:
       - stepNumber: 1
         description: Forward to the permission registry
         type: call
-        targetComponent: permission_registry
+        targetComponent: permission_store
         targetMethod: remapScope
   - name: listAssignments
     narrative:
@@ -41,7 +41,7 @@ methods:
       - stepNumber: 1
         description: Forward to the permission registry
         type: call
-        targetComponent: permission_registry
+        targetComponent: permission_store
         targetMethod: removeAssignmentsForScopes
   - name: getAssignment
     narrative:
@@ -52,4 +52,4 @@ methods:
         targetMethod: getAssignment
 status: complete
 createdAt: '2026-07-15T20:29:09.558Z'
-updatedAt: '2026-12-07T18:28:02.871Z'
+updatedAt: '2026-12-23T20:46:40.994Z'

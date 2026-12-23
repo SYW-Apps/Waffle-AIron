@@ -6,8 +6,7 @@ description: >-
   guard, a root's project configuration (validated through the host core adapter, and as written)
   and the subsystems its spec tree declares. Read-through: every read goes to the tree fresh and it
   holds no copy. It is the read face only: allocating a project's root and removing it, with its
-  stage and checkpoint folders, are the write path's work (project_write_registry, through the file
-  adapter).
+  stage and checkpoint folders, are the project record store's work (through the file adapter).
 subsystem: sdd_host
 group: host_projects
 componentType: Store
@@ -18,4 +17,4 @@ dependsOn:
 durability: read-through
 status: complete
 createdAt: '2026-12-23T18:41:50.457Z'
-updatedAt: '2026-12-23T19:25:51.240Z'
+updatedAt: '2026-12-23T20:53:26.122Z'

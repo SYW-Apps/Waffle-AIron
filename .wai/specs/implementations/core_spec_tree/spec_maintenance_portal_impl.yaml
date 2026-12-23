@@ -210,6 +210,13 @@ methods:
         type: call
         targetComponent: project_clone_orchestrator
         targetMethod: copyInto
+  - name: foldWriteRegistries
+    narrative:
+      - stepNumber: 1
+        description: Forward the fold, planned or applied, to the core orchestrator
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: foldWriteRegistries
 status: complete
 createdAt: '2026-09-25T17:33:05.650Z'
-updatedAt: '2026-12-12T01:15:26.781Z'
+updatedAt: '2026-12-23T20:20:37.910Z'

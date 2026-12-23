@@ -186,13 +186,23 @@ methods:
         targetMethod: retireNarrativeDetail
       - stepNumber: 22
         description: >-
+          Plan the fold of every write-path Registry into its Store with apply false: each Registry
+          that would fold is named with its Store, a design change that re-opens the approval of
+          every spec it touches for one re-lock; each one the fold refuses is reported with why, for
+          its author to resolve before the gate accepts the tree (it stays REGISTRY_WRITE_PATH). A
+          project with no write-path Registry plans nothing here
+        type: call
+        targetComponent: upgrade_core_adapter
+        targetMethod: foldWriteRegistries
+      - stepNumber: 23
+        description: >-
           Find whether a project above declares this root as its member (in the rehearsal, where the
           family is copied with its layout): a root with none is its family's top project or a
           standalone one
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: findChainingParent
-      - stepNumber: 23
+      - stepNumber: 24
         description: >-
           Plan selecting the built-in yagni-by-phase practice for the whole project (practices.use),
           from the configuration read above, unless the selection already names it at the project
@@ -202,7 +212,7 @@ methods:
           Process, never a design change, so it moves no approval. Named in the plan, so the default
           arrives as visible configuration
         type: local
-      - stepNumber: 24
+      - stepNumber: 25
         description: 'Answer the plan: its changes in order, and what is reported for an author'
         type: return
         outcome: StepPlan
@@ -323,12 +333,19 @@ methods:
         targetMethod: retireNarrativeDetail
       - stepNumber: 20
         description: >-
+          Fold the write-path Registries on the rehearsal root with apply true, after the lock files
+          are written, so the approval comparison above read the tree as wairon 6 left it
+        type: call
+        targetComponent: upgrade_core_adapter
+        targetMethod: foldWriteRegistries
+      - stepNumber: 21
+        description: >-
           When plan selected it, add yagni-by-phase to practices.use on the rehearsal root (a
           ProjectChange stating only usePractices, not a dry run)
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: reviseProject
-      - stepNumber: 21
+      - stepNumber: 22
         description: Done
         type: return
         outcome: written
@@ -348,9 +365,11 @@ methods:
           its own lock, never recorded by its parent; a record whose approval could not be proven
           unchanged needs one `wairon lock`; the built-in yagni-by-phase practice is selected for
           the whole project (design for change, build exactly the design), removable from
-          practices.use or dropped per scope with `!yagni-by-phase`; and a pack skill that extended
-          a built-in skill (`extends`) no longer loads — its pack moves that text into a practice
-          that fills the skill's slots
+          practices.use or dropped per scope with `!yagni-by-phase`; a pack skill that extended a
+          built-in skill (`extends`) no longer loads — its pack moves that text into a practice that
+          fills the skill's slots; and a Registry is no longer a write path to a Store, so each
+          write-path Registry is folded into its Store (its methods, narratives and code linkage
+          moved, every reference retargeted), one the fold refuses being named for its author
         type: local
       - stepNumber: 2
         description: Answer them
@@ -383,4 +402,4 @@ methods:
         outcome: list<string>
 status: complete
 createdAt: '2026-11-20T01:25:12.264Z'
-updatedAt: '2026-12-07T18:29:12.389Z'
+updatedAt: '2026-12-23T20:20:54.133Z'

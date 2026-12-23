@@ -12,14 +12,14 @@ methods:
       - stepNumber: 1
         description: Forward to the rule registry.
         type: call
-        targetComponent: rule_registry
+        targetComponent: rule_store
         targetMethod: registerBuiltinRules
   - name: registerPackRules
     narrative:
       - stepNumber: 1
         description: Forward to the rule registry.
         type: call
-        targetComponent: rule_registry
+        targetComponent: rule_store
         targetMethod: registerPackRules
   - name: ruleSequence
     narrative:
@@ -44,4 +44,4 @@ methods:
         targetMethod: specScopedRules
 status: complete
 createdAt: '2026-07-14T19:17:53.253Z'
-updatedAt: '2026-12-07T18:28:36.320Z'
+updatedAt: '2026-12-23T20:46:57.560Z'

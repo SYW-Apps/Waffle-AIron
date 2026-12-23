@@ -538,7 +538,7 @@ methods:
         condition: >-
           the provider is still enabled (step 1 did not refuse) and the session holds a refresh
           token
-        onFalseStep: 15
+        onFalseStep: 17
       - stepNumber: 3
         description: Resolve the provider's endpoints
         type: call
@@ -559,13 +559,13 @@ methods:
         condition: >-
           refreshGrant threw ProviderGrantRefused, or failed transiently at 15 minutes or more past
           the session's renewAt
-        onTrueStep: 15
+        onTrueStep: 17
         onFalseStep: 6
       - stepNumber: 6
         description: Did it fail transiently within the grace?
         type: branch
         condition: refreshGrant failed transiently, less than 15 minutes past the session's renewAt
-        onTrueStep: 14
+        onTrueStep: 16
         onFalseStep: 7
       - stepNumber: 7
         description: Did the grant carry a fresh id_token?
@@ -602,8 +602,22 @@ methods:
         description: Is the hosted user still active?
         type: branch
         condition: the hosted user exists and is active
-        onFalseStep: 15
+        onFalseStep: 17
       - stepNumber: 13
+        description: Did the user's profile drift since sign-in?
+        type: branch
+        condition: >-
+          the user's display name, email or sso-admin membership drifted from what the provider now
+          vouches for
+        onFalseStep: 15
+      - stepNumber: 14
+        description: >-
+          Refresh the hosted user with the profile and the sso-admin membership the provider now
+          vouches for, as at sign-in
+        type: call
+        targetComponent: user_repository
+        targetMethod: upsert
+      - stepNumber: 15
         description: >-
           Record the renewal on the session: renewAt = now + the new access-token lifetime (bounded
           to between 1 minute and 1 hour; 15 minutes when unstated), the rotated refresh token when
@@ -611,25 +625,25 @@ methods:
         type: call
         targetComponent: web_session_repository
         targetMethod: renew
-      - stepNumber: 14
+      - stepNumber: 16
         label: alive
         description: The session lives on
         type: return
         outcome: 'true'
-      - stepNumber: 15
+      - stepNumber: 17
         label: end
         description: 'End the session: remove it, its refresh token with it'
         type: call
         targetComponent: web_session_repository
         targetMethod: remove
-      - stepNumber: 16
+      - stepNumber: 18
         description: >-
           Record web.session.ended (security), naming why: refused by the provider, provider
           disabled, no refresh token, user deactivated, or the provider unreachable past the grace
         type: call
         targetComponent: identity_orchestrator
         targetMethod: auditSignIn
-      - stepNumber: 17
+      - stepNumber: 19
         description: The session ended
         type: return
         outcome: 'false'
@@ -652,4 +666,4 @@ lint:
           yet use it.
 status: complete
 createdAt: '2026-07-11T11:36:44.225Z'
-updatedAt: '2026-12-11T12:04:01.661Z'
+updatedAt: '2026-12-23T21:56:59.760Z'

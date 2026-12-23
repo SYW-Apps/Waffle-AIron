@@ -114,11 +114,21 @@ methods:
         targetComponent: validator_core_adapter
         targetMethod: readCatalogue
       - stepNumber: 16
+        description: Seed the built-in rule set, as validateProject does
+        type: call
+        targetComponent: rule_repository
+        targetMethod: registerBuiltinRules
+      - stepNumber: 17
+        description: Register the loaded pack rules after the built-ins, as validateProject does
+        type: call
+        targetComponent: rule_repository
+        targetMethod: registerPackRules
+      - stepNumber: 18
         description: Take the ordered rule sequence the gate runs, the same as validateProject
         type: call
         targetComponent: rule_repository
         targetMethod: ruleSequence
-      - stepNumber: 17
+      - stepNumber: 19
         description: >-
           Hand the rule context the one reference resolver (the core's pure resolveWith) bound to
           the reference sources read above, as validateProject does, so the lock's gate decides
@@ -126,7 +136,7 @@ methods:
         type: register
         targetComponent: validator_core_adapter
         targetMethod: resolveWith
-      - stepNumber: 18
+      - stepNumber: 20
         description: >-
           Read the project graph of this scan through the core adapter, as validateProject step 45
           does: the bound project, its members and path producers, the owner of every spec, the
@@ -136,13 +146,13 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: projectFamily
-      - stepNumber: 19
+      - stepNumber: 21
         description: >-
           Build the rule context and run the same rule sequence as validateProject at full
           strictness — the owner's gate alone: a contained member's specs are its own lock's, never
           this one's
         type: local
-      - stepNumber: 20
+      - stepNumber: 22
         description: >-
           Digest the code analyzer's doctrine: the rules of the sequence that judge code, the
           project's rules.conformance tuning, and the packages of the own catalogue's entries the
@@ -150,7 +160,7 @@ methods:
         type: call
         targetComponent: approval_identity
         targetMethod: analyzer
-      - stepNumber: 21
+      - stepNumber: 23
         description: >-
           Summarize the code half into the result's `analysis`: the codes declared by the rules that
           judge code, the counts per severity among the issues carrying them, and the analyzer
@@ -159,7 +169,7 @@ methods:
           is removed from the issues: callers other than the lock see the run unchanged, and the
           lock partitions it with ValidationResult.designOnly
         type: local
-      - stepNumber: 22
+      - stepNumber: 24
         description: Return the as-complete validation result
         type: return
         outcome: as-complete ValidationResult
@@ -825,16 +835,26 @@ methods:
         targetComponent: validator_core_adapter
         targetMethod: loadProjectConfig
       - stepNumber: 2
+        description: Seed the built-in rule set, as validateProject does before it builds the rule context
+        type: call
+        targetComponent: rule_repository
+        targetMethod: registerBuiltinRules
+      - stepNumber: 3
+        description: Register the loaded pack rules after the built-ins
+        type: call
+        targetComponent: rule_repository
+        targetMethod: registerPackRules
+      - stepNumber: 4
         description: >-
           Build the rule context exactly as validateProject builds it (the same loads, scope and
           scan), running no rule
         type: local
-      - stepNumber: 3
+      - stepNumber: 5
         description: Project the project's own reach model from it
         type: call
         targetComponent: reach_model_projector
         targetMethod: project
-      - stepNumber: 4
+      - stepNumber: 6
         description: Answer it
         type: return
         outcome: the project's own reach model
@@ -1016,4 +1036,4 @@ lint:
           (49)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-19T18:26:30.740Z'
+updatedAt: '2026-12-23T21:57:18.288Z'

@@ -11,11 +11,11 @@ component: topology_repository
 methods:
   - name: addFreeStanding
     description: Register a domain the spec tree does not imply, and persist it. Refuses a duplicate id.
-    signatureFrom: domain_registry.addFreeStanding
+    signatureFrom: topology_store.addFreeStanding
     effect: write
   - name: removeFreeStanding
     description: Unregister a free-standing domain and persist the removal.
-    signatureFrom: domain_registry.removeFreeStanding
+    signatureFrom: topology_store.removeFreeStanding
     effect: write
   - name: loadConfig
     description: >-
@@ -24,6 +24,7 @@ methods:
     signatureFrom: topology_store.loadConfig
     guarantees:
       - idempotent
+    effect: read
 status: complete
 createdAt: '2026-09-20T22:05:40.864Z'
-updatedAt: '2026-10-03T21:10:58.948Z'
+updatedAt: '2026-12-23T20:46:31.445Z'

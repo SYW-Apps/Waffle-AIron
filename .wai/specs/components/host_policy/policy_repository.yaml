@@ -8,9 +8,8 @@ group: host_policy
 componentType: Repository
 owns:
   - policy_store
-  - policy_registry
 dependsOn:
   - files_adapter
 status: complete
 createdAt: '2026-07-08T21:59:18.801Z'
-updatedAt: '2026-12-23T19:20:49.902Z'
+updatedAt: '2026-12-23T20:46:43.475Z'

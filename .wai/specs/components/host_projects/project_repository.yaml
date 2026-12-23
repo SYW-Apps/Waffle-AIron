@@ -5,18 +5,17 @@ description: >-
   the option F registry-taxonomy ruling. Reads (list, authorization-narrowed resolveRoot, the
   members and subsystems a record's tree declares) go to the project index, which reads the records
   from the read-through project record store and the projects' trees from the read-through project
-  tree store. Writes (create with root allocation, remove) go to the project write registry, which
-  updates the records through the record store and allocates and removes the roots on disk itself.
+  tree store. Writes (create with root allocation, remove) go to the project record store, which
+  updates the records and allocates and removes the roots on disk itself.
 subsystem: sdd_host
 group: host_projects
 componentType: Repository
 owns:
   - project_store
-  - project_write_registry
   - project_index
   - project_tree_store
 dependsOn:
   - files_adapter
 status: complete
 createdAt: '2026-07-04T12:33:43.673Z'
-updatedAt: '2026-12-23T19:25:55.429Z'
+updatedAt: '2026-12-23T20:53:23.900Z'

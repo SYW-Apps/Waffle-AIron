@@ -13,7 +13,7 @@ methods:
       - stepNumber: 1
         description: Forward to the instance identity registry
         type: call
-        targetComponent: instance_identity_registry
+        targetComponent: instance_identity_store
         targetMethod: seed
     symbol: ensureInstanceIdentity
   - name: get
@@ -26,4 +26,4 @@ methods:
     symbol: getInstanceIdentity
 status: complete
 createdAt: '2026-07-16T00:24:47.202Z'
-updatedAt: '2026-12-07T18:27:33.506Z'
+updatedAt: '2026-12-23T20:46:36.160Z'

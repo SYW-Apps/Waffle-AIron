@@ -1,0 +1,54 @@
+kind: value-object
+id: folded_registry
+name: FoldedRegistry
+description: >-
+  One write-path Registry folded into its Store, planned or written: what moved, what followed it
+  and what went.
+status: draft
+fields:
+  - name: registry
+    type: string
+    description: The Registry folded, by id
+    optional: false
+  - name: store
+    type: string
+    description: >-
+      The Store it was folded into, by id: the one Store it depends on, else the one Store member of
+      the Repository that owns it
+    optional: false
+  - name: methods
+    type: list<string>
+    description: >-
+      The contract methods that moved onto the Store, each carrying its implementation entry:
+      narrative, intent, findings and its code linkage (sourcePath, symbol), so the code it names
+      need not move
+    optional: false
+  - name: retargeted
+    type: list<string>
+    description: >-
+      Each spec, by kind and id, whose reference to the Registry now names the Store: a dependsOn,
+      an owns, a narrative step or declared call, a dispatch or guard binding, a published
+      interface, a lint allow's site
+    optional: false
+  - name: joined
+    type: list<string>
+    description: >-
+      The Registry's other dependencies that joined the Store's dependsOn: Stores, backend Adapters
+      and pure logic, the dependencies a Store may hold
+    optional: false
+  - name: deleted
+    type: list<string>
+    description: >-
+      The Registry's specs deleted once nothing names them, each as "<kind> <id>": its component,
+      its contracts and their implementations
+    optional: false
+  - name: mentions
+    type: list<string>
+    description: >-
+      The specs whose prose still names the Registry: prose is design and is never rewritten here,
+      so its author rewords it
+    optional: false
+methods: []
+sourcePath: src/core/registry-fold.ts
+createdAt: '2026-12-23T20:18:19.590Z'
+updatedAt: '2026-12-23T20:18:19.975Z'

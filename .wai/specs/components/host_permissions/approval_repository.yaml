@@ -9,9 +9,8 @@ group: host_permissions
 componentType: Repository
 owns:
   - approval_store
-  - approval_registry
   - approval_index
 dependsOn: []
 status: complete
 createdAt: '2026-07-09T07:19:21.678Z'
-updatedAt: '2026-12-22T02:01:35.699Z'
+updatedAt: '2026-12-23T20:46:24.925Z'

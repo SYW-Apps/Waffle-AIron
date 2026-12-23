@@ -186,9 +186,9 @@ fields:
     type: cloned_from
     description: >-
       Set only in a project made by a clone: the source project's id, the content state it was
-      cloned from and when. Written once by the clone (project_config_registry.recordClone) and
-      never by an author. It documents the project's origin, like a member's description, and is not
-      part of the approval identity: writing or removing it never re-opens an approval.
+      cloned from and when. Written once by the clone (project_config_store.recordClone) and never
+      by an author. It documents the project's origin, like a member's description, and is not part
+      of the approval identity: writing or removing it never re-opens an approval.
     optional: true
   - name: stages
     type: list<StageDeclaration>
@@ -420,4 +420,4 @@ methods:
       restored design uses it, so it owes no input.
 sourcePath: src/models/project.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-12-20T00:41:22.589Z'
+updatedAt: '2026-12-23T20:54:26.176Z'

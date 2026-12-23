@@ -13,14 +13,14 @@ methods:
       - stepNumber: 1
         description: Forward 1:1 to the domain registry
         type: call
-        targetComponent: domain_registry
+        targetComponent: topology_store
         targetMethod: addFreeStanding
   - name: removeFreeStanding
     narrative:
       - stepNumber: 1
         description: Forward 1:1 to the domain registry
         type: call
-        targetComponent: domain_registry
+        targetComponent: topology_store
         targetMethod: removeFreeStanding
   - name: loadConfig
     narrative:
@@ -31,4 +31,4 @@ methods:
         targetMethod: loadConfig
 status: complete
 createdAt: '2026-09-20T22:05:50.977Z'
-updatedAt: '2026-09-20T22:44:59.495Z'
+updatedAt: '2026-12-23T20:46:31.678Z'

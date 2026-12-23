@@ -33,8 +33,35 @@ methods:
         type: TopologyConfig
         description: The configuration to persist
     effect: write
+  - name: addFreeStanding
+    description: >-
+      Register a domain the spec tree does not imply, and persist it. Refuses an id that already
+      exists — including one a subsystem derives — because two domains answering to one id makes
+      every later lookup ambiguous.
+    signature: 'addFreeStanding(domain: Domain): void'
+    returns: void
+    params:
+      - name: domain
+        type: Domain
+        description: The domain to register
+    effect: write
+    previousNames:
+      - idomain_registry.addFreeStanding
+  - name: removeFreeStanding
+    description: >-
+      Unregister a free-standing domain and persist the removal. A derived domain cannot be removed
+      here: it exists because a subsystem does, and the way to remove it is to remove the subsystem.
+    signature: 'removeFreeStanding(id: string): void'
+    returns: void
+    params:
+      - name: id
+        type: string
+        description: The domain id to unregister
+    effect: write
+    previousNames:
+      - idomain_registry.removeFreeStanding
 lint:
   allow: []
 status: complete
 createdAt: '2026-09-20T20:40:21.029Z'
-updatedAt: '2026-09-20T22:41:59.522Z'
+updatedAt: '2026-12-23T20:46:31.004Z'

@@ -9,21 +9,21 @@ methods:
       - stepNumber: 1
         description: Forward to the git backing registry
         type: call
-        targetComponent: git_backing_registry
+        targetComponent: git_backing_store
         targetMethod: upsertBinding
   - name: removeBinding
     narrative:
       - stepNumber: 1
         description: Forward to the git backing registry
         type: call
-        targetComponent: git_backing_registry
+        targetComponent: git_backing_store
         targetMethod: removeBinding
   - name: touchSync
     narrative:
       - stepNumber: 1
         description: Forward to the git backing registry
         type: call
-        targetComponent: git_backing_registry
+        targetComponent: git_backing_store
         targetMethod: touchSync
   - name: listBindings
     narrative:
@@ -41,4 +41,4 @@ methods:
         targetMethod: getBinding
 status: complete
 createdAt: '2026-07-16T15:40:06.127Z'
-updatedAt: '2026-12-07T18:27:16.839Z'
+updatedAt: '2026-12-23T20:46:34.048Z'

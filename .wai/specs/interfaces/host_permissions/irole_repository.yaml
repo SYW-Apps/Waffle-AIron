@@ -7,17 +7,17 @@ component: role_repository
 methods:
   - name: create
     description: 'Facade: create one role through the registry.'
-    signatureFrom: role_registry.create
+    signatureFrom: role_store.create
     guarantees:
       - atomic
   - name: update
     description: 'Facade: update one role through the registry.'
-    signatureFrom: role_registry.update
+    signatureFrom: role_store.update
     guarantees:
       - atomic
   - name: delete
     description: 'Facade: delete one role through the registry.'
-    signatureFrom: role_registry.delete
+    signatureFrom: role_store.delete
   - name: list
     description: 'Facade: list roles through the index.'
     signatureFrom: role_index.list
@@ -33,4 +33,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-15T20:27:40.646Z'
-updatedAt: '2026-10-03T21:10:32.256Z'
+updatedAt: '2026-12-23T20:46:54.844Z'

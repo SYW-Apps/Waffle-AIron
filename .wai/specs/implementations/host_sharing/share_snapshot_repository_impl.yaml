@@ -11,7 +11,7 @@ methods:
       - stepNumber: 1
         description: Forward to the registry to persist the snapshot.
         type: call
-        targetComponent: share_snapshot_registry
+        targetComponent: share_snapshot_store
         targetMethod: put
     symbol: putSnapshot
   - name: get
@@ -32,4 +32,4 @@ methods:
     symbol: getSnapshotArtifact
 status: complete
 createdAt: '2026-07-18T09:26:52.960Z'
-updatedAt: '2026-12-07T18:28:48.444Z'
+updatedAt: '2026-12-23T20:47:07.284Z'

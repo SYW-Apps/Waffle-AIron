@@ -8,7 +8,7 @@ methods:
     signatureFrom: organization_index.listUnits
   - name: placeProject
     description: Create or update a project placement inside an organization unit.
-    signatureFrom: organization_registry.placeProject
+    signatureFrom: organization_store.placeProject
     guarantees:
       - atomic
   - name: listPlacements
@@ -21,29 +21,29 @@ methods:
     description: >-
       Facade: create one organization unit through the registry (qualified-id computation and
       collision rejection happen there).
-    signatureFrom: organization_registry.createUnit
+    signatureFrom: organization_store.createUnit
     guarantees:
       - atomic
   - name: updateUnit
     description: >-
       Facade: update one organization unit's metadata through the registry (slug/parent changes are
       rejected there — use reparentUnit).
-    signatureFrom: organization_registry.updateUnit
+    signatureFrom: organization_store.updateUnit
     guarantees:
       - atomic
   - name: reparentUnit
     description: >-
       Facade: move a unit's subtree under a new parent through the registry, returning the old->new
       qualified-id remap for every moved unit.
-    signatureFrom: organization_registry.reparentUnit
+    signatureFrom: organization_store.reparentUnit
     guarantees:
       - atomic
   - name: deleteUnit
     description: 'Facade: delete one empty organization unit through the registry.'
-    signatureFrom: organization_registry.deleteUnit
+    signatureFrom: organization_store.deleteUnit
   - name: deletePlacement
     description: 'Facade: remove one project placement through the registry.'
-    signatureFrom: organization_registry.deletePlacement
+    signatureFrom: organization_store.deletePlacement
 status: complete
 createdAt: '2026-07-08T21:13:09.955Z'
-updatedAt: '2026-10-03T21:09:56.240Z'
+updatedAt: '2026-12-23T20:46:38.293Z'

@@ -133,6 +133,13 @@ methods:
         type: call
         targetComponent: spec_maintenance_portal
         targetMethod: retireNarrativeDetail
+  - name: foldWriteRegistries
+    narrative:
+      - stepNumber: 1
+        description: Forward the fold, planned or applied, to the spec maintenance portal
+        type: call
+        targetComponent: spec_maintenance_portal
+        targetMethod: foldWriteRegistries
 status: draft
 createdAt: '2026-10-18T14:14:23.627Z'
-updatedAt: '2026-12-07T07:17:39.176Z'
+updatedAt: '2026-12-23T20:20:48.415Z'

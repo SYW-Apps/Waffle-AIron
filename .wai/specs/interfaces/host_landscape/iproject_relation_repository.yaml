@@ -7,12 +7,12 @@ component: project_relation_repository
 methods:
   - name: upsert
     description: Create or update one cross-project relation after public-surface validation.
-    signatureFrom: project_relation_registry.upsert
+    signatureFrom: project_relation_store.upsert
     guarantees:
       - atomic
   - name: remove
     description: Mark a cross-project relation removed or delete it according to retention policy.
-    signatureFrom: project_relation_registry.remove
+    signatureFrom: project_relation_store.remove
   - name: list
     description: >-
       List cross-project relations by source project, target project, public interface, kind, or
@@ -20,4 +20,4 @@ methods:
     signatureFrom: project_relation_index.list
 status: complete
 createdAt: '2026-07-08T21:13:16.884Z'
-updatedAt: '2026-10-03T21:10:20.454Z'
+updatedAt: '2026-12-23T20:46:47.776Z'

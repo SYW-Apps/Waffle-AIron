@@ -11,7 +11,7 @@ methods:
       - stepNumber: 1
         description: Forward to the registry to append the access entry.
         type: call
-        targetComponent: share_access_registry
+        targetComponent: share_access_store
         targetMethod: append
     symbol: appendAccess
   - name: listByLink
@@ -24,4 +24,4 @@ methods:
     symbol: listLinkAccess
 status: complete
 createdAt: '2026-07-18T09:26:56.326Z'
-updatedAt: '2026-12-07T18:28:41.560Z'
+updatedAt: '2026-12-23T20:47:02.663Z'

@@ -23,6 +23,64 @@ methods:
       PermissionAssignment[]
     returns: list<PermissionAssignment>
     effect: write
+  - name: setAssignment
+    description: >-
+      Upsert one assignment: replace any existing value for the same (subjectKind, subjectId,
+      scopeKind, scopeId, capability) key, stamp id/createdAt on create, persist durably, and
+      refresh the store. Setting value 'inherit' clears an override (equivalent to removing the
+      assignment).
+    signature: 'setAssignment(assignment: PermissionAssignment): PermissionAssignment'
+    returns: PermissionAssignment
+    params:
+      - name: assignment
+        type: PermissionAssignment
+    guarantees:
+      - atomic
+    effect: write
+    previousNames:
+      - ipermission_registry.setAssignment
+  - name: removeAssignment
+    description: >-
+      Remove one assignment by id, persist durably, and refresh the store; removing an absent
+      assignment is a no-op.
+    signature: 'removeAssignment(assignmentId: string): void'
+    returns: void
+    params:
+      - name: assignmentId
+        type: string
+    effect: write
+    previousNames:
+      - ipermission_registry.removeAssignment
+  - name: remapScope
+    description: >-
+      Rewrite the scopeId of every assignment referencing an old unit/project id to its new id per
+      the supplied remap (applied when an organization unit is renamed or moved), persist durably,
+      and refresh the store.
+    signature: 'remapScope(remap: list<UnitIdRemap>): void'
+    returns: void
+    params:
+      - name: remap
+        type: list<UnitIdRemap>
+    guarantees:
+      - atomic
+    effect: write
+    previousNames:
+      - ipermission_registry.remapScope
+  - name: removeAssignmentsForScopes
+    description: >-
+      Remove every assignment whose scopeId is in the given set (the scopes of a cascade-deleted
+      unit subtree), persist durably, and refresh the store. Prevents orphaned grants/denies from
+      resurrecting if a unit is later recreated at the same qualified path.
+    signature: 'removeAssignmentsForScopes(scopeIds: list<string>): void'
+    returns: void
+    params:
+      - name: scopeIds
+        type: list<string>
+    guarantees:
+      - atomic
+    effect: write
+    previousNames:
+      - ipermission_registry.removeAssignmentsForScopes
 status: complete
 createdAt: '2026-07-15T20:27:47.138Z'
-updatedAt: '2026-10-23T22:21:51.773Z'
+updatedAt: '2026-12-23T21:50:58.858Z'

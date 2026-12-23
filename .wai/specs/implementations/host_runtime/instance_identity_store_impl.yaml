@@ -24,6 +24,16 @@ methods:
     calls:
       - file_write_lock.run
       - files_adapter.ensureDir
+  - name: seed
+    narrative: []
+    intent: >-
+      In one store update: when the record read under the lock already holds an identity, return it
+      unchanged (idempotent - ids are never regenerated or rotated). Otherwise generate
+      cryptographically random UUIDs (crypto.randomUUID) for the built-in super-admin and
+      local-developer subjects, stamp createdAt from the supplied timestamp, and write that as the
+      record; return it. Fails by throwing on an unwritable data root; it never partially seeds.
+    calls:
+      - instance_identity_store.update
 status: complete
 createdAt: '2026-07-16T00:24:37.545Z'
-updatedAt: '2026-12-07T18:27:34.413Z'
+updatedAt: '2026-12-23T20:46:35.945Z'

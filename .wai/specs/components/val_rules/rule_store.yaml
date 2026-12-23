@@ -3,13 +3,27 @@ name: Rule Store
 description: >-
   Authoritative in-memory set of registered SDD conformance rules — the built-in rule set plus any
   programmatic pack rules, held in registration order. A ram-projection rebuilt on each validation
-  run (seeded from code, then extended from loaded packs), never persisted to disk.
+  run (seeded from code, then extended from loaded packs), never persisted to disk. It seeds itself:
+  registering the built-in rules is a register step per rule-family method in run order, and
+  registering pack rules appends them after, so it depends on the eight rule families — pure logic,
+  which a Store may call. Its seeding was once a separate Registry that held no state and validated
+  nothing; in 7.0 it is folded here rather than kept apart: it is not a directory of live things a
+  Supervisor keeps, and an Orchestrator composing the catalogue would only hand the Store the same
+  run-order list it registers, so the run order lives with the set it orders.
 subsystem: sdd_validator
 group: val_rules
 componentType: Store
 owns: []
-dependsOn: []
+dependsOn:
+  - conformance_rules
+  - doctrine_rules
+  - extension_rules
+  - heuristic_rules
+  - integrity_rules
+  - intrinsic_rules
+  - narrative_rules
+  - wiring_rules
 durability: ram-projection
 status: complete
 createdAt: '2026-07-14T19:16:56.217Z'
-updatedAt: '2026-12-22T01:41:45.466Z'
+updatedAt: '2026-12-23T20:55:25.889Z'

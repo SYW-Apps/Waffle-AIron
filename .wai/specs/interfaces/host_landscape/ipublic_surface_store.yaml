@@ -24,28 +24,44 @@ methods:
       ProjectPublicSurfaceSnapshot[]
     returns: list<ProjectPublicSurfaceSnapshot>
     effect: write
+  - name: replaceSnapshot
+    description: >-
+      Replace one project's public-surface snapshot (one snapshot per projectId): stamp exportedAt
+      server-side, preserve the orchestrator-supplied redacted interfaces, systemName, stateId, and
+      exportedBy verbatim. Persist the full snapshot set durably and refresh the store.
+    signature: 'replaceSnapshot(snapshot: ProjectPublicSurfaceSnapshot): ProjectPublicSurfaceSnapshot'
+    returns: ProjectPublicSurfaceSnapshot
+    params:
+      - name: snapshot
+        type: ProjectPublicSurfaceSnapshot
+    guarantees:
+      - atomic
+    effect: write
+    previousNames:
+      - ipublic_surface_registry.replaceSnapshot
 lint:
   allow:
     - code: UNUSED_METHOD
       at: load
       reason: >-
-        The read-through store's hydration is called by the repository FACADE, not by a member:
-        every exported facade function in src/server/surfaces.ts constructs the store, calls load(),
-        and only then forwards to the registry or index. A Repository facade narrative is held to a
-        single call step (FACADE_FORWARDING), so that hydration call has nowhere to live in the
-        model and load has no modelled caller. The shape that fixes it already exists in this tree —
-        surface_repository.hydrate forwards to surface_registry.hydrateFromFiles — and this family
-        predates it. Modelling the hydration that way (or letting the facade doctrine carry a
-        hydrate-then-forward pair) is the decision owed; declaring a call from the registry or index
-        would be declaring one the code does not make.
+        The read-through store's hydration is called by the repository FACADE, not by a member: each
+        reading facade function in src/server/surfaces.ts constructs the store, calls load(), and
+        only then forwards to the index, while the one write, replaceSnapshot (the store's own
+        method since the 7.0 fold), does its own locked read-modify-write through update and never
+        calls load. A Repository facade narrative is held to a single call step (FACADE_FORWARDING),
+        so that hydration call has nowhere to live in the model and load has no modelled caller.
+        Modelling it as a facade verb of its own that forwards to load, or letting the facade
+        doctrine carry a hydrate-then-forward pair, is the decision owed; declaring a call from the
+        index would be declaring one the code does not make.
       evidence:
         - >-
           sdd_find_references public_surface_store.load: 0 design refs; only syntactic code imports
           of src/server/surfaces.ts
         - >-
-          code: src/server/surfaces.ts:179 (getPublicSurface) and :190 (findPublicInterface) do new
-          PublicSurfaceStore(dataDir); store.load(); return new PublicSurfaceIndex(store)... -
-          facade calls load() then forwards
+          code: src/server/surfaces.ts getPublicSurfaceSnapshot and findPublicInterface do new
+          PublicSurfaceStore(dataDir); store.load(); then forward to new PublicSurfaceIndex(store) —
+          the facade calls load() then forwards; replacePublicSurfaceSnapshot forwards to the
+          store's replaceSnapshot, which calls update, not load
 status: complete
 createdAt: '2026-07-09T22:06:03.875Z'
-updatedAt: '2026-12-11T12:04:54.929Z'
+updatedAt: '2026-12-23T21:52:05.177Z'

@@ -630,7 +630,7 @@ methods:
         description: >-
           Answer the path the workspace's index records under the id exactly as given (a member's
           spec is recorded under its member key) — the file as it sits, so a reader and a delete
-          find it even where it is misplaced (a regroup is the save's move, spec_registry.save)
+          find it even where it is misplaced (a regroup is the save's move, spec_file_store.save)
         type: local
       - stepNumber: 3
         description: >-
@@ -664,7 +664,7 @@ methods:
         description: >-
           Answer the path the index records under the id exactly as given — the file as it sits, so
           a reader and a delete find it even where it is misplaced (a regroup is the save's move,
-          spec_registry.save); a member-qualified id not recorded is placed in that member's own
+          spec_file_store.save); a member-qualified id not recorded is placed in that member's own
           tree
         type: local
       - stepNumber: 3
@@ -817,4 +817,4 @@ methods:
     symbol: loadGroupSpecs
 status: complete
 createdAt: '2026-07-18T22:57:53.605Z'
-updatedAt: '2026-12-23T19:54:27.194Z'
+updatedAt: '2026-12-23T20:54:09.997Z'

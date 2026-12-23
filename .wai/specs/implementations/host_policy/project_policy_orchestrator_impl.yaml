@@ -476,7 +476,7 @@ methods:
         description: Persist the replacement active pack/profile policy wholesale through the repository
         type: call
         targetComponent: policy_repository
-        targetMethod: setPackPolicy
+        targetMethod: putPackPolicy
       - stepNumber: 9
         description: Append a redacted audit event without letting a failure fail the policy change
         type: try

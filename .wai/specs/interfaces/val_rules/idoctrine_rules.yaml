@@ -215,15 +215,16 @@ methods:
     description: >-
       Rule data-block-dependencies. Keeps the data layer facing down. A Store holds the data and is
       its one interface: it may depend only on another Store, a backend Adapter or pure logic —
-      Registries and Indexes depend on the Store, never the reverse. A Registry is an optional write
-      path to its Store and may depend on that Store, a backend Adapter, or the pure logic that
-      validates the write. An Index is an optional lookup projection kept in memory over its Store's
-      entries: it may depend on its Store and pure logic, and, as an exceptional case, project
-      another Index of the same Repository, never in a cycle. It does no IO: reading data is the
-      Store's work, so an Index depending on an Adapter is INDEX_DOES_IO (an error: the read belongs
-      on the Store, which may depend on the backend Adapter). A Query is a computed read over its
-      Store through a backend Adapter where one serves it. An Adapter is a sink toward the system:
-      it may use pure logic, but never a Store or any other Orchestrator.
+      Indexes and Queries depend on the Store, never the reverse. An Index is an optional lookup
+      projection kept in memory over its Store's entries: it may depend on its Store and pure logic,
+      and, as an exceptional case, project another Index of the same Repository, never in a cycle.
+      It does no IO: reading data is the Store's work, so an Index depending on an Adapter is
+      INDEX_DOES_IO (an error: the read belongs on the Store, which may depend on the backend
+      Adapter). A Query is a computed read over its Store through a backend Adapter where one serves
+      it. An Adapter is a sink toward the system: it may use pure logic, but never a Store or any
+      other Orchestrator. A Registry is no data block of this matrix: it is a directory of live
+      things a Supervisor keeps, and one used as a write path to a Store is registry-shape's
+      REGISTRY_WRITE_PATH.
     signature: 'dataBlockDependencies(ctx: RuleContext): void'
     returns: void
     params:
@@ -234,11 +235,6 @@ methods:
       - code: ARCHITECTURE_VIOLATION_STORE_DEP
         severity: error
         summary: Store depending on anything but another Store, a backend Adapter or pure logic
-      - code: ARCHITECTURE_VIOLATION_REGISTRY_DEP
-        severity: warning
-        summary: >-
-          Registry depending on anything but its Store, a backend Adapter or pure logic (warning
-          while new; aligned to the standard §7 validate→write path)
       - code: ARCHITECTURE_VIOLATION_ADAPTER_DEP
         severity: error
         summary: Adapter depending on a Store or on an Orchestrator that is not pure
@@ -369,14 +365,18 @@ methods:
   - name: patternContainment
     description: >-
       Rule pattern-containment. Holds each owner to the containment its definition prescribes. A
-      Repository may own only Store, Registry, Index, Query and (optionally) Adapter, judged member
-      by member. A Supervisor may own only its supervision state — Stores and Registries that are
-      its own, one hop — judged member by member too. A FeatureComponent owns exactly one
-      Orchestrator (the logic side) and one or more Views (its faces — list, detail, form — sharing
-      the one logic component), and nothing else. A RouterComponent owns exactly one Portal as its
-      facade and at least one other child to route to. A counting pattern that still owns a retired
-      member is not judged until that member is migrated: its counts change with the migration, and
-      STEREOTYPE_RETIRED is the one finding.
+      Repository may own only Store, Index, Query and (optionally) Adapter, judged member by member,
+      and never a Registry: a Registry member that is a write path (it depends on a Store, or no
+      Supervisor keeps it) is registry-shape's REGISTRY_WRITE_PATH and never also this rule's
+      finding, while one a Supervisor keeps and that depends on no Store is a directory inside a
+      data facade and is reported here, since a directory belongs to its Supervisor. A Supervisor
+      may own only its supervision state — Stores and Registries that are its own, one hop — judged
+      member by member too. A FeatureComponent owns exactly one Orchestrator (the logic side) and
+      one or more Views (its faces — list, detail, form — sharing the one logic component), and
+      nothing else. A RouterComponent owns exactly one Portal as its facade and at least one other
+      child to route to. A counting pattern that still owns a retired member is not judged until
+      that member is migrated: its counts change with the migration, and STEREOTYPE_RETIRED is the
+      one finding.
     signature: 'patternContainment(ctx: RuleContext): void'
     returns: void
     params:
@@ -386,7 +386,9 @@ methods:
     findings:
       - code: REPOSITORY_CONTAINMENT
         severity: error
-        summary: Repository owning a non Store/Registry/Index/Query/Adapter member
+        summary: >-
+          Repository owning a member that is not a Store, Index, Query or Adapter — a Registry a
+          Supervisor keeps included (a write-path Registry member is REGISTRY_WRITE_PATH's finding)
       - code: FEATURE_COMPONENT_CONTAINMENT
         severity: error
         summary: FeatureComponent not owning exactly one Orchestrator + one or more Views
@@ -405,14 +407,9 @@ methods:
       needs and raises nothing (UNOWNED_STORE, which once warned about it, is retired): a Repository
       earns its place only when Indexes, Queries or a backend Adapter are worth keeping private
       behind one facade. What must never happen is folding the state into a consuming component,
-      where no spec, diagram or conformance check can see it again. A Registry standing alone with
-      no Store to write to is either mistyped (the "file-backed Registry" idiom, a fused persistent
-      store that belongs typed Store) or orphaned — unless a Supervisor maintains it through
-      lifecycle-effect calls: then it is that Supervisor's directory of live handles, which holds
-      the handles itself and writes to no Store — or unless it is an abstraction (abstract): an
-      abstract Registry holds a contract and no state, and each implementing Registry wires its own
-      Store. A Query has no standalone form at all: it computes reads over its own Repository's
-      Store.
+      where no spec, diagram or conformance check can see it again. A Query has no standalone form
+      at all: it computes reads over its own Repository's Store. A Registry standing alone is
+      registry-shape's question.
     signature: 'unownedBlocks(ctx: RuleContext): void'
     returns: void
     params:
@@ -420,14 +417,49 @@ methods:
         type: RuleContext
         description: The validation run's shared read model and issue sink
     findings:
-      - code: REGISTRY_WITHOUT_STORE
-        severity: warning
-        summary: >-
-          Standalone Registry with no Store to write to — either mistyped (a fused file-backed store
-          belongs typed Store) or orphaned; a Supervisor's directory of live handles excepted
       - code: UNOWNED_QUERY
         severity: error
         summary: Query not owned by a Repository — a Query computes reads over its own Repository's Store
+  - name: registryShape
+    description: >-
+      Rule registry-shape. A Registry is a directory of registered live things: the handle directory
+      a Supervisor keeps through lifecycle-effect calls, or one a Supervisor owns as its supervision
+      state. It holds the handles itself and writes to no Store: writes go to the Store directly,
+      the invariants a write keeps are pure logic the Store calls, and the events a write raises are
+      the workflow's (or an Observer's). So a Registry that depends on a Store, a Supervisor keeping
+      it or not, or that a Repository owns and no Supervisor keeps, is REGISTRY_WRITE_PATH, an
+      error: its methods belong on the Store, and `wairon doctor --fix` folds them there — contract
+      and implementation methods with their narratives and code linkage, every reference to the
+      Registry retargeted to the Store, the Registry's specs deleted. A write-path Registry a
+      Repository owns is this rule's one finding, never also REPOSITORY_CONTAINMENT; a Registry a
+      Repository owns that a Supervisor keeps and that depends on no Store is a directory inside a
+      data facade, and that is REPOSITORY_CONTAINMENT's finding, since a directory belongs to its
+      Supervisor. A Registry standing alone that no Supervisor keeps and that depends on no Store is
+      REGISTRY_UNSUPERVISED, a warning recoded from REGISTRY_WITHOUT_STORE since 7.0.0: either it
+      holds the records itself — a mistyped Store: retype it Store with its honest durability — or
+      it is a directory nobody keeps — have the Supervisor whose live things it lists maintain it
+      through lifecycle-effect calls, or own it. An abstract Registry holds a contract and no state
+      and is never judged: each implementing Registry is. ARCHITECTURE_VIOLATION_REGISTRY_DEP, which
+      once held a write-path Registry to its Store, a backend Adapter and pure logic, is retired
+      with the write path itself.
+    signature: 'registryShape(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: REGISTRY_WRITE_PATH
+        severity: error
+        summary: >-
+          A Registry that depends on a Store, a Supervisor keeping it or not, or that a Repository
+          owns and no Supervisor keeps — a write path, retired in 7.0: its methods belong on the
+          Store, and `wairon doctor --fix` folds them there
+      - code: REGISTRY_UNSUPERVISED
+        severity: warning
+        summary: >-
+          Standalone Registry that no Supervisor keeps and that depends on no Store — a mistyped
+          Store holding the records itself, or a directory nobody maintains
   - name: memberVisibility
     description: >-
       Rule member-visibility. A component may depend on a block within its own group (it is the
@@ -868,4 +900,4 @@ methods:
         summary: 'A pure Orchestrator declares settings: pure logic takes the value as a parameter'
 status: complete
 createdAt: '2026-09-14T06:06:55.453Z'
-updatedAt: '2026-12-23T19:53:58.525Z'
+updatedAt: '2026-12-23T21:38:44.601Z'

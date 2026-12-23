@@ -9,7 +9,7 @@ methods:
     description: >-
       Replace one project's public-surface snapshot after the caller validated that every exported
       interface maps to an L1 public surface.
-    signatureFrom: public_surface_registry.replaceSnapshot
+    signatureFrom: public_surface_store.replaceSnapshot
     guarantees:
       - atomic
   - name: getSnapshot
@@ -20,4 +20,4 @@ methods:
     signatureFrom: public_surface_index.findInterface
 status: complete
 createdAt: '2026-07-08T21:13:24.102Z'
-updatedAt: '2026-10-03T21:10:30.285Z'
+updatedAt: '2026-12-23T20:46:52.676Z'

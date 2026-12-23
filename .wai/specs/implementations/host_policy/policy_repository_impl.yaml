@@ -17,13 +17,13 @@ methods:
         targetComponent: policy_store
         targetMethod: load
     symbol: getPackPolicyRecord
-  - name: setPackPolicy
+  - name: putPackPolicy
     narrative:
       - stepNumber: 1
         description: Forward to the policy registry
         type: call
-        targetComponent: policy_registry
-        targetMethod: setPackPolicy
+        targetComponent: policy_store
+        targetMethod: putPackPolicy
     symbol: setPackPolicyRecord
   - name: listIdentityProviders
     narrative:
@@ -38,7 +38,7 @@ methods:
       - stepNumber: 1
         description: Forward to the policy registry
         type: call
-        targetComponent: policy_registry
+        targetComponent: policy_store
         targetMethod: upsertIdentityProvider
     symbol: upsertIdentityProviderRecord
   - name: removeIdentityProvider
@@ -46,7 +46,7 @@ methods:
       - stepNumber: 1
         description: Forward to the policy registry
         type: call
-        targetComponent: policy_registry
+        targetComponent: policy_store
         targetMethod: removeIdentityProvider
     symbol: removeIdentityProviderRecord
   - name: getExposurePolicy
@@ -62,9 +62,9 @@ methods:
       - stepNumber: 1
         description: Forward to the policy registry
         type: call
-        targetComponent: policy_registry
+        targetComponent: policy_store
         targetMethod: setExposurePolicy
     symbol: setExposurePolicyRecord
 status: complete
 createdAt: '2026-07-09T20:47:51.139Z'
-updatedAt: '2026-12-23T19:20:37.466Z'
+updatedAt: '2026-12-23T22:00:12.486Z'

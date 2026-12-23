@@ -10,8 +10,9 @@ description: >-
 
   It is now a member of `topology_repository` rather than standalone. It was standalone while the
   only operations were read-the-file and write-the-file, with an allow saying the shape would be
-  revisited when a member earned it; `domain_registry` earned it. The store keeps exactly its own
-  job — bytes on disk — and knows nothing about what a domain is.
+  revisited when a member earned it; the domain write path earned it, and since 7.0 that write path
+  is the store's own: it adds and removes a free-standing domain itself, keeping the set's
+  integrity, beside reading and writing the file.
 
 
   It resolves its file locations through the project's path helper, which belongs to NO component on
@@ -26,4 +27,4 @@ dependsOn: []
 durability: read-through
 status: complete
 createdAt: '2026-09-20T20:39:52.665Z'
-updatedAt: '2026-12-22T01:41:11.057Z'
+updatedAt: '2026-12-23T20:53:19.382Z'

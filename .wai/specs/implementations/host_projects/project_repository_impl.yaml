@@ -23,7 +23,7 @@ methods:
       - stepNumber: 1
         description: Forward to the project write registry (root allocation + record create)
         type: call
-        targetComponent: project_write_registry
+        targetComponent: project_store
         targetMethod: create
     symbol: createProjectRecord
   - name: list
@@ -39,7 +39,7 @@ methods:
       - stepNumber: 1
         description: Forward to the project write registry
         type: call
-        targetComponent: project_write_registry
+        targetComponent: project_store
         targetMethod: remove
     symbol: removeProjectRecord
   - name: resolveBinding
@@ -65,7 +65,7 @@ methods:
       - stepNumber: 1
         description: Forward to the project write registry
         type: call
-        targetComponent: project_write_registry
+        targetComponent: project_store
         targetMethod: register
     symbol: registerProjectRecord
   - name: family
@@ -97,7 +97,7 @@ methods:
       - stepNumber: 1
         description: Forward to the project write registry
         type: call
-        targetComponent: project_write_registry
+        targetComponent: project_store
         targetMethod: registerMember
     symbol: registerMemberRecord
   - name: setStatus
@@ -105,7 +105,7 @@ methods:
       - stepNumber: 1
         description: Forward to the project write registry
         type: call
-        targetComponent: project_write_registry
+        targetComponent: project_store
         targetMethod: setStatus
     symbol: setProjectRecordStatus
   - name: isRetiredPart
@@ -157,4 +157,4 @@ methods:
     symbol: recordCheckpointFolder
 status: complete
 createdAt: '2026-07-04T12:53:36.287Z'
-updatedAt: '2026-12-20T00:04:28.230Z'
+updatedAt: '2026-12-23T20:46:50.330Z'

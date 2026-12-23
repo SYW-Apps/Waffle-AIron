@@ -863,6 +863,16 @@ methods:
       review, or restore them.
     signatureFrom: approval_portal.ruleFindings
     effect: write
+  - name: foldWriteRegistries
+    description: >-
+      Forward to spec_maintenance_portal.foldWriteRegistries: plan, and with apply write, the fold
+      of every write-path Registry into its Store.
+    signature: 'foldWriteRegistries(apply: bool): registry_fold'
+    returns: registry_fold
+    params:
+      - name: apply
+        type: bool
+        description: Write the fold; false plans without writing
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-21T00:13:24.325Z'
+updatedAt: '2026-12-23T20:20:41.049Z'

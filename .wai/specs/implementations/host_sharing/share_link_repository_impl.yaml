@@ -11,7 +11,7 @@ methods:
       - stepNumber: 1
         description: Forward to the registry to create the record.
         type: call
-        targetComponent: share_link_registry
+        targetComponent: share_link_store
         targetMethod: create
     symbol: createLink
   - name: update
@@ -19,7 +19,7 @@ methods:
       - stepNumber: 1
         description: Forward to the registry to update the record.
         type: call
-        targetComponent: share_link_registry
+        targetComponent: share_link_store
         targetMethod: update
     symbol: updateLink
   - name: remove
@@ -27,7 +27,7 @@ methods:
       - stepNumber: 1
         description: Forward to the registry to remove the record.
         type: call
-        targetComponent: share_link_registry
+        targetComponent: share_link_store
         targetMethod: remove
     symbol: removeLink
   - name: byTokenHash
@@ -56,4 +56,4 @@ methods:
     symbol: listProjectLinks
 status: complete
 createdAt: '2026-07-18T09:26:48.951Z'
-updatedAt: '2026-12-07T18:28:45.093Z'
+updatedAt: '2026-12-23T20:47:04.987Z'

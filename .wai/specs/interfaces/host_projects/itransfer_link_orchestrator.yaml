@@ -61,7 +61,7 @@ methods:
     params:
       - name: token
         type: string
-    effect: lifecycle
+    effect: write
   - name: redeemUpload
     description: >-
       Redeem an upload link: take it (gone afterwards, whatever follows), bind the project for the
@@ -139,7 +139,7 @@ methods:
       - name: bundle
         type: bytes
         description: The bundle file's bytes, the upload's raw body
-    effect: lifecycle
+    effect: write
 status: complete
 createdAt: '2026-12-14T18:36:18.393Z'
-updatedAt: '2026-12-19T11:41:50.739Z'
+updatedAt: '2026-12-23T22:04:20.367Z'

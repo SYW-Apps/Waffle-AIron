@@ -326,7 +326,7 @@ methods:
         type: loop
         loopKind: forEach
         over: ctx.dependencyEdges().matrix
-        endStep: 16
+        endStep: 14
       - stepNumber: 2
         label: entrypointTarget
         description: >-
@@ -341,57 +341,45 @@ methods:
         description: >-
           depPure = edge.to is pure logic, an Orchestrator whose dependencyClass is pure;
           ownStoreOnly = edge.to is neither a Store nor an Adapter and is not depPure — the one
-          allowance the Store, Registry, Index and Query checks share, stated once because it is
-          character-identical in all four
+          allowance the Store, Index and Query checks share, stated once because it is
+          character-identical in all three
         type: local
       - stepNumber: 4
         label: storeDep
         description: Does a Store depend on anything but another Store, a backend Adapter or pure logic?
         type: branch
         condition: edge.from is a Store and ownStoreOnly
-        onFalseStep: 6
+        onFalseStep: 8
       - stepNumber: 5
         description: >-
           Report ARCHITECTURE_VIOLATION_STORE_DEP (error, on edge.from.id; draft context
           edge.draftContext) naming both components: a Store may depend only on other Stores, a
-          backend Adapter or pure logic, and Registries and Indexes depend on the Store, never the
+          backend Adapter or pure logic, and Indexes and Queries depend on the Store, never the
           reverse
         type: local
       - stepNumber: 6
-        label: registryDep
-        description: Does a Registry depend on anything but its Store, a backend Adapter or pure logic?
-        type: branch
-        condition: edge.from is a Registry and ownStoreOnly
-        onFalseStep: 8
-      - stepNumber: 7
-        description: >-
-          Report ARCHITECTURE_VIOLATION_REGISTRY_DEP (warning, on edge.from.id; draft context
-          edge.draftContext) naming both components: a Registry is the write path to its Store,
-          validating through pure logic, and never updates Indexes or drives workflow
-        type: local
-      - stepNumber: 8
         label: adapterDep
         description: >-
           Does an Adapter, a sink toward the system, depend on a Store or on an Orchestrator that is
           not pure logic?
         type: branch
         condition: edge.from is an Adapter and edge.to is a Store, or an Orchestrator that is not depPure
-        onFalseStep: 10
-      - stepNumber: 9
+        onFalseStep: 8
+      - stepNumber: 7
         description: >-
           Report ARCHITECTURE_VIOLATION_ADAPTER_DEP (error, on edge.from.id; draft context
           edge.draftContext) naming both components: an Adapter may use pure logic, but never a
           Store or any other Orchestrator
         type: local
-      - stepNumber: 10
+      - stepNumber: 8
         label: indexIo
         description: >-
           Does an Index depend on an Adapter? An Index is a lookup kept in memory over its Store's
           entries and does no IO: reading data is the Store's work
         type: branch
         condition: edge.from is an Index and edge.to is an Adapter
-        onFalseStep: 13
-      - stepNumber: 11
+        onFalseStep: 11
+      - stepNumber: 9
         description: >-
           Report INDEX_DOES_IO (an error, on edge.from.id, at the Adapter's id as its site; draft
           context edge.draftContext) naming the Index and the Adapter: an Index keeps a lookup over
@@ -402,11 +390,11 @@ methods:
           backend Adapter); keep an Index only for a lookup projected in memory from what the Store
           holds
         type: local
-      - stepNumber: 12
+      - stepNumber: 10
         description: On to the next edge
         type: jump
         toStep: 1
-      - stepNumber: 13
+      - stepNumber: 11
         label: indexDep
         description: >-
           Does an Index, a lookup projection, depend on anything but its Store, pure logic — or, the
@@ -417,15 +405,15 @@ methods:
           edge.from is an Index, edge.to is not an Adapter, ownStoreOnly, and the edge is not a
           derived-Index edge (edge.to is an Index owned by the same Repository as edge.from, and
           edge.to does not reach edge.from through Index-to-Index edges)
-        onFalseStep: 15
-      - stepNumber: 14
+        onFalseStep: 13
+      - stepNumber: 12
         description: >-
           Report ARCHITECTURE_VIOLATION_INDEX_DEP (error, on edge.from.id; draft context
           edge.draftContext) naming both components: an Index may depend only on its Store or pure
           logic — or, as an exceptional case, on another Index of the same Repository, never in a
           cycle; the message says which of the two guardrails an Index-to-Index edge broke
         type: local
-      - stepNumber: 15
+      - stepNumber: 13
         label: queryDep
         description: >-
           Does a Query, a computed read over its Repository's Store, depend on anything but a Store,
@@ -433,7 +421,7 @@ methods:
         type: branch
         condition: edge.from is a Query and ownStoreOnly
         onFalseStep: 1
-      - stepNumber: 16
+      - stepNumber: 14
         label: queryViolation
         description: >-
           Report ARCHITECTURE_VIOLATION_QUERY_DEP (error, on edge.from.id; draft context
@@ -846,19 +834,25 @@ methods:
         label: repositoryMember
         description: >-
           Does the Repository own a member type it may not? A retired member is skipped, its
-          STEREOTYPE_RETIRED being its one finding, while a live member's mistake still reports
+          STEREOTYPE_RETIRED being its one finding, and a Registry member that is a write path is
+          skipped, registry-shape's REGISTRY_WRITE_PATH being its one finding; a Registry member a
+          Supervisor keeps that depends on no Store is a directory inside a data facade and reports,
+          as does any other live member's mistake
         type: branch
         condition: >-
           ctx.componentMap resolves the member, the member is not retired (isRetired() is false),
-          and its componentType is not in REPOSITORY_MEMBERS, a private constant of this file
-          holding Store, Registry, Index, Query and Adapter
+          its componentType is not in REPOSITORY_MEMBERS (a private constant of this file holding
+          Store, Index, Query and Adapter), and it is not a write-path Registry: a Registry reports
+          here only when a Supervisor keeps it (maintainedRegistries) and none of its dependsOn
+          resolves to a Store
         onFalseStep: 1
       - stepNumber: 3
         label: repositoryViolation
         description: >-
           Report REPOSITORY_CONTAINMENT (error, on comp.id; draft context
           ctx.isComponentDraft(comp.id)) naming the Repository, the member and its type: a
-          Repository may own only Store, Registry, Index, Query and optionally Adapter
+          Repository may own only Store, Index, Query and optionally Adapter, and a kept Registry
+          belongs to its Supervisor
         type: local
       - stepNumber: 4
         label: countingPattern
@@ -956,10 +950,8 @@ methods:
         description: >-
           ownership = ctx.ownershipIndex(): which owner — a pattern, or a Supervisor keeping its
           supervision state — privately owns each member block, and therefore which blocks stand
-          alone. A retired component is never a Store, Registry or Query, so this pass needs no
-          retirement skip. handleDirectories = every Registry a Supervisor maintains (the same
-          reading entrypoint-dependencies takes): its directory of live handles, which holds the
-          handles itself
+          alone. A retired component is never a Store or Query, so this pass needs no retirement
+          skip
         type: local
       - stepNumber: 2
         label: standalone
@@ -967,30 +959,12 @@ methods:
         type: loop
         loopKind: forEach
         over: the components of ctx.components whose id ownership.ownedMembers lacks
-        endStep: 7
+        endStep: 5
       - stepNumber: 3
         label: draft
         description: isDraftCtx = ctx.isComponentDraft(comp.id)
         type: local
       - stepNumber: 4
-        label: standaloneRegistry
-        description: >-
-          Is it a Registry with no Store to write to, and no Supervisor's directory of live handles?
-          A Repository-owned Registry reaches its Store as a sibling member and never arrives here,
-          and an abstract Registry (an abstraction) holds a contract and no state, so it is never
-          judged: each implementing Registry wires its own Store
-        type: branch
-        condition: >-
-          comp.componentType is Registry, comp.abstract is not true, handleDirectories does not hold
-          comp.id, and no id in comp.dependsOn resolves through ctx.componentMap to a Store
-        onFalseStep: 6
-      - stepNumber: 5
-        description: >-
-          Report REGISTRY_WITHOUT_STORE (warning, on comp.id; draft context isDraftCtx) naming the
-          Registry: if it holds the record state itself, retype it as a Store with honest
-          durability; otherwise wire its Store, or lint.allow with a reason
-        type: local
-      - stepNumber: 6
         label: unownedQuery
         description: >-
           Is it a Query? A Query that a non-Repository pattern owns is that pattern's containment
@@ -998,7 +972,7 @@ methods:
         type: branch
         condition: comp.componentType is Query
         onFalseStep: 2
-      - stepNumber: 7
+      - stepNumber: 5
         label: unownedQueryReport
         description: >-
           Report UNOWNED_QUERY (error, on comp.id; draft context isDraftCtx) naming the Query: a
@@ -1007,6 +981,73 @@ methods:
         type: local
     symbol: check
     exportedVia: unownedBlocksRule
+  - name: registryShape
+    sourcePath: src/core/rules/doctrine/registry-shape.ts
+    narrative:
+      - stepNumber: 1
+        label: kept
+        description: >-
+          ownership = ctx.ownershipIndex(): which owner privately owns each member block. kept =
+          every Registry a Supervisor keeps — owns as its supervision state, or maintains through
+          lifecycle-effect calls — read through maintainedRegistries, the same reading
+          entrypoint-dependencies takes
+        type: local
+      - stepNumber: 2
+        label: registries
+        description: >-
+          For each Registry. An abstract Registry holds a contract and no state and is never judged:
+          each implementing Registry is
+        type: loop
+        loopKind: forEach
+        over: the Registries of ctx.components that are not abstract
+        endStep: 8
+      - stepNumber: 3
+        label: writePath
+        description: >-
+          isDraftCtx = ctx.isComponentDraft(comp.id); owner = ownership.ownerOf(comp.id) resolved
+          through ctx.componentMap; store = the first id in comp.dependsOn that resolves through
+          ctx.componentMap to a Store
+        type: local
+      - stepNumber: 4
+        label: isWritePath
+        description: >-
+          Is it a write path — it depends on a Store, a Supervisor keeping it or not, or a
+          Repository owns it and no Supervisor keeps it?
+        type: branch
+        condition: store is set, or owner is a Repository and kept does not hold comp.id
+        onFalseStep: 7
+      - stepNumber: 5
+        label: writePathReport
+        description: >-
+          Report REGISTRY_WRITE_PATH (error, on comp.id; draft context isDraftCtx) naming the
+          Registry and the Store its methods belong on (store, else the Repository's Store member):
+          writes go to the Store directly, invariants are pure logic the Store calls, events are the
+          workflow's or an Observer's, and `wairon doctor --fix` folds the Registry into that
+          Store. 
+        type: local
+      - stepNumber: 6
+        description: On to the next Registry
+        type: jump
+        toStep: 2
+      - stepNumber: 7
+        label: standalone
+        description: >-
+          Does it stand alone, no owner claiming it and no Supervisor keeping it? A Registry a
+          Supervisor keeps is a directory; one another pattern owns is that pattern's containment
+          finding
+        type: branch
+        condition: owner is unset and kept does not hold comp.id
+        onFalseStep: 2
+      - stepNumber: 8
+        label: unsupervisedReport
+        description: >-
+          Report REGISTRY_UNSUPERVISED (warning, on comp.id; draft context isDraftCtx) naming the
+          Registry: if it holds the records itself it is a mistyped Store — retype it Store with its
+          honest durability; if it lists live things, have the Supervisor that keeps them maintain
+          it through lifecycle-effect calls or own it; or lint.allow with a reason
+        type: local
+    symbol: check
+    exportedVia: registryShapeRule
   - name: memberVisibility
     sourcePath: src/core/rules/doctrine/member-visibility.ts
     narrative:
@@ -2326,4 +2367,4 @@ methods:
     exportedVia: failureMappingRule
 status: complete
 createdAt: '2026-09-14T23:15:53.747Z'
-updatedAt: '2026-12-23T19:52:52.708Z'
+updatedAt: '2026-12-23T21:38:48.877Z'

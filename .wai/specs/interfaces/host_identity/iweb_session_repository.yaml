@@ -9,22 +9,22 @@ component: web_session_repository
 methods:
   - name: create
     description: Forward to the registry to persist a new browser session and return the stored session.
-    signatureFrom: web_session_registry.create
+    signatureFrom: web_session_store.create
     guarantees:
       - atomic
   - name: touch
     description: Forward to the registry to update one session's lastSeenAt activity timestamp.
-    signatureFrom: web_session_registry.touch
+    signatureFrom: web_session_store.touch
     guarantees:
       - atomic
   - name: remove
     description: Forward to the registry to remove one session by id (sign-out).
-    signatureFrom: web_session_registry.remove
+    signatureFrom: web_session_store.remove
     guarantees:
       - atomic
   - name: pruneExpired
     description: Forward to the registry to delete expired sessions and return the number removed.
-    signatureFrom: web_session_registry.pruneExpired
+    signatureFrom: web_session_store.pruneExpired
     guarantees:
       - atomic
   - name: getById
@@ -37,14 +37,14 @@ methods:
     description: >-
       Forward to the registry to remove every browser session belonging to the given user id
       (correlated revocation on deactivation) and return the number removed.
-    signatureFrom: web_session_registry.removeAllForSubject
+    signatureFrom: web_session_store.removeAllForSubject
     guarantees:
       - atomic
   - name: renew
     description: >-
       Forward to the registry to record one successful renewal with the identity provider on a
       session.
-    signatureFrom: web_session_registry.renew
+    signatureFrom: web_session_store.renew
     guarantees:
       - atomic
   - name: listDue
@@ -52,4 +52,4 @@ methods:
     signatureFrom: web_session_index.listDue
 status: complete
 createdAt: '2026-07-11T11:32:56.623Z'
-updatedAt: '2026-11-29T23:34:43.054Z'
+updatedAt: '2026-12-23T20:47:14.303Z'

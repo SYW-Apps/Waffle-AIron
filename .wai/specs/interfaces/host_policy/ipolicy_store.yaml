@@ -67,6 +67,69 @@ methods:
     returns: HostExposurePolicy?
     params: []
     effect: read
+  - name: putPackPolicy
+    description: >-
+      Persist the supplied policy as the replacement active policy: stamp updatedAt server-side
+      (preserving the orchestrator-supplied updatedBy), write the single record under
+      pack-policy.json's write lock, and return the stored policy. A persistence failure leaves the
+      previous record intact and surfaces as a storage error.
+    signature: 'putPackPolicy(policy: InstancePackPolicy): InstancePackPolicy'
+    returns: InstancePackPolicy
+    params:
+      - name: policy
+        type: InstancePackPolicy
+    guarantees:
+      - atomic
+    effect: write
+    previousNames:
+      - ipolicy_registry.setPackPolicy
+      - ipolicy_store.setPackPolicy
+  - name: upsertIdentityProvider
+    description: >-
+      Create or update one identity-provider configuration: stamp updatedAt server-side and, in one
+      locked read-modify-write of the identity-provider collection, insert or replace it by id;
+      return the stored config. The config carries a clientSecretRef that points at the host secret
+      mechanism; the registry persists the reference only and never a raw client secret. A
+      persistence failure leaves the previous collection intact and surfaces as a storage error.
+    signature: 'upsertIdentityProvider(config: IdentityProviderConfig): IdentityProviderConfig'
+    returns: IdentityProviderConfig
+    params:
+      - name: config
+        type: IdentityProviderConfig
+    guarantees:
+      - atomic
+    effect: write
+    previousNames:
+      - ipolicy_registry.upsertIdentityProvider
+  - name: removeIdentityProvider
+    description: >-
+      Remove one identity-provider configuration by id in one locked read-modify-write: reject with
+      a not-found error when no configuration has that id; otherwise persist the reduced collection.
+      A persistence failure leaves the previous collection intact and surfaces as a storage error.
+    signature: 'removeIdentityProvider(id: string): void'
+    returns: void
+    params:
+      - name: id
+        type: string
+    guarantees:
+      - atomic
+    effect: write
+    previousNames:
+      - ipolicy_registry.removeIdentityProvider
+  - name: setExposurePolicy
+    description: >-
+      Persist the supplied instance exposure policy wholesale to exposure-policy.json under that
+      file's write lock and return it.
+    signature: 'setExposurePolicy(policy: HostExposurePolicy): HostExposurePolicy'
+    returns: HostExposurePolicy
+    params:
+      - name: policy
+        type: HostExposurePolicy
+    guarantees:
+      - atomic
+    effect: write
+    previousNames:
+      - ipolicy_registry.setExposurePolicy
 status: complete
 createdAt: '2026-07-09T20:46:15.267Z'
-updatedAt: '2026-12-23T18:08:08.583Z'
+updatedAt: '2026-12-23T22:00:08.028Z'
