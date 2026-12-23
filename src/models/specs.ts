@@ -2137,6 +2137,8 @@ export const TypeSpecSchema = z.object({
   id: SpecIdSchema,
   name: DisplayNameSchema,
   description: z.string().optional(),
+  /** Authoring readiness, as on every other spec; outside the approval and no finding reads it. Absent: unstated. */
+  status: z.enum(['draft', 'design', 'complete']).optional(),
   /** Owning subsystem id (entities). Omit for system-level shared value objects. */
   subsystem: z.string().optional(),
   /** Optional logical group ID to organize this type in subfolders. */
@@ -2298,7 +2300,7 @@ export const DESIGN_VIEW_FIELDS = {
   },
   type: {
     linkage: ['sourcePath', 'symbol', 'createdAt', 'updatedAt'],
-    readiness: [],
+    readiness: ['status'],
     design: [
       'kind', 'id', 'name', 'description', 'subsystem', 'group', 'fields', 'methods', 'componentClass', 'invariants',
       'database', 'table', 'linkedEntity', 'previousIds', 'lint', 'ext', 'params', 'returns', 'values', 'holds', 'discriminator',

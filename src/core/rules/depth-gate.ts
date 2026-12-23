@@ -28,6 +28,8 @@ const DEPTH_GATED_CODES: Record<string, DesignDepth> = {
   UNUSED_TYPE: 'interfaces',
   // A verb's failure values a Portal leaves unmapped: below interface depth its verbs state no failure types yet.
   ERROR_UNMAPPED: 'interfaces',
+  // A component with no contract: below interface depth no contract is designed yet.
+  MISSING_CONTRACT: 'interfaces',
   // L4 expectations: implementations and their code linkage.
   MISSING_IMPLEMENTATION_METHOD: 'implementations',
   MISSING_SOURCE_PATH: 'implementations',

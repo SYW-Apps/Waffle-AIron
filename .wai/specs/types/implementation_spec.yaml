@@ -109,13 +109,14 @@ fields:
     type: string
     description: >-
       Portal-only code linkage: the router entry this Portal's own file exports — the table or
-      function the server actually dispatches; a class's method is written `Class.method`. Whatever
-      process serves the Portal hands it its requests through this entry, which replaces the retired
-      listener mount's `via`. Route coverage reads the routes out of it, completing a route's
-      unconstrained leading segment from the first segments of the Portal's own HTTP endpoint paths.
-      Export conformance holds the file to it (UNREALIZED_EXPORT_HANDLE), and an import of it is
-      declared publication, not an undeclared crossing. Outside the approval, like every linkage
-      field
+      function the server actually dispatches; a class's method is written `Class.method`, and an
+      entry another module exports is written `<module>#<entry>` (`<module>#Class.method`), or the
+      module alone. Whatever process serves the Portal hands it its requests through this entry,
+      which replaces the retired listener mount's `via`. Route coverage reads the routes out of it,
+      completing a route's unconstrained leading segment from the first segments of the Portal's own
+      HTTP endpoint paths. Export conformance holds the file to it (UNREALIZED_EXPORT_HANDLE), and
+      an import of it is declared publication, not an undeclared crossing. Outside the approval,
+      like every linkage field
     optional: true
   - name: bindings
     type: list<string>
@@ -213,4 +214,4 @@ methods:
     symbol: implementationWithoutLinkage
 sourcePath: src/models/specs.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-12-15T03:23:30.905Z'
+updatedAt: '2026-12-23T07:26:32.215Z'

@@ -203,40 +203,6 @@ methods:
         description: Answer ready when it is, not ready when the check throws
         type: return
         outcome: ready or not
-lint:
-  allow:
-    - code: UNDECLARED_WRITE_CALL
-      at: start
-      covers:
-        - transfer_link_orchestrator.redeemDownload
-        - transfer_link_orchestrator.redeemUpload
-        - transfer_link_orchestrator.redeemStageUpload
-      reason: >-
-        start hands every data-plane request to host_http_portal's router (step 8, routeData), and
-        the call analysis reads that router as part of start: it does not stop at a function another
-        component names as its router. The three redemptions are the portal's own verbs:
-        host_http_portal_impl.downloadTransfer, uploadTransfer and uploadStageVersion narrate them
-        (GET/PUT /transfer/{token} and PUT /transfer/stage/{token}), and host_http_portal depends on
-        transfer_link_orchestrator. start makes none of these calls. Moving routeData into a module
-        of its own does not clear it (the listener still calls the router, and the move breaks the
-        declared host_http_portal → host_server edge and the /web and /share mounts), so the fix is
-        in the analysis. Remove once call analysis stops at a component's router.
-      evidence:
-        - host_http_portal_impl.downloadTransfer and uploadTransfer step 1/2 narrate those calls
-        - >-
-          src/server/http.ts:903 `http.createServer((req, res) => routeData(cfg, req, res))` inside
-          startHostServer (start's symbol)
-        - >-
-          src/server/http.ts:312-331 the GET/PUT /transfer/<token> arms of routeData; the calls at
-          :318 transferLinks.redeemDownload and :328 transferLinks.redeemUpload
-        - >-
-          A trial move of routeData to src/server/data-plane.ts (2026-12-14) kept the finding,
-          reported as reached through routeData, and added UNDECLARED_DEPENDENCY http.ts →
-          data-plane.ts plus web/share mount findings
-        - >-
-          host_http_portal_impl.uploadStageVersion narrates
-          transfer_link_orchestrator.redeemStageUpload; src/server/http.ts:359 the PUT
-          /transfer/stage/<token> arm of routeData calls transferLinks.redeemStageUpload
 status: complete
 createdAt: '2026-07-04T12:54:36.977Z'
-updatedAt: '2026-12-20T00:04:34.881Z'
+updatedAt: '2026-12-23T07:26:47.827Z'

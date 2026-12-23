@@ -663,7 +663,8 @@ methods:
       - stepNumber: 2
         description: >-
           Write it through the authoring client adapter, which names every field or method a
-          restatement removed; a type carries no lifecycle status, so the receipt states none
+          restatement removed; a type's authoring status, when stated, is written as given and named
+          in the receipt
         type: call
         targetComponent: mcp_authoring_adapter
         targetMethod: writeSpec
@@ -1582,4 +1583,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-21T21:33:28.457Z'
+updatedAt: '2026-12-23T07:19:44.477Z'
