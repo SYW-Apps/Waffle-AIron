@@ -16,11 +16,13 @@ A major release. Upgrading:
    - moves each implementation's `technologies` to `reaches` and writes a catalogue entry of kind `library` for each name it keeps. Confirm each entry's kind (`api`, `partner`, `tool` or `runtime`);
    - removes the narrative `detail` field, moves a subsystem's `designDepth: narratives` to `implementations`, and lists every method whose written steps become binding;
    - selects the built-in practice `yagni-by-phase` at the family's top project;
+   - folds each write-path Registry into its Store (see step 4);
    - sets `waironMajor: 7` in `.wai/project.yaml`, and writes `.wai/upgrade-report.md` with the errors and warnings the new rules raise.
 4. Run `wairon doctor --fix` once in each project. It acts on the project and on each member inside its folder:
    - It moves the spec files of a Repository's owned members beside their owner, and any other grouped file outside its group's folder. Until then, such files are `GROUP_MISPLACED` warnings. Only file locations change, so the approval holds.
    - It moves each component-level `UNUSED_METHOD` allow onto the contract methods that still fire, one allow per method, keeping the reason. An allow none of whose methods fire stays in place and is reported.
    - It retargets allows keyed to a recoded finding code, keeping their reasons: `TECH_LEAKAGE`, `VENDOR_NAME_IN_CONTRACT`, `TECH_ON_LOGIC_COMPONENT` and `TECH_LEAKAGE_IN_CODE` become `EXTERNAL_LEAKAGE`, `EXTERNAL_NAME_IN_CONTRACT`, `EXTERNAL_ON_LOGIC_COMPONENT` and `EXTERNAL_LEAKAGE_IN_CODE`; `TYPE_EXPRESSION_INVALID` on a Rust tuple becomes `TYPE_FORM_UNSUPPORTED`.
+   - It folds each write-path Registry into its Store: the Registry's methods move onto the Store with their narratives and code links, every reference to the Registry moves to the Store, and the Registry's specs are deleted. A Registry it cannot fold safely (no single Store, a method name the Store already has, a dependency a Store may not have) is left whole and reported with the reason. Code does not move: each moved method keeps its own `sourcePath` and `symbol`. The fold is a design change, so the approval of each spec it touches re-opens.
    - It regenerates stale guides and skills.
    - `lint.allow` is part of the approved design, so an allow it moves or retargets re-opens the approval of that spec.
 5. Run `wairon generate` in each project. The guides changed, and there is a new built-in skill, `sdd-review`.
@@ -39,6 +41,9 @@ A major release. Upgrading:
    - `RUNTIME_MECHANIC_IN_CONTRACT`: a contract parameter named `cancel`, `ct`, `cancellationToken` or `serviceProvider`.
    - `PORTAL_AUTH_UNMET`: a call into another project's Portal, now judged against that Portal's per-verb security.
    - `NAMING_CONVENTION_VIOLATION`: method casing now comes from the project's own names, not `targetLanguage`. A project whose names are mixed can see these appear or go away.
+   - `REGISTRY_WRITE_PATH` (error): a Registry that depends on a Store or that a Repository owns. Run `wairon doctor --fix` to fold it into its Store. `REGISTRY_UNSUPERVISED` (warning) replaces `REGISTRY_WITHOUT_STORE` for a standalone Registry no Supervisor keeps; an old allow is told to retarget. An allow of the retired `ARCHITECTURE_VIOLATION_REGISTRY_DEP` gets a notice.
+   - `INDEX_DOES_IO` is now an error, and a `lint.allow` no longer accepts it (the allow is reported as `UNUSED_LINT_ALLOW`). Move the read to the Store, which may depend on the Adapter.
+   - `PORTAL_READ_SHORTCUT`: a Portal that reads a Repository or an Index directly. It is a warning, said once per Portal and naming each method or capability that does it. Hand the read to an Orchestrator (`dependencyClass: read`), or keep the shortcut with a `lint.allow` whose reason says why; one allow covers the units it lists.
    - Two new errors: `PROJECT_USE_CYCLE` (a loop of uses between projects) and `EXTERNAL_LINK_UNSAFE` (an `externalLinks` URL that is not http or https).
 9. CI: `wairon lock-check` and `wairon validate --ci` need no git history. A job that reviews the design (`wairon review`, `wairon surface diff`) needs `fetch-depth: 0`; in a shallow clone it cannot read the commit that last wrote the lock.
 10. Scripts and tools that call wairon:
@@ -172,7 +177,11 @@ A design approved under 6.7.4 stays approved when `wairon upgrade` finds it unch
   - **Remembered runs:** the cache covers every source file the code model reads, and is keyed by the build that ran it.
   - **Replaced executable:** when wairon is replaced under a running MCP server, validation falls back to the server's own thread, and the server shows its STALE SERVER banner and refuses spec writes until reconnected.
   - Saves re-read only the files that changed.
-  - `INDEX_DOES_IO` stays a warning in 7.0.
+
+- **Data blocks: writes go to the Store, an Index does no IO, and a Portal's direct read is said.**
+  - **Registry:** the write-path Registry is retired. Writes go to the Store, which checks its invariants with pure logic. A Registry is now only a directory of live things that a Supervisor keeps. A Repository is one Store with optional Indexes, Queries and a backend Adapter.
+  - **Index:** `INDEX_DOES_IO` is an error. An Index keeps a lookup over its Store's entries in memory; the read it needs from the backend is a read method on the Store.
+  - **Portal reads:** a Portal reading a Repository or an Index directly is `PORTAL_READ_SHORTCUT`, a warning that a reasoned `lint.allow` accepts. The recommended shape is a read Orchestrator between the Portal and the data. Such an Orchestrator is never reported as a `REMOVABLE_FORWARDER`, since the Portal could not make the call itself without the shortcut.
 
 - **Authoring tools report what a write brings.**
   - A dry run rehearses the whole design validate on a copy and lists the findings the write would bring. Every write result says whether its findings were checked (`findingsChecked`), and lists warnings apart from notices.
