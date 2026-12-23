@@ -49,6 +49,19 @@ describe('a type states an authoring status', () => {
     expect(() => write('draft')).toThrow(/draft|status/i);
   });
 
+  it('a type written before types carried a status keeps none when re-authored without one', () => {
+    write();
+    // An older type: the same file with no status stored.
+    const file = fs.readdirSync(path.join(proj, '.wai', 'specs'), { recursive: true }).map(String).find((f) => f.endsWith('slug.yaml'))!;
+    const full = path.join(proj, '.wai', 'specs', file);
+    fs.writeFileSync(full, fs.readFileSync(full, 'utf8').replace(/^status: .*\r?\n/m, ''));
+    invalidateSpecCache();
+    expect(loadTypeSpec('slug')?.status).toBeUndefined();
+    write();
+    invalidateSpecCache();
+    expect(loadTypeSpec('slug')?.status).toBeUndefined();
+  });
+
   it('is a known key, and the approval leaves it out', () => {
     write('design');
     invalidateSpecCache();

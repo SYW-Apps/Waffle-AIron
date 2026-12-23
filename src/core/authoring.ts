@@ -927,7 +927,9 @@ function statusForCreate(
   // to keep and none to be lowered from: it reads as "nothing held".
   const stored = (existing as { status?: SpecStatus } | null)?.status;
   const held = stored !== undefined && STATUS_ORDER.includes(stored) ? stored : undefined;
-  if (stated === undefined) return { status: held ?? 'draft' };
+  // A new spec is born draft; an existing one keeps what it holds — a type written before types
+  // carried a status holds none, and a restatement that states none keeps it that way.
+  if (stated === undefined) return held !== undefined ? { status: held } : existing !== null && restatement.kind === 'type' ? {} : { status: 'draft' };
   if (held === undefined || STATUS_ORDER.indexOf(stated) >= STATUS_ORDER.indexOf(held)) return { status: stated };
   const label = `${restatement.kind} "${(restatement.spec as { id: string }).id}"`;
   return {

@@ -1412,8 +1412,9 @@ export const callConformanceRule: SddRule = {
       // Another Portal's router entry in this file is that Portal's code: the walk stops at it.
       const routerStops = new Set<CallSiteFact>();
       const stopAtModelled = (site: CallSiteFact, bodyKey: string | undefined): boolean => {
-        if (!site.member && routerEntries.some((e) => e.portal !== component.id && e.owner === undefined
-          && e.name === site.name && e.files.has(pathKey(site.from ?? here)))) {
+        // A function router is a bare call; a class's method router a `this.<method>()` call in that class.
+        if (routerEntries.some((e) => e.portal !== component.id && e.name === site.name && e.files.has(pathKey(site.from ?? here))
+          && (e.owner === undefined ? !site.member : site.member && site.enclosingClass === e.owner))) {
           routerStops.add(site);
           return true;
         }
