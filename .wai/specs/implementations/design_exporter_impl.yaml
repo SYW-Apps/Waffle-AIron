@@ -140,8 +140,9 @@ methods:
           written, sourcePath, per method whether it is binding — method_implementation.statesCalls:
           written steps or declared calls — its intent, calls and narrative steps with targets and
           credential sources as keys) and each type (fields, pure methods, a signature's params and
-          returns, enum values in order, holds, invariants, componentClass, persistence mapping,
-          previousIds as formerly, and its group key)
+          returns, enum values in order, holds and a named scalar's wire format (an open value's
+          format among it), a kinded value-object's discriminator, invariants, componentClass,
+          persistence mapping, previousIds as formerly, and its group key)
         type: local
       - stepNumber: 20
         description: >-
@@ -219,4 +220,4 @@ methods:
     symbol: dependencies
 status: complete
 createdAt: '2026-10-04T13:54:26.399Z'
-updatedAt: '2026-12-17T22:12:48.226Z'
+updatedAt: '2026-12-22T23:30:46.532Z'

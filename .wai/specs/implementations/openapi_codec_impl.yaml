@@ -76,14 +76,15 @@ methods:
           an explicit `as: string` keeps it; with `pattern` its regex, `x-wairon-wire-grammar` its
           grammar, `x-wairon-time-zone` its time zone, `x-wairon-wire-spellings` its bool spellings
           (the mark's payload `{true: <spelling>, false: <spelling>}`, which says which spelling is
-          which; the schema's `enum` lists the same spellings and is never read as values) and
-          `example` its example; a named scalar component carrying any of those marks without
-          x-wairon-holds holds the primitive its schema's type and format state — bool when it
-          carries x-wairon-wire-spellings, spellings being a bool's alone — and keeps the marks it
-          carries as its wire format; an enum component carrying `x-wairon-enum-wire` takes its
-          value names from that map's keys, in the map's order, each value whose spelling differs
-          from its name keeping the spelling as its wire. A component carrying none of these marks
-          takes no wire format
+          which; the schema's `enum` lists the same spellings and is never read as values),
+          `x-wairon-wire-format` its format (an open value: holds any) and `example` its example; a
+          named scalar component carrying any of those marks without x-wairon-holds holds the
+          primitive its schema's type and format state — bool when it carries
+          x-wairon-wire-spellings, spellings being a bool's alone — and keeps the marks it carries
+          as its wire format; an enum component carrying `x-wairon-enum-wire` takes its value names
+          from that map's keys, in the map's order, each value whose spelling differs from its name
+          keeping the spelling as its wire. A component carrying none of these marks takes no wire
+          format
         type: local
       - stepNumber: 7
         description: >-
@@ -298,7 +299,10 @@ methods:
           enum whose values state wire spellings lists each value's wire (else its name) as its
           `enum` and maps every value name to its spelling under `x-wairon-enum-wire`, so an import
           reads the names back. A named scalar with no wire format, and an enum whose values state
-          none, render as in the step before (a plain `date` as `format: date`)
+          none, render as in the step before (a plain `date` as `format: date`). An open value (a
+          named scalar holding any) is written as a schema with no `type` (any value),
+          `x-wairon-holds: any` and its format as `x-wairon-wire-format`, with its example when it
+          states one
         type: local
       - stepNumber: 8
         label: verbSecurity
@@ -467,4 +471,4 @@ methods:
         outcome: the credential parameter, or none
 status: complete
 createdAt: '2026-07-10T23:15:26.486Z'
-updatedAt: '2026-12-15T11:03:13.813Z'
+updatedAt: '2026-12-22T23:10:34.701Z'

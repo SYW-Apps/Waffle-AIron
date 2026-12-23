@@ -78,10 +78,10 @@ fields:
       (type_dialect.mappingLines of the dialect for the language its implementations' source files
       are written in), followed by one line per named scalar with a wire format and per enum with
       wire spellings that those contracts reach, transitively through their types' fields: the type,
-      what it holds and its wire form (as, grammar, regex, time zone, bool spellings, example; for
-      an enum each value with its wire spelling), so every language's code writes the same wire.
-      Also folded into instructions. Absent when the agent implements nothing, or when no dialect is
-      shipped for that language and no wire rule is reached.
+      what it holds and its wire form (as, grammar, regex, time zone, bool spellings, an open
+      value's format, example; for an enum each value with its wire spelling), so every language's
+      code writes the same wire. Also folded into instructions. Absent when the agent implements
+      nothing, or when no dialect is shipped for that language and no wire rule is reached.
     optional: true
   - name: codeFence
     type: list<string>
@@ -118,4 +118,4 @@ fields:
 methods: []
 sourcePath: src/models/agent.ts
 createdAt: '2026-08-08T11:11:36.097Z'
-updatedAt: '2026-12-14T22:24:49.405Z'
+updatedAt: '2026-12-22T23:10:07.517Z'

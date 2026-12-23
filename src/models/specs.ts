@@ -2125,6 +2125,8 @@ export const WireFormatSchema = z.object({
   timeZone: z.string().optional(),
   /** How the wire spells true and false; only on a named scalar holding bool. */
   spellings: WireBoolSpellingsSchema.optional(),
+  /** An open value's (holds any) encoding, any value of which it admits: msgpack, json, cbor. Only there, and required there. */
+  format: z.string().optional(),
   /** One valid wire value, as the wire writes it. */
   example: z.string().optional(),
 });

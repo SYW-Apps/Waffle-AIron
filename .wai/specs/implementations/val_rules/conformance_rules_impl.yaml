@@ -2132,10 +2132,10 @@ methods:
           FlagText = string` for a bool sent as text)
         type: branch
         condition: >-
-          the file was read at exact grade and has a dialect, and either the alias's right side
-          agrees (type_dialect.agrees) neither with the primitive holds names nor, when the type
-          states wire.as, with that primitive, or the name is declared as an object shape instead of
-          an alias
+          the type is not an open value (it holds any), and the file was read at exact grade and has
+          a dialect, and either the alias's right side agrees (type_dialect.agrees) neither with the
+          primitive holds names nor, when the type states wire.as, with that primitive, or the name
+          is declared as an object shape instead of an alias
         onTrueStep: 13
         onFalseStep: 14
       - stepNumber: 13
@@ -2147,9 +2147,11 @@ methods:
         type: local
       - stepNumber: 14
         description: >-
-          Done: the named scalar was compared to the code's alias, or there was nothing to compare
-          it with (no alias of that name, below exact grade, or no dialect — typeRealization says
-          when the declaration is missing)
+          Done: the named scalar was compared to the code's alias, or nothing was compared — an open
+          value never is (its shape is its wire format's, and whatever the code declares under its
+          name realizes it), and otherwise there was nothing to compare it with (no alias of that
+          name, below exact grade, or no dialect; typeRealization says when the declaration is
+          missing)
         type: return
         outcome: judged
     symbol: check
@@ -3216,4 +3218,4 @@ lint:
           RuleContext, so released with it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-15T03:41:35.445Z'
+updatedAt: '2026-12-22T23:10:30.795Z'

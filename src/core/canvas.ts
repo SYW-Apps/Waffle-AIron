@@ -194,6 +194,8 @@ export interface CanvasModel {
     values?: { name: string; description?: string }[];
     /** A named scalar's primitive — drawn compactly beside its name, with no field rows and no edges. */
     holds?: string;
+    /** An open value's wire format (holds any) — drawn beside what it holds. */
+    wireFormat?: string;
     /** Interface methods whose params/returns reference this type (usage trace). */
     usedBy: { component: string; method: string }[];
     componentClass?: string;
@@ -767,6 +769,7 @@ export function buildCanvasModel(issues: ValidationIssue[] = [], relations?: Pro
       ? { values: (t.values ?? []).map(v => ({ name: v.name, ...(v.description ? { description: v.description } : {}) })) }
       : {}),
     ...(t.holds !== undefined ? { holds: t.holds } : {}),
+    ...(t.holds !== undefined && t.wire?.format !== undefined ? { wireFormat: t.wire.format } : {}),
     usedBy: usedByFor(t),
     ...(t.componentClass ? { componentClass: t.componentClass } : {}),
     ...(t.database ? { database: t.database } : {}),
@@ -3026,7 +3029,7 @@ var MODEL = __MODEL_JSON__;
       // An enum is drawn with its values in place of a field list.
       var vals = t.values && det !== 'names' ? t.values : [];
       // A named scalar is drawn compactly: its name and the primitive it holds.
-      var head = t.name + (t.holds ? ' = ' + t.holds : '') + '  \\u00AB' + t.kind + '\\u00BB';
+      var head = t.name + (t.holds ? ' = ' + t.holds + (t.wireFormat ? ' (' + t.wireFormat + ')' : '') : '') + '  \\u00AB' + t.kind + '\\u00BB';
       var rows = (sig ? [sig] : []).concat(vals.map(function (v) { return '\\u2022 ' + v.name; }))
         .concat(fields.map(function (f) { return rowText(t, f); }))
         .concat(meths.map(function (m) { return '\\u0192 ' + m.name + '(): ' + m.returns; }));

@@ -1738,7 +1738,7 @@ export function mountCanvas(host, model, opts = {}) {
       // An enum is drawn with its values in place of a field list.
       var vals = t.values && det !== 'names' ? t.values : [];
       // A named scalar is drawn compactly: its name and the primitive it holds.
-      var head = t.name + (t.holds ? ' = ' + t.holds : '') + '  \u00AB' + t.kind + '\u00BB';
+      var head = t.name + (t.holds ? ' = ' + t.holds + (t.wireFormat ? ' (' + t.wireFormat + ')' : '') : '') + '  \u00AB' + t.kind + '\u00BB';
       var rows = (sig ? [sig] : []).concat(vals.map(function (v) { return '\u2022 ' + v.name; }))
         .concat(fields.map(function (f) { return rowText(t, f); }))
         .concat(meths.map(function (m) { return '\u0192 ' + m.name + '(): ' + m.returns; }));

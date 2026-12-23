@@ -1075,7 +1075,7 @@ function wireLines(record: AgentRecord): string[] {
   for (const type of reached.sort((a, b) => a.id.localeCompare(b.id))) {
     const wire = type.wire;
     if (type.kind === 'value-object' && type.holds !== undefined && wire) {
-      const parts = [`travels as ${wire.as ?? type.holds}`];
+      const parts = [wire.format !== undefined ? `travels as any ${wire.format} value` : `travels as ${wire.as ?? type.holds}`];
       if (wire.grammar) parts.push(`grammar \`${wire.grammar}\``);
       if (wire.regex) parts.push(`matching \`${wire.regex}\``);
       if (wire.timeZone) parts.push(`in time zone ${wire.timeZone}`);

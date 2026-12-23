@@ -573,49 +573,49 @@ methods:
       (ctx.typeSpellingFacts), one finding per position, located by spec and path: a stored text
       that does not parse (TYPE_EXPRESSION_INVALID); one that breaks a position rule — void, async
       or result out of place, a map key that is not string, int or an enum, a named scalar's holds
-      that is not one primitive other than void and any, `T??` (TYPE_POSITION_INVALID); one using a
-      form the grammar leaves out — an inline object shape, an inline function type, a
-      string-literal union, a union mixing in a primitive or a collection, an intersection, a
-      utility type or a tuple (TYPE_FORM_UNSUPPORTED); one naming `number` or a legacy builtin with
-      no neutral meaning (TYPE_NOT_NEUTRAL); and one that is an alias of its canonical spelling
-      (TYPE_SPELLING_STALE, which any save or doctor --fix repairs). Every message names the
-      replacement: `number` asks "int or float?" (and says when the doctor repair proposes int), a
-      function type names a signature type, a literal union an enum (which the doctor repair
-      proposes), an inline object, a mixed union or a tuple a named value-object. A tuple is
-      recognised in both spellings, TypeScript's `[A, B]` and Rust's `(A, B)`, and so is the unit
-      `()` (void); when its elements name legacy builtins with no neutral meaning (Uuid, Arc), the
-      tuple's message names each with the replacement TYPE_NOT_NEUTRAL would name for it, so the
-      value-object it asks for is written neutral the first time. A one-element bracket `[T]` is no
-      tuple: it is a slice or sequence spelling, and its replacement is `list<T>`, named with T as
-      written. A generic named bare, without its type arguments, names its canonical form with a
-      placeholder for them: `Promise` advises `async T` (async is a returns prefix, never a generic:
-      `async<T>` is not in the grammar), `Option` advises `T?`, and any other generic its form with
-      `<...>`. When that bare name is also, ignoring case, the id of a type of this project or a
-      name an external or member exports (imported or not), the text most likely means that type,
-      which type vocabulary shadows: the message names it and says to rename it (sdd_rename_type)
-      and reference the new id, and never advises the generic form, which would write a different,
-      validating shape. A text that is a valid type followed by a trailing note — the longest prefix
-      that parses, followed by a remainder starting with `(`, an em or en dash, ` - ` or `;`, which
-      is never parsed itself — is still TYPE_EXPRESSION_INVALID, and its message names the type that
-      precedes the note in its canonical spelling, exactly as `returns` would store it, and says to
-      move the note into the description; when that type names a legacy builtin with no neutral
-      meaning, it is still shown canonical around that name — `Result<Uuid, E>` reads `result<Uuid,
-      E>`, the builtin kept as written, never the raw prefix — and the message adds the replacement
-      TYPE_NOT_NEUTRAL would name for it, so every fix the position needs is in one finding. A type
-      whose id, or an export's public name for it (`as`), is type vocabulary ignoring case — a
-      primitive, an alias, a generic head such as promise or list, or a legacy builtin such as uuid
-      or error — can never be named by a bare reference, which the grammar reads as that vocabulary
-      first: TYPE_NAME_SHADOWED_BY_VOCABULARY on the type spec or the export table naming it, saying
-      a qualified `alias::name` still reaches it and to rename it (sdd_rename_type). The writer
-      refuses all but the stale spelling at write time; on load every one of them is a warning —
-      these findings are how a tree that held them before the grammar existed is told, while it
-      still loads, stays lockable with its debt in view, and its consumers read the position as
-      opaque any, which never invents a shape. The catalogue declares the findings contract these
-      codes keep: TYPE_FORM_UNSUPPORTED is recoded from TYPE_EXPRESSION_INVALID since 7.0.0 (the
-      Rust tuple), at the same site; TYPE_NOT_NEUTRAL and TYPE_SPELLING_STALE are unjudged at a site
-      where TYPE_EXPRESSION_INVALID, TYPE_POSITION_INVALID or TYPE_FORM_UNSUPPORTED fires, since a
-      position that does not read cannot be judged neutral or stale. No finding when the run carries
-      no facts (a candidate run).
+      that is not one primitive other than void (any is an open value), `T??`
+      (TYPE_POSITION_INVALID); one using a form the grammar leaves out — an inline object shape, an
+      inline function type, a string-literal union, a union mixing in a primitive or a collection,
+      an intersection, a utility type or a tuple (TYPE_FORM_UNSUPPORTED); one naming `number` or a
+      legacy builtin with no neutral meaning (TYPE_NOT_NEUTRAL); and one that is an alias of its
+      canonical spelling (TYPE_SPELLING_STALE, which any save or doctor --fix repairs). Every
+      message names the replacement: `number` asks "int or float?" (and says when the doctor repair
+      proposes int), a function type names a signature type, a literal union an enum (which the
+      doctor repair proposes), an inline object, a mixed union or a tuple a named value-object. A
+      tuple is recognised in both spellings, TypeScript's `[A, B]` and Rust's `(A, B)`, and so is
+      the unit `()` (void); when its elements name legacy builtins with no neutral meaning (Uuid,
+      Arc), the tuple's message names each with the replacement TYPE_NOT_NEUTRAL would name for it,
+      so the value-object it asks for is written neutral the first time. A one-element bracket `[T]`
+      is no tuple: it is a slice or sequence spelling, and its replacement is `list<T>`, named with
+      T as written. A generic named bare, without its type arguments, names its canonical form with
+      a placeholder for them: `Promise` advises `async T` (async is a returns prefix, never a
+      generic: `async<T>` is not in the grammar), `Option` advises `T?`, and any other generic its
+      form with `<...>`. When that bare name is also, ignoring case, the id of a type of this
+      project or a name an external or member exports (imported or not), the text most likely means
+      that type, which type vocabulary shadows: the message names it and says to rename it
+      (sdd_rename_type) and reference the new id, and never advises the generic form, which would
+      write a different, validating shape. A text that is a valid type followed by a trailing note —
+      the longest prefix that parses, followed by a remainder starting with `(`, an em or en dash, `
+      - ` or `;`, which is never parsed itself — is still TYPE_EXPRESSION_INVALID, and its message
+      names the type that precedes the note in its canonical spelling, exactly as `returns` would
+      store it, and says to move the note into the description; when that type names a legacy
+      builtin with no neutral meaning, it is still shown canonical around that name — `Result<Uuid,
+      E>` reads `result<Uuid, E>`, the builtin kept as written, never the raw prefix — and the
+      message adds the replacement TYPE_NOT_NEUTRAL would name for it, so every fix the position
+      needs is in one finding. A type whose id, or an export's public name for it (`as`), is type
+      vocabulary ignoring case — a primitive, an alias, a generic head such as promise or list, or a
+      legacy builtin such as uuid or error — can never be named by a bare reference, which the
+      grammar reads as that vocabulary first: TYPE_NAME_SHADOWED_BY_VOCABULARY on the type spec or
+      the export table naming it, saying a qualified `alias::name` still reaches it and to rename it
+      (sdd_rename_type). The writer refuses all but the stale spelling at write time; on load every
+      one of them is a warning — these findings are how a tree that held them before the grammar
+      existed is told, while it still loads, stays lockable with its debt in view, and its consumers
+      read the position as opaque any, which never invents a shape. The catalogue declares the
+      findings contract these codes keep: TYPE_FORM_UNSUPPORTED is recoded from
+      TYPE_EXPRESSION_INVALID since 7.0.0 (the Rust tuple), at the same site; TYPE_NOT_NEUTRAL and
+      TYPE_SPELLING_STALE are unjudged at a site where TYPE_EXPRESSION_INVALID,
+      TYPE_POSITION_INVALID or TYPE_FORM_UNSUPPORTED fires, since a position that does not read
+      cannot be judged neutral or stale. No finding when the run carries no facts (a candidate run).
     signature: 'typeExpressions(ctx: RuleContext): void'
     returns: void
     params:
@@ -1205,15 +1205,17 @@ methods:
       (compared exactly), so a reader could not tell true from false; `spellings` beside an `as`
       other than string (int, float or bool), since spellings travel as strings; an `as` that is not
       one of the primitives string, int, float or bool; a `regex` that does not compile as a regular
-      expression (it is exported as the OpenAPI pattern, which every client compiles); and two
-      values of one enum whose wire spellings — a value's wire, else its name — are the same, judged
-      only among the values that state `wire` and the values whose name a stated wire spelling would
-      collide with, so a reader could not tell them apart. Two values sharing a name where no wire
-      is stated are no wire fault: a duplicated value name is the enum rule's business. The time
-      zone's name is not checked against the IANA list: the list differs per runtime, and a wrong
-      zone is the implementer's to catch where the code reads it. Judged on every type of the
-      project whatever its status: a wire format a reader cannot honour is unsound, not unfinished.
-      Pure.
+      expression (it is exported as the OpenAPI pattern, which every client compiles); an open value
+      (a named scalar holding any) that names no `format`, or that states `as`, `grammar`, `regex`,
+      `timeZone` or `spellings` (it is opaque: only its format says how it travels); a `format` on
+      any other named scalar; and two values of one enum whose wire spellings — a value's wire, else
+      its name — are the same, judged only among the values that state `wire` and the values whose
+      name a stated wire spelling would collide with, so a reader could not tell them apart. Two
+      values sharing a name where no wire is stated are no wire fault: a duplicated value name is
+      the enum rule's business. The time zone's name is not checked against the IANA list: the list
+      differs per runtime, and a wrong zone is the implementer's to catch where the code reads it.
+      Judged on every type of the project whatever its status: a wire format a reader cannot honour
+      is unsound, not unfinished. Pure.
     signature: 'wireFormats(ctx: RuleContext): void'
     returns: void
     params:
@@ -1227,7 +1229,8 @@ methods:
           A wire format no reader can honour: wire on anything but a named scalar, a time zone on a
           type holding no date or datetime, bool spellings on a type holding no bool, spelling true
           and false alike, or beside an `as` other than string, an `as` that is not a primitive, a
-          regex that does not compile, or two enum values sharing one wire spelling
+          regex that does not compile, an open value naming no format or narrowing it, a format on
+          another named scalar, or two enum values sharing one wire spelling
   - name: settingTypes
     description: >-
       Rule setting-types. Run right after setting-declarations. Judges each component setting's type
@@ -1237,22 +1240,23 @@ methods:
       read too); a type that resolves, in this project, to something that is neither a primitive
       scalar (string, int, float, bool, bytes, date, datetime, duration), a named scalar nor an enum
       — any or void, an alias spelling that canonicalises to any (json, object, unknown), a legacy
-      builtin with no neutral meaning (read as any), an entity, a record (a value-object with
-      fields), a kinded value-object, a signature type, or a collection, map or union expression —
-      since a setting is handed in as one value (SETTING_TYPE_NOT_SCALAR, an error: the rule the
-      component writer refuses at the write also holds at the gate, for a spec stored by hand or by
-      an older build; another project's type, `alias::name` or imported, is not judged here, its
-      shape being the producer's); and a default that does not read as a value of its type
-      (SETTING_DEFAULT_INVALID): for a primitive or a named scalar, a literal of the primitive it
-      holds, read by its canonical spelling so an alias spelling such as boolean is judged as bool
-      (setting_declaration.defaultFault); for an enum, one of the enum's value names. The type is
-      classified by its canonical expression, an alias spelling respelled first. An ambiguous bare
-      name — several own types match and nothing in the component's subsystem settles which is
-      meant, which counts as resolved here, so it is no UNDEFINED_TYPE_REFERENCE — is classified
-      ambiguous and judged no further: neither its kind nor its default, since there is no one type
-      to judge, and type-ref-scope reports it once (AMBIGUOUS_TYPE_REF). A default is never judged
-      when the type is undefined, ambiguous, no scalar, or another project's. Judged at validate
-      time on the component's own fields, so it holds at every design depth.
+      builtin with no neutral meaning (read as any), an open value (a named scalar holding any), an
+      entity, a record (a value-object with fields), a kinded value-object, a signature type, or a
+      collection, map or union expression — since a setting is handed in as one value
+      (SETTING_TYPE_NOT_SCALAR, an error: the rule the component writer refuses at the write also
+      holds at the gate, for a spec stored by hand or by an older build; another project's type,
+      `alias::name` or imported, is not judged here, its shape being the producer's); and a default
+      that does not read as a value of its type (SETTING_DEFAULT_INVALID): for a primitive or a
+      named scalar, a literal of the primitive it holds, read by its canonical spelling so an alias
+      spelling such as boolean is judged as bool (setting_declaration.defaultFault); for an enum,
+      one of the enum's value names. The type is classified by its canonical expression, an alias
+      spelling respelled first. An ambiguous bare name — several own types match and nothing in the
+      component's subsystem settles which is meant, which counts as resolved here, so it is no
+      UNDEFINED_TYPE_REFERENCE — is classified ambiguous and judged no further: neither its kind nor
+      its default, since there is no one type to judge, and type-ref-scope reports it once
+      (AMBIGUOUS_TYPE_REF). A default is never judged when the type is undefined, ambiguous, no
+      scalar, or another project's. Judged at validate time on the component's own fields, so it
+      holds at every design depth.
     signature: 'settingTypes(ctx: RuleContext): void'
     returns: void
     params:
@@ -1267,9 +1271,9 @@ methods:
         severity: error
         summary: >-
           A setting's type resolves, in this project, to something that is neither a primitive
-          scalar, a named scalar nor an enum (any, void, an alias of any such as json, an entity, a
-          record, a kinded value-object, a signature, a collection or union): a setting is handed in
-          as one value
+          scalar, a named scalar holding one nor an enum (any, void, an alias of any such as json,
+          an open value, an entity, a record, a kinded value-object, a signature, a collection or
+          union): a setting is handed in as one value
       - code: SETTING_DEFAULT_INVALID
         severity: error
         summary: >-
@@ -1277,4 +1281,4 @@ methods:
           holds, or one of its enum's values
 status: complete
 createdAt: '2026-09-14T06:05:51.190Z'
-updatedAt: '2026-12-22T18:27:27.584Z'
+updatedAt: '2026-12-22T23:25:33.945Z'

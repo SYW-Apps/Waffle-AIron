@@ -393,6 +393,7 @@ const WIRE = {
   grammar: 'x-wairon-wire-grammar',
   timeZone: 'x-wairon-time-zone',
   spellings: 'x-wairon-wire-spellings',
+  format: 'x-wairon-wire-format',
   enumWire: 'x-wairon-enum-wire',
 } as const;
 
@@ -422,6 +423,15 @@ function enumComponent(t: SurfaceTypeDef): Record<string, unknown> {
 function scalarComponent(t: SurfaceTypeDef, scope: SchemaScope): Record<string, unknown> {
   const holds = t.holds!.trim();
   const wire = t.wire;
+  // An open value: any value of its wire format, so no `type` constrains it.
+  if (holds === 'any') {
+    return {
+      [WIRE.holds]: 'any',
+      ...(wire?.format !== undefined ? { [WIRE.format]: wire.format } : {}),
+      ...(wire?.example !== undefined ? { example: wire.example } : {}),
+      title: t.name,
+    };
+  }
   if (!wire) return { ...schemaFor(holds, scope), title: t.name };
   const schema: Record<string, unknown> = wire.as !== undefined
     ? { ...(PRIMITIVE_SCHEMAS[wire.as] ?? schemaFor(wire.as, scope)) }
@@ -454,6 +464,7 @@ function wireFromComponent(schema: Record<string, unknown>): WireFormat | undefi
     ...(textOf(schema, 'pattern') !== undefined ? { regex: textOf(schema, 'pattern') } : {}),
     ...(textOf(schema, WIRE.timeZone) !== undefined ? { timeZone: textOf(schema, WIRE.timeZone) } : {}),
     ...(spellings ? { spellings } : {}),
+    ...(textOf(schema, WIRE.format) !== undefined ? { format: textOf(schema, WIRE.format) } : {}),
     ...(textOf(schema, 'example') !== undefined ? { example: textOf(schema, 'example') } : {}),
   };
   return Object.keys(wire).length ? wire : undefined;

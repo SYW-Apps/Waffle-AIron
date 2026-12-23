@@ -2397,14 +2397,14 @@ methods:
         type: loop
         loopKind: forEach
         over: ctx.types, in scope
-        endStep: 11
+        endStep: 12
       - stepNumber: 2
         description: >-
           Is it an enum? Its values' wire spellings are judged; a type-level wire on it is judged
           below with the rest
         type: branch
         condition: type.kind is enum
-        onFalseStep: 4
+        onFalseStep: 5
       - stepNumber: 3
         description: >-
           Judge only the values a stated wire spelling touches: take the values that state `wire`,
@@ -2417,37 +2417,49 @@ methods:
           the enum rule's business, never WIRE_FORMAT_INVALID
         type: local
       - stepNumber: 4
+        description: >-
+          An open value names its format: when the type is a value-object holding any (its holds
+          reads canonical as any) and states no wire.format — no wire at all included — report
+          WIRE_FORMAT_INVALID located at wire.format, naming the type: an open value admits any
+          value of one wire format, and the format is what says which (msgpack, json, cbor)
+        type: local
+      - stepNumber: 5
         description: Does it declare a wire format?
         type: branch
         condition: type.wire is set
         onFalseStep: 1
-      - stepNumber: 5
+      - stepNumber: 6
         description: >-
           Is it anything but a named scalar? On an entity, an enum, a signature or a value-object
           with fields the wire's fields mean nothing
         type: branch
         condition: type.kind is not value-object, or type.holds is not set
-        onFalseStep: 8
-      - stepNumber: 6
+        onFalseStep: 9
+      - stepNumber: 7
         description: >-
           Report WIRE_FORMAT_INVALID located on the type at wire, naming the kind it is (an entity,
           an enum, a signature, a value-object with fields) and that only a named scalar (a
           value-object with holds) takes a wire format
         type: local
-      - stepNumber: 7
+      - stepNumber: 8
         description: 'Nothing more to judge on this type''s wire: continue with the next type'
         type: jump
         toStep: 1
-      - stepNumber: 8
+      - stepNumber: 9
         label: heldChecks
         description: >-
-          Read held = the canonical primitive type.holds names. Report WIRE_FORMAT_INVALID located
-          at wire.timeZone when it is set and held is neither date nor datetime; at wire.spellings
-          when it is set and held is not bool; and at wire.spellings when its true and false
-          spellings are equal (compared exactly: a spelling is data), naming the spelling both
-          share, since a reader could not tell true from false
+          Read held = the canonical primitive type.holds names. When held is any (an open value),
+          report WIRE_FORMAT_INVALID at wire.as, wire.grammar, wire.regex, wire.timeZone and
+          wire.spellings, each one stated, naming it: an open value is opaque, so nothing narrows
+          how it travels but its format; the checks below are not made on it. When held is anything
+          else, report WIRE_FORMAT_INVALID at wire.format when it is stated: only an open value
+          names a wire format. For such a held primitive, also report WIRE_FORMAT_INVALID located at
+          wire.timeZone when it is set and held is neither date nor datetime; at wire.spellings when
+          it is set and held is not bool; and at wire.spellings when its true and false spellings
+          are equal (compared exactly: a spelling is data), naming the spelling both share, since a
+          reader could not tell true from false
         type: local
-      - stepNumber: 9
+      - stepNumber: 10
         description: >-
           Report WIRE_FORMAT_INVALID located at wire.as when it is set and, read as a type position,
           is not one of the primitives string, int, float, bool (an alias such as boolean reads as
@@ -2455,12 +2467,12 @@ methods:
           reads as any primitive but string, naming that `as`: spellings travel as the strings they
           are, so a bool spelled "Y"/"N" takes no `as` or `as: string`
         type: local
-      - stepNumber: 10
+      - stepNumber: 11
         description: >-
           Report WIRE_FORMAT_INVALID located at wire.regex when it is set and does not compile as a
           regular expression, naming the compiler's reason
         type: local
-      - stepNumber: 11
+      - stepNumber: 12
         description: Every fault of this type is reported; continue with the next type
         type: local
     symbol: check
@@ -2539,17 +2551,18 @@ methods:
         condition: >-
           the type is not a primitive scalar, and is a builtin that is no scalar (any, void, or what
           canonicalises to any), is no single name, or names an own type that is neither a
-          value-object with holds nor an enum — an entity, a record (a value-object with fields), a
-          kinded value-object or a signature type
+          value-object with holds nor an enum, or names an open value (a value-object holding any) —
+          an entity, a record (a value-object with fields), a kinded value-object or a signature
+          type
         onFalseStep: 12
       - stepNumber: 10
         description: >-
           Report SETTING_TYPE_NOT_SCALAR (error, on comp.id; draft context draft) naming the
           setting, its type as written and what that type is (any, void, an alias of any such as
-          json, an entity, a record, a kinded value-object, a signature, a collection, a union), and
-          the fix: a primitive, a named scalar holding one, or an enum; its default is not judged.
-          The writer refuses such a type too; this holds the rule at the gate for a spec stored by
-          hand or by an older build
+          json, an open value, an entity, a record, a kinded value-object, a signature, a
+          collection, a union), and the fix: a primitive, a named scalar holding one, or an enum;
+          its default is not judged. The writer refuses such a type too; this holds the rule at the
+          gate for a spec stored by hand or by an older build
         type: local
       - stepNumber: 11
         description: Continue with the next setting
@@ -2579,4 +2592,4 @@ methods:
     exportedVia: settingTypesRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-22T19:08:48.913Z'
+updatedAt: '2026-12-22T23:10:26.255Z'

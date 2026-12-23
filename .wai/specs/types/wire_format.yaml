@@ -8,7 +8,9 @@ description: >-
   type (type-shape accepts a named scalar declared as its `as`). The OpenAPI export writes the wire
   form; briefs and the type mapping show it beside the type, so every language's code writes the
   same wire. It is design, inside the approval, and joins the type's shape digest on a published
-  surface. Partner-side formats (an outside API's dates) are not modelled here.
+  surface. Partner-side formats (an outside API's dates) are not modelled here. An open value — a
+  named scalar holding any — names the wire format whose every value it admits (format), and beside
+  an example nothing else: it is opaque, so nothing narrows how it travels but its format.
 fields:
   - name: as
     type: string
@@ -42,7 +44,14 @@ fields:
     type: string
     description: One valid wire value, as the wire writes it
     optional: true
+  - name: format
+    type: string
+    description: >-
+      The encoding whose values an open value admits, any value it can encode (msgpack, json, cbor).
+      Only on a named scalar holding any, which must name one (WIRE_FORMAT_INVALID otherwise). It
+      names the encoding for readers, briefs and the OpenAPI export; wairon reads nothing inside it
+    optional: true
 methods: []
 sourcePath: src/models/specs.ts
 createdAt: '2026-12-14T22:18:50.033Z'
-updatedAt: '2026-12-15T02:46:09.755Z'
+updatedAt: '2026-12-22T23:10:24.267Z'

@@ -10,19 +10,24 @@ description: >-
   fields, params, returns, componentClass, database, table or linkedEntity — ENUM_MEMBERS). A
   value-object may instead be a NAMED SCALAR: it declares `holds: <primitive>` (string, int, float,
   bool, bytes, date, datetime or duration) in place of fields — a newtype or type alias in every
-  language (`type PackPath = string`), not a union, not a named type and not any. A named scalar
-  models its value, so it is not hollow; it carries no fields, componentClass, database, table or
-  linkedEntity, and holds on an entity, an enum or a signature means nothing (NAMED_SCALAR_MEMBERS).
-  A contract method takes a signature by naming it in its signatureFrom; a param may also be typed
-  by one (a callback). An enum may type any position a named type may, a map key included. Every
-  type position it holds — a field's type, a type method's params and returns, a signature's params
-  and returns, a named scalar's holds — is written in the neutral type grammar (type_expression).
-  sourcePath and symbol make the type a CLAIM on code — the file it names must resolve and its
-  declaration must be anchored in it — exactly as an implementation_spec's sourcePath claims the
-  code realizing a contract; an enum's declaration is a string-literal union alias, a z.enum schema
-  or a string enum in TypeScript, and its values are compared with the code's
-  (UNREALIZED_ENUM_VALUE, UNDECLARED_ENUM_VALUE); a named scalar's declaration is a type alias whose
-  right side must agree with holds through the file's dialect (TYPE_HOLDS_MISMATCH).
+  language (`type PackPath = string`), not a union and not a named type. One that holds `any` is an
+  OPEN VALUE: any value of the wire format its `wire.format` names (a MessagePack value: nil, a
+  bool, a number, a string, bytes, or a list or map of such values), opaque to the design and named
+  so that every position it types says what travels. A named scalar models its value, so it is not
+  hollow; it carries no fields, componentClass, database, table or linkedEntity, and holds on an
+  entity, an enum or a signature means nothing (NAMED_SCALAR_MEMBERS). A contract method takes a
+  signature by naming it in its signatureFrom; a param may also be typed by one (a callback). An
+  enum may type any position a named type may, a map key included. Every type position it holds — a
+  field's type, a type method's params and returns, a signature's params and returns, a named
+  scalar's holds — is written in the neutral type grammar (type_expression). sourcePath and symbol
+  make the type a CLAIM on code — the file it names must resolve and its declaration must be
+  anchored in it — exactly as an implementation_spec's sourcePath claims the code realizing a
+  contract; an enum's declaration is a string-literal union alias, a z.enum schema or a string enum
+  in TypeScript, and its values are compared with the code's (UNREALIZED_ENUM_VALUE,
+  UNDECLARED_ENUM_VALUE); a named scalar's declaration is a type alias whose right side must agree
+  with holds through the file's dialect (TYPE_HOLDS_MISMATCH), except an open value's, which
+  whatever the code declares under its name realizes (an alias of unknown, a recursive union, a
+  library's value type).
 fields:
   - name: kind
     type: TypeKind
@@ -151,9 +156,11 @@ fields:
     type: string
     description: >-
       A named scalar's one primitive (string, int, float, bool, bytes, date, datetime or duration),
-      in place of fields; only on a value-object, and never beside fields (NAMED_SCALAR_MEMBERS).
-      Read as a type position: an alias is respelled, number is refused ("int or float?"), and
-      anything but one of those primitives is TYPE_POSITION_INVALID.
+      or any for an open value, which names its wire.format (WIRE_FORMAT_INVALID otherwise), in
+      place of fields; only on a value-object, and never beside fields (NAMED_SCALAR_MEMBERS). Read
+      as a type position: an alias is respelled, number is refused ("int or float?"), and anything
+      but one of those (void, a named type, a collection, an optional, a union) is
+      TYPE_POSITION_INVALID.
     optional: true
   - name: previousIds
     type: list<string>
@@ -178,11 +185,11 @@ fields:
     description: >-
       A named scalar's representation on this project's own wire (its Portals) where it differs from
       what it holds: the primitive the wire carries, its grammar, regex, time zone, bool spellings
-      and an example (wire_format). Only on a named scalar: wire on an entity, an enum, a signature
-      or a value-object with fields, timeZone on one holding no date or datetime, spellings on one
-      holding no bool, an `as` that is not a primitive, or a regex that does not compile is
-      WIRE_FORMAT_INVALID (error). Design, inside the approval; it joins the type's shape digest on
-      a published surface.
+      and an example (wire_format); an open value's names its format and nothing else but an
+      example. Only on a named scalar: wire on an entity, an enum, a signature or a value-object
+      with fields, timeZone on one holding no date or datetime, spellings on one holding no bool, an
+      `as` that is not a primitive, or a regex that does not compile is WIRE_FORMAT_INVALID (error).
+      Design, inside the approval; it joins the type's shape digest on a published surface.
     optional: true
 methods:
   - name: qualifiedId
@@ -277,4 +284,4 @@ methods:
     symbol: typeWithoutLinkage
 sourcePath: src/models/specs.ts
 createdAt: '2026-07-06T21:22:25.911Z'
-updatedAt: '2026-12-14T22:18:55.681Z'
+updatedAt: '2026-12-22T23:02:22.254Z'

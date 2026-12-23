@@ -173,7 +173,7 @@ const NOT_A_REFERENCE: Record<string, string> = {
   'implementation.methods.narrative.settings': 'setting names of the step\'s own component', 'implementation.methods.settings': 'setting names of the method\'s own component',
   'type.values.wire': 'a wire spelling', 'type.wire.as': 'a primitive', 'type.wire.grammar': 'prose', 'type.wire.regex': 'a regular expression',
   'type.wire.timeZone': 'an IANA time zone', 'type.wire.spellings.true': 'a wire spelling', 'type.wire.spellings.false': 'a wire spelling',
-  'type.wire.example': 'an example value',
+  'type.wire.example': 'an example value', 'type.wire.format': 'a wire format name',
 };
 
 const SCHEMAS: Record<Kind, unknown> = {

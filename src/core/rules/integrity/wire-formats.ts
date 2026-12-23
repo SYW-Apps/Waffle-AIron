@@ -20,9 +20,9 @@ export const wireFormatsRule: SddRule = {
   name: 'wire-formats',
   judges: 'design',
   description:
-    'A type\'s `wire` says how a named scalar travels on this project\'s own wire, and an enum value\'s `wire` how the wire spells it; this rule judges that each is one a reader can honour. WIRE_FORMAT_INVALID (error), one finding per fault, located on the type and the field at fault: `wire` on anything but a named scalar (an entity, an enum, a signature, a value-object with fields); `timeZone` on a named scalar that holds no date or datetime; `spellings` on one that holds no bool; `spellings` whose true and false spellings are the same (compared exactly), so a reader could not tell true from false; `spellings` beside an `as` other than string (int, float or bool), since spellings travel as strings; an `as` that is not one of the primitives string, int, float or bool; a `regex` that does not compile as a regular expression (it is exported as the OpenAPI pattern, which every client compiles); and two values of one enum whose wire spellings — a value\'s wire, else its name — are the same, judged only among the values that state `wire` and the values whose name a stated wire spelling would collide with, so a reader could not tell them apart. Two values sharing a name where no wire is stated are no wire fault: a duplicated value name is the enum rule\'s business. The time zone\'s name is not checked against the IANA list: the list differs per runtime, and a wrong zone is the implementer\'s to catch where the code reads it. Judged on every type of the project whatever its status: a wire format a reader cannot honour is unsound, not unfinished. Pure.',
+    'A type\'s `wire` says how a named scalar travels on this project\'s own wire, and an enum value\'s `wire` how the wire spells it; this rule judges that each is one a reader can honour. WIRE_FORMAT_INVALID (error), one finding per fault, located on the type and the field at fault: `wire` on anything but a named scalar (an entity, an enum, a signature, a value-object with fields); `timeZone` on a named scalar that holds no date or datetime; `spellings` on one that holds no bool; `spellings` whose true and false spellings are the same (compared exactly), so a reader could not tell true from false; `spellings` beside an `as` other than string (int, float or bool), since spellings travel as strings; an `as` that is not one of the primitives string, int, float or bool; a `regex` that does not compile as a regular expression (it is exported as the OpenAPI pattern, which every client compiles); an open value (a named scalar holding any) that names no `format`, or that states `as`, `grammar`, `regex`, `timeZone` or `spellings` (it is opaque: only its format says how it travels); a `format` on any other named scalar; and two values of one enum whose wire spellings — a value\'s wire, else its name — are the same, judged only among the values that state `wire` and the values whose name a stated wire spelling would collide with, so a reader could not tell them apart. Two values sharing a name where no wire is stated are no wire fault: a duplicated value name is the enum rule\'s business. The time zone\'s name is not checked against the IANA list: the list differs per runtime, and a wrong zone is the implementer\'s to catch where the code reads it. Judged on every type of the project whatever its status: a wire format a reader cannot honour is unsound, not unfinished. Pure.',
   codes: [
-    { code: 'WIRE_FORMAT_INVALID', defaultSeverity: 'error', summary: 'A wire format no reader can honour: wire on anything but a named scalar, a time zone on a type holding no date or datetime, bool spellings on a type holding no bool, spelling true and false alike, or beside an `as` other than string, an `as` that is not a primitive, a regex that does not compile, or two enum values sharing one wire spelling' },
+    { code: 'WIRE_FORMAT_INVALID', defaultSeverity: 'error', summary: 'A wire format no reader can honour: wire on anything but a named scalar, a time zone on a type holding no date or datetime, bool spellings on a type holding no bool, spelling true and false alike, or beside an `as` other than string, an `as` that is not a primitive, a regex that does not compile, an open value naming no format or narrowing it, a format on another named scalar, or two enum values sharing one wire spelling' },
   ],
   check(ctx) {
     // Judged whatever the type's status: a wire format no reader can honour is unsound, not unfinished.
@@ -49,7 +49,12 @@ export const wireFormatsRule: SddRule = {
           }
         }
       }
-      // Step 4: does it declare a wire format?
+      // Step 4: an open value (a value-object holding any) names its wire format.
+      const open = type.kind === 'value-object' && type.holds !== undefined && primitiveOf(type.holds, 'holds') === 'any';
+      if (open && type.wire?.format === undefined) {
+        report(type.id, 'wire.format', `Named scalar "${type.id}" holds any, which makes it an open value: any value of one wire format. Name that format in wire.format (msgpack, json, cbor), so every reader knows what travels.`);
+      }
+      // Step 5: does it declare a wire format?
       const wire = type.wire;
       if (wire === undefined) continue;
       // Steps 5-7: only a named scalar takes one.
@@ -58,8 +63,17 @@ export const wireFormatsRule: SddRule = {
         report(type.id, 'wire', `Type "${type.id}" is ${what} and declares a wire format, which only a named scalar (a value-object with holds) takes.${type.kind === 'enum' ? ' An enum spells each value on the wire with the value\'s own `wire`.' : ''} Drop wire, or model the type as a named scalar.`);
         continue;
       }
-      // Step 8: what it holds decides the time zone and the bool spellings.
+      // Step 9: an open value is opaque, so only its format says how it travels; a format belongs to an open value alone.
       const held = primitiveOf(type.holds, 'holds');
+      if (held === 'any') {
+        for (const key of ['as', 'grammar', 'regex', 'timeZone', 'spellings'] as const) {
+          if (wire[key] !== undefined) report(type.id, `wire.${key}`, `Named scalar "${type.id}" is an open value (it holds any) and states wire.${key}: an open value is opaque, so nothing narrows how it travels but its wire.format. Drop ${key}, or hold a primitive instead.`);
+        }
+        continue;
+      }
+      if (wire.format !== undefined) {
+        report(type.id, 'wire.format', `Named scalar "${type.id}" holds ${type.holds} and states wire.format "${wire.format}", which only an open value (a named scalar holding any) names. Drop format.`);
+      }
       if (wire.timeZone !== undefined && held !== 'date' && held !== 'datetime') {
         report(type.id, 'wire.timeZone', `Named scalar "${type.id}" holds ${type.holds} and states a wire time zone ("${wire.timeZone}"), which only a named scalar holding date or datetime takes. Drop timeZone.`);
       }
