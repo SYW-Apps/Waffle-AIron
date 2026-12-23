@@ -531,7 +531,7 @@ function indexRetiredIssueCodes(): Set<string> {
 
 // ── rule_repository: the facade (1:1 forwarding) ───────────────────────────
 // The only names this module exports for the rule set. Each forwards to its
-// member, so the repository -> registry/index hop is a call the facade's
+// member, so the repository -> store/index hop is a call the facade's
 // narrative names rather than the member's own body.
 
 /** Seed the built-in rule set through the repository facade. */

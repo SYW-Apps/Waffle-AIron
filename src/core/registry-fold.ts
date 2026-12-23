@@ -101,6 +101,16 @@ function refusal(
   if (registryOwner && storeOwner && registryOwner !== storeOwner) {
     return `its owner "${registryOwner}" would come to own its Store "${store.id}", which "${storeOwner}" already owns — a block has one owner (SHARED_OWNED_MEMBER): give the Store one owner first`;
   }
+  // A standalone Store the owner would come to own becomes private to it: a
+  // component outside the owner that depends on it would then reach a member
+  // it may not (VISIBILITY_VIOLATION, or SUPERVISION_STATE_INTRUSION).
+  if (registryOwner && !storeOwner) {
+    const inside = new Set([registry.id, registryOwner, ...(byId.get(registryOwner)?.owns ?? [])]);
+    const outside = [...byId.values()].filter((c) => !inside.has(c.id) && c.dependsOn.includes(store.id)).map((c) => c.id);
+    if (outside.length > 0) {
+      return `its owner "${registryOwner}" would come to own its Store "${store.id}", which ${outside.map((id) => `"${id}"`).join(', ')} also depend${outside.length === 1 ? 's' : ''} on — a member of "${registryOwner}" is private to it (VISIBILITY_VIOLATION or SUPERVISION_STATE_INTRUSION): route those dependants through the owner first`;
+    }
+  }
   if (registry.subsystem !== store.subsystem) return `it lives in subsystem "${registry.subsystem}" and its Store "${store.id}" in "${store.subsystem}"`;
   const others = registry.dependsOn.filter((d) => d !== store.id);
   // The Store sits in the Registry's subsystem, so an edge the Registry holds

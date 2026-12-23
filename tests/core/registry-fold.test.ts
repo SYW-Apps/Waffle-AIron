@@ -312,6 +312,21 @@ describe('foldWriteRegistries — a Registry a Supervisor keeps still writes no 
     expect(stored(root, 'handle_registry')).toBeUndefined();
   });
 
+  it('refuses, in a plan as in the write, an owned Registry whose standalone Store another component depends on', () => {
+    // The Supervisor would come to own ledger_store, which ledger_report also reads: a private member reached from outside.
+    ledger({ handle_registry: ['enroll'] }, (write) => {
+      write('components/worker_supervisor.yaml', comp('worker_supervisor', 'Supervisor', { owns: ['handle_registry'] }));
+      write('components/ledger_report.yaml', comp('ledger_report', 'Orchestrator', { dependencyClass: 'read', dependsOn: ['ledger_store'] }));
+    });
+    const plan = foldWriteRegistries(false);
+    expect(plan.folded).toEqual([]);
+    expect(plan.refused).toHaveLength(1);
+    expect(plan.refused[0]).toMatch(/^handle_registry: its owner "worker_supervisor" would come to own its Store "ledger_store", which "ledger_report" also depends on/);
+    const written = foldWriteRegistries(true);
+    expect(written.refused).toEqual(plan.refused);
+    expect(written.folded).toEqual([]);
+  });
+
   it('refuses, in a plan as in the write, a kept Registry whose Store another owner already holds', () => {
     // The Supervisor would come to own ledger_store, which ledger_repository owns: one block, two owners.
     ledger({ handle_registry: ['enroll'] }, (write) => {
