@@ -2421,7 +2421,9 @@ methods:
           An open value names its format: when the type is a value-object holding any (its holds
           reads canonical as any) and states no wire.format — no wire at all included — report
           WIRE_FORMAT_INVALID located at wire.format, naming the type: an open value admits any
-          value of one wire format, and the format is what says which (msgpack, json, cbor)
+          value of one wire format, and the format is what says which (msgpack, json, cbor); report
+          it there too when the format is stated but is no format name — lower-case letters, digits,
+          `.`, `+` and `-`, starting with a letter — so one encoding has one spelling
         type: local
       - stepNumber: 5
         description: Does it declare a wire format?
@@ -2592,4 +2594,4 @@ methods:
     exportedVia: settingTypesRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-22T23:10:26.255Z'
+updatedAt: '2026-12-23T07:19:59.635Z'

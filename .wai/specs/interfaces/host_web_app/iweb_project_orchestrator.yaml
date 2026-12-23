@@ -86,7 +86,9 @@ methods:
       one DevStartProblem per member that cannot be registered (an unreadable project.yaml, an id
       that is no project id, a missing directory, a path escaping its parent) with its reason. A
       live read of the declarations, never a stored list: fixing a member on disk clears its problem
-      on the next read, with no restart. A read; not audited.
+      on the next read, with no restart. A read; not audited. It also says when the build this
+      server process was started from has changed on disk since (staleBuild), so the page can tell
+      the reader to restart `wairon dev` rather than act on an older build's answers.
     signature: 'devStatus(sessionId: string): DevStatus'
     returns: DevStatus
     params:
@@ -185,4 +187,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-13T20:36:24.967Z'
-updatedAt: '2026-12-21T21:33:59.803Z'
+updatedAt: '2026-12-23T07:45:57.859Z'

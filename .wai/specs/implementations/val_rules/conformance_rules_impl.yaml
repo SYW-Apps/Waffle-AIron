@@ -1401,7 +1401,12 @@ methods:
           as a write the caller makes through that body; and a Portal's call to one no missed claim
           names is kept apart as an undeclared member, reported with the method's unnarrated writes
           (UNDECLARED_WRITE_CALL: a method of a workflow component's code its contract does not
-          declare, whose effect no narrative settles)
+          declare, whose effect no narrative settles). reach stops, too, at the entry a Portal of
+          another component names as its `router` (implementation_spec.router: a function or a
+          class's method in the Portal's own files, or in the module the router names); a router
+          naming a module alone names no entry, so nothing stops the walk for it: whatever serves
+          that Portal hands it its requests, so the entry is that Portal's code, what it calls is
+          that Portal's narrative, and its body is never read as the caller's
         type: local
       - stepNumber: 3
         label: methodLoop
@@ -3218,4 +3223,4 @@ lint:
           RuleContext, so released with it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-22T23:10:30.795Z'
+updatedAt: '2026-12-23T07:31:17.492Z'

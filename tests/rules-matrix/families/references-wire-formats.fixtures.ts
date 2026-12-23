@@ -124,4 +124,16 @@ export default [
       types: [{ id: 'wire_value', kind: 'value-object', holds: 'any', fields: [], wire: { format: 'msgpack' } }],
     },
   }),
+  defineRuleFixture({
+    code: 'WIRE_FORMAT_INVALID',
+    severity: 'error',
+    anchoredTo: 'wire_value',
+    expectFire: true,
+    scenario: 'The carrier webhook payload names its format "MessagePack", which a consumer pinning "msgpack" would read as another encoding.',
+    tree: {
+      system: SYSTEM,
+      subsystems: [SHIPPING],
+      types: [{ id: 'wire_value', kind: 'value-object', holds: 'any', fields: [], wire: { format: 'MessagePack' } }],
+    },
+  }),
 ];

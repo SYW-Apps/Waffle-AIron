@@ -8,6 +8,7 @@ import type { GitPublish } from '../git/types.js';
 import type { MigrationPlan, TransactionOutcome } from '../migrations/types.js';
 import type { DevCommands } from './dev-commands.js';
 import type { CloneDepth, ClonePlan } from '../core/clone-plan.js';
+import type { BuildStamp } from '../mcp/build.js';
 import type { ClonedFrom } from '../models/clone-origin.js';
 
 // ---------------------------------------------------------------------------
@@ -241,6 +242,8 @@ export interface DevStatus {
   version?: string;
   /** Where the served project was cloned from (its project.yaml clonedFrom), so the dev page shows its Origin tab; absent when it is not a clone, and on a hosted instance. */
   clonedFrom?: ClonedFrom;
+  /** True when the wairon build this process was started from has changed on disk since (a rebuild or an install); absent otherwise. */
+  staleBuild?: boolean;
 }
 
 /** dev_family_registration — what registering the local development project answered. */
@@ -1597,6 +1600,8 @@ export interface HostConfig {
    *  working directory. NEVER set by the hosted `serve` command, so the dev-only
    *  auto-session path can never appear in a real deployment. */
   devMode?: boolean;
+  /** Only on the local development server: the stamp of the wairon build the `wairon dev` process was started from. */
+  buildStamp?: BuildStamp;
   /** Only on the local development server: the human commands the starting CLI hands the server,
    *  which the dev page runs (lock, generate, doctor). Absent on a hosted server, where the page
    *  offers none of them. */

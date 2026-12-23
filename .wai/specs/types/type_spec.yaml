@@ -191,6 +191,14 @@ fields:
       `as` that is not a primitive, or a regex that does not compile is WIRE_FORMAT_INVALID (error).
       Design, inside the approval; it joins the type's shape digest on a published surface.
     optional: true
+  - name: status
+    type: SpecStatus
+    description: >-
+      How far the type is through design (draft, design or complete), as on every other spec, and
+      written by the same rules (spec_restatement): a new type is written draft unless it states
+      one, a restatement that states none keeps the stored one, and one that would lower it is
+      refused. Authoring readiness only: left out of the approval, and it changes no finding
+    optional: true
 methods:
   - name: qualifiedId
     signature: 'qualifiedId(): string'
@@ -267,9 +275,10 @@ methods:
     description: >-
       This type as the approval sees it: its design with its code linkage and volatile metadata left
       out — its own sourcePath and symbol, each method's sourcePath and symbol, createdAt/updatedAt,
-      and each lint allow's evidence (read through lint_allow.designView). Its fields, methods'
-      signatures and descriptions, invariants, values (each value's wire spelling included), holds,
-      wire format, rename trace, lint and ext stay. Pure: over the spec's own fields.
+      and each lint allow's evidence (read through lint_allow.designView), and its readiness
+      (status). Its fields, methods' signatures and descriptions, invariants, values (each value's
+      wire spelling included), holds, wire format, rename trace, lint and ext stay. Pure: over the
+      spec's own fields.
     symbol: typeDesignView
   - name: withoutLinkage
     signature: 'withoutLinkage(): TypeSpec'
@@ -284,4 +293,4 @@ methods:
     symbol: typeWithoutLinkage
 sourcePath: src/models/specs.ts
 createdAt: '2026-07-06T21:22:25.911Z'
-updatedAt: '2026-12-22T23:02:22.254Z'
+updatedAt: '2026-12-23T07:26:26.568Z'

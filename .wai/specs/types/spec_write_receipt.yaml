@@ -29,7 +29,7 @@ fields:
     optional: false
   - name: status
     type: SpecStatus
-    description: The lifecycle status written. Absent for the L0 and for a type, neither of which carries one.
+    description: The lifecycle status written. Absent for the L0, which carries none
     optional: true
   - name: notices
     type: list<string>
@@ -102,4 +102,4 @@ fields:
 methods: []
 sourcePath: src/core/authoring.ts
 createdAt: '2026-09-19T07:48:15.465Z'
-updatedAt: '2026-12-06T18:59:48.496Z'
+updatedAt: '2026-12-23T07:26:23.817Z'

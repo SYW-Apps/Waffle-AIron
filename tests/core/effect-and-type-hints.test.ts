@@ -55,7 +55,7 @@ describe('method effect: a pure method is spelled none', () => {
 });
 
 describe('unknown-key hints for a type', () => {
-  it('status and a method effect on a type say what a type carries instead', () => {
+  it('a method effect on a type says what a type carries instead; a type\'s status is a known key', () => {
     project({
       'types/point.yaml': [
         'kind: value-object', 'id: point', 'name: Point', 'description: d', 'subsystem: dom', 'status: draft',
@@ -64,7 +64,7 @@ describe('unknown-key hints for a type', () => {
       ].join('\n') + '\n',
     });
     const issue = validateProject().issues.find((i) => i.code === 'UNKNOWN_SPEC_KEY' && i.message.includes('point.yaml'));
-    expect(issue?.message).toContain('A type carries no lifecycle status');
+    expect(issue?.message).not.toContain('status');
     expect(issue?.message).toContain('A type method is pure by definition and declares no effect.');
   });
 });

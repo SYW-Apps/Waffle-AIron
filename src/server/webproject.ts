@@ -1,4 +1,5 @@
 import { WAIRON_VERSION } from '../config/defaults.js';
+import { isBuildStale } from '../mcp/build.js';
 import { authenticateSession } from './auth.js';
 import { visibleScopes, actionableProjectIds, isInstanceAdmin } from './authorization.js';
 import { existingProjectRoot, listProjectRecords, planMemberRecords } from './projects.js';
@@ -233,8 +234,10 @@ export function devStatus(cfg: HostConfig, sessionId: string): DevStatus {
   const root = existingProjectRoot(cfg.dataDir, DEV_PROJECT_ID);
   // Step 7: its configuration, for clonedFrom when it is a clone.
   const clonedFrom = root === null ? undefined : servedClonedFrom(root);
-  // Step 8: the version this process started with (a server left running across an install still names the older one), and clonedFrom.
-  return { devMode: true, problems, version: WAIRON_VERSION, ...(clonedFrom ? { clonedFrom } : {}) };
+  // Step 8: has the build this process started from changed on disk since (a rebuild or an install)?
+  const staleBuild = cfg.buildStamp !== undefined && isBuildStale(cfg.buildStamp);
+  // Step 9: the version this process started with (a server left running across an install still names the older one), and clonedFrom.
+  return { devMode: true, problems, version: WAIRON_VERSION, ...(staleBuild ? { staleBuild: true } : {}), ...(clonedFrom ? { clonedFrom } : {}) };
 }
 
 /** Step 7: the served project's clonedFrom; a configuration that cannot be read leaves it out, as the problems already say why. */

@@ -1,9 +1,9 @@
 id: imcp_build_adapter
 name: MCP Build Adapter Interface
 description: >-
-  The build on disk as a running MCP server can see it: a stamp of the entry file taken at startup,
-  whether that file has changed since, and the schema fingerprint the build on disk reports for
-  itself.
+  The build on disk as a running wairon process (the MCP server, or the development server `wairon
+  dev` starts) can see it: a stamp of the entry file taken at startup, whether that file has changed
+  since, and the schema fingerprint the build on disk reports for itself.
 component: mcp_build_adapter
 methods:
   - name: captureBuildStamp
@@ -23,7 +23,8 @@ methods:
       caller: >-
         The MCP server module, once, when the process loads it: the stamp of its own entry file is
         the build the process started from, which every server it builds later stands for unless
-        told otherwise.
+        told otherwise. `wairon dev` stamps its own build the same way through cli_runner.runDev, a
+        modelled caller.
   - name: isBuildStale
     description: >-
       True once the stamped entry file has changed on disk: a rebuild or an update since the server
@@ -71,4 +72,4 @@ methods:
       - idempotent
 status: complete
 createdAt: '2026-09-26T00:24:18.727Z'
-updatedAt: '2026-12-10T01:07:26.964Z'
+updatedAt: '2026-12-23T07:51:49.539Z'

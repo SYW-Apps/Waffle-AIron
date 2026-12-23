@@ -511,6 +511,8 @@ export interface DevStatus {
   version?: string;
   /** Present when the served project is a clone: where it came from (the Origin tab shows then). */
   clonedFrom?: ClonedFrom;
+  /** True when the wairon build this dev server was started from has changed on disk since (rebuilt or reinstalled). */
+  staleBuild?: boolean;
 }
 
 // ── Dev cockpit (`wairon dev`): approval, review and page-run commands ───────

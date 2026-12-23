@@ -31,6 +31,7 @@ dependsOn:
   - agent_plugin_adapter
   - remote_binding_store
   - git_head_adapter
+  - mcp_build_adapter
 lint:
   allow:
     - code: GOD_COMPONENT
@@ -46,24 +47,26 @@ lint:
         would add a hop without separating any real responsibility.
       evidence:
         - >-
-          cli_runner dependsOn has 22 entries: 16 per-concern cli_*/agent_plugin adapters, 3 shared
-          I/O adapters (files_adapter, http_client_adapter, process_adapter), and 3 own
-          workflow/state components (remote_orchestrator, user_config_store, remote_binding_store)
+          cli_runner dependsOn has 24 entries: 16 per-concern cli_*/agent_plugin adapters, 5 shared
+          adapters (files_adapter, http_client_adapter, process_adapter, git_head_adapter,
+          mcp_build_adapter), and 3 own workflow/state components (remote_orchestrator,
+          user_config_store, remote_binding_store)
     - code: EXCESSIVE_DEPENDENCIES
       reason: >-
-        Same deliberate shape as the GOD_COMPONENT allow: twenty-two dependencies fanned out from
+        Same deliberate shape as the GOD_COMPONENT allow: twenty-four dependencies fanned out from
         the one workflow layer cli_portal dispatches to, of which sixteen are thin per-concern
-        command adapters, three are the shared file, HTTP and process adapters, and three are
+        command adapters, five are shared adapters (the file, HTTP and process adapters, the
+        checkout's git HEAD, and the running wairon build `wairon dev` stamps), and three are
         sdd_cli's own workflow and held state. The count tracks how many command families and
         subsystem hops the terminal exposes, not how much this component knows.
       evidence:
-        - 'cli_runner dependsOn: 22 entries'
+        - 'cli_runner dependsOn: 24 entries'
         - >-
           16 per-concern adapters (cli_core, cli_validator, cli_lock, cli_host, cli_producer,
           cli_packs, cli_skills, cli_rules, cli_patterns, cli_variants, cli_surfaces_client,
-          cli_mcp, cli_migration, cli_network, cli_upgrade, agent_plugin); 3 shared (files_adapter,
-          http_client_adapter, process_adapter); 3 own (remote_orchestrator, user_config_store,
-          remote_binding_store)
+          cli_mcp, cli_migration, cli_network, cli_upgrade, agent_plugin); 5 shared (files_adapter,
+          http_client_adapter, process_adapter, git_head_adapter, mcp_build_adapter); 3 own
+          (remote_orchestrator, user_config_store, remote_binding_store)
     - code: INCOHESIVE_METHODS
       reason: >-
         NOT the pure forwarder the rule now exempts, and this allow does not claim to be one: most
@@ -83,4 +86,4 @@ lint:
           runNetworkWhy, runNetworkUndeclare, runMcpInstall)
 status: complete
 createdAt: '2026-06-10T19:28:00.000Z'
-updatedAt: '2026-12-18T10:46:44.839Z'
+updatedAt: '2026-12-23T07:51:46.386Z'

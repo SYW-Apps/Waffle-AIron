@@ -10,6 +10,7 @@ import { readVersion, writeVersion } from '../../src/server/instance-version-sto
 import { listProjectRecords, isValidProjectId } from '../../src/server/projects.js';
 import { createProjectRecord } from '../../src/server/projects.js';
 import { devStatus } from '../../src/server/webproject.js';
+import { captureBuildStamp } from '../../src/mcp/build.js';
 import { startDevSession } from '../../src/server/web-session.js';
 import { buildCanvasDataModel } from '../../src/server/adapters/core.js';
 import { runWithProjectRoot } from '../../src/utils/fs.js';
@@ -194,6 +195,13 @@ describe('wairon dev registration (sdd_host)', () => {
     expect(devStatus(cfg, session).problems.map((p) => p.member)).toEqual(['local::broken']);
     // A hosted instance has no dev status to show.
     expect(devStatus({ ...cfg, devMode: false }, session)).toEqual({ devMode: false, problems: [] });
+    // The build the server started from: unchanged says nothing; rebuilt says the server is stale.
+    const entry = path.join(base, 'entry.js');
+    fs.writeFileSync(entry, 'one build');
+    const stamped = { ...cfg, buildStamp: captureBuildStamp(entry)! };
+    expect(devStatus(stamped, session).staleBuild).toBeUndefined();
+    fs.writeFileSync(entry, 'another, longer build');
+    expect(devStatus(stamped, session).staleBuild).toBe(true);
   });
 
   // ── H4: a tree that cannot be built still answers ─────────────────────────

@@ -303,6 +303,23 @@ methods:
           Report MISSING_IMPLEMENTATION_METHOD (error; draft context isDraftCtx) on the
           implementation, naming the contract method and its interface
         type: local
+      - stepNumber: 10
+        description: Check each component of this project for a contract
+        type: loop
+        loopKind: forEach
+        over: ctx.components of this project (an id without `::`), in scope
+        endStep: 12
+      - stepNumber: 11
+        description: Does the component have no contract at all?
+        type: branch
+        condition: ctx.interfacesByComponent holds no contract for the component
+        onFalseStep: 10
+      - stepNumber: 12
+        description: >-
+          Report MISSING_CONTRACT (notice; an expectation the depth gate holds back below interfaces
+          depth; draft context ctx.isComponentDraft) on the component, naming it: a component that
+          offers nothing designed is the gap a clean run must not hide
+        type: local
     symbol: check
     exportedVia: contractSymmetryRule
   - name: narrativeTargetReferences
@@ -1102,4 +1119,4 @@ methods:
     exportedVia: settingCitationsRule
 status: complete
 createdAt: '2026-09-14T23:18:39.432Z'
-updatedAt: '2026-12-15T00:16:55.897Z'
+updatedAt: '2026-12-23T07:19:49.877Z'

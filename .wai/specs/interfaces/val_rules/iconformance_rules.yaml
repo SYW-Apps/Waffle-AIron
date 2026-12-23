@@ -214,23 +214,25 @@ methods:
       bounded depth, the finding naming the hops — but a member of the CLASS a workflow component
       (Orchestrator, Supervisor, Actor) is realized by, one of the classes holding its modelled
       methods, is that component's code even where its contract does not declare it, so the walk
-      stops there: a claim the function answers by calling such a member in place of the claimed
-      method is CALL_STEP_UNREALIZED naming the method the code calls instead, the shape a rename
-      made in the code alone leaves, and a Portal's call to one no missed claim names is an
-      unnarrated call to a method whose effect no narrative settles, never read through its body as
-      the Portal's own write), never for a Portal's call into a data component
-      (PORTAL_WRITE_SHORTCUT_IN_CODE's subject), and only where a type checker was loaded. A call
-      there the checker cannot follow, or a member read by name off such a receiver and taken as a
-      value (`const f = (store as any).save; f(x)`) — its receiver typed any or unknown however it
-      came to be (a cast, an untyped or any-typed parameter of a closure, a function result typed
-      any), cast to either or to an index signature, typed by an index signature naming no member of
-      that name, or its member picked by a computed key — under the name of such a write the method
-      claims nowhere (where the checker recorded the receiver's original type — every cast, non-null
-      mark and parenthesis taken off, an `await (x)` written outside an async function read as the x
-      it means, nullability set aside so an optional field is the class it holds, a name bound once
-      by a const read through its initializer, and an interface or shape no class realizes landing
-      on the file declaring it — a write of the component that type lands on, any of its writes when
-      a computed key names none; else a write of that name in the method's own subsystem or one its
+      stops there (it stops, too, at the entry another Portal names as its `router`, which is that
+      Portal's code and answers to that Portal's narrative, never to the caller's; that stop reports
+      nothing): a claim the function answers by calling such a member in place of the claimed method
+      is CALL_STEP_UNREALIZED naming the method the code calls instead, the shape a rename made in
+      the code alone leaves, and a Portal's call to one no missed claim names is an unnarrated call
+      to a method whose effect no narrative settles, never read through its body as the Portal's own
+      write), never for a Portal's call into a data component (PORTAL_WRITE_SHORTCUT_IN_CODE's
+      subject), and only where a type checker was loaded. A call there the checker cannot follow, or
+      a member read by name off such a receiver and taken as a value (`const f = (store as
+      any).save; f(x)`) — its receiver typed any or unknown however it came to be (a cast, an
+      untyped or any-typed parameter of a closure, a function result typed any), cast to either or
+      to an index signature, typed by an index signature naming no member of that name, or its
+      member picked by a computed key — under the name of such a write the method claims nowhere
+      (where the checker recorded the receiver's original type — every cast, non-null mark and
+      parenthesis taken off, an `await (x)` written outside an async function read as the x it
+      means, nullability set aside so an optional field is the class it holds, a name bound once by
+      a const read through its initializer, and an interface or shape no class realizes landing on
+      the file declaring it — a write of the component that type lands on, any of its writes when a
+      computed key names none; else a write of that name in the method's own subsystem or one its
       component depends into — the design's write set, which a data component whose code is still
       planned has too; a receiver landing only on the caller's own file, a port it declares for
       itself, leaves it to that name as well) fails closed as CALL_ORIGIN_UNRESOLVED: neither proven
@@ -1754,4 +1756,4 @@ methods:
           owns randomness or id generation for a random value or a new id
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-22T23:02:45.016Z'
+updatedAt: '2026-12-23T07:31:20.411Z'

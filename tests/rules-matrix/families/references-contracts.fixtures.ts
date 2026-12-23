@@ -1206,4 +1206,30 @@ export default [
       ],
     },
   }),
+  // -------------------------------------------------------------------------
+  // MISSING_CONTRACT
+  // -------------------------------------------------------------------------
+  defineRuleFixture({
+    code: 'MISSING_CONTRACT',
+    severity: 'notice',
+    anchoredTo: 'booking-orchestrator',
+    expectFire: true,
+    scenario:
+      'The booking orchestrator is in the design, but no contract says what it offers, so a clean validation would hide that nothing about it is designed.',
+    tree: {
+      subsystems: [{ id: 'freight-booking', description: 'Dock reservation booking for inbound freight.' }],
+      components: [bookingComponents([])[0]],
+    },
+  }),
+  defineRuleFixture({
+    code: 'MISSING_CONTRACT',
+    expectFire: false,
+    reason: 'A component whose contract is declared offers what that contract says; nothing is missing.',
+    scenario: 'The dock registry declares its contract, so what it offers is designed.',
+    tree: {
+      subsystems: [{ id: 'freight-booking', description: 'Dock reservation booking for inbound freight.' }],
+      components: [bookingComponents([])[1]],
+      interfaces: [dockRegistryInterface([{ name: 'reserveDock', description: 'Reserve a dock for a delivery window.' }])],
+    },
+  }),
 ];

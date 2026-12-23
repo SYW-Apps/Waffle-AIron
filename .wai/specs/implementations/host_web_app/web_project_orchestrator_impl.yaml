@@ -138,8 +138,17 @@ methods:
         targetMethod: loadProjectConfig
       - stepNumber: 8
         description: >-
-          Answer devMode true with the problems, the wairon version this server process runs and the
-          served project's clonedFrom when it is a clone
+          Ask whether the build this server process was started from (the host configuration's
+          buildStamp) has changed on disk since: a rebuild or an install the running server does not
+          pick up
+        type: call
+        targetComponent: mcp_build_adapter
+        targetMethod: isBuildStale
+      - stepNumber: 9
+        description: >-
+          Answer devMode true with the problems, the wairon version this server process runs,
+          staleBuild when its build on disk has changed since it started and the served project's
+          clonedFrom when it is a clone
         type: return
         outcome: dev status
   - name: review
@@ -189,4 +198,4 @@ methods:
         targetMethod: ruleFindings
 status: complete
 createdAt: '2026-07-13T20:36:25.016Z'
-updatedAt: '2026-12-21T00:17:57.059Z'
+updatedAt: '2026-12-23T07:45:54.744Z'

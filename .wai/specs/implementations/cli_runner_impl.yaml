@@ -3386,6 +3386,13 @@ methods:
         type: local
       - stepNumber: 5
         description: >-
+          Stamp the build this process was started from (the entry file the CLI runs) into the host
+          configuration as buildStamp, so the page can say when the build on disk has moved on
+        type: call
+        targetComponent: mcp_build_adapter
+        targetMethod: captureBuildStamp
+      - stepNumber: 6
+        description: >-
           Register the bound project root as the single dev project via the host adapter, which also
           registers the readable part of its family; announce it as `project <id> at <root>`, say
           when the data dir was reset, and print one line per member that could not be registered
@@ -3393,31 +3400,31 @@ methods:
         type: call
         targetComponent: cli_host_adapter
         targetMethod: registerLocalDevProject
-      - stepNumber: 6
+      - stepNumber: 7
         description: >-
           Start the server via the host adapter; the web UI shows the same member problems in its
           banner and every validation finding in its Findings panel
         type: call
         targetComponent: cli_host_adapter
         targetMethod: startHostServer
-      - stepNumber: 7
+      - stepNumber: 8
         description: >-
           Announce the page's URL in the project, so an agent told an approval is missing learns
           where the human gives it
         type: call
         targetComponent: cli_core_adapter
         targetMethod: announceDevServer
-      - stepNumber: 8
+      - stepNumber: 9
         description: Optionally open the browser, and run until signalled
         type: call
         targetComponent: process_adapter
         targetMethod: start
-      - stepNumber: 9
+      - stepNumber: 10
         description: On shutdown, withdraw the announcement before stopping the server
         type: call
         targetComponent: cli_core_adapter
         targetMethod: withdrawDevServer
-      - stepNumber: 10
+      - stepNumber: 11
         description: Return on shutdown
         type: return
         outcome: stopped
@@ -5614,4 +5621,4 @@ lint:
           repair plans, generated files, skills, lock, packs, baselines, plugins, MCP)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-22T19:02:22.293Z'
+updatedAt: '2026-12-23T07:45:48.628Z'

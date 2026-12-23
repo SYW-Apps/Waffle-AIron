@@ -362,8 +362,9 @@ methods:
       params. A define is an UPSERT, so re-defining an id REPLACES its fields, methods, invariants,
       params, returns, values, holds and wire and restates its code claim — the notices name what
       was carried forward, what a dropped member removed and what an omission cleared, and the
-      respellings each type position stored canonical. A type carries no lifecycle status, so the
-      receipt states none.
+      respellings each type position stored canonical. A type may state its authoring status (draft,
+      design or complete), which the receipt names; it is readiness only, never part of the
+      approval.
     signature: 'addType(spec: TypeSpec, dryRun?: bool): SpecWriteReceipt'
     returns: SpecWriteReceipt
     params:
@@ -895,4 +896,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-22T23:09:51.548Z'
+updatedAt: '2026-12-23T07:19:34.086Z'
