@@ -15,7 +15,7 @@ import {
   saveSpec,
   type RefPosition,
 } from './specs.js';
-import { callClaims } from '../models/index.js';
+import { keptRegistries } from '../models/index.js';
 import { getProjectRoot } from '../utils/fs.js';
 import type { ComponentSpec, ImplementationSpec, InterfaceSpec, LintAllow } from '../models/index.js';
 import type { WritableSpecKind } from './specs.js';
@@ -67,30 +67,6 @@ function storeMayHold(dep: ComponentSpec): boolean {
     || (dep.componentType === 'Orchestrator' && dep.dependencyClass === 'pure');
 }
 
-/**
- * The Registries a Supervisor keeps: owned as its supervision state, or
- * maintained through lifecycle-effect calls — registry-shape's reading.
- */
-function keptRegistries(components: ComponentSpec[], contracts: InterfaceSpec[], implementations: ImplementationSpec[]): Set<string> {
-  const byId = new Map(components.map((c) => [c.id, c]));
-  const kept = new Set<string>();
-  for (const comp of components) {
-    if (comp.componentType !== 'Supervisor') continue;
-    for (const member of comp.owns) if (byId.get(member)?.componentType === 'Registry') kept.add(member);
-  }
-  for (const impl of implementations) {
-    const contract = contracts.find((c) => c.id === impl.contract);
-    if (!contract || byId.get(contract.component)?.componentType !== 'Supervisor') continue;
-    for (const method of impl.methods) {
-      for (const claim of callClaims(method)) {
-        if (byId.get(claim.component)?.componentType !== 'Registry') continue;
-        const called = contracts.filter((c) => c.component === claim.component).flatMap((c) => c.methods).find((m) => m.name === claim.method);
-        if (called?.effect === 'lifecycle') kept.add(claim.component);
-      }
-    }
-  }
-  return kept;
-}
 
 /** The Store a write-path Registry folds into, or why none is decidable. */
 function storeOf(registry: ComponentSpec, owner: ComponentSpec | undefined, byId: Map<string, ComponentSpec>): string | { why: string } {
@@ -104,6 +80,11 @@ function storeOf(registry: ComponentSpec, owner: ComponentSpec | undefined, byId
     : `its Repository "${owner!.id}" owns ${members.length} Stores (${members.join(', ')}), so which one holds its records is not decidable — depend on one and fold again` };
 }
 
+/** The component that owns `memberId`, the first to claim it, or undefined. */
+function byOwner(byId: Map<string, ComponentSpec>, memberId: string): string | undefined {
+  return [...byId.values()].find((c) => c.owns.includes(memberId))?.id;
+}
+
 /** Why the Registry cannot be folded into `store`, or undefined when it can. */
 function refusal(
   registry: ComponentSpec,
@@ -115,6 +96,11 @@ function refusal(
   if (registry.owns.length > 0) return `it owns members (${registry.owns.join(', ')}), which no building block may`;
   const carried = Object.keys(registry).filter((k) => !MERGED_FIELDS.has(k) && holds((registry as Record<string, unknown>)[k]));
   if (carried.length > 0) return `it carries ${carried.join(', ')}, which the fold does not merge onto a Store — move or remove ${carried.length === 1 ? 'it' : 'them'} first`;
+  const registryOwner = byOwner(byId, registry.id);
+  const storeOwner = byOwner(byId, store.id);
+  if (registryOwner && storeOwner && registryOwner !== storeOwner) {
+    return `its owner "${registryOwner}" would come to own its Store "${store.id}", which "${storeOwner}" already owns — a block has one owner (SHARED_OWNED_MEMBER): give the Store one owner first`;
+  }
   if (registry.subsystem !== store.subsystem) return `it lives in subsystem "${registry.subsystem}" and its Store "${store.id}" in "${store.subsystem}"`;
   const others = registry.dependsOn.filter((d) => d !== store.id);
   // The Store sits in the Registry's subsystem, so an edge the Registry holds
@@ -331,7 +317,7 @@ export function retargetFolded(registry: string, store: string, joined: string[]
   const leaving = new Set(gone);
   // Steps 2-3: with apply, the leftovers of its contracts and implementations first.
   if (apply) carryLeftovers(leaving, store);
-  // Steps 4-8: each referrer, retargeted and, with apply, saved.
+  // Steps 4-7: each referrer, retargeted and, with apply, saved; step 8 answers them.
   return retargetReferences(spec, store, joined, leaving, apply);
 }
 
@@ -352,7 +338,8 @@ export function foldWriteRegistries(apply: boolean): RegistryFold {
   // Step 4: the write-path Registries of the bound project's own tree, in id
   // order: one that depends on a Store (a Supervisor keeping it or not), or
   // that a Repository owns and no Supervisor keeps.
-  const kept = keptRegistries(components, contracts, implementations);
+  // The one reading of which Registries a Supervisor keeps, registry-shape's too.
+  const kept = new Set(components.flatMap((c) => keptRegistries(c, components, contracts, implementations)));
   const ownerOf = (id: string): ComponentSpec | undefined => components.find((c) => c.owns.includes(id));
   const candidates = components
     .filter((c) => !c.id.includes('::') && c.componentType === 'Registry' && c.abstract !== true)
@@ -398,7 +385,7 @@ export function foldWriteRegistries(apply: boolean): RegistryFold {
     const before = apply ? snapshotTree() : undefined;
     let mentions: string[] = [];
     let retargeted: string[] = [];
-    // Steps 13-22: the move, the retargeting and the deletes, as one unit.
+    // Steps 13-19: the move (14), the retargeting (15) and the deletes (16-18), as one unit.
     try {
       if (methods.length > 0) {
         const report = moveMethods(registry.id, store, methods, undefined, !apply);
@@ -412,7 +399,7 @@ export function foldWriteRegistries(apply: boolean): RegistryFold {
         deleteSpec('component', registry.id);
       }
     } catch (e) {
-      // Steps 23-29: a refusal of the mover, or a failed write: the tree goes
+      // Steps 20-23: a refusal of the mover, or a failed write: the tree goes
       // back to the bytes it held before this Registry's fold.
       const message = e instanceof Error ? e.message : String(e);
       const restored = before ? restoreSpecTree(before) : 0;
@@ -433,6 +420,6 @@ export function foldWriteRegistries(apply: boolean): RegistryFold {
     });
   }
 
-  // Step 32.
+  // Step 25.
   return { applied: apply, folded, refused };
 }

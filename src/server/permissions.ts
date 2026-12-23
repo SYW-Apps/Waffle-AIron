@@ -13,7 +13,7 @@ import { withFileLock } from '../utils/file-lock.js';
 //
 // Internally this is the owned store / index pair from the specs:
 //   - store    (load / replaceAll): authoritative record set, disk-backed.
-//   - store writes (registrySet/…):          the folded write path — mutate + atomic swap.
+//   - store writes (storeSet/…):          the folded write path — mutate + atomic swap.
 //   - index    (indexList/…):            the read path — pure projection.
 // The exported functions are the permission_repository facade: 1:1 forwarding.
 //
@@ -94,7 +94,7 @@ function update(
  * to 'inherit' CLEARS the override — it is stored as an explicit removal, which
  * is exactly what permission rules treat as non-deciding.
  */
-function registrySet(dataDir: string, assignment: PermissionAssignment): PermissionAssignment {
+function storeSet(dataDir: string, assignment: PermissionAssignment): PermissionAssignment {
   let result!: PermissionAssignment;
   update(dataDir, (assignments) => {
   const key = assignmentKey(assignment);
@@ -123,7 +123,7 @@ function registrySet(dataDir: string, assignment: PermissionAssignment): Permiss
 }
 
 /** Remove one assignment by id and persist atomically; an absent id is a no-op. */
-function registryRemove(dataDir: string, assignmentId: string): void {
+function storeRemove(dataDir: string, assignmentId: string): void {
   update(dataDir, (assignments) => {
     const remaining = assignments.filter((a) => a.id !== assignmentId);
     return remaining.length === assignments.length ? assignments : remaining;
@@ -135,7 +135,7 @@ function registryRemove(dataDir: string, assignmentId: string): void {
  * its new id, applied when an organization unit is renamed or moved. Without
  * this a `no` scoped at a moved unit would silently vanish — an escalation.
  */
-function registryRemapScope(dataDir: string, remap: UnitIdRemap[]): void {
+function storeRemapScope(dataDir: string, remap: UnitIdRemap[]): void {
   if (remap.length === 0) return;
   const lookup = new Map(remap.map((r) => [r.oldId, r.newId]));
   update(dataDir, (assignments) => {
@@ -155,7 +155,7 @@ function registryRemapScope(dataDir: string, remap: UnitIdRemap[]): void {
  * cascade-deleted unit subtree. Prevents orphaned grants/denies from
  * resurrecting if a unit is later recreated at the same qualified path.
  */
-function registryRemoveForScopes(dataDir: string, scopeIds: string[]): void {
+function storeRemoveForScopes(dataDir: string, scopeIds: string[]): void {
   if (scopeIds.length === 0) return;
   const doomed = new Set(scopeIds);
   update(dataDir, (assignments) => {
@@ -198,22 +198,22 @@ function indexGet(dataDir: string, assignmentId: string): PermissionAssignment |
 
 /** Upsert one assignment through the repository facade (atomic). */
 export function setAssignment(dataDir: string, assignment: PermissionAssignment): PermissionAssignment {
-  return registrySet(dataDir, assignment);
+  return storeSet(dataDir, assignment);
 }
 
 /** Remove one assignment by id through the repository facade. */
 export function removeAssignment(dataDir: string, assignmentId: string): void {
-  registryRemove(dataDir, assignmentId);
+  storeRemove(dataDir, assignmentId);
 }
 
 /** Remap assignment scopes after a unit rename/move through the facade (atomic). */
 export function remapScope(dataDir: string, remap: UnitIdRemap[]): void {
-  registryRemapScope(dataDir, remap);
+  storeRemapScope(dataDir, remap);
 }
 
 /** Remove every assignment scoped to a cascade-deleted subtree (atomic). */
 export function removeAssignmentsForScopes(dataDir: string, scopeIds: string[]): void {
-  registryRemoveForScopes(dataDir, scopeIds);
+  storeRemoveForScopes(dataDir, scopeIds);
 }
 
 /** List assignments through the repository facade. */

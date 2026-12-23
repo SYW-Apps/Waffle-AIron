@@ -4614,7 +4614,7 @@ export class SpecWorkspace {
     } catch (e) {
       // Another session wrote the file since this one read it: drop every
       // cached read, so the next attempt starts from the tree as it stands.
-      if (e instanceof SpecWriteConflictError) registryInvalidateCache();
+      if (e instanceof SpecWriteConflictError) storeInvalidateCache();
       throw e;
     }
   }
@@ -9626,7 +9626,7 @@ function current(): SpecWorkspace {
  * globally and then runs normalizeComponentLayout on the same instance, which
  * must rescan rather than serve its stale index.
  */
-function registryInvalidateCache(): void {
+function storeInvalidateCache(): void {
   for (const ws of workspaces.values()) ws.invalidate();
   // A tree changed outside the save paths: no kept parse is trusted either.
   forgetSpecDocuments();
@@ -9650,7 +9650,7 @@ function dropScannedIndexes(): void {
 
 /** spec_loader.invalidateCache — forwarded 1:1 to the file store's write face. */
 export function invalidateSpecCache(): void {
-  registryInvalidateCache();
+  storeInvalidateCache();
 }
 
 /**
@@ -9659,14 +9659,14 @@ export function invalidateSpecCache(): void {
  * on its next scan: a write that follows reads what another session wrote
  * before it, never a cache still inside its time-to-live.
  */
-function registryLockSpecTree(): void {
+function storeLockSpecTree(): void {
   lockTreeFile(getProjectRoot());
   for (const ws of workspaces.values()) ws.expireFreshness();
 }
 
 /** spec_loader.lockTree — forwarded 1:1 to the file store's write face. */
 export function lockTree(): void {
-  registryLockSpecTree();
+  storeLockSpecTree();
 }
 
 /** spec_loader.readProjectSystem — the L0 a system id names (this project's, or a member's read from its root), or why none answers. */

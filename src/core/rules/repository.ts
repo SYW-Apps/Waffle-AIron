@@ -486,13 +486,13 @@ function clear(): void {
 }
 
 /** rule_store.registerBuiltinRules: seed the built-in SDD rule set, starting from an empty set so a repeated run never holds a rule twice. */
-function registryRegisterBuiltinRules(): void {
+function storeRegisterBuiltinRules(): void {
   clear();
   for (const rule of SDD_RULES) addRule(rule);
 }
 
 /** rule_store.registerPackRules: register programmatic pack rules after the built-ins (project pack order is precedence). */
-function registryRegisterPackRules(packRules: SddRule[]): void {
+function storeRegisterPackRules(packRules: SddRule[]): void {
   for (const rule of packRules) addRule(rule);
 }
 
@@ -536,12 +536,12 @@ function indexRetiredIssueCodes(): Set<string> {
 
 /** Seed the built-in rule set through the repository facade. */
 export function registerBuiltinRules(): void {
-  registryRegisterBuiltinRules();
+  storeRegisterBuiltinRules();
 }
 
 /** Register pack rules after the built-ins through the repository facade. */
 export function registerPackRules(packRules: SddRule[]): void {
-  registryRegisterPackRules(packRules);
+  storeRegisterPackRules(packRules);
 }
 
 /** The ordered run sequence, through the repository facade. */

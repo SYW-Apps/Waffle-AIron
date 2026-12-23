@@ -116,7 +116,7 @@ function updatePackPolicy(
  * orchestrator-supplied updatedBy and the caller's lists/posture verbatim),
  * replace the active record, and return the stored policy.
  */
-function registrySetPackPolicy(dataDir: string, policy: InstancePackPolicy): InstancePackPolicy {
+function storePutPackPolicy(dataDir: string, policy: InstancePackPolicy): InstancePackPolicy {
   const stored: InstancePackPolicy = { ...policy, updatedAt: new Date().toISOString() };
   updatePackPolicy(dataDir, () => stored);
   return stored;
@@ -127,9 +127,9 @@ export function getPackPolicyRecord(dataDir: string): InstancePackPolicy | null 
   return storeLoadPackPolicy(dataDir);
 }
 
-/** policy_repository.putPackPolicy: forwards to the policy registry. */
+/** policy_repository.putPackPolicy: forwards to the policy store. */
 export function setPackPolicyRecord(dataDir: string, policy: InstancePackPolicy): InstancePackPolicy {
-  return registrySetPackPolicy(dataDir, policy);
+  return storePutPackPolicy(dataDir, policy);
 }
 
 // ── exposure-policy storage (third policy collection) ────────────────────────
@@ -209,12 +209,12 @@ function storeLoadExposurePolicy(dataDir: string): HostExposurePolicy | null {
 
 /** policy_repository.setExposurePolicy: forwards to the policy store. */
 export function setExposurePolicyRecord(dataDir: string, policy: HostExposurePolicy): HostExposurePolicy {
-  return registrySetExposurePolicy(dataDir, policy);
+  return storeSetExposurePolicy(dataDir, policy);
 }
 
 /** policy_store.setExposurePolicy. Persist the instance exposure policy wholesale via write-temp-then-rename
  *  and return it. No stamping — the exposure posture is a plain settings object. */
-function registrySetExposurePolicy(dataDir: string, policy: HostExposurePolicy): HostExposurePolicy {
+function storeSetExposurePolicy(dataDir: string, policy: HostExposurePolicy): HostExposurePolicy {
   const p = exposurePolicyPath(dataDir);
   assertAdminApiMode(policy?.adminApiMode, `The exposure policy for ${p}`);
   return updateExposurePolicy(dataDir, () => policy);
@@ -356,7 +356,7 @@ export function upsertIdentityProviderRecord(
   dataDir: string,
   config: IdentityProviderConfig,
 ): IdentityProviderConfig {
-  return registryUpsertIdentityProvider(dataDir, config);
+  return storeUpsertIdentityProvider(dataDir, config);
 }
 
 /**
@@ -368,7 +368,7 @@ export function upsertIdentityProviderRecord(
  * persist the whole collection via write-temp-then-rename, and return the stored
  * config. A persistence failure leaves the previous collection intact.
  */
-function registryUpsertIdentityProvider(
+function storeUpsertIdentityProvider(
   dataDir: string,
   config: IdentityProviderConfig,
 ): IdentityProviderConfig {
@@ -382,7 +382,7 @@ function registryUpsertIdentityProvider(
 
 /** policy_repository.removeIdentityProvider: forwards to the policy store. */
 export function removeIdentityProviderRecord(dataDir: string, id: string): void {
-  registryRemoveIdentityProvider(dataDir, id);
+  storeRemoveIdentityProvider(dataDir, id);
 }
 
 /**
@@ -392,7 +392,7 @@ export function removeIdentityProviderRecord(dataDir: string, id: string): void 
  * write-temp-then-rename. A persistence failure leaves the previous collection
  * intact.
  */
-function registryRemoveIdentityProvider(dataDir: string, id: string): void {
+function storeRemoveIdentityProvider(dataDir: string, id: string): void {
   updateIdentityProviders(dataDir, (records) => {
     const next = records.filter((c) => c.id !== id);
     if (next.length === records.length) {

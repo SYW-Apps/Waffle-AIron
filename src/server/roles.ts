@@ -13,7 +13,7 @@ import { withFileLock } from '../utils/file-lock.js';
 //
 // Internally this is the owned store / index pair from the specs:
 //   - store    (load / replaceAll): authoritative record set, disk-backed.
-//   - store writes (registryCreate/…):       the folded write path — mutate + atomic swap.
+//   - store writes (storeCreate/…):       the folded write path — mutate + atomic swap.
 //   - index    (indexGetRole/…):         the read path — pure projection.
 // The exported functions are the role_repository facade: pure 1:1 forwarding.
 //
@@ -115,7 +115,7 @@ function update(dataDir: string, change: (roles: Role[]) => Role[]): Role[] {
  * overwrite) and a reserved built-in id, persist the full collection atomically,
  * and return the stored role.
  */
-function registryCreate(dataDir: string, role: Role): Role {
+function storeCreate(dataDir: string, role: Role): Role {
   if (isBuiltinRoleId(role.id)) {
     throw new Error(`Role "${role.id}" is a reserved built-in role and cannot be created.`);
   }
@@ -134,7 +134,7 @@ function registryCreate(dataDir: string, role: Role): Role {
  * createdAt/createdBy. An unknown id fails with a not-found error; a reserved
  * built-in id is refused. Persists atomically and returns the stored role.
  */
-function registryUpdate(dataDir: string, role: Role): Role {
+function storeUpdate(dataDir: string, role: Role): Role {
   if (isBuiltinRoleId(role.id)) {
     throw new Error(`Role "${role.id}" is a reserved built-in role and cannot be modified.`);
   }
@@ -155,7 +155,7 @@ function registryUpdate(dataDir: string, role: Role): Role {
  * no-op. Callers are responsible for clearing role bindings that reference it —
  * a binding to a now-unknown role simply confers nothing during resolution.
  */
-function registryDelete(dataDir: string, roleId: string): void {
+function storeDelete(dataDir: string, roleId: string): void {
   if (isBuiltinRoleId(roleId)) {
     throw new Error(`Role "${roleId}" is a reserved built-in role and cannot be deleted.`);
   }
@@ -181,17 +181,17 @@ function indexListRoles(dataDir: string): Role[] {
 
 /** Create one role through the repository facade (atomic). */
 export function createRole(dataDir: string, role: Role): Role {
-  return registryCreate(dataDir, role);
+  return storeCreate(dataDir, role);
 }
 
 /** Update one role through the repository facade (atomic). */
 export function updateRole(dataDir: string, role: Role): Role {
-  return registryUpdate(dataDir, role);
+  return storeUpdate(dataDir, role);
 }
 
 /** Delete one role through the repository facade. */
 export function deleteRole(dataDir: string, roleId: string): void {
-  registryDelete(dataDir, roleId);
+  storeDelete(dataDir, roleId);
 }
 
 /** List the stored (admin-defined) roles through the repository facade. */

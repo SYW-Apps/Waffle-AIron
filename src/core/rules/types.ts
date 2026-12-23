@@ -36,7 +36,7 @@ import type { TypeSpellingFacts } from '../../models/type-grammar.js';
 import type { ReferenceSources } from '../../models/references.js';
 
 // ---------------------------------------------------------------------------
-// Rule registry contracts
+// Rule contracts
 //
 // Every SDD conformance check is an SddRule: a named, documented unit with the
 // issue codes it can emit and a check(ctx) over the shared RuleContext. The

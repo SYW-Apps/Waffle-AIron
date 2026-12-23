@@ -74,11 +74,11 @@ function indexResolveGitToken(credentialRef?: string | null): string | null {
 
 /** Set a secret at runtime in the data-dir store (read live — no restart). */
 export function setSecret(key: string, value: string): void {
-  registryWriteSecret(key, value);
+  storeWriteSecret(key, value);
 }
 
 /** secret_store.write behind setSecret: one locked read-change-write of the whole map. */
-function registryWriteSecret(key: string, value: string): void {
+function storeWriteSecret(key: string, value: string): void {
   updateStore((store) => ({ ...store, [key]: value }));
 }
 

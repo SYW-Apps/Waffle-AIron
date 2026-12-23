@@ -12,7 +12,7 @@ import { withFileLock } from '../utils/file-lock.js';
 //
 // Internally this is the owned store / index pair from the specs:
 //   - store    (loadStore / replaceAll): authoritative record set, disk-backed.
-//   - store writes (registryUpsert/…):       the folded write path — mutate + atomic swap.
+//   - store writes (storeUpsert/…):       the folded write path — mutate + atomic swap.
 //   - index    (indexGetById/…):         the read path — pure projection.
 // The exported functions are the user_repository facade: pure 1:1 forwarding of
 // reads to the index and writes to the store, with no logic of their own.
@@ -85,7 +85,7 @@ function update(dataDir: string, change: (records: HostedUserRecord[]) => Hosted
  * mentions stamping updatedAt, but HostedUserRecord has no updatedAt field, so the
  * authoritative type wins and no updatedAt is written.
  */
-function registryUpsert(dataDir: string, record: HostedUserRecord): HostedUserRecord {
+function storeUpsert(dataDir: string, record: HostedUserRecord): HostedUserRecord {
   let stored!: HostedUserRecord;
   update(dataDir, (records) => {
     const idx = records.findIndex((r) => r.id === record.id);
@@ -104,7 +104,7 @@ function registryUpsert(dataDir: string, record: HostedUserRecord): HostedUserRe
  * values are rejected before any mutation; an unknown id fails with a not-found
  * error. Persists atomically and returns the updated record.
  */
-function registrySetStatus(dataDir: string, id: string, status: string): HostedUserRecord {
+function storeSetStatus(dataDir: string, id: string, status: string): HostedUserRecord {
   if (!VALID_STATUSES.includes(status)) {
     throw new Error(`Invalid user status "${status}" (allowed: ${VALID_STATUSES.join(', ')}).`);
   }
@@ -129,7 +129,7 @@ function registrySetStatus(dataDir: string, id: string, status: string): HostedU
  * no longer exists — and a binding orphaned at a reused path would silently
  * resurrect when a unit is later recreated there.
  */
-function registryRemapUnitReferences(
+function storeRemapUnitReferences(
   dataDir: string,
   remap: UnitIdRemap[],
   removedScopeIds: string[],
@@ -259,12 +259,12 @@ export function listUsers(dataDir: string, status?: string): HostedUserRecord[] 
 
 /** Create or update a hosted user through the repository facade (atomic). */
 export function upsertUser(dataDir: string, record: HostedUserRecord): HostedUserRecord {
-  return registryUpsert(dataDir, record);
+  return storeUpsert(dataDir, record);
 }
 
 /** Set a user's lifecycle status through the repository facade (atomic). */
 export function setUserStatus(dataDir: string, id: string, status: string): HostedUserRecord {
-  return registrySetStatus(dataDir, id, status);
+  return storeSetStatus(dataDir, id, status);
 }
 
 /**
@@ -280,5 +280,5 @@ export function remapUnitReferences(
   remap: UnitIdRemap[],
   removedScopeIds: string[],
 ): void {
-  registryRemapUnitReferences(dataDir, remap, removedScopeIds);
+  storeRemapUnitReferences(dataDir, remap, removedScopeIds);
 }
