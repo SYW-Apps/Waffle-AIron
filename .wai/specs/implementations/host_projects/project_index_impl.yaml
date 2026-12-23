@@ -69,8 +69,8 @@ methods:
           and resolve its directory within the current root through the containment guard; an alias
           that declares no member is null — never the family root, never an internal subsystem
         type: call
-        targetComponent: host_core_adapter
-        targetMethod: resolveContainedProjectPath
+        targetComponent: project_tree_store
+        targetMethod: containedPath
       - stepNumber: 4
         label: authorize
         description: >-
@@ -90,8 +90,8 @@ methods:
           Read the project configuration at the derived root and require its id to be the record's;
           a mismatch (the member moved, or another project sits there) is null
         type: call
-        targetComponent: host_core_adapter
-        targetMethod: loadProjectConfig
+        targetComponent: project_tree_store
+        targetMethod: configAt
       - stepNumber: 7
         label: bind
         description: 'Return the binding: the bound root, the record''s own id and its family root id'
@@ -131,8 +131,10 @@ methods:
       id. Writes nothing.
     calls:
       - project_store.read
-      - host_core_adapter.loadProjectConfig
-      - host_core_adapter.resolveContainedProjectPath
+      - project_tree_store.rawConfig
+      - project_tree_store.configAt
+      - project_tree_store.containedPath
+      - project_tree_store.exists
     symbol: planMemberRecords
   - name: repositoryScope
     narrative: []
@@ -152,17 +154,19 @@ methods:
       a member retired as a part by a demote (stage 8). Any other record — active, top-level, or one
       whose folder still holds a project — is false. Reads the folder; writes nothing.
     calls:
-      - files_adapter.exists
+      - project_tree_store.exists
+      - project_tree_store.rawConfig
   - name: declaredSubsystems
     narrative: []
     intent: >-
       Loads the persisted set and derives the record's root (null when the id holds no record or its
       root is missing on disk), then reads the subsystem specs of the tree at that root, bound for
-      the read, through the host core adapter — a part's subsystems are read as the root's own — and
-      answers each subsystem's local id (a key's namespace stripped). Writes nothing.
+      the read, through the project tree store — a part's subsystems are read as the root's own —
+      and answers each subsystem's local id (a key's namespace stripped). Writes nothing.
     calls:
       - project_store.read
-      - host_core_adapter.loadSubsystemSpecs
+      - project_tree_store.exists
+      - project_tree_store.subsystemsAt
     symbol: declaredSubsystemIds
   - name: partSubsystems
     narrative: []
@@ -171,12 +175,13 @@ methods:
       root is missing), reads the member declarations in its project.yaml and finds the contained
       member declared under the alias (null when none), resolves the part's folder through the
       containment guard, and reads the subsystem specs in that folder, bound for the read, through
-      the host core adapter, answering each one's local id. Writes nothing.
+      the project tree store, answering each one's local id. Writes nothing.
     calls:
       - project_store.read
-      - host_core_adapter.resolveContainedProjectPath
-      - host_core_adapter.loadSubsystemSpecs
-      - files_adapter.exists
+      - project_tree_store.rawConfig
+      - project_tree_store.containedPath
+      - project_tree_store.exists
+      - project_tree_store.subsystemsAt
     symbol: partSubsystemIds
   - name: admitNarrowing
     narrative: []
@@ -208,4 +213,4 @@ methods:
     symbol: recordCheckpointFolder
 status: complete
 createdAt: '2026-07-19T09:00:19.960Z'
-updatedAt: '2026-12-20T00:04:23.913Z'
+updatedAt: '2026-12-23T18:44:32.019Z'

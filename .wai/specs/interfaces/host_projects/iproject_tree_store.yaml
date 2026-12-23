@@ -1,0 +1,71 @@
+id: iproject_tree_store
+name: Project Tree Store Interface
+description: >-
+  Contract for reading the hosted projects' trees on disk: existence, the containment guard, a
+  root's configuration (validated and as written) and its subsystem ids. Read-through: every read
+  goes to disk fresh. Reads only — creating and removing a project's root is the project write
+  registry's.
+component: project_tree_store
+methods:
+  - name: exists
+    description: >-
+      Whether a file or folder is on disk at the given path: a record's root, a member's folder, or
+      a file of its .wai tree (its project.yaml, L0, lock).
+    signature: 'exists(path: string): bool'
+    returns: bool
+    params:
+      - name: path
+        type: string
+        description: An absolute path inside a hosted project's tree
+    effect: read
+  - name: containedPath
+    description: >-
+      The folder a member path names below a project root, resolved through the containment guard,
+      lexically and through links. Throws, naming why, when the path escapes the root.
+    signature: 'containedPath(root: string, memberPath: string): string'
+    returns: string
+    params:
+      - name: root
+        type: string
+        description: The declaring project's root
+      - name: memberPath
+        type: string
+        description: The member path as its declaration or record states it
+    effect: read
+  - name: configAt
+    description: >-
+      The project configuration bound at a root, read through the host core adapter; null when the
+      root holds none. Throws, naming why, when its project.yaml cannot be read or fails its schema.
+    signature: 'configAt(root: string): ProjectConfig?'
+    returns: ProjectConfig?
+    params:
+      - name: root
+        type: string
+        description: A project root on disk
+    effect: read
+  - name: rawConfig
+    description: >-
+      A root's .wai/project.yaml as written, unvalidated; null when it has none, it cannot be read,
+      or it is no mapping (a list included). Never throws.
+    signature: 'rawConfig(root: string): map<string, any>?'
+    returns: map<string, any>?
+    params:
+      - name: root
+        type: string
+        description: A project root on disk
+    effect: read
+  - name: subsystemsAt
+    description: >-
+      The local ids of the subsystems the spec tree at a folder declares now (a part's included,
+      since they are the root's own; a member's own are its own record's, so left out), read with
+      the folder bound, through the host core adapter.
+    signature: 'subsystemsAt(root: string): list<string>'
+    returns: list<string>
+    params:
+      - name: root
+        type: string
+        description: A project root, or a part's folder, on disk
+    effect: read
+status: complete
+createdAt: '2026-12-23T18:43:05.020Z'
+updatedAt: '2026-12-23T19:25:53.504Z'

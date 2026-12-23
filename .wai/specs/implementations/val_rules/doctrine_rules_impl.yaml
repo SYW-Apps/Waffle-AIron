@@ -393,7 +393,7 @@ methods:
         onFalseStep: 13
       - stepNumber: 11
         description: >-
-          Report INDEX_DOES_IO (warning, on edge.from.id, at the Adapter's id as its site; draft
+          Report INDEX_DOES_IO (an error, on edge.from.id, at the Adapter's id as its site; draft
           context edge.draftContext) naming the Index and the Adapter: an Index keeps a lookup over
           its Store's entries in memory and does no IO, so a lookup the backend answers belongs on
           the data layer — a keyed lookup (by an id, a handle, an owner) becomes a read method of
@@ -588,7 +588,7 @@ methods:
         type: loop
         loopKind: forEach
         over: each narrative step of each method of each implementation in ctx.implementations
-        endStep: 4
+        endStep: 7
       - stepNumber: 2
         label: portalImpl
         description: >-
@@ -609,7 +609,7 @@ methods:
           step.type is call with targetComponent and targetMethod set, ctx.componentMap resolves the
           target to a Repository or an Index, and the method named step.targetMethod among
           ctx.interfaceMethodsOf(target.id) declares effect write or lifecycle
-        onFalseStep: 1
+        onFalseStep: 6
       - stepNumber: 4
         label: writeShortcut
         description: >-
@@ -619,6 +619,21 @@ methods:
           shortcut is licensed for reads only, so route the mutation through an Orchestrator
         type: local
       - stepNumber: 5
+        description: Continue with the next step
+        type: jump
+        toStep: 1
+      - stepNumber: 6
+        description: Does the Portal read a Repository or Index directly?
+        type: branch
+        condition: >-
+          the step (or a declared call of the method) targets a method of a Repository or an Index
+          that is anything but a write or a lifecycle change: a read, an io or none method, or one
+          that carries no effect tag
+        onFalseStep: 1
+      - stepNumber: 7
+        description: 'Record the read shortcut for the Portal: its method name, the target and the target method'
+        type: local
+      - stepNumber: 8
         label: binding
         description: >-
           Portal dispatch-table pass: for each binding of the dispatch table of each component in
@@ -628,14 +643,14 @@ methods:
         type: loop
         loopKind: forEach
         over: each binding of the dispatch table of each component in ctx.components
-        endStep: 8
-      - stepNumber: 6
+        endStep: 14
+      - stepNumber: 9
         label: portalTable
         description: Is the component a Portal? (isDraftCtx = ctx.isComponentDraft(comp.id))
         type: branch
         condition: comp.componentType is Portal
-        onFalseStep: 5
-      - stepNumber: 7
+        onFalseStep: 8
+      - stepNumber: 10
         label: writeRoute
         description: >-
           Does the binding route its capability to a write- or lifecycle-effect method on a
@@ -645,14 +660,45 @@ methods:
           ctx.componentMap resolves binding.component to a target that is a Repository or an Index,
           and the method named binding.method among ctx.interfaceMethodsOf(target.id) declares
           effect write or lifecycle
-        onFalseStep: 5
-      - stepNumber: 8
+        onFalseStep: 13
+      - stepNumber: 11
         label: tableWriteShortcut
         description: >-
           Report PORTAL_WRITE_SHORTCUT (error, on comp.id; draft context isDraftCtx ||
           ctx.isComponentDraft(target.id)) naming the Portal, the binding's capability, target.id
           and binding.method with its effect, and the target's componentType: the shortcut is
           licensed for reads only, so route the mutation through an Orchestrator
+        type: local
+      - stepNumber: 12
+        description: Continue with the next binding
+        type: jump
+        toStep: 8
+      - stepNumber: 13
+        description: Does the binding route a read to a Repository or Index directly?
+        type: branch
+        condition: >-
+          ctx.componentMap resolves binding.component to a Repository or an Index whose method
+          binding.method is anything but a write or a lifecycle change: a read, an io or none
+          method, or one that carries no effect tag
+        onFalseStep: 8
+      - stepNumber: 14
+        description: >-
+          Record the read shortcut for the Portal: the binding's capability, the target and the
+          target method
+        type: local
+      - stepNumber: 15
+        description: Say each Portal's read shortcuts once
+        type: loop
+        loopKind: forEach
+        over: the Portals with a recorded read shortcut
+        endStep: 16
+      - stepNumber: 16
+        description: >-
+          Report PORTAL_READ_SHORTCUT (warning, on the Portal component; draft context
+          ctx.isComponentDraft) naming each method or capability that reads a Repository or Index
+          directly and what it reads, with covers = those method names and capabilities, so one
+          lint.allow with its reason accepts the Portal's reads; the message recommends an
+          Orchestrator (dependencyClass: read) between the Portal and the data
         type: local
     symbol: check
     exportedVia: portalWriteShortcutRule
@@ -2280,4 +2326,4 @@ methods:
     exportedVia: failureMappingRule
 status: complete
 createdAt: '2026-09-14T23:15:53.747Z'
-updatedAt: '2026-12-17T22:00:10.269Z'
+updatedAt: '2026-12-23T19:40:58.523Z'

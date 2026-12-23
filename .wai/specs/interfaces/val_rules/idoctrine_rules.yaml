@@ -220,10 +220,10 @@ methods:
       validates the write. An Index is an optional lookup projection kept in memory over its Store's
       entries: it may depend on its Store and pure logic, and, as an exceptional case, project
       another Index of the same Repository, never in a cycle. It does no IO: reading data is the
-      Store's work, so an Index depending on an Adapter is INDEX_DOES_IO (a warning while the
-      standard moves; the read belongs on the Store). A Query is a computed read over its Store
-      through a backend Adapter where one serves it. An Adapter is a sink toward the system: it may
-      use pure logic, but never a Store or any other Orchestrator.
+      Store's work, so an Index depending on an Adapter is INDEX_DOES_IO (an error: the read belongs
+      on the Store, which may depend on the backend Adapter). A Query is a computed read over its
+      Store through a backend Adapter where one serves it. An Adapter is a sink toward the system:
+      it may use pure logic, but never a Store or any other Orchestrator.
     signature: 'dataBlockDependencies(ctx: RuleContext): void'
     returns: void
     params:
@@ -251,7 +251,7 @@ methods:
         severity: error
         summary: Query depending on anything but its Store, a backend Adapter or pure logic
       - code: INDEX_DOES_IO
-        severity: warning
+        severity: error
         summary: >-
           Index depending on an Adapter: an Index is an in-memory lookup over its Store's entries
           and does no IO — the read belongs on the Store, which may depend on the backend Adapter
@@ -308,7 +308,14 @@ methods:
       write, or a lifecycle change to what exists — routes through an Orchestrator that owns the
       workflow. A dispatch step reaches its server only through a table binding, so judging every
       binding judges each dispatch step that takes it, once, where the route is declared. Methods
-      that carry no effect tag are not judged.
+      that carry no effect tag are not judged. A Portal narrative call step, declared call or
+      dispatch-table binding that reaches any other method of a Repository or Index directly —
+      anything but a write or a lifecycle change: a read, an io or none method, or one that carries
+      no effect tag — is the read shortcut: allowed for a small system, never silent. Each Portal's
+      read shortcuts are said once, as PORTAL_READ_SHORTCUT (a warning), naming each method or
+      capability that takes one; a lint.allow with its reason (why this Portal reads its data
+      directly) accepts it, covering the units it names. The recommended shape is a core layer: the
+      Portal hands the read to an Orchestrator (dependencyClass: read), which reads the data.
     signature: 'portalWriteShortcut(ctx: RuleContext): void'
     returns: void
     params:
@@ -323,6 +330,12 @@ methods:
           lifecycle-effect method on a Repository/Index directly — reads may shortcut, mutations
           route through an Orchestrator (judged on effect-tagged facade methods; untagged methods
           are not yet judged)
+      - code: PORTAL_READ_SHORTCUT
+        severity: warning
+        summary: >-
+          A Portal reads a Repository or an Index directly (a call step, a declared call or a
+          dispatch binding): allowed for a small system with its reason as a lint.allow; otherwise
+          route the read through an Orchestrator
   - name: patternMembership
     description: >-
       Rule pattern-membership. Only patterns (Repository/FeatureComponent/RouterComponent) own
@@ -855,4 +868,4 @@ methods:
         summary: 'A pure Orchestrator declares settings: pure logic takes the value as a parameter'
 status: complete
 createdAt: '2026-09-14T06:06:55.453Z'
-updatedAt: '2026-12-17T22:00:43.966Z'
+updatedAt: '2026-12-23T18:36:19.743Z'

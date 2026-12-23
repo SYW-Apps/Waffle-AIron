@@ -121,6 +121,125 @@ methods:
         type: string
         description: The project root whose tree lock this process holds
     effect: io
+  - name: readText
+    description: >-
+      The raw text of the spec document at the given path (resolved by the caller), unparsed, or
+      null when no file is there. What the index's file snapshot holds and what tells an empty L0
+      file from one holding null.
+    signature: 'readText(specPath: string): string?'
+    returns: string?
+    params:
+      - name: specPath
+        type: string
+        description: The spec document's path, resolved by the caller as for read
+    effect: read
+  - name: materialize
+    description: >-
+      The directory holding a git-sourced part's or member's files at exactly its pinned commit, out
+      of the fetch cache. A cached commit is answered without the network; one not cached yet is
+      fetched over the network (that commit only, shallow) and WRITTEN into the fetch cache, which
+      is the one thing it writes — never a project's tree. Throws, naming why, when the commit
+      cannot be read: offline, refused, unknown, or a dir the commit does not hold.
+    signature: 'materialize(url: string, commit: string, dir?: string): string'
+    returns: string
+    params:
+      - name: url
+        type: string
+        description: The repository URL as the declaration gives it
+      - name: commit
+        type: string
+        description: The pinned commit
+      - name: dir
+        type: string
+        description: The producer's root inside the repository
+        optional: true
+    effect: io
+  - name: commitAcross
+    description: >-
+      The commit checked out in the work tree holding a directory, only when that work tree is
+      another git repository than the one holding the given root; none when the directory lies in no
+      repository or in the root's own (a contained or same-repository folder records none and runs
+      no git process).
+    signature: 'commitAcross(root: string, directory: string): string?'
+    returns: string?
+    params:
+      - name: root
+        type: string
+        description: The declaring project's root
+      - name: directory
+        type: string
+        description: The folder read beside it (a `../` sibling's root)
+    effect: read
+  - name: exists
+    description: >-
+      Whether a file or folder of a spec tree is on disk at the given path: a root, a member's or
+      part's folder, a root's L0, lock, inputs lock or externals snapshot.
+    signature: 'exists(target: string): bool'
+    returns: bool
+    params:
+      - name: target
+        type: string
+        description: The path, resolved by the caller
+    effect: read
+  - name: canonicalPath
+    description: >-
+      A path as the filesystem resolves it: its nearest existing ancestor followed through links,
+      with the part that does not exist yet re-appended; null when an entry exists but cannot be
+      resolved (a dangling link), which containment treats as escaping. What the containment guard
+      and a chained directory's identity compare.
+    signature: 'canonicalPath(target: string): string?'
+    returns: string?
+    params:
+      - name: target
+        type: string
+        description: The path, resolved by the caller
+    effect: read
+  - name: readDocument
+    description: >-
+      A YAML document of a .wai tree that is no spec document — a root's project.yaml, its inputs
+      lock, an externals snapshot — parsed, or null when no file is there; malformed YAML throws.
+      Unlike read it remembers nothing of the bytes, since no spec write is guarded by it.
+    signature: 'readDocument(target: string): any'
+    returns: any
+    params:
+      - name: target
+        type: string
+        description: The document's path, resolved by the caller
+    effect: read
+  - name: treeSignature
+    description: >-
+      The spec tree's file signature, the scan cache's freshness check: each listed file's stat
+      identity (or missing), then every spec document under each directory (a missing directory
+      marked), a document named in known signed with the identity given there (as it stood when the
+      scan read it) instead of a fresh stat.
+    signature: 'treeSignature(dirs: list<string>, listed?: list<string>, known?: map<string, string>): string'
+    returns: string
+    params:
+      - name: dirs
+        type: list<string>
+        description: The spec directories the scan walked
+      - name: listed
+        type: list<string>
+        description: Further files signed by their stat (each root's .wai/project.yaml, the inputs files)
+        optional: true
+      - name: known
+        type: map<string, string>
+        description: Identities of documents the scan read, by path
+        optional: true
+    effect: read
+  - name: specsDirAt
+    description: >-
+      Where a root keeps its specs: the `paths.specsDir` its .wai/project.yaml states, read from the
+      document as written (before any schema parsing, so a configuration the schema rejects still
+      locates its specs) and resolved against the root, else <root>/.wai/specs. Never throws: an
+      unreadable document falls back like a missing one.
+    signature: 'specsDirAt(root: string): string'
+    returns: string
+    params:
+      - name: root
+        type: string
+        description: A project root, or a part's folder
+    effect: read
 status: complete
 createdAt: '2026-07-18T22:57:53.287Z'
-updatedAt: '2026-12-20T00:32:59.240Z'
+updatedAt: '2026-12-23T19:19:09.171Z'

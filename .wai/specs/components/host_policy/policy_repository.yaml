@@ -9,9 +9,8 @@ componentType: Repository
 owns:
   - policy_store
   - policy_registry
-  - policy_index
 dependsOn:
   - files_adapter
 status: complete
 createdAt: '2026-07-08T21:59:18.801Z'
-updatedAt: '2026-12-22T01:37:13.039Z'
+updatedAt: '2026-12-23T19:20:49.902Z'

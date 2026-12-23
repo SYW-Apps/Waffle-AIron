@@ -10,11 +10,9 @@ component: policy_store
 methods:
   - name: load
     description: >-
-      Read pack-policy.json and identity-providers.json fresh (no in-memory copy), returning the
-      pack policy. A missing pack-policy file yields null (no policy ever configured); a missing
-      identity-providers file yields an empty collection. An unreadable file or structurally invalid
-      JSON fails with a storage error naming the path - the store never silently drops a persisted
-      policy or provider configuration.
+      Read pack-policy.json fresh (no in-memory copy), returning the pack policy. A missing file
+      yields null (no policy ever configured). An unreadable file or structurally invalid JSON fails
+      with a storage error naming the path - the store never silently drops a persisted policy.
     signature: 'load(): InstancePackPolicy?'
     returns: InstancePackPolicy?
     params: []
@@ -49,6 +47,26 @@ methods:
       HostExposurePolicy
     returns: HostExposurePolicy
     effect: write
+  - name: loadIdentityProviders
+    description: >-
+      Read identity-providers.json fresh (no in-memory copy), returning every configured identity
+      provider with the fields its type no longer defines dropped. A missing file yields an empty
+      collection (none ever configured). An unreadable file or structurally invalid JSON fails with
+      a storage error naming the path - losing a persisted provider would silently disable sign-in.
+    signature: 'loadIdentityProviders(): list<IdentityProviderConfig>'
+    returns: list<IdentityProviderConfig>
+    params: []
+    effect: read
+  - name: loadExposure
+    description: >-
+      Read exposure-policy.json fresh (no in-memory copy), returning the instance exposure policy. A
+      missing file yields null (none ever configured). An unreadable file, structurally invalid JSON
+      or a stored adminApiMode other than enabled or disabled fails with a storage error naming the
+      path and the value.
+    signature: 'loadExposure(): HostExposurePolicy?'
+    returns: HostExposurePolicy?
+    params: []
+    effect: read
 status: complete
 createdAt: '2026-07-09T20:46:15.267Z'
-updatedAt: '2026-10-23T22:21:56.455Z'
+updatedAt: '2026-12-23T18:08:08.583Z'

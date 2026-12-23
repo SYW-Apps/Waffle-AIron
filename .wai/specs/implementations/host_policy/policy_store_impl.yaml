@@ -13,13 +13,11 @@ methods:
   - name: load
     narrative: []
     intent: >-
-      Read pack-policy.json and identity-providers.json fresh (no in-memory copy), returning the
-      pack policy. A missing pack-policy file yields null - signalling that no policy has ever been
-      configured, which the orchestrator resolves to the documented permissive default; a missing
-      identity-providers file yields an empty collection. An unreadable file or structurally invalid
-      JSON fails with a storage error naming the path; the store never silently drops a persisted
-      policy or provider configuration, because losing either would silently relax enforcement or
-      sign-in for every subsequent operation.
+      Read pack-policy.json fresh (no in-memory copy), returning the pack policy. A missing file
+      yields null - signalling that no policy has ever been configured, which the orchestrator
+      resolves to the documented permissive default. An unreadable file or structurally invalid JSON
+      fails with a storage error naming the path; the store never silently drops a persisted policy,
+      because losing it would silently relax enforcement for every subsequent operation.
     symbol: storeLoadPackPolicy
   - name: updatePackPolicy
     narrative: []
@@ -51,6 +49,25 @@ methods:
     calls:
       - file_write_lock.run
       - files_adapter.ensureDir
+  - name: loadIdentityProviders
+    narrative: []
+    intent: >-
+      Read identity-providers.json fresh (no in-memory copy) and parse it, dropping from each record
+      the fields its type no longer defines (a legacy providerType). A missing file (ENOENT) yields
+      an empty collection; any other read failure fails with a storage error naming the path, and
+      malformed JSON with one naming the path too.
+    calls:
+      - files_adapter.readText
+    symbol: storeLoadIdentityProviders
+  - name: loadExposure
+    narrative: []
+    intent: >-
+      Read exposure-policy.json fresh (no in-memory copy) and parse it. A missing file (ENOENT)
+      yields null; any other read failure, malformed JSON, or an adminApiMode other than enabled or
+      disabled fails with a storage error naming the path (and, for the mode, the value).
+    calls:
+      - files_adapter.readText
+    symbol: storeLoadExposurePolicy
 status: complete
 createdAt: '2026-07-09T20:47:39.801Z'
-updatedAt: '2026-12-07T18:28:09.045Z'
+updatedAt: '2026-12-23T18:08:11.037Z'

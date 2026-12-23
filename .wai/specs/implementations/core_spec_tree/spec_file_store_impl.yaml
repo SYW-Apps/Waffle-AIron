@@ -2,14 +2,15 @@ id: spec_file_store_impl
 name: Spec File Store Implementation
 description: >-
   The spec tree's file face, in a module that is only that: src/core/spec-files.ts holds
-  readSpecFile, writeSpecFile and listSpecFiles, and the `.yaml` storage format is decided there
-  once. It delegates to the project's general-purpose YAML and directory helpers, but those are NOT
-  the store — src/utils/yaml.ts and src/utils/fs.ts are shared infrastructure that project config,
-  pack manifests, templates, variants, surface snapshots and the registry all read through, so
-  naming them here claimed two utility modules whole and made nineteen unrelated importers read as
-  consumers of a Repository-private Store. findChainingParent is the one method written in the
-  workspace module itself (src/core/specs.ts), where the validator can reach it without reaching
-  into this Store.
+  readSpecFile, writeSpecFile and listSpecFiles, the spec index's other reads (readSpecText,
+  readTreeDocument, specPathExists, canonicalPath, treeSignature, materializeCommit, commitAcross),
+  and the `.yaml` storage format is decided there once. It delegates to the project's
+  general-purpose YAML and directory helpers, but those are NOT the store — src/utils/yaml.ts and
+  src/utils/fs.ts are shared infrastructure that project config, pack manifests, templates,
+  variants, surface snapshots and the registry all read through, so naming them here claimed two
+  utility modules whole and made nineteen unrelated importers read as consumers of a
+  Repository-private Store. findChainingParent is the one method written in the workspace module
+  itself (src/core/specs.ts), where the validator can reach it without reaching into this Store.
 contract: ispec_file_store
 sourcePath: src/core/spec-files.ts
 methods:
@@ -165,6 +166,126 @@ methods:
       holder record naming this process), rewrites that holder record with the time now, through the
       generation lock primitive, so its age restarts; answers true. Otherwise writes nothing and
       answers false: a lock another process holds, or one already ended, is never touched.
+  - name: readText
+    sourcePath: src/core/spec-files.ts
+    narrative: []
+    intent: >-
+      Answers the file's text exactly as it is on disk, unparsed, when a file is at the path, and
+      null when none is; a read failure of a file that is there propagates. It reads no project
+      configuration and parses nothing: the storage format is not applied, so a snapshot keeps the
+      bytes a later comparison needs.
+    calls:
+      - files_adapter.exists
+      - files_adapter.readText
+    symbol: readSpecText
+  - name: materialize
+    sourcePath: src/core/spec-files.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Hand the declaration's coordinates over and keep the directory answered; a failure is left
+          to propagate, so the scan reports the part unavailable with its reason
+        type: call
+        targetComponent: git_source_adapter
+        targetMethod: fetch
+      - stepNumber: 2
+        description: Answer the materialized directory
+        type: return
+        outcome: directory
+    symbol: materializeCommit
+  - name: commitAcross
+    sourcePath: src/core/spec-files.ts
+    narrative:
+      - stepNumber: 1
+        description: Find the work tree holding the directory
+        type: call
+        targetComponent: git_source_adapter
+        targetMethod: repositoryRoot
+      - stepNumber: 2
+        description: Is the directory in no work tree?
+        type: branch
+        condition: the directory lies in no git work tree
+        onFalseStep: 4
+      - stepNumber: 3
+        description: 'Answer none: there is no commit to record'
+        type: return
+        outcome: none
+      - stepNumber: 4
+        description: Find the work tree holding the root
+        type: call
+        targetComponent: git_source_adapter
+        targetMethod: repositoryRoot
+      - stepNumber: 5
+        description: Is it the root's own repository (compared as the platform compares paths)?
+        type: branch
+        condition: both work trees are the same repository
+        onFalseStep: 7
+      - stepNumber: 6
+        description: 'Answer none: a same-repository folder records no commit'
+        type: return
+        outcome: none
+      - stepNumber: 7
+        description: Read the commit checked out in the directory's work tree
+        type: call
+        targetComponent: git_source_adapter
+        targetMethod: head
+      - stepNumber: 8
+        description: Answer that commit, or none when it cannot be read
+        type: return
+        outcome: commit
+    symbol: commitAcross
+  - name: exists
+    sourcePath: src/core/spec-files.ts
+    narrative: []
+    intent: Answers whether anything is on disk at the path.
+    calls:
+      - files_adapter.exists
+    symbol: specPathExists
+  - name: canonicalPath
+    sourcePath: src/core/spec-files.ts
+    narrative: []
+    intent: >-
+      Climbs from the resolved path to its nearest ancestor that exists (lstat), keeping the missing
+      tail; a path with no existing ancestor answers itself resolved. Resolves that ancestor through
+      links (realPathNative) and re-appends the tail; a resolution that fails (a dangling link)
+      answers null.
+    calls:
+      - files_adapter.lstat
+      - files_adapter.realPathNative
+    symbol: canonicalPath
+  - name: readDocument
+    sourcePath: src/core/spec-files.ts
+    narrative: []
+    intent: >-
+      Reads and parses the file through the project's shared YAML helper (src/utils/yaml.ts
+      readYamlFile, shared infrastructure below the store and no modelled component; it reads
+      through the file adapter): null when no file is there, a parse error thrown for malformed
+      YAML. Records no digest: no spec write is guarded by these documents.
+    symbol: readTreeDocument
+  - name: treeSignature
+    sourcePath: src/core/spec-files.ts
+    narrative: []
+    intent: >-
+      Joins, in order, `<file>:<stat identity>` for each listed file (`:missing` when it cannot be
+      stat'ed), then for each directory either `<dir>:missing` when it is absent or, for every spec
+      document listTree finds under it, `<file>:<identity>` — the known identity when one is given
+      for it, else a fresh stat's (`:gone` when it vanished since the listing). Reads only.
+    calls:
+      - files_adapter.stat
+      - files_adapter.exists
+    symbol: treeSignature
+  - name: specsDirAt
+    sourcePath: src/core/spec-files.ts
+    narrative: []
+    intent: >-
+      Reads <root>/.wai/project.yaml through the project's shared YAML helper (src/utils/yaml.ts
+      readYamlFile — shared infrastructure below the store, no modelled component; null when the
+      file is absent), takes its own `paths.specsDir` when it states one and resolves it against the
+      root; an absent field, a document that is no mapping, or a read or parse failure answers
+      <root>/.wai/specs. specPathsAt, beside it, builds the .wai path accessors (the path convention
+      of src/config/paths.ts) with this specs folder, so the scan's specs paths are located by the
+      store.
+    symbol: specsDirAt
 lint:
   allow:
     - code: UNDECLARED_DEPENDENCY
@@ -195,4 +316,4 @@ lint:
           (:205, :237, :315), a plain utils module, not a server portal.
 status: complete
 createdAt: '2026-07-18T22:57:53.471Z'
-updatedAt: '2026-12-20T00:33:00.491Z'
+updatedAt: '2026-12-23T19:19:11.472Z'

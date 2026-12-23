@@ -21,8 +21,8 @@ methods:
   - name: resolveBinding
     description: >-
       Resolve the FULL binding of an authorized target to a hosted RECORD: the bound record's id,
-      its root (a member record's derived from its parent's root and memberPath through the host
-      core adapter's containment guard) and its family root id. Since stage 7 a member is a record,
+      its root (a member record's derived from its parent's root and memberPath through the project
+      tree store's containment guard) and its family root id. Since stage 7 a member is a record,
       named by its own id. Coverage follows the project chain, as permissions do: an entry covers a
       target iff it is '*', equal to it, or names a project the target descends from through
       parentProjectId (a token for a family root reaches its members). A member-qualified selector
@@ -102,7 +102,7 @@ methods:
     description: >-
       The subsystem ids a record's spec tree declares now, each as its local id — a part's
       subsystems included, since they are the record's own — read at the record's root through the
-      host core adapter; null for an id with no root on disk. Read from disk; nothing written.
+      project tree store; null for an id with no root on disk. Read from disk; nothing written.
     signature: 'declaredSubsystems(id: string): list<string>?'
     returns: list<string>?
     params:
@@ -114,9 +114,9 @@ methods:
   - name: partSubsystems
     description: >-
       The subsystem ids a record's part (declared under the alias in the record's project.yaml
-      members) holds now, each its local id, read in the part's folder through the host core
-      adapter; null when the record has no root or declares no contained member under the alias.
-      Read from disk; nothing written.
+      members) holds now, each its local id, read in the part's folder through the project tree
+      store; null when the record has no root or declares no contained member under the alias. Read
+      from disk; nothing written.
     signature: 'partSubsystems(id: string, alias: string): list<string>?'
     returns: list<string>?
     params:
@@ -175,4 +175,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-07-19T09:00:02.404Z'
-updatedAt: '2026-12-20T00:04:22.423Z'
+updatedAt: '2026-12-23T18:44:27.645Z'
