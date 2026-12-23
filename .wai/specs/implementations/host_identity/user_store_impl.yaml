@@ -34,7 +34,7 @@ methods:
       storage error propagates to the caller.
     calls:
       - user_store.update
-    symbol: registryUpsert
+    symbol: storeUpsert
   - name: setStatus
     narrative: []
     intent: >-
@@ -44,7 +44,7 @@ methods:
       value is rejected before any mutation, naming the two.
     calls:
       - user_store.update
-    symbol: registrySetStatus
+    symbol: storeSetStatus
   - name: remapUnitReferences
     narrative:
       - stepNumber: 1
@@ -97,7 +97,7 @@ methods:
       clear its home unitId or a role binding whose scope is in removedScopeIds. Users referencing
       none of the ids are untouched.
     calls: []
-    symbol: registryRemapUnitReferences
+    symbol: storeRemapUnitReferences
 status: complete
 createdAt: '2026-07-09T17:29:51.432Z'
-updatedAt: '2026-12-23T20:47:11.783Z'
+updatedAt: '2026-12-23T23:02:49.712Z'

@@ -33,7 +33,7 @@ methods:
       Authorization is enforced by the orchestrator, not here.
     calls:
       - role_store.rewrite
-    symbol: registryCreate
+    symbol: storeCreate
   - name: update
     narrative: []
     intent: >-
@@ -42,7 +42,7 @@ methods:
       id/createdAt/createdBy; return the stored role.
     calls:
       - role_store.rewrite
-    symbol: registryUpdate
+    symbol: storeUpdate
   - name: delete
     narrative: []
     intent: >-
@@ -51,7 +51,7 @@ methods:
       orchestrator's responsibility.
     calls:
       - role_store.rewrite
-    symbol: registryDelete
+    symbol: storeDelete
 status: complete
 createdAt: '2026-07-15T20:28:35.375Z'
-updatedAt: '2026-12-23T20:46:54.646Z'
+updatedAt: '2026-12-23T23:02:58.991Z'

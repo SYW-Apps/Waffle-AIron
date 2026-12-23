@@ -4984,10 +4984,12 @@ methods:
       - stepNumber: 4
         label: candidates
         description: >-
-          kept = every Registry a Supervisor owns, or whose lifecycle-effect method a Supervisor's
-          narrative calls (registry-shape's reading); candidates = the Registries of the bound
-          project's own tree (no `::` id) that are not abstract and that depend on a Store, or that
-          a Repository owns and kept does not hold, in id order
+          kept = every Registry a Supervisor keeps, read by component_spec.keptRegistries over the
+          loaded components, contracts and implementations for each component (the reading
+          registry-shape takes: owned, or whose lifecycle-effect method a Supervisor's
+          implementation calls); candidates = the Registries of the bound project's own tree (no
+          `::` id) that are not abstract and that depend on a Store, or that a Repository owns and
+          kept does not hold, in id order
         type: local
       - stepNumber: 5
         label: planned
@@ -5009,16 +5011,18 @@ methods:
         description: >-
           store = the one Store the Registry depends on, else the one Store member of the Repository
           that owns it. Refused, with why, when: no single Store is found (none, or several); the
-          Registry owns members, implements an abstraction or carries a component field the fold
-          does not merge (anything beyond id, name, description, subsystem, group, componentType,
-          owns, dependsOn, settings, lint, status and timestamps); an implementation of it carries
-          bindings, a router or settingBindings, which belong to one component's realization; a
+          Registry owns members, or carries a component field the fold does not merge (anything
+          beyond id, name, description, subsystem, group, componentType, owns, dependsOn, settings,
+          lint, status and timestamps); its owner would come to own a store another owner already
+          holds (SHARED_OWNED_MEMBER); the store lives in another subsystem than the Registry; a
           dependency other than the store is not a Store, an Adapter or pure logic (an Orchestrator
-          whose dependencyClass is pure) — what a Store may hold; the store lives in the Registry's
-          subsystem, so an edge the Registry holds crosses no other boundary on the store; the
-          store's contracts already declare one of its method names; the store's settings hold a
-          different setting of one of its setting names — each read, in a plan, from view; or two of
-          its contracts declare one method
+          whose dependencyClass is pure) — what a Store may hold (the store lives in the Registry's
+          subsystem, so an edge the Registry holds crosses no other boundary on the store); its
+          contract implements an abstraction; an implementation of it carries bindings, a router or
+          settingBindings, which belong to one component's realization; two of its contracts declare
+          one method name; the store's contracts already declare one of its method names; or the
+          store's settings hold a different setting of one of its setting names — each read, in a
+          plan, from view
         type: local
       - stepNumber: 8
         label: refusable
@@ -5285,4 +5289,4 @@ lint:
         - 27 steps counted 2026-12-22 after the type read joined the casing voters (step 7)
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-23T22:30:10.569Z'
+updatedAt: '2026-12-23T23:08:31.987Z'

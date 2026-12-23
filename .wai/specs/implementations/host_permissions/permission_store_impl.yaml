@@ -81,7 +81,7 @@ methods:
       id/createdAt on a new one. Return the stored assignment. A failure leaves the previous grid
       intact.
     calls: []
-    symbol: registrySet
+    symbol: storeSet
   - name: removeAssignment
     narrative: []
     intent: >-
@@ -89,7 +89,7 @@ methods:
       lock; an absent assignment is a no-op.
     calls:
       - permission_store.update
-    symbol: registryRemove
+    symbol: storeRemove
   - name: remapScope
     narrative: []
     intent: >-
@@ -98,7 +98,7 @@ methods:
       untouched.
     calls:
       - permission_store.update
-    symbol: registryRemapScope
+    symbol: storeRemapScope
   - name: removeAssignmentsForScopes
     narrative: []
     intent: >-
@@ -106,7 +106,7 @@ methods:
       cascade-deleted subtree). Assignments outside the set are untouched; an empty set is a no-op.
     calls:
       - permission_store.update
-    symbol: registryRemoveForScopes
+    symbol: storeRemoveForScopes
 status: complete
 createdAt: '2026-07-15T20:28:56.023Z'
-updatedAt: '2026-12-23T20:46:40.561Z'
+updatedAt: '2026-12-23T23:02:54.239Z'

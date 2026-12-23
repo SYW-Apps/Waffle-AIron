@@ -806,7 +806,7 @@ methods:
         type: call
         targetComponent: rule_store
         targetMethod: add
-    symbol: registryRegisterBuiltinRules
+    symbol: storeRegisterBuiltinRules
   - name: registerPackRules
     narrative:
       - stepNumber: 1
@@ -823,7 +823,7 @@ methods:
         type: call
         targetComponent: rule_store
         targetMethod: add
-    symbol: registryRegisterPackRules
+    symbol: storeRegisterPackRules
 lint:
   allow:
     - code: EXCESSIVE_NARRATIVE_STEPS
@@ -850,4 +850,4 @@ lint:
           added 14 rules, step-restates-callee one more, registry-shape one more
 status: complete
 createdAt: '2026-07-14T19:17:41.361Z'
-updatedAt: '2026-12-23T20:55:27.996Z'
+updatedAt: '2026-12-23T23:03:07.778Z'

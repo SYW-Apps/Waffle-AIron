@@ -79,7 +79,7 @@ methods:
       only server-side stamping and durable replacement of the one active record.
     calls:
       - policy_store.updatePackPolicy
-    symbol: registrySetPackPolicy
+    symbol: storePutPackPolicy
   - name: upsertIdentityProvider
     narrative: []
     intent: >-
@@ -91,7 +91,7 @@ methods:
       the previous collection intact and surfaces as a storage error.
     calls:
       - policy_store.updateIdentityProviders
-    symbol: registryUpsertIdentityProvider
+    symbol: storeUpsertIdentityProvider
   - name: removeIdentityProvider
     narrative: []
     intent: >-
@@ -101,7 +101,7 @@ methods:
       error. Authorization is enforced by the orchestrator, not here.
     calls:
       - policy_store.updateIdentityProviders
-    symbol: registryRemoveIdentityProvider
+    symbol: storeRemoveIdentityProvider
   - name: setExposurePolicy
     narrative: []
     intent: >-
@@ -110,7 +110,7 @@ methods:
       object.
     calls:
       - policy_store.updateExposurePolicy
-    symbol: registrySetExposurePolicy
+    symbol: storeSetExposurePolicy
 status: complete
 createdAt: '2026-07-09T20:47:39.801Z'
-updatedAt: '2026-12-23T22:00:08.304Z'
+updatedAt: '2026-12-23T23:03:03.119Z'

@@ -389,7 +389,7 @@ methods:
           workspace itself — a caller holding a workspace reference (tests, the hosted server's
           per-project scopes) must keep receiving invalidations
         type: local
-    symbol: registryInvalidateCache
+    symbol: storeInvalidateCache
   - name: save
     sourcePath: src/core/specs.ts
     narrative:
@@ -579,7 +579,7 @@ methods:
           tree's file signature whatever the time-to-live says — the read-modify-write of the write
           that follows starts from the tree as it is on disk
         type: local
-    symbol: registryLockSpecTree
+    symbol: storeLockSpecTree
   - name: renameGroup
     sourcePath: src/core/specs.ts
     narrative: []
@@ -742,4 +742,4 @@ lint:
           prepare*ForWrite plus the kind's schema safeParse
 status: complete
 createdAt: '2026-07-18T22:57:53.471Z'
-updatedAt: '2026-12-23T20:47:09.794Z'
+updatedAt: '2026-12-23T23:02:42.860Z'
