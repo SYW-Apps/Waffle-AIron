@@ -2140,3 +2140,23 @@ export function withoutInheritedFamily(config: ProjectConfig): ProjectConfig {
 export function parseProjectConfigDocument(document: unknown): ProjectConfig {
   return withoutInheritedFamily(ProjectConfigSchema.parse(readableConfigDocument(document)));
 }
+
+/**
+ * Where a root keeps its specs, read from its .wai/project.yaml document as
+ * written (before any schema parsing, so a configuration the schema rejects
+ * still locates its specs): the document's own `paths.specsDir` when it states
+ * a non-empty text, resolved against the root; else <root>/.wai/specs. Pure and
+ * never throws: a missing or unreadable document is passed as null and falls
+ * back like one that states nothing.
+ */
+export function specsDirIn(document: unknown, root: string): string {
+  const declared = ownField(ownField(document, 'paths'), 'specsDir');
+  if (typeof declared === 'string' && declared) return path.resolve(root, declared);
+  return path.join(root, '.wai', 'specs');
+}
+
+/** A mapping's own field, or undefined when the value is no mapping or does not set it. */
+function ownField(value: unknown, key: string): unknown {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+  return Object.prototype.hasOwnProperty.call(value, key) ? (value as Record<string, unknown>)[key] : undefined;
+}

@@ -13,6 +13,7 @@ import {
   parseProjectConfigDocument,
   readableConfigDocument,
   withoutInheritedFamily,
+  specsDirIn,
   PROJECT_ID_RE,
   EXTERNAL_ALIAS_RE,
   aliasGrammarProblem,
@@ -1781,15 +1782,16 @@ function indexOver(store: ProjectConfigStore, root: string): ProjectConfigIndex 
     },
     specsDir() {
       // Read through the store's readField (the raw document, before schema parsing),
-      // so a configuration that fails the schema still locates its specs. Never throws:
-      // an unreadable document falls back like a missing one.
+      // so a configuration that fails the schema still locates its specs, and resolved
+      // by the project model's one resolution (specsDirIn, shared with the spec file
+      // store). Never throws: an unreadable document falls back like a missing one.
+      let document: unknown = null;
       try {
-        const declared = store.readField('paths.specsDir');
-        if (declared) return path.resolve(root, declared as string);
+        document = { paths: store.readField('paths') };
       } catch {
         // fall back below
       }
-      return path.join(waiDirAt(root), 'specs');
+      return specsDirIn(document, root);
     },
   };
 }

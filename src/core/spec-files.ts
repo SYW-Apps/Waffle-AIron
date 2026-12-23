@@ -8,6 +8,7 @@ import { SpecWriteConflictError } from '../utils/errors.js';
 import { parseYaml, readYamlFile, writeYamlFile } from '../utils/yaml.js';
 import * as gitSource from './adapters/git-source.js';
 import { aiPathsAt, type WaiPaths } from '../config/paths.js';
+import { specsDirIn } from '../models/project.js';
 
 // ---------------------------------------------------------------------------
 // The spec tree's file face (spec_file_store).
@@ -314,7 +315,8 @@ export function readSpecText(specPath: string): string | null {
 }
 
 /**
- * Where a root keeps its specs: the `paths.specsDir` its .wai/project.yaml
+ * Where a root keeps its specs, by the project model's one resolution
+ * (specsDirIn, shared with the project config index): the `paths.specsDir` its .wai/project.yaml
  * states, read from the document as written (before any schema parsing, so a
  * configuration the schema rejects still locates its specs), resolved against
  * the root; else <root>/.wai/specs. Never throws: an unreadable document falls
@@ -322,21 +324,13 @@ export function readSpecText(specPath: string): string | null {
  */
 export function specsDirAt(root: string): string {
   const resolved = path.resolve(root);
+  let document: unknown = null;
   try {
-    const document = readYamlFile(path.join(resolved, '.wai', 'project.yaml'));
-    const paths = ownField(document, 'paths');
-    const declared = ownField(paths, 'specsDir');
-    if (declared) return path.resolve(resolved, declared as string);
+    document = readYamlFile(path.join(resolved, '.wai', 'project.yaml'));
   } catch {
-    // fall back below
+    // an unreadable document falls back like a missing one
   }
-  return path.join(resolved, '.wai', 'specs');
-}
-
-/** A mapping's own field, or undefined when the value is no mapping or does not set it. */
-function ownField(value: unknown, key: string): unknown {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
-  return Object.prototype.hasOwnProperty.call(value, key) ? (value as Record<string, unknown>)[key] : undefined;
+  return specsDirIn(document, resolved);
 }
 
 /**
