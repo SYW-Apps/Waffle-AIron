@@ -603,7 +603,7 @@ methods:
         label: writeCall
         description: >-
           Does the step call a write- or lifecycle-effect method on a Repository or Index directly?
-          Methods without an effect tag are not judged
+          A method without an effect tag is not judged as a write
         type: branch
         condition: >-
           step.type is call with targetComponent and targetMethod set, ctx.componentMap resolves the
@@ -654,7 +654,7 @@ methods:
         label: writeRoute
         description: >-
           Does the binding route its capability to a write- or lifecycle-effect method on a
-          Repository or Index directly? Methods without an effect tag are not judged
+          Repository or Index directly? A method without an effect tag is not judged as a write
         type: branch
         condition: >-
           ctx.componentMap resolves binding.component to a target that is a Repository or an Index,
@@ -2326,4 +2326,4 @@ methods:
     exportedVia: failureMappingRule
 status: complete
 createdAt: '2026-09-14T23:15:53.747Z'
-updatedAt: '2026-12-23T19:40:58.523Z'
+updatedAt: '2026-12-23T19:52:52.708Z'

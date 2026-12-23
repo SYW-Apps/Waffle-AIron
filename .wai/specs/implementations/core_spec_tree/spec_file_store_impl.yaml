@@ -3,14 +3,15 @@ name: Spec File Store Implementation
 description: >-
   The spec tree's file face, in a module that is only that: src/core/spec-files.ts holds
   readSpecFile, writeSpecFile and listSpecFiles, the spec index's other reads (readSpecText,
-  readTreeDocument, specPathExists, canonicalPath, treeSignature, materializeCommit, commitAcross),
-  and the `.yaml` storage format is decided there once. It delegates to the project's
-  general-purpose YAML and directory helpers, but those are NOT the store — src/utils/yaml.ts and
-  src/utils/fs.ts are shared infrastructure that project config, pack manifests, templates,
-  variants, surface snapshots and the registry all read through, so naming them here claimed two
-  utility modules whole and made nineteen unrelated importers read as consumers of a
-  Repository-private Store. findChainingParent is the one method written in the workspace module
-  itself (src/core/specs.ts), where the validator can reach it without reaching into this Store.
+  readTreeDocument, specPathExists, canonicalPath, treeSignature, specsDirAt and specPathsAt beside
+  it, materializeCommit, commitAcross), and the `.yaml` storage format is decided there once. It
+  delegates to the project's general-purpose YAML and directory helpers, but those are NOT the store
+  — src/utils/yaml.ts and src/utils/fs.ts are shared infrastructure that project config, pack
+  manifests, templates, variants, surface snapshots and the registry all read through, so naming
+  them here claimed two utility modules whole and made nineteen unrelated importers read as
+  consumers of a Repository-private Store. findChainingParent is the one method written in the
+  workspace module itself (src/core/specs.ts), where the validator can reach it without reaching
+  into this Store.
 contract: ispec_file_store
 sourcePath: src/core/spec-files.ts
 methods:
@@ -280,8 +281,10 @@ methods:
     intent: >-
       Reads <root>/.wai/project.yaml through the project's shared YAML helper (src/utils/yaml.ts
       readYamlFile — shared infrastructure below the store, no modelled component; null when the
-      file is absent), takes its own `paths.specsDir` when it states one and resolves it against the
-      root; an absent field, a document that is no mapping, or a read or parse failure answers
+      file is absent, and a read or parse failure is taken as no document) and hands the document to
+      the project model's one resolution of where a root keeps its specs (specsDirIn in
+      src/models/project.ts, shared with project_config_index.specsDir so the two cannot drift): its
+      own `paths.specsDir` when it states a non-empty text, resolved against the root, else
       <root>/.wai/specs. specPathsAt, beside it, builds the .wai path accessors (the path convention
       of src/config/paths.ts) with this specs folder, so the scan's specs paths are located by the
       store.
@@ -316,4 +319,4 @@ lint:
           (:205, :237, :315), a plain utils module, not a server portal.
 status: complete
 createdAt: '2026-07-18T22:57:53.471Z'
-updatedAt: '2026-12-23T19:19:11.472Z'
+updatedAt: '2026-12-23T19:54:21.286Z'

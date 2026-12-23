@@ -414,8 +414,10 @@ methods:
         targetMethod: listTree
       - stepNumber: 10
         description: >-
-          For a `../` sibling part, take the provenance the ScannedPart records: its commit, kept
-          only when the folder belongs to a repository of its own
+          Only when the part's source is a `../` sibling path (a git part keeps the pinned commit
+          step 8 took, a contained part records none and runs no git process): take the provenance
+          the ScannedPart records, its commit, kept only when the folder belongs to a repository of
+          its own
         type: call
         targetComponent: spec_file_store
         targetMethod: commitAcross
@@ -815,4 +817,4 @@ methods:
     symbol: loadGroupSpecs
 status: complete
 createdAt: '2026-07-18T22:57:53.605Z'
-updatedAt: '2026-12-23T19:19:13.990Z'
+updatedAt: '2026-12-23T19:54:27.194Z'

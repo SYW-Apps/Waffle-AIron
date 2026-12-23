@@ -308,8 +308,8 @@ methods:
       write, or a lifecycle change to what exists — routes through an Orchestrator that owns the
       workflow. A dispatch step reaches its server only through a table binding, so judging every
       binding judges each dispatch step that takes it, once, where the route is declared. Methods
-      that carry no effect tag are not judged. A Portal narrative call step, declared call or
-      dispatch-table binding that reaches any other method of a Repository or Index directly —
+      that carry no effect tag are not judged as writes. A Portal narrative call step, declared call
+      or dispatch-table binding that reaches any other method of a Repository or Index directly —
       anything but a write or a lifecycle change: a read, an io or none method, or one that carries
       no effect tag — is the read shortcut: allowed for a small system, never silent. Each Portal's
       read shortcuts are said once, as PORTAL_READ_SHORTCUT (a warning), naming each method or
@@ -328,8 +328,8 @@ methods:
         summary: >-
           Portal narrative call step, declared call or dispatch-table binding reaches a write- or
           lifecycle-effect method on a Repository/Index directly — reads may shortcut, mutations
-          route through an Orchestrator (judged on effect-tagged facade methods; untagged methods
-          are not yet judged)
+          route through an Orchestrator (judged on effect-tagged facade methods; an untagged method
+          is not judged as a write)
       - code: PORTAL_READ_SHORTCUT
         severity: warning
         summary: >-
@@ -868,4 +868,4 @@ methods:
         summary: 'A pure Orchestrator declares settings: pure logic takes the value as a parameter'
 status: complete
 createdAt: '2026-09-14T06:06:55.453Z'
-updatedAt: '2026-12-23T18:36:19.743Z'
+updatedAt: '2026-12-23T19:53:58.525Z'

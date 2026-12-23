@@ -231,8 +231,9 @@ methods:
     description: >-
       Where a root keeps its specs: the `paths.specsDir` its .wai/project.yaml states, read from the
       document as written (before any schema parsing, so a configuration the schema rejects still
-      locates its specs) and resolved against the root, else <root>/.wai/specs. Never throws: an
-      unreadable document falls back like a missing one.
+      locates its specs) and resolved against the root, else <root>/.wai/specs — the project model's
+      one resolution, which the project config index shares. Never throws: an unreadable document
+      falls back like a missing one.
     signature: 'specsDirAt(root: string): string'
     returns: string
     params:
@@ -242,4 +243,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-07-18T22:57:53.287Z'
-updatedAt: '2026-12-23T19:19:09.171Z'
+updatedAt: '2026-12-23T19:54:24.600Z'
