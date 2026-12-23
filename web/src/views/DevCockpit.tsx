@@ -1531,9 +1531,10 @@ export function SettingsCog() {
   const setOpen = (v: boolean | ((o: boolean) => boolean)) => setSettingsOpen(typeof v === 'function' ? v(open) : v);
   const approvalRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  // Fetched once the panel opens: nothing to read while it is closed.
+  // Read when the page loads and again on each opening, so the panel renders its sections at once
+  // instead of showing only Appearance until the read lands.
   const status = useAsync<DevStatus | null>(
-    () => (open ? get<DevStatus>('/web/dev/status').catch(() => null) : Promise.resolve(null)),
+    () => get<DevStatus>('/web/dev/status').catch(() => null),
     [open],
   );
   const dev = !!status.data?.devMode;
