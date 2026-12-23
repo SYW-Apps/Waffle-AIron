@@ -33,7 +33,14 @@ fields:
       Where the served project was cloned from (its project.yaml clonedFrom), so the dev page shows
       its Origin tab; absent when it is not a clone, and on a hosted instance
     optional: true
+  - name: staleBuild
+    type: bool
+    description: >-
+      True when the wairon build this development server process was started from has changed on
+      disk since (a rebuild or an install): the page warns that the server runs an older build and
+      names the restart. Absent when it has not, or on a hosted instance
+    optional: true
 methods: []
 sourcePath: src/server/types.ts
 createdAt: '2026-10-23T22:28:13.712Z'
-updatedAt: '2026-12-14T07:05:12.986Z'
+updatedAt: '2026-12-23T07:46:02.150Z'
