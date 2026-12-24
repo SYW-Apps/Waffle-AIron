@@ -172,6 +172,20 @@ A design approved under 6.7.4 stays approved when `wairon upgrade` finds it unch
   - **Routers:** the check for unnarrated writes stops at another Portal's router, so a server's `start` is not charged with that Portal's writes.
   - **Fewer false findings:** a call on one collaborator is no longer reported against another with a method of the same name, and the colocated-call check no longer depends on the order spec files load.
 
+- **What a green result says is what happened.**
+  - **Approve is bound to the review you saw:** the dev page and the hosted review page send the identity of the design they showed, and a design that changed since is refused (`REVIEW_STATE_MOVED`) and shown again. `wairon review approve --state <id>` does the same from the CLI.
+  - **`sdd_lock` answers an `outcome`** (`written`, `current`, `nothing_to_approve`, `not_approved`, `refused`) and reports `locked` only when a lock record certifies the design.
+  - **The validation cache never answers for changed inputs:** it fingerprints every file and folder a run read, including a specs folder outside `.wai`, a shared catalogue, a member's folder and the checkout's refs.
+  - **A family root's `lock-check`** fails when a member project at any depth owes a build input, and with `--require-human` when a member's agent approval was never ratified, naming the member and the command to run there.
+  - **Checkpoints, stage versions, exports and resets** refuse a project whose `paths.specsDir` lies outside `.wai`, rather than restoring part of it, and a reset says whether the approval is current, absent or stale.
+  - **A refused `wairon lock`** names the build inputs it kept in `.wai/inputs.lock.yaml`.
+  - **`sdd_find_references`** judges each declared call by the method that makes it: a call elsewhere in the same file no longer confirms it.
+  - **No routing from a machine-wide agent config:** a project with its own spec tree is never sent to a hosted server because some agent configuration names one. Only `wairon remote attach` or `WAIRON_REMOTE_URL`/`WAIRON_REMOTE_PROJECT` route it, and a routed command names the instance and project before it acts.
+  - **`generate` and `lock` delete only agent files carrying the `wairon:managed` marker,** never another tool's file named like one of wairon's.
+  - **A Registry fold** whose Registry and Store name different harnesses, default tiers or ext data is refused, naming both, instead of dropping one.
+  - **The MCP server instructions fit what hosts deliver** (4,096 characters, with a self-contained first 512). What does not fit is named and served at `wairon-briefing://full`.
+  - **A bundled pack's recorded source** is project-relative.
+
 - **Validation pages its findings, and survives more.**
   - **Paging:** `sdd_validate_tree` answers 25 findings per page (errors first) with the whole run's `valid`, `totals` and `byCode`. It takes `codes`, `severity` and `spec` filters, `limit` (1 to 500), `cursor` and `all`.
   - **Remembered runs:** the cache covers every source file the code model reads, and is keyed by the build that ran it.
