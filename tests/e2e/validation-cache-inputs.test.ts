@@ -29,12 +29,22 @@ afterAll(async () => {
   for (const dir of scratch) await rmrfWithRetry(dir);
 });
 
+/**
+ * An empty Claude configuration folder beside the cache: the CLI never reads the
+ * user's global configuration, so no run here can route to a hosted project.
+ */
+function claudeConfig(cache: string): string {
+  const dir = path.join(path.dirname(cache), 'claude-config');
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
 function cli(cwd: string, cache: string, args: string[]): Promise<CliResult> {
   return new Promise((resolve) => {
     execFile(
       process.execPath,
       [DIST_CLI, ...args],
-      { cwd, timeout: 180_000, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, WAIRON_CACHE_DIR: cache, NO_COLOR: '1' } },
+      { cwd, timeout: 180_000, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, WAIRON_CACHE_DIR: cache, CLAUDE_CONFIG_DIR: claudeConfig(cache), NO_COLOR: '1' } },
       (error, stdout, stderr) => {
         const code = error && typeof (error as { code?: unknown }).code === 'number' ? (error as unknown as { code: number }).code : error ? 1 : 0;
         resolve({ code, out: `${stdout}\n${stderr}` });

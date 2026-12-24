@@ -1,3 +1,4 @@
+import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as files from './files.js';
@@ -8,6 +9,8 @@ import { declaredExternals, declaredMembers } from '../../../models/project.js';
 import type { InputsLock } from '../../../models/specs.js';
 import type { LockRecord } from '../../../core/index.js';
 import { WAIRON_VERSION } from '../../../config/defaults.js';
+import { canonicalize, compareOrdinal } from '../../../utils/canonical-json.js';
+import type { LoadedExtensions } from '../../../core/extensions.js';
 import { StepRefused } from '../../types.js';
 import type { StepPlan, UpgradeChange, UpgradeStep } from '../../types.js';
 
@@ -17,9 +20,10 @@ import type { StepPlan, UpgradeChange, UpgradeStep } from '../../types.js';
 // written onto the rehearsal root the orchestrator binds. It rewrites the lock
 // files — and one spec form, `technologies` becoming `reaches`, through the
 // core's retirement, after the lock files: the format-2/3 lock record becomes format 4, carrying the approval only when the
-// per-spec design digests and the design, rules, composition and network parts
-// prove it unchanged (otherwise it keeps its old identity and reads stale until
-// one re-lock); .wai/externals.lock.yaml becomes .wai/inputs.lock.yaml,
+// per-spec design digests, the rules, composition and network parts and the
+// packs part prove it unchanged — the pack selection included, which wairon 7
+// approves (otherwise it keeps its old identity and reads stale until one
+// re-lock); .wai/externals.lock.yaml becomes .wai/inputs.lock.yaml,
 // dropping the pins of path producers (read live in v7) and recording the packs
 // as they resolve. A tree still holding wairon 5 forms is refused.
 //
@@ -35,6 +39,64 @@ const STEP: UpgradeStep = { from: 6, to: 7 };
  * signature text the source supplies), so it never equals wairon 6's; the per-spec digests prove the design instead.
  */
 const SHARED_PARTS = ['rules', 'composition', 'network'];
+
+/**
+ * wairon 6's packs part, re-taken from the packs as they load now: the installed
+ * packs (wairon's own shipped packs left out, which wairon 6 did not load) by
+ * name, version and scope, with the doctrine they contributed folded in load
+ * order, in wairon 6's projection (gate_identity.parts), digested. The one
+ * piece of a v6 record that speaks for the pack selection its approval was
+ * taken under: wairon 6 digested the selection and the content together, so
+ * equal proves both unchanged, and anything else proves neither — a pack
+ * selected, dropped or re-versioned, a content refreshed, or a projection this
+ * release reads differently all look alike in one digest. Pure.
+ */
+function v6PacksPart(loaded: LoadedExtensions): string {
+  const byKey = <T>(items: T[], key: (item: T) => string): T[] => [...items].sort((a, b) => compareOrdinal(key(a), key(b)));
+  // The installed packs only, in load order, and what each contributed.
+  const installed = loaded.packs.filter((p) => p.scope !== 'builtin');
+  const names = new Set(installed.map((p) => p.name));
+  const profiles: Record<string, unknown> = {};
+  const languages: Record<string, unknown> = {};
+  const guarantees = new Set<string>();
+  const rules: { name: string; codes: string[] }[] = [];
+  for (const pack of installed) {
+    const contribution = loaded.contributions[pack.name];
+    if (!contribution) continue;
+    // A later pack's profile or language wins, as wairon 6 merged them.
+    Object.assign(profiles, contribution.profiles);
+    Object.assign(languages, contribution.languages);
+    for (const g of contribution.guarantees) guarantees.add(g);
+    for (const r of contribution.rules) rules.push({ name: r.name, codes: r.codes.map((c) => c.code).sort() });
+  }
+  const projection = {
+    packs: byKey(installed.map((p) => ({ name: p.name, version: p.version ?? null, scope: p.scope })), (p) => `${p.name}@${p.version ?? ''}#${p.scope}`),
+    profiles,
+    languages,
+    patterns: byKey(
+      loaded.patterns.filter((p) => names.has(p.pack)).map((p) => ({ id: p.id, version: p.version, pack: p.pack })),
+      (p) => `${p.pack}/${p.id}@${p.version}`,
+    ),
+    guarantees: [...guarantees].sort(),
+    assertions: byKey(loaded.assertions.filter((a) => names.has(a.pack)).map((a) => ({ ...a })), (a) => a.fullCode),
+    rules: byKey(rules, (r) => r.name),
+  };
+  return crypto.createHash('sha256').update(canonicalize(projection)).digest('hex');
+}
+
+/** Why the pack selection a v6 record approved is not proven unchanged, or null when its packs part proves it. */
+function packsUnproven(record: V6LockRecord): string | null {
+  const recorded = (record.gateParts ?? {}).packs;
+  if (recorded === undefined) return 'the pack selection: the record holds no packs part to prove it by';
+  let now: string;
+  try {
+    now = v6PacksPart(core.loadProjectExtensions());
+  } catch (e) {
+    return `the pack selection: the packs cannot be loaded to prove it (${e instanceof Error ? e.message : String(e)})`;
+  }
+  if (now === recorded) return null;
+  return 'the pack selection could not be proven unchanged: wairon 6 recorded the loaded packs and their content in one digest, and the packs as they load now do not give it, so a pack selected, dropped or re-versioned since the approval cannot be told from a refreshed content (wairon 7 approves the selection and records the content as a build input)';
+}
 
 /** What each shared part covers, in words a reviewer can check. */
 const PART_COVERS: Record<string, string> = {
@@ -102,21 +164,23 @@ function comparable(record: V6LockRecord): boolean {
 function compare(record: V6LockRecord): Verdict {
   // Step 6 (plan) / the branch of write: nothing to compare without a design reading and gate parts.
   if (!comparable(record)) {
-    return { carried: false, compared: ['specs', ...SHARED_PARTS], moved: ['its approval predates what wairon 6 recorded to prove it, so it cannot be compared'] };
+    return { carried: false, compared: ['specs', ...SHARED_PARTS, 'packs'], moved: ['its approval predates what wairon 6 recorded to prove it, so it cannot be compared'] };
   }
   // Step 7: one design digest per own spec of the tree now.
   const captured = core.captureApprovedSpecs();
   // Step 8: the approval identity now, with its parts.
   const identity = core.computeApprovalId();
-  // Step 9: the digests and the four shared parts.
+  // Step 10: the digests and the three shared parts.
   const now = identity.parts ?? {};
   const moved = specsMoved(record.specs ?? {}, captured);
   const differing = SHARED_PARTS.filter((p) => (record.gateParts ?? {})[p] !== now[p]);
-  const compared = [...(moved.length > 0 ? ['specs'] : []), ...differing];
-  if (moved.length === 0 && differing.length === 0) {
-    return { carried: true, now: { algorithm: identity.algorithm, digest: identity.digest, parts: now }, compared: ['specs', ...SHARED_PARTS], moved: [] };
+  // Steps 9-10: the pack selection, proven only by wairon 6's packs part re-taken from the packs as they load now.
+  const packs = packsUnproven(record);
+  const compared = [...(moved.length > 0 ? ['specs'] : []), ...differing, ...(packs !== null ? ['packs'] : [])];
+  if (moved.length === 0 && differing.length === 0 && packs === null) {
+    return { carried: true, now: { algorithm: identity.algorithm, digest: identity.digest, parts: now }, compared: ['specs', ...SHARED_PARTS, 'packs'], moved: [] };
   }
-  return { carried: false, compared, moved: [...moved, ...differing.map((p) => `the ${p} part: ${PART_COVERS[p] ?? p} differs`)] };
+  return { carried: false, compared, moved: [...moved, ...differing.map((p) => `the ${p} part: ${PART_COVERS[p] ?? p} differs`), ...(packs !== null ? [packs] : [])] };
 }
 
 /** The format-4 record exactly as the verdict decided: carried, or the old identity kept with empty parts. */
@@ -220,10 +284,10 @@ function recordChanges(record: V6LockRecord | null, changes: UpgradeChange[], re
   const verdict = compare(record);
   const from = record.format ?? 1;
   if (verdict.carried) {
-    changes.push({ description: `${LOCK_CHANGE}: format ${from} becomes 4, the approval carried (every spec's design digest and the rules, composition and network proven unchanged; who approved it, and when, are kept)`, design: false });
+    changes.push({ description: `${LOCK_CHANGE}: format ${from} becomes 4, the approval carried (every spec's design digest, the rules, composition and network, and the pack selection proven unchanged; who approved it, and when, are kept)`, design: false });
     return;
   }
-  changes.push({ description: `${LOCK_CHANGE}: format ${from} becomes 4, the old identity kept with no parts, so the approval reads stale until \`wairon lock\` approves the design again (who approved it, and when, are kept)`, design: true });
+  changes.push({ description: `${LOCK_CHANGE}: format ${from} becomes 4, the old record kept as history (its identity with no parts, who approved it and when), so the approval reads stale until \`wairon lock\` approves the design again`, design: true });
   reported.push(`${LOCK_CHANGE}: the approval was not carried — ${verdict.moved.join('; ')}. One \`wairon lock\` approves the design again.`);
 }
 
