@@ -1,0 +1,34 @@
+kind: enum
+id: agent_lock_outcome
+name: AgentLockOutcome
+description: >-
+  What sdd_lock did, told apart so a no-op is never read as a lock: whether the lock wrote a record,
+  found the record already certifying the design, found nothing to approve, was not run for want of
+  an approval, or refused.
+status: draft
+subsystem: sdd_mcp
+fields: []
+methods: []
+sourcePath: src/mcp/agent-lock.ts
+values:
+  - name: written
+    description: 'The lock ran and wrote .wai/lock.json, which now certifies the design as it stands: commit it'
+  - name: current
+    description: >-
+      The lock ran and left .wai/lock.json as it was: the record already certified the design as it
+      stands, so there is nothing to commit
+  - name: nothing_to_approve
+    description: >-
+      The tree holds the L0 and nothing below it and was never approved: there is no design to lock,
+      and no record exists or was written
+  - name: not_approved
+    description: >-
+      The approval settings are not satisfied for the design as it stands: the lock was not run, and
+      what is missing is named
+  - name: refused
+    description: >-
+      The lock ran and refused (design errors, a design that moved after its approval, a member
+      unapproved), or ended without a record certifying the design as it stands: nothing was
+      recorded
+createdAt: '2026-12-24T19:17:42.101Z'
+updatedAt: '2026-12-24T19:17:42.519Z'

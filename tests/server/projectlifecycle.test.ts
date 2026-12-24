@@ -1,3 +1,4 @@
+import { identity as shownIdentity } from '../../src/server/hosted-lock.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -178,7 +179,7 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
 
   /** The human's Approve on the review page (MASTER approves), then the lock by `credential`: the lock is an action that carries out an approval. */
   function approveAndLock(credential: string, projectId: string): ReturnType<typeof lockProject> {
-    approveDesign(cfg, MASTER, projectId);
+    approveDesign(cfg, MASTER, projectId, shownIdentity(cfg, projectId));
     return lockProject(cfg, credential, projectId);
   }
 
@@ -373,7 +374,7 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
     expect(() => lockProject(cfg, decider, 'lock-agent', '')).toThrow(/not approved for the lock/);
     expect(fs.existsSync(lockPathOf(existingProjectRoot(dataDir, 'lock-agent')!))).toBe(false);
 
-    approveDesign(cfg, decider, 'lock-agent');
+    approveDesign(cfg, decider, 'lock-agent', shownIdentity(cfg, 'lock-agent'));
     const outcome = lockProject(cfg, decider, 'lock-agent', '');
     expect(outcome.status).toBe('completed');
     expect(outcome.lock?.lockedVia).toContain('la');
@@ -382,7 +383,7 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
   it('MASTER (instance-admin) approves the design, then locks it: completed outcome carrying the lock record, recorded under the approver', () => {
     seedProject('lock-now');
 
-    const review = approveDesign(cfg, MASTER, 'lock-now');
+    const review = approveDesign(cfg, MASTER, 'lock-now', shownIdentity(cfg, 'lock-now'));
     expect(review.by).toBe('human');
     expect(review.reviewer.source).toBe('hosted');
     const outcome = lockProject(cfg, MASTER, 'lock-now');
@@ -404,9 +405,9 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
 
     // Refused until approved — and the writer cannot approve.
     expect(() => lockProject(cfg, writer, 'lock-later')).toThrow(/not approved for the lock/);
-    expect(() => approveDesign(cfg, writer, 'lock-later')).toThrow(/approval:decide/);
+    expect(() => approveDesign(cfg, writer, 'lock-later', shownIdentity(cfg, 'lock-later'))).toThrow(/approval:decide/);
 
-    approveDesign(cfg, MASTER, 'lock-later');
+    approveDesign(cfg, MASTER, 'lock-later', shownIdentity(cfg, 'lock-later'));
     const outcome = lockProject(cfg, writer, 'lock-later');
     expect(outcome.status).toBe('completed');
     expect(outcome.lock?.lockedBy.id).toBe('bootstrap');
@@ -417,7 +418,7 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
 
   it('a design that moved after its approval is refused: the approval was for another identity', () => {
     seedProject('moved');
-    approveDesign(cfg, MASTER, 'moved');
+    approveDesign(cfg, MASTER, 'moved', shownIdentity(cfg, 'moved'));
     const root = existingProjectRoot(dataDir, 'moved')!;
     seedSubsystem(root, 'late-sub');
     invalidateSpecCache();
@@ -485,7 +486,7 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
     const writer = mintToken('cw', 'u-cw');
     allow('u-cw', 'approval:decide', 'project', 'confine-lock', 'yes');
 
-    approveDesign(cfg, writer, 'billing');
+    approveDesign(cfg, writer, 'billing', shownIdentity(cfg, 'billing'));
     const outcome = lockProject(cfg, writer, 'billing');
 
     expect(outcome.status).toBe('completed');
@@ -689,7 +690,7 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
     allow('u-ca', 'project:write', 'project', 'confine-appr', 'yes');
 
     // The approval is a human's, on the member's own record; the writer then runs the lock.
-    approveDesign(cfg, MASTER, 'billing');
+    approveDesign(cfg, MASTER, 'billing', shownIdentity(cfg, 'billing'));
     const outcome = lockProject(cfg, writer, 'billing');
     expect(outcome.status).toBe('completed');
     expect(outcome.lock?.projectId).toBe('billing');
@@ -702,7 +703,7 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
 
   it("the parent's approval never carries to its member: the member's own design is approved on its own record", () => {
     seedChainedSubproject('confine-appr2', 'billing');
-    approveDesign(cfg, MASTER, 'confine-appr2');
+    approveDesign(cfg, MASTER, 'confine-appr2', shownIdentity(cfg, 'confine-appr2'));
 
     expect(() => lockProject(cfg, MASTER, 'billing', '')).toThrow(/not approved for the lock/);
   });

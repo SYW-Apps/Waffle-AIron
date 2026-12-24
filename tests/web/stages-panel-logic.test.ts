@@ -163,6 +163,15 @@ describe('stages panel: dev history', () => {
     ]);
   });
 
+  it('says what approval a written reset left, never promising one it did not bring (R5)', () => {
+    expect(resetLines({ source: 'a', projects: [{ projectId: 'p', from: 'a', approval: 'current' }], discarded: false, wrote: true }).at(-1))
+      .toBe('The lock record came back with the design and certifies it: no new approval is owed.');
+    const owed = resetLines({ source: 'a', projects: [{ projectId: 'p', from: 'a', approval: 'absent' }, { projectId: 'q', alias: 'm', from: 'a', approval: 'stale' }], discarded: false, wrote: true });
+    expect(owed).toContain('Never approved: this project (p) came back with no lock record. Approve and lock the design before code follows it.');
+    expect(owed).toContain('A new approval is owed: the lock record that came back with member m (q) certifies an earlier design than the one restored.');
+    expect(owed.join(' ')).not.toContain('no new approval is owed');
+  });
+
   it('builds take arguments and names a checkpoint’s projects', () => {
     expect(takeArgs('  ', false)).toEqual({ action: 'take' });
     expect(takeArgs(' x ', true)).toEqual({ action: 'take', name: 'x', keep: true });

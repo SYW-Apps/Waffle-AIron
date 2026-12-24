@@ -265,18 +265,25 @@ export function reviewDesign(client: string, session: string, report: ReviewRepo
 export function lockDesign(client: string, session: string, run?: LockRunner): CallToolResult {
   try {
     // Steps 1-2.
-    const readiness = lockReadiness(currentApprovalId(), session);
+    const identity = currentApprovalId();
+    const readiness = lockReadiness(identity, session);
     // Steps 3-4: not ready answers what is missing and runs nothing.
     if (!readiness.ready) {
-      const answer: AgentLockResult = { locked: false, approver: null, ratified: false, missing: readiness.missing, output: '' };
+      const answer: AgentLockResult = { locked: false, outcome: 'not_approved', approver: null, ratified: false, missing: readiness.missing, output: '' };
       const lines = ['Not locked: the design is not approved yet.', ...readiness.missing.map((m) => `- ${m}`), ...ignoredLines(readiness)];
       return structured(lines.join('\n'), answer);
     }
     // Steps 5-6.
-    const answer = runAgentLock(client, session, run ? { run } : {});
-    const head = answer.locked
-      ? `Locked${answer.approver ? ` (approver ${answer.approver.id}${answer.ratified ? '' : ', unratified: a human still locks the same design'})` : ''}. Commit .wai/lock.json with the change.`
-      : 'Not locked: the lock refused.';
+    // Step 6: what the lock did, judged by what is on disk afterwards.
+    const answer = runAgentLock(client, session, { identity, ...(run ? { run } : {}) });
+    const by = answer.approver ? ` (approver ${answer.approver.id}${answer.ratified ? '' : ', unratified: a human still locks the same design'})` : '';
+    const head = answer.outcome === 'written'
+      ? `Locked${by}. Commit .wai/lock.json with the change.`
+      : answer.outcome === 'current'
+        ? `Already locked${by}: .wai/lock.json already certified this design and was left as it was, so there is nothing to commit.`
+        : answer.outcome === 'nothing_to_approve'
+          ? 'Not locked: there is nothing to approve yet (the tree holds the L0 and nothing below it). No record exists and none was written: add the design first.'
+          : 'Not locked: the lock refused, and no record certifies this design.';
     return structured(answer.output ? `${head}\n${answer.output}` : head, answer);
   } catch (e) {
     return errMessage(e);

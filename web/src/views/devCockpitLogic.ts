@@ -556,10 +556,22 @@ export function reviewQuery(member?: string): string {
   return member ? `?member=${encodeURIComponent(member)}` : '';
 }
 
-/** The body of POST /web/dev/review/approve for the served project or a direct member project. */
-export function approveBody(member?: string): { member?: string } {
-  return member ? { member } : {};
+/**
+ * The body of POST /web/dev/review/approve for the served project or a direct member project: the
+ * identity of the review shown (its readiness.stateId), so only the design the reviewer saw is approved.
+ */
+export function approveBody(expectedStateId: string, member?: string): { expectedStateId: string; member?: string } {
+  return member ? { expectedStateId, member } : { expectedStateId };
 }
+
+/** Whether an Approve (or a Lock) was refused because the design moved since the review was shown. */
+export function reviewStateMoved(err: unknown): boolean {
+  return err instanceof Error && /^REVIEW_STATE_MOVED\b/.test(err.message);
+}
+
+/** What the reviewer is told when the design moved under the review they were reading. */
+export const REVIEW_STATE_MOVED_LINE =
+  'The design changed while you were reviewing it, so nothing was approved. The review now shows the new changes: look at them and approve again.';
 
 /** The member projects the review screen can switch to: those that hold something to approve, by name. */
 export function reviewableMembers(approval: Pick<DevApprovalData, 'members'> | undefined): string[] {

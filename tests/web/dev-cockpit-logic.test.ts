@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   agentApproves, agentReviewLine, diffSummary, diffWords, formatValue, reviewPrompt, bannerState, barState, baselineLine, branchChipText, changeCount, changeMarks, designApproved, groupMoved, isUnratified, levelLabel,
-  approveBody, canvasRefs, lockBody, markedSpecs, memberName, membersToLock, memberReason, memberReviewOffer, movedKind, offersLockInPlace, parseMoved, refComponent, refEdge, refMethod, refStep, reviewMoved, reviewQuery, reviewableMembers,
+  approveBody, reviewStateMoved, canvasRefs, lockBody, markedSpecs, memberName, membersToLock, memberReason, memberReviewOffer, movedKind, offersLockInPlace, parseMoved, refComponent, refEdge, refMethod, refStep, reviewMoved, reviewQuery, reviewableMembers,
   fieldChangeRow, fieldChangesOf, missingLine, offersApprove, settingsBody, specRoute, subsystemOfRoute, subsystemOfSpec, toggled,
   projectActionsFor, type DevApprovalData, type ScopeNode,
 } from '../../web/src/views/devCockpitLogic.js';
@@ -193,8 +193,10 @@ describe('dev cockpit review screen', () => {
   it('addresses a member project in the review request and the approval', () => {
     expect(reviewQuery()).toBe('');
     expect(reviewQuery('pay ments')).toBe('?member=pay%20ments');
-    expect(approveBody()).toEqual({});
-    expect(approveBody('payments')).toEqual({ member: 'payments' });
+    expect(approveBody('sha256:aa')).toEqual({ expectedStateId: 'sha256:aa' });
+    expect(approveBody('sha256:aa', 'payments')).toEqual({ expectedStateId: 'sha256:aa', member: 'payments' });
+    expect(reviewStateMoved(new Error('REVIEW_STATE_MOVED: the design changed'))).toBe(true);
+    expect(reviewStateMoved(new Error('REVIEW_FINDINGS_OPEN: ...'))).toBe(false);
     expect(reviewableMembers(undefined)).toEqual([]);
     expect(reviewableMembers({ members: [
       { key: 'a', alias: 'alpha', state: 'drifted' },

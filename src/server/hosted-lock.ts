@@ -15,7 +15,7 @@ import * as approvalPolicy from './approval-policy.js';
 import { validateAsComplete, computeApprovalId, familyApprovals, resolvedPacks } from './adapters/validator.js';
 import { pinExternals, recordPacks } from './adapters/surfaces.js';
 import type { HostConfig, RepositoryScope } from './types.js';
-import { LockValidationError } from './errors.js';
+import { LockValidationError, assertReviewedState } from './errors.js';
 
 // ---------------------------------------------------------------------------
 // Hosted Lock (sdd_host)
@@ -260,11 +260,13 @@ export function requireApproval(cfg: HostConfig, projectId: string, session?: st
  * a LockValidationError naming the error count and each error's code. Warnings
  * and notices never refuse. Read-only: no sync, no lock record, no write.
  */
-export function assertApprovable(cfg: HostConfig, projectId: string): void {
+export function assertApprovable(cfg: HostConfig, projectId: string, expectedStateId?: string): void {
   // Step 1.
   const root = boundLifecycleRoot(cfg, projectId);
   runWithProjectRoot(root, () => {
-    // Steps 2-6.
+    // Steps 2-5: a lock run from a review is of the design its page showed.
+    if (expectedStateId !== undefined) assertReviewedState(expectedStateId, renderIdentity(computeApprovalId()));
+    // Steps 6-10.
     refuseDesignErrors(validateAsComplete());
   });
 }

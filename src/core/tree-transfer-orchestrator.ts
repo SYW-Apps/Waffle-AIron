@@ -67,6 +67,23 @@ export function exportSpecTree(includeDerived?: boolean, allowPartial?: boolean)
   for (const rel of inspection.parts) {
     roots.push({ relativePath: rel, waiDir: aiPathsAt(path.resolve(root, rel)).root(), part: true });
   }
+  // A root keeping its specs outside its .wai is refused whatever allowPartial says: the archive
+  // holds .wai alone, so it would hold none of that root's specs.
+  const specsOutside = roots
+    .map((r) => {
+      const dir = path.resolve(root, r.relativePath);
+      const paths = aiPathsAt(dir);
+      const rel = path.relative(paths.root(), paths.specsDir());
+      const inside = rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+      return inside ? null : `${r.relativePath === '.' ? 'this project' : r.relativePath} keeps its specs in ${path.relative(dir, paths.specsDir()).split(path.sep).join('/') || '.'}`;
+    })
+    .filter((s): s is string => s !== null);
+  if (specsOutside.length > 0) {
+    throw new Error(
+      `cannot export the spec tree: ${specsOutside.join('; ')} (paths.specsDir), outside .wai, and a tree archive holds only .wai — `
+        + 'a checkpoint, a stage version or a clone of it would restore none of those specs. Move the specs inside .wai first.',
+    );
+  }
   // When a mount is skipped and allowPartial is not set, refuse, naming each
   // skipped mount and why, rather than pack an archive that looks complete.
   if (skipped.length > 0 && !allowPartial) {

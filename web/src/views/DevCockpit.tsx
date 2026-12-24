@@ -14,6 +14,8 @@ import {
   reviewPrompt,
   type DiffToken,
   approveBody,
+  reviewStateMoved,
+  REVIEW_STATE_MOVED_LINE,
   barState,
   baselineLine,
   branchChipText,
@@ -1348,7 +1350,17 @@ function ReviewScreen(props: { onClose: () => void; initialMember?: string }) {
   };
 
   async function approve() {
-    const recorded = await post<DesignReview>('/web/dev/review/approve', approveBody(member));
+    if (!review) return;
+    let recorded: DesignReview;
+    try {
+      recorded = await post<DesignReview>('/web/dev/review/approve', approveBody(review.readiness.stateId, member));
+    } catch (err) {
+      if (!reviewStateMoved(err)) throw err;
+      // The design moved under the review shown: read it again (the seen marks are kept per spec digest) and ask again.
+      toast.bad(REVIEW_STATE_MOVED_LINE);
+      await Promise.all([reload(), memberReview.reload()]);
+      return;
+    }
     // The Approve response itself says the approval is recorded: the screen shows it now, and the review
     // read that follows (which also tells what the lock still needs) refreshes in the background.
     if (recorded.verdict === 'approved') setApprovedHere({ member });

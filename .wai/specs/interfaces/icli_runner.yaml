@@ -1025,26 +1025,29 @@ methods:
     returns: async void
   - name: runReview
     description: >-
-      `wairon review [approve | ignore <n...> --review <at> [--reason <text>] [--undo]]`: the
-      human's review of the design. Without an action it shows what changed since the human last
-      approved or locked (the specs added, changed and removed), the approval settings in force (the
-      review gate and the review round cap among them), the latest agent review of the design as it
-      stands with its recorded time, its round and kind, and its report (each finding numbered by
-      its stored position, with its series id, its severity, its security tag, its reference, new or
-      recurrence, and, when ignored, who ignored it, when and why, keeping its number; how many
-      claims were checked and left unchecked; the components whose code was and was not examined),
-      its verdict derived against the review gate, the review series (its rounds against the cap,
-      what the next round reads, why it stopped when it did, and its ledger: every finding of the
-      series with its id, the rounds that reported it and its status), the exact ignore command for
-      that review, and whether it is approved; `approve` records the human's approval of the design
-      as it stands, in a moment (nothing is validated or written to .wai/lock.json), refused while
-      agent review is on and the agent review of this design names an open finding at or above the
-      gate, and says whether the agent may now lock it (sdd_lock) or what is still missing; `ignore
-      <n...> --review <at>` ignores those findings of the agent review recorded at that time (as
-      `wairon review` printed it), by the numbers shown, with the reason given, and `ignore --undo
-      <n...> --review <at>` restores them; ignore without --review is refused, naming the command
-      `wairon review` prints, and a review replaced since is refused too. A human who disagrees with
-      the design tells the agent: no rejection is recorded.
+      `wairon review [approve [--state <id>] | ignore <n...> --review <at> [--reason <text>]
+      [--undo]]`: the human's review of the design. Without an action it shows what changed since
+      the human last approved or locked (the specs added, changed and removed), the approval
+      settings in force (the review gate and the review round cap among them), the latest agent
+      review of the design as it stands with its recorded time, its round and kind, and its report
+      (each finding numbered by its stored position, with its series id, its severity, its security
+      tag, its reference, new or recurrence, and, when ignored, who ignored it, when and why,
+      keeping its number; how many claims were checked and left unchecked; the components whose code
+      was and was not examined), its verdict derived against the review gate, the review series (its
+      rounds against the cap, what the next round reads, why it stopped when it did, and its ledger:
+      every finding of the series with its id, the rounds that reported it and its status), the
+      exact ignore command for that review, and whether it is approved, with the command that
+      approves exactly the design shown (`wairon review approve --state <its identity>`); `approve`
+      records the human's approval of the design as it stands, in a moment (nothing is validated or
+      written to .wai/lock.json) — with --state, only when it is still the design of the review the
+      human read (REVIEW_STATE_MOVED otherwise, recording nothing) — refused while agent review is
+      on and the agent review of this design names an open finding at or above the gate, and says
+      whether the agent may now lock it (sdd_lock) or what is still missing; `ignore <n...> --review
+      <at>` ignores those findings of the agent review recorded at that time (as `wairon review`
+      printed it), by the numbers shown, with the reason given, and `ignore --undo <n...> --review
+      <at>` restores them; ignore without --review is refused, naming the command `wairon review`
+      prints, and a review replaced since is refused too. A human who disagrees with the design
+      tells the agent: no rejection is recorded.
     signature: 'runReview(action?: string, findings?: list<int>, options?: ReviewOptions): async void'
     returns: async void
     params:
@@ -1291,4 +1294,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-21T21:22:16.218Z'
+updatedAt: '2026-12-24T19:34:22.641Z'

@@ -225,6 +225,19 @@ export function resetLines(outcome: ResetOutcome): string[] {
   if (outcome.discarded) {
     lines.push(outcome.wrote ? "Dev's unsaved changes were discarded." : 'Dev holds changes no checkpoint holds: resetting loses them.');
   }
+  if (outcome.wrote) lines.push(...restoredApprovalLines(outcome));
+  return lines;
+}
+
+/** What a written reset says of each project's approval, as the lock record that came back reads now. */
+export function restoredApprovalLines(outcome: ResetOutcome): string[] {
+  const who = (p: ResetOutcome['projects'][number]): string => (p.alias === undefined ? `this project (${p.projectId})` : `member ${p.alias} (${p.projectId})`);
+  const absent = outcome.projects.filter((p) => p.approval === 'absent');
+  const stale = outcome.projects.filter((p) => p.approval === 'stale');
+  const lines: string[] = [];
+  if (absent.length > 0) lines.push(`Never approved: ${absent.map(who).join(', ')} came back with no lock record. Approve and lock the design before code follows it.`);
+  if (stale.length > 0) lines.push(`A new approval is owed: the lock record that came back with ${stale.map(who).join(', ')} certifies an earlier design than the one restored.`);
+  if (lines.length === 0) lines.push('The lock record came back with the design and certifies it: no new approval is owed.');
   return lines;
 }
 

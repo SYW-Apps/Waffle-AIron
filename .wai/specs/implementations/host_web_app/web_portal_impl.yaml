@@ -1063,8 +1063,10 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Forward the session and the member the router decoded to dev_cockpit_orchestrator.approve,
-          and hand back its result for the router to encode
+          Forward the session, the expected identity and the member the router decoded to
+          dev_cockpit_orchestrator.approve, and hand back its result for the router to encode (a
+          REVIEW_STATE_MOVED or REVIEW_FINDINGS_OPEN refusal answers 409 with its code and, for the
+          first, the identity as it now stands)
         type: call
         targetComponent: dev_cockpit_orchestrator
         targetMethod: approve
@@ -1229,4 +1231,4 @@ methods:
         targetMethod: configureChannels
 status: complete
 createdAt: '2026-07-11T11:36:51.270Z'
-updatedAt: '2026-12-21T22:57:21.401Z'
+updatedAt: '2026-12-24T19:33:35.671Z'

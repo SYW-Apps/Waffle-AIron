@@ -51,19 +51,25 @@ methods:
   - name: lock
     description: >-
       Lock a project for the signed-in principal, making the decision the MCP lock tool makes;
-      forwards to project_lifecycle_orchestrator.lockProject with the session as the credential. The
-      lock is an action: it is refused naming what is missing until the design is approved on the
+      forwards to project_lifecycle_orchestrator.lockProject with the session as the credential, and
+      as its expected identity the one the page's review showed, or none (null) when the page showed
+      no review, so a web lock without one only carries out an approval already recorded. The lock
+      is an action: it is refused naming what is missing until the design is approved on the
       project's review page (approval:decide over the project, or project:write, to run it); ready,
       it locks and answers a completed outcome carrying the lock record, recorded under the approver
       the review names. No pending outcome and no request exist. The check lives in the lifecycle
       orchestrator, so the web route cannot bypass it.
-    signature: 'lock(sessionId: string, projectId: string): ProjectActionOutcome'
+    signature: 'lock(sessionId: string, projectId: string, expectedStateId?: string): ProjectActionOutcome'
     returns: ProjectActionOutcome
     params:
       - name: sessionId
         type: string
       - name: projectId
         type: string
+      - name: expectedStateId
+        type: string
+        description: The readiness.stateId of the review the page shows, when it shows one
+        optional: true
   - name: destroy
     description: >-
       Deregister a project and its tree; forwards to admin_orchestrator.destroyProject with the
@@ -110,16 +116,20 @@ methods:
     effect: read
   - name: approve
     description: >-
-      The human's Approve of a project's design as it stands: forwards to
-      project_lifecycle_orchestrator.approveDesign with the session as the credential
-      (approval:decide over the project's own record enforced there).
-    signature: 'approve(sessionId: string, projectId: string): DesignReview'
+      The human's Approve of the design a project's review page showed: forwards to
+      project_lifecycle_orchestrator.approveDesign with the session as the credential and the
+      identity the review showed (approval:decide over the project's own record, and the
+      REVIEW_STATE_MOVED refusal of a design that moved since, enforced there).
+    signature: 'approve(sessionId: string, projectId: string, expectedStateId: string): DesignReview'
     returns: DesignReview
     params:
       - name: sessionId
         type: string
       - name: projectId
         type: string
+      - name: expectedStateId
+        type: string
+        description: The readiness.stateId of the review shown
     effect: write
   - name: approvalSettings
     description: >-
@@ -187,4 +197,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-13T20:36:24.967Z'
-updatedAt: '2026-12-23T07:45:57.859Z'
+updatedAt: '2026-12-24T19:28:53.260Z'

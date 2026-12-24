@@ -300,6 +300,58 @@ describe('approval tools', () => {
       expect(answer.ratified).toBe(true);
       expect(answer.output).toBe('Locked 1 spec');
       expect(answer.missing).toEqual([]);
+      expect((answer as unknown as { outcome: string }).outcome).toBe('written');
+      expect(textOf(result)).toContain('Commit .wai/lock.json');
+    });
+
+    /** A record certifying the design as it stands. */
+    function recordNow(): LockRecord {
+      return {
+        stateId: computeApprovalId(),
+        lockedAt: '2026-09-12T08:00:00Z',
+        lockedBy: { id: 'robbe <r@example.com>', source: 'git' },
+        validatorVersion: 'test',
+        validationResult: { valid: true, errors: 0, warnings: 0 },
+        status: 'ready',
+        specs: captureApprovedSpecs(),
+        format: 4, parts: {},
+      };
+    }
+
+    it('answers nothing_to_approve, not locked and no commit line, when the CLI lock ends normally writing no record (R7)', () => {
+      root = project();
+      portal.configureApproval('project', { approver: 'agent' });
+      const result = lockDesign('review-test', 'sess-1', () => 'Nothing approvable yet: the spec tree holds the L0 and nothing below it. Nothing was written.\n');
+      const answer = dataOf<{ locked: boolean; outcome: string; approver: unknown }>(result);
+      expect(answer.outcome).toBe('nothing_to_approve');
+      expect(answer.locked).toBe(false);
+      expect(answer.approver).toBeNull();
+      expect(textOf(result)).not.toContain('Commit .wai/lock.json');
+      expect(fs.existsSync(path.join(root, '.wai', 'lock.json'))).toBe(false);
+    });
+
+    it('answers current, with no commit line, when the record already certified the design and the run left it as it was', () => {
+      root = project();
+      portal.approveDesign(identity());
+      writeLockRecord(recordNow());
+      const result = lockDesign('review-test', 'sess-1', () => 'Lock record unchanged\n');
+      const answer = dataOf<{ locked: boolean; outcome: string }>(result);
+      expect(answer.outcome).toBe('current');
+      expect(answer.locked).toBe(true);
+      expect(textOf(result)).toContain('nothing to commit');
+      expect(textOf(result)).not.toContain('Commit .wai/lock.json');
+    });
+
+    it('answers refused when the run ends normally but no record certifies the design as it stands', () => {
+      root = project();
+      portal.approveDesign(identity());
+      const result = lockDesign('review-test', 'sess-1', () => {
+        writeLockRecord({ ...recordNow(), stateId: { algorithm: 'sha256', digest: 'f'.repeat(64) } });
+        return 'odd\n';
+      });
+      const answer = dataOf<{ locked: boolean; outcome: string }>(result);
+      expect(answer.outcome).toBe('refused');
+      expect(answer.locked).toBe(false);
     });
 
     it('answers not locked with the output when the CLI lock refuses', () => {
@@ -308,8 +360,9 @@ describe('approval tools', () => {
       const result = lockDesign('review-test', 'sess-1', () => {
         throw Object.assign(new Error('exit 1'), { stdout: '', stderr: '\u001b[31mthe design moved\u001b[0m\n' });
       });
-      const answer = (result as { structuredContent: { locked: boolean; output: string } }).structuredContent;
+      const answer = (result as { structuredContent: { locked: boolean; output: string; outcome: string } }).structuredContent;
       expect(answer.locked).toBe(false);
+      expect(answer.outcome).toBe('refused');
       expect(answer.output).toBe('the design moved');
     });
 
@@ -322,6 +375,7 @@ describe('approval tools', () => {
       const result = lockDesign('review-test', 'sess-1', () => { ran = true; return ''; });
       expect(ran).toBe(false);
       expect((result as { structuredContent: { locked: boolean } }).structuredContent.locked).toBe(false);
+      expect((result as { structuredContent: { outcome: string } }).structuredContent.outcome).toBe('not_approved');
     });
 
     it('with agent review on, counts an approving review whichever session recorded it', () => {

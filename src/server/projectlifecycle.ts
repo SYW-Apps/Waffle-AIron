@@ -9,7 +9,7 @@ import {
   expirePendingApprovals,
 } from './approvals.js';
 import { appendAuditEvent, effectiveAuditPolicy } from './audit.js';
-import { UnauthenticatedError, ForbiddenError } from './errors.js';
+import { UnauthenticatedError, ForbiddenError, assertReviewedState } from './errors.js';
 import * as hostedLock from './hosted-lock.js';
 import * as hostedPromotion from './hosted-promotion.js';
 import * as hostedDevHistory from './hosted-dev-history.js';
@@ -391,6 +391,7 @@ export function lockProject(
   credential: string | null,
   projectId: string,
   agent?: string,
+  expectedStateId?: string | null,
 ): ProjectActionOutcome {
   // Step 1.
   const principal = requirePrincipal(cfg, credential);
@@ -398,12 +399,14 @@ export function lockProject(
   const decide = authorize(cfg.dataDir, principal, APPROVAL_DECIDE_CAPABILITY, 'project', projectId);
   if (decide.value !== 'yes') refuseUnlessWriter(cfg, principal, projectId);
   // Step 10: a tree with validation errors is refused, naming the count and each code.
-  hostedLock.assertApprovable(cfg, projectId);
+  // A page that showed a review passed the identity it showed: a design that moved since is refused there too.
+  hostedLock.assertApprovable(cfg, projectId, typeof expectedStateId === 'string' ? expectedStateId : undefined);
   const via = agent === undefined ? undefined : agentLabelOf(principal, agent);
   let approval: { identity: string; approver: ApproverIdentity };
-  if (decide.value === 'yes' && via === undefined) {
+  if (decide.value === 'yes' && via === undefined && expectedStateId !== null) {
     // Steps 11-13: a human approver's lock is their approval, as a local `wairon lock` is:
-    // the design as it stands, with the caller as approver, and no review required.
+    // the design as it stands (the one the page showed, when it passed one), with the caller
+    // as approver, and no review required. A page that showed no review (null) never approves.
     approval = { identity: hostedLock.identity(cfg, projectId), approver: approverOf(principal.subject) };
   } else {
     // Step 14: the approval the project's hosted settings ask for, or a refusal naming what is missing.
@@ -572,7 +575,7 @@ export function reviewProject(cfg: HostConfig, credential: string | null, projec
  * that, and refuses a design that moved after this approval. Audited at
  * security level.
  */
-export function approveDesign(cfg: HostConfig, credential: string | null, projectId: string): DesignReview {
+export function approveDesign(cfg: HostConfig, credential: string | null, projectId: string, expectedStateId: string): DesignReview {
   // Step 1.
   const principal = requirePrincipal(cfg, credential);
   // Steps 2-4.
@@ -585,7 +588,9 @@ export function approveDesign(cfg: HostConfig, credential: string | null, projec
   const root = rootOf(cfg, projectId);
   // Step 7: the identity this approval is bound to.
   const stateId = hostedLock.identity(cfg, projectId);
-  // Step 8: the human's approval of that identity under the hosted settings, the caller's approver as the
+  // Steps 8-9: only the design the review showed is approved; captured, compared and recorded synchronously.
+  assertReviewedState(expectedStateId, stateId);
+  // Step 10: the human's approval of that identity under the hosted settings, the caller's approver as the
   // reviewer (refused, naming each blocking finding, while the agent review names an open one at or above the gate).
   let review: DesignReview;
   try {

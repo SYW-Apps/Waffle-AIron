@@ -1,3 +1,4 @@
+import { identity as shownIdentity } from '../../src/server/hosted-lock.js';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -97,7 +98,7 @@ describe('reviewProject', () => {
 
   it('shows what changed since the approval, and marks the design ready only for the approved identity', () => {
     const decider = person('u-decider', ['project:read', 'approval:decide']);
-    approveDesign(cfg, decider, PROJECT);
+    approveDesign(cfg, decider, PROJECT, shownIdentity(cfg, PROJECT));
     expect(reviewProject(cfg, decider, PROJECT).readiness.ready).toBe(true);
 
     editDesign('late-sub');
@@ -113,15 +114,15 @@ describe('reviewProject', () => {
 describe('approveDesign', () => {
   it('needs approval:decide over the project, never project:write', () => {
     const writer = person('u-writer', ['project:read', 'project:write']);
-    expect(() => approveDesign(cfg, writer, PROJECT)).toThrow(/approval:decide over the project/);
+    expect(() => approveDesign(cfg, writer, PROJECT, shownIdentity(cfg, PROJECT))).toThrow(/approval:decide over the project/);
     const lead = person('u-lead', ['approval:decide']);
-    expect(approveDesign(cfg, lead, PROJECT).by).toBe('human');
+    expect(approveDesign(cfg, lead, PROJECT, shownIdentity(cfg, PROJECT)).by).toBe('human');
   });
 
   it('records the caller as the reviewer, source hosted, bound to the identity as it stands, and audits at security level', () => {
     const decider = person('u-decider', ['approval:decide']);
 
-    const review = approveDesign(cfg, decider, PROJECT);
+    const review = approveDesign(cfg, decider, PROJECT, shownIdentity(cfg, PROJECT));
 
     expect(review).toMatchObject({ by: 'human', verdict: 'approved', reviewer: { id: 'u-decider', source: 'hosted' } });
     expect(review.stateId).toMatch(/^sha256\+design\+policy:[0-9a-f]{64}$/);
@@ -130,7 +131,7 @@ describe('approveDesign', () => {
   });
 
   it('is the instance master credential for the bootstrap administrator', () => {
-    expect(approveDesign(cfg, MASTER, PROJECT).reviewer.source).toBe('hosted');
+    expect(approveDesign(cfg, MASTER, PROJECT, shownIdentity(cfg, PROJECT)).reviewer.source).toBe('hosted');
   });
 });
 
@@ -182,7 +183,7 @@ describe('readiness', () => {
 
   it('waits up to the timeout and returns as soon as the design is approved', async () => {
     const decider = person('u-decider', ['project:read', 'approval:decide']);
-    setTimeout(() => { approveDesign(cfg, decider, PROJECT); }, 700);
+    setTimeout(() => { approveDesign(cfg, decider, PROJECT, shownIdentity(cfg, PROJECT)); }, 700);
 
     const started = Date.now();
     const answer = await readiness(cfg, decider, PROJECT, undefined, 15);
@@ -206,7 +207,7 @@ describe('a lock under settings that ask for an agent review', () => {
     const decider = person('u-decider', ['project:read', 'project:write', 'approval:decide']);
     const reviewer = person('u-reviewer', ['project:read', 'project:write']);
 
-    approveDesign(cfg, decider, PROJECT);
+    approveDesign(cfg, decider, PROJECT, shownIdentity(cfg, PROJECT));
     expect(() => lockProject(cfg, decider, PROJECT, '')).toThrow(/No agent has reviewed this design/);
 
     recordAgentReview(cfg, reviewer, PROJECT, report([{ ref: 'kb/x', text: 'Fix it.', origin: 'new', severity: 'error' }]), 'reviewer-agent', 's-1');
@@ -233,7 +234,7 @@ describe('a lock under settings that ask for an agent review', () => {
   it('a review of an older design counts for nothing once the design moved', () => {
     configureProject(cfg, MASTER, PROJECT, { agentReview: true });
     const decider = person('u-decider', ['project:read', 'project:write', 'approval:decide']);
-    approveDesign(cfg, decider, PROJECT);
+    approveDesign(cfg, decider, PROJECT, shownIdentity(cfg, PROJECT));
     recordAgentReview(cfg, decider, PROJECT, report(), 'reviewer-agent', 's-1');
     editDesign('moved-sub');
 
@@ -248,7 +249,7 @@ describe('the review gate and specDigests', () => {
     recordAgentReview(cfg, decider, PROJECT, report([{ ref: 'kb/x', text: 'The store loses writes.', origin: 'new', severity: 'error' }]), 'reviewer-agent', 's-1');
     let refusal: (Error & { code?: string }) | undefined;
     try {
-      approveDesign(cfg, decider, PROJECT);
+      approveDesign(cfg, decider, PROJECT, shownIdentity(cfg, PROJECT));
     } catch (e) {
       refusal = e as Error & { code?: string };
     }
@@ -266,10 +267,10 @@ describe('the review gate and specDigests', () => {
 
     configureProject(cfg, MASTER, PROJECT, { reviewGate: 'warning' });
     expect(reviewProject(cfg, decider, PROJECT).readiness.settings).toMatchObject({ reviewGate: 'warning', reviewGateFrom: 'project' });
-    expect(() => approveDesign(cfg, decider, PROJECT)).toThrow(/REVIEW_FINDINGS_OPEN/);
+    expect(() => approveDesign(cfg, decider, PROJECT, shownIdentity(cfg, PROJECT))).toThrow(/REVIEW_FINDINGS_OPEN/);
 
     configureProject(cfg, MASTER, PROJECT, { reviewGate: 'error' });
-    expect(approveDesign(cfg, decider, PROJECT).verdict).toBe('approved');
+    expect(approveDesign(cfg, decider, PROJECT, shownIdentity(cfg, PROJECT)).verdict).toBe('approved');
   });
 
   it('refuses a gate of note for a project and for the instance, writing nothing', () => {
@@ -288,7 +289,7 @@ describe('the review gate and specDigests', () => {
   it('carries the current design digest of each added or changed spec, keyed as the diff names it; empty with no baseline', () => {
     const decider = person('u-decider', ['project:read', 'approval:decide']);
     expect(reviewProject(cfg, decider, PROJECT).specDigests).toEqual({});
-    approveDesign(cfg, decider, PROJECT);
+    approveDesign(cfg, decider, PROJECT, shownIdentity(cfg, PROJECT));
     editDesign('late-sub');
 
     const state = reviewProject(cfg, decider, PROJECT);
@@ -323,7 +324,7 @@ describe('ruleFindings', () => {
     expect(ruled.verdict).toBe('approved');
     expect(ruled.report!.findings[0].ruling).toMatchObject({ by: expect.any(String), reason: 'accepted risk' });
     expect(ruled.report!.findings[1].ruling).toMatchObject({ reason: 'out of scope' });
-    expect(approveDesign(cfg, decider, PROJECT).verdict).toBe('approved');
+    expect(approveDesign(cfg, decider, PROJECT, shownIdentity(cfg, PROJECT)).verdict).toBe('approved');
 
     const restored = ruleFindings(cfg, decider, PROJECT, recorded.at, [{ index: 1 }], true);
     expect(restored.verdict).toBe('changes');
@@ -348,5 +349,39 @@ describe('ruleFindings', () => {
     expect(() => ruleFindings(cfg, decider, PROJECT, '2026-01-01T00:00:00.000Z', [{ index: 0 }])).toThrow(/RULING_REVIEW_STALE/);
     expect(() => ruleFindings(cfg, decider, PROJECT, recorded.at, [{ index: 5 }])).toThrow(/RULING_FINDING_UNKNOWN/);
     expect(queryAuditEvents(dataDir, { action: 'review.findings.ruled' })).toHaveLength(0);
+  });
+});
+
+describe('Approve and Lock bound to the review shown (R1)', () => {
+  it('refuses an Approve whose review showed an earlier design, recording and auditing nothing, and answers the identity now', () => {
+    const decider = person('u-decider', ['project:read', 'approval:decide']);
+    const shown = reviewProject(cfg, decider, PROJECT).readiness.stateId;
+    editDesign('moved_between');
+    let refusal: (Error & { code?: string; stateId?: string }) | undefined;
+    try { approveDesign(cfg, decider, PROJECT, shown); } catch (err) { refusal = err as Error & { code?: string; stateId?: string }; }
+    expect(refusal?.code).toBe('REVIEW_STATE_MOVED');
+    expect(refusal?.stateId).toBe(shownIdentity(cfg, PROJECT));
+    expect(reviewProject(cfg, decider, PROJECT).readiness.approval).toBeNull();
+    expect(queryAuditEvents(dataDir, { action: 'design.approved' })).toHaveLength(0);
+    // The review read again shows the new design; approving it is recorded.
+    const again = reviewProject(cfg, decider, PROJECT).readiness.stateId;
+    expect(approveDesign(cfg, decider, PROJECT, again).stateId).toBe(again);
+  });
+
+  it('refuses a human approver\'s Lock whose review showed an earlier design, and locks the one shown', () => {
+    const decider = person('u-decider', ['project:read', 'approval:decide']);
+    const shown = reviewProject(cfg, decider, PROJECT).readiness.stateId;
+    editDesign('moved_before_lock');
+    expect(() => lockProject(cfg, decider, PROJECT, undefined, shown)).toThrow(/REVIEW_STATE_MOVED/);
+    const now = shownIdentity(cfg, PROJECT);
+    const outcome = lockProject(cfg, decider, PROJECT, undefined, now);
+    expect(outcome.status).toBe('completed');
+  });
+
+  it('a Lock from a page that showed no review (null) only carries out an approval already recorded', () => {
+    const decider = person('u-decider', ['project:read', 'approval:decide']);
+    expect(() => lockProject(cfg, decider, PROJECT, undefined, null)).toThrow(/No human has approved/);
+    approveDesign(cfg, decider, PROJECT, shownIdentity(cfg, PROJECT));
+    expect(lockProject(cfg, decider, PROJECT, undefined, null).status).toBe('completed');
   });
 });

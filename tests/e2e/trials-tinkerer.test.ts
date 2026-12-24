@@ -322,7 +322,7 @@ describe('tinkerer: lock messages say what they approve', () => {
     expect(validate.all).toContain('[PROJECT_ID_CHANGED]');
     const lock = await sb.run(['lock', '--yes'], dir);
     expectExit(lock, 1);
-    expect(lock.all).toContain('Nothing was changed.');
+    expect(lock.all).toContain('The approval was not changed');
     // r3: lock-check stayed green here. The approval verdict now matches the
     // lock's refusal at every strictness, and names the id change and its fix.
     for (const args of [['lock-check'], ['lock-check', '--strict']]) {

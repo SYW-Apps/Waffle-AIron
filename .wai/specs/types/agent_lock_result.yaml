@@ -2,13 +2,16 @@ kind: value-object
 id: agent_lock_result
 name: AgentLockResult
 description: >-
-  What sdd_lock answers: whether the lock ran and was recorded, what it printed, and when it could
-  not run, what the approval settings still require.
+  What sdd_lock answers: what the lock did (its outcome, so a no-op is never read as a lock),
+  whether a record certifying the design as it stands exists, what the lock printed, and when it
+  could not run, what the approval settings still require.
 subsystem: sdd_mcp
 fields:
   - name: locked
     type: bool
-    description: True when the lock ran and .wai/lock.json records the design as it stands
+    description: >-
+      True only when .wai/lock.json holds a record certifying the design as it stands after the call
+      (outcome written or current); false for nothing to approve, not approved and refused
     optional: false
   - name: approver
     type: ApproverIdentity?
@@ -32,7 +35,14 @@ fields:
       What the lock printed (its summary, or its refusal), colour codes removed; empty when it never
       ran
     optional: false
+  - name: outcome
+    type: AgentLockOutcome
+    description: >-
+      What the lock did: written (a record was written: commit it), current (the record already
+      certified this design: nothing to commit), nothing_to_approve, not_approved (the lock never
+      ran) or refused
+    optional: false
 methods: []
 sourcePath: src/mcp/agent-lock.ts
 createdAt: '2026-12-03T16:59:14.189Z'
-updatedAt: '2026-12-03T16:59:14.946Z'
+updatedAt: '2026-12-24T19:17:52.747Z'
