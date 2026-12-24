@@ -32,6 +32,8 @@ export {
   getLoaderIssues,
   clearLoaderIssues,
   scanAllSpecs,
+  // What the last scan read: the validation memo fingerprints it.
+  scanInputs,
   loadProjectVariants,
   // The catalogue of external systems per project, which the rule context answers catalogueOf from.
   readCatalogue,

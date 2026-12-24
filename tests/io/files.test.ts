@@ -280,3 +280,54 @@ describe('io/files descriptors and streams', () => {
     expect(fs.readFileSync(p, 'utf8')).toBe('streamed');
   });
 });
+
+/** Run with a read trace open; its value and the trace. */
+function traceReads<T>(run: () => T): { value: T; trace: ReturnType<typeof files.openReadTrace> } {
+  const trace = files.openReadTrace();
+  try {
+    return { value: run(), trace };
+  } finally {
+    files.closeReadTrace(trace);
+  }
+}
+
+describe('io/files read traces', () => {
+  it('notes each path read or asked about and each folder listed, absent paths included, while a trace is open', () => {
+    const dir = tmp();
+    const a = path.join(dir, 'a.txt');
+    fs.writeFileSync(a, 'x');
+    files.readText(a); // before the trace: not noted
+    const { value, trace } = traceReads(() => {
+      files.readText(a);
+      files.exists(path.join(dir, 'missing.txt'));
+      files.statOrNull(path.join(dir, 'gone'));
+      return files.list(dir).length;
+    });
+    expect(value).toBe(1);
+    expect([...trace.paths].sort()).toEqual([a, path.join(dir, 'gone'), path.join(dir, 'missing.txt')].map((p) => path.resolve(p)).sort());
+    expect([...trace.listed]).toEqual([path.resolve(dir)]);
+    expect(trace.untraceable).toBeUndefined();
+    // Closed: later reads are not noted.
+    files.readText(a);
+    expect(trace.paths.size).toBe(3);
+  });
+
+  it('nests: an outer trace sees an inner one\'s reads', () => {
+    const dir = tmp();
+    const a = path.join(dir, 'a.txt');
+    fs.writeFileSync(a, 'x');
+    const outer = traceReads(() => traceReads(() => files.readText(a)).trace);
+    expect(outer.value.paths.has(path.resolve(a))).toBe(true);
+    expect(outer.trace.paths.has(path.resolve(a))).toBe(true);
+  });
+
+  it('a program run marks the open traces untraceable, unless the caller noted what it reads', async () => {
+    const { processes } = await import('../../src/io/index.js');
+    const plain = traceReads(() => processes.run(process.execPath, ['-e', 'process.stdout.write("1")']));
+    expect(plain.value).toBe('1');
+    expect(plain.trace.untraceable).toBeDefined();
+    const noted = traceReads(() => processes.run(process.execPath, ['-e', 'process.stdout.write("2")'], { readsNoted: true }));
+    expect(noted.value).toBe('2');
+    expect(noted.trace.untraceable).toBeUndefined();
+  });
+});

@@ -157,7 +157,7 @@ describe('validation memo: memory entries and the result file', () => {
   });
 
   const entry = (n: number) => ({
-    optionsKey: 'owner:k', treeFingerprint: `t${n}`, codeFingerprint: `c${n}`,
+    optionsKey: 'owner:k', treeFingerprint: `t${n}`, codeFingerprint: `c${n}`, inputs: { paths: [], listed: [] }, inputsFingerprint: 'none',
     result: { valid: true, issues: [], validatorVersion: String(n) },
   }) as never;
 
