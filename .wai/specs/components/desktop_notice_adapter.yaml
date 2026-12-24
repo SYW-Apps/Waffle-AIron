@@ -1,0 +1,16 @@
+id: desktop_notice_adapter
+name: Desktop Notice Adapter
+description: >-
+  wairon's one place to show a desktop notification on this machine: a title, a message and an
+  optional link, shown through the operating system's own notification service (a Windows toast that
+  opens the link when clicked, macOS Notification Center, notify-send on Linux). Fire-and-forget: a
+  machine with no notification service shows nothing and nothing fails. It knows nothing of wairon's
+  domain.
+subsystem: sdd_io
+componentType: Adapter
+owns: []
+dependsOn:
+  - process_adapter
+status: complete
+createdAt: '2026-12-21T07:30:27.838Z'
+updatedAt: '2026-12-21T07:30:28.085Z'

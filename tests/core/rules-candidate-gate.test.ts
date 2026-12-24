@@ -241,10 +241,11 @@ describe('authoring: writeSpec for a component (the retired addComponent)', () =
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it('writes a clean component and returns intrinsic warnings as notices', () => {
+  it('writes a clean component and returns intrinsic warnings in its warnings list', () => {
     const { tempDir } = bootstrap();
-    const { notices } = authorSpec({ kind: 'component', spec: comp({ id: 'store1', componentType: 'Store' }), fields: [...COMPONENT_FIELDS] });
-    expect(notices.some(n => n.startsWith('MISSING_DURABILITY'))).toBe(true);
+    const { warnings, notices } = authorSpec({ kind: 'component', spec: comp({ id: 'store1', componentType: 'Store' }), fields: [...COMPONENT_FIELDS] });
+    expect(warnings.some(n => n.startsWith('MISSING_DURABILITY'))).toBe(true);
+    expect(notices.some(n => n.startsWith('MISSING_DURABILITY'))).toBe(false);
 
     invalidateSpecCache();
     expect(loadComponentSpec('store1')?.componentType).toBe('Store');
@@ -283,14 +284,15 @@ describe('authoring: updateSpecGated', () => {
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it('allows an unrelated update through and surfaces intrinsic warnings as notices', () => {
+  it('allows an unrelated update through and surfaces intrinsic warnings in its warnings list', () => {
     const { tempDir, writeSpec } = createTempProject();
     setProjectRoot(tempDir);
     writeSpec('component', 'store1', 'schemaVersion: 1.0.0\nid: store1\nname: Store1\ndescription: d\nsubsystem: sub-a\ncomponentType: Store');
     invalidateSpecCache();
 
-    const { notices } = updateSpecGated('component', 'store1', { description: 'a better description' });
-    expect(notices.some(n => n.startsWith('MISSING_DURABILITY'))).toBe(true);
+    const { warnings, notices } = updateSpecGated('component', 'store1', { description: 'a better description' });
+    expect(warnings.some(n => n.startsWith('MISSING_DURABILITY'))).toBe(true);
+    expect(notices.some(n => n.startsWith('MISSING_DURABILITY'))).toBe(false);
     invalidateSpecCache();
     expect(loadComponentSpec('store1')?.description).toBe('a better description');
     fs.rmSync(tempDir, { recursive: true, force: true });

@@ -1,0 +1,18 @@
+kind: enum
+id: external_system_change_action
+name: ExternalSystemChangeAction
+description: What a catalogue write did to one entry.
+fields: []
+methods: []
+sourcePath: src/models/external-systems.ts
+values:
+  - name: added
+    description: No entry had the id; the entry was written
+  - name: updated
+    description: The entry was replaced by a different one
+  - name: unchanged
+    description: The same entry was already stored; nothing was written
+  - name: removed
+    description: The entry's file was removed
+createdAt: '2026-12-02T17:39:01.701Z'
+updatedAt: '2026-12-02T17:39:02.323Z'

@@ -1,0 +1,143 @@
+id: ihost_validator_adapter
+name: Host Validator Client Adapter Interface
+description: >-
+  Contract for the validator runs the hosted flows require: the as-complete conformance run the lock
+  flow and the web graph require, which reads the bound project's rule severities and projectType
+  through the host core adapter before forwarding the run to the validator portal; and the gate
+  identity a lock records and a lock check compares.
+component: host_validator_adapter
+methods:
+  - name: validateAsComplete
+    description: >-
+      Run the conformance gate at full strictness (treating all specs as complete) under the bound
+      project's own rule severities and projectType, read through the host core adapter, and return
+      the result. Runs on the caller's thread: the lock paths judge with it as they lock. A hosted
+      project is judged by its own configuration, never the host's, so the caller passes nothing; a
+      root with no configuration is refused as uninitialized.
+    signature: 'validateAsComplete(): ValidationResult'
+    returns: ValidationResult
+    params: []
+  - name: computeApprovalId
+    description: >-
+      Forward to validator_portal.computeApprovalId: the approval identity (own design plus own
+      policy) a lock records and every staleness check compares
+    signature: 'computeApprovalId(): StateId'
+    returns: StateId
+    params: []
+    previousNames:
+      - ihost_validator_adapter.computeGateStateId
+  - name: builtinProfileIds
+    description: >-
+      List the ids of wairon's built-in architectural profiles (backend, frontend-reactive, …),
+      forwarded to the validator portal — the built-in half of the selectable-profile catalog.
+    signature: 'builtinProfileIds(): list<string>'
+    returns: list<string>
+    params: []
+  - name: builtinProjectKinds
+    description: >-
+      The ids of wairon's built-in COMPOSITE PROJECT KINDS (fullstack, system-of-systems, monorepo)
+      — legal projectType values that are not architectural profiles and carry no profile doctrine
+      of their own, forwarded to the validator portal. The counterpart of builtinProfileIds: the
+      hosted profile-application path must recognize a project kind as resolvable-as-is (no
+      contributing pack to adopt) instead of refusing it as an unknown profile.
+    signature: 'builtinProjectKinds(): list<string>'
+    returns: list<string>
+    params: []
+  - name: measurePackImpact
+    description: >-
+      Forward to validator_portal.measurePackImpact with the hosted project's root bound: what one
+      pack write would change on it, writing nothing.
+    signature: 'measurePackImpact(candidate: PackCandidate): PackImpact'
+    returns: PackImpact
+    params:
+      - name: candidate
+        type: PackCandidate
+        description: The pack write to measure
+  - name: measurePackDoctrine
+    description: >-
+      Forward to validator_portal.measurePackDoctrine: one pack's changes against wairon's defaults,
+      with no project.
+    signature: 'measurePackDoctrine(manifest: ExtensionPack): PackDoctrine'
+    returns: PackDoctrine
+    params:
+      - name: manifest
+        type: ExtensionPack
+        description: The parsed pack manifest
+  - name: familyApprovals
+    description: >-
+      Forward to validator_portal.familyApprovals: the bound tree's pin tree (its own approval state
+      and each member's within `depth` levels, each at the member's own root). The hosted lock asks
+      with depth 1 for the direct members it records; the caller has already bound a root it is
+      entitled to reach.
+    signature: 'familyApprovals(depth?: int): list<ProjectApproval>'
+    returns: list<ProjectApproval>
+    params:
+      - name: depth
+        type: int
+        description: 'Member levels to include: 1 = direct members'
+        optional: true
+    guarantees:
+      - idempotent
+  - name: familyRelations
+    description: >-
+      Forward to validator_portal.familyRelations: the bound family's relation health for the web
+      canvas and share snapshots. The caller has already bound a root it is entitled to reach and
+      granted the request's reach (the caller's listed projects), so a producer or member outside it
+      is answered unavailable, never read.
+    signature: 'familyRelations(): list<ProjectRelations>'
+    returns: list<ProjectRelations>
+    params: []
+    guarantees:
+      - idempotent
+  - name: warm
+    description: >-
+      Start both gates for this project root in the background, so the first page that needs them
+      finds them remembered. Failures are ignored.
+    signature: 'warm(root: string): void'
+    returns: void
+    params:
+      - name: root
+        type: string
+  - name: stopBackground
+    description: Stop the background validation thread, for a server that shuts down.
+    signature: 'stopBackground(): async void'
+    returns: async void
+    params: []
+  - name: validateAsCompleteAsync
+    description: >-
+      The same as-complete gate under the same configuration, run off the serving thread, so other
+      requests keep being answered while a cold run takes its time. For the page reads.
+    signature: 'validateAsCompleteAsync(): async ValidationResult'
+    returns: async ValidationResult
+    params: []
+  - name: validateProjectAsync
+    description: >-
+      The owner's gate for the bound project under its own rule severities and projectType, run off
+      the serving thread, so other requests keep being answered while a cold run takes its time. For
+      the page reads that draw the tree's findings.
+    signature: 'validateProjectAsync(): async ValidationResult'
+    returns: async ValidationResult
+    params: []
+  - name: resolvedPacks
+    description: >-
+      Forward to validator_portal.resolvedPacks: the bound project's selected packs as they resolve
+      now, what a hosted lock records in the inputs lock.
+    signature: 'resolvedPacks(): map<string, LockedPack>'
+    returns: map<string, LockedPack>
+    params: []
+    effect: read
+  - name: stagePromote
+    description: >-
+      Forward to validator_portal.stagePromote: one gated promotion into the bound project's stage
+      store.
+    signatureFrom: validator_portal.stagePromote
+    effect: write
+  - name: stageVersions
+    description: >-
+      Forward to validator_portal.stageVersions: every stage of the bound project with what it holds
+      and, with full, all its versions.
+    signatureFrom: validator_portal.stageVersions
+    effect: read
+status: complete
+createdAt: '2026-07-04T12:50:19.428Z'
+updatedAt: '2026-12-19T02:55:26.545Z'

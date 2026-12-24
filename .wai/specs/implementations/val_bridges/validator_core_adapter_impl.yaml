@@ -1,0 +1,303 @@
+id: validator_core_adapter_impl
+name: Validator Core Adapter Implementation
+description: >-
+  sdd_validator's client hop into sdd_core, in a module of its own: identity re-exports of the core
+  portals. The validator imports this module, so its calls into core land here — before, the
+  forwards were local wrappers inside the validator's own file and the calls resolved straight into
+  core's modules.
+contract: ivalidator_core_adapter
+sourcePath: src/core/adapters/validator-core.ts
+simPath: tests/core/validation.test.ts
+methods:
+  - name: loadSystemSpec
+    narrative:
+      - stepNumber: 1
+        description: Call loadSystemSpec on core portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: loadSystemSpec
+  - name: loadSubsystemSpecs
+    narrative:
+      - stepNumber: 1
+        description: Call loadSubsystemSpecs on core portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: loadSubsystemSpecs
+  - name: loadComponentSpecs
+    narrative:
+      - stepNumber: 1
+        description: Call loadComponentSpecs on core portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: loadComponentSpecs
+  - name: loadInterfaceSpecs
+    narrative:
+      - stepNumber: 1
+        description: Call loadInterfaceSpecs on core portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: loadInterfaceSpecs
+  - name: loadImplementationSpecs
+    narrative:
+      - stepNumber: 1
+        description: Call loadImplementationSpecs on core portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: loadImplementationSpecs
+  - name: loadTypeSpecs
+    narrative:
+      - stepNumber: 1
+        description: Call loadTypeSpecs on core portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: loadTypeSpecs
+  - name: dryRunSerializeSpecs
+    narrative:
+      - stepNumber: 1
+        description: Call dryRunSerializeSpecs on core portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: dryRunSerializeSpecs
+  - name: loadProjectExtensions
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core portal to load and merge the governing extension packs.
+        type: call
+        targetComponent: extension_portal
+        targetMethod: loadProjectExtensions
+  - name: loadProjectConfig
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core portal
+        type: call
+        targetComponent: project_config_portal
+        targetMethod: loadProjectConfig
+  - name: settledSpecPaths
+    narrative:
+      - stepNumber: 1
+        description: Call settledSpecPaths on the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: settledSpecPaths
+  - name: getLoaderIssues
+    narrative:
+      - stepNumber: 1
+        description: Call getLoaderIssues on the spec tree portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: getLoaderIssues
+  - name: clearLoaderIssues
+    narrative:
+      - stepNumber: 1
+        description: Call clearLoaderIssues on the spec tree portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: clearLoaderIssues
+  - name: scanAllSpecs
+    narrative:
+      - stepNumber: 1
+        description: Call scanAllSpecs on the spec tree portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: scanAllSpecs
+  - name: loadProjectVariants
+    narrative:
+      - stepNumber: 1
+        description: Call loadProjectVariants on the extension portal
+        type: call
+        targetComponent: extension_portal
+        targetMethod: loadProjectVariants
+  - name: readLockRecord
+    narrative:
+      - stepNumber: 1
+        description: Call readLockRecord on the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: readLockRecord
+  - name: resolveSubsystemExports
+    narrative:
+      - stepNumber: 1
+        description: Call resolveSubsystemExports on the core portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: resolveSubsystemExports
+  - name: resolveProjectExports
+    narrative:
+      - stepNumber: 1
+        description: Call resolveProjectExports on the core portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: resolveProjectExports
+  - name: projectFamily
+    narrative:
+      - stepNumber: 1
+        description: Call projectFamily on the core portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: projectFamily
+  - name: exportUsage
+    narrative:
+      - stepNumber: 1
+        description: Call exportUsage on the core portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: exportUsage
+  - name: loadExtensionsFor
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Forward to the core portal to load the packs a given configuration (and candidate) would
+          apply.
+        type: call
+        targetComponent: extension_portal
+        targetMethod: loadExtensionsFor
+  - name: packManifest
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core portal to resolve one pack entry and read its manifest.
+        type: call
+        targetComponent: extension_portal
+        targetMethod: packManifest
+  - name: signatureFacts
+    narrative:
+      - stepNumber: 1
+        description: Call signatureFacts on the core portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: signatureFacts
+  - name: resolveSignatures
+    narrative:
+      - stepNumber: 1
+        description: Call resolveSignatures on the core portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: resolveSignatures
+  - name: typeSpellingFacts
+    narrative:
+      - stepNumber: 1
+        description: Call typeSpellingFacts on the core portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: typeSpellingFacts
+  - name: computeOwnDesignId
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal's own-design identity
+        type: call
+        targetComponent: approval_portal
+        targetMethod: computeOwnDesignId
+  - name: resolveChainingParent
+    narrative:
+      - stepNumber: 1
+        description: Call resolveChainingParent on the core portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: resolveChainingParent
+  - name: diffAgainstApproval
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal's comparison
+        type: call
+        targetComponent: approval_portal
+        targetMethod: diffAgainstApproval
+  - name: holdsDesign
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: holdsDesign
+  - name: loadGroupSpecs
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: loadGroupSpecs
+  - name: readCatalogue
+    narrative:
+      - stepNumber: 1
+        description: Call readCatalogue on the project config portal
+        type: call
+        targetComponent: project_config_portal
+        targetMethod: readCatalogue
+  - name: referenceSources
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core subsystem's published inputs portal
+        type: call
+        targetComponent: inputs_portal
+        targetMethod: referenceSources
+  - name: resolveReference
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core subsystem's published inputs portal
+        type: call
+        targetComponent: inputs_portal
+        targetMethod: resolveReference
+  - name: resolveWith
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core subsystem's published inputs portal
+        type: call
+        targetComponent: inputs_portal
+        targetMethod: resolveWith
+  - name: designDigestsOf
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: designDigestsOf
+  - name: stageHolding
+    narrative:
+      - stepNumber: 1
+        description: Forward to the stage portal
+        type: call
+        targetComponent: stage_portal
+        targetMethod: holding
+  - name: stageVersions
+    narrative:
+      - stepNumber: 1
+        description: Forward to the stage portal
+        type: call
+        targetComponent: stage_portal
+        targetMethod: versions
+  - name: stagedSources
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core portal, with `offline`
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: stagedSources
+  - name: promoteStage
+    narrative:
+      - stepNumber: 1
+        description: Forward to the stage portal
+        type: call
+        targetComponent: stage_portal
+        targetMethod: promote
+  - name: readInputsLock
+    narrative:
+      - stepNumber: 1
+        description: Forward to the inputs portal
+        type: call
+        targetComponent: inputs_portal
+        targetMethod: readLock
+  - name: restoreStage
+    narrative:
+      - stepNumber: 1
+        description: Forward to the stage portal
+        type: call
+        targetComponent: stage_portal
+        targetMethod: restore
+  - name: memberSource
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core portal, with the alias, the stage and `offline`
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: memberSource
+status: complete
+createdAt: '2026-06-19T12:00:00Z'
+updatedAt: '2026-12-19T17:02:31.465Z'

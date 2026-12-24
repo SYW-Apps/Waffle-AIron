@@ -8,26 +8,26 @@ fields:
     type: bool
     description: Skip the interactive confirmation (scripts / CI).
     optional: true
-  - name: subsystem
-    type: string
-    description: >-
-      Narrow the approval to one subsystem of this project: only its specs' digests are re-captured,
-      the rest of the previous approval carries forward. The gate identity recorded is always the
-      whole project's.
-    optional: true
   - name: all
     type: bool
     description: >-
       List every changed spec of the approval summary. Without it a long list is summarized — the
       first few paths of each kind, then a count of the rest and the flag that lists them all.
     optional: true
-  - name: force
-    type: bool
+  - name: via
+    type: string
     description: >-
-      Lock although a pending lock request was made on another branch than the checkout has now:
-      approve this checkout's design anyway.
+      The agent running this lock on the approver's behalf, by its own label: sdd_lock passes it.
+      The lock then carries out an approval instead of being one: it is refused unless the approval
+      settings in force are satisfied for the design as it stands, and never asks for confirmation.
+    optional: true
+  - name: session
+    type: string
+    description: >-
+      With --via: the MCP session running the lock, recorded so the lock reads whether its agent
+      review came from that same session.
     optional: true
 methods: []
 sourcePath: src/commands/lock.ts
 createdAt: '2026-07-24T18:06:34.277Z'
-updatedAt: '2026-11-10T18:58:22.698Z'
+updatedAt: '2026-12-03T20:01:53.338Z'

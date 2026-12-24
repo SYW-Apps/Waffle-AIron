@@ -35,7 +35,7 @@ import {
   invalidateSpecCache, workspaceFor, resolveChainingParent,
 } from '../../src/core/specs.js';
 import { projectConfigRepositoryAt } from '../../src/config/project-config.js';
-import { writeMemberProject } from '../helpers/legacy-mount.js';
+import { writeMemberProject } from '../helpers/member-project.js';
 import { validateProject, type ValidationResult } from '../../src/core/validation.js';
 import { writeYamlFile } from '../../src/utils/yaml.js';
 import type { ComponentSpec, SubsystemSpec } from '../../src/models/index.js';
@@ -76,8 +76,8 @@ function family(): { root: string; kidDir: string } {
     boundaries: [], globalRequirements: [], createdAt: now, updatedAt: now,
   });
   kid.save('subsystem', subsystem('k-core', { parentSystem: 'kid-system' }));
-  // The child reaches its parent the way wairon 6 spells it: an external it declares, never `super::`.
-  projectConfigRepositoryAt(kidDir).declareExternal('parent', { project: 'parent' });
+  // The child reaches its parent the way wairon 6 spells it: an external it declares (here a git one, the kind a pin judges), never `super::`.
+  projectConfigRepositoryAt(kidDir).declareExternal('parent', { project: 'parent', source: { git: 'https://example.invalid/parent.git' } });
   kid.saveComponentSpec(component('k-orch', 'k-core', { dependsOn: ['parent::parent-orch'] }));
   invalidateSpecCache();
   return { root, kidDir };
@@ -124,7 +124,9 @@ describe('parent discovery sits behind the reach gate', () => {
     expect(probedSpecsOf(fam.root)).toBe(false);
     const verdict = (r: ValidationResult) => r.issues.map((i) => `${i.severity} ${i.code} ${i.specId ?? ''}`).sort();
     expect(verdict(reaching)).toEqual(verdict(narrowed));
-    expect(verdict(reaching)).toContain('warning EXTERNAL_CHECK_UNAVAILABLE k-orch');
+    // The unpinned git parent is said once for its alias (on the L0), never per reference.
+    expect(verdict(reaching)).toContain('error EXTERNAL_UNPINNED ');
+    expect(verdict(reaching)).not.toContain('warning EXTERNAL_CHECK_UNAVAILABLE k-orch');
   });
 
   it('a credential narrowed to the child never reads the parent spec tree, not even to discover it', () => {

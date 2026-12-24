@@ -21,7 +21,7 @@ import { runWithProjectRoot } from '../../utils/fs.js';
 // more than a name: the as-complete gate runs under the bound project's own
 // rule severities and projectType, read through the host core adapter.
 // ---------------------------------------------------------------------------
-export { computeGateStateId, builtinProfileIds, builtinProjectKinds } from '../../core/validation.js';
+export { computeApprovalId, resolvedPacks, builtinProfileIds, builtinProjectKinds } from '../../core/validation.js';
 // host_validator_adapter.familyApprovals — the bound tree's pin tree (its own
 // approval state and each member's, each at the member's own root). The hosted
 // lock asks with depth 1 for the direct members it records; the caller has
@@ -32,6 +32,9 @@ export { familyApprovals } from '../../core/validation.js';
 // is entitled to reach and granted the request's reach (the caller's listed
 // projects), so a producer or member outside it is answered unavailable.
 export { familyRelations } from '../../core/validation.js';
+// host_validator_adapter.stagePromote / stageVersions — the one gated promotion into the bound
+// project's stage store, and every stage with what it holds (with full, all its versions).
+export { stagePromote, stageVersions } from '../../core/validation.js';
 
 /**
  * host_validator_adapter.validateAsComplete — the as-complete gate for the

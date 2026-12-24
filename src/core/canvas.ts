@@ -63,6 +63,10 @@ export interface CanvasModel {
     targetLanguage?: string;
     status?: string;
     trustedLinks: { subsystem: string; reason: string }[];
+    /** The subsystems group this subsystem sits in (absent when ungrouped); presentation only. */
+    group?: string;
+    /** The group ids from the top-level group down to `group`. */
+    groupPath?: string[];
     /** A member project's node (stage 3): its id is the member's key, its name the
      *  alias its parent declares it under; the member's specs hang under it. */
     project?: boolean;
@@ -95,6 +99,12 @@ export interface CanvasModel {
     /** The L0 gateway entry id this component backs (the OpenAPI operation tag),
      *  present only for a component published in the system's public surface. */
     apiTag?: string;
+    /** An abstraction (`abstract: true`): drawn with an «abstract» mark, no change of grouping or layout. */
+    abstract?: boolean;
+    /** The components group this component sits in (absent when ungrouped); presentation only. */
+    group?: string;
+    /** The group ids from the top-level group down to `group`. */
+    groupPath?: string[];
     owner?: string;
     owns: string[];
     dependsOn: string[];
@@ -116,9 +126,13 @@ export interface CanvasModel {
     }[];
     narratives: {
       method: string;
+      /** The implementation (L4 id) the narrative belongs to, for the reference a reviewer copies. */
+      implementation?: string;
       steps: {
         n: number;
         text: string;
+        /** The step's one-line title, when it has one: the flowchart box shows it in place of the kind's own text. */
+        title?: string;
         kind: string;
         call?: { component: string; method: string };
         // flow config (present per kind; names kept short — this JSON ships inline in the HTML)
@@ -145,7 +159,9 @@ export interface CanvasModel {
     /** Opaque external references surfaced on the canvas element (see ExternalLinkSchema).
      *  wairon never fetches them; an `implementation` link is the external source-of-record. */
     externalLinks?: { url: string; type: string; label?: string }[];
-    /** Methods specified as intent prose instead of a narrative (the detail dial). */
+    /** The source files the component's implementations name, project-relative as written, each with the contract methods realized there and `sharedWith`, the other components of the project whose implementations name the same file (a pattern's own members left out); absent when none. The canvas offers them to the developer's editor on the local development server only; a shared snapshot leaves them out. */
+    sources?: { file: string; methods: string[]; sharedWith?: string[] }[];
+    /** Open methods: specified as intent prose instead of steps. */
     intents: { method: string; text: string }[];
   }[];
   /** `consumption`: the edge's ends lie in different projects (or it lands on a
@@ -155,7 +171,9 @@ export interface CanvasModel {
    *  dependsOn entry), `calls` (a narrative call or register step with no
    *  dependsOn beside it), `uses` (a component naming a type another project
    *  owns), `declared` (a project declaring a member or external no other edge
-   *  between the two shows). Absent reads as `depends`. */
+   *  between the two shows), `implements` (a component's contract naming a local
+   *  abstraction it realizes; a relation of the design, never folded into another
+   *  kind). Absent reads as `depends`. */
   edges: { from: string; to: string; cross: boolean; consumption?: boolean; relation?: string; kind?: CanvasEdgeKind }[];
   /** Relation health, one per consumer→producer pair the edges connect. PRESENT
    *  only when health was computed (empty when nothing is consumed); ABSENT when
@@ -166,7 +184,9 @@ export interface CanvasModel {
     name: string;
     kind: string;
     subsystem?: string;
-    fields: { name: string; type: string; optional?: boolean; key?: string; references?: string }[];
+    fields: { name: string; type: string; optional?: boolean; key?: string; references?: string; when?: string[] }[];
+    /** A kinded value-object's discriminator field — marked in its field rows. */
+    discriminator?: string;
     methods: { name: string; signature: string; returns: string; description?: string }[];
     /** A signature type's derived text, `(a: T, b?: U): R` — drawn in place of a field list. */
     signature?: string;
@@ -174,6 +194,8 @@ export interface CanvasModel {
     values?: { name: string; description?: string }[];
     /** A named scalar's primitive — drawn compactly beside its name, with no field rows and no edges. */
     holds?: string;
+    /** An open value's wire format (holds any) — drawn beside what it holds. */
+    wireFormat?: string;
     /** Interface methods whose params/returns reference this type (usage trace). */
     usedBy: { component: string; method: string }[];
     componentClass?: string;
@@ -200,6 +222,22 @@ export interface CanvasModel {
     typeCount: number;
     descendantTypeCount: number;
   }[];
+  /**
+   * The groups that hold subsystems or components, parents before children: each
+   * with its home subsystem (a components group, or a subsystems group homed in
+   * one), parent, chain (top-level group down to itself), intent and responsibility.
+   * The canvas draws each as one node on the view that holds it. Absent when none.
+   */
+  groups?: {
+    id: string;
+    name: string;
+    holds: 'subsystems' | 'components';
+    subsystem?: string;
+    parent?: string;
+    chain: string[];
+    intent?: string;
+    responsibility?: string;
+  }[];
   /** Type → type references derived from field type strings (ERD edges). */
   typeEdges: { from: string; to: string; field: string; card: '1' | '0..1' | '*' }[];
   /** Data-coupling edges: a component depends on another subsystem's data
@@ -212,7 +250,7 @@ export interface CanvasModel {
  * A node per member project of the graph, keyed by the member's key so the
  * engine's containment (`key::…`) hangs the member's specs under it. It shows
  * the alias the member is declared under, and the description its parent's
- * declaration gives it (a `members` entry or a legacy mount), or its own
+ * declaration gives it (a `members` entry), or its own
  * name. Ids stay honest: a subsystem `billing::billing`
  * keeps that id and shows its own name.
  */
@@ -268,8 +306,9 @@ function partBadges(): Map<string, string> {
 }
 
 /** How strongly a canvas edge's dependency is stated, strongest first. */
-export type CanvasEdgeKind = 'depends' | 'calls' | 'uses' | 'declared';
-const EDGE_KIND_RANK: Record<CanvasEdgeKind, number> = { depends: 3, calls: 2, uses: 1, declared: 0 };
+export type CanvasEdgeKind = 'depends' | 'calls' | 'uses' | 'declared' | 'implements';
+// `implements` never competes with the dependency kinds: it is kept as its own edge (see addEdge).
+const EDGE_KIND_RANK: Record<CanvasEdgeKind, number> = { depends: 3, calls: 2, uses: 1, declared: 0, implements: -1 };
 
 /**
  * canvas_relation — one consumer-project-to-producer-project relation as the
@@ -395,23 +434,62 @@ export function buildCanvasModel(issues: ValidationIssue[] = [], relations?: Pro
     }
   }
 
+  // Colocation: which components name each source file, so a file two modules
+  // live in is marked on both. A pattern and the members it owns are one module.
+  const componentOfContract = new Map(interfaces.map(i => [i.id, i.component]));
+  const namedBy = new Map<string, Set<string>>();
+  for (const impl of implementations) {
+    const owner = componentOfContract.get(impl.contract);
+    if (!owner) continue;
+    const files = [impl.sourcePath, ...impl.methods.map(m => m.sourcePath ?? impl.sourcePath)];
+    for (const file of files) {
+      if (!file) continue;
+      const set = namedBy.get(file) ?? new Set<string>();
+      set.add(owner);
+      namedBy.set(file, set);
+    }
+  }
+  const moduleOf = (id: string): string => ownerOf.get(id) ?? id;
+  const sharedWithOf = (comp: { id: string }, file: string): string[] =>
+    [...(namedBy.get(file) ?? [])].filter(id => id !== comp.id && moduleOf(id) !== moduleOf(comp.id)).sort();
+
+  // Step 7: every group of the bound tree. A subsystem or component naming a group of its own kind
+  // carries `group` and `groupPath`; a name no group declares is drawn ungrouped (the groups rule reports it).
+  const allGroupSpecs = loadGroupSpecs().filter((g) => !g.id.includes('::'));
+  const groupChains = new Map(allGroupSpecs.map((g) => [g.id, groupChain(g, allGroupSpecs)] as const));
+  const memberGroupOf = (group: string | undefined, holds: 'subsystems' | 'components'): { group: string; groupPath: string[] } | undefined => {
+    const held = group === undefined ? undefined : allGroupSpecs.find((g) => g.id === group);
+    return held && held.holds === holds ? { group: held.id, groupPath: groupChains.get(held.id)! } : undefined;
+  };
+
   const modelComponents: CanvasModel['components'] = components.map(comp => {
     const compInterfaces = interfaces.filter(i => i.component === comp.id);
     const contractIds = new Set(compInterfaces.map(i => i.id));
     const impls = implementations.filter(im => contractIds.has(im.contract));
     const narratives: CanvasModel['components'][number]['narratives'] = [];
     const intents: CanvasModel['components'][number]['intents'] = [];
+    const sourceMethods = new Map<string, string[]>();
+    const noteSource = (file: string | undefined, method: string): void => {
+      if (!file) return;
+      const list = sourceMethods.get(file) ?? [];
+      if (!list.includes(method)) list.push(method);
+      sourceMethods.set(file, list);
+    };
     for (const impl of impls) {
+      if (impl.sourcePath && !sourceMethods.has(impl.sourcePath)) sourceMethods.set(impl.sourcePath, []);
       for (const m of impl.methods) {
+        noteSource(m.sourcePath ?? impl.sourcePath, m.name);
         if (!m.narrative.length) {
           if (m.intent) intents.push({ method: m.name, text: m.intent });
           continue;
         }
         narratives.push({
           method: m.name,
+          implementation: impl.id,
           steps: m.narrative.map(s => ({
             n: s.stepNumber,
             text: s.description,
+            ...(s.title ? { title: s.title } : {}),
             kind: s.type,
             ...(s.type === 'call' && s.targetComponent && s.targetMethod
               ? { call: { component: s.targetComponent, method: s.targetMethod } }
@@ -456,10 +534,13 @@ export function buildCanvasModel(issues: ValidationIssue[] = [], relations?: Pro
       ...(comp.status ? { status: comp.status } : {}),
       public: publicComponents.has(comp.id),
       ...(apiTagOf.has(comp.id) ? { apiTag: apiTagOf.get(comp.id) } : {}),
+      ...(comp.abstract ? { abstract: true } : {}),
+      ...memberGroupOf(comp.group, 'components'),
       ...(ownerOf.has(comp.id) ? { owner: ownerOf.get(comp.id) } : {}),
       owns: comp.owns.filter(o => componentIds.has(o)),
       dependsOn: comp.dependsOn,
       ...(comp.externalLinks && comp.externalLinks.length ? { externalLinks: comp.externalLinks } : {}),
+      ...(sourceMethods.size > 0 ? { sources: [...sourceMethods].map(([file, methods]) => { const sharedWith = sharedWithOf(comp, file); return { file, methods, ...(sharedWith.length > 0 ? { sharedWith } : {}) }; }) } : {}),
       interfaces: compInterfaces.map(i => ({
         id: i.id,
         name: i.name,
@@ -519,7 +600,8 @@ export function buildCanvasModel(issues: ValidationIssue[] = [], relations?: Pro
   // One edge per drawn pair, keeping the strongest form the dependency is stated in.
   const addEdge = (from: string, to: string, kind: CanvasEdgeKind): void => {
     if (from === to) return;
-    const key = `${from}=>${to}`;
+    // An implements edge is its own relation: one per pair, apart from any dependency between the same two.
+    const key = kind === 'implements' ? `${from}=>${to}#implements` : `${from}=>${to}`;
     const at = pairAt.get(key);
     if (at !== undefined) {
       if (EDGE_KIND_RANK[kind] > EDGE_KIND_RANK[edges[at].kind ?? 'depends']) edges[at].kind = kind;
@@ -559,11 +641,26 @@ export function buildCanvasModel(issues: ValidationIssue[] = [], relations?: Pro
     }
   }
 
+  // `implements`: from the component of each contract to each LOCAL abstraction it names
+  // (an `alias::name` extension point of another project is no node of this canvas).
+  for (const iface of interfaces) {
+    const raw: unknown = iface.implements;
+    const named: string[] = Array.isArray(raw) ? raw : typeof raw === 'string' ? [raw] : [];
+    for (const entry of named) {
+      // An `alias::name` entry is another project's; a contained member's own entry reads as its
+      // key (`member::name`) once the loader binds it, and is local to the contract's own project.
+      if (entry.includes('::') && !(componentIds.has(entry) && ownerOfSpec(entry) === ownerOfSpec(iface.component))) continue;
+      const target = resolveTarget(entry, ownerOfSpec(iface.component));
+      if (target && componentIds.has(target) && componentIds.has(iface.component)) addEdge(iface.component, target, 'implements');
+    }
+  }
+
   // Types + ERD reference edges (field type strings → defined types)
   const typeSpecs = loadTypeSpecs();
   // Step 7: the type group tree. A type naming a group no spec declares is drawn ungrouped
   // (the type-groups rule reports it); a broken or cyclic chain is cut where it breaks.
-  const groupSpecs = loadGroupSpecs().filter((g) => !g.id.includes('::'));
+  // The types view folds by the groups that hold types; groups of subsystems and components are not type groups and are left out here.
+  const groupSpecs = allGroupSpecs.filter((g) => (g.holds ?? 'types') === 'types');
   const knownGroups = new Set(groupSpecs.map((g) => g.id));
   const pathOfGroup = new Map(groupSpecs.map((g) => [g.id, groupChain(g, groupSpecs)] as const));
   // Usage trace: every interface method whose params/returns reference a type.
@@ -663,13 +760,16 @@ export function buildCanvasModel(issues: ValidationIssue[] = [], relations?: Pro
       ...(f.optional ? { optional: true } : {}),
       ...(f.key ? { key: f.key } : {}),
       ...(f.references ? { references: f.references } : {}),
+      ...(f.when && f.when.length > 0 ? { when: [...f.when] } : {}),
     })),
+    ...(t.discriminator !== undefined ? { discriminator: t.discriminator } : {}),
     methods: t.methods.map(m => ({ name: m.name, signature: m.signature, returns: m.returns, ...(m.description ? { description: m.description } : {}) })),
     ...(t.kind === 'signature' ? { signature: deriveTypeSignature(t) } : {}),
     ...(t.kind === 'enum'
       ? { values: (t.values ?? []).map(v => ({ name: v.name, ...(v.description ? { description: v.description } : {}) })) }
       : {}),
     ...(t.holds !== undefined ? { holds: t.holds } : {}),
+    ...(t.holds !== undefined && t.wire?.format !== undefined ? { wireFormat: t.wire.format } : {}),
     usedBy: usedByFor(t),
     ...(t.componentClass ? { componentClass: t.componentClass } : {}),
     ...(t.database ? { database: t.database } : {}),
@@ -688,6 +788,20 @@ export function buildCanvasModel(issues: ValidationIssue[] = [], relations?: Pro
       groupPath: pathOfGroup.get(g.id)!,
       typeCount: modelTypes.filter((t) => t.group === g.id).length,
       descendantTypeCount: modelTypes.filter((t) => t.groupPath?.includes(g.id)).length,
+    }));
+  // The groups that hold subsystems or components, parents before children.
+  const memberGroups: NonNullable<CanvasModel['groups']> = allGroupSpecs
+    .filter((g) => g.holds === 'subsystems' || g.holds === 'components')
+    .sort((a, b) => (groupChains.get(a.id)!.length - groupChains.get(b.id)!.length) || (a.id < b.id ? -1 : 1))
+    .map((g) => ({
+      id: g.id,
+      name: g.name,
+      holds: g.holds as 'subsystems' | 'components',
+      ...(g.subsystem ? { subsystem: g.subsystem } : {}),
+      ...(g.parent ? { parent: g.parent } : {}),
+      chain: groupChains.get(g.id)!,
+      ...(g.intent ? { intent: g.intent } : {}),
+      ...(g.responsibility ? { responsibility: g.responsibility } : {}),
     }));
   // Multiplicity is read from the field's parsed type expression, never by
   // pattern: a list, set or map holds many (type_expression.isMany); an
@@ -779,6 +893,7 @@ export function buildCanvasModel(issues: ValidationIssue[] = [], relations?: Pro
         ...(s.status ? { status: s.status } : {}),
         trustedLinks: s.trustedLinks ?? [],
         ...(badges.has(s.id) ? { storage: badges.get(s.id) } : {}),
+        ...memberGroupOf(s.group, 'subsystems'),
       })),
     ],
     components: modelComponents,
@@ -786,6 +901,7 @@ export function buildCanvasModel(issues: ValidationIssue[] = [], relations?: Pro
     ...(canvasRelations !== undefined ? { relations: canvasRelations } : {}),
     types: modelTypes,
     ...(typeGroups.length > 0 ? { typeGroups } : {}),
+    ...(memberGroups.length > 0 ? { groups: memberGroups } : {}),
     typeEdges,
     dataEdges,
     issues: issues.map(i => ({
@@ -972,6 +1088,8 @@ body[data-theme="light"] .selectControl { color-scheme:light; }
 #cy { position:absolute; inset:0; }
 .legend { position:absolute; left:12px; bottom:12px; background:var(--chrome); border:1px solid var(--chrome-border); border-radius:10px; padding:8px 12px; font-size:11px; color:var(--dim); z-index:5; pointer-events:none; }
 .legend .sw { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:4px; vertical-align:-1px; border:1.5px solid; }
+.refbar { position:absolute; left:50%; bottom:14px; transform:translateX(-50%); display:none; align-items:center; gap:8px; background:var(--chrome); border:1px solid var(--chrome-border); border-radius:8px; padding:4px 6px 4px 10px; font-size:11px; color:var(--dim); z-index:6; max-width:80%; }
+.refbar code { color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .reltip { position:absolute; display:none; background:var(--chrome); border:1px solid var(--chrome-border); border-radius:8px; padding:6px 10px; font-size:11px; color:var(--dim); white-space:pre; z-index:6; pointer-events:none; max-width:520px; overflow:hidden; }
 /* Stage overlays clear the floating header (52px + 10px top + 10px gap). The
    header hides in presentation mode, where they return to the top edge. */
@@ -988,6 +1106,10 @@ body.panel-closed #panel, body.panel-closed #panelResizer { display:none; }
 body.resizing-panel { cursor:col-resize; user-select:none; }
 body.resizing-panel #cy { pointer-events:none; }
 body:not(.panel-closed) #panelToggle { background:var(--accent); color:#fff; border-color:var(--accent); font-weight:700; }
+#changesBtn[aria-pressed="true"] { background:var(--accent); color:#fff; border-color:var(--accent); font-weight:700; }
+#reachBtn[aria-pressed="true"] { background:var(--accent); color:#fff; border-color:var(--accent); font-weight:700; }
+#changesBtn .tcount { display:inline-block; min-width:16px; padding:0 5px; margin-left:4px; border-radius:999px; background:var(--input-bg); color:var(--warn, #d97706); font-size:10.5px; font-weight:700; text-align:center; }
+#changesBtn[aria-pressed="true"] .tcount { background:rgba(255,255,255,.22); color:#fff; }
 #panel .head { padding:16px 18px 10px; border-bottom:1px solid var(--line); }
 #panel .head h2 { font-size:16px; margin:0 0 6px; }
 #panel .body { padding:12px 18px 30px; }
@@ -996,6 +1118,19 @@ body:not(.panel-closed) #panelToggle { background:var(--accent); color:#fff; bor
 #panel .chip[data-kind]:hover { border-color:var(--accent); background:var(--hover-bg); }
 #panel .desc { color:var(--dim); margin:8px 0 2px; }
 #panel .openbtn { margin:6px 0 0; }
+#panel [hidden] { display:none !important; }
+#panel .ptabs { display:flex; gap:2px; margin:6px 18px 8px; padding:2px; border:1px solid var(--line); border-radius:8px; background:var(--input-bg); }
+#panel .ptab { flex:1; border:none; border-radius:6px; background:transparent; color:var(--dim); font:inherit; font-size:12px; font-weight:700; line-height:1.2; padding:5px 8px; cursor:pointer; transition:background .12s, color .12s; }
+#panel .ptab:hover { color:var(--ink); background:var(--hover-bg); }
+#panel .ptab:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+#panel .ptab.on { color:var(--ink); background:var(--chrome); box-shadow:0 0 0 1px var(--accent) inset, 0 1px 2px rgba(0,0,0,.18); }
+#panel .actions .openbtn { margin:0 0 8px; }
+#panel .actions .tbtn { display:block; width:100%; text-align:left; white-space:normal; word-break:break-all; padding:8px 12px; }
+#panel .actions .tbtn.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:700; }
+#panel .actions .actlabel { margin:14px 0 6px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--dim); }
+#panel .actions .actlabel:first-child { margin-top:0; }
+#panel .actions .actnote { margin:-4px 0 8px 2px; font-size:11px; color:var(--dim); }
+#panel .actions .pstatus { margin:0 0 10px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--card); font-size:12px; color:var(--dim); }
 #panel details { border:1px solid var(--line); border-radius:10px; margin:10px 0; background:var(--card); overflow:hidden; }
 #panel summary { cursor:pointer; padding:9px 12px; font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--dim); user-select:none; display:flex; align-items:center; gap:8px; }
 #panel summary:hover { color:var(--ink); background:var(--hover-bg); }
@@ -1006,11 +1141,13 @@ body:not(.panel-closed) #panelToggle { background:var(--accent); color:#fff; bor
 #panel .method .mname .grow { flex:1; }
 #panel .method code { font-size:11px; word-break:break-all; color:var(--dim); display:block; margin-top:3px; }
 #panel .method .mdesc { color:var(--dim); font-size:12px; margin-top:3px; }
-#panel .flowbtn { border:1px solid var(--chrome-border); background:var(--input-bg); color:var(--accent); font-size:10.5px; padding:2px 8px; border-radius:7px; cursor:pointer; }
-#panel .flowbtn:hover { background:var(--hover-bg); }
+#panel .flowbtn, #flowSteps .flowbtn, .refbar .flowbtn { border:1px solid var(--chrome-border); background:var(--input-bg); color:var(--accent); font-size:10.5px; padding:2px 8px; border-radius:7px; cursor:pointer; }
+#panel .flowbtn:hover, #flowSteps .flowbtn:hover, .refbar .flowbtn:hover { background:var(--hover-bg); }
+#flowSteps .flowbtn { margin-left:8px; }
 #panel .issue { border-left:3px solid var(--danger); padding:6px 9px; margin:6px 0; background:var(--card); font-size:12px; border-radius:0 7px 7px 0; }
 #panel .issue.warning { border-left-color:var(--warn); }
 #panel .issue.notice { border-left-color:var(--accent); }
+body.hlOn .edgeOverlay, body.hlOn .edgeFlow { opacity:.3; }
 #panel .issue .sev { font-size:10px; color:var(--dim); text-transform:uppercase; letter-spacing:.04em; margin-left:6px; }
 #panel .issue code { font-size:10.5px; color:var(--dim); }
 #panel .issue[data-find-kind] { cursor:pointer; }
@@ -1144,6 +1281,8 @@ body.presentation #exitPresent, body.presentation #presentDetails { display:bloc
       </div>
     </div>
   </div>
+  <button class="tbtn" id="changesBtn" style="display:none" aria-pressed="false" title="Dim everything but the components changed since the approval">Changes only<span class="tcount" id="changesCount"></span></button>
+  <button class="tbtn" id="reachBtn" aria-pressed="false" title="Selecting a box focuses everything it reaches by following its links, callers dimmed">Reach</button>
   <button class="tbtn" id="fitBtn" title="Fit graph to view">Fit</button>
   <button class="tbtn" id="resetBtn" title="Discard this view's saved rearrangement">Reset layout</button>
   <button class="tbtn" id="panelToggle" title="Show or hide the details sidebar">Details</button>
@@ -1151,6 +1290,7 @@ body.presentation #exitPresent, body.presentation #presentDetails { display:bloc
     <button class="tbtn" id="layoutBtn" title="Choose the auto-layout algorithm">Layout: Layered ▾</button>
     <div class="menu">
       <button id="layoutLayered">Layered <span class="hint">dependency columns (default)</span></button>
+      <button id="layoutTopdown">Top-down <span class="hint">entrypoints on top, each call one row lower</span></button>
       <button id="layoutForce">Force <span class="hint">physics relaxation — untangles crossings</span></button>
       <button id="layoutConcentric">Concentric <span class="hint">most-referenced in the centre, rings outward</span></button>
       <button id="layoutGrid">Grid <span class="hint">compact wrapped rows</span></button>
@@ -1178,6 +1318,7 @@ body.presentation #exitPresent, body.presentation #presentDetails { display:bloc
     <div id="typesWarn"></div>
     <div class="legend" id="legend"></div>
     <div class="reltip" id="relTip"></div>
+    <div class="refbar" id="refBar"></div>
   </div>
   <div id="panelResizer" title="Drag to resize details sidebar"></div>
   <div id="panel"></div>
@@ -1264,6 +1405,30 @@ var MODEL = __MODEL_JSON__;
   var CN = function (id) { return 'c~' + id; };
   var SN = function (id) { return 's~' + id; };
   var IN = function (kind, id) { return 'i~' + kind + '~' + id; };
+  var GN = function (id) { return 'g~' + id; };
+
+  // ---- groups of subsystems and components ---------------------------------------
+  // A group is presentation only: one node on the view that holds it, opened into a view of its
+  // members and child groups. Every member and edge exists as without groups, one click deeper.
+  var groupById = {};
+  (MODEL.groups || []).forEach(function (g) { groupById[g.id] = g; });
+  // The group ids from the top-level group down to the one an entry sits in; empty when it is
+  // ungrouped, its group is unknown or holds another kind, or is homed elsewhere than the entry.
+  function entryGroupChain(entry) {
+    var spec = entry.kind === 'subsystem' ? subById[entry.id] : entry.kind === 'component' ? compById[entry.id] : null;
+    if (!spec || !spec.group || spec.owner) return [];
+    var g = groupById[spec.group];
+    if (!g || g.holds !== (entry.kind === 'subsystem' ? 'subsystems' : 'components')) return [];
+    var home;
+    if (entry.kind === 'subsystem') { var cutG = entry.id.lastIndexOf('::'); home = cutG < 0 ? null : entry.id.slice(0, cutG); }
+    else home = spec.subsystem || null;
+    return (g.subsystem || null) === home ? (spec.groupPath || g.chain) : [];
+  }
+  function groupAbove(gid) {
+    var g = groupById[gid];
+    return g ? g.chain.slice(0, -1) : [];
+  }
+  function groupHomeOf(g) { return g.subsystem ? { kind: 'subsystem', id: g.subsystem } : { kind: 'system', id: null }; }
 
   // ---- ownership hierarchy ----------------------------------------------------
   function topSubsystems() {
@@ -1283,7 +1448,7 @@ var MODEL = __MODEL_JSON__;
     var c = compById[compId];
     return c && PATTERN_TYPES[c.componentType] ? c.owns.map(function (id) { return compById[id]; }).filter(Boolean) : [];
   }
-  function childrenOf(scope) {
+  function plainChildrenOf(scope) {
     var out = [];
     if (scope.kind === 'system') {
       topSubsystems().forEach(function (s) { out.push({ kind: 'subsystem', id: s.id }); });
@@ -1293,12 +1458,74 @@ var MODEL = __MODEL_JSON__;
     } else if (scope.kind === 'component') {
       memberCompsOf(scope.id).forEach(function (c) { out.push({ kind: 'component', id: c.id }); });
     }
-    out.forEach(function (e) {
-      e.hasKids = e.kind === 'subsystem'
-        ? (childSubsOf(e.id).length + childCompsOf(e.id).length) > 0
-        : memberCompsOf(e.id).length > 0;
+    return out;
+  }
+  // A group's own view: the members that sit directly in it and the groups directly under it.
+  function groupKidsOf(g) {
+    var out = [];
+    plainChildrenOf(groupHomeOf(g)).forEach(function (e) {
+      var chain = entryGroupChain(e);
+      if (chain.length && chain[chain.length - 1] === g.id) out.push(e);
+    });
+    (MODEL.groups || []).forEach(function (x) {
+      if (x.chain.length === g.chain.length + 1 && x.chain[x.chain.length - 2] === g.id) out.push({ kind: 'group', id: x.id });
     });
     return out;
+  }
+  function childrenOf(scope) {
+    var out;
+    if (scope.kind === 'group') {
+      out = groupById[scope.id] ? groupKidsOf(groupById[scope.id]) : [];
+    } else {
+      out = plainChildrenOf(scope);
+      if (scope.kind === 'system' || scope.kind === 'subsystem') {
+        out = out.filter(function (e) { return entryGroupChain(e).length === 0; });
+        (MODEL.groups || []).forEach(function (g) {
+          if (g.chain.length === 1 && (g.subsystem || null) === (scope.kind === 'system' ? null : scope.id)) out.push({ kind: 'group', id: g.id });
+        });
+      }
+    }
+    out.forEach(function (e) {
+      e.hasKids = e.kind === 'group'
+        ? groupKidsOf(groupById[e.id]).length > 0
+        : e.kind === 'subsystem'
+          ? (childSubsOf(e.id).length + childCompsOf(e.id).length) > 0
+          : memberCompsOf(e.id).length > 0;
+    });
+    return out;
+  }
+  // Every subsystem and component sitting in a group or beneath it (never the groups themselves).
+  function groupMemberEntries(gid) {
+    var out = [];
+    MODEL.subsystems.forEach(function (s) { if (entryGroupChain({ kind: 'subsystem', id: s.id }).indexOf(gid) >= 0) out.push({ kind: 'subsystem', id: s.id }); });
+    MODEL.components.forEach(function (c) { if (entryGroupChain({ kind: 'component', id: c.id }).indexOf(gid) >= 0) out.push({ kind: 'component', id: c.id }); });
+    return out;
+  }
+  // The findings of a group's members (a subsystem member brings its components' with it), so a
+  // closed group never hides what is wrong inside it.
+  function groupIssuesOf(gid) {
+    var list = [];
+    groupMemberEntries(gid).forEach(function (m) {
+      (issuesBySpec[m.id] || []).forEach(function (i) { list.push(i); });
+      MODEL.components.forEach(function (c) {
+        var inside = m.kind === 'subsystem'
+          ? (c.subsystem === m.id || (c.subsystem || '').indexOf(m.id + '::') === 0)
+          : ownerChainOf(c).indexOf(m.id) >= 0;
+        if (inside) (issuesBySpec[c.id] || []).forEach(function (i) { list.push(i); });
+      });
+    });
+    return list;
+  }
+  function groupIssueMark(gid) {
+    if (!state.showIssues) return '';
+    var list = groupIssuesOf(gid);
+    if (!list.length) return '';
+    return list.some(function (i) { return i.severity !== 'notice'; }) ? ' hasIssue' : ' hasNotice';
+  }
+  function groupCountLabel(gid) {
+    var g = groupById[gid], n = groupMemberEntries(gid).length;
+    var unit = g && g.holds === 'subsystems' ? 'subsystem' : 'component';
+    return n + ' ' + unit + (n === 1 ? '' : 's');
   }
   function subsystemChainOf(comp) {
     var segs = comp.subsystem.split('::');
@@ -1312,7 +1539,24 @@ var MODEL = __MODEL_JSON__;
     while (cur && cur.owner) { out.unshift(cur.owner); cur = compById[cur.owner]; }
     return out;
   }
+  // The child of a scope that holds a component: with groups, the closed group node on the way down.
   function childOfScopeContaining(compId, scope) {
+    if (scope.kind === 'group') {
+      var g = groupById[scope.id];
+      var inHome = g ? plainChildContaining(compId, groupHomeOf(g)) : null;
+      if (!inHome) return null;
+      var chain = entryGroupChain(inHome), at = chain.indexOf(g.id);
+      if (at < 0) return null;
+      return at === chain.length - 1 ? inHome : { kind: 'group', id: chain[at + 1] };
+    }
+    var child = plainChildContaining(compId, scope);
+    if (child && (scope.kind === 'system' || scope.kind === 'subsystem')) {
+      var top = entryGroupChain(child);
+      if (top.length) return { kind: 'group', id: top[0] };
+    }
+    return child;
+  }
+  function plainChildContaining(compId, scope) {
     var c = compById[compId];
     // A consumption edge may land on a referenced project's node itself (stage 8).
     if (!c) return scope.kind === 'system' && subById[compId] ? { kind: 'subsystem', id: compId } : null;
@@ -1332,8 +1576,31 @@ var MODEL = __MODEL_JSON__;
     if (pos < 0 || pos === chain.length - 1) return null;
     return { kind: 'component', id: chain[pos + 1] };
   }
-  function anchorNodeId(entry) { return entry.kind === 'subsystem' ? SN(entry.id) : CN(entry.id); }
+  function anchorNodeId(entry) { return entry.kind === 'subsystem' ? SN(entry.id) : entry.kind === 'group' ? GN(entry.id) : CN(entry.id); }
+  // What encloses an entry, nearest first: its groups, then the subsystem, owner or home it lives in, and so on up (never the system).
+  function contextsAbove(entry) {
+    var out = [];
+    var chain = entry.kind === 'group' ? groupAbove(entry.id) : entryGroupChain(entry);
+    for (var gi = chain.length - 1; gi >= 0; gi--) out.push({ kind: 'group', id: chain[gi] });
+    var up = null;
+    if (entry.kind === 'group') {
+      var hg = groupById[entry.id];
+      if (hg && hg.subsystem) up = { kind: 'subsystem', id: hg.subsystem };
+    } else if (entry.kind === 'subsystem') {
+      var cutU = entry.id.lastIndexOf('::');
+      if (cutU >= 0) up = { kind: 'subsystem', id: entry.id.slice(0, cutU) };
+    } else {
+      var uc = compById[entry.id];
+      if (uc) up = uc.owner ? { kind: 'component', id: uc.owner } : { kind: 'subsystem', id: uc.subsystem };
+    }
+    if (up) {
+      out.push(up);
+      contextsAbove(up).forEach(function (x) { out.push(x); });
+    }
+    return out;
+  }
   function nameOf(entry) {
+    if (entry.kind === 'group') { var gd = groupById[entry.id]; return gd ? gd.name : entry.id; }
     if (entry.kind === 'subsystem') { var s = subById[entry.id]; return s ? s.name + (s.storage ? '\\n\\u29C9 ' + s.storage : '') : entry.id; }
     var c = compById[entry.id]; return c ? c.name : entry.id;
   }
@@ -1375,7 +1642,7 @@ var MODEL = __MODEL_JSON__;
     theme: (typeof opts !== 'undefined' && opts && opts.theme) ? (opts.theme === 'light' ? 'light' : 'syw') : (saved.theme === 'light' ? 'light' : 'syw'),
     typesDetail: ['full', 'fields', 'keys', 'names'].indexOf(saved.typesDetail) >= 0 ? saved.typesDetail : 'full',
     typesRenderAll: false,
-    layout: ['layered', 'force', 'concentric', 'grid'].indexOf(saved.layout) >= 0 ? saved.layout : 'layered',
+    layout: ['layered', 'topdown', 'force', 'concentric', 'grid'].indexOf(saved.layout) >= 0 ? saved.layout : 'layered',
     lineStyle: ['bezier', 'straight', 'taxi'].indexOf(saved.lineStyle) >= 0 ? saved.lineStyle : configuredLineStyle,
     panelOpen: typeof saved.panelOpen === 'boolean' ? saved.panelOpen : !(inBrowser && window.innerWidth < 900),
     panelWidth: typeof saved.panelWidth === 'number' ? saved.panelWidth : 380,
@@ -1383,6 +1650,16 @@ var MODEL = __MODEL_JSON__;
   // Set by buildTypeElements when the ERD is degraded for performance (huge
   // scopes); consumed by renderTypesNotice to explain the level-of-detail.
   var typesNotice = '';
+  // Review marks and copy references (host hooks, dev page only): the component ids the changes under
+  // review touch, and the reference builders + clipboard hook. Without the hooks no copy button shows.
+  var changedSet = {};
+  if (typeof opts !== 'undefined' && opts && opts.changedComponents) opts.changedComponents.forEach(function (id) { changedSet[id] = true; });
+  // The toolbar's "Changes only" toggle (host hook, dev page only): shown while changes are marked.
+  var CHANGES_TOGGLE = !!(typeof opts !== 'undefined' && opts && opts.changesToggle);
+  var changesOnly = false;
+  // The highest open agent-review finding severity per component (the dev page's review), drawn as a dot.
+  var findingMarkSet = {};
+  var REFS = (typeof opts !== 'undefined' && opts && opts.refs && typeof opts.onCopyRef === 'function') ? opts.refs : null;
   // Stage J: true while openRoute is applying a URL-driven view change, so the
   // onViewChange callback is suppressed and we do not loop URL -> engine -> URL.
   var applyingRoute = false;
@@ -1486,7 +1763,11 @@ var MODEL = __MODEL_JSON__;
   function matches(entry) {
     if (!state.query) return true;
     var q = state.query.toLowerCase();
-    return entry.id.toLowerCase().indexOf(q) >= 0 || nameOf(entry).toLowerCase().indexOf(q) >= 0;
+    if (entry.id.toLowerCase().indexOf(q) >= 0 || nameOf(entry).toLowerCase().indexOf(q) >= 0) return true;
+    // A closed group holds what matches: it stays lit while a member does.
+    return entry.kind === 'group' && groupMemberEntries(entry.id).some(function (m) {
+      return m.id.toLowerCase().indexOf(q) >= 0 || nameOf(m).toLowerCase().indexOf(q) >= 0;
+    });
   }
 
   // ---- themes (solid fills, WCAG AA text contrast) ------------------------------
@@ -1535,6 +1816,10 @@ var MODEL = __MODEL_JSON__;
     },
   };
 
+  // A finding-severity dot as an image (a filled circle with a light ring, critical drawn larger).
+  function sevDotImage(color) {
+    return 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"><circle cx="6" cy="6" r="4.6" fill="' + color + '" stroke="#ffffff" stroke-width="1.4"/></svg>');
+  }
   function buildStyle(t) {
     var routingStyle = state.lineStyle === 'taxi'
       ? { 'curve-style': 'taxi', 'taxi-direction': 'horizontal', 'taxi-turn': 54, 'taxi-turn-min-distance': 34 }
@@ -1560,6 +1845,7 @@ var MODEL = __MODEL_JSON__;
       { selector: '.adapter', style: { 'background-color': t.stereo.adapter.fill, 'border-color': t.stereo.adapter.stroke, color: t.stereo.adapter.text } },
       { selector: '.patternLeaf', style: { 'background-color': t.stereo.patternLeaf.fill, 'border-color': t.stereo.patternLeaf.stroke, color: t.stereo.patternLeaf.text, 'border-style': 'dashed' } },
       { selector: '.subsysBox', style: { 'background-color': t.subFill, 'border-color': t.subStroke, color: t.subText, 'font-weight': 'bold', 'font-size': 12.5 } },
+      { selector: '.groupBox', style: { 'border-style': 'double', 'border-width': 4 } },
       { selector: 'node.public', style: { 'border-width': 3.5 } },
       { selector: ':parent', style: { 'text-valign': 'top', 'text-halign': 'center', 'font-size': 12, 'font-weight': 'bold', 'text-margin-y': -5, padding: '10px', 'background-opacity': 1 } },
       { selector: '.inner', style: { 'background-color': t.innerFill, 'border-color': t.innerStroke, 'border-width': 1.2, 'font-size': 9.5, color: t.innerText } },
@@ -1605,13 +1891,28 @@ var MODEL = __MODEL_JSON__;
       // declaration thin, grey and dotted (after health, so the weight wins).
       { selector: 'edge.k-uses', style: { width: 1.1, 'arrow-scale': 0.7, 'line-color': t.weakEdge, 'target-arrow-color': t.weakEdge } },
       { selector: 'edge.k-declared', style: { width: 1, 'arrow-scale': 0.65, 'line-color': t.weakEdge, 'target-arrow-color': t.weakEdge, 'line-style': 'dotted' } },
+      // An implements edge is a UML realization: dashed, and the hollow head is drawn by the line overlay.
+      { selector: 'edge.k-implements', style: { width: 1.4, 'line-style': 'dashed', 'line-color': t.pageEdge, 'target-arrow-color': t.pageEdge } },
+      // An abstraction: an italic name and an «abstract» tag (the label), the box otherwise unchanged.
+      { selector: '.abstractNode', style: { 'font-style': 'italic' } },
       { selector: '.extProject', style: { 'border-style': 'dashed' } },
       { selector: 'edge.stubHover', style: { 'line-color': t.selGlow, 'target-arrow-color': t.selGlow, width: 2.6, opacity: 1, 'z-compound-depth': 'top' } },
+      { selector: '.hlDim', style: { opacity: 0.18 } },
       { selector: '.dimmed', style: { opacity: 0.13 } },
       { selector: '.hasIssue', style: { 'border-color': t.issue, 'border-style': 'dashed', 'border-width': 3 } },
       // Notices only: the node keeps its own border colour and width (no layout
       // nudge), drawn dotted so it reads as noted rather than failing.
       { selector: '.hasNotice', style: { 'border-style': 'dotted' } },
+      // A component the changes under review touch: a quiet amber halo beneath the box (an underlay,
+      // so geometry never moves), distinct from the cyan/blue selection overlay.
+      { selector: '.changedNode', style: { 'underlay-color': t.warn, 'underlay-opacity': 0.34, 'underlay-padding': 5, 'underlay-shape': 'round-rectangle' } },
+      // The highest open agent-review finding on a component: a small dot in the box's top-right corner (a
+      // background image, so geometry never moves). Critical and error red, warning amber, note grey.
+      { selector: '.sevDot', style: { 'background-width': 11, 'background-height': 11, 'background-position-x': '100%', 'background-position-y': '0%', 'background-offset-x': -4, 'background-offset-y': 4, 'background-fit': 'none', 'background-clip': 'none', 'background-image-opacity': 1 } },
+      { selector: '.sevDot.sev-critical', style: { 'background-image': sevDotImage(t.relBad) } },
+      { selector: '.sevDot.sev-error', style: { 'background-image': sevDotImage(t.relBad) } },
+      { selector: '.sevDot.sev-warning', style: { 'background-image': sevDotImage(t.warn) } },
+      { selector: '.sevDot.sev-note', style: { 'background-image': sevDotImage(t.relUnknown) } },
       // Overlay only (no border) — a border changes node geometry, which nudges
       // the compound parent and makes hover flicker; overlay never affects layout.
       { selector: '.sel', style: { 'overlay-color': t.selGlow, 'overlay-opacity': 0.34, 'overlay-padding': 6 } },
@@ -1645,6 +1946,10 @@ var MODEL = __MODEL_JSON__;
         'background-color': t.subFill, 'border-color': t.subStroke, color: t.subText,
         'font-weight': 'bold', 'font-size': 12, 'border-width': 2, 'text-wrap': 'wrap',
       }},
+      // A box that holds boxes keeps its border and name here, but its fill is
+      // painted by the edge overlay, under the lines (containerFill): drawn here,
+      // above the overlay, it would hide every line inside it.
+      { selector: ':parent', style: { 'background-opacity': 0 } },
     ];
   }
 
@@ -1659,6 +1964,7 @@ var MODEL = __MODEL_JSON__;
   var HEALTH_GLYPH = { ok: '\\u2713', drifted: '\\u0394', incompatible: '\\u2715', unavailable: '?' };
   var HAS_CONSUMPTION = MODEL.edges.some(function (e) { return !!e.consumption; });
   var HAS_WEAK = MODEL.edges.some(function (e) { return e.kind === 'uses' || e.kind === 'declared'; });
+  var HAS_IMPLEMENTS = MODEL.edges.some(function (e) { return e.kind === 'implements'; });
   function edgeHealth(edge) {
     var r = edge.relation ? REL_BY_ID[edge.relation] : null;
     return r ? r.health : (HAS_RELATIONS ? 'unavailable' : null);
@@ -1723,6 +2029,7 @@ var MODEL = __MODEL_JSON__;
   // app): never in a standalone file or on a shared page, which have none.
   function openProjectButton(s) {
     if (!s.recordId || typeof opts === 'undefined' || !opts || typeof opts.onOpenProject !== 'function') return '';
+    if (opts.currentProjectId && opts.currentProjectId === s.recordId) return '';
     return '<div class="openbtn"><button class="tbtn" data-openproject-id="' + esc(s.recordId) + '">Open project \\u2197</button></div>';
   }
 
@@ -1739,8 +2046,11 @@ var MODEL = __MODEL_JSON__;
       '<span style="color:' + t.cross + '">red</span> = boundary hop · double-click = open<br>' +
       'on select: <span style="color:' + t.selGlow + '">\\u2192 depends on</span>&nbsp; <span style="color:' + t.warn + '">\\u2190 used by</span>' +
       (state.dataCoupling ? '&nbsp; · &nbsp;<span style="color:' + t.typeV.stroke + '">- - \\u25B8 uses models</span>' : '') +
+      (HAS_IMPLEMENTS ? '<br><span style="color:' + t.pageEdge + '">- - \u25B7 dashed, hollow head</span> = implements an abstraction' : '') +
       (HAS_WEAK ? '<br><span style="color:' + t.weakEdge + '">thin grey</span> = uses a type of that project · <span style="color:' + t.weakEdge + '">\u00B7\u00B7\u00B7 dotted</span> = declared, nothing used yet' : '') +
-      relationLegend(t);
+      relationLegend(t) +
+      (Object.keys(changedSet).length ? '<br><span style="color:' + t.warn + '">\\u25A3 amber halo</span> = touched by the changes under review' : '') +
+      (Object.keys(findingMarkSet).length ? '<br><span style="color:' + t.relBad + '">\\u25CF</span> <span style="color:' + t.warn + '">\\u25CF</span> <span style="color:' + t.relUnknown + '">\\u25CF</span> dot = the highest open agent-review finding (error, warning, note)' : '');
   }
 
   // ---- view layout ---------------------------------------------------------------
@@ -1812,37 +2122,23 @@ var MODEL = __MODEL_JSON__;
       var b = childOfScopeContaining(edge.to, scope);
       if (!a || !b) return;
       var ak = a.kind + ':' + a.id, bk = b.kind + ':' + b.id;
+      if (edge.kind === 'implements') return; // a relation of the design: never moves a box
       if (!size[ak] || !size[bk] || ak === bk) return;
       intra[ak + '=>' + bk] = 1;
     });
-    var layer = {};
-    function calc(k, stack) {
-      var key = kidKey(k);
-      if (layer[key] !== undefined) return layer[key];
-      if (stack[key]) return 0;
-      stack[key] = 1;
-      var l = 0;
-      if (k.kind === 'component') {
-        var c = compById[k.id];
-        if (c && (c.componentType === 'Portal' || c.componentType === 'Observer')) { layer[key] = 0; delete stack[key]; return 0; }
-      }
-      Object.keys(intra).forEach(function (ek) {
-        var cut = ek.indexOf('=>');
-        if (ek.slice(cut + 2) !== key) return;
-        var srcKid = kids.filter(function (x) { return kidKey(x) === ek.slice(0, cut); })[0];
-        if (srcKid) l = Math.max(l, calc(srcKid, stack) + 1);
-      });
-      delete stack[key];
-      layer[key] = l;
-      return l;
-    }
-    kids.forEach(function (k) { calc(k, {}); });
+    // Depth over the links between the direct children (render step 3).
+    var dIds = kids.map(kidKey), dByKey = {}, dLinks = [];
+    kids.forEach(function (k) { dByKey[kidKey(k)] = k; });
+    Object.keys(intra).forEach(function (ek) { var cut = ek.indexOf('=>'); dLinks.push({ src: ek.slice(0, cut), tgt: ek.slice(cut + 2) }); });
+    var layer = callDepths(dIds, dLinks, function (key) { return isEntrypoint(dByKey[key]); });
+    var dDeg = linkCounts(dIds, dLinks);
+    var dSize = function (key) { return { w: size[key].w, h: size[key].h }; };
     var tiles = [], contentW = 0, contentH = 0;
     if (state.layout === 'grid') {
       // Row packing by ACTUAL tile size (the fixed per-column grid assumed
-      // uniform tiles); the target row width follows the tile count, widened
-      // to at least the widest single tile.
-      var gsorted = kids.slice().sort(function (a, b) { return a.id < b.id ? -1 : 1; });
+      // uniform tiles), most-linked first; the target row width follows the
+      // tile count, widened to at least the widest single tile.
+      var gsorted = kids.slice().sort(function (a, b) { return (dDeg[kidKey(b)] - dDeg[kidKey(a)]) || (a.id < b.id ? -1 : 1); });
       var target = Math.max(1, Math.ceil(Math.sqrt(kids.length))) * (INNER_W + INNER_GAPX);
       kids.forEach(function (k) { var s0 = size[kidKey(k)]; if (s0.w > target) target = s0.w; });
       var gx = 0, gy = 0, rowH = 0;
@@ -1855,20 +2151,14 @@ var MODEL = __MODEL_JSON__;
         if (gx - INNER_GAPX > contentW) contentW = gx - INNER_GAPX;
         if (gy + rowH > contentH) contentH = gy + rowH;
       });
-    } else if (state.layout === 'concentric' || state.layout === 'force') {
-      var ideg = {};
-      kids.forEach(function (k) { ideg[kidKey(k)] = 0; });
-      Object.keys(intra).forEach(function (ek) {
-        var cut2 = ek.indexOf('=>');
-        var sk = ek.slice(0, cut2), tk = ek.slice(cut2 + 2);
-        if (ideg[sk] !== undefined) ideg[sk]++;
-        if (ideg[tk] !== undefined) ideg[tk]++;
-      });
-      var rel = concentricPositions(
-        kids.map(kidKey),
-        function (key) { return ideg[key] || 0; },
-        function (key) { return { w: size[key].w, h: size[key].h }; }
-      );
+    } else {
+      var rel;
+      if (state.layout === 'concentric' || state.layout === 'force') {
+        rel = concentricPositions(dIds, function (key) { return dDeg[key] || 0; }, dSize, 1, function (key) { return layer[key] || 0; }, dLinks);
+      } else {
+        var deepRows = state.layout === 'topdown';
+        rel = depthPositions(dIds, dLinks, layer, dSize, deepRows, deepRows ? 24 : INNER_GAPX, deepRows ? 16 : INNER_GAPY).pos;
+      }
       // Normalise by the tiles' BOUNDING BOX (not just the centres) so a wide
       // nested container on the rim still clears the container's left/top pad.
       var minL = Infinity, minT = Infinity;
@@ -1885,26 +2175,6 @@ var MODEL = __MODEL_JSON__;
         if (cx + s2.w / 2 > contentW) contentW = cx + s2.w / 2;
         if (cyy + s2.h / 2 > contentH) contentH = cyy + s2.h / 2;
       });
-    } else {
-      // Layered dependency columns: the column is as wide as its widest tile,
-      // and each tile advances by ITS OWN height.
-      var cols = {};
-      kids.forEach(function (k) { var l = layer[kidKey(k)] || 0; (cols[l] = cols[l] || []).push(k); });
-      var colKeys = Object.keys(cols).map(Number).sort(function (a, b) { return a - b; });
-      var x = 0;
-      colKeys.forEach(function (ck) {
-        var col = cols[ck].sort(function (a, b) { return a.id < b.id ? -1 : 1; });
-        var colW = 0, y = 0;
-        col.forEach(function (k) { var s3 = size[kidKey(k)]; if (s3.w > colW) colW = s3.w; });
-        col.forEach(function (k) {
-          var s = size[kidKey(k)];
-          tiles.push({ kid: k, x: x + colW / 2, y: y + s.h / 2, w: s.w, h: s.h, sub: s.sub });
-          y += s.h + INNER_GAPY;
-        });
-        if (y - INNER_GAPY > contentH) contentH = y - INNER_GAPY;
-        x += colW + INNER_GAPX;
-      });
-      contentW = x - INNER_GAPX;
     }
     tiles.forEach(function (t) { t.x += PADI; t.y += HEAD_H; });
     return { tiles: tiles, w: contentW + 2 * PADI, h: HEAD_H + contentH + PADI };
@@ -1982,6 +2252,7 @@ var MODEL = __MODEL_JSON__;
     var direct = {}, directTopCount = {}, ports = {};
     function portRec(aid) { return ports[aid] = ports[aid] || { extIn: {}, extOut: {}, stubs: {} }; }
     MODEL.edges.forEach(function (edge) {
+      if (edge.kind === 'implements') return; // drawn between the boxes of a view, never as a deep leaf line
       var a = directEnd(edge.from), b = directEnd(edge.to);
       if (a && b && (a.deep || b.deep) && a.node !== b.node) {
         // Drawn as ONE direct line — never ALSO as ports/stubs (dedupe rule).
@@ -2072,77 +2343,42 @@ var MODEL = __MODEL_JSON__;
         edges[pBaseIn + edge.from + '=>' + IN(b.kind, b.id)] = { src: pBaseIn + edge.from, tgt: IN(b.kind, b.id), stub: true };
       }
     });
-    // layering
-    var layer = {};
-    function calc(k, stack) {
-      var key = IN(k.kind, k.id);
-      if (layer[key] !== undefined) return layer[key];
-      if (stack[key]) return 0;
-      stack[key] = 1;
-      var l = 0;
-      if (k.kind === 'component') {
-        var c = compById[k.id];
-        if (c && (c.componentType === 'Portal' || c.componentType === 'Observer')) { layer[key] = 0; delete stack[key]; return 0; }
-      }
-      Object.keys(edges).forEach(function (ek) {
-        var e = edges[ek];
-        if (e.tgt !== key) return;
-        var srcKid = kids.filter(function (x) { return IN(x.kind, x.id) === e.src; })[0];
-        if (srcKid) l = Math.max(l, calc(srcKid, stack) + 1);
-      });
-      delete stack[key];
-      layer[key] = l;
-      return l;
-    }
-    kids.forEach(function (k) { calc(k, {}); });
-    var cols = {};
-    kids.forEach(function (k) { var l = layer[IN(k.kind, k.id)] || 0; (cols[l] = cols[l] || []).push(k); });
-    var colKeys = Object.keys(cols).map(Number).sort(function (a, b) { return a - b; });
+    // Depth over the links between the children (render step 3).
+    var kidKey = function (k) { return IN(k.kind, k.id); };
+    var ids = kids.map(kidKey), byKey = {};
+    kids.forEach(function (k) { byKey[kidKey(k)] = k; });
+    var innerLinks = [];
+    Object.keys(edges).forEach(function (ek) { var e = edges[ek]; if (byKey[e.src] && byKey[e.tgt]) innerLinks.push({ src: e.src, tgt: e.tgt }); });
+    var layer = callDepths(ids, innerLinks, function (id) { return isEntrypoint(byKey[id]); });
+    var ideg = linkCounts(ids, innerLinks);
     var inIds = Object.keys(extIn).sort(), outIds = Object.keys(extOut).sort();
     var hasIn = inIds.length > 0, hasOut = outIds.length > 0;
     var PROXY_W = 22, PROXY_H = 22, PROXY_GAP = 8;
     // Inner tile placement mirrors the diagram's chosen layout (ports still flank
-    // the box on the left/right). Layered keeps the dependency columns; Grid and
-    // Concentric re-place the children; Force approximates with Concentric (a
-    // physics sim can't run inside a build-time sub-layout).
+    // the box on the left/right): Layered's depth columns, Top-down's depth rows,
+    // Grid's rows by link count, Concentric's rings; Force approximates with
+    // Concentric (a physics sim can't run inside a build-time sub-layout).
     var leftPad = PADI + (hasIn ? PROXY_W + INNER_GAPX : 0);
-    var tiles = [], x, maxH;
-    var kidKey = function (k) { return IN(k.kind, k.id); };
-    if (state.layout === 'grid' || state.layout === 'concentric' || state.layout === 'force') {
-      var ids = kids.map(kidKey), byKey = {};
-      kids.forEach(function (k) { byKey[kidKey(k)] = k; });
-      var rel;
-      if (state.layout === 'grid') {
-        rel = {};
-        var per = Math.max(1, Math.ceil(Math.sqrt(ids.length)));
-        ids.slice().sort().forEach(function (id, idx) { rel[id] = { x: (idx % per) * (INNER_W + INNER_GAPX), y: Math.floor(idx / per) * (INNER_H + INNER_GAPY) }; });
-      } else {
-        var ideg = {};
-        ids.forEach(function (id) { ideg[id] = 0; });
-        Object.keys(edges).forEach(function (ek) { var e = edges[ek]; if (ideg[e.src] !== undefined) ideg[e.src]++; if (ideg[e.tgt] !== undefined) ideg[e.tgt]++; });
-        rel = concentricPositions(ids, function (id) { return ideg[id] || 0; }, function () { return { w: INNER_W, h: INNER_H }; });
-      }
-      var minX = Infinity, minY = Infinity;
-      ids.forEach(function (id) { var p = rel[id] || { x: 0, y: 0 }; if (p.x < minX) minX = p.x; if (p.y < minY) minY = p.y; });
-      if (minX === Infinity) { minX = 0; minY = 0; }
-      tiles = ids.map(function (id) { var p = rel[id] || { x: 0, y: 0 }; return { kid: byKey[id], x: leftPad + (p.x - minX) + INNER_W / 2, y: HEAD_H + (p.y - minY) + INNER_H / 2 }; });
-      var maxRight = leftPad + INNER_W, maxBottom = HEAD_H + INNER_H;
-      tiles.forEach(function (t) { maxRight = Math.max(maxRight, t.x + INNER_W / 2); maxBottom = Math.max(maxBottom, t.y + INNER_H / 2); });
-      x = maxRight + INNER_GAPX;
-      maxH = maxBottom + INNER_GAPY;
+    var tiles = [], x, maxH, rel;
+    var tileSize = function () { return { w: INNER_W, h: INNER_H }; };
+    if (state.layout === 'grid') {
+      rel = {};
+      var per = Math.max(1, Math.ceil(Math.sqrt(ids.length)));
+      ids.slice().sort(function (a, b) { return (ideg[b] - ideg[a]) || (a < b ? -1 : 1); }).forEach(function (id, idx) { rel[id] = { x: (idx % per) * (INNER_W + INNER_GAPX), y: Math.floor(idx / per) * (INNER_H + INNER_GAPY) }; });
+    } else if (state.layout === 'concentric' || state.layout === 'force') {
+      rel = concentricPositions(ids, function (id) { return ideg[id] || 0; }, tileSize, 1, function (id) { return layer[id] || 0; }, innerLinks);
     } else {
-      x = leftPad; maxH = 0;
-      colKeys.forEach(function (ck) {
-        var col = cols[ck].sort(function (a, b) { return a.id < b.id ? -1 : 1; });
-        var y = HEAD_H;
-        col.forEach(function (k) {
-          tiles.push({ kid: k, x: x + INNER_W / 2, y: y + INNER_H / 2 });
-          y += INNER_H + INNER_GAPY;
-        });
-        maxH = Math.max(maxH, y);
-        x += INNER_W + INNER_GAPX;
-      });
+      var innerRows = state.layout === 'topdown';
+      rel = depthPositions(ids, innerLinks, layer, tileSize, innerRows, innerRows ? 24 : INNER_GAPX, innerRows ? 16 : INNER_GAPY).pos;
     }
+    var minX = Infinity, minY = Infinity;
+    ids.forEach(function (id) { var p = rel[id] || { x: 0, y: 0 }; if (p.x < minX) minX = p.x; if (p.y < minY) minY = p.y; });
+    if (minX === Infinity) { minX = 0; minY = 0; }
+    tiles = ids.map(function (id) { var p = rel[id] || { x: 0, y: 0 }; return { kid: byKey[id], x: leftPad + (p.x - minX) + INNER_W / 2, y: HEAD_H + (p.y - minY) + INNER_H / 2 }; });
+    var maxRight = leftPad + INNER_W, maxBottom = HEAD_H + INNER_H;
+    tiles.forEach(function (t) { maxRight = Math.max(maxRight, t.x + INNER_W / 2); maxBottom = Math.max(maxBottom, t.y + INNER_H / 2); });
+    x = maxRight + INNER_GAPX;
+    maxH = maxBottom + INNER_GAPY;
     var stackMax = Math.max(inIds.length, outIds.length);
     maxH = Math.max(maxH, HEAD_H + stackMax * PROXY_H + Math.max(0, stackMax - 1) * PROXY_GAP + INNER_GAPY);
     var midY = HEAD_H + Math.max(0, (maxH - HEAD_H - INNER_GAPY) / 2);
@@ -2162,14 +2398,14 @@ var MODEL = __MODEL_JSON__;
       edges: Object.keys(edges).map(function (k) { return edges[k]; }),
       proxies: stackPorts(inIds, extIn, pBaseIn, PADI + PROXY_W / 2, 'in')
         .concat(stackPorts(outIds, extOut, pBaseOut, outX + PROXY_W / 2, 'out')),
-      w: Math.max(x - INNER_GAPX + PADI, entry.kind === 'subsystem' ? SUBBOX_W : BOX_W),
+      w: Math.max(x - INNER_GAPX + PADI, entry.kind !== 'component' ? SUBBOX_W : BOX_W),
       h: maxH - INNER_GAPY + PADI,
     };
   }
 
   function sizeOf(entry, inner) {
     if (inner) return { w: inner.w, h: inner.h };
-    return entry.kind === 'subsystem' ? { w: SUBBOX_W, h: SUBBOX_H } : { w: BOX_W, h: BOX_H };
+    return entry.kind !== 'component' ? { w: SUBBOX_W, h: SUBBOX_H } : { w: BOX_W, h: BOX_H };
   }
 
   function viewEdges(scope, entries, edgeList) {
@@ -2203,7 +2439,10 @@ var MODEL = __MODEL_JSON__;
       } else {
         return;
       }
-      var key = src + '=>' + tgt;
+      // An implements edge is kept apart from any dependency between the same two boxes; a closed
+      // group's node takes one edge per outside endpoint and kind, each labelled with its count.
+      var key = src + '=>' + tgt + (edge.kind === 'implements' ? '#implements'
+        : ((a && a.kind === 'group') || (b && b.kind === 'group')) ? '#' + (edge.kind || 'depends') : '');
       if (!agg[key]) agg[key] = { src: src, tgt: tgt, n: 0, cross: false, ghost: ghost };
       agg[key].n++;
       // Folded edges keep their strongest kind.
@@ -2222,21 +2461,12 @@ var MODEL = __MODEL_JSON__;
     return { agg: agg, ghosts: ghosts };
   }
 
-  var KIND_RANK = { depends: 3, calls: 2, uses: 1, declared: 0 };
+  var KIND_RANK = { depends: 3, calls: 2, uses: 1, declared: 0, implements: -1 };
   function externalAnchorFor(compId, scope) {
     var c = compById[compId];
     // An edge landing on a project node: outside a system view it is a ghost of that node.
     if (!c) return subById[compId] ? { gid: 'x~subsystem~' + compId, kind: 'subsystem', id: compId, label: nameOf({ kind: 'subsystem', id: compId }) } : null;
-    var contexts = [];
-    if (scope.kind === 'component') {
-      var oc = compById[scope.id];
-      var chain = oc ? ownerChainOf(oc) : [];
-      for (var i = chain.length - 1; i >= 0; i--) contexts.push({ kind: 'component', id: chain[i] });
-      if (oc) subsystemChainOf(oc).reverse().forEach(function (sid) { contexts.push({ kind: 'subsystem', id: sid }); });
-    } else if (scope.kind === 'subsystem') {
-      var segs = scope.id.split('::');
-      for (var j = segs.length - 1; j >= 1; j--) contexts.push({ kind: 'subsystem', id: segs.slice(0, j).join('::') });
-    }
+    var contexts = scope.kind === 'system' ? [] : contextsAbove(scope);
     contexts.push({ kind: 'system', id: null });
     for (var k = 0; k < contexts.length; k++) {
       var child = childOfScopeContaining(compId, contexts[k]);
@@ -2335,8 +2565,13 @@ var MODEL = __MODEL_JSON__;
   // ring's radius is derived from the ACTUAL node sizes it must hold (so it is
   // only as spacious as needed, and dense rings grow), and a tied innermost tier
   // becomes a proper ring rather than a pile at the centre — only a lone top
-  // node truly sits at (0,0). Returns { id: {x, y} } (centres).
-  function concentricPositions(ids, degFn, sizeFn, aspectX, rankFn) {
+  // node truly sits at (0,0). With links (the component views, render step 3) a
+  // ring first takes its order (rankFn: entrypoints toward the top), then each
+  // box takes the slot nearest the average angle of the boxes it links with,
+  // swept outward and inward, and a ring grows until no two boxes overlap by
+  // their width and height where they stand. Without links (the ERD) the
+  // placement is as it always was. Returns { id: {x, y} } (centres).
+  function concentricPositions(ids, degFn, sizeFn, aspectX, rankFn, links) {
     aspectX = aspectX || 1; // >1 widens the rings into landscape ellipses
     if (!ids.length) return {};
     var sorted = ids.slice().sort(function (a, b) { return (degFn(b) - degFn(a)) || (a < b ? -1 : 1); });
@@ -2348,45 +2583,296 @@ var MODEL = __MODEL_JSON__;
       rings.push(sorted.slice(idx, idx + cap));
       idx += cap; rn++;
     }
-    var pos = {}, prevRadius = 0, prevMaxDim = 0;
     var RING_GAP = 80, ARC_GAP = 70;
+    // Each ring: its radius by the chord and ring-gap rules, and its slot angles.
+    var radii = [], slots = [], order = [], dims = [], prevRadius = 0, prevMaxDim = 0;
     rings.forEach(function (members, ri) {
       var maxDim = 0, maxW = 0;
       members.forEach(function (id) { var s = sizeFn(id); if (Math.max(s.w, s.h) > maxDim) maxDim = Math.max(s.w, s.h); if (s.w > maxW) maxW = s.w; });
-      var n = members.length;
-      var radius;
-      if (ri === 0 && n === 1) {
-        radius = 0;
-      } else {
+      var n = members.length, radius;
+      if (ri === 0 && n === 1) radius = 0;
+      else {
         // Chord constraint: adjacent nodes on the ring must clear each other's
         // width, so the radius is derived from the actual node width — not an
         // arc-length estimate (which under-sizes small rings and overlaps).
         var chordR = n >= 2 ? (maxW + ARC_GAP) / (2 * Math.sin(Math.PI / n)) : 0;
         radius = Math.max(chordR, prevRadius + prevMaxDim / 2 + maxDim / 2 + RING_GAP);
       }
-      if (radius === 0) {
-        members.forEach(function (id) { pos[id] = { x: 0, y: 0 }; });
-      } else if (rankFn) {
+      var angs = [], ord = members.slice();
+      if (rankFn) {
         // Flow order: sort the ring by rank (entrypoints first) and lay it out
         // from TOP to BOTTOM on both sides — so entrypoints sit at the top and
         // leaves at the bottom, at the same density (no new overlap).
-        var ordered = members.slice().sort(function (a, b) { return (rankFn(a) - rankFn(b)) || (a < b ? -1 : 1); });
+        ord.sort(function (a, b) { return (rankFn(a) - rankFn(b)) || (a < b ? -1 : 1); });
         var mL = Math.ceil(n / 2), mR = n - mL;
-        ordered.forEach(function (id, i) {
-          var ang = (i % 2 === 0)
+        for (var i = 0; i < n; i++) {
+          angs.push((i % 2 === 0)
             ? -Math.PI / 2 - ((i / 2) + 0.5) / mL * Math.PI          // left column, top → bottom
-            : -Math.PI / 2 + (((i - 1) / 2) + 0.5) / Math.max(1, mR) * Math.PI; // right column
-          pos[id] = { x: Math.cos(ang) * radius * aspectX, y: Math.sin(ang) * radius };
-        });
+            : -Math.PI / 2 + (((i - 1) / 2) + 0.5) / Math.max(1, mR) * Math.PI); // right column
+        }
       } else {
-        members.forEach(function (id, i) {
-          var ang = n === 1 ? -Math.PI / 2 : (i / n) * 2 * Math.PI - Math.PI / 2;
-          pos[id] = { x: Math.cos(ang) * radius * aspectX, y: Math.sin(ang) * radius };
-        });
+        for (var k = 0; k < n; k++) angs.push(n === 1 ? -Math.PI / 2 : (k / n) * 2 * Math.PI - Math.PI / 2);
       }
+      radii.push(radius); slots.push(angs); order.push(ord); dims.push(maxDim);
       prevRadius = radius; prevMaxDim = maxDim;
     });
+    var ang = {}, ringOf = {};
+    order.forEach(function (ord, ri) { ord.forEach(function (id, i) { ang[id] = slots[ri][i]; ringOf[id] = ri; }); });
+    if (links && links.length) {
+      var nb = {};
+      ids.forEach(function (id) { nb[id] = []; });
+      links.forEach(function (l) {
+        if (!nb[l.src] || !nb[l.tgt] || l.src === l.tgt) return;
+        nb[l.src].push(l.tgt); nb[l.tgt].push(l.src);
+      });
+      var norm = function (a) { while (a <= -Math.PI) a += 2 * Math.PI; while (a > Math.PI) a -= 2 * Math.PI; return a; };
+      // One ring: boxes take its slots one at a time, the box with the most placed
+      // neighbours first (a neighbour on another ring, or on this ring once it has
+      // its slot; the centre box has no angle), each the free slot nearest the
+      // average angle of those neighbours — or, with none, nearest its own angle.
+      var arrange = function (ri) {
+        var members = order[ri], n = members.length;
+        if (n < 2 || radii[ri] === 0) return;
+        var free = slots[ri].slice(), done = {}, inRing = {};
+        members.forEach(function (id) { inRing[id] = true; });
+        var anchorsOf = function (id) {
+          var list = [];
+          nb[id].forEach(function (o) {
+            if (radii[ringOf[o]] === 0 || (inRing[o] && !done[o])) return;
+            list.push(ang[o]);
+          });
+          return list;
+        };
+        for (var k = 0; k < n; k++) {
+          var pick = null, pickAnchors = null;
+          for (var m = 0; m < n; m++) {
+            var id = members[m];
+            if (done[id]) continue;
+            var an = anchorsOf(id);
+            if (pick === null || an.length > pickAnchors.length || (an.length === pickAnchors.length && nb[id].length > nb[pick].length)) { pick = id; pickAnchors = an; }
+          }
+          var want = ang[pick];
+          if (pickAnchors.length) {
+            var sx = 0, sy = 0;
+            pickAnchors.forEach(function (a) { sx += Math.cos(a); sy += Math.sin(a); });
+            if (sx || sy) want = Math.atan2(sy, sx);
+          }
+          var bi = 0;
+          for (var j = 1; j < free.length; j++) if (Math.abs(norm(free[j] - want)) < Math.abs(norm(free[bi] - want))) bi = j;
+          ang[pick] = free[bi];
+          free.splice(bi, 1);
+          done[pick] = true;
+        }
+      };
+      for (var pass = 0; pass < 3; pass++) {
+        if (pass % 2 === 0) for (var a1 = 0; a1 < rings.length; a1++) arrange(a1);
+        else for (var a2 = rings.length - 1; a2 >= 0; a2--) arrange(a2);
+      }
+    }
+    var pos = {};
+    var put = function (ri, radius) {
+      order[ri].forEach(function (id) { pos[id] = { x: Math.cos(ang[id]) * radius * aspectX, y: Math.sin(ang[id]) * radius }; });
+    };
+    if (!links || !links.length) {
+      order.forEach(function (ord, ri) { put(ri, radii[ri]); });
+      return pos;
+    }
+    // Grow each ring, inside out, until none of its boxes overlaps a box placed so
+    // far by width and height where it stands on the ellipse.
+    var GAP_X = 30, GAP_Y = 18, placed = [];
+    var clash = function (members) {
+      for (var i = 0; i < members.length; i++) {
+        var a = members[i], pa = pos[a], sa = sizeFn(a);
+        for (var j = 0; j < placed.length + i; j++) {
+          var b = j < placed.length ? placed[j] : members[j - placed.length];
+          if (b === a) continue;
+          var pb = pos[b], sb = sizeFn(b);
+          if (Math.abs(pa.x - pb.x) < (sa.w + sb.w) / 2 + GAP_X && Math.abs(pa.y - pb.y) < (sa.h + sb.h) / 2 + GAP_Y) return true;
+        }
+      }
+      return false;
+    };
+    var lastR = 0, lastDim = 0;
+    order.forEach(function (members, ri) {
+      var radius = radii[ri];
+      if (ri > 0 && radius > 0) radius = Math.max(radius, lastR + lastDim / 2 + dims[ri] / 2 + RING_GAP);
+      put(ri, radius);
+      for (var g = 0; g < 60 && radius > 0 && clash(members); g++) { radius *= 1.08; put(ri, radius); }
+      members.forEach(function (id) { placed.push(id); });
+      lastR = radius; lastDim = dims[ri];
+    });
     return pos;
+  }
+
+  // ---- depth ordering (render step 3) ---------------------------------------------
+  // Call depth over a view's links ({src, tgt} between ids, implements left out by the
+  // caller): an entrypoint (isEntry, or a box no link enters) is depth 0, every other box
+  // one below the deepest box linking into it, a cycle broken where it closes.
+  function callDepths(ids, links, isEntry) {
+    var into = {}, depth = {};
+    ids.forEach(function (id) { into[id] = []; });
+    links.forEach(function (l) { if (into[l.tgt] && into[l.src] && l.src !== l.tgt) into[l.tgt].push(l.src); });
+    function calc(id, stack) {
+      if (depth[id] !== undefined) return depth[id];
+      if (stack[id]) return 0;
+      if (isEntry(id)) { depth[id] = 0; return 0; }
+      stack[id] = 1;
+      var d = 0;
+      into[id].forEach(function (s) { d = Math.max(d, calc(s, stack) + 1); });
+      delete stack[id];
+      depth[id] = d;
+      return d;
+    }
+    ids.forEach(function (id) { calc(id, {}); });
+    return depth;
+  }
+  // Order each depth's boxes and give each its centre along the cross axis (y for
+  // Layered's columns, x for Top-down's rows). A link skipping depths takes a lane
+  // placeholder in each depth it skips, so the line routers find a gap there. Each box
+  // moves toward the average position of the boxes it links with, swept down and up:
+  // first the order (crossings), then the centres (a shared box centred under its
+  // callers). crossSize(id) is the box's extent along the cross axis. Answers
+  // { pos: { id: centre from 0 }, extent }.
+  var LANE_W = 26;
+  function orderDepths(ids, links, depth, crossSize, gap) {
+    var layers = [], size = {}, up = {}, down = {}, maxD = 0;
+    ids.forEach(function (id) { var d = depth[id] || 0; if (d > maxD) maxD = d; size[id] = crossSize(id); });
+    for (var d0 = 0; d0 <= maxD; d0++) layers.push([]);
+    ids.slice().sort().forEach(function (id) { layers[depth[id] || 0].push(id); });
+    function join(a, b) { (down[a] = down[a] || []).push(b); (up[b] = up[b] || []).push(a); }
+    var seen = {}, lanes = 0;
+    links.forEach(function (l) {
+      var a = l.src, b = l.tgt;
+      if (depth[a] === undefined || depth[b] === undefined || a === b) return;
+      if (depth[a] > depth[b]) { var t = a; a = b; b = t; }
+      var da = depth[a], db = depth[b];
+      if (da === db || seen[a + '=>' + b]) return;
+      seen[a + '=>' + b] = 1;
+      var prev = a;
+      for (var k = da + 1; k < db; k++) {
+        var lane = '~lane' + (lanes++);
+        size[lane] = LANE_W; layers[k].push(lane); join(prev, lane); prev = lane;
+      }
+      join(prev, b);
+    });
+    var frac = {};
+    function reindex(L) { L.forEach(function (id, i) { frac[id] = (i + 0.5) / L.length; }); }
+    layers.forEach(reindex);
+    function sweep(L, nb) {
+      var key = {}, at = {};
+      L.forEach(function (id, i) {
+        at[id] = i;
+        var ns = nb[id] || [];
+        if (!ns.length) { key[id] = frac[id]; return; }
+        var s = 0; ns.forEach(function (n) { s += frac[n]; }); key[id] = s / ns.length;
+      });
+      L.sort(function (a, b) { return (key[a] - key[b]) || (at[a] - at[b]); });
+      reindex(L);
+    }
+    // Crossings between depth d and d+1 (every link joins neighbouring depths once lanes are in).
+    var ix = {};
+    function reix() { layers.forEach(function (L) { L.forEach(function (id, i) { ix[id] = i; }); }); }
+    function crossingsBetween(d) {
+      var es = [];
+      layers[d].forEach(function (a) { (down[a] || []).forEach(function (b) { es.push([ix[a], ix[b]]); }); });
+      var c = 0;
+      for (var i = 0; i < es.length; i++) for (var j = i + 1; j < es.length; j++) if ((es[i][0] - es[j][0]) * (es[i][1] - es[j][1]) < 0) c++;
+      return c;
+    }
+    function crossings() { reix(); var c = 0; for (var d = 0; d < maxD; d++) c += crossingsBetween(d); return c; }
+    var best = crossings(), bestLayers = layers.map(function (L) { return L.slice(); });
+    function keepBest() {
+      var c = crossings();
+      if (c < best) { best = c; bestLayers = layers.map(function (L) { return L.slice(); }); }
+    }
+    // Sweep down and up, keeping the order with the fewest crossings seen.
+    for (var it = 0; it < 12 && best > 0; it++) {
+      for (var i1 = 1; i1 <= maxD; i1++) sweep(layers[i1], up);
+      keepBest();
+      for (var i2 = maxD - 1; i2 >= 0; i2--) sweep(layers[i2], down);
+      keepBest();
+    }
+    layers = bestLayers;
+    // Then swap neighbouring boxes while a swap lowers the crossings on either side of their depth.
+    var around = function (d) { return (d > 0 ? crossingsBetween(d - 1) : 0) + (d < maxD ? crossingsBetween(d) : 0); };
+    var improved = best > 0;
+    for (var tp = 0; improved && tp < 4; tp++) {
+      improved = false;
+      for (var dd = 0; dd <= maxD; dd++) {
+        var L = layers[dd];
+        for (var k = 0; k + 1 < L.length; k++) {
+          reix();
+          var before = around(dd);
+          var tmp = L[k]; L[k] = L[k + 1]; L[k + 1] = tmp;
+          reix();
+          if (around(dd) < before) improved = true;
+          else { tmp = L[k]; L[k] = L[k + 1]; L[k + 1] = tmp; }
+        }
+      }
+    }
+    layers.forEach(reindex);
+    var pos = {};
+    layers.forEach(function (L) { var c = 0; L.forEach(function (id) { pos[id] = c + size[id] / 2; c += size[id] + gap; }); });
+    function sep(L, i) { return (size[L[i - 1]] + size[L[i]]) / 2 + gap; }
+    function place(L, nb) {
+      if (!L.length) return;
+      var want = L.map(function (id) {
+        var ns = nb[id] || [];
+        if (!ns.length) return pos[id];
+        var s = 0; ns.forEach(function (n) { s += pos[n]; }); return s / ns.length;
+      });
+      var lo = [], hi = [], n = L.length, i;
+      for (i = 0; i < n; i++) lo[i] = i ? Math.max(want[i], lo[i - 1] + sep(L, i)) : want[i];
+      for (i = n - 1; i >= 0; i--) hi[i] = i < n - 1 ? Math.min(want[i], hi[i + 1] - sep(L, i + 1)) : want[i];
+      var x = [];
+      for (i = 0; i < n; i++) x[i] = (lo[i] + hi[i]) / 2;
+      for (i = 1; i < n; i++) x[i] = Math.max(x[i], x[i - 1] + sep(L, i));
+      L.forEach(function (id, j) { pos[id] = x[j]; });
+    }
+    for (var p = 0; p < 3; p++) {
+      for (var j1 = 1; j1 <= maxD; j1++) place(layers[j1], up);
+      for (var j2 = maxD - 1; j2 >= 0; j2--) place(layers[j2], down);
+    }
+    for (var j3 = 1; j3 <= maxD; j3++) place(layers[j3], up);
+    var min = Infinity, max = -Infinity;
+    Object.keys(pos).forEach(function (id) { min = Math.min(min, pos[id] - size[id] / 2); max = Math.max(max, pos[id] + size[id] / 2); });
+    if (min === Infinity) { min = 0; max = 0; }
+    var out = {};
+    ids.forEach(function (id) { out[id] = pos[id] - min; });
+    return { pos: out, extent: max - min };
+  }
+  // Place boxes by depth on the main axis and orderDepths on the cross axis.
+  // flow = rows (Top-down) when 'rows', columns (Layered) otherwise. sizeFn(id) -> {w,h}.
+  // Answers { pos: { id: {x, y} } (centres from 0,0), w, h }.
+  function depthPositions(ids, links, depth, sizeFn, rows, gapMain, gapCross) {
+    var ord = orderDepths(ids, links, depth, function (id) { var s = sizeFn(id); return rows ? s.w : s.h; }, gapCross);
+    var band = {}, maxD = 0;
+    ids.forEach(function (id) {
+      var d = depth[id] || 0, s = sizeFn(id), m = rows ? s.h : s.w;
+      if (d > maxD) maxD = d;
+      if (!band[d] || m > band[d]) band[d] = m;
+    });
+    var start = {}, c = 0;
+    for (var d = 0; d <= maxD; d++) { start[d] = c; c += (band[d] || 0) + (band[d] ? gapMain : 0); }
+    var mainExtent = Math.max(0, c - gapMain), pos = {};
+    ids.forEach(function (id) {
+      var d2 = depth[id] || 0, mid = start[d2] + (band[d2] || 0) / 2;
+      pos[id] = rows ? { x: ord.pos[id], y: mid } : { x: mid, y: ord.pos[id] };
+    });
+    return { pos: pos, w: rows ? ord.extent : mainExtent, h: rows ? mainExtent : ord.extent };
+  }
+  // An entrypoint by kind: a Portal or an Observer (a box no link enters is one by depth).
+  function isEntrypoint(entry) {
+    if (!entry || entry.kind !== 'component') return false;
+    var c = compById[entry.id];
+    return !!(c && (c.componentType === 'Portal' || c.componentType === 'Observer'));
+  }
+  // Link count per id over the links (implements left out by the caller).
+  function linkCounts(ids, links) {
+    var n = {};
+    ids.forEach(function (id) { n[id] = 0; });
+    links.forEach(function (l) { if (n[l.src] !== undefined) n[l.src]++; if (n[l.tgt] !== undefined) n[l.tgt]++; });
+    return n;
   }
 
   // A group cluster's caption: the group's name, or "(ungrouped)" / "(own types)" for the '~' level.
@@ -2498,7 +2984,10 @@ var MODEL = __MODEL_JSON__;
     }
     function rowText(t, f) {
       var m = markerOf(t, f);
-      return (m ? '[' + m + '] ' : '') + f.name + (f.optional ? '?' : '') + ': ' + f.type;
+      // A kinded type marks its discriminator field and, on a field only some kinds carry, the kinds.
+      return (m ? '[' + m + '] ' : '') + f.name + (f.optional ? '?' : '') + ': ' + f.type
+        + (t.discriminator === f.name ? ' (kind)' : '')
+        + (f.when && f.when.length ? ' \\u00B7 when ' + f.when.join(', ') : '');
     }
 
     var groups = {}, groupIds = [];
@@ -2540,7 +3029,7 @@ var MODEL = __MODEL_JSON__;
       // An enum is drawn with its values in place of a field list.
       var vals = t.values && det !== 'names' ? t.values : [];
       // A named scalar is drawn compactly: its name and the primitive it holds.
-      var head = t.name + (t.holds ? ' = ' + t.holds : '') + '  \\u00AB' + t.kind + '\\u00BB';
+      var head = t.name + (t.holds ? ' = ' + t.holds + (t.wireFormat ? ' (' + t.wireFormat + ')' : '') : '') + '  \\u00AB' + t.kind + '\\u00BB';
       var rows = (sig ? [sig] : []).concat(vals.map(function (v) { return '\\u2022 ' + v.name; }))
         .concat(fields.map(function (f) { return rowText(t, f); }))
         .concat(meths.map(function (m) { return '\\u0192 ' + m.name + '(): ' + m.returns; }));
@@ -2763,48 +3252,34 @@ var MODEL = __MODEL_JSON__;
       return [];
     }
 
-    var layerOf = {};
-    function calcLayer(e, stack) {
-      var key = anchorNodeId(e);
-      if (layerOf[key] !== undefined) return layerOf[key];
-      if (stack[key]) return 0;
-      stack[key] = 1;
-      var l = 0;
-      if (e.kind === 'component') {
-        var c = compById[e.id];
-        if (c && (c.componentType === 'Portal' || c.componentType === 'Observer')) { layerOf[key] = 0; delete stack[key]; return 0; }
-      }
-      Object.keys(ve.agg).forEach(function (k) {
-        var edge = ve.agg[k];
-        if (edge.tgt !== key) return;
-        var srcEntry = entries.filter(function (x) { return anchorNodeId(x) === edge.src; })[0];
-        if (srcEntry) l = Math.max(l, calcLayer(srcEntry, stack) + 1);
-      });
-      delete stack[key];
-      layerOf[key] = l;
-      return l;
-    }
-    // Anchor sizes + reference degree, for the layout strategies.
-    var sizeByAnchor = {}, degByAnchor = {};
-    entries.forEach(function (e) { var aid = anchorNodeId(e); sizeByAnchor[aid] = sizeOf(e, inners[aid]); degByAnchor[aid] = 0; });
+    // The view's links (render step 3): its drawn lines except implements.
+    var anchorIds = entries.map(function (e) { return anchorNodeId(e); });
+    var viewLinks = [];
     Object.keys(ve.agg).forEach(function (k) {
       var edge = ve.agg[k];
-      if (degByAnchor[edge.src] !== undefined) degByAnchor[edge.src]++;
-      if (degByAnchor[edge.tgt] !== undefined) degByAnchor[edge.tgt]++;
+      if (edge.kind !== 'implements') viewLinks.push({ src: edge.src, tgt: edge.tgt });
     });
+    var entryByAnchor = {};
+    entries.forEach(function (e) { entryByAnchor[anchorNodeId(e)] = e; });
+    var layerOf = callDepths(anchorIds, viewLinks, function (id) { return isEntrypoint(entryByAnchor[id]); });
+    // Anchor sizes + link count, for the layout strategies.
+    var sizeByAnchor = {};
+    entries.forEach(function (e) { var aid = anchorNodeId(e); sizeByAnchor[aid] = sizeOf(e, inners[aid]); });
+    var degByAnchor = linkCounts(anchorIds, viewLinks);
 
-    // Top-level anchor placement follows the layout picker. Concentric and Grid
-    // are computed here (as presets); Force seeds from Layered and is relaxed by
-    // cytoscape's physics layout afterwards in positionView().
+    // Top-level anchor placement follows the layout picker. Top-down, Layered,
+    // Concentric and Grid are computed here (as presets); Force seeds from the
+    // depth columns and is relaxed by cytoscape's physics layout afterwards in
+    // positionView().
     var posByAnchor = {}, x = 0;
     if (state.layout === 'concentric') {
-      entries.forEach(function (e) { calcLayer(e, {}); }); // dependency depth → flow rank
       var cpos = concentricPositions(
-        entries.map(function (e) { return anchorNodeId(e); }),
+        anchorIds,
         function (id) { return degByAnchor[id] || 0; },
         function (id) { return sizeByAnchor[id]; },
         1.7, // widen into a landscape ellipse — screens are horizontal
-        function (id) { return layerOf[id] || 0; } // entrypoints (layer 0) toward the top
+        function (id) { return layerOf[id] || 0; }, // entrypoints (depth 0) toward the top
+        viewLinks
       );
       entries.forEach(function (e) {
         var aid = anchorNodeId(e), s = sizeByAnchor[aid], p = cpos[aid] || { x: 0, y: 0 };
@@ -2822,15 +3297,24 @@ var MODEL = __MODEL_JSON__;
         gx += s.w + GAP_X; if (s.h > rowH) rowH = s.h;
         if (gx > x) x = gx;
       });
+    } else if (state.layout === 'layered' || state.layout === 'topdown') {
+      // Depth columns (Layered) or rows (Top-down), each ordered by the average
+      // position of the boxes it links with.
+      var rows = state.layout === 'topdown';
+      var dpos = depthPositions(anchorIds, viewLinks, layerOf, function (id) { return sizeByAnchor[id]; }, rows,
+        rows ? 70 : GAP_X, rows ? 40 : GAP_Y);
+      entries.forEach(function (e) {
+        var aid = anchorNodeId(e), s = sizeByAnchor[aid], p = dpos.pos[aid];
+        posByAnchor[aid] = { x: p.x, y: p.y, w: s.w, h: s.h };
+      });
+      x = dpos.w;
     } else {
-      entries.forEach(function (e) { calcLayer(e, {}); });
       var cols = {};
       entries.forEach(function (e) { var l = layerOf[anchorNodeId(e)] || 0; (cols[l] = cols[l] || []).push(e); });
       var colKeys = Object.keys(cols).map(Number).sort(function (a, b) { return a - b; });
       // Force seeds from a DIAGONAL cascade — each dependency layer starts lower,
       // so cose relaxes from an entrypoints-top-left → leaves-bottom-right flow.
-      // Layered stays a pure left-to-right grid (cascade 0), unchanged.
-      var cascade = state.layout === 'force' ? 130 : 0, colIdx = 0;
+      var cascade = 130, colIdx = 0;
       colKeys.forEach(function (ck) {
         var col = cols[ck].sort(function (a, b) { return a.id < b.id ? -1 : 1; });
         var colW = 0, y = colIdx * cascade;
@@ -2852,17 +3336,20 @@ var MODEL = __MODEL_JSON__;
       var dim = state.query && !matches(e);
       var classes, label;
       var isPub = e.kind === 'component' && compById[e.id] && compById[e.id].public;
-      if (e.kind === 'subsystem') {
+      if (e.kind === 'group') {
+        classes = 'subsysBox groupBox';
+        label = nameOf(e) + '\\n' + groupCountLabel(e.id) + (e.hasKids && !inner ? '\\n\\u25B8 open' : '');
+      } else if (e.kind === 'subsystem') {
         classes = 'subsysBox' + (subById[e.id] && subById[e.id].external ? ' extProject' : '');
         label = nameOf(e) + (e.hasKids && !inner ? '\\n\\u25B8 open' : '');
       } else {
         var c = compById[e.id];
         classes = stereoClass(c.componentType);
-        label = c.name + '\\n\\u00AB' + c.componentType + (c.transport ? '/' + c.transport : '') + '\\u00BB' + (e.hasKids && !inner ? ' \\u25B8' : '');
+        label = c.name + '\\n\\u00AB' + (c.abstract ? 'abstract ' : '') + c.componentType +(c.transport ? '/' + c.transport : '') + '\\u00BB' + (e.hasKids && !inner ? ' \\u25B8' : '');
       }
-      classes += (e.hasKids ? ' drillable' : '') + (isPub ? ' public' : '')
+      classes += (e.hasKids ? ' drillable' : '') + (isPub ? ' public' : '') + (e.kind === 'component' && compById[e.id] && compById[e.id].abstract ? ' abstractNode' : '')
         + (dim ? ' dimmed' : '')
-        + issueMark(e.id)
+        + (e.kind === 'group' ? groupIssueMark(e.id) : issueMark(e.id))
         + (state.selectedKind === e.kind && state.selected === e.id ? ' sel' : '');
       if (inner) {
         var boxNode = { data: { id: aid, label: e.kind === 'subsystem' ? nameOf(e) : nameOf(e), w: p.w, h: p.h, tw: p.w - 16 }, classes: classes };
@@ -2880,7 +3367,7 @@ var MODEL = __MODEL_JSON__;
                 label: nameOf(tile.kid), w: INNER_W, h: INNER_H, tw: INNER_W - 10,
               },
               position: { x: p.x - p.w / 2 + tile.x, y: p.y - p.h / 2 + tile.y },
-              classes: 'inner' + (dim ? ' dimmed' : ''),
+              classes: 'inner' + (tile.kid.kind === 'component' && compById[tile.kid.id] && compById[tile.kid.id].abstract ? ' abstractNode' : '') + (dim ? ' dimmed' : ''),
             });
           });
         }
@@ -3066,9 +3553,9 @@ var MODEL = __MODEL_JSON__;
       // declaration uses nothing yet, so it carries no glyph.
       var glyph = e.health && e.kind !== 'declared' ? HEALTH_GLYPH[e.health] : '';
       var relCls = e.consumption ? 'rel rel-' + (e.health || 'unchecked') + ' ' : '';
-      if (e.kind === 'uses' || e.kind === 'declared') relCls += 'k-' + e.kind + ' ';
+      if (e.kind === 'uses' || e.kind === 'declared' || e.kind === 'implements') relCls += 'k-' + e.kind + ' ';
       eles.push({
-        data: { id: 'e' + (i++), source: e.src, target: e.tgt, lbl: (bundle ? e.n + ' links' : '') + (glyph ? (bundle ? ' ' : '') + glyph : ''), rels: (e.rels || []).join('|'), cpDist: route.cpDist, cpWeight: route.cpWeight, taxiTurn: route.taxiTurn },
+        data: { id: 'e' + (i++), source: e.src, target: e.tgt, ekind: e.kind, lbl: (bundle ? e.n + ' links' : '') + (glyph ? (bundle ? ' ' : '') + glyph : ''), rels: (e.rels || []).join('|'), cpDist: route.cpDist, cpWeight: route.cpWeight, taxiTurn: route.taxiTurn },
         classes: 'routed ' + (e.cross ? 'cross ' : '') + (bundle ? 'bundle ' : '') + (e.ghost ? 'toghost ' : '') + relCls + (dim ? 'dimmed' : ''),
       });
     });
@@ -3094,10 +3581,17 @@ var MODEL = __MODEL_JSON__;
 
   // ---- cytoscape init ----------------------------------------------------------
   var WHEEL_SENSITIVITY = 2;
+  // The faster wheel is deliberate: cytoscape's warning about a custom wheel sensitivity is muted
+  // while a graph is created, and its other warnings stay on.
+  function quietCytoscape(options) {
+    var muted = typeof cytoscape.warnings === 'function';
+    if (muted) cytoscape.warnings(false);
+    try { return cytoscape(options); } finally { if (muted) cytoscape.warnings(true); }
+  }
   document.body.setAttribute('data-theme', state.theme);
   renderLegend();
 
-  var cy = cytoscape({
+  var cy = quietCytoscape({
     container: document.getElementById('cy'),
     elements: buildElements(),
     style: buildStyle(THEMES[state.theme]),
@@ -3397,7 +3891,8 @@ var MODEL = __MODEL_JSON__;
         ctx.stroke();
         ctx.setLineDash([]);
       }
-      if (z >= 0.3) {
+      var realization = e.hasClass('k-implements');
+      if (z >= 0.3 && !realization) {
         ctx.strokeStyle = rgba(l.color, l.op * 0.95);
         ctx.lineWidth = Math.max(1.2, l.w * 0.8);
         ctx.beginPath();
@@ -3410,13 +3905,19 @@ var MODEL = __MODEL_JSON__;
         var ax = tip.x - end.x, ay = tip.y - end.y, al = Math.sqrt(ax * ax + ay * ay);
         if (al > 0.5) {
           var hw = Math.max(al * 0.55, l.tube * 0.55), nx = -ay / al, ny = ax / al;
-          ctx.fillStyle = rgba(l.arrow, l.op * 0.9);
+          ctx.fillStyle = realization ? theme.bgLabel : rgba(l.arrow, l.op * 0.9);
           ctx.beginPath();
           ctx.moveTo(tip.x, tip.y);
           ctx.lineTo(end.x + nx * hw, end.y + ny * hw);
           ctx.lineTo(end.x - nx * hw, end.y - ny * hw);
           ctx.closePath();
           ctx.fill();
+          if (realization) {
+            // UML realization: a hollow triangle, outlined solid.
+            ctx.strokeStyle = rgba(l.arrow, l.op * 0.95);
+            ctx.lineWidth = Math.max(1.2, l.w * 0.9);
+            ctx.stroke();
+          }
         }
       }
       if (l.stubTo && z >= 0.3) {
@@ -3438,9 +3939,42 @@ var MODEL = __MODEL_JSON__;
         }
       }
     }
+    // The fills of the boxes that hold boxes, outermost first, so the lines
+    // drawn after them show on top. Their border and name stay with the graph.
+    function containerFill(n) { return n.hasClass('typeBox') ? 0.18 : 1; }
+    function containers(ctx) {
+      var list = [];
+      cy.nodes(':parent').forEach(function (n) {
+        if (!n.visible()) return;
+        var op = n.effectiveOpacity() * containerFill(n);
+        if (op <= 0.001) return;
+        list.push({ n: n, depth: n.ancestors().length, op: op });
+      });
+      list.sort(function (a, b) { return a.depth - b.depth; });
+      list.forEach(function (c) {
+        var bw = c.n.pstyle('border-width').pfValue || 0;
+        var bb = c.n.boundingBox({ includeLabels: false, includeOverlays: false });
+        var x = bb.x1 + bw / 2, y = bb.y1 + bw / 2, w = bb.w - bw, h = bb.h - bw;
+        if (!(w > 0 && h > 0)) return;
+        var r = Math.min(w / 4, h / 4, 8);
+        var rgb = c.n.pstyle('background-color').value;
+        ctx.globalAlpha = c.op;
+        ctx.fillStyle = 'rgb(' + rgb.join(',') + ')';
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+        ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+    }
     var stubLabels = [];
     function paint(ctx, z) {
       stubLabels = [];
+      containers(ctx);
       var theme = THEMES[state.theme];
       var list = items();
       // Receding lines first, lifted ones last; per tier the tubes, then what sits in them.
@@ -4134,6 +4668,60 @@ var MODEL = __MODEL_JSON__;
   })();
   edgeRouter.schedule();
   var pinnedProxy = null;
+  // ---- fit to view ------------------------------------------------------------
+  // Fits the design into the part of the canvas the floating chrome leaves free:
+  // below the toolbar and view hint, above the legend. Until the reader pans or
+  // zooms, a canvas that changes size (an embedding frame settling, the panel
+  // opening) fits again.
+  var autoFit = false, fitting = false;
+  function freeArea() {
+    var host = cy.container();
+    if (!host || !host.getBoundingClientRect) return { w: cy.width(), h: cy.height(), top: 0, bottom: 0 };
+    var hr = host.getBoundingClientRect();
+    var top = 0, bottom = 0;
+    var below = function (id) {
+      var el = document.getElementById(id);
+      if (!el || !el.getBoundingClientRect) return;
+      var r = el.getBoundingClientRect();
+      if (r.height > 0 && r.bottom > hr.top && r.top < hr.top + hr.height / 2) top = Math.max(top, r.bottom - hr.top);
+    };
+    below('hdr');
+    below('viewHint');
+    var lg = document.getElementById('legend');
+    if (lg && lg.getBoundingClientRect) {
+      var lr = lg.getBoundingClientRect();
+      if (lr.height > 0 && lr.top < hr.bottom && lr.bottom > hr.top + hr.height / 2) bottom = hr.bottom - lr.top;
+    }
+    return { w: hr.width, h: hr.height, top: top, bottom: bottom };
+  }
+  function fitView(pad) {
+    pad = pad === undefined ? 40 : pad;
+    cy.resize();
+    var eles = cy.elements(':visible');
+    if (!eles.length) return;
+    var a = inBrowser ? freeArea() : { w: cy.width(), h: cy.height(), top: 0, bottom: 0 };
+    var x0 = pad, y0 = a.top + pad * 0.5, aw = a.w - pad * 2, ah = a.h - a.bottom - y0 - pad * 0.5;
+    fitting = true;
+    try {
+      // Too little room left by the chrome: fit to the whole canvas instead.
+      if (aw < 80 || ah < 80) { cy.fit(eles, pad); return; }
+      var bb = eles.boundingBox();
+      var z = Math.max(cy.minZoom(), Math.min(cy.maxZoom(), Math.min(aw / (bb.w || 1), ah / (bb.h || 1))));
+      cy.viewport({ zoom: z, pan: { x: x0 + (aw - bb.w * z) / 2 - bb.x1 * z, y: y0 + (ah - bb.h * z) / 2 - bb.y1 * z } });
+    } finally {
+      fitting = false;
+      autoFit = true;
+    }
+  }
+  cy.on('pan zoom', function () { if (!fitting) autoFit = false; });
+  if (inBrowser && typeof ResizeObserver !== 'undefined' && cy.container()) {
+    var fitTimer = null;
+    new ResizeObserver(function () {
+      if (!autoFit) return;
+      if (fitTimer) clearTimeout(fitTimer);
+      fitTimer = setTimeout(function () { fitTimer = null; if (autoFit) fitView(); }, 80);
+    }).observe(cy.container());
+  }
   positionView(true);
   renderCrumbs();
   renderViewHint();
@@ -4235,11 +4823,186 @@ var MODEL = __MODEL_JSON__;
     var hasSaved = sv && Object.keys(sv).length > 0;
     if (state.view.kind !== 'types' && state.layout !== 'layered' && !hasSaved) runNativeLayout();
     applySavedPositions();
-    if (fit) cy.fit(undefined, 60);
+    if (fit) fitView();
     if (typeof edgeRouter !== 'undefined' && edgeRouter) edgeRouter.schedule();
+    applyChangedMarks();
+    applyFindingMarks();
+    applyHighlight();
+  }
+  // The node a component shows as in this view: itself, its inner tile, or (when it sits inside a box this
+  // view shows closed) the box that holds it; none when the view does not draw it.
+  function nodeForComponent(id) {
+    var n = cy.getElementById(CN(id));
+    if (!n.length) n = cy.getElementById(IN('component', id));
+    if (!n.length && compById[id] && state.view.kind !== 'types' && state.view.kind !== 'databases') {
+      var holder = childOfScopeContaining(id, state.view);
+      if (holder) n = cy.getElementById(anchorNodeId(holder));
+    }
+    return n;
+  }
+  // Mark the components the changes under review touch: the node itself, its inner tile, or (when it sits
+  // inside a box this view shows closed) the box that holds it, so no change hides behind a drill.
+  function applyChangedMarks() {
+    if (typeof cy === 'undefined' || !cy) return;
+    cy.nodes().removeClass('changedNode');
+    Object.keys(changedSet).forEach(function (id) {
+      var n = nodeForComponent(id);
+      if (n.length) n.addClass('changedNode');
+    });
+  }
+  // Mark each component's highest open finding with a dot: on the node, its inner tile, or the closed box
+  // holding it (the highest severity among the components a box holds wins).
+  var SEV_RANK = { note: 0, warning: 1, error: 2, critical: 3 };
+  function applyFindingMarks() {
+    if (typeof cy === 'undefined' || !cy) return;
+    cy.nodes().removeClass('sevDot sev-critical sev-error sev-warning sev-note');
+    var best = {};
+    Object.keys(findingMarkSet).forEach(function (id) {
+      var sev = findingMarkSet[id];
+      if (!(sev in SEV_RANK)) return;
+      var n = nodeForComponent(id);
+      if (!n.length) return;
+      var key = n.id();
+      if (!best[key] || SEV_RANK[sev] > SEV_RANK[best[key].sev]) best[key] = { n: n, sev: sev };
+    });
+    Object.keys(best).forEach(function (key) { best[key].n.addClass('sevDot sev-' + best[key].sev); });
+  }
+  function setFindingSeverities(marks) {
+    findingMarkSet = {};
+    Object.keys(marks || {}).forEach(function (id) { findingMarkSet[id] = marks[id]; });
+    applyFindingMarks();
+    renderLegend();
+  }
+  function setChangedComponents(ids) {
+    changedSet = {};
+    (ids || []).forEach(function (id) { changedSet[id] = true; });
+    applyChangedMarks();
+    if (changesOnly) setChangesOnly(true);
+    applyHighlight();
+    renderLegend();
+    renderChangesButton();
+  }
+  // Host highlight (the dev page's "Changes only"): these components, the boxes that hold them and what they
+  // hold stay; everything else recedes, and the lines with it. null shows everything again.
+  var highlightSet = null;
+  function applyHighlight() {
+    if (typeof cy === 'undefined' || !cy) return;
+    var on = !!highlightSet;
+    if (document.body && document.body.classList) { if (on) document.body.classList.add('hlOn'); else document.body.classList.remove('hlOn'); }
+    cy.batch(function () {
+      cy.nodes().removeClass('hlDim');
+      if (!on) return;
+      var keep = {};
+      Object.keys(highlightSet).forEach(function (id) {
+        var n = nodeForComponent(id);
+        if (!n.length) return;
+        n.forEach(function (x) {
+          keep[x.id()] = true;
+          x.ancestors().forEach(function (a) { keep[a.id()] = true; });
+          x.descendants().forEach(function (d) { keep[d.id()] = true; });
+        });
+      });
+      // A box's opacity carries to what it holds: dim only the outermost box that is not kept.
+      cy.nodes().forEach(function (n) {
+        var p = n.parent();
+        if (!keep[n.id()] && (!p.length || keep[p.id()])) n.addClass('hlDim');
+      });
+    });
+  }
+  function setHighlight(ids) {
+    if (ids) {
+      highlightSet = {};
+      ids.forEach(function (id) { highlightSet[id] = true; });
+    } else {
+      highlightSet = null;
+    }
+    applyHighlight();
+  }
+  // "Changes only": the marked components stay, the rest recedes. It turns itself off when no change is marked.
+  function setChangesOnly(on) {
+    var ids = Object.keys(changedSet);
+    changesOnly = !!on && CHANGES_TOGGLE && ids.length > 0;
+    if (changesOnly) {
+      highlightSet = {};
+      ids.forEach(function (id) { highlightSet[id] = true; });
+    } else {
+      highlightSet = null;
+    }
+    applyHighlight();
+    renderChangesButton();
+  }
+  function renderChangesButton() {
+    var b = document.getElementById('changesBtn');
+    if (!b) return;
+    var n = Object.keys(changedSet).length;
+    if (!CHANGES_TOGGLE || !n) {
+      if (changesOnly) { changesOnly = false; highlightSet = null; applyHighlight(); }
+      b.style.display = 'none';
+      return;
+    }
+    b.style.display = '';
+    if (b.setAttribute) b.setAttribute('aria-pressed', changesOnly ? 'true' : 'false');
+    b.title = changesOnly ? 'Show every component again' : 'Dim everything but the components changed since the approval';
+    var c = document.getElementById('changesCount');
+    if (c) c.textContent = String(n);
+  }
+  (function () {
+    var b = document.getElementById('changesBtn');
+    if (!b || !b.addEventListener) return;
+    b.addEventListener('click', function () {
+      setChangesOnly(!changesOnly);
+      if (typeof opts !== 'undefined' && opts && typeof opts.onChangesOnly === 'function') opts.onChangesOnly(changesOnly);
+    });
+    renderChangesButton();
+  })();
+  // Copy references: a small bar over the canvas names the selected component or dependsOn line and copies it.
+  function copyButton(text, label) {
+    if (!REFS || !text) return '';
+    return '<button class="flowbtn" data-copy-ref="' + esc(text) + '" title="Copy: ' + esc(text) + '">' + (label || 'copy ref') + '</button>';
+  }
+  function wireCopyButtons(root) {
+    var btns = root.querySelectorAll('[data-copy-ref]');
+    for (var i = 0; i < btns.length; i++) {
+      (function (b) {
+        b.addEventListener('click', function (ev) {
+          if (ev && ev.stopPropagation) ev.stopPropagation();
+          opts.onCopyRef(b.getAttribute('data-copy-ref'));
+          var was = b.getAttribute('data-label') || b.textContent;
+          b.setAttribute('data-label', was);
+          b.textContent = 'copied';
+          setTimeout(function () { b.textContent = was; }, 1200);
+        });
+      })(btns[i]);
+    }
+  }
+  function showRefBar(text) {
+    var bar = document.getElementById('refBar');
+    if (!bar) return;
+    if (!REFS || !text) { bar.style.display = 'none'; bar.innerHTML = ''; return; }
+    bar.innerHTML = '<code>' + esc(text) + '</code>' + copyButton(text);
+    bar.style.display = 'flex';
+    wireCopyButtons(bar);
+  }
+  function componentOfNode(n) {
+    var raw = n.id();
+    if (raw.indexOf('c~') === 0) return compById[raw.slice(2)] ? raw.slice(2) : null;
+    if (raw.indexOf('i~component~') === 0) return compById[raw.slice(12)] ? raw.slice(12) : null;
+    return null;
+  }
+  function edgeRef(edge) {
+    if (!REFS) return '';
+    var k = edge.data('ekind');
+    if (k !== 'depends' && k !== 'calls') return '';
+    var a = componentOfNode(edge.source()), b = componentOfNode(edge.target());
+    return a && b ? REFS.edge(a, b, k === 'calls' ? 'calls' : 'dependsOn') : '';
   }
   function rebuild(fit) {
     pinnedProxy = null;
+    // The flow animation holds the focused element sets of the view being torn
+    // down: stop it before the elements go, or its dots replay on whatever
+    // lines of the new view share those edge ids. A selection that survives the
+    // rebuild re-applies its own focus below.
+    if (typeof edgeOverlay !== 'undefined' && edgeOverlay) edgeOverlay.stopFlow();
     cy.batch(function () {
       cy.elements().remove();
       cy.add(buildElements());
@@ -4262,15 +5025,16 @@ var MODEL = __MODEL_JSON__;
   }
 
   function harvestLayout() {
-    var boxes = {}, subs = {};
+    var boxes = {}, subs = {}, groups = {};
     cy.nodes().forEach(function (n) {
       var id = n.id();
       var bb = n.boundingBox({ includeLabels: false, includeOverlays: false });
       var box = { x: bb.x1, y: bb.y1, w: bb.w, h: bb.h };
       if (id.indexOf('s~') === 0) subs[id.slice(2)] = { x: box.x, y: box.y, w: box.w, h: box.h, collapsed: true };
       else if (id.indexOf('c~') === 0) boxes[id.slice(2)] = box;
+      else if (id.indexOf('g~') === 0) groups[id.slice(2)] = box;
     });
-    return { boxes: boxes, subs: subs };
+    return { boxes: boxes, subs: subs, groups: groups };
   }
 
   // Resolve a spec reference to whatever node represents it in the CURRENT view:
@@ -4278,10 +5042,18 @@ var MODEL = __MODEL_JSON__;
   function nodeForRef(kind, id) {
     if (kind === 'type') return cy.getElementById('T~' + id);
     if (kind === 'external') return cy.getElementById(id);
-    var direct = cy.getElementById(kind === 'subsystem' ? SN(id) : CN(id));
+    var direct = cy.getElementById(anchorNodeId({ kind: kind, id: id }));
     if (direct.length) return direct;
     var tile = cy.getElementById(IN(kind, id));
     if (tile.length) return tile;
+    if (kind === 'subsystem' || kind === 'group') {
+      // Inside a group this view shows closed: the group node stands for it.
+      var gch = kind === 'group' ? groupAbove(id) : entryGroupChain({ kind: kind, id: id });
+      for (var gk = gch.length - 1; gk >= 0; gk--) {
+        var gnode = cy.getElementById(GN(gch[gk]));
+        if (gnode.length) return gnode;
+      }
+    }
     if (kind === 'component') {
       var child = childOfScopeContaining(id, state.view);
       if (child) {
@@ -4329,23 +5101,11 @@ var MODEL = __MODEL_JSON__;
       tpath[tpath.length - 1].label += ' \\u00B7 Types (ERD)';
       return tpath;
     }
-    if (v.kind === 'subsystem') {
-      var segs = v.id.split('::');
-      for (var i = 1; i <= segs.length; i++) {
-        var sid = segs.slice(0, i).join('::');
-        path.push({ kind: 'subsystem', id: sid, label: nameOf({ kind: 'subsystem', id: sid }) });
-      }
-    } else if (v.kind === 'component') {
-      var c = compById[v.id];
-      if (c) {
-        subsystemChainOf(c).forEach(function (sid) {
-          path.push({ kind: 'subsystem', id: sid, label: nameOf({ kind: 'subsystem', id: sid }) });
-        });
-        ownerChainOf(c).forEach(function (oid) {
-          path.push({ kind: 'component', id: oid, label: nameOf({ kind: 'component', id: oid }) });
-        });
-        path.push({ kind: 'component', id: c.id, label: c.name });
-      }
+    // Each scope on the way down, outermost first: subsystems, the groups they sit in, owner patterns.
+    if (v.kind === 'subsystem' || v.kind === 'group' || (v.kind === 'component' && compById[v.id])) {
+      contextsAbove(v).reverse().concat([{ kind: v.kind, id: v.id }]).forEach(function (cx) {
+        path.push({ kind: cx.kind, id: cx.id, label: nameOf(cx) });
+      });
     }
     return path;
   }
@@ -4413,7 +5173,7 @@ var MODEL = __MODEL_JSON__;
     }
     var n = childrenOf(state.view).length;
     var what = state.view.kind === 'system' ? 'top-level subsystems'
-      : state.view.kind === 'subsystem' ? 'children of this subsystem' : 'members of this pattern';
+      : state.view.kind === 'subsystem' ? 'children of this subsystem' : state.view.kind === 'group' ? 'members of this group' : 'members of this pattern';
     document.getElementById('viewHint').textContent = 'View: ' + n + ' ' + what + ' \\u00B7 double-click a box to open it';
   }
   function navigateTo(kind, id) {
@@ -4444,6 +5204,7 @@ var MODEL = __MODEL_JSON__;
     if (k === 'subsystem') {
       return view.id ? view.id.split('::').map(encSeg).join('/') : '';
     }
+    if (k === 'group') return view.id ? encSeg(view.id) : '';
     if (k === 'component') {
       // A component's full namespace path IS its id: a chained subproject carries
       // the subsystem prefix in the id (a::b::comp), a flat project uses the bare
@@ -4471,6 +5232,7 @@ var MODEL = __MODEL_JSON__;
     var joined = parts.join('::');
     if (subById[joined]) return { kind: 'subsystem', id: joined };
     if (compById[joined]) return { kind: 'component', id: joined };
+    if (groupById[joined]) return { kind: 'group', id: joined };
     return { kind: 'system', id: null }; // unknown id -> fall back to the root
   }
   // Apply a route (URL -> engine) WITHOUT echoing back through onViewChange.
@@ -4533,6 +5295,7 @@ var MODEL = __MODEL_JSON__;
       var sep = rest.indexOf('~');
       return { inner: true, kind: rest.slice(0, sep), id: rest.slice(sep + 1) };
     }
+    if (raw.indexOf('g~') === 0) return { kind: 'group', id: raw.slice(2) };
     return { kind: raw.charAt(0) === 's' ? 'subsystem' : 'component', id: raw.slice(2) };
   }
 
@@ -4617,6 +5380,7 @@ var MODEL = __MODEL_JSON__;
     if (ids) select('relation', ids, false);
     else select(null, null, false);
     focusEdge(ev.target);
+    showRefBar(edgeRef(ev.target));
   });
 
   cy.on('tap', 'node', function (ev) {
@@ -4673,9 +5437,11 @@ var MODEL = __MODEL_JSON__;
       select(t.kind, t.id, true);
       return;
     }
-    var hasKids = t.kind === 'subsystem'
-      ? (childSubsOf(t.id).length + childCompsOf(t.id).length) > 0
-      : memberCompsOf(t.id).length > 0;
+    var hasKids = t.kind === 'group'
+      ? childrenOf({ kind: 'group', id: t.id }).length > 0
+      : t.kind === 'subsystem'
+        ? (childSubsOf(t.id).length + childCompsOf(t.id).length) > 0
+        : memberCompsOf(t.id).length > 0;
     if (hasKids) { navigateTo(t.kind, t.id); return; }
     // A project node with nothing to drill into (a referenced or external one):
     // its own page through the host's open-project hook when it carries a
@@ -4689,6 +5455,9 @@ var MODEL = __MODEL_JSON__;
   cy.on('dragfree', 'node', function () { harvestPositions(); edgeRouter.schedule(); });
 
   function parentViewOf(kind, id) {
+    var gup = kind === 'group' ? groupAbove(id) : entryGroupChain({ kind: kind, id: id });
+    if (gup.length) return { kind: 'group', id: gup[gup.length - 1] };
+    if (kind === 'group') return groupById[id] ? groupHomeOf(groupById[id]) : { kind: 'system', id: null };
     if (kind === 'subsystem') {
       var segs = id.split('::');
       return segs.length > 1 ? { kind: 'subsystem', id: segs.slice(0, -1).join('::') } : { kind: 'system', id: null };
@@ -4727,6 +5496,7 @@ var MODEL = __MODEL_JSON__;
   // scope, so a subsystem's own types (plus shared ones) show scoped.
   function typesScopeFromView() {
     if (state.view.kind === 'subsystem') return state.view.id;
+    if (state.view.kind === 'group') return groupById[state.view.id] ? groupById[state.view.id].subsystem || null : null;
     if (state.view.kind === 'component') {
       var c = compById[state.view.id];
       return c ? c.subsystem : null;
@@ -4815,7 +5585,7 @@ var MODEL = __MODEL_JSON__;
       });
     }
   })();
-  document.getElementById('fitBtn').addEventListener('click', function () { cy.fit(undefined, 60); });
+  document.getElementById('fitBtn').addEventListener('click', function () { fitView(); });
   document.getElementById('resetBtn').addEventListener('click', function () {
     var all = saved.positionsByView || {};
     delete all[viewKey()];
@@ -4843,13 +5613,13 @@ var MODEL = __MODEL_JSON__;
       document.body.classList[on ? 'add' : 'remove']('presentation');
       if (!on) document.body.classList.remove('show-details');
     }
-    setTimeout(function () { cy.resize(); cy.fit(undefined, 40); }, 60);
+    setTimeout(function () { fitView(); }, 60);
   }
   document.getElementById('presentBtn').addEventListener('click', function () { setPresentation(true); });
   document.getElementById('exitPresent').addEventListener('click', function () { setPresentation(false); });
   document.getElementById('presentDetails').addEventListener('click', function () {
     if (document.body.classList) document.body.classList.toggle('show-details');
-    setTimeout(function () { cy.resize(); cy.fit(undefined, 40); }, 60);
+    setTimeout(function () { fitView(); }, 60);
   });
 
   // Anchor a fixed dropdown menu just under its button, right-aligned, clamped to
@@ -4913,7 +5683,7 @@ var MODEL = __MODEL_JSON__;
 
   // Layout picker: choose the auto-layout algorithm. Components use cytoscape's
   // native layouts; the ERD maps them onto its table-anchor strategies.
-  var LAYOUT_LABEL = { layered: 'Layered', force: 'Force', concentric: 'Concentric', grid: 'Grid' };
+  var LAYOUT_LABEL = { layered: 'Layered', topdown: 'Top-down', force: 'Force', concentric: 'Concentric', grid: 'Grid' };
   function updateLayoutBtn() {
     var b = document.getElementById('layoutBtn');
     if (b) b.textContent = 'Layout: ' + (LAYOUT_LABEL[state.layout] || 'Layered') + ' \\u25BE';
@@ -4985,7 +5755,7 @@ var MODEL = __MODEL_JSON__;
     // Collapse order = least-used first. A dropdown trigger moves with its
     // WRAPPER (the .dropdown div) so its own menu keeps working from the More
     // menu (menus are fixed-positioned at the trigger's rect).
-    var COLLAPSE = ['themeBtn', 'resetBtn', 'exportBtn', 'layoutBtn', 'presentBtn', 'fitBtn', 'panelToggle'];
+    var COLLAPSE = ['themeBtn', 'resetBtn', 'exportBtn', 'layoutBtn', 'presentBtn', 'fitBtn', 'reachBtn', 'changesBtn', 'panelToggle'];
     var markers = {};
     function movableFor(id) {
       var el = document.getElementById(id);
@@ -5279,7 +6049,32 @@ var MODEL = __MODEL_JSON__;
   }
   function currentExport() {
     if (state.view.kind === 'types') return { model: typesExportModel(), layout: typesHarvestLayout() };
-    return { model: MODEL, layout: harvestLayout() };
+    var layout = harvestLayout();
+    var closed = Object.keys(layout.groups);
+    if (closed.length === 0) return { model: MODEL, layout: layout };
+    // The view as drawn: each closed group node, and each edge onto a member it
+    // hides folded onto it, one per outside end and kind.
+    function endOf(compId) {
+      if (layout.boxes[compId]) return { id: compId, group: false };
+      var n = nodeForRef('component', compId);
+      if (n && n.length && n.id().indexOf('g~') === 0) return { id: n.id().slice(2), group: true };
+      return null;
+    }
+    var seen = {}, edges = [];
+    MODEL.edges.forEach(function (e) {
+      var a = endOf(e.from), b = endOf(e.to);
+      if (!a || !b || (a.group === b.group && a.id === b.id)) return;
+      if (!a.group && !b.group) { edges.push(e); return; }
+      var key = (a.group ? 'g:' : 'c:') + a.id + '|' + (b.group ? 'g:' : 'c:') + b.id + '|' + (e.kind || '');
+      if (seen[key]) return;
+      seen[key] = true;
+      edges.push({ from: a.id, to: b.id, cross: e.cross, kind: e.kind, fromGroup: a.group, toGroup: b.group });
+    });
+    var groups = closed.filter(function (id) { return groupById[id]; }).map(function (id) {
+      var g = groupById[id];
+      return { id: id, name: g.name, holds: g.holds, members: groupKidsOf(g).length };
+    });
+    return { model: Object.assign({}, MODEL, { groups: groups, edges: edges }), layout: layout };
   }
   document.getElementById('expPng').addEventListener('click', function () { downloadPng(cy, fileBase() + '.png'); });
   document.getElementById('expDrawio').addEventListener('click', function () {
@@ -5304,7 +6099,7 @@ var MODEL = __MODEL_JSON__;
     }
     return null;
   }
-  // Intent prose (the detail dial's alternative to a step narrative).
+  // Intent prose (an open method's alternative to written steps).
   function intentFor(compId, method) {
     var c = compById[compId];
     if (!c || !c.intents) return null;
@@ -5496,6 +6291,8 @@ var MODEL = __MODEL_JSON__;
           // Fall-through — except a loop body end (flows back to its header)
           // and an arm end (flows into the join bar, never the neighbor arm).
           if (loopEnd[n] === undefined) E(n, fallNext(n), armEndJoin[n] !== undefined ? 'join' : 'seq');
+          // A call's own catch edges, drawn like a try's.
+          if (s.kind === 'call') (s.catches || []).forEach(function (cc) { E(n, cc.step, 'error', cc.error); });
       }
     });
     // Join bars continue at the step after the region (or the outer join);
@@ -5535,20 +6332,53 @@ var MODEL = __MODEL_JSON__;
   }
 
   function flowStepLabel(s) {
+    // A title replaces only the text the kind gives; the number, the mark and a call's catch suffix stay.
+    var t = s.title;
     switch (s.kind) {
-      case 'branch': return s.n + '. \\u25C7 ' + (s.cond || s.text);
-      case 'switch': return s.n + '. \\u25C7 switch ' + (s.on || s.text);
-      case 'loop': return s.n + '. \\u27F3 ' + (s.loopKind === 'doWhile' ? 'do' : (s.loopKind || 'forEach')) + (s.over ? ' ' + s.over : s.cond ? ' while ' + s.cond : '');
-      case 'try': return s.n + '. \\u26E8 try \\u2014 ' + s.text;
-      case 'parallel': return s.n + '. \\u2225 ' + s.text;
-      case 'jump': return s.n + '. \\u21B7 ' + s.text;
-      case 'register': return s.n + '. \\u27F2 register \\u2014 ' + s.text;
-      case 'return': return s.n + '. \\u23CE return' + (s.outcome ? ' \\u2014 ' + s.outcome : '');
-      case 'throw': return s.n + '. \\u26A1 throw' + (s.err ? ' ' + s.err : '');
-      default: return s.n + '. ' + s.text;
+      case 'branch': return s.n + '. \\u25C7 ' + (t || s.cond || s.text);
+      case 'switch': return s.n + '. \\u25C7 ' + (t || 'switch ' + (s.on || s.text));
+      case 'loop': return s.n + '. \\u27F3 ' + (t || (s.loopKind === 'doWhile' ? 'do' : (s.loopKind || 'forEach')) + (s.over ? ' ' + s.over : s.cond ? ' while ' + s.cond : ''));
+      case 'try': return s.n + '. \\u26E8 try \\u2014 ' + (t || s.text);
+      case 'parallel': return s.n + '. \\u2225 ' + (t || s.text);
+      case 'jump': return s.n + '. \\u21B7 ' + (t || s.text);
+      case 'register': return s.n + '. \\u27F2 register \\u2014 ' + (t || s.text);
+      case 'call': return s.n + '. ' + (t || s.text) + (s.catches || []).map(function (c) { return ' \\u2014 on ' + c.error + ' \\u2192 ' + c.step; }).join('');
+      case 'return': return s.n + '. \\u23CE ' + (t || 'return' + (s.outcome ? ' \\u2014 ' + s.outcome : ''));
+      case 'throw': return s.n + '. \\u26A1 ' + (t || 'throw' + (s.err ? ' ' + s.err : ''));
+      default: return s.n + '. ' + (t || s.text);
     }
   }
 
+  // A flowchart box has a fixed row height, so its text is wrapped and clamped
+  // to the lines that fit: an approximate width per character at the node's
+  // font size, words wrapped greedily, the cut marked with an ellipsis. The
+  // full text shows on hover and in the Steps view.
+  var FLOW_CHAR_PX = 6.4;
+  function flowWrap(text, widthPx, maxLines) {
+    var perLine = Math.max(8, Math.floor(widthPx / FLOW_CHAR_PX));
+    var words = String(text).split(/\\s+/).filter(function (w) { return w.length > 0; });
+    var lines = [];
+    var line = '';
+    var cut = false;
+    for (var i = 0; i < words.length; i++) {
+      var w = words[i];
+      while (w.length > perLine) {
+        if (line) { lines.push(line); line = ''; }
+        lines.push(w.slice(0, perLine)); w = w.slice(perLine);
+      }
+      var next = line ? line + ' ' + w : w;
+      if (next.length > perLine) { lines.push(line); line = w; } else { line = next; }
+      if (lines.length >= maxLines) { cut = true; break; }
+    }
+    if (!cut && line) lines.push(line);
+    if (lines.length > maxLines) { lines = lines.slice(0, maxLines); cut = true; }
+    if (cut && lines.length) {
+      var last = lines[lines.length - 1];
+      if (last.length > perLine - 1) last = last.slice(0, perLine - 1);
+      lines[lines.length - 1] = last.replace(/[\\s,.;:\\u2014-]+$/, '') + '\\u2026';
+    }
+    return { text: lines.join('\\n'), lines: Math.max(1, lines.length), cut: cut };
+  }
   function renderFlowGraph() {
     var top = flowStack[flowStack.length - 1];
     var c = compById[top.comp];
@@ -5574,7 +6404,14 @@ var MODEL = __MODEL_JSON__;
       var isDetached = isCall && !!s.detach;
       var callable = isCall && !isDetached && openable(s.call.component, s.call.method);
       var isCond = s.kind === 'branch' || s.kind === 'switch' || s.kind === 'loop';
-      var label = flowStepLabel(s) + (isCall && !isDetached ? '\\n\\u2192 ' + s.call.component + '.' + s.call.method + '()' + (callable ? '  \\u21B4' : '') : '');
+      var callLine = isCall && !isDetached ? '\\u2192 ' + s.call.component + '.' + s.call.method + '()' + (callable ? '  \\u21B4' : '') : '';
+      var fullLabel = flowStepLabel(s) + (callLine ? '\\n' + callLine : '');
+      // Wrapped and clamped to the lines a row holds (3 for the step, 1 for the call target).
+      var textW = isCond ? 210 : 280;
+      var stepText = flowWrap(flowStepLabel(s), textW, 3);
+      var callText = callLine ? flowWrap(callLine, textW, 1) : null;
+      var label = stepText.text + (callText ? '\\n' + callText.text : '');
+      var lineCount = stepText.lines + (callText ? callText.lines : 0);
       var cls = s.kind === 'branch' || s.kind === 'switch' ? 'flowcond'
         : s.kind === 'loop' ? 'flowloop'
         : s.kind === 'try' ? 'flowtry'
@@ -5589,9 +6426,10 @@ var MODEL = __MODEL_JSON__;
       var laneN = graph.lane[s.n] || 0;
       eles.push({
         data: {
-          id: id, label: label,
+          id: id, label: label, full: (stepText.cut || (callText && callText.cut) || s.title) ? fullLabel + (s.title ? '\\n' + s.text : '') : '',
           w: jinfo ? 344 * (jinfo.arms - 1) + 320 : isCond ? 320 : 300,
-          h: jinfo ? 16 : isCall ? 58 : isCond ? 64 : 46,
+          // Tall enough for the wrapped lines (14px each), within the 92px row.
+          h: jinfo ? 16 : Math.min(80, Math.max(isCall ? 58 : isCond ? 64 : 46, 18 + lineCount * 14)),
           tw: jinfo ? 344 * (jinfo.arms - 1) + 280 : isCond ? 210 : 280,
           callComp: isCall ? s.call.component : '', callMethod: isCall ? s.call.method : '',
         },
@@ -5692,7 +6530,7 @@ var MODEL = __MODEL_JSON__;
     ];
 
     if (!flowCy) {
-      flowCy = cytoscape({ container: document.getElementById('flowCy'), elements: eles, style: style, layout: { name: 'preset' }, wheelSensitivity: WHEEL_SENSITIVITY, boxSelectionEnabled: false, autounselectify: true });
+      flowCy = quietCytoscape({ container: document.getElementById('flowCy'), elements: eles, style: style, layout: { name: 'preset' }, wheelSensitivity: WHEEL_SENSITIVITY, boxSelectionEnabled: false, autounselectify: true });
       // Flowcharts are fixed documentation — never rearrangeable.
       flowCy.autolock(true);
       // Drill on DOUBLE-click only — single taps in a dense flowchart are
@@ -5700,6 +6538,16 @@ var MODEL = __MODEL_JSON__;
       flowCy.on('dbltap', 'node.drill', function (ev) {
         var d = ev.target.data();
         drillFlow(d.callComp, d.callMethod);
+      });
+      // A clamped step shows its whole text on hover.
+      flowCy.on('mouseover', 'node', function (ev) {
+        var full = ev.target.data('full');
+        var host = document.getElementById('flowCy');
+        if (host) host.title = full || '';
+      });
+      flowCy.on('mouseout', 'node', function () {
+        var host = document.getElementById('flowCy');
+        if (host) host.title = '';
       });
     } else {
       flowCy.batch(function () { flowCy.elements().remove(); flowCy.add(eles); });
@@ -5717,6 +6565,7 @@ var MODEL = __MODEL_JSON__;
       case 'jump': return '\\u21B7 \\u2192 step ' + s.to + (s.text ? ' \\u2014 ' + s.text : '');
       case 'return': return '\\u23CE return' + (s.outcome ? ' \\u2014 ' + s.outcome : '') + (s.text ? ' (' + s.text + ')' : '');
       case 'throw': return '\\u26A1 throw' + (s.err ? ' ' + s.err : '') + (s.text ? ' \\u2014 ' + s.text : '');
+      case 'call': return s.text + (s.catches || []).map(function (c) { return ' \\u2014 on ' + c.error + ' \\u2192 ' + c.step; }).join('');
       default: return s.text;
     }
   }
@@ -5747,9 +6596,11 @@ var MODEL = __MODEL_JSON__;
           + esc(s.call.component + '.' + s.call.method + '()') + (callable ? ' \\u21B4' : '') + '</span>'
           + (s.detach ? ' <span style="opacity:.72">\\u21E2 detached \\u2014 fire &amp; forget</span>' : '');
       }
-      return '<div class="fstep"><span class="num">' + s.n + '.</span> ' + escText(flowStepText(s)) + callHtml + '</div>';
+      var stepRef = REFS ? REFS.step(narrative.implementation || top.comp, top.method, s.n, s.call ? s.call.component : undefined, s.call ? s.call.method : undefined) : '';
+      return '<div class="fstep">' + (s.title ? '<div class="ftitle" style="font-weight:600">' + esc(s.title) + '</div>' : '') + '<span class="num">' + s.n + '.</span> ' + escText(flowStepText(s)) + callHtml + (stepRef ? ' ' + copyButton(stepRef, 'copy ref') : '') + '</div>';
     }).join('');
     el.innerHTML = html;
+    wireCopyButtons(el);
     // Single click on the styled step link drills in (it looks like a hyperlink,
     // so it behaves like one). The flowchart graph keeps double-click, since a
     // single tap in a dense chart is too easy to land accidentally.
@@ -5898,6 +6749,7 @@ var MODEL = __MODEL_JSON__;
     return tid ? chip(ref, 'type', tid) : esc(ref);
   }
   function section(title, count, inner, open) {
+    if (count === 0) return '';
     return '<details' + (open ? ' open' : '') + '><summary>' + esc(title)
       + (count !== null ? '<span class="count">' + count + '</span>' : '') + '</summary><div class="inner">' + inner + '</div></details>';
   }
@@ -5913,6 +6765,51 @@ var MODEL = __MODEL_JSON__;
     cy.elements().removeClass('defocus edgeFocus edgeOut edgeIn edgeEnd');
     if (typeof edgeOverlay !== 'undefined' && edgeOverlay) edgeOverlay.stopFlow();
   }
+  // Reach (render step 3): the selected box (with what it holds), every box it reaches by following
+  // links (drawn lines but implements) in their direction, transitively, and the lines between them
+  // stay; everything else recedes, callers included. The travelling dot runs along every line kept.
+  function applyReach(core) {
+    var reached = core, frontier = core, lines = cy.collection();
+    for (var guard = 0; frontier.length && guard < 10000; guard++) {
+      var out = frontier.connectedEdges().filter(function (e) {
+        return frontier.contains(e.source()) && !e.hasClass('k-implements') && !e.hasClass('datacoupling') && !e.hasClass('revealEdge');
+      });
+      lines = lines.union(out);
+      var next = out.targets().not(reached);
+      // A box reached through a line onto a port or a container keeps what it holds out of it.
+      reached = reached.union(next);
+      frontier = next;
+    }
+    var keep = reached.union(lines);
+    keep = keep.union(reached.ancestors());
+    cy.elements().addClass('defocus');
+    keep.removeClass('defocus');
+    lines.addClass('edgeOut');
+    if (typeof edgeOverlay !== 'undefined' && edgeOverlay) edgeOverlay.startFlow(cy.collection(), lines);
+  }
+  var reachOn = false;
+  function renderReachButton() {
+    var b = document.getElementById('reachBtn');
+    if (!b) return;
+    if (b.setAttribute) b.setAttribute('aria-pressed', reachOn ? 'true' : 'false');
+    b.title = reachOn
+      ? 'Selecting a box focuses its direct neighbours again'
+      : 'Selecting a box focuses everything it reaches by following its links, callers dimmed';
+  }
+  function setReach(on) {
+    reachOn = !!on;
+    renderReachButton();
+    if (state.selected && (state.selectedKind === 'component' || state.selectedKind === 'subsystem' || state.selectedKind === 'group')) {
+      var node = nodeForRef(state.selectedKind, state.selected);
+      if (node.length) applyFocus(node);
+    }
+  }
+  (function () {
+    var b = document.getElementById('reachBtn');
+    if (!b || !b.addEventListener) return;
+    b.addEventListener('click', function () { setReach(!reachOn); });
+    renderReachButton();
+  })();
   // A clicked line: it and the two boxes it joins stand out, everything else recedes.
   function focusEdge(edge) {
     clearFocus();
@@ -5928,6 +6825,7 @@ var MODEL = __MODEL_JSON__;
     if (!node || !node.length) return;
     var core = node;
     if (node.isParent && node.isParent()) core = core.union(node.descendants());
+    if (reachOn) { applyReach(core); return; }
     var edges = core.connectedEdges();
     // A top-level box focuses its EXTERNAL relations (not its own internal
     // wiring); an inner tile or a port focuses the edges WITHIN its boundary too.
@@ -5982,7 +6880,8 @@ var MODEL = __MODEL_JSON__;
         var cut = id.lastIndexOf('::');
         scope = cut >= 0 ? { kind: 'subsystem', id: id.slice(0, cut) } : { kind: 'system', id: null };
       }
-      state.view = scope;
+      var inGroup = kind === 'component' || kind === 'subsystem' ? entryGroupChain({ kind: kind, id: id }) : [];
+      state.view = inGroup.length ? { kind: 'group', id: inGroup[inGroup.length - 1] } : scope;
       state.typesRenderAll = false;
       rebuild(true);
       notifyViewChange();
@@ -6015,6 +6914,7 @@ var MODEL = __MODEL_JSON__;
       } else { clearFocus(); }
     } else { clearFocus(); }
     renderPanel();
+    showRefBar(kind === 'component' && compById[id] && REFS ? REFS.component(compById[id].subsystem, id) : '');
   }
 
   function openViewButton(kind, id, hasKids) {
@@ -6057,6 +6957,22 @@ var MODEL = __MODEL_JSON__;
   // tag = the component's L0 gateway entry id (its section in the combined spec),
   // so a portal deep-links straight to its own operations; a subsystem/project
   // passes '' and opens the whole combined document.
+  // Host-provided project actions (the dev page's approval cockpit): opts.projectActions(ref) answers
+  // null or { status, actions: [{ id, label, primary }] } for the system root or a member project.
+  function projectActionsHtml(ref) {
+    if (typeof opts === 'undefined' || !opts || typeof opts.projectActions !== 'function') return '';
+    var pa = null;
+    try { pa = opts.projectActions(ref); } catch (e) { pa = null; }
+    if (!pa) return '';
+    var h = '<div class="actlabel">Project</div>' + (pa.status ? '<div class="pstatus">' + esc(pa.status) + '</div>' : '');
+    (pa.actions || []).forEach(function (a) {
+      h += '<div class="openbtn"><button class="tbtn' + (a.primary ? ' primary' : '') + '" data-projaction-id="' + esc(a.id) + '" data-projaction-kind="' + esc(ref.kind) + '"'
+        + (ref.alias ? ' data-projaction-alias="' + esc(ref.alias) + '"' : '') + '>' + esc(a.label) + '</button></div>';
+    });
+    return h;
+  }
+  // The chosen tab survives selections (not reloads).
+  var panelTab = 'details';
   function openApiButton(exposes, tag) {
     if (!exposes || !openApiAllowed()) return '';
     return '<div class="openbtn"><button class="tbtn" data-openapi-tag="' + esc(tag || '') + '">\\u25A4 View OpenAPI \\u2197</button></div>';
@@ -6070,8 +6986,25 @@ var MODEL = __MODEL_JSON__;
     return '<div class="openbtn"><button class="tbtn" data-openspec-kind="' + kind + '" data-openspec-id="' + esc(id) + '">\\u270E Open in Specs \\u2197</button></div>';
   }
 
+  // Host-provided panel extras (the dev page's agent review): opts.panelExtras(focus, mount) draws a section at
+  // the end of the details pane for what the panel shows (focus: { kind, id, scope } or null). It may return a
+  // cleanup, run before the next draw and when the canvas is torn down.
+  var panelExtrasCleanup = null;
+  function renderPanelExtras(focus) {
+    if (typeof opts === 'undefined' || !opts || typeof opts.panelExtras !== 'function') return;
+    var pane = panel.querySelector('[data-pane="details"]');
+    if (!pane) return;
+    var mount = document.createElement('div');
+    mount.className = 'pextras';
+    pane.appendChild(mount);
+    try {
+      var cleanup = opts.panelExtras(focus, mount);
+      if (typeof cleanup === 'function') panelExtrasCleanup = cleanup;
+    } catch (e) { /* ignore */ }
+  }
+
   function renderPanel() {
-    var head = '', body = '', rootPanel = false;
+    var head = '', body = '', acts = '', projRef = null, rootPanel = false;
     // With nothing selected, describe the CURRENT VIEW SCOPE rather than the
     // root system — so drilling into a subsystem/component shows that scope's
     // details, and the breadcrumb still walks back up to the parent.
@@ -6080,34 +7013,45 @@ var MODEL = __MODEL_JSON__;
       scopeFocus = true;
       if (state.view.kind === 'subsystem') { focusKind = 'subsystem'; focusId = state.view.id; }
       else if (state.view.kind === 'component') { focusKind = 'component'; focusId = state.view.id; }
+      else if (state.view.kind === 'group') { focusKind = 'group'; focusId = state.view.id; }
       else if (state.view.kind === 'types' && state.view.id) { focusKind = 'subsystem'; focusId = state.view.id; }
     }
     if (focusKind === 'component' && compById[focusId]) {
       var c = compById[focusId];
       head = '<h2>' + esc(c.name) + '</h2>'
-        + staticChip('\\u00AB' + c.componentType + (c.transport ? '/' + c.transport : '') + '\\u00BB')
+        + staticChip('\\u00AB' + (c.abstract ? 'abstract ' : '') + c.componentType + (c.transport ? '/' + c.transport : '') + '\\u00BB')
         + (c.public ? staticChip('published') : '')
         + (c.status ? staticChip(c.status) : '')
         + (scopeFocus ? staticChip('current view') : '')
-        + chip(c.subsystem, 'subsystem', c.subsystem)
-        + (scopeFocus ? '' : openViewButton('component', c.id, c.owns.length > 0))
+        + chip(c.subsystem, 'subsystem', c.subsystem);
+      acts += (scopeFocus ? '' : openViewButton('component', c.id, c.owns.length > 0))
         + openApiButton(componentExposesApi(c), c.id)
         + openSpecButton('component', c.id);
-      
+
       var linkedTypes = MODEL.types.filter(function (t) { return t.componentClass === c.id; });
-      if (linkedTypes.length) {
-        head += '<div style="margin-top:6px"><b style="font-size:11px">Linked System Entity:</b> '
-          + linkedTypes.map(function (t) { return chip(t.id, 'type', t.id); }).join(' ')
-          + '</div>';
-      }
       body += '<p class="desc">' + esc(c.description) + '</p>';
 
+      var extHtml = '';
       if (c.externalLinks && c.externalLinks.length) {
-        body += section('External links', c.externalLinks.length, c.externalLinks.map(function (l) {
+        extHtml = section('External links', c.externalLinks.length, c.externalLinks.map(function (l) {
           var label = l.label || l.url;
           var tag = l.type === 'implementation' ? staticChip('source') : '';
+          var lu = String(l.url).toLowerCase();
+          var local = ['http://localhost', 'http://127.0.0.1'].some(function (p) { return lu.indexOf(p) === 0 && (lu.length === p.length || ':/?#'.indexOf(lu.charAt(p.length)) >= 0); });
+          if (lu.indexOf('https://') !== 0 && !local) {
+            return '<div class="method">' + tag + esc(label) + ' <span class="desc">(unsafe link not shown)</span></div>';
+          }
           return '<div class="method">' + tag + '<a href="' + esc(l.url) + '" target="_blank" rel="noopener" style="color:var(--accent);word-break:break-all">' + esc(label) + ' \\u2197</a></div>';
         }).join(''), true);
+      }
+
+      // Source files: only where a host can open them (opts.onOpenSource, the dev page); never on a shared page, a downloaded file or hosted.
+      if (c.sources && c.sources.length && typeof opts !== 'undefined' && opts && typeof opts.onOpenSource === 'function') {
+        acts += '<div class="actlabel">Source files</div>' + c.sources.map(function (s) {
+          return '<div class="openbtn"><button class="tbtn" data-opensource-file="' + esc(s.file) + '" title="Open in editor">\\u270E ' + esc(s.file) + '</button></div>'
+            + ((s.sharedWith && s.sharedWith.length) ? '<div class="actnote">shared with ' + s.sharedWith.map(esc).join(', ') + '</div>' : '')
+            + ((s.methods && s.methods.length) ? '<div class="actnote">' + s.methods.map(esc).join(', ') + '</div>' : '');
+        }).join('');
       }
 
       var depInner = (c.dependsOn.length ? c.dependsOn.map(function (d) { return chip(d, 'component', d); }).join('') : '<span class="desc">none</span>')
@@ -6125,6 +7069,7 @@ var MODEL = __MODEL_JSON__;
             var mIntent = null;
             (c.intents || []).forEach(function (x) { if (x.method === m.name) mIntent = x.text; });
             return '<div class="method"><div class="mname">' + esc(m.name) + '<span class="grow"></span>'
+              + (REFS ? copyButton(REFS.method(c.id, m.name)) : '')
               + (hasNarr
                 ? '<button class="flowbtn" data-flow-comp="' + esc(c.id) + '" data-flow-method="' + esc(m.name) + '" data-flow-mode="flow">flow \\u25F7</button>'
                   + '<button class="flowbtn" data-flow-comp="' + esc(c.id) + '" data-flow-method="' + esc(m.name) + '" data-flow-mode="steps">steps</button>'
@@ -6155,6 +7100,8 @@ var MODEL = __MODEL_JSON__;
         }).join('');
       }
       if (c.interfaces.length || orphanNarrs.length) body += section('Methods', methodCount + orphanNarrs.length, intfInner, true);
+      body += section('Linked types', linkedTypes.length, linkedTypes.map(function (t) { return chip(t.id, 'type', t.id); }).join(' '), true);
+      body += extHtml;
 
       var iss = issuesBySpec[c.id];
       if (iss) body += section('Validation issues', iss.length, issueHtml(iss), true);
@@ -6189,8 +7136,8 @@ var MODEL = __MODEL_JSON__;
       MODEL.types.forEach(function (t2) { if (t2.id === focusId) ty = t2; });
       if (ty) {
         head = '<h2>' + esc(ty.name) + '</h2>' + staticChip('\\u00AB' + ty.kind + '\\u00BB')
-          + (ty.subsystem ? chip(ty.subsystem, 'subsystem', ty.subsystem) : staticChip('system-level shared'))
-          + openSpecButton('type', ty.id);
+          + (ty.subsystem ? chip(ty.subsystem, 'subsystem', ty.subsystem) : staticChip('system-level shared'));
+        acts += openSpecButton('type', ty.id);
         
         if (ty.componentClass) {
           head += '<div style="margin-top:6px"><b style="font-size:11px">Class Component:</b> ' + chip(ty.componentClass, 'component', ty.componentClass) + '</div>';
@@ -6232,6 +7179,8 @@ var MODEL = __MODEL_JSON__;
               return '<div class="method"><div class="mname">' + esc(f.name)
                 + (keyLabel ? ' <span class="chip">' + keyLabel + '</span>' : '')
                 + (f.optional ? ' <span class="chip" style="opacity:.7">optional</span>' : '')
+                + (ty.discriminator === f.name ? ' <span class="chip">discriminator</span>' : '')
+                + (f.when && f.when.length ? ' <span class="chip" style="opacity:.7">when ' + esc(f.when.join(', ')) + '</span>' : '')
                 + '</div><code>' + esc(f.type) + '</code>'
                 + refHtml
                 + '</div>';
@@ -6273,6 +7222,17 @@ var MODEL = __MODEL_JSON__;
         var issT = issuesBySpec[ty.id];
         if (issT) body += section('Validation issues', issT.length, issueHtml(issT), true);
       }
+    } else if (focusKind === 'group' && groupById[focusId]) {
+      var gr = groupById[focusId];
+      var grKids = childrenOf({ kind: 'group', id: gr.id });
+      head = '<h2>' + esc(gr.name) + '</h2>' + staticChip(gr.holds + ' group') + staticChip(groupCountLabel(gr.id))
+        + (scopeFocus ? staticChip('current view') : '');
+      acts += scopeFocus ? '' : openViewButton('group', gr.id, grKids.length > 0);
+      if (gr.intent) body += '<p class="desc"><b>Intent.</b> ' + esc(gr.intent) + '</p>';
+      if (gr.responsibility) body += '<p class="desc"><b>Responsibility.</b> ' + esc(gr.responsibility) + '</p>';
+      body += section('Members', grKids.length, grKids.map(function (k) { return chip(nameOf(k), k.kind, k.id); }).join(''), true);
+      var grIssues = groupIssuesOf(gr.id);
+      if (grIssues.length) body += section('Validation issues in members', grIssues.length, issueHtml(grIssues), true);
     } else if (focusKind === 'subsystem' && subById[focusId]) {
       var s = subById[focusId];
       var subKids = childSubsOf(s.id).length + childCompsOf(s.id).length;
@@ -6280,40 +7240,73 @@ var MODEL = __MODEL_JSON__;
         + (s.targetLanguage ? staticChip(s.targetLanguage) : '')
         + (s.status ? staticChip(s.status) : '')
         + (scopeFocus ? staticChip('current view') : '')
-        + (scopeFocus ? '' : openViewButton('subsystem', s.id, subKids > 0))
-        + openApiButton(subsystemExposesApi(s.id), '')
-        + openSpecButton('subsystem', s.id)
         + (s.project ? staticChip(s.external ? 'external project' : 'project') : '')
-        + (s.storage ? staticChip(s.storage) : '')
+        + (s.storage ? staticChip(s.storage) : '');
+      // A member project's portals are not in THIS project's OpenAPI document: no button for it.
+      acts += (scopeFocus ? '' : openViewButton('subsystem', s.id, subKids > 0))
+        + openApiButton(!s.project && subsystemExposesApi(s.id), '')
+        + openSpecButton('subsystem', s.id)
         + openProjectButton(s);
+      if (s.project) projRef = { kind: 'member', alias: s.name };
       body += '<p class="desc">' + esc(s.description) + '</p>';
       var nodeRels = relationsTouching(s.id);
       if (nodeRels.length) body += section('Relations', nodeRels.length, nodeRels.map(relationHtml).join(''), true);
       else if (s.project && HAS_CONSUMPTION && !HAS_RELATIONS) body += section('Relations', null, '<span class="desc">relation health was not checked</span>', true);
-      if (s.trustedLinks.length) {
-        body += section('Trusted links (fast lanes)', s.trustedLinks.length, s.trustedLinks.map(function (t2) {
-          return '<div class="method">' + chip(t2.subsystem, 'subsystem', t2.subsystem) + '<div class="mdesc">' + esc(t2.reason) + '</div></div>';
-        }).join(''), true);
-      }
       var subs2 = childSubsOf(s.id);
-      if (subs2.length) body += section('Nested subsystems', subs2.length, subs2.map(function (s2) { return chip(s2.id, 'subsystem', s2.id); }).join(''), true);
+      body += section('Nested subsystems', subs2.length, subs2.map(function (s2) { return chip(s2.id, 'subsystem', s2.id); }).join(''), true);
       var comps = childCompsOf(s.id);
       body += section('Components', comps.length, comps.map(function (c2) { return chip(c2.id, 'component', c2.id); }).join(''), true);
+      body += section('Trusted links (fast lanes)', s.trustedLinks.length, s.trustedLinks.map(function (t2) {
+        return '<div class="method">' + chip(t2.subsystem, 'subsystem', t2.subsystem) + '<div class="mdesc">' + esc(t2.reason) + '</div></div>';
+      }).join(''), true);
       var iss2 = issuesBySpec[s.id];
       if (iss2) body += section('Validation issues', iss2.length, issueHtml(iss2), true);
     } else {
       head = '<h2>' + esc(MODEL.system.name) + '</h2>'
         + (MODEL.system.targetLanguage ? staticChip(MODEL.system.targetLanguage) : '')
         + staticChip(MODEL.subsystems.length + ' subsystems')
-        + staticChip(MODEL.components.length + ' components')
-        + (MODEL.types.length ? '<div class="openbtn"><button class="tbtn" id="openTypesBtn">\\u25B8 Types (ERD) \\u2014 ' + MODEL.types.length + '</button></div>' : '')
+        + staticChip(MODEL.components.length + ' components');
+      acts += (MODEL.types.length ? '<div class="openbtn"><button class="tbtn" id="openTypesBtn">\\u25B8 Types (ERD) \\u2014 ' + MODEL.types.length + '</button></div>' : '')
         + openApiButton(projectExposesApi(), '');
+      projRef = { kind: 'system' };
       if (MODEL.system.vision) body += '<p class="desc">' + esc(MODEL.system.vision) + '</p>';
       body += '<p class="desc">Each view shows one scope\\u2019s direct children \\u2014 double-click a box (or use \\u201COpen as view\\u201D) to drill in, and the breadcrumb to come back. Derived from <code style="display:inline">.wai/specs/</code>.</p>';
       rootPanel = true;
     }
     if (MODEL.issues.length) body += section('Findings', MODEL.issues.length, findingsHtml(), rootPanel);
-    panel.innerHTML = '<div class="head">' + head + '</div><div class="body">' + body + '</div>';
+    var actHtml = acts + (projRef ? projectActionsHtml(projRef) : '');
+    var hasActs = actHtml !== '';
+    var tab = hasActs && panelTab === 'actions' ? 'actions' : 'details';
+    if (panelExtrasCleanup) { try { panelExtrasCleanup(); } catch (e) { /* ignore */ } panelExtrasCleanup = null; }
+    panel.innerHTML = '<div class="head">' + head + '</div>'
+      + (hasActs ? '<div class="ptabs" role="tablist"><button class="ptab' + (tab === 'details' ? ' on' : '') + '" data-ptab="details">Details</button>'
+        + '<button class="ptab' + (tab === 'actions' ? ' on' : '') + '" data-ptab="actions">Actions</button></div>' : '')
+      + '<div class="body" data-pane="details"' + (tab === 'details' ? '' : ' hidden') + '>' + body + '</div>'
+      + (hasActs ? '<div class="body actions" data-pane="actions"' + (tab === 'actions' ? '' : ' hidden') + '>' + actHtml + '</div>' : '');
+    renderPanelExtras(focusKind && focusId ? { kind: focusKind, id: focusId, scope: scopeFocus } : null);
+
+    var ptabs = panel.querySelectorAll('[data-ptab]');
+    for (var pti = 0; pti < ptabs.length; pti++) {
+      (function (b) {
+        b.addEventListener('click', function () {
+          panelTab = b.getAttribute('data-ptab') === 'actions' ? 'actions' : 'details';
+          var allTabs = panel.querySelectorAll('[data-ptab]');
+          for (var a1 = 0; a1 < allTabs.length; a1++) allTabs[a1].className = 'ptab' + (allTabs[a1].getAttribute('data-ptab') === panelTab ? ' on' : '');
+          var panes = panel.querySelectorAll('[data-pane]');
+          for (var a2 = 0; a2 < panes.length; a2++) panes[a2].hidden = panes[a2].getAttribute('data-pane') !== panelTab;
+        });
+      })(ptabs[pti]);
+    }
+    var pacts = panel.querySelectorAll('[data-projaction-id]');
+    for (var pai = 0; pai < pacts.length; pai++) {
+      (function (b) {
+        b.addEventListener('click', function () {
+          if (typeof opts === 'undefined' || !opts || typeof opts.onProjectAction !== 'function') return;
+          var alias = b.getAttribute('data-projaction-alias');
+          opts.onProjectAction(b.getAttribute('data-projaction-kind') === 'member' ? { kind: 'member', alias: alias } : { kind: 'system' }, b.getAttribute('data-projaction-id'));
+        });
+      })(pacts[pai]);
+    }
 
     var navs = panel.querySelectorAll('[data-kind]');
     for (var i = 0; i < navs.length; i++) {
@@ -6353,6 +7346,16 @@ var MODEL = __MODEL_JSON__;
         });
       })(oapis[oi]);
     }
+    var osrcs = panel.querySelectorAll('[data-opensource-file]');
+    for (var oi2 = 0; oi2 < osrcs.length; oi2++) {
+      (function (b) {
+        b.addEventListener('click', function () {
+          if (typeof opts !== 'undefined' && opts && typeof opts.onOpenSource === 'function') {
+            opts.onOpenSource(b.getAttribute('data-opensource-file') || '');
+          }
+        });
+      })(osrcs[oi2]);
+    }
     var ospecs = panel.querySelectorAll('[data-openspec-kind]');
     for (var si = 0; si < ospecs.length; si++) {
       (function (b) {
@@ -6371,6 +7374,7 @@ var MODEL = __MODEL_JSON__;
         });
       })(oprojs[opi]);
     }
+    wireCopyButtons(panel);
     var flows = panel.querySelectorAll('[data-flow-comp]');
     for (var j = 0; j < flows.length; j++) {
       (function (b) {

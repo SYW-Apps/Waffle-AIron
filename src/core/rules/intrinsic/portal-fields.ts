@@ -17,10 +17,10 @@ export const portalFieldsRule: SddRule = {
   judges: 'design',
   scope: 'spec',
   description:
-    "A Portal declares its transport (the retired portalType is read as it in the v5 reading `wairon upgrade` binds); only an InProcess Portal may declare an abi. A Custom transport, the free-form escape hatch, is read as a network transport, and a notice on each Custom Portal says so, naming the local and in-process transports to state instead when its callers are not across a network. An Adapter may declare a transport: the one it calls its target Portal over (adapter-transport judges it against the target). Every other non-Portal component carries no transport, and no non-Portal carries an abi, basePath, auth or Portal-level invokedBy entry (auth is inbound transport auth: it belongs on the Portal that exposes the surface; an entry on a non-Portal is entry-declarations' ENTRY_ON_NON_PORTAL). Intrinsic to one component: no tree required.",
+    "A Portal declares its transport; only an InProcess Portal may declare an abi. An abstract Portal declares none: it holds only the contract its implementers realize, each binding its own transport (abstraction-shape judges what it must not declare). A Custom transport, the free-form escape hatch, is read as a network transport, and a notice on each Custom Portal says so, naming the local and in-process transports to state instead when its callers are not across a network. An Adapter may declare a transport: the one it calls its target Portal over (adapter-transport judges it against the target). Every other non-Portal component carries no transport, and no non-Portal carries an abi, basePath, auth or Portal-level invokedBy entry (auth is inbound transport auth: it belongs on the Portal that exposes the surface; an entry on a non-Portal is entry-declarations' ENTRY_ON_NON_PORTAL). Intrinsic to one component: no tree required.",
   codes: [
     { code: 'MISSING_PORTAL_TRANSPORT', defaultSeverity: 'error', summary: 'Portal without a transport' },
-    { code: 'UNEXPECTED_PORTAL_FIELD', defaultSeverity: 'error', summary: 'Non-Portal component with an abi or basePath, or a transport on one that is not an Adapter, or an abi on a Portal whose transport is not InProcess' },
+    { code: 'UNEXPECTED_PORTAL_FIELD', defaultSeverity: 'error', summary: "Non-Portal component with an abi, basePath, guards or errors, or a transport on one that is not an Adapter, or an abi on a Portal whose transport is not InProcess" },
     { code: 'CUSTOM_TRANSPORT_AS_NETWORK', defaultSeverity: 'notice', summary: 'A Portal with transport Custom, which is read as a network transport (scopes, the gateway rule, network flows)' },
     { code: 'AUTH_ON_NON_PORTAL', defaultSeverity: 'warning', summary: 'Non-Portal component declaring auth (auth is inbound transport auth, only meaningful on a Portal)' },
   ],
@@ -31,7 +31,7 @@ export const portalFieldsRule: SddRule = {
       if (comp.componentType === 'Portal') {
         // A completeness code (draft-downgraded to a warning), so authoring a
         // Portal and setting its transport on the next call stays legal.
-        if (!comp.transport) {
+        if (!comp.transport && comp.abstract !== true) {
           ctx.addIssue(
             'error',
             'MISSING_PORTAL_TRANSPORT',
@@ -67,11 +67,12 @@ export const portalFieldsRule: SddRule = {
 
       // An Adapter may state the transport it calls its target Portal over.
       const strayTransport = comp.transport !== undefined && comp.componentType !== 'Adapter';
-      if (strayTransport || comp.abi !== undefined || comp.basePath !== undefined) {
+      const pipeline = (comp.guards ?? []).length > 0 || (comp.errors ?? []).length > 0;
+      if (strayTransport || comp.abi !== undefined || comp.basePath !== undefined || pipeline) {
         ctx.addIssue(
           'error',
           'UNEXPECTED_PORTAL_FIELD',
-          `Component "${comp.id}" is a ${comp.componentType}, not a Portal, but has "transport", "abi" or "basePath" configured. abi and basePath are Portal-only, and a transport belongs to a Portal (or to an Adapter, as the one it calls its target over) — drop them, or make this component a Portal.`,
+          `Component "${comp.id}" is a ${comp.componentType}, not a Portal, but has "transport", "abi", "basePath", "guards" or "errors" configured. abi, basePath, guards and errors are Portal-only (a request pipeline and a failure mapping belong to the Portal requests arrive at), and a transport belongs to a Portal (or to an Adapter, as the one it calls its target over) — drop them, or make this component a Portal.`,
           comp.id,
           isDraftCtx,
         );

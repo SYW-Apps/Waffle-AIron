@@ -26,7 +26,7 @@ import { WAIRON_MAJOR } from '../../src/config/defaults.js';
 //     per-request server declares neither and never emits.
 // ---------------------------------------------------------------------------
 
-const SKILL_IDS = ['sdd-architect', 'sdd-auditor', 'sdd-delegate', 'sdd-implement', 'sdd-narrative'];
+const SKILL_IDS = ['sdd-architect', 'sdd-auditor', 'sdd-delegate', 'sdd-implement', 'sdd-narrative', 'sdd-review'];
 
 function createTempProject() {
   invalidateSpecCache();
@@ -153,7 +153,7 @@ describe('unified resources/list (skills + live agent briefs)', () => {
     ['stdio server', () => createMcpServer()],
     ['hosted scoped server', () => createScopedServer()],
   ] as const) {
-    it(`lists the five skills AND one wairon-agent:// entry per topology agent on the ${label}`, async () => {
+    it(`lists the six skills AND one wairon-agent:// entry per topology agent on the ${label}`, async () => {
       const client = await connectTracked(factory());
       const { resources } = await client.listResources();
 

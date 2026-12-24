@@ -71,8 +71,7 @@ methods:
         description: Return the composed instructions text.
         type: return
         outcome: the composed instructions
-    detail: full
     symbol: buildServerInstructions
 status: complete
 createdAt: '2026-07-29T10:50:20.337Z'
-updatedAt: '2026-11-06T21:45:46.479Z'
+updatedAt: '2026-12-07T18:28:39.015Z'

@@ -1,0 +1,17 @@
+kind: enum
+id: tree_delivery_kind
+name: TreeDeliveryKind
+description: >-
+  How an exported file reaches the caller of sdd_host_export_tree or sdd_host_stage_export: inline
+  as base64, or by a download link.
+subsystem: sdd_host
+fields: []
+methods: []
+sourcePath: src/server/types.ts
+values:
+  - name: inline
+    description: The archive as base64 in the tool's answer
+  - name: link
+    description: A single-use download link to the archive kept on the server
+createdAt: '2026-12-14T18:35:30.864Z'
+updatedAt: '2026-12-19T11:17:13.662Z'

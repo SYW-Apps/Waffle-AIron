@@ -7,7 +7,7 @@
 // collaborator those functions reached counted as an undeclared hop of the
 // portal. Client adapters import from here, never from ./surfaces.ts.
 //
-// The family migrations' pin maintenance (renamePin, unpin, listFamilyPins) is
+// The family migrations' pin maintenance (renamePin, unpin) is
 // NOT here: it is pin_maintenance_portal (./pin-maintenance-portal.ts), an
 // internal portal published to sdd_migrations only, so this one — published on
 // the package's library entry — never offers a pin carried without re-pinning.
@@ -30,6 +30,9 @@ import type {
   ExternalStatus,
   PinnedExternal,
   PinnedParent,
+  LockedPack,
+  ProducerStageVersion,
+  StageConsumerImpact,
   SurfaceOrigin,
   SurfaceSnapshot,
 } from '../models/index.js';
@@ -64,13 +67,19 @@ export function removeSnapshot(projectName: string): boolean {
   return surfaceOrchestrator.removeSnapshot(projectName);
 }
 
-export function pinExternals(aliases?: string[]): ExternalPin[] {
-  return surfaceOrchestrator.pinExternals(aliases);
+/** isurface_portal.pinExternals — pin the declared externals, a staged one from the version its stage holds as `versions` hands it in. */
+export function pinExternals(aliases?: string[], versions?: ProducerStageVersion[]): ExternalPin[] {
+  return surfaceOrchestrator.pinExternals(aliases, versions);
 }
 
-/** isurface_portal.getExternalsStatus — each declared external's pin against its live producer; offline, no producer is read over the network. */
-export function getExternalsStatus(offline?: boolean): ExternalStatus[] {
-  return surfaceOrchestrator.getExternalsStatus(offline);
+/** isurface_portal.getExternalsStatus — each declared external's pin against its live producer (a staged one's stage version); offline, no producer is read over the network. */
+export function getExternalsStatus(offline?: boolean, versions?: ProducerStageVersion[]): ExternalStatus[] {
+  return surfaceOrchestrator.getExternalsStatus(offline, versions);
+}
+
+/** isurface_portal.stageConsumers — the consumers in the searched folders pinning the bound project at a stage, judged against what a promotion releases. Forwarded to the surface orchestrator. */
+export function stageConsumers(stage: string, search: string[], root?: string, surface?: SurfaceSnapshot): StageConsumerImpact[] {
+  return surfaceOrchestrator.stageConsumers(stage, search, root, surface);
 }
 
 export function listExternals(): ExternalListing[] {
@@ -89,6 +98,16 @@ export function memberApprovedSurfaces(): Record<string, SurfaceSnapshot> {
 /** isurface_portal.memberStatuses — each live member compared with the approval it is judged against. Pure 1:1 forward. */
 export function memberStatuses(): ExternalStatus[] {
   return surfaceOrchestrator.memberStatuses();
+}
+
+/** isurface_portal.lockedPacks — the `packs` section of the bound project's inputs lock. Pure 1:1 forward. */
+export function lockedPacks(): Record<string, LockedPack> {
+  return surfaceOrchestrator.lockedPacks();
+}
+
+/** isurface_portal.recordPacks — record the packs as they resolved now in the bound project's inputs lock. Pure 1:1 forward. */
+export function recordPacks(packs: Record<string, LockedPack>): void {
+  surfaceOrchestrator.recordPacks(packs);
 }
 
 /** isurface_portal.unrecordedUses — each pinned external's uses its pin does not record, keyed by alias, counted offline. Pure 1:1 forward. */
@@ -118,7 +137,7 @@ export function removeExternal(alias: string, dryRun?: boolean): ExternalRemoval
 
 /** isurface_portal.updateExternalUse — add and remove `use` imports of one declared external (`wairon externals use`, sdd_update_external). Dispatched to the external-declarations workflow. */
 export function updateExternalUse(request: ExternalUseRequest): ExternalUseChange {
-  return externalDeclarations.updateUse(request);
+  return externalDeclarations.update(request);
 }
 
 /** isurface_portal.listConsumers — the family projects in reach that consume the bound project, and every project root in the searched folders declaring it as an external (`wairon externals consumers [--search <dir>…]`, sdd_list_consumers). Read-only. */

@@ -10,19 +10,24 @@ description: >-
   fields, params, returns, componentClass, database, table or linkedEntity — ENUM_MEMBERS). A
   value-object may instead be a NAMED SCALAR: it declares `holds: <primitive>` (string, int, float,
   bool, bytes, date, datetime or duration) in place of fields — a newtype or type alias in every
-  language (`type PackPath = string`), not a union, not a named type and not any. A named scalar
-  models its value, so it is not hollow; it carries no fields, componentClass, database, table or
-  linkedEntity, and holds on an entity, an enum or a signature means nothing (NAMED_SCALAR_MEMBERS).
-  A contract method takes a signature by naming it in its signatureFrom; a param may also be typed
-  by one (a callback). An enum may type any position a named type may, a map key included. Every
-  type position it holds — a field's type, a type method's params and returns, a signature's params
-  and returns, a named scalar's holds — is written in the neutral type grammar (type_expression).
-  sourcePath and symbol make the type a CLAIM on code — the file it names must resolve and its
-  declaration must be anchored in it — exactly as an implementation_spec's sourcePath claims the
-  code realizing a contract; an enum's declaration is a string-literal union alias, a z.enum schema
-  or a string enum in TypeScript, and its values are compared with the code's
-  (UNREALIZED_ENUM_VALUE, UNDECLARED_ENUM_VALUE); a named scalar's declaration is a type alias whose
-  right side must agree with holds through the file's dialect (TYPE_HOLDS_MISMATCH).
+  language (`type PackPath = string`), not a union and not a named type. One that holds `any` is an
+  OPEN VALUE: any value of the wire format its `wire.format` names (a MessagePack value: nil, a
+  bool, a number, a string, bytes, or a list or map of such values), opaque to the design and named
+  so that every position it types says what travels. A named scalar models its value, so it is not
+  hollow; it carries no fields, componentClass, database, table or linkedEntity, and holds on an
+  entity, an enum or a signature means nothing (NAMED_SCALAR_MEMBERS). A contract method takes a
+  signature by naming it in its signatureFrom; a param may also be typed by one (a callback). An
+  enum may type any position a named type may, a map key included. Every type position it holds — a
+  field's type, a type method's params and returns, a signature's params and returns, a named
+  scalar's holds — is written in the neutral type grammar (type_expression). sourcePath and symbol
+  make the type a CLAIM on code — the file it names must resolve and its declaration must be
+  anchored in it — exactly as an implementation_spec's sourcePath claims the code realizing a
+  contract; an enum's declaration is a string-literal union alias, a z.enum schema or a string enum
+  in TypeScript, and its values are compared with the code's (UNREALIZED_ENUM_VALUE,
+  UNDECLARED_ENUM_VALUE); a named scalar's declaration is a type alias whose right side must agree
+  with holds through the file's dialect (TYPE_HOLDS_MISMATCH), except an open value's, which
+  whatever the code declares under its name realizes (an alias of unknown, a recursive union, a
+  library's value type).
 fields:
   - name: kind
     type: TypeKind
@@ -49,18 +54,20 @@ fields:
   - name: group
     type: string
     description: >-
-      The type group (group_spec) this type sits in; absent for a type in no group. The group must
-      exist (TYPE_GROUP_UNKNOWN) and the type's file sits in the group's folder
+      The group (group_spec, holding types) this type sits in; absent for a type in no group. The
+      group must exist (TYPE_GROUP_UNKNOWN) and the type's file sits in the group's folder
       (TYPE_GROUP_MISPLACED). Setting or changing it through sdd_add_type or sdd_update_spec
       retargets the type: the registry saves the file into the new group's folder. A grouping never
-      changes the type's id or any reference to it.
+      changes the type's id or any reference to it: a group has zero functional effect.
     optional: true
   - name: fields
     type: list<any>
     description: >-
       Data fields declared by this type; none on a signature (SIGNATURE_TYPE_MEMBERS). A field
       renamed by the rename-field tool carries its rename trace (previousNames, oldest first), which
-      the design export shows as `formerly`
+      the design export shows as `formerly`. On a kinded value-object (one naming a discriminator) a
+      field may carry `when`: the values of the discriminator's enum whose kinds carry it; a field
+      without `when` is carried by every kind (KINDED_TYPE_INVALID)
     optional: false
   - name: methods
     type: list<TypeMethod>
@@ -149,9 +156,11 @@ fields:
     type: string
     description: >-
       A named scalar's one primitive (string, int, float, bool, bytes, date, datetime or duration),
-      in place of fields; only on a value-object, and never beside fields (NAMED_SCALAR_MEMBERS).
-      Read as a type position: an alias is respelled, number is refused ("int or float?"), and
-      anything but one of those primitives is TYPE_POSITION_INVALID.
+      or any for an open value, which names its wire.format (WIRE_FORMAT_INVALID otherwise), in
+      place of fields; only on a value-object, and never beside fields (NAMED_SCALAR_MEMBERS). Read
+      as a type position: an alias is respelled, number is refused ("int or float?"), and anything
+      but one of those (void, a named type, a collection, an optional, a union) is
+      TYPE_POSITION_INVALID.
     optional: true
   - name: previousIds
     type: list<string>
@@ -160,6 +169,35 @@ fields:
       tool (renameType), never by an author, and never rewritten or bound as a reference. The design
       export shows it as `formerly`. Another type of the same owner may not take an id listed here
       (id-retired at write, RENAME_TRACE_CONFLICT on a hand edit); unsetting it releases those ids.
+    optional: true
+  - name: discriminator
+    type: string
+    description: >-
+      Makes a value-object kinded: names one of its own fields, whose type is an enum, as its kind.
+      The enum stays plain (its values carry no data); the data each kind carries is the fields that
+      name that value in `when`, beside the fields every kind carries. It realizes as one enum with
+      data in Rust (a variant per kind), a union discriminated by that field in TypeScript, and a
+      class per kind in Python or Java. Only on a value-object, never beside holds, and the
+      discriminator field itself carries no `when` (KINDED_TYPE_INVALID)
+    optional: true
+  - name: wire
+    type: WireFormat
+    description: >-
+      A named scalar's representation on this project's own wire (its Portals) where it differs from
+      what it holds: the primitive the wire carries, its grammar, regex, time zone, bool spellings
+      and an example (wire_format); an open value's names its format and nothing else but an
+      example. Only on a named scalar: wire on an entity, an enum, a signature or a value-object
+      with fields, timeZone on one holding no date or datetime, spellings on one holding no bool, an
+      `as` that is not a primitive, or a regex that does not compile is WIRE_FORMAT_INVALID (error).
+      Design, inside the approval; it joins the type's shape digest on a published surface.
+    optional: true
+  - name: status
+    type: SpecStatus
+    description: >-
+      How far the type is through design (draft, design or complete), as on every other spec, and
+      written by the same rules (spec_restatement): a new type is written draft unless it states
+      one, a restatement that states none keeps the stored one, and one that would lower it is
+      refused. Authoring readiness only: left out of the approval, and it changes no finding
     optional: true
 methods:
   - name: qualifiedId
@@ -236,10 +274,23 @@ methods:
     returns: TypeSpec
     description: >-
       This type as the approval sees it: its design with its code linkage and volatile metadata left
-      out — its own sourcePath and symbol, each method's sourcePath and symbol, and
-      createdAt/updatedAt. Its fields, methods' signatures and descriptions, invariants, values,
-      holds, rename trace, lint and ext stay. Pure: over the spec's own fields.
+      out — its own sourcePath and symbol, each method's sourcePath and symbol, createdAt/updatedAt,
+      and each lint allow's evidence (read through lint_allow.designView), and its readiness
+      (status). Its fields, methods' signatures and descriptions, invariants, values (each value's
+      wire spelling included), holds, wire format, rename trace, lint and ext stay. Pure: over the
+      spec's own fields.
     symbol: typeDesignView
+  - name: withoutLinkage
+    signature: 'withoutLinkage(): TypeSpec'
+    params: []
+    returns: TypeSpec
+    description: >-
+      This type with its code linkage left out and everything else kept: its own sourcePath and
+      symbol, each method's sourcePath and symbol, and each lint allow's evidence
+      (lint_allow.withoutLinkage) are removed; createdAt and updatedAt are left to the store that
+      writes the copy. Reads the linkage half of the design-view table (DESIGN_VIEW_FIELDS). Pure.
+    sourcePath: src/models/linkage.ts
+    symbol: typeWithoutLinkage
 sourcePath: src/models/specs.ts
 createdAt: '2026-07-06T21:22:25.911Z'
-updatedAt: '2026-10-23T22:18:45.960Z'
+updatedAt: '2026-12-23T07:26:26.568Z'

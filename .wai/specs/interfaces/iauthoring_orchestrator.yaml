@@ -21,14 +21,17 @@ methods:
       lifecycle entrypoint, a signatureFrom), naming each; otherwise each removed method's
       implementation entries go with it in the same write (cascaded) — a narrative realizes its
       contract method and means nothing without it — and the export entries publishing a removed
-      method are reported (published) so the door can name the consumers it breaks. A type position
-      the delta writes as an alias is stored canonical and reported back; one the delta writes that
-      is not canonical at all is refused, naming the replacement, while a stored one it leaves alone
-      is not judged. Answers with the change report: exactly what changed, which of the delta's
-      paths changed nothing, or that nothing did and nothing was written — the respellings applied,
-      and every key the stored file carries that the schema will drop (strippedKeys), so no write
-      loses data unannounced. A dry run takes the same path and is refused exactly as the write
-      would be.
+      method are reported (published) so the door can name the consumers it breaks. A delta that
+      removes or renames a topic in a component's emits or subscribesTo, while a lint allow on that
+      component names the topic as its site, is written, and a notice names each such allow: it
+      covers nothing from now on, so move it to the topic's new name with its reason, or remove it —
+      an allow is never orphaned unannounced. A type position the delta writes as an alias is stored
+      canonical and reported back; one the delta writes that is not canonical at all is refused,
+      naming the replacement, while a stored one it leaves alone is not judged. Answers with the
+      change report: exactly what changed, which of the delta's paths changed nothing, or that
+      nothing did and nothing was written — the respellings applied, and every key the stored file
+      carries that the schema will drop (strippedKeys), so no write loses data unannounced. A dry
+      run takes the same path and is refused exactly as the write would be.
     signature: >-
       updateSpecGated(kind: WritableSpecKind, id: string, delta: SpecDelta, dryRun?: bool, tool?:
       string): SpecChangeReport
@@ -56,14 +59,16 @@ methods:
   - name: moveMethods
     description: >-
       Move methods from one component to another as one gated write: lift each method's contract and
-      its implementation (narrative, calls, sourcePath, technologies) onto the target, re-point
-      every reference that named the old home, and judge the RESULT before anything reaches disk. A
+      its implementation (narrative, calls, sourcePath, reaches) onto the target, re-point every
+      reference that named the old home, and judge the RESULT before anything reaches disk. A
       component of another project is refused first (crossProjectWriteRefusal). The judgement is the
       point — a rename changes identity and can stay mechanical, but a move changes which component
-      owns behaviour, which is exactly what the stereotype and dependency rules judge. On a refusal
-      nothing is written and the report names the rule plus where the methods could live instead,
-      because a refusal that only names the rule leaves the caller to search for a legal home by
-      hand.
+      owns behaviour, which is exactly what the stereotype and dependency rules judge. The move is
+      rehearsed on a private copy of the tree, judged before and after, as a spec move is: a dry run
+      names the design findings the result will have, and a move that would leave a new error is
+      refused — the dry run with it — naming each one. On a refusal nothing is written and the
+      report names the rule plus where the methods could live instead, because a refusal that only
+      names the rule leaves the caller to search for a legal home by hand.
     signature: 'moveMethods(from: string, to: string, methods: list<string>, dryRun?: bool): MethodMoveReport'
     returns: MethodMoveReport
     params:
@@ -95,14 +100,19 @@ methods:
       naming a projectPath is refused: that is the legacy mount form, and a member is declared in
       project.yaml `members` instead. An interface method naming a signatureFrom and also stating
       params or returns is refused (SIGNATURE_SOURCE_RESTATED): the source supplies them. A type
-      position written as an alias is accepted and stored canonical, and reported back; one that is
-      not canonical at all is refused (TYPE_EXPRESSION_INVALID, TYPE_POSITION_INVALID,
-      TYPE_FORM_UNSUPPORTED, TYPE_NOT_NEUTRAL), naming the replacement. A refused status, a missing
-      parent, an unresolved label, the mount form, a restated source, a non-canonical type, an
-      intrinsic error or an introduced design error throws before anything touches disk. A dry run
-      (the restatement's dryRun) runs every judgement and writes nothing. Answers with the write
-      receipt, carrying the respellings applied, what was cascaded and the tests a changed or
-      removed method invalidated.
+      position written as an alias is accepted and stored canonical, and reported back; a respelling
+      that drops an integer or float width (u32, i64, usize, f32 → int or float) says so beside it,
+      since the grammar has no widths and the width belongs in the position's description. A
+      position that is not canonical at all is refused (TYPE_EXPRESSION_INVALID,
+      TYPE_POSITION_INVALID, TYPE_FORM_UNSUPPORTED, TYPE_NOT_NEUTRAL), each problem naming its
+      replacement; the refusal says that a form has no canonical spelling only when one of its
+      problems names no replacement, never beside a replacement it just gave. A new type whose id is
+      type vocabulary ignoring case is refused (TYPE_NAME_SHADOWED_BY_VOCABULARY): no bare reference
+      could ever name it. A refused status, a missing parent, an unresolved label, the mount form, a
+      restated source, a non-canonical type, a vocabulary type id, an intrinsic error or an
+      introduced design error throws before anything touches disk. A dry run (the restatement's
+      dryRun) runs every judgement and writes nothing. Answers with the write receipt, carrying the
+      respellings applied, what was cascaded and the tests a changed or removed method invalidated.
     signature: 'writeSpec(restatement: SpecRestatement): SpecWriteReceipt'
     returns: SpecWriteReceipt
     params:
@@ -118,16 +128,22 @@ methods:
       refused with what it might have meant (the kind that does hold it, the ids of the kind, the
       bare form of a type id); the L0 is never deleted. A container's content means nothing without
       it, so the deletion takes its subtree (spec_index.subtreeOf): a contract its implementations,
-      a component its contracts and the members it owns, a subsystem its components and types. When
-      another spec still references what would go (spec_index.referencesTo), the deletion is
-      refused, naming each reference, because those are the error findings (invalid references) the
-      write itself would introduce — the same stance the gate takes on every other write; `force`
-      deletes anyway and answers the references it left dangling, for a staged teardown. Every
-      public name a consumer reaches what goes through is read before anything goes (published), so
-      the door can name the consumers the deletion breaks, exactly as a rename does. `dryRun`
-      answers the same plan — what would be removed, what references it, what it publishes, the
-      tests to revisit — and removes nothing. The tests that encode a removed method are found
-      before anything goes, while the implementations that place them still exist.
+      a component its contracts and the members it owns, a subsystem its components and types. A
+      group is the exception: it takes no member with it, and it is refused while any member of any
+      kind (a type, a component or a subsystem) or any child group names it. When another spec still
+      references what would go (spec_index.referencesTo: a dependsOn or owns, a contract's local
+      implements entry naming an abstraction, a call, register or dispatch step, a type position and
+      the rest), the deletion is refused, naming each reference, because those are the error
+      findings (invalid references) the write itself would introduce — the same stance the gate
+      takes on every other write; `force` deletes anyway and answers the references it left
+      dangling, for a staged teardown. Every public name a consumer reaches what goes through is
+      read before anything goes (published), so the door can name the consumers the deletion breaks,
+      exactly as a rename does. The deletion is rehearsed on a private copy of the tree, judged
+      before and after, so the plan and the result name the design findings it brings (errors,
+      warnings and notices: an abstraction left with one implementer, say). `dryRun` answers the
+      same plan — what would be removed, what references it, what it publishes, the tests to
+      revisit, the findings it brings — and removes nothing. The tests that encode a removed method
+      are found before anything goes, while the implementations that place them still exist.
     signature: 'deleteSpec(kind: WritableSpecKind, id: string, dryRun?: bool, force?: bool): SpecDeletion'
     returns: SpecDeletion
     params:
@@ -149,21 +165,25 @@ methods:
         optional: true
   - name: moveSpec
     description: >-
-      Move a component, a type or a type group to another subsystem of the bound project, gated: a
-      spec or target of another project is refused first (crossProjectWriteRefusal); for a component
-      the move's plan is read (what moves: the component, the members it owns, their contracts and
-      implementations), each moved component is judged in its tree WITH its new subsystem
-      (introducedFindings, the others moving beside it) — an edge the move turns into a
+      Move a component, a type or a group (of any kind) to another subsystem of the bound project,
+      gated: a spec or target of another project is refused first (crossProjectWriteRefusal); for a
+      component the move's plan is read (what moves: the component, the members it owns, their
+      contracts and implementations), each moved component is judged in its tree WITH its new
+      subsystem (introducedFindings, the others moving beside it) — an edge the move turns into a
       cross-subsystem edge into a non-Portal, or a forbidden doctrine edge, refuses the move with
-      the rule's own words, and a curable boundary finding (a direct cross-subsystem edge into a
-      Portal) rides along as a notice. Then every move — a component's, a type's or a group's — is
+      the rule's own words, an implements edge between a component and its abstraction (a local
+      implements entry is a component reference like a dependsOn) included, where an abstraction
+      implemented from another subsystem must be published with role implement
+      (ABSTRACTION_UNPUBLISHED), and a curable boundary finding (a direct cross-subsystem edge into
+      a Portal) rides along as a notice. Then every move — a component's, a type's or a group's — is
       REHEARSED in a private copy of the tree, as the family migrations rehearse theirs: the move is
       written there and the copy validated before and after, so the report names every file it
       writes and every reference it re-points, and the design errors and warnings the result will
       have that the tree does not report now; a new error refuses the move before anything is
-      written. A group is not judged by the doctrine gate (it holds no edges); its rehearsal is the
-      type-groups rule: a `parent` of another home than the destination, an unknown parent or one
-      that closes a loop refuses the move. A dry run answers that rehearsal and writes nothing;
+      written, a dry run included — a dry run is refused exactly when the move would be. A group is
+      not judged by the doctrine gate (it holds no edges); its rehearsal is the groups rule: a
+      `parent` of another home than the destination or holding another kind, an unknown parent or
+      one that closes a loop refuses the move. A dry run answers that rehearsal and writes nothing;
       otherwise the move is written through the core adapter.
     signature: >-
       moveSpec(kind: WritableSpecKind, id: string, subsystem?: string, dryRun?: bool, together?:
@@ -199,4 +219,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-09-18T21:12:15.156Z'
-updatedAt: '2026-10-23T22:25:45.466Z'
+updatedAt: '2026-12-08T18:02:57.824Z'

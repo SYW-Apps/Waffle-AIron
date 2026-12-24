@@ -98,8 +98,7 @@ methods:
   - name: runMemberMove
     description: >-
       `wairon member move <alias> <path>`: relocate a member's directory and point its `members`
-      entry there in one step (a member still declared in the legacy L1 form is moved into `members`
-      first). Replaces `wairon subsystem move`.
+      entry there in one step. Replaces `wairon subsystem move`.
     signature: 'runMemberMove(alias: string, path: string): Promise<void>'
     returns: async void
   - name: runSubsystemExternalize
@@ -192,23 +191,24 @@ methods:
       The local `wairon lock` workflow: capture the gate identity BEFORE validating, gate on the
       design half of the as-complete dry-run validation (refusing to freeze an invalid design), lock
       the tree through the lock adapter (which refuses when composition.requireApprovedMembers finds
-      a direct member drifted or never approved, and when the identity moved while the lock ran),
-      and refresh THIS project's generated outputs. Code-conformance findings never refuse the lock:
-      they are recorded beside the approval (the record's `code`) and printed plainly — "code: N
-      errors, M warnings recorded beside the claim" — because CI enforces code conformance (`wairon
-      validate --ci` still fails on code errors), not the lock. A parent lock writes nothing into
-      its members — not their lock records, not their generated outputs: each member locks and
-      generates at its own root. Post-lock guidance points sessions at the live MCP briefs
-      (sdd_get_agent_brief) — it no longer instructs a session restart, because brief content is
-      composed per call and is already current.
+      a direct member drifted or never approved, when an agent runs it (--via) without the approval
+      its settings require, and when the identity moved while the lock ran), and refresh THIS
+      project's generated outputs. Run by the human, the lock is their approval; run by an agent
+      through sdd_lock, it carries one out. Code-conformance findings never refuse the lock: they
+      are recorded beside the approval (the record's `code`) and printed plainly — "code: N errors,
+      M warnings recorded beside the claim" — because CI enforces code conformance (`wairon validate
+      --ci` still fails on code errors), not the lock. A parent lock writes nothing into its members
+      — not their lock records, not their generated outputs: each member locks and generates at its
+      own root. Post-lock guidance points sessions at the live MCP briefs (sdd_get_agent_brief).
     signature: 'runLock(options: LockOptions): async void'
     returns: async void
     params:
       - name: options
         type: LockOptions
         description: >-
-          CLI flags: --yes (skip confirmation), --subsystem (scope narrowing), --recursive, --all
-          (list every changed spec instead of summarizing a long list).
+          CLI flags: --yes (skip confirmation), --all (list every changed spec instead of
+          summarizing a long list), --via and --session (the agent running the lock, passed by
+          sdd_lock).
   - name: runAgent
     description: >-
       Handle `wairon agent <action> <id>`: `brief` prints the agent's LIVE delegation brief
@@ -331,12 +331,14 @@ methods:
       owner's gate, generated guides and skills, the lock, MCP registration). With --fix it first
       resolves every unfinished family-migration transaction under the root, then — on a tree the
       running major wrote — applies the repairs it can: regenerating stale guides, context and
-      skills, repairing foreign narrative-step fields, stored signatures and type spellings, and
-      registering the MCP server, for the project and each member below it. A tree another major
-      wrote is not repaired: `wairon upgrade` moves it. A repair that would write OUTSIDE the
-      project root — a machine-wide MCP configuration such as Antigravity's global mcp_config.json,
-      the legacy global plugin — is listed in its own plan and written only once confirmed (--yes
-      with --global for a non-interactive run), each replaced file backed up beside itself.
+      skills, repairing foreign narrative-step fields, stored signatures and type spellings, moving
+      the component allows of UNUSED_METHOD that wairon 6.0.0 left behind onto the contract methods
+      that fire (each keeping its reason), and registering the MCP server, for the project and each
+      member below it. A tree another major wrote is not repaired: `wairon upgrade` moves it. A
+      repair that would write OUTSIDE the project root — a machine-wide MCP configuration such as
+      Antigravity's global mcp_config.json, the legacy global plugin — is listed in its own plan and
+      written only once confirmed (--yes with --global for a non-interactive run), each replaced
+      file backed up beside itself.
     signature: 'runDoctor(options?: DoctorOptions): async void'
     returns: async void
     params:
@@ -368,7 +370,8 @@ methods:
         type: LockCheckOptions
         description: >-
           CLI flags: --strict (treat a repository with no approval, or no spec tree at all, as a
-          failure rather than a notice).
+          failure rather than a notice), --require-human (fail an approval an agent made that no
+          human ratified).
         optional: false
   - name: runDiagram
     description: >-
@@ -558,22 +561,37 @@ methods:
     returns: async void
   - name: runExternals
     description: >-
-      `wairon externals <action> [alias…]`: add (`externals add <alias> [<source>]` — declare one
+      `wairon externals <action> [alias…]`: add (`externals add <alias> [<source>]`: declare one
       external in .wai/project.yaml from the one location grammar members use, `../sibling` |
-      `hosted:<id>` | `<git url>[#<commit>]`, with --project, --ref, --dir, --use, --description,
-      --no-pin and --dry-run; refused in one sentence naming the accepted form, checked against the
-      producer it reaches, pinned by default; exit 1 on a refusal), pin (pin the named declared
-      externals, else all, into .wai/externals/ and .wai/externals.lock.yaml, printing each alias's
-      outcome and its unexported references; exit 1 when an alias could not be pinned — unresolved,
-      unreachable, or refused over a used member the producer renamed or removed — because its
-      previous pin stays and nothing new was recorded), status (each external's pin compared with
-      its live producer at signature level — unchanged, changed, renamed, removed, unlocked, or
-      unavailable with EXTERNAL_CHECK_UNAVAILABLE — a CI gate on the LIVE producer for teams that
-      want one: exit 1 when any external is incompatible, 2 when nothing is incompatible but
-      something could not be compared (never a pass), 0 otherwise, from external_status.health), and
-      list (the declared externals, how each resolves, and what is pinned — a malformed declaration
-      listed with its problem, never hidden). `--json` prints the structured answer instead of the
-      table, with the same exit code.
+      `hosted:<id>` | `<git url>[#<commit>]`, with --project, --ref, --dir, --stage, --use,
+      --description, --no-pin and --dry-run; --stage names the producer's stage to pin (refused
+      beside --ref or a `#<ref>`; dev reads its dev design); refused in one sentence naming the
+      accepted form, checked against the producer it reaches, pinned by default when the producer is
+      hosted or git or the external is staged (a staged one from the version its stage holds,
+      resolved first); exit 1 on a refusal), pin (pin the named declared hosted, git and staged
+      externals, else all, each from its producer's approved state — a staged one from the version
+      its stage holds, which the stage gate resolves first, fetching a git producer's full-history
+      mirror — into .wai/externals/ and .wai/inputs.lock.yaml, printing each alias's outcome, its
+      stage and version, and its unexported references; an unstaged path external is reported as
+      read live, never pinned; exit 1 when an alias could not be pinned: unresolved, unreachable, a
+      producer with no approved design, a stage version with a problem (an unknown stage, nothing
+      released yet, a version failing its tests), or refused over a used member the producer renamed
+      or removed, because its previous pin stays and nothing new was recorded), status (each
+      external's pin compared with its live producer at signature level — a staged one with the
+      version its stage holds now, naming the pinned and the live version: unchanged, changed,
+      renamed, removed, unlocked, or unavailable with EXTERNAL_CHECK_UNAVAILABLE; a CI gate on the
+      LIVE producer for teams that want one: exit 1 when any external is incompatible, 2 when
+      nothing is incompatible but something could not be compared (never a pass), 0 otherwise, from
+      external_status.health), list (the declared externals, how each resolves, its stage, and what
+      is pinned; a malformed declaration listed with its problem, never hidden), remove (the
+      declaration and its pin together), use (`externals use <alias>`: the twin of
+      sdd_update_external, one declared external changed field by field: --add and --remove its
+      `use` imports, --source a new location, the pin following it, --stage a move to another stage
+      of its producer, pinned from the version that stage holds, `dev` removing the stage; --dry-run
+      writes nothing; exit 1 on a refusal, 2 when the moved external could not be pinned) and
+      consumers (the projects that consume this one, --search for those outside the family).
+      `--json` prints the structured answer instead of the table, with the same exit code. A pin
+      refreshes a build input and never moves the approval.
     signature: 'runExternals(action: string, aliases: list<string>, options?: ExternalsOptions): async void'
     returns: async void
     params:
@@ -706,14 +724,17 @@ methods:
     returns: async void
   - name: runMemberUpdate
     description: >-
-      `wairon member update <alias> [--ref <ref> | --commit <sha>] [--report]` (stage 8): move a git
-      member's pinned commit to its ref's head (or the given ref or commit), first printing the
-      commits and the member's spec files added, changed and removed; --report prints and writes
-      nothing. The only way a git member's content changes. Never locks: the parent's lock reads
-      stale when the content moved.
+      `wairon member update <alias> [--ref <ref> | --commit <sha>] [--description <text>]
+      [--report]` (stage 8): move a git member's pinned commit to its ref's head (or the given ref
+      or commit), first printing the commits and the member's spec files added, changed and removed;
+      and with --description, set the member's description (an empty text clears it), for a member
+      of any source, printing it before and after. --description alone changes only the description,
+      so it needs no git member; --ref or --commit beside it also moves the pin. --report prints and
+      writes nothing. The only way a git member's content changes. Never locks: the parent's lock
+      reads stale when the content moved, and a description is outside every approval.
     signature: >-
-      runMemberUpdate(alias: string, options: { ref?: string, commit?: string, report?: boolean }):
-      Promise<void>
+      runMemberUpdate(alias: string, options: { ref?: string, commit?: string, description?: string,
+      report?: boolean }): Promise<void>
     returns: async void
   - name: runExport
     description: >-
@@ -1002,6 +1023,272 @@ methods:
       runHostUser(action: string, options: { user?: string; name?: string; email?: string; unit?:
       string; status?: string; dataDir?: string }): Promise<void>
     returns: async void
+  - name: runReview
+    description: >-
+      `wairon review [approve | ignore <n...> --review <at> [--reason <text>] [--undo]]`: the
+      human's review of the design. Without an action it shows what changed since the human last
+      approved or locked (the specs added, changed and removed), the approval settings in force (the
+      review gate and the review round cap among them), the latest agent review of the design as it
+      stands with its recorded time, its round and kind, and its report (each finding numbered by
+      its stored position, with its series id, its severity, its security tag, its reference, new or
+      recurrence, and, when ignored, who ignored it, when and why, keeping its number; how many
+      claims were checked and left unchecked; the components whose code was and was not examined),
+      its verdict derived against the review gate, the review series (its rounds against the cap,
+      what the next round reads, why it stopped when it did, and its ledger: every finding of the
+      series with its id, the rounds that reported it and its status), the exact ignore command for
+      that review, and whether it is approved; `approve` records the human's approval of the design
+      as it stands, in a moment (nothing is validated or written to .wai/lock.json), refused while
+      agent review is on and the agent review of this design names an open finding at or above the
+      gate, and says whether the agent may now lock it (sdd_lock) or what is still missing; `ignore
+      <n...> --review <at>` ignores those findings of the agent review recorded at that time (as
+      `wairon review` printed it), by the numbers shown, with the reason given, and `ignore --undo
+      <n...> --review <at>` restores them; ignore without --review is refused, naming the command
+      `wairon review` prints, and a review replaced since is refused too. A human who disagrees with
+      the design tells the agent: no rejection is recorded.
+    signature: 'runReview(action?: string, findings?: list<int>, options?: ReviewOptions): async void'
+    returns: async void
+    params:
+      - name: action
+        type: string
+        description: '`approve`, `ignore`, or none to show'
+        optional: true
+      - name: findings
+        type: list<int>
+        description: 'With ignore: the 1-based numbers of the findings, as shown'
+        optional: true
+      - name: options
+        type: ReviewOptions
+        description: 'With ignore: --review (required), --reason and --undo'
+        optional: true
+  - name: runApproval
+    description: >-
+      `wairon approval [--by human|agent] [--agent-review on|off] [--review-gate
+      warning|error|critical] [--review-rounds <n>] [--notify on|off] [--machine] [--reset]`: show
+      or change who approves before an agent may lock, whether an agent review is required first,
+      the review gate (the lowest severity whose open findings in the agent review block approval),
+      the review round cap (how many rounds a review series runs without approving before it stops
+      and the agent brings its ledger to you; 5 by default), and whether a waiting agent shows a
+      desktop notification once only your approval is missing (on by default), for this project on
+      this machine or (--machine) for every project on it. The settings live in
+      ~/.wairon/approval.json, never in the repository; no MCP tool changes them, and a running
+      agent session reads the change on its next call.
+    signature: 'runApproval(options: ApprovalOptions): async void'
+    returns: async void
+    params:
+      - name: options
+        type: ApprovalOptions
+        description: The flags; none shows the settings
+  - name: runClone
+    description: >-
+      `wairon clone <destination> --id <id> [--depth interfaces|implementations] [--language
+      <language>] [--keep-linkage] [--report]` — the human's command, run from the source project:
+      make a new project at destination from this project's design, with its own id and no lock, at
+      the chosen depth, realized in the language given when it changes, without code linkage and
+      without its allows of code findings unless --keep-linkage; contained project members stay
+      where they are (the clone references them) and every part comes along as a contained part, and
+      the clone records its origin in .wai/origin.json for `wairon origin diff`. With --report it
+      prints the plan (what would be dropped, rewritten, relocated, left out and copied in) and
+      writes nothing in the source or the destination, refusing exactly what a real clone refuses.
+      Otherwise it validates the new project and prints what was dropped, what was rewritten and the
+      clone's findings as its to-do list; the findings never fail the command, which exits 0 once
+      the clone is made. A refusal (no project here, a destination holding authored design, an id
+      outside the grammar or the source's own, a part that cannot be copied, an unknown depth, a
+      blank language or a language change with --keep-linkage) writes nothing in the source or the
+      destination and exits 1. Reading the source, as every command does, may fill the shared git
+      cache.
+    signature: 'runClone(destination: string, options: clone_command_options): async void'
+    returns: async void
+    params:
+      - name: destination
+        type: string
+        description: The folder the clone is made in
+      - name: options
+        type: clone_command_options
+  - name: runOriginDiff
+    description: >-
+      `wairon origin diff [--source <path>] [--fields]` — the human's command, run from a clone: how
+      the clone and its source moved since the clone, spec by spec. It prints clonedFrom and the
+      source folder read (or why it could not be read, and then only what moved in the clone), then
+      the specs diverged here, moved at the source, removed at the source, moved on both sides (to
+      reconcile by hand), added and removed on either side, dropped by the depth, and the
+      implementations listed for review with their libraries; with --fields, each moved spec's field
+      changes from the source to the clone. A read: writes nothing, and exits 0 whatever moved. A
+      project that is not a clone, or a clone without an origin record, is refused with exit 1.
+    signature: 'runOriginDiff(options: origin_command_options): async void'
+    returns: async void
+    params:
+      - name: options
+        type: origin_command_options
+  - name: runStageCheck
+    description: >-
+      `wairon stage check <stage> [--by human|agent] [--search <folder>...]`: the CI gate on a stage
+      branch, run on the pull request (CI checking out the merge result, GitHub's default
+      pull_request ref) and on the push. `wairon stage check dev` is the fast-forward guard alone,
+      run on pushes to dev. Print the report (the key, what held it below, each problem with its
+      fix, the .wai files a hotfix merge left over, the impact note) and exit non-zero when it
+      fails. --by is explicit because a CI runner has no ~/.wairon/approval.json; it defaults to
+      human.
+    signature: 'runStageCheck(stage: string, by?: ApprovalApprover, search?: list<string>): async void'
+    returns: async void
+    params:
+      - name: stage
+        type: string
+        description: The stage whose branch is checked
+      - name: by
+        type: ApprovalApprover
+        description: '--by, default human'
+        optional: true
+      - name: search
+        type: list<string>
+        description: '--search folders for the impact step'
+        optional: true
+  - name: runPromote
+    description: >-
+      `wairon promote <stage> [--revert <n>] [--dry-run] [--reason <text>] [--search <folder>...]`:
+      the promotion where a stage store holds the stages. In a checkout ATTACHED to a hosted project
+      it promotes on the instance (sdd_host_promote_stage: stage:promote, the hosted approval
+      settings, the instance's own records as consumers), reporting a refusal as such. Otherwise,
+      with git it refuses and names the flow: a stage is a branch, so promote by a pull request into
+      the stage's branch, gated in CI with `wairon stage check <stage>`. Without git it carries out
+      the promotion gate's one gated path (from dev: the dev lock holds and is final under the
+      approval setting on this machine, no input debt, no path external reading dev live; dev's
+      surface snapshot; the store's dry run; the impact over --search; the write unless a dry run
+      was asked or the approval setting makes an agent's promotion a dry run). sdd_promote_stage
+      runs it with --via and --session.
+    signature: 'runPromote(stage: string, options: PromoteOptions): async void'
+    returns: async void
+    params:
+      - name: stage
+        type: string
+        description: The target stage
+      - name: options
+        type: PromoteOptions
+        description: '--revert, --dry-run, --reason, --search, --via, --session'
+  - name: runStageVersions
+    description: >-
+      `wairon stage versions`: every stage with the version it holds and its versions newest first
+      (git: commits with their tests recomputed; git-less: the store; attached to a hosted project:
+      the instance's stage store). Reads only; fetches nothing.
+    signature: 'runStageVersions(): async void'
+    returns: async void
+    params: []
+  - name: runStagePrune
+    description: >-
+      `wairon stage prune <stage> <version...>`: remove versions a stage does not hold now from a
+      stage store (git-less locally, or, attached to a hosted project, on the instance through
+      sdd_host_stage_prune, which needs stage:promote). With git it refuses: git projects prune with
+      git.
+    signature: 'runStagePrune(stage: string, numbers: list<int>): async void'
+    returns: async void
+    params:
+      - name: stage
+        type: string
+        description: The stage
+      - name: numbers
+        type: list<int>
+        description: The version numbers
+  - name: runStageExport
+    description: >-
+      `wairon stage export <stage> <version> <file>`: write one git-less version to a file (attached
+      to a hosted project: the instance's version, through sdd_host_stage_export, which needs
+      project:read). With git it refuses: a version is a commit.
+    signature: 'runStageExport(stage: string, number: int, file: string): async void'
+    returns: async void
+    params:
+      - name: stage
+        type: string
+        description: The stage
+      - name: number
+        type: int
+        description: The version's number
+      - name: file
+        type: string
+        description: The file to write
+  - name: runStageImport
+    description: >-
+      `wairon stage import <file>`: put an exported version back into its stage's folder, held by no
+      stage (`wairon promote <stage> --revert <n>` then reverts to it); attached to a hosted
+      project, into the instance's stage store through sdd_host_stage_import, which needs
+      stage:promote. With git it refuses: a version is a commit.
+    signature: 'runStageImport(file: string): async void'
+    returns: async void
+    params:
+      - name: file
+        type: string
+        description: The exported file
+  - name: runCheckpoint
+    description: >-
+      `wairon checkpoint [name] [--keep]`: take a checkpoint of dev's design, for a family root its
+      project members' too (git-less locally, or, in a checkout ATTACHED to a hosted project, on the
+      instance through sdd_checkpoint, which needs project:write over the project and project:read
+      over each member). Without a name the default is the UTC time. With git it refuses: a
+      checkpoint is a commit. Prints the checkpoint and any unkept checkpoints the cap dropped.
+    signature: 'runCheckpoint(name?: string, keep?: bool, via?: string): async void'
+    returns: async void
+    params:
+      - name: name
+        type: string
+        description: The checkpoint's name
+        optional: true
+      - name: keep
+        type: bool
+        description: '--keep: keep it until removed, outside the cap'
+        optional: true
+      - name: via
+        type: string
+        description: '--via: the agent running it (sdd_checkpoint passes it), recorded beside who took it'
+        optional: true
+  - name: runCheckpointList
+    description: >-
+      `wairon checkpoint list`: every checkpoint, newest first, with when, by whom, whether kept,
+      and the projects it holds (attached: the instance's, through sdd_checkpoint, which needs
+      project:read). Reads only.
+    signature: 'runCheckpointList(): async void'
+    returns: async void
+    params: []
+  - name: runCheckpointRemove
+    description: >-
+      `wairon checkpoint remove <name>`: remove one checkpoint, kept or not (attached: on the
+      instance through sdd_checkpoint, which needs project:write).
+    signature: 'runCheckpointRemove(name: string, via?: string): async void'
+    returns: async void
+    params:
+      - name: name
+        type: string
+        description: The checkpoint's name
+      - name: via
+        type: string
+        description: '--via: the agent running it (sdd_checkpoint passes it)'
+        optional: true
+  - name: runReset
+    description: >-
+      `wairon reset <checkpoint | stage@version> [--discard] [--dry-run]`: replace dev's design, for
+      a family root its project members' too, with a checkpoint's or a released version's (git-less
+      locally, or, attached to a hosted project, on the instance through sdd_reset_dev, which needs
+      project:write over the project and each member). Refused while dev holds changes no checkpoint
+      holds unless --discard (a --dry-run is not refused for it: it says the reset would discard
+      them), and wherever the reset refuses, naming the fix; with git it refuses naming the
+      hotfix-branch flow. Prints what each project was (or, with --dry-run, would be) reset to, and
+      with --dry-run the specs the reset would add, change, remove or move in each project; exits
+      non-zero on a refusal.
+    signature: 'runReset(source: string, discard?: bool, dryRun?: bool, via?: string): async void'
+    returns: async void
+    params:
+      - name: source
+        type: string
+        description: A checkpoint's name, or <stage>@<number>
+      - name: discard
+        type: bool
+        description: '--discard'
+        optional: true
+      - name: dryRun
+        type: bool
+        description: '--dry-run'
+        optional: true
+      - name: via
+        type: string
+        description: '--via: the agent running it (sdd_reset_dev passes it), recorded beside who reset'
+        optional: true
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-11-15T02:14:42.190Z'
+updatedAt: '2026-12-21T21:22:16.218Z'

@@ -1,0 +1,994 @@
+id: admin_orchestrator_impl
+name: Admin Orchestrator Implementation
+description: >-
+  Control-plane workflows: credential auth then project/key lifecycle, git-aware lock, diagrams, and
+  git backing. Project create/destroy/lock are scope-aware (a super-admin via the master credential
+  or an instance-wide grant, or a unit-scoped admin holding the matching capability for an
+  organization unit); the remaining key/git/producer/secret/diagram workflows stay
+  master-credential-only.
+contract: iadmin_orchestrator
+sourcePath: src/server/admin.ts
+injectedParams:
+  - cfg
+methods:
+  - name: listProjects
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the master credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateMaster
+      - stepNumber: 2
+        description: If not an admin principal, reject
+        type: branch
+        condition: not an admin principal
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Return 403 Forbidden
+        type: return
+        outcome: 403 Forbidden
+      - stepNumber: 4
+        description: List hosted projects
+        type: call
+        targetComponent: project_repository
+        targetMethod: list
+      - stepNumber: 5
+        description: Return the project list
+        type: return
+        outcome: project list
+  - name: mintKey
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the master credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateMaster
+      - stepNumber: 2
+        description: If not an admin principal, reject
+        type: branch
+        condition: not an admin principal
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Return 403 Forbidden
+        type: return
+        outcome: 403 Forbidden
+      - stepNumber: 4
+        description: >-
+          If the requested role is admin or the project is the '*' wildcard — either would project
+          to an instance-wide *:* super-admin grant — reject the mint
+        type: branch
+        condition: role is admin or project is '*' (would project to instance-wide *:*)
+        onFalseStep: 6
+      - stepNumber: 5
+        description: >-
+          Refuse: instance-wide super-admin (*:*) keys cannot be minted — the env-anchored built-in
+          admin account (WAIRON_ADMIN_TOKEN / WAIRON_ADMIN_USER) is the only super-admin; only
+          project-scoped keys are mintable
+        type: return
+        outcome: rejected — *:* keys are not mintable
+      - stepNumber: 6
+        description: >-
+          Admit the project the key is narrowed to through the project repository: a project no
+          hosted record holds (or a member-qualified entry) refuses the mint before anything is
+          generated, so a key is never minted for a project that does not exist
+        type: call
+        targetComponent: project_repository
+        targetMethod: admitNarrowing
+      - stepNumber: 7
+        description: >-
+          Generate a random API key and its salted hash; assemble an ApiKeyRecord bound to the
+          project and role
+        type: local
+      - stepNumber: 8
+        description: Persist the credential
+        type: call
+        targetComponent: credential_repository
+        targetMethod: create
+      - stepNumber: 9
+        description: Return the plaintext key (shown once)
+        type: return
+        outcome: plaintext key
+  - name: revokeKey
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the master credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateMaster
+      - stepNumber: 2
+        description: If not an admin principal, reject
+        type: branch
+        condition: not an admin principal
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Return 403 Forbidden
+        type: return
+        outcome: 403 Forbidden
+      - stepNumber: 4
+        description: Revoke the credential by id
+        type: call
+        targetComponent: credential_repository
+        targetMethod: revoke
+      - stepNumber: 5
+        description: Return once revoked
+        type: return
+        outcome: revoked
+  - name: listKeys
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the master credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateMaster
+      - stepNumber: 2
+        description: If not an admin principal, reject
+        type: branch
+        condition: not an admin principal
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Return 403 Forbidden
+        type: return
+        outcome: 403 Forbidden
+      - stepNumber: 4
+        description: List the project's credentials
+        type: call
+        targetComponent: credential_repository
+        targetMethod: list
+      - stepNumber: 5
+        description: Return the key list
+        type: return
+        outcome: key list
+  - name: generateDiagram
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the master credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateMaster
+      - stepNumber: 2
+        description: If not an admin principal, reject
+        type: branch
+        condition: not an admin principal
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Return 403 Forbidden
+        type: return
+        outcome: 403 Forbidden
+      - stepNumber: 4
+        description: Bind the project's isolated root
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 5
+        description: Only the canvas draws relation health; the other formats carry no relation edges
+        type: branch
+        condition: the format is canvas
+        onFalseStep: 7
+      - stepNumber: 6
+        description: >-
+          Read the family's relation health over the bound root through the host validator adapter,
+          stamped with when it was compared, with the reach the master credential has — the whole
+          instance, so the project's whole family and every hosted producer its externals name are
+          in reach
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: familyRelations
+      - stepNumber: 7
+        description: >-
+          Render the diagram in scope, handing the canvas the relations so each consumption edge
+          carries its health
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: renderDiagram
+      - stepNumber: 8
+        description: Return the diagram artifact
+        type: return
+        outcome: diagram artifact
+  - name: downloadDiagram
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the master credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateMaster
+      - stepNumber: 2
+        description: If not an admin principal, reject
+        type: branch
+        condition: not an admin principal
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Return 403 Forbidden
+        type: return
+        outcome: 403 Forbidden
+      - stepNumber: 4
+        description: Bind the project's isolated root
+        type: local
+      - stepNumber: 5
+        description: Only the canvas draws relation health; the other formats carry no relation edges
+        type: branch
+        condition: the format is canvas
+        onFalseStep: 7
+      - stepNumber: 6
+        description: >-
+          Read the family's relation health over the bound root through the host validator adapter,
+          stamped with when it was compared, with the reach the master credential has — the whole
+          instance, so the project's whole family and every hosted producer its externals name are
+          in reach
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: familyRelations
+      - stepNumber: 7
+        description: >-
+          Render the diagram in scope, handing the canvas the relations so each consumption edge
+          carries its health
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: renderDiagram
+      - stepNumber: 8
+        description: Return the diagram artifact as an attachment
+        type: return
+        outcome: diagram artifact
+  - name: diagramViewLink
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the master credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateMaster
+      - stepNumber: 2
+        description: If not an admin principal, reject
+        type: branch
+        condition: not an admin principal
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Return 403 Forbidden
+        type: return
+        outcome: 403 Forbidden
+      - stepNumber: 4
+        description: 'Refuse an unknown project: resolve the project''s isolated root and reject when none exists'
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 5
+        description: Mint a signed view token for the project's canvas
+        type: call
+        targetComponent: authentication
+        targetMethod: signViewToken
+      - stepNumber: 6
+        description: Compose the /view/diagram URL carrying the token
+        type: local
+      - stepNumber: 7
+        description: Return the signed view link
+        type: return
+        outcome: signed view link
+  - name: setSecret
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the master credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateMaster
+      - stepNumber: 2
+        description: If not an admin principal, reject
+        type: branch
+        condition: not an admin principal
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Return 403 Forbidden
+        type: return
+        outcome: 403 Forbidden
+      - stepNumber: 4
+        description: Store the secret at runtime
+        type: call
+        targetComponent: secret_repository
+        targetMethod: write
+      - stepNumber: 5
+        description: Return once set
+        type: return
+        outcome: secret set
+  - name: listSecrets
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the master credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateMaster
+      - stepNumber: 2
+        description: If not an admin principal, reject
+        type: branch
+        condition: not an admin principal
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Return 403 Forbidden
+        type: return
+        outcome: 403 Forbidden
+      - stepNumber: 4
+        description: List configured secret keys (names only)
+        type: call
+        targetComponent: secret_repository
+        targetMethod: list
+      - stepNumber: 5
+        description: Return the secret key names
+        type: return
+        outcome: secret keys
+  - name: executeApprovedCreate
+    narrative:
+      - stepNumber: 1
+        description: Allocate and register the project
+        type: call
+        targetComponent: project_repository
+        targetMethod: create
+      - stepNumber: 2
+        description: Bind the new project's isolated root
+        type: local
+      - stepNumber: 3
+        description: Bootstrap the isolated spec tree
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: provisionProject
+      - stepNumber: 4
+        description: >-
+          Place the new project in the required owner organization unit (from the request's
+          ownerUnitId)
+        type: call
+        targetComponent: organization_repository
+        targetMethod: placeProject
+      - stepNumber: 5
+        description: Return the created project record
+        type: return
+        outcome: created project record
+  - name: createProject
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Authenticate the caller credential (bootstrap master resolves to an instance-admin, or a
+          user-bound token)
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: >-
+          Validate the REQUIRED target unitId (reject when missing or not an existing organization
+          unit) and resolve the target scope for authorization (kind 'unit')
+        type: local
+      - stepNumber: 3
+        description: >-
+          Resolve the caller's project:create permission over the target scope (an instance-admin
+          bypasses to yes)
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 4
+        description: >-
+          If the effective value is not yes, deny (an approval-valued caller must use the
+          execute-primary project-lifecycle path)
+        type: branch
+        condition: the effective value is not yes
+        onTrueStep: 5
+        onFalseStep: 6
+      - stepNumber: 5
+        description: Reject the project creation
+        type: throw
+        error: Forbidden — creating a project requires project:create authority for the target
+      - stepNumber: 6
+        description: Allocate and register the project
+        type: call
+        targetComponent: project_repository
+        targetMethod: create
+      - stepNumber: 7
+        description: Bind the new project's isolated root
+        type: local
+      - stepNumber: 8
+        description: Bootstrap the isolated spec tree
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: provisionProject
+      - stepNumber: 9
+        description: Place the newly created project in the required target organization unit
+        type: call
+        targetComponent: organization_repository
+        targetMethod: placeProject
+      - stepNumber: 10
+        description: Return the created project record
+        type: return
+        outcome: created project record
+  - name: destroyProject
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential (bootstrap master or a user-bound token)
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: Resolve the caller's project:admin permission over the target project
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: If the effective value is not yes, deny
+        type: branch
+        condition: the effective value is not yes
+        onTrueStep: 4
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Reject the project destruction
+        type: throw
+        error: Forbidden — destroying a project requires project:admin over it
+      - stepNumber: 5
+        description: >-
+          First drop the review notices, notice settings and webhook secret the project holds, so a
+          project created later under the same id inherits none of them; a failure here fails the
+          destroy before anything is removed, so a retry still finds the project
+        type: call
+        targetComponent: review_notice_orchestrator
+        targetMethod: forget
+      - stepNumber: 6
+        description: Deregister the project and remove its tree
+        type: call
+        targetComponent: project_repository
+        targetMethod: remove
+      - stepNumber: 7
+        description: Return once destroyed
+        type: return
+        outcome: destroyed
+  - name: enableGit
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: >-
+          Resolve the caller's project:admin permission over the target project (binding a
+          repository is project administration)
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: If the effective value is not yes, deny
+        type: branch
+        condition: the effective project:admin value is not yes
+        onTrueStep: 4
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Reject the git binding
+        type: throw
+        error: Forbidden — binding a repository requires project:admin over the project
+      - stepNumber: 5
+        description: >-
+          Refuse when the project already exists, so a fresh clone is never laid over an existing
+          project
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 6
+        description: >-
+          When a personal access token was supplied inline, store it as this connection's own
+          credential under the project's scoped git secret key, BEFORE the clone so authentication
+          is available (project:admin over the project authorizes storing it); a connection without
+          a token stores nothing and falls back to the shared git-token
+        type: call
+        targetComponent: secret_repository
+        targetMethod: write
+      - stepNumber: 7
+        description: >-
+          Ensure the project record and an empty directory exist (no native provisioning) and bind
+          the root
+        type: call
+        targetComponent: project_repository
+        targetMethod: create
+      - stepNumber: 8
+        description: >-
+          Resolve the clone's token from the host's own secret repository: the connection's own
+          credential ref first, when it has one, so each connection can carry a distinct PAT, else
+          the shared git-token (none at all for a public remote)
+        type: call
+        targetComponent: secret_repository
+        targetMethod: resolveGit
+      - stepNumber: 9
+        description: >-
+          Bind the project to its REAL repository (clone the remote onto the isolated working
+          branch), handing the git plane the resolved token as an argument; wairon will commit ONLY
+          .wai/ inside it
+        type: call
+        targetComponent: host_git_adapter
+        targetMethod: enable
+      - stepNumber: 10
+        description: Return the project record
+        type: return
+        outcome: project record
+  - name: disableGit
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: Resolve the caller's project:admin permission over the target project
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: If the effective value is not yes, deny
+        type: branch
+        condition: the effective project:admin value is not yes
+        onTrueStep: 4
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Reject the git unbinding
+        type: throw
+        error: Forbidden — unbinding a repository requires project:admin over the project
+      - stepNumber: 5
+        description: Bind the project's isolated root
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 6
+        description: Disable git backing (clear the binding; the working tree is untouched)
+        type: call
+        targetComponent: host_git_adapter
+        targetMethod: disable
+      - stepNumber: 7
+        description: Return once disabled
+        type: return
+        outcome: disabled
+  - name: syncGit
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: Resolve the caller's project:write permission over the target project
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: If the effective value is not yes, deny
+        type: branch
+        condition: the effective project:write value is not yes
+        onTrueStep: 4
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Reject the git sync
+        type: throw
+        error: Forbidden — syncing a project's repository requires project:write over it
+      - stepNumber: 5
+        description: Bind the project's isolated root
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 6
+        description: Sync the default branch into the working branch
+        type: call
+        targetComponent: host_git_adapter
+        targetMethod: sync
+      - stepNumber: 7
+        description: Return once synced
+        type: return
+        outcome: synced
+  - name: commitProject
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: >-
+          Resolve the caller's project:write permission over the target project (a commit is a spec
+          write's save, not administration)
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: If the effective value is not yes, deny
+        type: branch
+        condition: the effective project:write value is not yes
+        onTrueStep: 4
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Reject the commit
+        type: throw
+        error: Forbidden — committing a project's specs requires project:write over it
+      - stepNumber: 5
+        description: >-
+          Resolve the project's repository scope: its family root's isolated root (the family's one
+          repository) and its own .wai/ pathspec ('.wai/' for a family root, '<member path>/.wai/'
+          for a member) — a member commits through its family root's repository, confined to its own
+          tree
+        type: call
+        targetComponent: project_repository
+        targetMethod: repositoryScope
+      - stepNumber: 6
+        description: >-
+          Bind the repository root and narrow the pathspec to <project .wai>/specs/<subsystem>/ when
+          a subsystem is given (a staging convenience only — git history stays per-repository; a
+          member's own history is the log filtered to its pathspec); default the message, naming the
+          project
+        type: local
+      - stepNumber: 7
+        description: >-
+          Publish the scoped commit and push (commit = local save, push = the actual backup); a
+          clean scope publishes nothing
+        type: call
+        targetComponent: host_git_adapter
+        targetMethod: publish
+      - stepNumber: 8
+        description: Return the publish outcome
+        type: return
+        outcome: GitPublish
+  - name: getGitBinding
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: Resolve the caller's project:admin permission over the target project
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: If the effective value is not yes, deny
+        type: branch
+        condition: the effective project:admin value is not yes
+        onTrueStep: 4
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Reject the binding read
+        type: throw
+        error: Forbidden — reading a project's git binding requires project:admin over it
+      - stepNumber: 5
+        description: Bind the project's isolated root
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 6
+        description: Read the git-backing status (remote/branch, sync setting, scoped dirtiness)
+        type: call
+        targetComponent: host_git_adapter
+        targetMethod: status
+      - stepNumber: 7
+        description: Return the status
+        type: return
+        outcome: git backing status
+  - name: configureGitSync
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: >-
+          Resolve the caller's project:admin permission over the target project (the backup cadence
+          is binding administration)
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: If the effective value is not yes, deny
+        type: branch
+        condition: the effective project:admin value is not yes
+        onTrueStep: 4
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Reject the sync configuration
+        type: throw
+        error: Forbidden — configuring the periodic sync requires project:admin over the project
+      - stepNumber: 5
+        description: Bind the project's isolated root
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 6
+        description: Persist the periodic-sync setting into the project's git-backing config
+        type: call
+        targetComponent: host_git_adapter
+        targetMethod: configureSync
+      - stepNumber: 7
+        description: Return once persisted
+        type: return
+        outcome: sync setting persisted
+  - name: runPeriodicGitSync
+    narrative:
+      - stepNumber: 1
+        description: >-
+          List the hosted project records (pre-authorized internal sweep — the host supervisor's
+          timer is the only caller; never exposed on a portal)
+        type: call
+        targetComponent: project_repository
+        targetMethod: list
+      - stepNumber: 2
+        description: >-
+          For each hosted FAMILY ROOT record (a member record has no repository of its own and is
+          swept with its family)
+        type: loop
+        loopKind: forEach
+        over: the hosted family root records
+        endStep: 7
+      - stepNumber: 3
+        description: >-
+          Bind the family root's isolated root and collect the family's pathspecs: its own .wai/ and
+          every member record's <path>/.wai/
+        type: local
+      - stepNumber: 4
+        description: Read the project's git-backing status
+        type: call
+        targetComponent: host_git_adapter
+        targetMethod: status
+      - stepNumber: 5
+        description: >-
+          Publish only when the binding enables periodic sync AND the scoped .wai/ path is dirty (or
+          skipIfClean is false) — a quiet project never commits noise
+        type: branch
+        condition: periodic sync is enabled and the scoped path is dirty (or skipIfClean is false)
+        onTrueStep: 6
+        onFalseStep: 7
+      - stepNumber: 6
+        description: >-
+          Publish one backup commit covering the family's pathspecs and push — never a path outside
+          a project's .wai/
+        type: call
+        targetComponent: host_git_adapter
+        targetMethod: publish
+      - stepNumber: 7
+        description: >-
+          Record any per-project failure as a server diagnostic and continue — one project's failure
+          never aborts the sweep
+        type: local
+      - stepNumber: 8
+        description: Return once the sweep completes
+        type: return
+        outcome: sweep completed
+  - name: exportProjectTree
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential (bootstrap master or a user-bound token)
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: Resolve the caller's project:read permission over the target project
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: If the effective value is not yes, deny
+        type: branch
+        condition: the effective value is not yes
+        onTrueStep: 4
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Reject the export
+        type: throw
+        error: Forbidden — exporting a project's spec tree requires project:read over it
+      - stepNumber: 5
+        description: >-
+          Bind the project's root — a member's own root when the project is a member record (derived
+          from its parent's root and memberPath through the containment guard)
+        type: local
+      - stepNumber: 6
+        description: Pack the bound tree into a .waitree archive within that scope
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: exportSpecTree
+      - stepNumber: 7
+        description: Return the archive and its provenance
+        type: return
+        outcome: exported tree
+  - name: importProjectTree
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential (bootstrap master or a user-bound token)
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: >-
+          Resolve the caller's project:admin permission over the target project — deliberately above
+          project:write, because this replaces the whole design rather than editing one spec
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: If the effective value is not yes, deny
+        type: branch
+        condition: the effective value is not yes
+        onTrueStep: 4
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Reject the import
+        type: throw
+        error: Forbidden — importing a project's spec tree requires project:admin over it
+      - stepNumber: 5
+        description: >-
+          Resolve the caller's approval:decide permission over the project: an archive may carry
+          approval records, and only someone who may approve the project brings one in
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 6
+        description: >-
+          Run the import: bind the project's root, import with the record's id, answer every path
+          relative to that root — with the caller's replace choice and whether its approval:decide
+          over the project is yes
+        type: call
+        targetComponent: admin_orchestrator
+        targetMethod: executeApprovedImport
+      - stepNumber: 7
+        description: Return what executeApprovedImport answers, or raise its CommitFailure, unchanged
+        type: return
+        outcome: imported tree
+  - name: lockProject
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential (bootstrap master or a user-bound token)
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: >-
+          Resolve the caller's approval:decide permission over the target project: the admin plane's
+          lock is the approver's (a writer locks through the project lifecycle on the data or web
+          plane)
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: If the effective value is not yes, deny
+        type: branch
+        condition: the effective value is not yes
+        onTrueStep: 4
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Reject the lock
+        type: throw
+        error: Forbidden — locking a project through the admin plane requires approval:decide over it
+      - stepNumber: 5
+        description: >-
+          Validate the tree the way the lock would (as-complete, the design half): errors refuse,
+          naming the count and each code
+        type: call
+        targetComponent: hosted_lock
+        targetMethod: assertApprovable
+      - stepNumber: 6
+        description: >-
+          Capture the approval identity of the design as it stands: the admin plane's lock is a
+          human approver's, and approves as it locks, as a local `wairon lock` and the lifecycle's
+          human lock do; no review is required
+        type: call
+        targetComponent: hosted_lock
+        targetMethod: identity
+      - stepNumber: 7
+        description: >-
+          Lock through the pre-authorized entry with the caller as approver, expecting the identity
+          just captured: the same workflow the lifecycle's lock runs, so capture-before-validation,
+          the design-only gate, the member states and requireApprovedMembers hold identically on
+          both paths
+        type: call
+        targetComponent: hosted_lock
+        targetMethod: execute
+      - stepNumber: 8
+        description: Settle the project's review notices without letting a failure fail the lock
+        type: try
+        endStep: 10
+        catches:
+          - error: settle failure
+            step: 11
+      - stepNumber: 9
+        description: >-
+          Settle the project's review notices: the design is locked, so no inbox keeps saying it
+          waits
+        type: call
+        targetComponent: review_notice_orchestrator
+        targetMethod: settle
+      - stepNumber: 10
+        description: 'Settled: continue to the return and skip the settle-failure handler'
+        type: jump
+        toStep: 12
+      - stepNumber: 11
+        description: Record the settle failure as a server diagnostic and continue
+        type: local
+      - stepNumber: 12
+        description: Return the lock record of the HostedLockOutcome the lock answered
+        type: return
+        outcome: lock record
+  - name: executeApprovedAllocate
+    narrative:
+      - stepNumber: 1
+        description: 'Allocate and register the project: its empty isolated root and its record'
+        type: call
+        targetComponent: project_repository
+        targetMethod: create
+      - stepNumber: 2
+        description: >-
+          Place the new project in the required owner organization unit (from the request's
+          ownerUnitId); no spec tree is bootstrapped, the caller fills the root
+        type: call
+        targetComponent: organization_repository
+        targetMethod: placeProject
+      - stepNumber: 3
+        description: Return the created project record
+        type: return
+        outcome: created project record
+  - name: executeApprovedRelease
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Remove the owner placement, a failure noted rather than raised so the record is still
+          released
+        type: try
+        endStep: 3
+        catches:
+          - error: placement removal failure
+            step: 4
+      - stepNumber: 2
+        description: Remove the record's owner placement
+        type: call
+        targetComponent: organization_repository
+        targetMethod: deletePlacement
+      - stepNumber: 3
+        description: 'Removed: continue to the record'
+        type: jump
+        toStep: 5
+      - stepNumber: 4
+        description: Note the placement failure
+        type: local
+      - stepNumber: 5
+        description: Deregister the record and remove its folder, a failure noted rather than raised
+        type: try
+        endStep: 7
+        catches:
+          - error: record removal failure
+            step: 8
+      - stepNumber: 6
+        description: Deregister the record and remove its folder (a family root's isolated tree goes with it)
+        type: call
+        targetComponent: project_repository
+        targetMethod: remove
+      - stepNumber: 7
+        description: 'Removed: continue to the verdict'
+        type: jump
+        toStep: 9
+      - stepNumber: 8
+        description: Note the record failure
+        type: local
+      - stepNumber: 9
+        description: Answer the parts noted as left behind, empty when both were removed; never raise
+        type: return
+        outcome: the parts left behind
+  - name: executeApprovedImport
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Bind the project's root — a member's own root when the project is a member record (derived
+          from its parent's root and memberPath through the containment guard); a project with no
+          record is refused
+        type: local
+      - stepNumber: 2
+        description: >-
+          Import the archive within that scope, ALWAYS refusing executable entries (it arrived over
+          the wire), passing the replace choice through unchanged, asking for dropApprovals unless
+          mayApprove, and asking for the record's id as the imported top root's projectId
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: importSpecTree
+      - stepNumber: 3
+        description: >-
+          Return what was written, where the replaced tree was backed up and any renamedFrom; a
+          failed import raises the CommitFailure, so the caller reports its cause and its leftovers.
+          Either way every path in the answer is first restated relative to the project's root bound
+          in step 1 (destDir as `.`, the backup path, a staging directory left behind, each
+          leftover, each path inside the cause's text): this is the one place the hosted doors
+          share, so none of them answers an instance path
+        type: return
+        outcome: imported tree
+status: complete
+createdAt: '2026-07-04T12:55:04.866Z'
+updatedAt: '2026-12-21T23:30:05.929Z'

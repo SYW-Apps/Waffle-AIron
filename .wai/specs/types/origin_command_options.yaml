@@ -1,0 +1,20 @@
+kind: value-object
+id: origin_command_options
+name: OriginCommandOptions
+description: The flags of `wairon origin diff`, as the CLI parses them.
+fields:
+  - name: source
+    type: string
+    description: >-
+      --source <location>: the source project's root folder, resolved against the working directory,
+      or a `hosted:<id>` location passed as written (read only through a hosted server, so the local
+      diff reports it out of reach), read instead of the location the origin record names
+    optional: true
+  - name: fields
+    type: bool
+    description: '--fields: add the field view'
+    optional: true
+methods: []
+sourcePath: src/commands/origin-run.ts
+createdAt: '2026-12-13T22:19:27.586Z'
+updatedAt: '2026-12-14T07:01:47.472Z'

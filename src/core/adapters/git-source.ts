@@ -85,14 +85,19 @@ function within(entry: string, url: string, commit: string, dir: string | undefi
   return at;
 }
 
-/** Fetch exactly the commit into a fresh repository at `tmp`, falling back to a full fetch when the remote refuses a commit by id. */
+/**
+ * Fetch exactly the commit into a fresh repository at `tmp`, falling back to a
+ * full fetch when the remote refuses a commit by id: its branches, its
+ * remote-tracking branches and its tags, so a commit a local repository (a
+ * sibling checkout) reaches only through origin/<branch> is found too.
+ */
 function fetchInto(tmp: string, url: string, commit: string): void {
   git(['init', '-q'], tmp);
   try {
     git(['fetch', '-q', '--depth', '1', url, commit], tmp);
   } catch {
     // A remote that does not serve a commit by id still serves its refs.
-    git(['fetch', '-q', url, '+refs/heads/*:refs/remotes/source/*', '+refs/tags/*:refs/tags/*'], tmp);
+    git(['fetch', '-q', url, '+refs/heads/*:refs/remotes/source/*', '+refs/remotes/*:refs/remotes/source-tracking/*', '+refs/tags/*:refs/tags/*'], tmp);
   }
   git(['-c', 'advice.detachedHead=false', 'checkout', '-q', commit], tmp);
   // The entry is content only: the commit's tree, never a repository a later read could move.
@@ -193,26 +198,62 @@ export function repositoryRoot(directory: string): string | null {
 /**
  * igit_source_adapter.lastCommitOf — the last commit of the work tree holding
  * a directory that changed the file at `pathspec` (relative to the
- * directory), or null when none did, the directory is in no work tree or git
- * is not installed. No network.
+ * directory), committed at or before `until` when given, or null when none
+ * did, the directory is in no work tree or git is not installed. Null too when
+ * the commit found is where a shallow clone's history is cut (no parent here,
+ * and the clone is shallow): git reports every file as changed there, so the
+ * real last change may lie before the cut. No network.
  */
-export function lastCommitOf(directory: string, pathspec: string): string | null {
+export function lastCommitOf(directory: string, pathspec: string, until?: Date): string | null {
   try {
-    return git(['log', '-1', '--format=%H', '--', pathspec], directory).trim() || null;
+    // Second precision, as git records committer times: a commit at the very moment named still counts.
+    const bound = until ? [`--until=${until.toISOString().replace(/\.\d{3}Z$/, 'Z')}`] : [];
+    const [commit, ...parents] = git(['log', '-1', '--format=%H %P', ...bound, '--', pathspec], directory).trim().split(/\s+/).filter(Boolean);
+    if (!commit) return null;
+    return parents.length === 0 && isShallow(directory) ? null : commit;
   } catch {
     return null;
   }
 }
 
 /**
- * igit_source_adapter.commitIntroducing — the oldest commit of the work tree
- * holding a directory whose change to the file at `pathspec` (relative to the
- * directory) introduced `text`: the commit that first recorded it. Null when
- * none did, the directory is in no work tree or git is not installed. No network.
+ * igit_source_adapter.isShallow — whether the work tree holding a directory is
+ * a shallow clone, its history cut before its first commit; false when the
+ * directory is in no work tree or git is not installed. No network.
  */
-export function commitIntroducing(directory: string, pathspec: string, text: string): string | null {
+export function isShallow(directory: string): boolean {
   try {
-    return git(['log', '--reverse', '--format=%H', `-S${text}`, '--', pathspec], directory).split(/\r?\n/).find((l) => l.trim() !== '')?.trim() ?? null;
+    return git(['rev-parse', '--is-shallow-repository'], directory).trim() === 'true';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * igit_source_adapter.fileAt — the content of the file at `pathspec` (relative
+ * to the directory) as `commit` of the work tree holding the directory has it,
+ * or null when the commit does not hold it, the directory is in no work tree or
+ * git is not installed. No network, no credential prompt.
+ */
+export function fileAt(directory: string, commit: string, pathspec: string): string | null {
+  try {
+    const prefix = git(['rev-parse', '--show-prefix'], directory).trim();
+    const joined = `${prefix}${pathspec}`.split('\\').join('/');
+    return git(['show', `${commit}:${joined}`], directory);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * igit_source_adapter.commitTime —the committer time of a commit in the work
+ * tree holding a directory, or null when the commit is unknown there, the
+ * directory is in no work tree or git is not installed. No network.
+ */
+export function commitTime(directory: string, commit: string): Date | null {
+  try {
+    const at = new Date(git(['show', '-s', '--format=%cI', commit], directory).trim());
+    return Number.isNaN(at.getTime()) ? null : at;
   } catch {
     return null;
   }
@@ -229,4 +270,51 @@ export function commitOf(directory: string, ref: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** The cache's full-history mirror folder of one repository: beside its commit entries. */
+function mirrorFolderOf(url: string): string {
+  return cacheEntryOf(url, 'mirror.git');
+}
+
+/**
+ * igit_source_adapter.mirror — the cache's full-history mirror of a repository
+ * (every branch with its whole history, a bare repository nothing checks out).
+ * With fetch, it is cloned when the cache does not hold it and brought up to
+ * date (branches added, moved and removed as the remote has them) when it
+ * does: network, throwing SourceUnavailable naming why it cannot reach the
+ * remote. Without fetch, the mirror the cache holds as it is, or null when it
+ * holds none: no git runs.
+ */
+export function mirror(url: string, fetch: boolean): string | null {
+  const folder = mirrorFolderOf(url);
+  const held = files.exists(path.join(folder, 'HEAD'));
+  if (!fetch) return held ? folder : null;
+  if (held) {
+    try {
+      git(['remote', 'update', '--prune'], folder);
+    } catch (e) {
+      // A failed update leaves the mirror as it was.
+      throw new SourceUnavailable(`cannot update the mirror of ${url}: ${reasonOf(e)}`);
+    }
+    return folder;
+  }
+  files.ensureDir(path.dirname(folder));
+  const tmp = `${folder}.tmp-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
+  try {
+    git(['clone', '-q', '--mirror', url, tmp]);
+    try {
+      files.rename(tmp, folder);
+    } catch (e) {
+      // A concurrent clone that won the rename holds the same repository.
+      if (!files.exists(path.join(folder, 'HEAD'))) throw e;
+      files.remove(tmp);
+    }
+  } catch (e) {
+    // A failed clone leaves no folder behind.
+    if (files.exists(tmp)) files.remove(tmp);
+    if (files.list(path.dirname(folder)).length === 0) files.removeEmptyDir(path.dirname(folder));
+    throw new SourceUnavailable(`cannot mirror ${url}: ${reasonOf(e)}`);
+  }
+  return folder;
 }

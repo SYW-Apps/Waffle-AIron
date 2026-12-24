@@ -5,7 +5,6 @@ description: Deduplicates by record id, then persists new records.
 contract: irouting-orchestrator
 methods:
   - name: route
-    detail: full
     narrative:
       - { stepNumber: 1, description: parse the payload into a candidate record, type: local }
       - { stepNumber: 2, description: look up an existing record with the same id, type: call, targetComponent: record-repository, targetMethod: get }

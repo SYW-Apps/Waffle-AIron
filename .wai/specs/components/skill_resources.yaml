@@ -1,11 +1,11 @@
 id: skill_resources
 name: Skill Resources
 description: >-
-  Resolves Wairon's four built-in SDD skills (sdd-architect, sdd-auditor, sdd-implement,
-  sdd-narrative) into MCP-readable skill resources: it lists their MCP-safe descriptors and reads
-  each skill's markdown content directly from the packaged skill templates, mirroring the templates
-  skills_exporter copies to the filesystem. This lets cloud-only MCP agents, which cannot receive
-  filesystem-exported skills, read the SDD guidance over the MCP protocol.
+  Resolves Wairon's built-in SDD skills (sdd-architect, sdd-auditor, sdd-implement, sdd-narrative,
+  sdd-delegate, sdd-review) into MCP-readable skill resources: it lists their MCP-safe descriptors
+  and reads each skill's markdown content directly from the packaged skill templates, mirroring the
+  templates skills_exporter copies to the filesystem. This lets cloud-only MCP agents, which cannot
+  receive filesystem-exported skills, read the SDD guidance over the MCP protocol.
 subsystem: sdd_skills
 componentType: Orchestrator
 owns: []
@@ -16,4 +16,4 @@ dependencyClass: read
 variant: composer
 status: complete
 createdAt: '2026-07-08T22:01:27.596Z'
-updatedAt: '2026-10-31T23:21:30.267Z'
+updatedAt: '2026-12-03T20:01:37.716Z'

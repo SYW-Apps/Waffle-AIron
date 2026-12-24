@@ -1,0 +1,59 @@
+id: idev_history_portal
+name: Dev History Portal Interface
+description: >-
+  The dev history verbs, each forwarded to Dev History. Their params are stated here, the boundary
+  contract, so a client adapter takes its signature from a verb in one hop.
+component: dev_history_portal
+methods:
+  - name: takeCheckpoint
+    description: Take a checkpoint of dev's design (dev_history.takeCheckpoint).
+    signature: 'takeCheckpoint(request: CheckpointRequest): CheckpointTaken'
+    returns: CheckpointTaken
+    params:
+      - name: request
+        type: CheckpointRequest
+        description: The name, keep, who takes it, and on a hosting server the authorized members
+    effect: write
+  - name: checkpoints
+    description: Every checkpoint, newest first (dev_history.checkpoints).
+    signature: 'checkpoints(): list<Checkpoint>'
+    returns: list<Checkpoint>
+    params: []
+    effect: read
+  - name: removeCheckpoint
+    description: Remove one checkpoint (dev_history.removeCheckpoint).
+    signature: 'removeCheckpoint(name: string, by: string, via?: string): Checkpoint'
+    returns: Checkpoint
+    params:
+      - name: name
+        type: string
+        description: The checkpoint's name
+      - name: by
+        type: string
+        description: Who removes it
+      - name: via
+        type: string
+        description: The agent removing it, when one does
+        optional: true
+    effect: lifecycle
+  - name: reset
+    description: Reset dev to a checkpoint or a released version (dev_history.reset).
+    signature: 'reset(request: ResetRequest): ResetOutcome'
+    returns: ResetOutcome
+    params:
+      - name: request
+        type: ResetRequest
+        description: The source, discard, dryRun, who resets, and on a hosting server the authorized members
+    effect: write
+  - name: log
+    description: Append one entry to the history log where one is kept (dev_history.log).
+    signature: 'log(entry: HistoryEntry): void'
+    returns: void
+    params:
+      - name: entry
+        type: HistoryEntry
+        description: The entry
+    effect: lifecycle
+status: complete
+createdAt: '2026-12-19T23:56:41.979Z'
+updatedAt: '2026-12-20T00:10:14.683Z'

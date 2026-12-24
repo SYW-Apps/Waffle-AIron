@@ -1,0 +1,17 @@
+kind: enum
+id: slot_mode
+name: SlotMode
+description: >-
+  What a built-in skill lets practices do with one of its slots. The base skill decides it per slot,
+  so wairon can keep some defaults firm.
+subsystem: sdd_core
+fields: []
+methods: []
+sourcePath: src/core/skill-slots.ts
+values:
+  - name: appendable
+    description: Practices may add text after the slot's default; the default always stands
+  - name: replaceable
+    description: Practices may add text after the default, or replace the default
+createdAt: '2026-12-06T13:11:49.226Z'
+updatedAt: '2026-12-06T13:11:50.017Z'

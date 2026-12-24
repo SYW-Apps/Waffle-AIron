@@ -1,0 +1,23 @@
+kind: value-object
+id: spec_entry
+name: SpecEntry
+description: >-
+  A spec named in an origin diff: its approval key (its file's path from the project root, a part's
+  under `members/<alias>/`), its kind and its id.
+fields:
+  - name: key
+    type: string
+    description: The spec's approval key
+    optional: false
+  - name: kind
+    type: writable_spec_kind
+    description: The spec's kind
+    optional: false
+  - name: id
+    type: string
+    description: The spec's id
+    optional: false
+methods: []
+sourcePath: src/models/clone-origin.ts
+createdAt: '2026-12-13T22:16:39.003Z'
+updatedAt: '2026-12-13T22:16:39.185Z'

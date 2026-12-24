@@ -1,0 +1,21 @@
+id: context_store
+name: Context Store
+description: >-
+  The documents under `.wai/context/`, which are of two kinds and must not be confused. `project.md`
+  and `architecture.md` are written by a PERSON and only ever read here — nothing regenerates them,
+  because overwriting what somebody wrote about their own system is the one unrecoverable thing this
+  directory could do. `domains.md` and `wairon-guide.md` are DERIVED, rebuilt from the spec tree,
+  and written only when their content actually changed so that a regenerate leaves no diff behind
+  when no design moved. Read from disk on every call, so a document a person just edited is never
+  served stale.
+subsystem: sdd_core
+group: core_generated_files
+componentType: Store
+owns: []
+dependsOn: []
+durability: read-through
+lint:
+  allow: []
+status: complete
+createdAt: '2026-09-23T11:10:22.378Z'
+updatedAt: '2026-12-22T01:41:25.463Z'

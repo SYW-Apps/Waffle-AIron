@@ -22,5 +22,9 @@ lint:
       reason: >-
         No wairon declaration: the hosting boundary answers through Node's own http ServerResponse
         (src/server/http.ts), a platform type, so no file of this project declares the shape.
+      evidence:
+        - >-
+          src/server/http.ts:3 `import type { IncomingMessage, ServerResponse } from 'http'`:
+          ServerResponse is Node's platform type, imported not declared in this repo.
 createdAt: '2026-07-04T12:58:06.691Z'
-updatedAt: '2026-10-07T06:30:14.202Z'
+updatedAt: '2026-12-11T12:02:14.400Z'

@@ -1,0 +1,139 @@
+id: ihost_request_orchestrator
+name: Host Request Orchestrator Interface
+description: >-
+  Contract for the per-request data-plane workflow: authenticate, resolve and scope the authorized
+  project, dispatch the sdd_* call.
+component: host_request_orchestrator
+methods:
+  - name: handle
+    description: >-
+      Handle one decoded JSON-RPC body on the data plane (the transport handles the request and
+      response it arrived on are the HTTP layer's wiring). Authenticate the credential: the one the
+      HTTP layer resolved and passes in (a bearer token, or a browser web session bridged from its
+      cookie), or, when none is passed, the request's bearer token; resolve the authorized project
+      root (rejecting cross-project access), bind the request-scoped root, then dispatch the sdd_*
+      call within that scope. A project selector is a hosted record id; a member is a record of its
+      own, named by its own id, and binds the MEMBER's root: every scoped tool - validation included
+      - then operates on the member's tree. A member-qualified selector ('projectId::alias') names
+      no record and is refused with 400 before any lookup. Validation is the same two functions the
+      local CLI calls (stage 4): the member's own gate judges it from its own files and pins alone,
+      so its verdict does not depend on whether the credential reaches the top project; a family run
+      composes only within the credential's reach, which it never widens. For an ordinary scoped
+      tool the tool is classified as a read (sdd_get_*/sdd_validate_*, plus the explicitly listed
+      reads listAgents, getAgent, listDomains, validateTopology and getProjectConfig) or a write
+      (every other name - the explicit write prefixes AND any unrecognized or newly added name,
+      failing closed) and the caller's resolved permission for the matching capability (project:read
+      for reads, project:write for writes) over the bound project MUST be yes, resolved through the
+      authorization component; a missing permission is rejected with a clear MCP error, naming the
+      rung that decided it, before dispatch. Writes are judged per subsystem as well: the request
+      binds its write reach (the subsystem rungs the principal meets, each writable or not), a
+      subsystem-scoped write (one whose every change is a spec written through the core's spec
+      writers) is admitted with write on any subsystem of the bound project even without
+      project-wide write, and the spec writers then refuse any spec of a subsystem the principal may
+      not change - a multi-subsystem write needs write on every subsystem it touches, and its
+      refusal names each one denied; a spec that belongs to no subsystem follows the project rung.
+      Reading stays whole-project. With no subsystem settings every call is admitted or refused
+      exactly as before. The execute-primary project-lifecycle MCP tools and the hosted landscape
+      discovery MCP tools are dispatched to their orchestrators (already gated) instead of the
+      scoped MCP tool surface and bypass this data-plane permission gate. Appends a redacted audit
+      event for every handled data-plane tool call - stamped with the bound record's id; append
+      failures are recorded as server diagnostics and never fail the request.
+    signature: 'handle(body: any, credential?: string?): async void'
+    returns: async void
+    params:
+      - name: body
+        type: any
+        description: 'The decoded JSON-RPC body: one tool call (a batch is refused).'
+      - name: credential
+        type: string?
+        description: >-
+          The credential the HTTP layer already resolved — a bearer token or a web-session id;
+          omitted, the request's bearer token is used.
+        optional: true
+  - name: viewDiagram
+    description: >-
+      Verify the signed view token, bind the granted project's scope, render the canvas, and return
+      it as HTML. The canvas carries no relation health and says so: the token is a bearer
+      capability for one record with no principal behind it, so every member and producer beyond
+      that record is out of its reach and could only be reported unavailable.
+    signature: 'viewDiagram(request: HttpRequest): HttpResponse'
+    returns: HttpResponse
+  - name: dispatchProjectLifecycleTool
+    description: >-
+      Serve a hosted tool from the matching orchestrator instead of the scoped sdd_* MCP server, and
+      answer with nothing when the called tool is not one of those - the caller then falls through
+      to the scoped server. Nineteen tool names are served here: the six execute-primary
+      project-lifecycle tools (initialize, clone, lock, approval status, await approval, withdraw
+      request), the four hosted landscape discovery tools, the seven hosted project-ops tools (packs
+      list, install and impact; policy evaluate and reconcile; producer; commit) and the two
+      tree-transfer tools; beside them the agent's own sdd_lock (the lock, an action refused until
+      the design is approved on its review page), sdd_await_review (waits until the lock may run)
+      and sdd_review (records an agent reviewer's report, read through ReviewReport.fromInput; no
+      verdict and no ruling is taken: a finding carrying a ruling is refused, the core carries the
+      human's rulings onto findings repeated unchanged and derives the verdict from the findings
+      against the project's review gate) are served from the lifecycle's lock, readiness and review.
+      sdd_host_withdraw_request lets the requester of a pending approval request withdraw it, with
+      an optional reason; it takes the request id and, like await and status, acts on the caller's
+      own request. sdd_host_pack_impact measures an install or adoption without writing. The
+      tree-transfer tools: sdd_host_export_tree takes allowPartial and delivery (inline or link;
+      unset, inline up to 32 KiB of base64 and a link above it) and answers a TreeDelivery;
+      sdd_host_import_tree takes replaceExisting and an OPTIONAL archiveBase64 — with it, it imports
+      and answers the import result; without it, it answers a TransferLink whose PUT imports the
+      archive it carries. Every one of them is scoped to the ALREADY BOUND record: a project id
+      supplied in the tool arguments is deliberately ignored, so a caller can never act as, or read
+      the neighbourhood of, a project it is not scoped to; initialization carries the new project as
+      its decoded arguments, interface discovery reads its TARGET project (the neighbour to inspect,
+      still gated by reachability) from arguments, and a clone reads its SOURCE record from
+      arguments (sourceProjectId), gated by the caller's own project:read over that source, which
+      honours the credential's narrowing, so the bound record plays no part in it. Since stage 7 a
+      member is a record of its own, so a credential bound to a member reaches the member's OWN
+      record-level tools (status, approval, lock and review, packs, policy, producer, commit,
+      landscape) - the documented widening within the member only; it never reaches its parent's. No
+      MCP tool rules on findings: that is the human's, on the review page. A tool that throws
+      answers in the same envelope with isError set, never as a transport failure.
+    signature: >-
+      dispatchProjectLifecycleTool(credential: string?, projectId: string, body: any): async
+      McpToolResponse?
+    returns: async McpToolResponse?
+    params:
+      - name: credential
+        type: string?
+        description: >-
+          The caller's credential (null when none was presented), forwarded so each orchestrator
+          resolves its own permission
+      - name: projectId
+        type: string
+        description: The id of the already-bound record every served tool is scoped to
+      - name: body
+        type: any
+        description: The decoded JSON-RPC body carrying the tool call
+  - name: auditToolCall
+    description: >-
+      Append the redacted mcp.tool.call audit event for one handled data-plane tool call,
+      best-effort: an append failure is recorded as a server diagnostic and never fails the request.
+      The event names the bound record as projectId - the member's own id when a member was bound; a
+      legacy principal with no resolved subject gets a synthesized service actor so the required
+      actor is always present. Every data-plane outcome flows through this one path - a permission
+      refusal, a tool the data plane served itself, and a tool the scoped MCP server served.
+    signature: >-
+      auditToolCall(principal: Principal, binding: ProjectBinding, body: any, outcome:
+      AuditOutcome): void
+    returns: void
+    params:
+      - name: principal
+        type: Principal
+        description: The authenticated caller — actor and tokenId of the event
+      - name: binding
+        type: ProjectBinding
+        description: The bound record the event names
+      - name: body
+        type: any
+        description: The decoded JSON-RPC message of the handled call, which names the tool the event targets
+      - name: outcome
+        type: AuditOutcome
+        description: The outcome derived from the response the call produced
+lint:
+  allow: []
+status: complete
+createdAt: '2026-07-04T12:49:34.974Z'
+updatedAt: '2026-12-21T00:44:40.956Z'

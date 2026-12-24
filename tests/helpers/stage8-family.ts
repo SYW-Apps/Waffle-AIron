@@ -13,6 +13,11 @@ import {
   TypeSpecSchema,
 } from '../../src/models/index.js';
 import { WAIRON_MAJOR } from '../../src/config/defaults.js';
+import { runWithProjectRoot } from '../../src/utils/fs.js';
+import { invalidateSpecCache } from '../../src/core/specs.js';
+import { captureApprovedSpecs } from '../../src/core/approval.js';
+import { writeLockRecord } from '../../src/core/lockfile.js';
+import { computeApprovalId } from '../../src/core/validation.js';
 
 // ---------------------------------------------------------------------------
 // Stage 8, wave B fixtures: a producer project (ledger) and a consumer (shop)
@@ -55,8 +60,27 @@ export function git(cwd: string, ...args: string[]): string {
   }).trim();
 }
 
+/**
+ * Approve a project as it stands: write its lock record at its own root, as a
+ * producer that ran `wairon lock` would hold. A pin is taken from approved
+ * state only, so a producer a test pins from is approved first.
+ */
+export function approveAt(dir: string): void {
+  runWithProjectRoot(dir, () => {
+    invalidateSpecCache();
+    writeLockRecord({
+      stateId: computeApprovalId(), lockedAt: STAMP, lockedBy: { id: 'tester <t@example.com>', source: 'git' },
+      validatorVersion: 'test', validationResult: { valid: true, errors: 0, warnings: 0 }, status: 'ready',
+      specs: captureApprovedSpecs(), specsReading: 'design', format: 4, parts: {},
+    });
+  });
+  invalidateSpecCache();
+}
+
 /** A local bare repository cloned from a work tree; answers its file URL and the work tree's head. */
-export function bareFrom(cleanups: (() => void)[], work: string, name: string): { url: string; bare: string; commit: string } {
+export function bareFrom(cleanups: (() => void)[], work: string, name: string, options: { approved?: boolean } = {}): { url: string; bare: string; commit: string } {
+  // With `approved`, the producer is approved as it stands: a pin is taken from approved state only.
+  if (options.approved) approveAt(work);
   git(work, 'init', '-q');
   git(work, 'add', '-A');
   git(work, 'commit', '-q', '-m', `the ${name}`);
@@ -65,8 +89,16 @@ export function bareFrom(cleanups: (() => void)[], work: string, name: string): 
   return { url: `file:///${bare.replace(/\\/g, '/').replace(/^\//, '')}`, bare, commit: git(work, 'rev-parse', 'HEAD') };
 }
 
+/** A project served by a local git repository: approved as it stands. `release` approves, commits and pushes each later change. */
+export function serveGit(cleanups: (() => void)[], dir: string, name: string): { url: string; bare: string; commit: string; release(message?: string): string } {
+  const repo = bareFrom(cleanups, dir, name, { approved: true });
+  return { ...repo, release: (message = `the ${name} changes`) => { approveAt(dir); return pushChange(dir, repo.bare, message); } };
+}
+
 /** Commit the work tree's changes and push them to its bare repository; answers the new commit. */
 export function pushChange(work: string, bare: string, message: string): string {
+  // Each release of the producer is approved as it stands.
+  if (fs.existsSync(path.join(work, '.wai', 'lock.json'))) approveAt(work);
   git(work, 'add', '-A');
   git(work, 'commit', '-q', '-m', message);
   const branch = git(work, 'rev-parse', '--abbrev-ref', 'HEAD');
@@ -178,14 +210,16 @@ export function writeShop(dir: string, declare: Record<string, unknown>): void {
  * schedule-portal) and a contained PART `scheduling` at services/scheduling,
  * whose booking client uses the frontdesk's patient-portal and patient type.
  * References cross both ways, so a promote has something to respell and a
- * demote something to take back.
+ * demote something to take back. With `oneWay`, the checkin client depends on
+ * nothing, so only the part uses the clinic: a promote leaves no use loop
+ * (PROJECT_USE_CYCLE), which a migration would refuse.
  */
-export function writeClinic(root: string): { root: string; part: string } {
+export function writeClinic(root: string, options: { oneWay?: boolean } = {}): { root: string; part: string } {
   projectYaml(root, { id: 'clinic', name: 'Clinic', members: { scheduling: 'services/scheduling' } });
   system(root, 'Clinic');
   subsystem(root, 'Clinic', 'frontdesk', { publicInterfaces: [{ details: 'Patients', component: 'patient-portal' }] });
   component(root, 'frontdesk', 'patient-portal', 'Portal');
-  component(root, 'frontdesk', 'checkin-client', 'Adapter', ['schedule-portal']);
+  component(root, 'frontdesk', 'checkin-client', 'Adapter', options.oneWay ? [] : ['schedule-portal']);
   type(specs(root, 'types', 'patient.yaml'), 'patient', [{ name: 'name', type: 'string' }], { subsystem: 'frontdesk' });
   const part = path.join(root, 'services', 'scheduling');
   subsystem(part, 'Clinic', 'scheduling', { publicInterfaces: [{ details: 'Schedules', component: 'schedule-portal' }] });

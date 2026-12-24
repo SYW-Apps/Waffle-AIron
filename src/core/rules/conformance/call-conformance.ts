@@ -3,7 +3,6 @@ import {
   callClaims,
   statesCalls,
   defaultConformanceTier,
-  effectiveDetail,
   fieldTypesOf,
   localTypesOf,
   implementationSourceFiles,
@@ -13,16 +12,19 @@ import {
   parseDeclaredCall,
   pathKey,
   resolveImport,
+  routerLinkage,
   type CallSiteFact,
   type CallTargetFact,
   type ComponentSpec,
-  type ImplementationSpec,
   type MethodImplementation,
   type ResolvedCallFact,
   type SourceFileFacts,
 } from '../../../models/index.js';
-import { CodeIndex, ForwardedName, RuleContext, SddRule } from '../types.js';
-import { returnDrifts } from './param-conformance.js';
+import { CodeIndex, ForwardedName, ResolvedMethod, RuleContext, SddRule } from '../types.js';
+import { dispatchBindingsOf } from '../../../models/index.js';
+import { signatureDrifts } from './param-conformance.js';
+import { guardRunsFor } from '../request-pipeline.js';
+import { bodyNameAt, codeNamesAt, contractMethodsByCodeName, siblingsIn } from '../read-model.js';
 
 // ---------------------------------------------------------------------------
 // Call realization (code↔spec Level 3), both directions.
@@ -158,9 +160,10 @@ const UNOWNED_DEPTH = 8;
  * finding reports at the original call site naming the hops. A call landing
  * on a modelled method stops there: what that method calls is its own
  * narrative's. A landing in `origin` itself is left to the caller, whose own
- * body walk already covers its file.
+ * body walk already covers its file. A landing in `claimed` (`path#member` pairs a
+ * claim names or forwards to by identity) stops there too: it IS the claimed method.
  */
-export function unownedReach(ctx: RuleContext): (calls: readonly ResolvedCallFact[], origin: string) => ReachedCall[] {
+export function unownedReach(ctx: RuleContext): (calls: readonly ResolvedCallFact[], origin: string, claimed?: ReadonlySet<string>) => ReachedCall[] {
   const realization = ctx.realizationIndex();
   const model = ctx.codeModel;
   const callsAt = new Map<string, ResolvedCallFact[]>();
@@ -171,11 +174,9 @@ export function unownedReach(ctx: RuleContext): (calls: readonly ResolvedCallFac
     let names = modelledAt.get(file);
     if (names) return names;
     names = new Set<string>();
+    // A modelled method answers to each of its code names (naming_rule_config.methodCodeNames).
     for (const component of realization.componentsAt(file)) {
-      for (const m of ctx.interfaceMethodsOf(component.id)) names.add(m.name);
-      for (const impl of realization.implementationsOf(component.id)) {
-        for (const m of impl.methods) if (m.symbol) names.add(m.symbol);
-      }
+      for (const name of contractMethodsByCodeName(ctx, component.id).keys()) names.add(name);
     }
     modelledAt.set(file, names);
     return names;
@@ -193,15 +194,16 @@ export function unownedReach(ctx: RuleContext): (calls: readonly ResolvedCallFac
     if (!bodies) return undefined;
     for (const component of realization.componentsAt(target.path)) {
       if (!WORKFLOW_TYPES.has(component.componentType)) continue;
-      const names = new Set(ctx.interfaceMethodsOf(component.id).map(m => m.name));
-      for (const impl of realization.implementationsOf(component.id)) for (const m of impl.methods) if (m.symbol) names.add(m.symbol);
-      for (const name of names) {
+      for (const name of contractMethodsByCodeName(ctx, component.id).keys()) {
         if (Object.prototype.hasOwnProperty.call(bodies, name) && bodies[name].some(b => b.container === target.container)) return component;
       }
     }
     return undefined;
   };
-  return (calls, origin) => {
+  const routers = portalRouterEntries(ctx);
+  const routerOf = (target: CallTargetFact): string | undefined => routers.find((r) => r.files.has(pathKey(target.path))
+    && r.name === target.member && (r.owner === undefined ? target.container === undefined : target.container === r.owner))?.portal;
+  return (calls, origin, claimed) => {
     const out: ReachedCall[] = [];
     const visited = new Set<string>();
     const queue: ReachedCall[] = calls.map(call => ({ call, through: [] }));
@@ -210,7 +212,12 @@ export function unownedReach(ctx: RuleContext): (calls: readonly ResolvedCallFac
       out.push(reached);
       if (reached.through.length >= UNOWNED_DEPTH) continue;
       for (const target of reached.call.targets) {
-        if (target.path === origin || owned(target)) continue;
+        // A landing a claim names (`path#member`, its identity forwards included) IS that claimed
+        // method: what it calls is the claimed method's narrative, never this caller's.
+        if (target.path === origin || owned(target) || claimed?.has(`${target.path}#${target.member}`)) continue;
+        // Another Portal's router entry is that Portal's code: what it calls is that Portal's narrative.
+        const routerPortal = routerOf(target);
+        if (routerPortal !== undefined && !realization.componentsAt(origin).some(c => c.id === routerPortal)) continue;
         const owner = classOwner(target);
         if (owner && !realization.componentsAt(origin).some(c => c.id === owner.id)) {
           reached.into ??= { component: owner.id, member: target.member };
@@ -227,6 +234,35 @@ export function unownedReach(ctx: RuleContext): (calls: readonly ResolvedCallFac
     }
     return out;
   };
+}
+
+/** One entry a Portal names as its `router`: the files it may sit in, its name and the class it belongs to. */
+export interface PortalRouterEntry {
+  portal: string;
+  files: Set<string>;
+  name: string;
+  owner?: string;
+}
+
+/**
+ * The entries Portals name as their `router` (implementation_spec.router):
+ * whatever serves a Portal hands it its requests there, so the entry is that
+ * Portal's code and a walk reading another component's code stops at it. An
+ * entry sits in the module the router names, else in the Portal's own files.
+ */
+export function portalRouterEntries(ctx: RuleContext): PortalRouterEntry[] {
+  const realization = ctx.realizationIndex();
+  const out: PortalRouterEntry[] = [];
+  for (const implementation of ctx.implementations) {
+    if (!implementation.router) continue;
+    const portal = ctx.interfaceMap.get(implementation.contract)?.component;
+    if (!portal || ctx.componentMap.get(portal)?.componentType !== 'Portal') continue;
+    const linkage = routerLinkage(implementation.router);
+    if (linkage.name === undefined) continue;
+    const files = linkage.file !== undefined ? [pathKey(linkage.file)] : realization.filesOf(portal).map(pathKey);
+    out.push({ portal, files: new Set(files), name: linkage.name, ...(linkage.owner !== undefined ? { owner: linkage.owner } : {}) });
+  }
+  return out;
 }
 
 /** A write- or lifecycle-effect contract method of a component, as a fail-closed finding names it. */
@@ -254,11 +290,9 @@ export function writeCandidates(ctx: RuleContext): (call: ResolvedCallFact, call
     list = [];
     for (const m of ctx.interfaceMethodsOf(componentId)) {
       if (m.effect !== 'write' && m.effect !== 'lifecycle') continue;
-      const names = new Set([m.name]);
-      for (const impl of realization.implementationsOf(componentId)) {
-        const bound = impl.methods.find(x => x.name === m.name)?.symbol;
-        if (bound) names.add(bound);
-      }
+      // Its code names (naming_rule_config.methodCodeNames), the contract's own spelling included.
+      const names = new Set<string>();
+      for (const [name, method] of contractMethodsByCodeName(ctx, componentId)) if (method === m.name) names.add(name);
       list.push({ method: m.name, names });
     }
     writesOf.set(componentId, list);
@@ -308,6 +342,16 @@ export function isRemoteLink(caller: Pick<ComponentSpec, 'componentType'>, targe
     && target.transport !== undefined && target.transport !== 'InProcess';
 }
 
+/**
+ * Whether a Portal verb's claim restates a guard its pipeline already runs for
+ * that verb: guard-bindings says it once (GUARD_RESTATED), and the router, not
+ * the verb, is where the code calls it (guard-realization).
+ */
+export function restatesGuard(caller: Pick<ComponentSpec, 'componentType' | 'guards'>, verb: string, claim: { component: string; method: string }): boolean {
+  return caller.componentType === 'Portal'
+    && (caller.guards ?? []).some((g) => g.component === claim.component && g.method === claim.method && guardRunsFor(g, verb));
+}
+
 /** A modelled method's identity in its file: `<exportedVia>.<symbol>` when it is reached through a handle, else its symbol. */
 const anchorKey = (symbol: string, exportedVia: string | undefined): string =>
   (exportedVia !== undefined ? `${exportedVia}.${symbol}` : symbol);
@@ -318,9 +362,43 @@ interface Owner {
   method: string;
 }
 
+/**
+ * The modelled method a call lands on, chosen from every method one body realizes
+ * (N:1 identity: a facade and its target, or several components' methods written as
+ * one function). The calling component's own method first, since a call into a body
+ * it realizes itself crosses no boundary; else one the method claims; else the first
+ * by component and method id. The choice never depends on the order specs were
+ * loaded in, so moving a spec file (into a group's folder, say) never changes it.
+ */
+function pickOwner(owners: readonly Owner[] | undefined, component: string, declared?: ReadonlySet<string>): Owner | undefined {
+  if (!owners || owners.length === 0) return undefined;
+  const own = owners.find((o) => o.component === component);
+  if (own) return own;
+  const claimed = declared ? owners.find((o) => declared.has(`${o.component}.${o.method}`)) : undefined;
+  if (claimed) return claimed;
+  return [...owners].sort((a, b) => a.component.localeCompare(b.component) || a.method.localeCompare(b.method))[0];
+}
+
+/** Every modelled method of one file, by anchor key and by bare name; one body may realize several. */
+interface ModelledIndex {
+  byKey: Map<string, Owner[]>;
+  byName: Map<string, Owner[]>;
+}
+
+function addOwner(map: Map<string, Owner[]>, key: string, owner: Owner): void {
+  const list = map.get(key);
+  if (!list) map.set(key, [owner]);
+  else if (!list.some((o) => o.component === owner.component && o.method === owner.method)) list.push(owner);
+}
+
 /** What a claim's target is in code: the names that realize it, and the files they are written in. */
 export interface CallTarget {
-  /** The contract name, plus every per-method `symbol` override a target-side implementation declares. */
+  /**
+   * The contract name, plus every name the method may carry in each
+   * target-side implementation's file (naming_rule_config.methodCodeNames: a
+   * per-method `symbol` as written and rendered, else the contract name
+   * rendered in that file's language).
+   */
   accepted: Set<string>;
   /** The files realizing the target method: each implementation's method sourcePath, else the implementation's own. */
   files: Set<string>;
@@ -348,12 +426,15 @@ export function resolveCallTarget(ctx: RuleContext, componentId: string, methodN
     for (const impl of ctx.implementationsByContract.get(intf.id) ?? []) {
       const method = impl.methods.find(m => m.name === methodName);
       if (!method && !intf.methods.some(m => m.name === methodName)) continue;
-      if (method?.symbol) accepted.add(method.symbol);
       const file = methodSourceFile(method ?? {}, impl.sourcePath);
-      if (!file) continue;
-      files.add(pathKey(file));
-      bodies.add(bodyKey(pathKey(file), method?.symbol ?? methodName, method?.exportedVia));
-      anchors.push({ file: pathKey(file), symbol: method?.symbol ?? methodName, exportedVia: method?.exportedVia });
+      const key = file ? pathKey(file) : undefined;
+      const names = codeNamesAt(ctx.codeIndex(), key, methodName, method?.symbol, ctx.targetLanguageFor(ctx.componentMap.get(componentId)?.subsystem), siblingsIn(ctx, { contract: intf.id }, methodName, impl));
+      for (const name of names) accepted.add(name);
+      if (!key) continue;
+      files.add(key);
+      const anchor = bodyNameAt(ctx.codeIndex(), key, names);
+      bodies.add(bodyKey(key, anchor, method?.exportedVia));
+      anchors.push({ file: key, symbol: anchor, exportedVia: method?.exportedVia });
     }
   }
   return { accepted, files, bodies, anchors };
@@ -489,12 +570,19 @@ export function declaredLandings(
     if (binding) return resolve(binding.from);
     return code.declarationsAt(file).has(typeName) ? [file] : [];
   };
+  // Rust: a site the module resolver settled — a module path, a receiver's full type path, a function-local `use` — lands where it says.
+  if (site.lands !== undefined) return site.lands;
   if (!site.member) return resolve(importBindingOf(facts, site.name)?.from);
   if (site.enclosingClass) return [file];
   if (site.field) return fieldTypesOf(facts, site.field).flatMap(throughType);
   if (site.via) {
     const binding = importBindingOf(facts, site.via);
     if (binding?.namespace) return resolve(binding.from);
+    // Rust `Type::f()`: the file the binding of the type, or the file declaring it, lands in.
+    if (/^[A-Z]/.test(site.via) && languageOfSourcePath(file) === 'rust') {
+      if (binding) return resolve(binding.from);
+      return code.declarationsAt(file).has(site.via) ? [file] : [];
+    }
     return localTypesOf(facts, site.via).flatMap(throughType);
   }
   return [];
@@ -509,9 +597,11 @@ export function declaredLandings(
  * `new` in Python).
  */
 export function describeSite(site: CallSiteFact, file?: string): string {
-  const python = file !== undefined && languageOfSourcePath(file) === 'python';
-  const self = python ? 'self' : 'this';
+  const language = file !== undefined ? languageOfSourcePath(file) : undefined;
+  const python = language === 'python';
+  const self = python || language === 'rust' ? 'self' : 'this';
   if (!site.member) return `${site.name}(…)`;
+  if (site.via && language === 'rust' && /^[A-Z]/.test(site.via)) return `${site.via}::${site.name}(…)`;
   if (site.via) return `${site.via}.${site.name}(…)`;
   if (site.field) return `${self}.${site.field}.${site.name}(…)`;
   if (site.constructed) return `${python ? '' : 'new '}${site.constructed}(…).${site.name}(…)`;
@@ -536,14 +626,14 @@ export const callConformanceRule: SddRule = {
   name: 'call-conformance',
   judges: 'code',
   description:
-    "Code↔spec Level 3: the CLAIMED call ↔ realized call relation, judged both ways against the method's own source file (its sourcePath, else the implementation's), at exact analysis grade only. A method claims a call two ways and they face one check: a narrative `call` step, and an entry of the declared `calls` a narrative-less method reaches its collaborators through. They assert the same thing, and the step number is no part of the claim — this check never reads order, so it is only how a finding points at one. Forward: every claim must be realized by a call whose callee RESOLVES TO one of the target method's own source files — the target's contract name or a per-method `symbol` override, closed transitively over the named helpers the realized function calls, and resolved against every file the call CAN have reached: a `this.<field>.<method>()` receiver followed through the field's DECLARED TYPE, a `new Class(...).<method>()` receiver through the module its CLASS NAME came from, a plain `<name>.<method>()` receiver through the type the file ANNOTATES that name with — a parameter's, or an annotated variable's, which is how a module that wires its collaborators as closures writes every one of its calls — a `fn(...).<method>()` receiver through the type fn RETURNS where the code settles it, and a `this.<method>()` receiver through the class whose own method it sits in, and a receiver CHAIN (`this.<field>.<property>.<method>()`, `<name>.<property>.<method>()`) link by link through each link's declared type — a declared type read through a member-preserving utility (Pick, Omit, Partial, Required, Readonly) and one alias hop; a package specifier naming a package of this repository resolves like a relative one, and an export alias (`export { a as b }`, an adapter object property `{ b: a }`) forwards by identity like a re-export. A matching call whose origin a pure model cannot resolve is reported apart as CALL_ORIGIN_UNRESOLVED, which NAMES the shape it could not follow and asks for nothing — a coverage hole in the reader, reported for the reason CONFORMANCE_DEGRADED is: a silently degraded gate is worse than a degraded one. Where that claim's target has no code yet — no file any of its implementations names exists, the normal state after the first component of a service is implemented from its brief through a port to a collaborator still planned — the call is planned rather than unresolved (CALL_TARGET_PLANNED, a notice, as SOURCE_FILE_PLANNED is), and it is judged like any other claim once the target's realization begins. A claim whose target is another project's component (`alias::name`) is neither: this project's gate does not read that project's code, so it is judged by presence alone — a call the function makes under one of the target's names (an import alias included) is said as the notice CALL_TARGET_UNJUDGED, naming the project, since where it lands is not judged here; a claimed call made under none of those names is CALL_STEP_UNREALIZED. A finding names a landing only from the PROVEN tier so that widening what a call reached can accept a claim but never accuse one, and a target that names no file of its own falls back to name membership. Where a type checker read the file, a claim is also realized by any call or reference in the bodies the function reaches — and in the unowned code they call — that the checker lands on the target: its file under a name it is realized by, a class realizing the port the call was typed by or a module function an object literal typed as that port wires into it (a composition root's `threshold: { isBreach }`, read in a file that imports the run's files though no spec names it), or what the target forwards to by identity — whatever the receiver's spelling (a type-only or `export *` barrel, a port declared in a shared module, a dependency bag typed inline); a claim it does not land keeps the shape tier's answer, since the checker's landing on a declaration says what a receiver is TYPED as, never where the call went instead. N:1 identity — a caller that IS the target — is judged on the body, the same anchor in the same file, never on a shared name: a Portal method forwarding to a same-named Orchestrator method elsewhere must make that call. Converse: a call that resolves to a modelled method of ANOTHER component in the SAME file crosses a component boundary while looking local, so the method must claim it — in a step or in `calls` (UNDECLARED_COLOCATED_CALL) — judged on the proven tier alone, and a same-file private helper is no modelled method and is never reported; a function forwarding by identity to a modelled method written in another file IS that method, so what it calls is that method's subject. And a call — or a reference the code takes as a value — that the TypeScript type checker resolves into ANOTHER file, onto a write- or lifecycle-effect contract method of another component, or, from a Portal method whose body is its own, onto a verb of an Orchestrator, Supervisor or Actor whose effect is a write — declared (write, lifecycle or io), or, where its contract declares none, read off the verb's own narrative transitively: a call step or declared call reaching a method that changes state makes it a write, only reads or none a read, and a verb that settles nothing (no narrative and no declared calls, a dispatch step, a target outside this tree, a non-workflow method declaring no effect) is reported as an unnarrated call whose effect is undeclared, never as a write (a Portal changes state only by dispatching to such a verb, so its narrative is the list of those it may reach), that the method claims nowhere is a mutation the design says the method never makes (UNDECLARED_WRITE_CALL): narrate it, declare it in `calls`, or remove it — judged in the bodies the method's function reaches and in the UNOWNED code they call (a function in a file no component realizes, or one that is none of its file's components' modelled methods, read as if inlined at the call site, transitively to a bounded depth, the finding naming the hops — but a member of the CLASS a workflow component (Orchestrator, Supervisor, Actor) is realized by, one of the classes holding its modelled methods, is that component's code even where its contract does not declare it, so the walk stops there: a claim the function answers by calling such a member in place of the claimed method is CALL_STEP_UNREALIZED naming the method the code calls instead, the shape a rename made in the code alone leaves, and a Portal's call to one no missed claim names is an unnarrated call to a method whose effect no narrative settles, never read through its body as the Portal's own write), never for a Portal's call into a data component (PORTAL_WRITE_SHORTCUT_IN_CODE's subject), and only where a type checker was loaded. A call there the checker cannot follow, or a member read by name off such a receiver and taken as a value (`const f = (store as any).save; f(x)`) — its receiver typed any or unknown however it came to be (a cast, an untyped or any-typed parameter of a closure, a function result typed any), cast to either or to an index signature, typed by an index signature naming no member of that name, or its member picked by a computed key — under the name of such a write the method claims nowhere (where the checker recorded the receiver's original type — every cast, non-null mark and parenthesis taken off, an `await (x)` written outside an async function read as the x it means, nullability set aside so an optional field is the class it holds, a name bound once by a const read through its initializer, and an interface or shape no class realizes landing on the file declaring it — a write of the component that type lands on, any of its writes when a computed key names none; else a write of that name in the method's own subsystem or one its component depends into — the design's write set, which a data component whose code is still planned has too; a receiver landing only on the caller's own file, a port it declares for itself, leaves it to that name as well) fails closed as CALL_ORIGIN_UNRESOLVED: neither proven an unnarrated write nor cleared. A member picked by a key that names no single member, on a receiver that was one of this project's classes before any cast, is such a call however the receiver or the key is cast and whether it is invoked on the spot or taken as a value and invoked later (`const f = store[k]; f.call(store, …)`); a key the checker types as one literal names its member by that literal's value, never by the variable holding it. A method that claims nothing at all has no claim to find in the code (what it leaves unsaid is UNUSED_*'s subject); the calls its code makes are its open routes, said as OPEN_ROUTE_CALL. Order, arguments and conditions stay unverified — how a matched call runs (waited for, caught) is call-manner-conformance's to judge — dispatch steps (runtime-table routed) are no claim about a call site, a malformed declared reference is MALFORMED_DECLARED_CALL's finding and names no target here, the conformance dial set off skips the forward direction — whether the claims are found in the code — but never the converse, so off is no way past an unnarrated write or a call the analysis cannot follow; a claim whose target's code is in ANOTHER language than the caller's file (every file the target's implementations name is in a language a TypeScript call graph does not read, or, naming none, the member or project it belongs to declares such a target language) is not judged by this call graph at all, and the language boundary is said once per project and language (CALL_ACROSS_LANGUAGE, a notice) — never as an unrealized call no code could ever clear, since what crosses that boundary is the binding; and weaker analysis grades never guess. Converse, any call, judged by how much the method STATES: a narrative whose detail (full or calls-only) the method or its implementation states, or declared calls, is the whole list of what the method calls, so a call its function makes in its OWN body to a contract method of another component that no step and no declared call names is UNNARRATED_CALL; at UNSTATED detail (a narrative read as full or calls-only by its component's default) a verb of a collaborator the narrative names, left out, is UNNARRATED_CALL too, since it misdescribes that collaboration. Unstated is open, never assumed: a call to a collaborator its component depends on (or to a member a pattern it depends on owns) that the narrative never names, or any such call from a method at intent or with no narrative and no declared calls, is a route the design allows without saying the method takes it — OPEN_ROUTE_CALL, a notice naming each one, so every route is seen and none fails the gate. One call landing on several components (a function they share by identity) is said once, under a component the design routes to. A port the method calls a claimed target through (an interface no class realizes, as a collaborator whose code is planned or in another project is typed) is that target's component, so another verb called on it is a call into the same component, said even where its contract does not declare the verb. Neither finding judges a call made inside a helper the function calls (one statement, one local step), a call to a component the design does not list as a dependency at all (UNDECLARED_DEPENDENCY's), or a reference taken as a value; a write said as one is UNDECLARED_WRITE_CALL's. Where no type checker read the file but a reader read its calls (Python), a claim is judged forward by name, by absence only: it is realized by any call of the function (closed over everything it reaches) under a name the target is realized by, whatever the receiver, and reported as CALL_STEP_UNREALIZED only when no call carries that name (a target in another language, with no file, or whose code has not begun is not judged); and the call sites of the method's body, closed over its own file's helpers and stopping at another modelled method, land through what the code DECLARES: a bare call on an import binding in that module, a call through a namespace binding in that module, `self.<field>` through the class the field is annotated with (or the annotated parameter the constructor assigns it from), an annotated name the same way. A Python call that lands that way in the method's OWN file on a modelled method of ANOTHER component — a bare call to a module function that component's implementation is realized by, or a call through a field or an annotated name whose declared class that component realizes — crosses a component boundary as in TypeScript, and is UNDECLARED_COLOCATED_CALL when the method claims it nowhere; a landing only a shared name suggests (a method of an undeclared field, a local or parameter shadowing the module's function) is never one. A claim on a component whose own code drifted from its contract's return (RETURN_TYPE_MISMATCH) is not reported as CALL_ORIGIN_UNRESOLVED: a port typed after the contract no longer matches the class, so the call no longer resolves for that reason — the drift's consequence, held under that one finding and judged again once it is fixed.",
+    "Code↔spec Level 3: the CLAIMED call ↔ realized call relation, judged both ways against the method's own source file (its sourcePath, else the implementation's), at exact analysis grade only. A method claims a call two ways and they face one check: a narrative `call` step, and an entry of the declared `calls` a narrative-less method reaches its collaborators through. They assert the same thing, and the step number is no part of the claim — this check never reads order, so it is only how a finding points at one. Forward: every claim must be realized by a call whose callee RESOLVES TO one of the target method's own source files — one of the target method's code names (naming_rule_config.methodCodeNames in that file's language), closed transitively over the named helpers the realized function calls, and resolved against every file the call CAN have reached: a `this.<field>.<method>()` receiver followed through the field's DECLARED TYPE, a `new Class(...).<method>()` receiver through the module its CLASS NAME came from, a plain `<name>.<method>()` receiver through the type the file ANNOTATES that name with — a parameter's, or an annotated variable's, which is how a module that wires its collaborators as closures writes every one of its calls — a `fn(...).<method>()` receiver through the type fn RETURNS where the code settles it, and a `this.<method>()` receiver through the class whose own method it sits in, and a receiver CHAIN (`this.<field>.<property>.<method>()`, `<name>.<property>.<method>()`) link by link through each link's declared type — a declared type read through a member-preserving utility (Pick, Omit, Partial, Required, Readonly) and one alias hop; a package specifier naming a package of this repository resolves like a relative one, and an export alias (`export { a as b }`, an adapter object property `{ b: a }`) forwards by identity like a re-export. A matching call whose origin a pure model cannot resolve is reported apart as CALL_ORIGIN_UNRESOLVED, which NAMES the shape it could not follow and asks for nothing — a coverage hole in the reader, reported for the reason CONFORMANCE_DEGRADED is: a silently degraded gate is worse than a degraded one. Where that claim's target has no code yet — no file any of its implementations names exists, the normal state after the first component of a service is implemented from its brief through a port to a collaborator still planned — the call is planned rather than unresolved (CALL_TARGET_PLANNED, a notice, as SOURCE_FILE_PLANNED is), and it is judged like any other claim once the target's realization begins. A claim whose target is another project's component (`alias::name`) is neither: this project's gate does not read that project's code, so it is judged by presence alone — a call the function makes under one of the target's names (an import alias included) is said as the notice CALL_TARGET_UNJUDGED, naming the project, since where it lands is not judged here; a claimed call made under none of those names is CALL_STEP_UNREALIZED. A finding names a landing only from the PROVEN tier so that widening what a call reached can accept a claim but never accuse one, and a target that names no file of its own falls back to name membership. Where a type checker read the file, a claim is also realized by any call or reference in the bodies the function reaches — and in the unowned code they call — that the checker lands on the target: its file under a name it is realized by, a class realizing the port the call was typed by or a module function an object literal typed as that port wires into it (a composition root's `threshold: { isBreach }`, read in a file that imports the run's files though no spec names it), or what the target forwards to by identity — whatever the receiver's spelling (a type-only or `export *` barrel, a port declared in a shared module, a dependency bag typed inline); a claim it does not land keeps the shape tier's answer, since the checker's landing on a declaration says what a receiver is TYPED as, never where the call went instead. N:1 identity — a caller that IS the target — is judged on the body, the same anchor in the same file, never on a shared name: a Portal method forwarding to a same-named Orchestrator method elsewhere must make that call. Converse: a call that resolves to a modelled method of ANOTHER component in the SAME file crosses a component boundary while looking local, so the method must claim it — in a step or in `calls` (UNDECLARED_COLOCATED_CALL) — judged on the proven tier alone, and a same-file private helper is no modelled method and is never reported; a function forwarding by identity to a modelled method written in another file IS that method, so what it calls is that method's subject. And a call — or a reference the code takes as a value — that the TypeScript type checker resolves into ANOTHER file, onto a write- or lifecycle-effect contract method of another component, or, from a Portal method whose body is its own, onto a verb of an Orchestrator, Supervisor or Actor whose effect is a write — declared (write, lifecycle or io), or, where its contract declares none, read off the verb's own narrative transitively: a call step or declared call reaching a method that changes state makes it a write, only reads or none a read, and a verb that settles nothing (no narrative and no declared calls, a dispatch step, a target outside this tree, a non-workflow method declaring no effect) is reported as an unnarrated call whose effect is undeclared, never as a write (a Portal changes state only by dispatching to such a verb, so its narrative is the list of those it may reach), that the method claims nowhere is a mutation the design says the method never makes (UNDECLARED_WRITE_CALL): narrate it, declare it in `calls`, or remove it — judged in the bodies the method's function reaches and in the UNOWNED code they call (a function in a file no component realizes, or one that is none of its file's components' modelled methods, read as if inlined at the call site, transitively to a bounded depth, the finding naming the hops — but a member of the CLASS a workflow component (Orchestrator, Supervisor, Actor) is realized by, one of the classes holding its modelled methods, is that component's code even where its contract does not declare it, so the walk stops there (it stops, too, at the entry another Portal names as its `router`, which is that Portal's code and answers to that Portal's narrative, never to the caller's; that stop reports nothing): a claim the function answers by calling such a member in place of the claimed method is CALL_STEP_UNREALIZED naming the method the code calls instead, the shape a rename made in the code alone leaves, and a Portal's call to one no missed claim names is an unnarrated call to a method whose effect no narrative settles, never read through its body as the Portal's own write), never for a Portal's call into a data component (PORTAL_WRITE_SHORTCUT_IN_CODE's subject), and only where a type checker was loaded. A call there the checker cannot follow, or a member read by name off such a receiver and taken as a value (`const f = (store as any).save; f(x)`) — its receiver typed any or unknown however it came to be (a cast, an untyped or any-typed parameter of a closure, a function result typed any), cast to either or to an index signature, typed by an index signature naming no member of that name, or its member picked by a computed key — under the name of such a write the method claims nowhere (where the checker recorded the receiver's original type — every cast, non-null mark and parenthesis taken off, an `await (x)` written outside an async function read as the x it means, nullability set aside so an optional field is the class it holds, a name bound once by a const read through its initializer, and an interface or shape no class realizes landing on the file declaring it — a write of the component that type lands on, any of its writes when a computed key names none; else a write of that name in the method's own subsystem or one its component depends into — the design's write set, which a data component whose code is still planned has too; a receiver landing only on the caller's own file, a port it declares for itself, leaves it to that name as well) fails closed as CALL_ORIGIN_UNRESOLVED: neither proven an unnarrated write nor cleared. A member picked by a key that names no single member, on a receiver that was one of this project's classes before any cast, is such a call however the receiver or the key is cast and whether it is invoked on the spot or taken as a value and invoked later (`const f = store[k]; f.call(store, …)`); a key the checker types as one literal names its member by that literal's value, never by the variable holding it. A method that claims nothing at all has no claim to find in the code (what it leaves unsaid is UNUSED_*'s subject); the calls its code makes are its open routes, said as OPEN_ROUTE_CALL. Order, arguments and conditions stay unverified — how a matched call runs (waited for, caught) is call-manner-conformance's to judge — dispatch steps (runtime-table routed) are no claim about a call site, but each names the binding its capability routes to (the ONE binding of the target Portal's table whose capability equals the step's, or every binding of the table for the capability \"*\"), so a call to that bound method is named by the step and never UNNARRATED_CALL, while a binding the step's capability does not name is not, a malformed declared reference is MALFORMED_DECLARED_CALL's finding and names no target here, the conformance dial set off skips the forward direction — whether the claims are found in the code — but never the converse, so off is no way past an unnarrated write or a call the analysis cannot follow; a claim whose target's code is in ANOTHER language than the caller's file (every file the target's implementations name is in a language a TypeScript call graph does not read, or, naming none, the member or project it belongs to declares such a target language) is not judged by this call graph at all, and the language boundary is said once per project and language (CALL_ACROSS_LANGUAGE, a notice) — never as an unrealized call no code could ever clear, since what crosses that boundary is the binding; and weaker analysis grades never guess. Converse, any call, judged by what the method STATES: written narrative steps, or declared calls, are the whole list of what the method calls, so a call its function makes in its OWN body to a contract method of another component that no step and no declared call names is UNNARRATED_CALL. How far a method's design goes is read from what is written, never from a recorded depth: a written narrative is the method's design, whatever its component's stereotype. A method with neither steps nor declared calls is open, never assumed: a call it makes to a collaborator its component depends on (or to a member a pattern it depends on owns) is a route the design allows without saying the method takes it — OPEN_ROUTE_CALL, a notice naming each one, so every route is seen and none fails the gate. One call landing on several components (a function they share by identity) is said once, under a component the design routes to. A port the method calls a claimed target through (an interface no class realizes, as a collaborator whose code is planned or in another project is typed) is that target's component, so another verb called on it is a call into the same component, said even where its contract does not declare the verb. Neither finding judges a call made inside a helper the function calls (one statement, one local step), a call to a component the design does not list as a dependency at all (UNDECLARED_DEPENDENCY's), or a reference taken as a value; a write said as one is UNDECLARED_WRITE_CALL's. Where no type checker read the file but a reader read its calls (Python), a claim is judged forward by name, by absence only: it is realized by any call of the function (closed over everything it reaches) under a name the target is realized by, whatever the receiver, and reported as CALL_STEP_UNREALIZED only when no call carries that name (a target in another language, or with no file, is not judged; one whose code has not begun is judged all the same, since the caller's code exists and a call it makes under none of those names is missing whatever the target's state); and the call sites of the method's body, closed over its own file's helpers and stopping at another modelled method, land through what the code DECLARES: a bare call on an import binding in that module, a call through a namespace binding in that module, `self.<field>` through the class the field is annotated with (or the annotated parameter the constructor assigns it from), an annotated name the same way. A Python call that lands that way in the method's OWN file on a modelled method of ANOTHER component — a bare call to a module function that component's implementation is realized by, or a call through a field or an annotated name whose declared class that component realizes — crosses a component boundary as in TypeScript, and is UNDECLARED_COLOCATED_CALL when the method claims it nowhere; a landing only a shared name suggests (a method of an undeclared field, a local or parameter shadowing the module's function) is never one. A claim on a component whose own code drifted from its contract's signature (RETURN_TYPE_MISMATCH, or a parameter's: PARAM_TYPE_MISMATCH, UNDECLARED_PARAM, UNREALIZED_PARAM) is not reported as CALL_ORIGIN_UNRESOLVED: a port typed after the contract no longer matches the class, so the call no longer resolves for that reason — the drift's consequence, held under that one finding and judged again once it is fixed.",
   codes: [
     { code: 'CALL_STEP_UNREALIZED', defaultSeverity: 'warning', summary: 'Narrative call step or declared call realized by no call that resolves to the target method\'s own source file — the call is absent, or it lands in another module', carryable: true },
     { code: 'CALL_ORIGIN_UNRESOLVED', defaultSeverity: 'warning', summary: 'Narrative call step or declared call whose target name IS called, but only from call sites written in a shape this analysis cannot resolve to a file — the claim was not checked, and is neither proven realized nor accused; or, the fail-closed half of UNDECLARED_WRITE_CALL, a call through a receiver the analysis cannot follow (typed any or unknown, cast to either or to an index signature, a computed key) under the name of a write the method claims nowhere. Where a type checker read the file, whatever the checker resolves; without one, what resolves is a name bound to a module of THIS project: a bare or namespaced call through such an import binding, a this.<field> receiver whose declared type names one, a receiver chain (this.<field>.<property>, <name>.<property>) each of whose links the code declares a type for, a new Class(…) receiver whose class does, a receiver name the file annotates with such a type, a fn(…) receiver whose return the code settles, and this inside a class\'s own method — a declared type read through Pick/Omit/Partial/Required/Readonly and one alias hop. What does not: a third-party package import, a value the module assembled, and a receiver the file declares nothing for', carryable: true },
     { code: 'UNDECLARED_COLOCATED_CALL', defaultSeverity: 'warning', summary: 'The realized function calls a modelled method of another component living in the same source file, and neither a narrative step nor a declared call names it', carryable: true },
     { code: 'UNDECLARED_WRITE_CALL', defaultSeverity: 'warning', summary: 'The realized function, or unowned code it calls, calls or takes as a value a write- or lifecycle-effect method of another component in another file — or, from a Portal, a workflow verb whose effect, declared or read off its own narrative, is a write, or that nothing settles (said as an unnarrated call whose effect is undeclared), or a method of a workflow component\'s class its contract does not declare — as the type checker resolves it, and neither a narrative step nor a declared call names it — an unnarrated mutation', carryable: true },
-    { code: 'UNNARRATED_CALL', defaultSeverity: 'warning', summary: 'A method that states its calls — a narrative whose detail (full or calls-only) the method or its implementation states, or declared calls — calls a contract method of another component that neither a narrative step nor a declared call names; or, at unstated call-level detail, leaves out a verb of a collaborator its narrative names — the narrative a brief and a review read as the list of what the method calls is not', carryable: true },
-    { code: 'OPEN_ROUTE_CALL', defaultSeverity: 'notice', summary: 'A method that does not state its calls (a narrative at unstated detail, at intent, or none) calls a contract method of a collaborator its component depends on that its narrative never names — a route the design allows but does not say the method takes, said so every route is seen' },
+    { code: 'UNNARRATED_CALL', defaultSeverity: 'warning', summary: 'A method that states its calls — written narrative steps, or declared calls — calls a contract method of another component that neither a narrative step nor a declared call names: the narrative a brief and a review read as the list of what the method calls is not. A call into code no contract declares (a function in a file no spec names, a helper no contract lists) is not seen, so a count of this finding is a lower bound', carryable: true },
+    { code: 'OPEN_ROUTE_CALL', defaultSeverity: 'notice', summary: 'An open method (no narrative steps, no declared calls) calls a contract method of a collaborator its component depends on — a route the design allows but does not say the method takes it — said so every route is seen. Only routes to modelled collaborators: a call into code no contract declares (a function in a file no spec names, a helper no contract lists) is not seen, so a count of this finding is a lower bound' },
     { code: 'CALL_ACROSS_LANGUAGE', defaultSeverity: 'notice', summary: 'Claimed calls from TypeScript or JavaScript code reach a component whose code is in another language (a member or project written in Rust, say): the call graph cannot resolve into it, so the claims are not judged by it, and the boundary is said once per project and language' },
     { code: 'CALL_TARGET_PLANNED', defaultSeverity: 'notice', summary: 'A narrative call step or declared call written by name through a receiver nothing realizes yet, whose target component in this project has no code yet (no file its implementations name exists) — planned, not unresolved; judged like any other claim once the target\'s realization begins' },
     { code: 'CALL_TARGET_UNJUDGED', defaultSeverity: 'notice', summary: 'A narrative call step or declared call naming another project\'s component (alias::name): the function makes the call by name, but this project\'s gate does not read that project\'s code, so where the call lands is not judged here. A claimed call made under none of the target\'s names is CALL_STEP_UNREALIZED' },
@@ -559,6 +649,7 @@ export const callConformanceRule: SddRule = {
     const methods = ctx.implementationMethods();
     const realization = ctx.realizationIndex();
     const reach = unownedReach(ctx);
+    const routerEntries = portalRouterEntries(ctx);
     const candidatesOf = writeCandidates(ctx);
     /** Every file a component's implementations name. */
     const filesOf = (componentId: string): string[] =>
@@ -576,35 +667,20 @@ export const callConformanceRule: SddRule = {
     };
     const DATA_COMPONENTS = new Set(['Repository', 'Index', 'Store', 'Registry']);
     const WORKFLOW_COMPONENTS = new Set(['Orchestrator', 'Supervisor', 'Actor']);
-    /** The contract method a code name is, per component: its name, or a per-method symbol. */
+    /** The contract method a code name is, per component: one of its code names (naming_rule_config.methodCodeNames). */
     const contractMethodOf = (componentId: string, name: string): { name: string; effect?: string } | undefined => {
-      const contract = ctx.interfaceMethodsOf(componentId);
-      const direct = contract.find(m => m.name === name);
-      if (direct) return direct;
-      for (const impl of realization.implementationsOf(componentId)) {
-        const bound = impl.methods.find(m => m.symbol === name);
-        const signature = bound && contract.find(m => m.name === bound.name);
-        if (signature) return signature;
-      }
-      return undefined;
+      const method = contractMethodsByCodeName(ctx, componentId).get(name);
+      return method === undefined ? undefined : ctx.interfaceMethodsOf(componentId).find(m => m.name === method);
     };
     /** The fail-closed converse: the writes an unresolved call may be, a Portal's data writes left to PORTAL_CALL_UNRESOLVED. */
     const unresolvedCandidates = (call: ResolvedCallFact, caller: ComponentSpec): string[] =>
       candidatesOf(call, caller, callee => !(caller.componentType === 'Portal' && DATA_COMPONENTS.has(callee.componentType))
         && !isRemoteLink(caller, callee))
         .map(w => `${w.component}.${w.method}`);
-    /** The write- or lifecycle-effect contract method a code name is, per component: its name, or a per-method symbol. */
+    /** The write- or lifecycle-effect contract method a code name is, per component: one of its code names. */
     const writeMethodOf = (componentId: string, name: string): string | undefined => {
-      const contract = ctx.interfaceMethodsOf(componentId);
-      const isWrite = (m: { effect?: string }): boolean => m.effect === 'write' || m.effect === 'lifecycle';
-      const direct = contract.find(m => m.name === name);
-      if (direct) return isWrite(direct) ? direct.name : undefined;
-      for (const impl of realization.implementationsOf(componentId)) {
-        const bound = impl.methods.find(m => m.symbol === name);
-        const signature = bound && contract.find(m => m.name === bound.name);
-        if (signature) return isWrite(signature) ? signature.name : undefined;
-      }
-      return undefined;
+      const signature = contractMethodOf(componentId, name);
+      return signature && (signature.effect === 'write' || signature.effect === 'lifecycle') ? signature.name : undefined;
     };
 
     /**
@@ -667,15 +743,23 @@ export const callConformanceRule: SddRule = {
     // qualified by its exportedVia handle), which is what a site resolved to
     // one body is matched against; and by bare name, which is what a site
     // whose body the code does not settle falls back to, as it always did.
-    const modelledAt = new Map<string, { byKey: Map<string, Owner>; byName: Map<string, Owner> }>();
+    // A method answers to every name it may carry in its file's language
+    // (naming_rule_config.methodCodeNames); its body is the one of them the
+    // file holds a body under, else the rendered one.
+    const namesOfEntry = (entry: ResolvedMethod): string[] =>
+      codeNamesAt(ctx.codeIndex(), pathKey(entry.sourceFile!), entry.method.name, entry.method.symbol, ctx.targetLanguageFor(entry.component.subsystem),
+        siblingsIn(ctx, { contract: entry.implementation.contract }, entry.method.name, entry.implementation));
+    const anchorOfEntry = (entry: ResolvedMethod): string => bodyNameAt(ctx.codeIndex(), pathKey(entry.sourceFile!), namesOfEntry(entry));
+    const modelledAt = new Map<string, ModelledIndex>();
     for (const entry of methods) {
       if (!entry.sourceFile) continue;
       const file = pathKey(entry.sourceFile);
-      const at = modelledAt.get(file) ?? { byKey: new Map<string, Owner>(), byName: new Map<string, Owner>() };
-      const symbol = entry.method.symbol ?? entry.method.name;
+      const at = modelledAt.get(file) ?? { byKey: new Map<string, Owner[]>(), byName: new Map<string, Owner[]>() };
       const owner: Owner = { component: entry.component.id, method: entry.method.name };
-      at.byKey.set(anchorKey(symbol, entry.method.exportedVia), owner);
-      at.byName.set(symbol, owner);
+      for (const symbol of namesOfEntry(entry)) {
+        addOwner(at.byKey, anchorKey(symbol, entry.method.exportedVia), owner);
+        addOwner(at.byName, symbol, owner);
+      }
       modelledAt.set(file, at);
     }
     // Everything the modelled methods sharing ONE body claim, by that body's
@@ -687,9 +771,9 @@ export const callConformanceRule: SddRule = {
     for (const entry of methods) {
       if (!entry.sourceFile) continue;
       if (entry.component.componentType !== 'Portal') {
-        sharedBodies.add(bodyKey(pathKey(entry.sourceFile), entry.method.symbol ?? entry.method.name, entry.method.exportedVia));
+        sharedBodies.add(bodyKey(pathKey(entry.sourceFile), anchorOfEntry(entry), entry.method.exportedVia));
       }
-      const key = bodyKey(pathKey(entry.sourceFile), entry.method.symbol ?? entry.method.name, entry.method.exportedVia);
+      const key = bodyKey(pathKey(entry.sourceFile), anchorOfEntry(entry), entry.method.exportedVia);
       const refs = claimsByBody.get(key) ?? new Set<string>();
       for (const claim of claimsOf(entry.method)) refs.add(`${claim.component}.${claim.method}`);
       claimsByBody.set(key, refs);
@@ -719,9 +803,6 @@ export const callConformanceRule: SddRule = {
       if (!node || !declared || /typescript|javascript/.test(declared)) return undefined;
       return { project, language: node.targetLanguage as string };
     };
-    /** Whether a method claims its calls at call level: a narrative at full or calls-only detail, or declared calls. */
-    const claimsCallLevel = (method: MethodImplementation, impl: ImplementationSpec, owner: ComponentSpec): boolean =>
-      (method.narrative.length > 0 && effectiveDetail(method, impl, owner).level !== 'intent') || (method.calls?.length ?? 0) > 0;
     /**
      * The collaborator verb a call IS, when the call lands on a function a
      * verb of a component this one depends on forwards to by identity (a
@@ -747,20 +828,22 @@ export const callConformanceRule: SddRule = {
     /** Whether the design leaves the route from the component to the callee open: a dependsOn edge to it, or to the pattern that owns it. */
     const routeOpen = (owner: ComponentSpec, calleeId: string): boolean =>
       owner.dependsOn.some(dep => dep === calleeId || (ctx.componentMap.get(dep)?.owns ?? []).includes(calleeId));
+    /** Whether a collaborator the component routes to, other than `calleeId`, declares a contract method under the code name too. */
+    const sharesVerb = (owner: ComponentSpec, calleeId: string, name: string): boolean => {
+      const routes = new Set([...owner.owns, ...owner.dependsOn.flatMap(dep => [dep, ...(ctx.componentMap.get(dep)?.owns ?? [])])]);
+      return [...routes].some(id => id !== calleeId && id !== owner.id && ctx.componentMap.has(id) && contractMethodOf(id, name) !== undefined);
+    };
     /**
      * The calls of a method's own body into other components' contract methods
-     * that no claim names, judged by how much the method states. Stated
-     * detail is binding: a narrative whose detail the method or its
-     * implementation states (full or calls-only), or declared calls, is the
-     * whole list, and every call it leaves out is UNNARRATED_CALL. Unstated
-     * detail is open, never assumed: a verb of a collaborator the narrative
-     * names, left out, misdescribes that collaboration (UNNARRATED_CALL); a call
-     * to a collaborator it never names, or from a method at intent, is a route
-     * the design leaves open, said as OPEN_ROUTE_CALL so a reader sees every
-     * route the method takes. A call to a component the design does not list as
+     * that no claim names, judged by what the method states. Written steps or
+     * declared calls are binding: they are the whole list, and every call they
+     * leave out is UNNARRATED_CALL. A method with neither is open, never
+     * assumed: a call to a collaborator its component depends on is a route the
+     * design leaves open, said as OPEN_ROUTE_CALL so a reader sees every route
+     * the method takes. A call to a component the design does not list as
      * a dependency at all is UNDECLARED_DEPENDENCY's, whatever the detail.
      */
-    const reportUnnarrated = (entry: (typeof methods)[number], fnSymbol: string, all: Map<string, string>, claims: ReadonlySet<string>): void => {
+    const reportUnnarrated = (entry: (typeof methods)[number], fnSymbol: string, all: Map<string, string>): void => {
       const { implementation: impl, method: implMethod, sourceFile, component } = entry;
       // One call landing on several components (a function they share by
       // identity) is one call: kept once, under a component the design routes to.
@@ -771,23 +854,25 @@ export const callConformanceRule: SddRule = {
         const routed = refs.find(ref => routeOpen(component, parseDeclaredCall(ref)?.compId ?? ''));
         found.set(routed ?? refs[0], written);
       }
-      const resolved = effectiveDetail(implMethod, impl, component);
-      const callLevel = claimsCallLevel(implMethod, impl, component);
-      const stated = statesCalls(implMethod, impl, component);
-      const named = new Set([...claims].map(ref => parseDeclaredCall(ref)?.compId).filter((id): id is string => id !== undefined));
-      const unnarrated = new Map([...found].filter(([ref]) => stated || (callLevel && named.has(parseDeclaredCall(ref)?.compId ?? ''))));
-      const open = new Map([...found].filter(([ref]) => !unnarrated.has(ref) && routeOpen(component, parseDeclaredCall(ref)?.compId ?? '')));
+      // A call to a component the design does not route to at all (no dependsOn
+      // edge, not owned, not a member of a pattern it depends on) is
+      // UNDECLARED_DEPENDENCY's: no step could name it without that edge, so
+      // neither finding judges it.
+      const stated = statesCalls(implMethod);
+      const routed = new Map([...found].filter(([ref]) => {
+        const callee = parseDeclaredCall(ref)?.compId ?? '';
+        return component.owns.includes(callee) || routeOpen(component, callee);
+      }));
+      const unnarrated = new Map([...routed].filter(() => stated));
+      const open = new Map([...routed].filter(() => !stated));
       if (open.size > 0) {
-        const said = implMethod.narrative.length > 0 && callLevel
-          ? `its narrative names none of these collaborators, and neither the method nor its implementation states a detail that would make it the whole list`
-          : implMethod.narrative.length > 0 ? 'its narrative is at detail: intent' : 'it has no narrative and declares no calls';
         ctx.addIssue(
           'notice',
           'OPEN_ROUTE_CALL',
           `Method "${implMethod.name}" in implementation "${impl.id}": the function "${fnSymbol}" in "${sourceFile}" calls `
           + `${open.size} method(s) of collaborators its component depends on that the design leaves open — `
-          + `${[...open].map(([ref, written]) => `${ref} (${written})`).join('; ')}: ${said}, so the design allows these routes without saying the method takes them. `
-          + 'Narrate the call to say it, or state the method\'s detail (full or calls-only) to make its narrative the whole list.',
+          + `${[...open].map(([ref, written]) => `${ref} (${written})`).join('; ')}: it has no narrative steps and declares no calls, so the design allows these routes without saying the method takes them. `
+          + 'Narrate the call (or declare it in `calls`) to say it and make the method\'s steps the whole list.',
           impl.id,
           entry.draftContext,
           undefined,
@@ -795,17 +880,20 @@ export const callConformanceRule: SddRule = {
         );
       }
       if (unnarrated.size === 0) return;
-      const detail = implMethod.narrative.length > 0
-        ? `its narrative, at detail: ${resolved.level}${stated && resolved.explicit ? ' (stated)' : ''},`
-        : 'its declared calls';
+      // Every unnamed call a binding of the method's OWN component's dispatch table: one step declares the table.
+      const table = new Set((component.dispatch ?? []).map(b => `${b.component}.${b.method}`));
+      const wholeTableHint = table.size > 0 && [...unnarrated.keys()].every(ref => table.has(ref))
+        ? ` These calls are all bindings of the dispatch table of "${component.id}" itself: the table can be declared in one step, \`{ type: dispatch, targetComponent: ${component.id}, capability: "*" }\`, rather than a step per route.`
+        : '';
+      const detail = implMethod.narrative.length > 0 ? 'its narrative names' : 'its declared calls name';
       ctx.addIssue(
         'warning',
         'UNNARRATED_CALL',
-        `Method "${implMethod.name}" in implementation "${impl.id}": ${detail} name what it calls, but the function "${fnSymbol}" in "${sourceFile}" `
+        `Method "${implMethod.name}" in implementation "${impl.id}": ${detail} what it calls, but the function "${fnSymbol}" in "${sourceFile}" `
         + `calls ${unnarrated.size} method(s) of other components that no narrative step or declared call names — `
-        + `${[...unnarrated].map(([ref, written]) => `${ref} (${written})`).join('; ')}. A narrative at call-level detail is read as the `
+        + `${[...unnarrated].map(([ref, written]) => `${ref} (${written})`).join('; ')}. A written narrative is read as the `
         + 'whole list of what the method calls — by every brief, every review and the reach checks — so a call missing from it is '
-        + 'collaboration nobody designed. Narrate the call, declare it in `calls`, or remove it.',
+        + 'collaboration nobody designed. Narrate the call, declare it in `calls`, or remove it.' + wholeTableHint,
         impl.id,
         entry.draftContext,
         undefined,
@@ -874,23 +962,25 @@ export const callConformanceRule: SddRule = {
       );
     };
     /**
-     * The converse direction for a file a reader read without a type checker:
+     * The judgement of a file a reader read without a type checker (Python,
+     * Rust): the forward direction by absence, and in Python alone the
+     * converse direction:
      * every call site of the method's body — closed over the helpers of its
      * own file, stopping at another modelled method — that lands, through a
      * receiver the code declares, on a contract method of ANOTHER component
      * no claim of the method names.
      */
-    const judgePythonCalls = (entry: (typeof methods)[number], facts: SourceFileFacts, off: boolean): void => {
+    const judgeReadCalls = (entry: (typeof methods)[number], facts: SourceFileFacts, off: boolean, open: boolean): void => {
       const { implementation: impl, method: implMethod, component, sourceFile } = entry;
       if (!sourceFile) return;
       const here = pathKey(sourceFile);
-      const fnSymbol = implMethod.symbol ?? implMethod.name;
+      const fnSymbol = anchorOfEntry(entry);
+      const callerLanguage = languageOfSourcePath(sourceFile);
       // Forward, by ABSENCE only. This grade cannot prove where a call lands,
       // so a claim is realized by ANY call of the function (closed over
       // everything it reaches) under a name the target is realized by, and
       // only a claim no such name answers is reported.
       if (!off) {
-        const callerLanguage = languageOfSourcePath(sourceFile);
         const forwardSites = closedCallSites(code, here, fnSymbol, undefined, implMethod.exportedVia);
         const absent: MissedClaim[] = [];
         const foreignClaims: MissedClaim[] = [];
@@ -901,6 +991,7 @@ export const callConformanceRule: SddRule = {
             if (foreignProjectOf(claim.component) !== undefined) foreignClaims.push(foreignClaim(claim));
             continue;
           }
+          if (restatesGuard(component, implMethod.name, claim)) continue;
           const target = resolveCallTarget(ctx, claim.component, claim.method);
           // Another project's component: where the call lands is not judged here,
           // whether it is made is - unless it crosses into another language,
@@ -912,7 +1003,9 @@ export const callConformanceRule: SddRule = {
           }
           if (target.files.size === 0) continue;
           if (![...target.files].every(f => languageOfSourcePath(f) === callerLanguage)) continue;
-          if (!targetBegun(claim.component)) continue;
+          // A target whose code has not begun is judged all the same: the
+          // caller's code exists, and a call it makes under none of the
+          // target's names is missing whatever the target's state.
           if (target.bodies.has(bodyKey(here, fnSymbol, implMethod.exportedVia))) continue;
           if (forwardSites!.some(site => target.accepted.has(site.name))) continue;
           absent.push({ step: claim.step, target: `${claim.component}.${claim.method}`, accepted: [...target.accepted], miss: { kind: 'absent' } });
@@ -930,11 +1023,14 @@ export const callConformanceRule: SddRule = {
           );
         }
       }
+      // The converse needs where a call lands, which the declared receivers settle (Python's, and Rust's
+      // through its resolved `use` bindings); a call whose receiver resolves to no file is never read as unnarrated.
+      if (callerLanguage !== 'python' && callerLanguage !== 'rust') return;
       const declared = new Set<string>();
       for (const step of implMethod.narrative) {
         if (step.targetComponent && step.targetMethod) declared.add(`${step.targetComponent}.${step.targetMethod}`);
         if (step.type === 'dispatch' && step.targetComponent) {
-          for (const binding of ctx.componentMap.get(step.targetComponent)?.dispatch ?? []) declared.add(`${binding.component}.${binding.method}`);
+          for (const binding of dispatchBindingsOf(ctx.componentMap.get(step.targetComponent)?.dispatch, step.capability)) declared.add(`${binding.component}.${binding.method}`);
         }
       }
       for (const ref of implMethod.calls ?? []) {
@@ -945,7 +1041,7 @@ export const callConformanceRule: SddRule = {
       const colocated = modelledAt.get(here);
       const sites = closedCallSites(code, here, fnSymbol, (site) => {
         if (pathKey(site.from ?? here) !== here) return true;
-        const owner = colocated?.byName.get(site.name);
+        const owner = pickOwner(colocated?.byName.get(site.name), component.id, declared);
         return owner !== undefined && !(owner.component === component.id && owner.method === implMethod.name);
       }, implMethod.exportedVia);
       if (!sites) return;
@@ -957,7 +1053,7 @@ export const callConformanceRule: SddRule = {
       const crossings = new Map<string, string>();
       const parameterNames = new Set(Object.values(facts.functionParams ?? {}).flat(2).map(p => p.name));
       const colocatedOwner = (site: CallSiteFact): Owner | undefined => {
-        const own = colocated?.byName.get(site.name);
+        const own = pickOwner(colocated?.byName.get(site.name), component.id, declared);
         if (!own || own.component === component.id || site.enclosingClass) return undefined;
         const bodies = Object.prototype.hasOwnProperty.call(facts.functionBodies ?? {}, site.name) ? facts.functionBodies![site.name] : [];
         if (bodies.length !== 1) return undefined;
@@ -965,8 +1061,9 @@ export const callConformanceRule: SddRule = {
           if (importBindingOf(facts, site.name) || parameterNames.has(site.name) || localTypesOf(facts, site.name).length > 0) return undefined;
           return bodies[0].container === undefined && !bodies[0].nested ? own : undefined;
         }
-        const typed = site.field ? fieldTypesOf(facts, site.field)
-          : site.via && !importBindingOf(facts, site.via)?.namespace ? localTypesOf(facts, site.via) : [];
+        const typed = site.receiverType ? [site.receiverType[site.receiverType.length - 1]]
+          : site.field ? fieldTypesOf(facts, site.field)
+            : site.via && !importBindingOf(facts, site.via)?.namespace ? localTypesOf(facts, site.via) : [];
         return typed.some(name => !importBindingOf(facts, name) && code.declarationsAt(here).has(name) && bodies[0].container === name) ? own : undefined;
       };
       for (const site of sites) {
@@ -994,8 +1091,8 @@ export const callConformanceRule: SddRule = {
           }
         }
       }
-      if (crossings.size) reportColocated(entry, fnSymbol, sourceFile, crossings);
-      if (unnarrated.size) reportUnnarrated(entry, fnSymbol, unnarrated, declared);
+      if (crossings.size && !open) reportColocated(entry, fnSymbol, sourceFile, crossings);
+      if (unnarrated.size) reportUnnarrated(entry, fnSymbol, unnarrated);
     };
     /** The claims each language boundary holds: said once per project and language, never claim by claim. */
     const boundaries = new Map<string, { project: string; language: string; from: string; anchor: string; draft: boolean; units: string[] }>();
@@ -1008,39 +1105,39 @@ export const callConformanceRule: SddRule = {
       // the analysis cannot follow, a colocated crossing) is judged whatever
       // the dial says, so off is never a way past the doctrine.
       const off = (implMethod.conformance ?? impl.conformance ?? defaultConformanceTier(component)) === 'off';
-      // A method that claims no call is not this rule's subject in either
-      // direction: nothing to prove forward, and nothing it could have failed
-      // to declare. What it does NOT say is UNUSED_*'s subject, not this
-      // rule's — a method silent about its calls is judged by what its
-      // component's collaborators go unreached by, and accusing it here of
-      // hiding a colocated call would be this rule judging the detail dial.
-      if (!implMethod.narrative.length && !implMethod.calls?.length) continue;
+      // A method that claims no call is OPEN: nothing to prove forward, and
+      // nothing it could have failed to declare, so the accusations (a colocated
+      // crossing, an unnarrated write) are not made of it — that would be this
+      // rule judging how deep the design goes. The routes its code takes to the
+      // collaborators its component depends on are still said, as OPEN_ROUTE_CALL
+      // notices, so every route is seen.
+      const open = !statesCalls(implMethod);
 
       // The realized function lives in the method's own source file: its
       // sourcePath, else the implementation's. Exact grade only.
       if (!file) continue;
       const facts = code.factsAt(file);
       // A reader that read this language's calls without a type checker (the
-      // Python reader): the converse direction, through the receivers the
-      // code declares (judgePythonCalls). The rest of this rule reads exact
+      // Python and Rust readers): the forward direction by absence, and in
+      // Python the converse, through the receivers the code declares (judgeReadCalls). The rest of this rule reads exact
       // grade only.
       if (facts && facts.status === 'analyzed' && facts.analysisGrade !== 'exact' && facts.reads?.includes('calls')) {
-        judgePythonCalls(entry, facts, off);
+        judgeReadCalls(entry, facts, off, open);
         continue;
       }
       if (!facts || facts.status !== 'analyzed' || facts.analysisGrade !== 'exact') continue;
 
       const here = pathKey(file);
-      const fnSymbol = implMethod.symbol ?? implMethod.name;
-      const colocated = modelledAt.get(here) ?? { byKey: new Map<string, Owner>(), byName: new Map<string, Owner>() };
+      const fnSymbol = anchorOfEntry(entry);
+      const colocated: ModelledIndex = modelledAt.get(here) ?? { byKey: new Map<string, Owner[]>(), byName: new Map<string, Owner[]>() };
       // Which modelled method a site reaches: the one anchored to the body it
       // resolved to in THIS file, else, where the code does not settle the
       // body (or the site was read in another file), whichever is anchored
       // under the bare name, as before.
       const ownerOf = (site: CallSiteFact, bodyKey: string | undefined): Owner | undefined => {
         const inHere = pathKey(site.from ?? here) === here;
-        if (inHere && bodyKey !== undefined && !bodyKey.startsWith('*')) return colocated.byKey.get(bodyKey);
-        return colocated.byName.get(site.name);
+        if (inHere && bodyKey !== undefined && !bodyKey.startsWith('*')) return pickOwner(colocated.byKey.get(bodyKey), component.id, declared);
+        return pickOwner(colocated.byName.get(site.name), component.id, declared);
       };
       // The two directions close over different walks, and the difference is
       // doctrine rather than reuse. Forward closes over EVERYTHING the
@@ -1102,6 +1199,8 @@ export const callConformanceRule: SddRule = {
           if (foreignProjectOf(claim.component) !== undefined) foreignClaims.push(foreignClaim(claim));
           continue;
         }
+        // A verb's claim on a guard its pipeline runs for it is GUARD_RESTATED's, never a missing call.
+        if (restatesGuard(component, implMethod.name, claim)) continue;
 
         const target = resolveCallTarget(ctx, claim.component, claim.method);
 
@@ -1250,12 +1349,13 @@ export const callConformanceRule: SddRule = {
       }
       const unrealized = missed.filter(m => m.miss.kind !== 'unresolved');
       // A claim on a component whose own code drifted from its contract's
-      // return (RETURN_TYPE_MISMATCH) no longer resolves for THAT reason: a
+      // signature (RETURN_TYPE_MISMATCH, or a parameter's: PARAM_TYPE_MISMATCH,
+      // UNDECLARED_PARAM, UNREALIZED_PARAM) no longer resolves for THAT reason: a
       // port typed after the contract no longer matches the class. It is the
       // drift's consequence, held under that one finding rather than said
       // again here as a call no analysis could follow — and judged again
-      // once the return is fixed.
-      const drifted = new Set(returnDrifts(ctx).map(d => d.component?.id).filter((id): id is string => !!id));
+      // once the drift is fixed.
+      const drifted = signatureDrifts(ctx);
       const unresolved = missed.filter(m => m.miss.kind === 'unresolved'
         && !drifted.has(m.component ?? m.target.slice(0, m.target.lastIndexOf('.'))));
       if (unrealized.length) {
@@ -1298,9 +1398,9 @@ export const callConformanceRule: SddRule = {
       const declared = new Set<string>();
       for (const step of implMethod.narrative) {
         if (step.targetComponent && step.targetMethod) declared.add(`${step.targetComponent}.${step.targetMethod}`);
-        // A dispatch step routes through the target Portal's table: every binding of it is a call the method may make.
+        // A dispatch step routes through the target Portal's table: the binding its capability names (every binding for "*") is a call the method may make.
         if (step.type === 'dispatch' && step.targetComponent) {
-          for (const binding of ctx.componentMap.get(step.targetComponent)?.dispatch ?? []) declared.add(`${binding.component}.${binding.method}`);
+          for (const binding of dispatchBindingsOf(ctx.componentMap.get(step.targetComponent)?.dispatch, step.capability)) declared.add(`${binding.component}.${binding.method}`);
         }
       }
       for (const ref of implMethod.calls ?? []) {
@@ -1309,7 +1409,15 @@ export const callConformanceRule: SddRule = {
       }
       const crossings = new Map<string, string>();
       const reached = new Map<CallSiteFact, Owner | undefined>();
+      // Another Portal's router entry in this file is that Portal's code: the walk stops at it.
+      const routerStops = new Set<CallSiteFact>();
       const stopAtModelled = (site: CallSiteFact, bodyKey: string | undefined): boolean => {
+        // A function router is a bare call; a class's method router a `this.<method>()` call in that class.
+        if (routerEntries.some((e) => e.portal !== component.id && e.name === site.name && e.files.has(pathKey(site.from ?? here))
+          && (e.owner === undefined ? !site.member : site.member && site.enclosingClass === e.owner))) {
+          routerStops.add(site);
+          return true;
+        }
         const owner = ownerOf(site, bodyKey);
         reached.set(site, owner);
         return owner !== undefined;
@@ -1333,7 +1441,7 @@ export const callConformanceRule: SddRule = {
         if (!code.originOf(site, file).has(here)) continue;
         crossings.set(ref, site.name);
       }
-      if (crossings.size) reportColocated(entry, fnSymbol, file, crossings);
+      if (crossings.size && !open) reportColocated(entry, fnSymbol, file, crossings);
 
       // ---- converse, across files: writes the method never claimed --------
       // A mutation reached in another file is visible to Level 2 only as a
@@ -1346,7 +1454,7 @@ export const callConformanceRule: SddRule = {
         // does: what that method goes on to call is its own narrative's.
         const bodies = new Set<string>([fnSymbol]);
         for (const site of conversed) {
-          if (reached.get(site) !== undefined) continue;
+          if (reached.get(site) !== undefined || routerStops.has(site)) continue;
           if (pathKey(site.from ?? here) === here && (!site.member || site.enclosingClass)) bodies.add(site.name);
         }
         // What the method's claims land on in code: each claimed target's own
@@ -1392,7 +1500,7 @@ export const callConformanceRule: SddRule = {
         /** Portal calls to members of a workflow component's class that its contract does not declare. */
         const undeclaredMembers = new Map<string, string>();
         const own = resolvedCalls.filter(call => call.enclosing !== undefined && bodies.has(call.enclosing));
-        const reachedCalls = reach(own, here);
+        const reachedCalls = reach(own, here, claimed);
         // Every call into another component's contract that no claim names is
         // collected at any detail; how much the method states decides what it
         // is (reportUnnarrated): binding, or a route the design leaves open.
@@ -1403,16 +1511,32 @@ export const callConformanceRule: SddRule = {
         // lives in another project is typed — is that target's component for
         // this method: another verb called on it is a call into the same
         // component.
-        const portOf = new Map<string, string>();
+        // A port is told apart by where it is declared, never by the verb's
+        // name alone: a port written in a file another component realizes is
+        // that component's, so a claim on a collaborator sharing the verb name
+        // never takes it; a port no component's file holds is the claim's only
+        // when no other collaborator the method's component routes to declares
+        // that verb. A port two claims would take is no one's — the code does
+        // not say which collaborator it is, so none is picked.
+        const portClaims = new Map<string, Set<string>>();
         for (const ref of new Set([...declared, ...sameBody])) {
           const parsed = parseDeclaredCall(ref);
           if (!parsed) continue;
           const accepted = ctx.componentMap.has(parsed.compId) ? resolveCallTarget(ctx, parsed.compId, parsed.methodName).accepted : new Set([parsed.methodName]);
           for (const { call } of reachedCalls) {
             if (!call.port || !accepted.has(call.name)) continue;
-            for (const t of call.targets) if (t.container !== undefined) portOf.set(`${t.path}#${t.container}`, parsed.compId);
+            for (const t of call.targets) {
+              if (t.container === undefined) continue;
+              const owners = realization.componentsAt(t.path).map(c => c.id).filter(id => id !== component.id);
+              if (owners.length > 0 && !owners.includes(parsed.compId)) continue;
+              if (owners.length === 0 && sharesVerb(component, parsed.compId, call.name)) continue;
+              const key = `${t.path}#${t.container}`;
+              portClaims.set(key, (portClaims.get(key) ?? new Set<string>()).add(parsed.compId));
+            }
           }
         }
+        const portOf = new Map<string, string>();
+        for (const [key, owners] of portClaims) if (owners.size === 1) portOf.set(key, [...owners][0]);
         for (const { call, through, into } of reachedCalls) {
           // A narrative maps the function's OWN statements 1:1: a call written in
           // its own body is a step, while a helper it calls is one statement —
@@ -1490,9 +1614,9 @@ export const callConformanceRule: SddRule = {
           }
         }
         // A write said as one is that finding's; every other unnarrated call is this one's.
-        for (const ref of [...writes.keys(), ...undecided.keys(), ...undeclaredMembers.keys()]) unnarrated.delete(ref);
-        if (unnarrated.size) reportUnnarrated(entry, fnSymbol, unnarrated, new Set([...declared, ...sameBody]));
-        if (writes.size || undecided.size || undeclaredMembers.size) {
+        if (!open) for (const ref of [...writes.keys(), ...undecided.keys(), ...undeclaredMembers.keys()]) unnarrated.delete(ref);
+        if (unnarrated.size) reportUnnarrated(entry, fnSymbol, unnarrated);
+        if (!open && (writes.size || undecided.size || undeclaredMembers.size)) {
           // A change of state the design settles (a declared effect, or one
           // the verb's own narrative reaches) is said as one; a workflow verb
           // whose effect nothing settles is said as exactly that — an
@@ -1517,7 +1641,7 @@ export const callConformanceRule: SddRule = {
             { at: implMethod.name, covers: [...writes.keys(), ...undecided.keys(), ...undeclaredMembers.keys()] },
           );
         }
-        if (unresolvedWrites.size) {
+        if (!open && unresolvedWrites.size) {
           const detail = [...unresolvedWrites].map(([ref, written]) => `${ref} (${written})`).join('; ');
           ctx.addIssue(
             'warning',

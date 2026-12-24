@@ -36,7 +36,6 @@ type MethodImpl = {
   calls?: string[];
   symbol?: string;
   sourcePath?: string;
-  detail?: string;
   intent?: string;
 };
 
@@ -151,14 +150,14 @@ function books(rules: Record<string, unknown> = {}): string {
   write('implementations/intake_impl.yaml', impl('intake_impl', 'iintake', [
     {
       name: 'post',
-      symbol: 'appendEntry', sourcePath: 'src/books/intake.ts', detail: 'full',
+      symbol: 'appendEntry', sourcePath: 'src/books/intake.ts',
       steps: [
         { type: 'call', targetComponent: 'vault', targetMethod: 'put' },
         { type: 'call', targetComponent: 'mailer', targetMethod: 'send' },
       ],
     },
     {
-      name: 'audit', detail: 'intent',
+      name: 'audit',
       intent: 'Walks the vault and reports every entry whose signature does not verify.',
       calls: ['vault.put'],
     },
@@ -221,7 +220,7 @@ function books(rules: Record<string, unknown> = {}): string {
       ],
     },
     // The narrative-less spelling of a call: `calls` names the same pair.
-    { name: 'tally', detail: 'intent', intent: 'Counts what intake has posted.', calls: ['intake.audit', 'mailer.send'] },
+    { name: 'tally', intent: 'Counts what intake has posted.', calls: ['intake.audit', 'mailer.send'] },
   ]));
 
   write('types/entry.yaml', {
@@ -263,18 +262,17 @@ describe('moveMethods', () => {
     expect(moved.endpoint).toEqual({ transport: 'gRPC', service: 'books.Intake', method: 'post' });
   });
 
-  it('moves the implementation entries, carrying narrative, symbol, sourcePath, detail, intent and calls', () => {
+  it('moves the implementation entries, carrying narrative, symbol, sourcePath, intent and calls', () => {
     root = books();
 
     moveMethods('intake', 'archive', ['post', 'audit'], permissive);
 
     expect(stored(root, 'implementation', 'intake_impl').methods.map((m: any) => m.name)).toEqual(['close']);
     expect(method(root, 'archive_impl', 'post')).toMatchObject({
-      symbol: 'appendEntry', sourcePath: 'src/books/intake.ts', detail: 'full',
+      symbol: 'appendEntry', sourcePath: 'src/books/intake.ts',
     });
     expect(method(root, 'archive_impl', 'post').narrative.map((s: any) => s.targetComponent)).toEqual(['vault', 'mailer']);
     expect(method(root, 'archive_impl', 'audit')).toMatchObject({
-      detail: 'intent',
       intent: 'Walks the vault and reports every entry whose signature does not verify.',
       calls: ['vault.put'],
     });
@@ -443,10 +441,30 @@ describe('moveMethods', () => {
     // to give methods away.
     root = books({ complexity: { maxComponentDependencies: 2 } });
 
-    const report = gatedMoveMethods('intake', 'ledger', ['post', 'audit']);
+    // The gate alone (the rehearsal's design findings are the next test's subject).
+    const report = moveMethods('intake', 'ledger', ['post', 'audit'], methodMoveGate('intake'));
 
     expect(report.moved).toBe(true);
     expect(declared(root, 'iledger')).toEqual(['reconcile', 'post', 'audit']);
+  });
+
+  it('rehearses the move: a dry run names the findings, and a move leaving a new error is refused with nothing written', () => {
+    root = books({ complexity: { maxComponentDependencies: 2 } });
+    const before = snapshot(path.join(root, '.wai'));
+
+    const dry = gatedMoveMethods('intake', 'ledger', ['post', 'audit'], true);
+    expect(dry.dryRun).toBe(true);
+    expect(dry.moved).toBe(false);
+    expect(dry.findings?.some((f) => f.includes('UNDECLARED_DEPENDENCY_CALL'))).toBe(true);
+    expect(dry.refusals.length).toBeGreaterThan(0);
+    expect(snapshot(path.join(root, '.wai'))).toEqual(before);
+
+    const real = gatedMoveMethods('intake', 'ledger', ['post', 'audit']);
+    expect(real.moved).toBe(false);
+    expect(real.dryRun).toBe(false);
+    expect(real.refusals.some((r) => r.startsWith('UNDECLARED_DEPENDENCY_CALL'))).toBe(true);
+    expect(real.findings).toEqual(dry.findings);
+    expect(snapshot(path.join(root, '.wai'))).toEqual(before);
   });
 
   it('asks the hook to assess each candidate rather than driving the search on caught exceptions', () => {
@@ -678,21 +696,21 @@ describe('moveMethods keeps where a moved entry is realized', () => {
     return dir;
   }
 
-  it('an entry realized by default in a different file keeps that file as its own, and the report says so', () => {
+  it('an entry without its own sourcePath keeps its old file as its own, and the notice names both files', () => {
     root = booksWithFiles('src/books/intake.ts', 'src/books/archive.ts');
 
     const report = moveMethods('intake', 'archive', ['post', 'audit'], permissive);
 
     expect(report.moved).toBe(true);
-    // audit named no file: it was realized in intake_impl's, and still is.
+    // audit named no file: it keeps the file it was realized in, as its own sourcePath.
     expect(method(root, 'archive_impl', 'audit').sourcePath).toBe('src/books/intake.ts');
-    // post named its own file already: nothing to keep.
+    // post stated its own file: it carries it.
     expect(method(root, 'archive_impl', 'post').sourcePath).toBe('src/books/intake.ts');
     expect(report.notices).toContain(
-      '"audit" keeps src/books/intake.ts as its own sourcePath: it was realized there by default, and '
-      + '"archive_impl" names src/books/archive.ts — moving a method is not moving its code.',
+      '"audit" was realized in src/books/intake.ts (from); "archive_impl" names src/books/archive.ts (to) — '
+      + 'moving a method is not moving its code, so it keeps its old file as its own sourcePath until its code moves.',
     );
-    expect(report.notices.filter((n) => n.includes('keeps'))).toHaveLength(1);
+    expect(report.notices.filter((n) => n.includes('(from)'))).toHaveLength(1);
   });
 
   it('an entry whose default file is the target\'s own changes nothing', () => {
@@ -702,7 +720,23 @@ describe('moveMethods keeps where a moved entry is realized', () => {
 
     expect(report.moved).toBe(true);
     expect(method(root, 'archive_impl', 'audit').sourcePath).toBeUndefined();
-    expect(report.notices.some((n) => n.includes('keeps'))).toBe(false);
+    expect(report.notices.some((n) => n.includes('(from)'))).toBe(false);
+  });
+
+  it('keeps the file and gives no notice when one of the receiving implementation methods already names it', () => {
+    root = booksWithFiles('src/books/intake.ts', 'src/books/archive.ts');
+    const at = path.join(root, '.wai', 'specs', 'implementations', 'archive_impl.yaml');
+    const impl = readYamlFile(at) as { methods: Array<Record<string, unknown>> };
+    impl.methods[0].sourcePath = 'src/books/intake.ts';
+    writeYamlFile(at, impl);
+    invalidateSpecCache();
+
+    const report = moveMethods('intake', 'archive', ['audit'], permissive);
+
+    expect(report.moved).toBe(true);
+    // The entry is still realized in its old file, which is not the receiving default.
+    expect(method(root, 'archive_impl', 'audit').sourcePath).toBe('src/books/intake.ts');
+    expect(report.notices.some((n) => n.includes('(from)'))).toBe(false);
   });
 });
 

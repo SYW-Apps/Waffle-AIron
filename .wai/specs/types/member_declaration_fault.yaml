@@ -1,0 +1,45 @@
+kind: enum
+id: member_declaration_fault
+name: MemberDeclarationFault
+description: >-
+  Which part of a member declaration failed, read from the declaration's structure when it is parsed
+  (never from its problem's words): what the scan routes a declaration problem by, and what the
+  member-declarations rule picks the fix from. A declaration carries its first fault, in this order.
+subsystem: sdd_core
+fields: []
+methods: []
+sourcePath: src/models/project.ts
+values:
+  - name: alias
+    description: 'The alias breaks the alias grammar ([a-z0-9-_]+): rename it to fit'
+  - name: long-form-path
+    description: 'The long form names `path`, a wairon 5 form: `wairon upgrade` rewrites it as `source`'
+  - name: no-source
+    description: 'The declaration names no source: give it exactly one in the location grammar'
+  - name: escape
+    description: >-
+      The source path has an inner `..`: leaving the root is only ever a leading `../` (the loader's
+      PROJECTPATH_ESCAPE)
+  - name: source
+    description: >-
+      The source string cannot be used as written: empty, an absolute path, none of the forms, a git
+      source without its full commit, a hosted source naming no record, or a `../` naming no member
+      below it
+  - name: as
+    description: 'The `as` is neither part nor project: write one of them, or drop it (the content decides)'
+  - name: hosted-part
+    description: >-
+      A `hosted:` source asserted `as: part`: a part is part of its parent's record, so a hosted
+      source is a project (routed to kind-mismatch)
+  - name: git-only-field
+    description: '`ref` or `dir` on a source that is not git: only a git source carries them'
+  - name: externals
+    description: >-
+      The alias is also declared under `externals`: keep it in one of the two sections, one alias
+      names one project
+  - name: use
+    description: >-
+      A `use` entry is neither `*` nor a public name ([a-z0-9-_]+): write the `use` as a list of
+      names
+createdAt: '2026-12-19T21:38:21.830Z'
+updatedAt: '2026-12-19T21:38:22.233Z'

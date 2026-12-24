@@ -42,18 +42,44 @@ methods:
     description: >-
       Apply one change to the bound project's own settings. Answers the configuration before and
       after and the parts of the approval it moves.
-    signature: 'reviseProject(change: ProjectChange, dryRun?: bool): ProjectRevision'
+    signature: 'reviseProject(change: ProjectChange, dryRun?: bool, search?: list<string>): ProjectRevision'
     returns: ProjectRevision
     params:
       - name: change
         type: ProjectChange
-        description: The change
+        description: The settings to change, each only when stated
       - name: dryRun
         type: bool
-        description: Answer the revision and write nothing
+        description: Answer what would change and write nothing
+        optional: true
+      - name: search
+        type: list<string>
+        description: >-
+          Folders holding consumer checkouts: a ladder change that removes or renames a stage names
+          the consumers there that pin it
+        optional: true
+    guarantees:
+      - idempotent
+  - name: reviseMember
+    description: >-
+      Set or clear one member's description in the bound project's `members`. Answers the
+      description before and after and whether it was written; a description is outside every
+      approval, so it says nothing re-opens.
+    signature: 'reviseMember(alias: string, description: string, dryRun?: bool): MemberDescriptionChange'
+    returns: MemberDescriptionChange
+    params:
+      - name: alias
+        type: string
+        description: The member's alias
+      - name: description
+        type: string
+        description: The new description; empty clears it
+      - name: dryRun
+        type: bool
+        description: Answer the change and write nothing
         optional: true
     guarantees:
       - idempotent
 status: complete
 createdAt: '2026-11-14T16:10:38.364Z'
-updatedAt: '2026-11-14T16:10:40.768Z'
+updatedAt: '2026-12-18T22:32:07.703Z'

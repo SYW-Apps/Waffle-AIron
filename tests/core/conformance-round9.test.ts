@@ -31,7 +31,7 @@ import {
 //   4. Route coverage is never silently off: no router declared, spread
 //      tables, one literal table shared by two Portals.
 //   5. `conformance: off` is said (REALIZATION_UNCHECKED, and in status).
-//   6. A Portal binds its transport framework (TECH_ON_LOGIC_COMPONENT).
+//   6. A Portal reaches its transport framework (EXTERNAL_ON_LOGIC_COMPONENT).
 // ---------------------------------------------------------------------------
 
 const roots: string[] = [];
@@ -372,8 +372,9 @@ describe('5. `conformance: off` is said, never silent (lib-and-app R9-14)', () =
   });
 });
 
-describe('6. a Portal binds its transport framework (platform)', () => {
+describe('6. a Portal reaches its transport framework (platform)', () => {
   const techTree = (portalTech: string[], storeTech: string[]): FixtureTree => ({
+    files: Object.fromEntries([...new Set([...portalTech, ...storeTech])].map(id => [`.wai/catalogue/${id}.yaml`, `id: ${id}\nname: ${id}\nkind: library\n`])),
     system: { name: 'Recommendations', vision: 'Ranks products for each customer.', targetLanguage: 'Python' },
     subsystems: [{ id: 'recs', description: 'Recommendations over HTTP.' }],
     components: [
@@ -388,20 +389,20 @@ describe('6. a Portal binds its transport framework (platform)', () => {
       { id: 'iranking_store', component: 'ranking_store', methods: [{ name: 'find', description: 'One ranking.', params: [{ name: 'customer_id', type: 'string' }], returns: 'string', effect: 'read' }] },
     ],
     implementations: [
-      { id: 'recommendation_portal_impl', contract: 'irecommendation_portal', technologies: portalTech, methods: [{ name: 'get_recommendations', detail: 'intent', intent: 'Answers the ranking.' }] },
-      { id: 'ranking_store_impl', contract: 'iranking_store', technologies: storeTech, methods: [{ name: 'find', detail: 'intent', intent: 'Reads the ranking.' }] },
+      { id: 'recommendation_portal_impl', contract: 'irecommendation_portal', reaches: portalTech, methods: [{ name: 'get_recommendations', detail: 'intent', intent: 'Answers the ranking.' }] },
+      { id: 'ranking_store_impl', contract: 'iranking_store', reaches: storeTech, methods: [{ name: 'find', detail: 'intent', intent: 'Reads the ranking.' }] },
     ],
   });
 
-  it('a Portal binding its web framework (fastapi) → no TECH_ON_LOGIC_COMPONENT', () => {
+  it('a Portal reaching its web framework (fastapi) → no EXTERNAL_ON_LOGIC_COMPONENT', () => {
     const issues = run(techTree(['fastapi'], ['postgres']));
-    expect(byCode(issues, 'TECH_ON_LOGIC_COMPONENT'), said(issues)).toEqual([]);
+    expect(byCode(issues, 'EXTERNAL_ON_LOGIC_COMPONENT'), said(issues)).toEqual([]);
   });
 
-  it('a Portal binding the data technology its Store binds (postgres) → TECH_ON_LOGIC_COMPONENT naming it', () => {
+  it('a Portal reaching the data system its Store reaches (postgres) → EXTERNAL_ON_LOGIC_COMPONENT naming it', () => {
     const issues = run(techTree(['fastapi', 'postgres'], ['postgres']));
-    const text = messages(issues, 'TECH_ON_LOGIC_COMPONENT');
-    expect(text, said(issues)).toContain('binds postgres on Portal "recommendation_portal"');
+    const text = messages(issues, 'EXTERNAL_ON_LOGIC_COMPONENT');
+    expect(text, said(issues)).toContain('reaches postgres on Portal "recommendation_portal"');
     expect(text).not.toContain('fastapi');
   });
 });

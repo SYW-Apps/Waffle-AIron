@@ -1,0 +1,44 @@
+kind: value-object
+id: reset_plan_entry
+name: ResetPlanEntry
+description: >-
+  One project of a reset as its source was read: where the project lives and the design archive its
+  dev is reset to. Internal to the dev history workflow, never answered to a caller.
+subsystem: sdd_core
+fields:
+  - name: projectId
+    type: string
+    description: The project's effective id
+    optional: false
+  - name: alias
+    type: string
+    description: Its alias path from the reset project; absent for the reset project itself
+    optional: true
+  - name: directory
+    type: string
+    description: Its root directory, absolute, as the family walk read it
+    optional: false
+  - name: depth
+    type: int
+    description: >-
+      Its deepest occurrence in the family (0 for the reset project): members are committed deepest
+      first, the reset project last
+    optional: false
+  - name: from
+    type: string
+    description: The checkpoint's name, or <stage>@<number> of the project's own version
+    optional: false
+  - name: key
+    type: ReleaseKey
+    description: >-
+      The release key of the version it is reset to, whose members its own members are matched by;
+      absent for a checkpoint
+    optional: true
+  - name: archive
+    type: bytes
+    description: The design archive its dev is reset to
+    optional: false
+methods: []
+sourcePath: src/models/history.ts
+createdAt: '2026-12-19T23:52:11.911Z'
+updatedAt: '2026-12-19T23:52:12.572Z'

@@ -116,7 +116,7 @@ loadable, broken (override its `.wai/specs/.index.yaml`) or absent. See
 **`anchoredTo: null`** (vs. omitting it) asserts the emitted finding carries
 NO `specId` at all — for tree-level findings like `MISSING_SYSTEM_SPEC`.
 
-Defaults are `complete`-status and depth `narratives`, so both soundness and
+Defaults are `complete`-status and depth `implementations`, so both soundness and
 expectation codes are live; use spec `status: draft` or `rules.designDepth` when
 a scenario is about the draft downgrades or the depth gate themselves.
 

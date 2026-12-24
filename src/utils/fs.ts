@@ -97,7 +97,7 @@ export function ignoreWriteLock(waiDir: string): boolean {
   const held = fileIo.exists(file) ? fileIo.readText(file) : null;
   if (held !== null && held.split(/\r?\n/).some((l) => l.trim() === WRITE_LOCK_IGNORE)) return false;
   const body = held === null
-    ? `# The spec tree's write lock: held for the moment of a write, never committed.\n${WRITE_LOCK_IGNORE}\n`
+    ? `# The spec tree's write lock: held for the moment of a write, never committed.\n${WRITE_LOCK_IGNORE}\n# Machine-local state (reviews, the dev server's address): never committed.\n.local/\n`
     : `${held}${held === '' || held.endsWith('\n') ? '' : '\n'}${WRITE_LOCK_IGNORE}\n`;
   writeFile(file, body);
   return true;
@@ -399,11 +399,6 @@ let projectRootOverride: string | null = null;
 // must not learn what the parent contains that way.
 interface RequestScope {
   root: string;
-  /**
-   * The v5 reading is bound (see runInV5Reading): the one binding under which
-   * the core reads the forms wairon 5 wrote. A nested rebinding keeps it.
-   */
-  v5Reading?: true;
   topRoot?: string;
   parentReach?: boolean;
   /**
@@ -431,6 +426,99 @@ interface RequestScope {
    * writers judge every spec against it; absent outside a hosted request.
    */
   writeReach?: WriteReach;
+  /**
+   * A hosted promotion: the hosting server's active records, which its
+   * consumer impact reads as possible consumers (external_producers.listConsumers).
+   * Kept by every rebinding inside it; bound only under a stage placement.
+   */
+  hostedRecords?: HostedRecordRoot[];
+}
+
+/** One hosting-server record a hosted promotion's impact reads as a possible consumer. */
+export interface HostedRecordRoot {
+  /** The hosted record id. */
+  id: string;
+  /** Its root on the server's disk. */
+  root: string;
+}
+
+// ---------------------------------------------------------------------------
+// Stage placement — where a bound root's stage store lives on a hosting
+// server. Each hosting server adds its placement for the PROCESS when it
+// starts (host_server.start) and removes only its own when it stops; every
+// binding in the process carries the placements, so every plane and every
+// root bound under another (a member, a path or family producer) is placed
+// alike, by the server whose records hold the root. Locally and on the local
+// development server (which places nothing) no placement is present and a
+// root's stages are its own <root>/.wai/stages/.
+// ---------------------------------------------------------------------------
+
+/** A hosting server's stage placement: the stage folder of the record holding a root, or null when none of its records does. */
+export type StagePlacement = (root: string) => string | null;
+
+const stagePlacements: StagePlacement[] = [];
+
+/** Add a hosting server's stage placement to the process; answers it, the handle removeStagePlacement takes. */
+export function addStagePlacement(placement: StagePlacement): StagePlacement {
+  stagePlacements.push(placement);
+  return placement;
+}
+
+/** Remove one stage placement (only that one: another running server's stays). */
+export function removeStagePlacement(placement: StagePlacement): void {
+  const at = stagePlacements.indexOf(placement);
+  if (at >= 0) stagePlacements.splice(at, 1);
+}
+
+/** Whether the binding carries a stage placement (a hosting server runs in this process). */
+export function stagesPlaced(): boolean {
+  return stagePlacements.length > 0;
+}
+
+/**
+ * A hosting server's checkpoint placement (the checkpoint half of its record
+ * placement): the checkpoint folder of the record holding a root, outside its
+ * tree, or null when none of its records does. Added and removed beside the
+ * stage placement, by the same server; locally none is present and a root's
+ * checkpoints are its own <root>/.wai/.local/checkpoints/.
+ */
+export type CheckpointPlacement = (root: string) => string | null;
+
+const checkpointPlacements: CheckpointPlacement[] = [];
+
+/** Add a hosting server's checkpoint placement to the process; answers it, the handle removeCheckpointPlacement takes. */
+export function addCheckpointPlacement(placement: CheckpointPlacement): CheckpointPlacement {
+  checkpointPlacements.push(placement);
+  return placement;
+}
+
+/** Remove one checkpoint placement (only that one: another running server's stays). */
+export function removeCheckpointPlacement(placement: CheckpointPlacement): void {
+  const at = checkpointPlacements.indexOf(placement);
+  if (at >= 0) checkpointPlacements.splice(at, 1);
+}
+
+/** The checkpoint folder a placement answers for a root (the first that answers one), or null. */
+export function placedCheckpointFolder(root: string): string | null {
+  for (const placement of checkpointPlacements) {
+    const folder = placement(path.resolve(root));
+    if (folder !== null) return path.resolve(folder);
+  }
+  return null;
+}
+
+/** Whether the binding carries a hosting server's record placement (its stage or checkpoint placement). */
+export function recordPlaced(): boolean {
+  return stagePlacements.length > 0 || checkpointPlacements.length > 0;
+}
+
+/** The stage folder a placement answers for a root (the first that answers one), or null. */
+export function placedStageFolder(root: string): string | null {
+  for (const placement of stagePlacements) {
+    const folder = placement(path.resolve(root));
+    if (folder !== null) return path.resolve(folder);
+  }
+  return null;
 }
 
 /**
@@ -501,47 +589,50 @@ export function currentRootBinding(): object | undefined {
  *  mutable global. A nested rebinding keeps the reach of the request it runs
  *  inside, so rebinding can never lend a narrowed credential more than it had. */
 export function runWithProjectRoot<T>(dir: string, fn: () => T): T {
-  return requestRootStore.run({ ...requestRootStore.getStore(), root: path.resolve(dir) }, fn);
+  const outer = requestRootStore.getStore();
+  return requestRootStore.run({ ...outer, root: path.resolve(dir) }, fn);
 }
 
 /**
- * v5_reading.run — run `fn` in the v5 reading: the one binding under which the
- * core reads the forms wairon 5 wrote (a legacy L1 mount, the deprecated
- * reference forms, a member's long-form `path`, the retired reach forms and
- * stereotypes, the older lock formats, a `.wairon` folder). `wairon upgrade`
- * binds it around its rehearsal and nothing else ever does: anywhere else such
- * a form is refused, naming what replaces it. It is a fresh binding, so the
- * spec index re-reads the tree under it, and a nested runWithProjectRoot keeps
- * it. The root stays the one already bound.
+ * Bind a hosted request's root together with its reach (see RequestScope).
+ * A hosted promotion's record listing is kept from the binding this one runs
+ * in. Where the root's stages live is no part of the binding: the process's
+ * stage placements answer it.
  */
-export function runInV5Reading<T>(fn: () => T): T {
-  // Outside any binding the scope carries no root (''), so getProjectRoot keeps answering from the override and the cwd.
-  return requestRootStore.run({ ...(requestRootStore.getStore() ?? { root: '' }), v5Reading: true }, fn);
-}
-
-/** v5_reading.reads — whether the v5 reading is bound: true only inside runInV5Reading. */
-export function readsV5Forms(): boolean {
-  return requestRootStore.getStore()?.v5Reading === true;
-}
-
-/** Bind a hosted request's root together with its reach (see RequestScope). */
 export function runWithProjectBinding<T>(
   dir: string,
   reach: { topRoot: string; parentReach: boolean; narrowed?: boolean; unwritableRoots?: string[]; hostedLookup?: HostedRecordLookup; writeReach?: WriteReach },
   fn: () => T,
 ): T {
+  const hostedRecords = requestRootStore.getStore()?.hostedRecords;
   return requestRootStore.run(
     {
       root: path.resolve(dir), topRoot: path.resolve(reach.topRoot), parentReach: reach.parentReach,
-      // A nested binding keeps the v5 reading (a rehearsal inside the upgrade), as runWithProjectRoot does.
-      ...(requestRootStore.getStore()?.v5Reading ? { v5Reading: true as const } : {}),
       ...(reach.narrowed ? { narrowed: true } : {}),
       ...(reach.unwritableRoots ? { unwritableRoots: reach.unwritableRoots.map((r) => path.resolve(r)) } : {}),
       ...(reach.hostedLookup ? { hostedLookup: reach.hostedLookup } : {}),
       ...(reach.writeReach ? { writeReach: reach.writeReach } : {}),
+      ...(hostedRecords ? { hostedRecords } : {}),
     },
     fn,
   );
+}
+
+/** The records the host bound for a hosted promotion's consumer impact, or null when none was bound. */
+export function getHostedRecordListing(): HostedRecordRoot[] | null {
+  return requestRootStore.getStore()?.hostedRecords ?? null;
+}
+
+/**
+ * Run `fn` with the hosting server's record listing bound (a hosted
+ * promotion judging its impact) over the current binding. With no stage
+ * placement in the process (no hosting server) `fn` runs unchanged: a listing
+ * is never lent to a local run.
+ */
+export function runWithHostedRecordListing<T>(records: HostedRecordRoot[], fn: () => T): T {
+  const scope = requestRootStore.getStore();
+  if (!scope || !stagesPlaced()) return fn();
+  return requestRootStore.run({ ...scope, hostedRecords: records }, fn);
 }
 
 /** The hosted record lookup of the current request, or null outside a hosted request. */
@@ -646,10 +737,12 @@ function isAtOrBelow(outer: string, inner: string): boolean {
 }
 
 /**
- * The member folders a project declares in its `.wai/project.yaml`, resolved
- * against its root: path sources only (a git or hosted member lives nowhere
- * under the declaring folder). Read leniently — an unreadable configuration
- * declares nothing — because binding must never fail on someone else's file.
+ * The folders a project reads live beside its own, resolved against its root:
+ * the path sources of its `members` and of its `externals` (a `../` path
+ * external is read live like a sibling member, never through a pin). A git or
+ * hosted source lives nowhere under the declaring folder. Read leniently — an
+ * unreadable configuration declares nothing — because binding must never fail
+ * on someone else's file.
  */
 export function declaredMemberDirs(projectRoot: string): string[] {
   let parsed: unknown;
@@ -659,21 +752,32 @@ export function declaredMemberDirs(projectRoot: string): string[] {
   } catch {
     return [];
   }
-  const members = (parsed as { members?: unknown } | null)?.members;
-  if (!members || typeof members !== 'object') return [];
   const dirs: string[] = [];
-  for (const value of Object.values(members as Record<string, unknown>)) {
-    const declaration = value as { source?: unknown; path?: unknown } | string | null;
-    const source = typeof declaration === 'string'
-      ? declaration
-      : typeof declaration?.source === 'string' ? declaration.source : typeof declaration?.path === 'string' ? declaration.path : undefined;
-    if (!source) continue;
-    const text = source.trim();
-    // A git URL (scheme or scp form) or a hosted record has no folder here.
-    if (text.startsWith('hosted:') || /^[a-z][a-z0-9+.-]*:\/\//i.test(text) || /^[\w.-]+@[\w.-]+:/.test(text) || path.isAbsolute(text)) continue;
-    dirs.push(path.resolve(projectRoot, text));
+  for (const section of ['members', 'externals'] as const) {
+    const declarations = (parsed as Record<string, unknown> | null)?.[section];
+    if (!declarations || typeof declarations !== 'object') continue;
+    for (const value of Object.values(declarations as Record<string, unknown>)) {
+      const dir = pathSourceOf(projectRoot, value);
+      if (dir) dirs.push(dir);
+    }
   }
   return dirs;
+}
+
+/** The folder a member or external declaration's source names, or null for a git or hosted source or none. */
+function pathSourceOf(projectRoot: string, declaration: unknown): string | null {
+  const written = declaration as { source?: unknown; path?: unknown } | string | null;
+  const nested = typeof written === 'object' && written !== null && typeof written.source === 'object' && written.source !== null
+    ? (written.source as { path?: unknown }).path
+    : undefined;
+  const source = typeof written === 'string'
+    ? written
+    : typeof written?.source === 'string' ? written.source : typeof nested === 'string' ? nested : typeof written?.path === 'string' ? written.path : undefined;
+  if (!source) return null;
+  const text = source.trim();
+  // A git URL (scheme or scp form) or a hosted record has no folder here.
+  if (text.startsWith('hosted:') || /^[a-z][a-z0-9+.-]*:\/\//i.test(text) || /^[\w.-]+@[\w.-]+:/.test(text) || path.isAbsolute(text)) return null;
+  return path.resolve(projectRoot, text);
 }
 
 /**
@@ -769,21 +873,7 @@ export function aiDir(...segments: string[]): string {
  * `aiDir` so the `.wai` / legacy `.wairon` choice is made in exactly one place.
  */
 export function aiDirAt(root: string, ...segments: string[]): string {
-  return path.join(legacyFolderAt(root) ?? path.join(root, '.wai'), ...segments);
-}
-
-/**
- * The `.wairon` folder wairon 5 kept a project in, when this root holds it and
- * no `.wai` — and only in the v5 reading, the one binding under which the core
- * reads a wairon 5 form. Anywhere else a `.wairon` folder is not read as a
- * project's; the standing guards still find it (holdsSystemSpec) to send its
- * owner to `wairon upgrade`. Null otherwise.
- */
-export function legacyFolderAt(root: string): string | null {
-  if (!readsV5Forms()) return null;
-  const waiPath = path.join(root, '.wai');
-  const waironPath = path.join(root, '.wairon');
-  return !fileIo.exists(waiPath) && fileIo.exists(waironPath) ? waironPath : null;
+  return path.join(root, '.wai', ...segments);
 }
 
 /** Sleep the calling thread without spinning: these helpers are synchronous end to end. */

@@ -1,19 +1,20 @@
 import * as crypto from 'crypto';
 import * as path from 'path';
-import { getProjectRoot, readsV5Forms } from '../utils/fs.js';
-import { snapshotSpecFiles, graph, scanAllSpecs } from './specs.js';
-import { readLockRecord, readLockRecordAt } from './lockfile.js';
-import { approvalStamp, describeGateParts, sameRulesNotice, type ProjectApproval, type SpecDigestReading } from '../models/lock.js';
-import { WAIRON_VERSION } from '../config/defaults.js';
+import { getProjectRoot, runWithProjectRoot } from '../utils/fs.js';
+import { snapshotSpecFiles, graph, scanAllSpecs, specChanges, type SpecChange, type WritableSpecKind } from './specs.js';
+import type { SpecDigest } from '../models/clone-origin.js';
+import { ApprovedViewStore } from './approved-views.js';
+import { lastCommitOf, fileAt, isShallow } from './adapters/git-source.js';
+import { ReviewStore } from './review-store.js';
+import { readLockRecordAt } from './lockfile.js';
+import { approvalStamp, describeApprovalParts, upgradeLine, type ProjectApproval } from '../models/lock.js';
 import { parseYaml } from '../utils/yaml.js';
 import { canonicalize } from '../utils/canonical-json.js';
 import {
   asSchemaReads, componentDesignView, implementationDesignView, interfaceDesignView, subsystemDesignView, typeDesignView,
-  type SpecStatus,
 } from '../models/specs.js';
 import { approvalKeyIn } from '../models/project-family.js';
 import type { LockRecord } from './lockfile.js';
-import type { StateId } from './statehash.js';
 
 // ---------------------------------------------------------------------------
 // The approval — what the human last said yes to
@@ -43,11 +44,13 @@ import type { StateId } from './statehash.js';
 //     design.
 //  3. It is per PROJECT ROOT, because each `.wai` has its own lock — including
 //     every member. A parent approval never freezes a member's in-flight work;
-//     the parent records each direct member's composition subject instead
-//     (`members`, stage 5), the way a git submodule pins a commit — and a
-//     member's state and pin are the validator's to compute, since they need
-//     gate identities (validator_portal.familyApprovals).
+//     the parent records nothing about a member, and a member's state is the
+//     validator's to compute, since it needs an approval identity
+//     (validator_portal.familyApprovals).
 // ---------------------------------------------------------------------------
+
+/** Why the copies the approval was committed with cannot be read in this checkout (history_gap). */
+export type HistoryGap = 'shallow' | 'absent';
 
 export interface ApprovalDiff {
   /** Specs that exist now and did not at approval. */
@@ -65,6 +68,33 @@ export interface ApprovalDiff {
    * left out of diffSize, so `lock` and `lock-check` agree on a storage move.
    */
   moved: string[];
+  /**
+   * Specs whose storage moved AND whose content changed — a component regrouped
+   * into another group's folder, its own `group` edited — each
+   * `<approved path> -> <path now>`, followed by ` (group <before> -> <after>)`
+   * when its group is what changed. One spec is one entry: it is in none of
+   * added, changed and removed, and diffSize counts it once. Paired by kind and
+   * id from the approved view kept under the removed path's digest; a removed
+   * path whose view is not kept stays removed beside its added twin.
+   */
+  movedAndChanged: string[];
+  /**
+   * The changed specs whose file is the lock commit's copy (line endings aside):
+   * no one edited them since the approval, yet their digest moved, because this
+   * build reads keys the approving build ignored. Each stays in changed.
+   * Empty against a review's digests and when the lock commit cannot be read.
+   */
+  rereadOnly: string[];
+  /** Why the lock commit cannot be read here, or null when it can. */
+  historyGap: HistoryGap | null;
+}
+
+/** One movedAndChanged entry as a line: `<path now> (moved from <approved path>)`, with its group change when it has one. */
+function describeMovedAndChanged(entry: string): string {
+  const group = / \(group (.*) -> (.*)\)$/.exec(entry);
+  const pair = (group ? entry.slice(0, group.index) : entry).split(' -> ');
+  const groupText = group ? ` (group ${group[1]} -> ${group[2]})` : '';
+  return `${pair[1] ?? entry} (moved from ${pair[0]})${groupText}`;
 }
 
 /**
@@ -78,7 +108,7 @@ export interface ApprovalDiff {
  * real method would mean a class, and a class would buy nothing but the dot.
  */
 export function diffSize(d: ApprovalDiff): number {
-  return d.added.length + d.changed.length + d.removed.length;
+  return d.added.length + d.changed.length + d.removed.length + d.movedAndChanged.length;
 }
 
 /**
@@ -120,16 +150,31 @@ function designDigest(kind: LinkedKind | undefined, content: string): string {
   const key = `${kind ?? ''}\u0000${content}`;
   const memo = designDigestMemo.get(key);
   if (memo !== undefined) return memo;
-  const parsed = parsedSpec(content);
-  if (!parsed) return digest(content);
-  const out = viewDigest(designViewOf(kind, schemaRead(kind, parsed)));
+  const view = designViewIn(kind, content);
+  if (!view) return digest(content);
+  const out = viewDigest(view);
   if (designDigestMemo.size > 20000) designDigestMemo.clear();
   designDigestMemo.set(key, out);
   return out;
 }
 
-/** Every status a spec can be stored with: none, or one of the three. */
-const STATUS_CANDIDATES: ReadonlyArray<SpecStatus | undefined> = [undefined, 'draft', 'design', 'complete'];
+/** Remember a design digest under its kind and content, and answer it. */
+function memoizedDigest(kind: LinkedKind | undefined, content: string, out: string): string {
+  if (designDigestMemo.size > 20000) designDigestMemo.clear();
+  designDigestMemo.set(`${kind ?? ''}\u0000${content}`, out);
+  return out;
+}
+
+/** The design view of one spec file's content, or null when the file does not parse. */
+function designViewIn(kind: LinkedKind | undefined, content: string): object | null {
+  const parsed = parsedSpec(content);
+  return parsed ? designViewOf(kind, schemaRead(kind, parsed)) : null;
+}
+
+/** A design view as it is kept and compared: canonical (timestamps dropped, keys sorted), as plain data. */
+function keptForm(view: object): Record<string, unknown> {
+  return JSON.parse(canonicalize(view)) as Record<string, unknown>;
+}
 
 /**
  * A parsed spec file as the loader reads it — the keys its kind's schema reads,
@@ -168,42 +213,6 @@ function viewDigest(view: object): string {
   return crypto.createHash('sha256').update(canonicalize(view), 'utf8').digest('hex');
 }
 
-/**
- * The status a recorded design digest says a spec file was approved with: the
- * file's design view with each candidate status put back (none, draft, design,
- * complete) — the view the EARLIER design reading took, which still carried
- * status — digested and compared with the recorded digest; each in the
- * schema's reading of the keys and in the file's own, which a digest recorded
- * over a key the schema does not read was taken in. `null` for a spec
- * approved with no status stored; undefined when no candidate matches (the
- * spec moved in its design) or the file does not parse.
- */
-function statusApprovedIn(kind: LinkedKind | undefined, content: string, recorded: string): SpecStatus | null | undefined {
-  const parsed = parsedSpec(content);
-  if (!parsed) return undefined;
-  // Both readings of the keys: the schema's, and — for a digest recorded before
-  // the design reading dropped what the schema does not read — the file's own.
-  const views = [designViewOf(kind, schemaRead(kind, parsed)), designViewOf(kind, parsed)] as Record<string, unknown>[];
-  for (const view of views) {
-    for (const status of STATUS_CANDIDATES) {
-      const candidate = status === undefined ? view : { ...view, status };
-      if (viewDigest(candidate) === recorded) return status ?? null;
-    }
-  }
-  return undefined;
-}
-
-/**
- * Whether a spec file as it stands still matches the design digest an
- * approval recorded for it: the same digest, or — for a digest taken while the
- * view still carried status — the same design under some status. Status is
- * readiness, not design, so a spec whose status alone moved still matches.
- */
-function designMatches(kind: LinkedKind | undefined, content: string, current: string, recorded: string): boolean {
-  // A digest taken while the view still carried status is a wairon 5 record's: matched in the v5 reading only.
-  return current === recorded || (readsV5Forms() && statusApprovedIn(kind, content, recorded) !== undefined);
-}
-
 /** Each scanned spec file of a linked kind, by its resolved path. */
 function linkedKindsByFile(): Map<string, LinkedKind> {
   const paths = scanAllSpecs().paths;
@@ -212,20 +221,6 @@ function linkedKindsByFile(): Map<string, LinkedKind> {
     for (const file of Object.values(paths[kind])) kinds.set(path.resolve(file), kind);
   }
   return kinds;
-}
-
-/** One spec file's digest in the named reading. */
-function digestIn(reading: SpecDigestReading, kind: LinkedKind | undefined, content: string): string {
-  return reading === 'design' ? designDigest(kind, content) : digest(content);
-}
-
-/**
- * The reading a record's `specs` were digested in: `design` when it names it,
- * else the raw content — a wairon 5 record's, read only in the v5 reading
- * (every record read anywhere else is format 3, in the design reading).
- */
-function readingOf(record: LockRecord | null): SpecDigestReading {
-  return record?.specsReading === 'design' || !readsV5Forms() ? 'design' : 'content';
 }
 
 /**
@@ -239,29 +234,155 @@ function readingOf(record: LockRecord | null): SpecDigestReading {
  * work the parent does not own — and every child edit would dirty the parent's
  * diff, which is exactly what the child PIN exists to replace.
  */
-export function currentSpecDigests(root: string = getProjectRoot(), reading: SpecDigestReading = 'design'): Record<string, string> {
+export function currentSpecDigests(root: string = getProjectRoot()): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const file of ownSpecFiles(root)) out[file.key] = digestIn(reading, file.kind, file.content);
+  for (const file of ownSpecFiles(root)) out[file.key] = designDigest(file.kind, file.content);
   return out;
 }
 
+/**
+ * approval_comparison.designDigests — the project's own spec files as they
+ * stand, each by its approval key with its kind, its id and its design
+ * digest: the keys and digests captureApprovedSpecs would record, read
+ * without capturing anything. With a root, read with that root bound (the
+ * caller's binding restored after).
+ */
+export function designDigests(root?: string): Record<string, SpecDigest> {
+  return withRootBound(root, (bound) => {
+    // Step 1: every own spec file, with its approval key and kind.
+    const kinds = writableKindsByFile();
+    const out: Record<string, SpecDigest> = {};
+    for (const file of ownSpecFiles(bound)) {
+      // Step 2: its id parsed (the L0's name for the system), its design view digested.
+      const kind = kinds.get(path.resolve(file.abs)) ?? 'system';
+      out[file.key] = { kind, id: specIdIn(kind, file.content), digest: designDigest(file.kind, file.content) };
+    }
+    // Step 3: the digests by approval key.
+    return out;
+  });
+}
+
+/** The spec kinds a key's folder names (`.wai/specs/<folder>/…`, a part's under `members/<alias>/`). */
+const KIND_OF_FOLDER: Readonly<Record<string, LinkedKind>> = {
+  subsystems: 'subsystem',
+  components: 'component',
+  interfaces: 'interface',
+  implementations: 'implementation',
+  types: 'type',
+};
+
+/**
+ * The kind of a spec text by its approval key: the flat layout names it by its
+ * folder (specs/interfaces/...); the nested layout (a component's .index.yaml,
+ * .interface.yaml and .implementation.yaml) by its file name, an .index.yaml
+ * by the field the loader tells its level by. Undefined for the L0, a group
+ * and any other file.
+ */
+function kindOfKey(key: string, parsed: Record<string, unknown>): LinkedKind | undefined {
+  const folder = /(?:^|\/)specs\/([^/]+)\//.exec(key)?.[1];
+  const named = folder === undefined ? undefined : KIND_OF_FOLDER[folder];
+  if (named) return named;
+  const base = key.slice(key.lastIndexOf('/') + 1);
+  if (base === '.interface.yaml') return 'interface';
+  if (base === '.implementation.yaml') return 'implementation';
+  if (base !== '.index.yaml') return undefined;
+  if ('componentType' in parsed) return 'component';
+  if ('parentSystem' in parsed) return 'subsystem';
+  return 'kind' in parsed ? 'type' : undefined;
+}
+
+/**
+ * approval_comparison.digestsOf — the design digest of each spec text handed
+ * in, by its approval key: the arithmetic captureApprovedSpecs applies to the
+ * files on disk (each text parsed and projected to its design view by the kind
+ * its key's folder names, canonical form, sha256), applied to texts the caller
+ * read elsewhere, such as a commit's objects. A text that does not parse is
+ * absent from the answer, which the caller reads as a spec that does not hold.
+ * Reads no file.
+ */
+export function digestsOf(files: Readonly<Record<string, string>>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, content] of Object.entries(files)) {
+    const parsed = parsedSpec(content);
+    if (parsed === null) continue;
+    out[key] = designDigest(kindOfKey(key, parsed), content);
+  }
+  return out;
+}
+
+/**
+ * approval_comparison.designViews — the design view of each named spec as it
+ * stands, by approval key, in the kept form the field diff compares. A key the
+ * project does not hold, or whose file does not parse, is absent.
+ */
+export function designViews(keys: string[], root?: string): Record<string, unknown> {
+  return withRootBound(root, (bound) => {
+    // Step 1: every own spec file, as designDigests reads them.
+    const wanted = new Set(keys);
+    const out: Record<string, unknown> = {};
+    for (const file of ownSpecFiles(bound)) {
+      if (!wanted.has(file.key)) continue;
+      // Step 2: its design view in kept form; a file that does not parse is left out.
+      const view = designViewIn(file.kind, file.content);
+      if (view) out[file.key] = keptForm(view);
+    }
+    // Step 3: the views by approval key.
+    return out;
+  });
+}
+
+/** Run a read with `root` bound as the project root (the bound root as it is when omitted). */
+function withRootBound<T>(root: string | undefined, read: (bound: string) => T): T {
+  if (root === undefined) return read(getProjectRoot());
+  const bound = path.resolve(root);
+  return runWithProjectRoot(bound, () => read(bound));
+}
+
+/** Each scanned spec file of the bound tree by its resolved path, with its kind; the L0 is the one file none names. */
+function writableKindsByFile(): Map<string, WritableSpecKind> {
+  const paths = scanAllSpecs().paths;
+  const kinds = new Map<string, WritableSpecKind>();
+  for (const kind of ['subsystem', 'component', 'interface', 'implementation', 'type', 'group'] as const) {
+    for (const file of Object.values(paths[kind])) kinds.set(path.resolve(file), kind);
+  }
+  return kinds;
+}
+
+/** A spec file's id as the file declares it — the L0's name for the system — or '' when it names none. */
+function specIdIn(kind: WritableSpecKind, content: string): string {
+  const parsed = parsedSpec(content);
+  const id = kind === 'system' ? parsed?.name : parsed?.id;
+  return typeof id === 'string' ? id : '';
+}
+
 /** The bound project's own spec files (its parts' included, a member project's never): key, kind and content. */
-function ownSpecFiles(root: string): Array<{ key: string; kind: LinkedKind | undefined; content: string }> {
+function ownSpecFiles(root: string): Array<{ key: string; abs: string; kind: LinkedKind | undefined; content: string }> {
   // Every member the scan read, in either declaration form (stage 3: a member is
   // a project of its own, never a subsystem of this one).
   const nodes = graph().nodes;
-  const mountDirs = nodes
-    .filter((n) => n.namespace !== '')
-    .map((n) => `${path.resolve(n.directory).split(path.sep).join('/')}/`);
+  // A file is the project's whose folder holds it most closely: a project read
+  // above the bound root (a parent reached through a path external, which a
+  // member using its parent declares) holds the bound root's files too, and
+  // they stay the bound root's own.
+  const dirOf = (n: { directory: string }): string => `${path.resolve(n.directory).split(path.sep).join('/')}/`;
+  const nodeDirs = nodes.map((n) => ({ dir: dirOf(n), own: n.namespace === '' }));
+  /** Whether the node folder holding a file most closely is another project's. */
+  const othersFile = (file: string): boolean => {
+    let closest: { dir: string; own: boolean } | undefined;
+    for (const node of nodeDirs) {
+      if (file.startsWith(node.dir) && (!closest || node.dir.length > closest.dir.length)) closest = node;
+    }
+    return closest !== undefined && !closest.own;
+  };
   // A part's files ARE this project's own (stage 8), keyed `members/<alias>/…`.
   const parts = nodes.find((n) => n.namespace === '')?.parts ?? [];
 
   const kinds = linkedKindsByFile();
-  const out: Array<{ key: string; kind: LinkedKind | undefined; content: string }> = [];
+  const out: Array<{ key: string; abs: string; kind: LinkedKind | undefined; content: string }> = [];
   for (const [abs, content] of snapshotSpecFiles()) {
     const normalized = path.resolve(abs).split(path.sep).join('/');
-    if (mountDirs.some((dir) => normalized.startsWith(dir))) continue;
-    out.push({ key: approvalKeyIn(abs, root, parts), kind: kinds.get(path.resolve(abs)), content });
+    if (othersFile(normalized)) continue;
+    out.push({ key: approvalKeyIn(abs, root, parts), abs, kind: kinds.get(path.resolve(abs)), content });
   }
   return out;
 }
@@ -269,49 +390,97 @@ function ownSpecFiles(root: string): Array<{ key: string; kind: LinkedKind | und
 /**
  * The `specs` map to record as approved. The caller is responsible for having
  * gated the tree — this describes a decision, it does not make one.
- *
- * A SCOPED approval (`lock --subsystem x`) approves only what it covers.
- * Everything outside keeps whatever approval it already had, so approving one
- * subsystem can never silently mark the rest of the tree reviewed — and a spec
- * deleted inside the scope leaves the record with it.
  */
-export function captureApprovedSpecs(
-  root: string = getProjectRoot(),
-  scope?: { paths: Set<string> },
-): Record<string, string> {
-  const current = currentSpecDigests(root, 'design');
-  if (!scope) return current;
+export function captureApprovedSpecs(root: string = getProjectRoot()): Record<string, string> {
+  // Steps 1-2: every own spec file, digested as its design view. A view the store
+  // already holds under its digest is never rewritten, so it is not built again;
+  // a file read for its view is parsed once, for its digest and its view alike.
+  const store = new ApprovedViewStore();
+  const out: Record<string, string> = {};
+  const views: Record<string, object> = {};
+  for (const file of ownSpecFiles(root)) {
+    const memo = designDigestMemo.get(`${file.kind ?? ''}\u0000${file.content}`);
+    if (memo !== undefined && store.holds(memo)) {
+      out[file.key] = memo;
+      continue;
+    }
+    const view = designViewIn(file.kind, file.content);
+    out[file.key] = memo ?? (view ? memoizedDigest(file.kind, file.content, viewDigest(view)) : digest(file.content));
+    if (view) views[out[file.key]] = keptForm(view);
+  }
+  // Step 3: keep each view under its digest.
+  store.keep(views);
+  // Steps 4-5: the baselines the views still serve: the record's and the human approval's.
+  const named = new Set<string>(Object.values(out));
+  for (const d of baselineDigests(root)) named.add(d);
+  // Step 6: drop the views none of them names.
+  store.prune(named);
+  return out;
+}
 
-  // A scope names files by their path from the root; a part's file is approved
-  // under its storage-independent key (stage 8).
-  const parts = graph().nodes.find((n) => n.namespace === '')?.parts ?? [];
-  const keys = new Set([...scope.paths].map((rel) => approvalKeyIn(path.resolve(root, rel), root, parts)));
-  const previous = inDesignReading(readLockRecord(), root);
-  const specs: Record<string, string> = { ...previous };
-  for (const rel of Object.keys(previous)) {
-    if (keys.has(rel) && current[rel] === undefined) delete specs[rel];
-  }
-  for (const rel of keys) {
-    if (current[rel] !== undefined) specs[rel] = current[rel];
-  }
-  return specs;
+/** The digests the approval record and the latest human approval carry (each none when absent or unreadable). */
+function baselineDigests(root: string): string[] {
+  const digests: string[] = [];
+  try {
+    digests.push(...Object.values(readLockRecordAt(root)?.specs ?? {}));
+  } catch { /* an unreadable record names nothing */ }
+  try {
+    digests.push(...Object.values(new ReviewStore().latest('human')?.specs ?? {}));
+  } catch { /* none */ }
+  return digests;
 }
 
 /**
- * The previous approval's digests carried into the design reading for a
- * scoped re-lock: a design-reading record as it is; an earlier (content)
- * record's entry converted only where the file still matches it exactly —
- * then its design digest IS what was approved — and kept as written otherwise,
- * so a file that moved since keeps reading changed.
+ * The commit that last wrote .wai/lock.json under a root, or why there is none
+ * here: a shallow clone's cut is never named as the lock commit (lastCommitOf).
  */
-function inDesignReading(record: LockRecord | null, root: string): Record<string, string> {
-  const previous = record?.specs ?? {};
-  if (readingOf(record) === 'design') return previous;
-  const files = new Map(ownSpecFiles(root).map((f) => [f.key, f]));
-  const out: Record<string, string> = {};
-  for (const [key, approved] of Object.entries(previous)) {
-    const file = files.get(key);
-    out[key] = file && digest(file.content) === approved ? designDigest(file.kind, file.content) : approved;
+function lockCommitIn(root: string): { commit: string | null; gap: HistoryGap | null } {
+  const commit = lastCommitOf(root, '.wai/lock.json');
+  if (commit) return { commit, gap: null };
+  return { commit: null, gap: isShallow(root) ? 'shallow' : 'absent' };
+}
+
+/** A spec file's text with line endings made one form, so a work tree's CRLF matches the committed LF. */
+const sameText = (a: string, b: string): boolean => a.replace(/\r\n/g, '\n') === b.replace(/\r\n/g, '\n');
+
+/**
+ * The approved view of a spec read from the lock commit's copy of its file, kept
+ * in the store when that copy is the approved one (it parses and its design
+ * digest equals the approved digest); null otherwise.
+ */
+function viewFromCommit(
+  root: string, commit: string, file: { abs: string; kind: LinkedKind | undefined }, approvedDigest: string, store: ApprovedViewStore,
+): Record<string, unknown> | null {
+  const rel = path.relative(root, file.abs).split(path.sep).join('/');
+  const content = fileAt(root, commit, rel);
+  if (content === null) return null;
+  const view = designViewIn(file.kind, content);
+  if (!view || designDigest(file.kind, content) !== approvedDigest) return null;
+  const kept = keptForm(view);
+  store.keep({ [approvedDigest]: kept });
+  return kept;
+}
+
+/**
+ * Which fields of each changed spec moved since the approved digests: for each
+ * spec whose design digest now differs and whose approved view is kept, the
+ * field changes from the approved view to the one now. Added and removed specs,
+ * and a spec with no kept view, are absent.
+ */
+export function fieldChanges(approved: Record<string, string>, root: string = getProjectRoot()): Record<string, SpecChange[]> {
+  const store = new ApprovedViewStore();
+  const out: Record<string, SpecChange[]> = {};
+  // The commit that last changed the lock record: what the approval was committed with.
+  const lockCommit = lastCommitOf(root, '.wai/lock.json');
+  for (const file of ownSpecFiles(root)) {
+    const before = approved[file.key];
+    if (before === undefined || before === designDigest(file.kind, file.content)) continue;
+    let approvedView = store.view(before);
+    if (!approvedView && lockCommit) approvedView = viewFromCommit(root, lockCommit, file, before, store);
+    const now = designViewIn(file.kind, file.content);
+    if (!approvedView || !now) continue;
+    const changes = specChanges(approvedView, keptForm(now), '', true);
+    if (changes.length > 0) out[file.key] = changes;
   }
   return out;
 }
@@ -329,30 +498,37 @@ export function diffAgainstApproval(root: string = getProjectRoot()): ApprovalDi
   const record = approvalRecord(root);
   const approved = record?.specs ?? null;
   if (!approved) return null;
-
-  // Compared in the reading the record names — never one reading against the other.
-  const reading = readingOf(record);
+  // Steps 4-9: the comparison, the lock commit and the pairing.
+  const diff = diffAgainstSpecs(approved, root);
+  const { commit } = lockCommitIn(root);
+  if (!commit || diff.changed.length === 0) return diff;
+  // Steps 10-12: a changed spec whose file is the lock commit's copy was not edited; only this build's reading moved it.
   const files = new Map(ownSpecFiles(root).map((f) => [f.key, f]));
-  const current: Record<string, string> = {};
-  for (const [key, file] of files) current[key] = digestIn(reading, file.kind, file.content);
+  for (const rel of diff.changed) {
+    const file = files.get(rel);
+    if (!file) continue;
+    const committed = fileAt(root, commit, path.relative(root, file.abs).split(path.sep).join('/'));
+    if (committed !== null && sameText(committed, file.content)) diff.rereadOnly.push(rel);
+  }
+  return diff;
+}
+
+/**
+ * What differs between the tree and a given per-spec digest map (a review's),
+ * compared exactly as diffAgainstApproval compares against the record's.
+ */
+export function diffAgainstSpecs(approved: Record<string, string>, root: string = getProjectRoot()): ApprovalDiff {
+  // Compared as design digests: the one reading a format-4 record carries.
+  const current = currentSpecDigests(root);
   const added: string[] = [];
   const changed: string[] = [];
   const removed: string[] = [];
   const unchangedPaths: string[] = [];
 
-  // In the design reading a status that moved alone is no change: status is
-  // readiness, and a digest taken while the view still carried it is compared
-  // with every status a spec can have.
-  const same = (rel: string, before: string, now: string): boolean => {
-    if (before === now) return true;
-    if (reading !== 'design') return false;
-    const file = files.get(rel)!;
-    return designMatches(file.kind, file.content, now, before);
-  };
   for (const [rel, d] of Object.entries(current)) {
     const before = approved[rel];
     if (before === undefined) added.push(rel);
-    else if (!same(rel, before, d)) changed.push(rel);
+    else if (before !== d) changed.push(rel);
     else unchangedPaths.push(rel);
   }
   for (const rel of Object.keys(approved)) {
@@ -374,13 +550,92 @@ export function diffAgainstApproval(root: string = getProjectRoot()): ApprovalDi
     unchangedPaths.push(rel);
   }
 
+  // What is still added and still removed may be one spec moved AND changed (a
+  // regroup): pair them by kind and id, read from the approved view kept, else
+  // from the lock commit's copy; without a lock commit, say why.
+  // The lock commit is looked for only when something differs: a clean tree costs no git call.
+  const lock = added.length + removed.length + changed.length > 0 ? lockCommitIn(root) : { commit: null, gap: null };
+  const movedAndChanged = pairMovedAndChanged(approved, added, removed, root, lock.commit);
+
   return {
     added: added.sort(),
     changed: changed.sort(),
     removed: removed.sort(),
     unchangedPaths: unchangedPaths.sort(),
     moved,
+    movedAndChanged,
+    rereadOnly: [],
+    historyGap: lock.gap,
   };
+}
+
+/** The folder word of a spec kind in a path (the last one the path names), as the kind's plural. */
+const KIND_FOLDERS: Record<LinkedKind, string> = {
+  implementation: 'implementations', type: 'types', component: 'components', subsystem: 'subsystems', interface: 'interfaces',
+};
+
+/**
+ * Whether a spec path can hold a spec of this kind: a component's folder names
+ * its files `.index.yaml`, `.interface.yaml` and `.implementation.yaml` (an
+ * index may be a component's, a subsystem's or a type's); the flat layout names
+ * the kind's folder.
+ */
+function pathCanHold(rel: string, kind: LinkedKind): boolean {
+  const parts = rel.replace(/\\/g, '/').split('/');
+  const base = parts[parts.length - 1];
+  if (base === '.interface.yaml') return kind === 'interface';
+  if (base === '.implementation.yaml') return kind === 'implementation';
+  if (base === '.index.yaml') return kind === 'component' || kind === 'subsystem' || kind === 'type';
+  const folders = parts.slice(0, -1);
+  for (let i = folders.length - 1; i >= 0; i--) {
+    const named = (Object.keys(KIND_FOLDERS) as LinkedKind[]).find((k) => KIND_FOLDERS[k] === folders[i]);
+    if (named) return named === kind;
+  }
+  return false;
+}
+
+/**
+ * Pair the still-added with the still-removed paths by spec identity (kind and
+ * id): both leave their lists, and each pair is one `<approved path> -> <path
+ * now>` entry, with ` (group <before> -> <after>)` when the group differs. A
+ * removed path whose approved view is not kept is never paired.
+ */
+function pairMovedAndChanged(approved: Record<string, string>, added: string[], removed: string[], root: string, lockCommit: string | null): string[] {
+  if (added.length === 0 || removed.length === 0) return [];
+  const store = new ApprovedViewStore();
+  // A removed path's approved view: kept here, else the lock commit's copy when it digests to the approved digest.
+  const committed = new Map<string, Record<string, unknown> | null>();
+  const approvedView = (old: string, kind: LinkedKind): Record<string, unknown> | null => {
+    const kept = store.view(approved[old]);
+    if (kept) return kept;
+    if (!lockCommit) return null;
+    if (!committed.has(old)) {
+      const content = fileAt(root, lockCommit, old);
+      const parsed = content !== null && designDigest(kind, content) === approved[old] ? parsedSpec(content) : null;
+      committed.set(old, parsed);
+    }
+    return committed.get(old) ?? null;
+  };
+  const files = new Map(ownSpecFiles(root).map((f) => [f.key, f]));
+  const out: string[] = [];
+  for (const rel of [...added].sort()) {
+    const file = files.get(rel);
+    const now = file?.kind ? parsedSpec(file.content) : null;
+    if (!file?.kind || !now || typeof now.id !== 'string') continue;
+    const at = [...removed].sort().find((old) => {
+      if (!pathCanHold(old, file.kind!)) return false;
+      const view = approvedView(old, file.kind!);
+      return view !== null && view.id === now.id;
+    });
+    if (at === undefined) continue;
+    const before = approvedView(at, file.kind)?.group;
+    const after = now.group;
+    const change = before !== after ? ` (group ${String(before ?? 'none')} -> ${String(after ?? 'none')})` : '';
+    out.push(`${at} -> ${rel}${change}`);
+    added.splice(added.indexOf(rel), 1);
+    removed.splice(removed.indexOf(at), 1);
+  }
+  return out;
 }
 
 /** The lock record governing a root. Always resolved from the root itself, so a
@@ -409,83 +664,6 @@ export function approvalRecord(root: string = getProjectRoot()): LockRecord | nu
 export function settledSpecPaths(root: string = getProjectRoot()): Set<string> | null {
   const diff = diffAgainstApproval(root);
   return diff ? new Set(diff.unchangedPaths) : null;
-}
-
-/** The command a re-expression names as its author: never a person. */
-export const REEXPRESSED_BY = 'wairon upgrade';
-
-/**
- * approval_comparison.reexpress — the record on file carried into the current
- * reading WITHOUT a new approval, when that is provably sound. (1) The
- * identity it certified still holds: a format-2 record, or one taken in the
- * earlier design reading (status still in the view), whose stateId equals
- * gate.asRecorded — that identity recomputed over the tree as it stands. Keeps
- * lockedAt, lockedBy, the validation and code results, the members' pins and
- * the provenance exactly; replaces stateId with the gate (asRecorded dropped),
- * specs with the current design-reading capture, and adds `reexpressed`. (2) A
- * format-2 record whose identity no longer holds but whose every own spec file
- * still matches its raw-content digest: only the gate it was judged under
- * moved, never the tree, so its reading is carried and its stateId stays the
- * identity it certified — the lock still reads stale, now for the stated
- * cause, until one `wairon lock`. Null when there is nothing to carry or it
- * cannot be proven. Writes nothing: the caller writes the answer.
- */
-export function reexpress(gate: StateId): LockRecord | null {
-  // Step 0: an older record exists only in the v5 reading; anywhere else there is nothing to carry.
-  if (!readsV5Forms()) return null;
-  // Step 1: the record of the bound project.
-  const record = readLockRecord();
-  if (!record) return null;
-  const fromReading = readingOf(record);
-  // Step 2: an earlier-reading record whose certified identity still holds.
-  const asRecorded = gate.asRecorded;
-  const holds = !!asRecorded && record.stateId.algorithm === asRecorded.algorithm && record.stateId.digest === asRecorded.digest;
-  const reexpressed = { at: new Date().toISOString(), fromAlgorithm: record.stateId.algorithm, fromReading, by: REEXPRESSED_BY };
-  if (holds) {
-    // Steps 3-5: the carried record — the approval stays the approver's.
-    return {
-      ...record,
-      stateId: { algorithm: gate.algorithm, digest: gate.digest },
-      specs: captureApprovedSpecs(),
-      specsReading: 'design',
-      format: 3,
-      reexpressed,
-    };
-  }
-  // Step 6: a format-2 record over a tree no file of which moved, not even in
-  // code linkage — only the gate it was judged under did.
-  if (fromReading !== 'content' || !record.specs) return null;
-  const diff = diffAgainstApproval();
-  if (!diff || diffSize(diff) > 0) return null;
-  // Steps 7-9: the reading carried, the claim kept as certified.
-  return { ...record, specs: captureApprovedSpecs(), specsReading: 'design', format: 3, reexpressed };
-}
-
-/**
- * approval_comparison.approvedStatuses — the status each own spec had when a
- * design-reading record was approved, keyed `<kind>:<id>`: a spec whose design
- * view WITH a candidate status digests to the recorded digest was approved
- * with that status (none reads as complete, as the loader parses it). A spec
- * matching no candidate moved in its design and is left out, as is every spec
- * of a record in another reading.
- */
-export function approvedStatuses(record: LockRecord, root: string = getProjectRoot()): Map<string, SpecStatus> {
-  const out = new Map<string, SpecStatus>();
-  if (!readsV5Forms() || record.specsReading !== 'design' || !record.specs) return out;
-  for (const file of ownSpecFiles(root)) {
-    const recorded = record.specs[file.key];
-    if (recorded === undefined || !file.kind) continue;
-    const approved = statusApprovedIn(file.kind, file.content, recorded);
-    if (approved === undefined) continue;
-    const id = parsedSpec(file.content)?.id;
-    if (typeof id === 'string') out.set(`${file.kind}:${id}`, approved ?? 'complete');
-  }
-  return out;
-}
-
-/** Render a StateId the way a member pin (a composition subject) stores it. */
-export function pinOf(stateId: StateId): string {
-  return `${stateId.algorithm}:${stateId.digest}`;
 }
 
 /**
@@ -525,60 +703,40 @@ export interface ApprovalVerdict {
 export function approvalVerdict(approvals?: ProjectApproval[]): ApprovalVerdict {
   const quiet = { text: '', drifted: false };
   try {
+    // Steps 1-3: the approval on record; a project never approved is silence, not drift.
     const approval = approvalRecord();
     if (!approval) return quiet;
+    // Step 4: who approved it and when.
     const stamp = approvalStamp(approval);
-
-    // What the pin tree says, when the caller passed one: an upgrade-only
-    // staleness of this project's own lock, direct members whose pin MOVED
-    // (this lock is stale until it re-locks) and direct members that are
-    // drifted or never approved (the member's to lock, named so this project
-    // knows before it locks).
+    // Step 5: the root's own entry, and the members that owe their own lock.
+    const own = (approvals ?? []).find((a) => a.key === '');
+    const notes = memberNotes(approvals ?? [], approval);
+    // Step 6: the tree against what was approved.
     const diff = diffAgainstApproval();
-    const notes = memberNotes(approvals ?? [], approval, diff);
-    const pinDrift = notes.drift;
-    const childNote = notes.text;
-
+    // Steps 7-8: a record that holds no per-spec digests cannot say which specs moved.
     if (!diff) {
-      // Locked, but by a record written before per-spec approval existed: it
-      // proves the tree validated, not which specs still match it. Say exactly
-      // that rather than implying either answer.
       return {
-        text: `\nApproved: ${stamp} — this lock predates per-spec approval, so `
-          + `drift is only visible at whole-tree level. Re-lock to record it.${childNote}\n`,
-        drifted: pinDrift,
+        text: `\nApproved: ${stamp} — this lock holds no per-spec approval, so `
+          + `drift is only visible at whole-tree level. Re-lock to record it.${notes}\n`,
+        drifted: own?.state === 'drifted',
       };
     }
-    // A format-2 lock that still holds: read in its original reading, and
-    // carried into the design reading by `wairon upgrade` without a review.
-    const own = (approvals ?? []).find((a) => a.key === '');
-    const carry = isContentReadingRecord(approval) && own?.state === 'approved' ? `\n${REEXPRESS_HINT}` : '';
+    // Step 9: the verdict.
+    const inputs = inputsLine(own);
     if (diffSize(diff) === 0) {
       // No own spec moved — but when the root's own entry is drifted, the
       // approval still owes something, and "no spec has changed" never stands
-      // alone: say what (the entry's own sentence), else that an input the
-      // gate identity covers moved. A moved member pin explains itself below.
-      const owes = own?.state === 'drifted' && !own.upgraded
-        ? (own.owed !== undefined
-          ? ` But the approval does not cover this project: ${own.owed}. \`wairon lock-check\` fails until it is cleared${/never pinned|beyond its pin/.test(own.owed) ? ' — pin first (`wairon externals pin`), then `wairon lock`' : /extension pack\(s\) selected/.test(own.owed) ? ' — make the pack load (install or vendor it, or drop the selection), then `wairon lock`' : ' — `wairon lock` re-approves the unchanged design'}.`
-          : own.release && !own.release.carried
-            ? (own.release.reason
-              ? ` But ${own.release.reason}`
-              : ` But it was approved under wairon ${own.release.from}, and the new release (${own.release.to}) finds ${own.release.count ?? 0} issue(s) in the approved design: ${(own.release.findings ?? []).join('; ')}. Resolve them, then \`wairon lock\`.`)
-            : pinDrift
-              ? ''
-              : own.inputsMoved && own.inputsMoved.length > 0
-                ? ` But what it was approved under did change: ${describeGateParts(own.inputsMoved)}. \`wairon lock\` re-approves the unchanged design under it.`
-                : ' But what it was approved under did change: an input the gate identity covers — the doctrine, the network declaration, a consumed contract\'s pin, `composition` or a member\'s approval. `wairon lock` re-approves the unchanged design.')
+      // alone: say what moved, else the entry's own sentence.
+      const owes = own?.state === 'drifted'
+        ? (own.partsMoved && own.partsMoved.length > 0
+          ? ` But what it was approved under did change: ${describeApprovalParts(own.partsMoved)}. \`wairon lock\` re-approves the unchanged design under it.`
+          : own.owed !== undefined
+            ? ` But the approval does not cover this project: ${own.owed}. \`wairon lock\` re-approves the unchanged design.`
+            : ' But the approval does not cover this project any more. `wairon lock` re-approves the unchanged design.')
         : '';
-      // An approval a change of the release carried over says so, once.
-      const released = own?.release?.carried
-        ? ` Approved under wairon ${own.release.from}, re-validated under ${own.release.to}: still approved (\`wairon lock\` refreshes the record's release stamp without a re-approval).`
-        : '';
-      const ignored = own?.partsIgnored !== undefined ? ` Notice: the record's gate parts are ignored — ${own.partsIgnored}; \`wairon lock\` rewrites them.` : '';
       return {
-        text: `\nApproved: ${stamp} — ${notes.pinsMoved ? 'none of this project\'s own specs has changed since; what moved is a member\'s approval.' : 'no spec has changed since.'}${released}${sameRulesNotice(approval, own, WAIRON_VERSION)}${owes}${ignored}${stampNotice(own)}${childNote}${carry}\n`,
-        drifted: pinDrift || own?.state === 'drifted',
+        text: `\nApproved: ${stamp} — no spec has changed since.${owes}${ignoredNotice(own)}${inputs}${notes}\n`,
+        drifted: own?.state === 'drifted',
       };
     }
 
@@ -586,11 +744,16 @@ export function approvalVerdict(approvals?: ProjectApproval[]): ApprovalVerdict 
     if (diff.changed.length) parts.push(`${diff.changed.length} changed`);
     if (diff.added.length) parts.push(`${diff.added.length} added`);
     if (diff.removed.length) parts.push(`${diff.removed.length} removed`);
+    if (diff.movedAndChanged.length) parts.push(`${diff.movedAndChanged.length} moved and changed`);
 
     // Name every one up to VERDICT_LIST_LIMIT; past it the first ones, the
     // count of the rest and the command that lists them — never a cut list
     // that reads as the whole account.
-    const named = [...diff.changed, ...diff.added, ...diff.removed].slice(0, VERDICT_LIST_LIMIT);
+    const changedLine = (p: string): string => (diff.rereadOnly.includes(p)
+      ? `~ ${p} (not edited since the approval: this build reads it differently than ${approval.validatorVersion ?? 'the release'}, which approved it)`
+      : `~ ${p}`);
+    const marked = [...diff.changed.map(changedLine), ...diff.movedAndChanged.map((p) => `~ ${describeMovedAndChanged(p)}`), ...diff.added.map((p) => `+ ${p}`), ...diff.removed.map((p) => `- ${p}`)];
+    const named = marked.slice(0, VERDICT_LIST_LIMIT);
     const rest = diffSize(diff) - named.length;
 
     // One category needs no breakdown: "1 spec changed since approval (1
@@ -602,134 +765,70 @@ export function approvalVerdict(approvals?: ProjectApproval[]): ApprovalVerdict 
       ? `${noun} ${parts[0].slice(String(diffSize(diff)).length + 1)} since approval`
       : `${noun} changed since approval (${parts.join(', ')})`;
 
-    // The approval's own verdict is the identity's, and it can hold while the
-    // bytes of some spec files differ: a record read in the content reading
-    // sees a moved authoring status or code linkage as a changed file, while
-    // the approval itself leaves both out. Said as that — never as "changed
-    // since approval" beside "approved", which reads as a contradiction.
-    if (own?.state === 'approved' && !pinDrift) {
-      return {
-        text: `\nThe approval still holds (${stamp}). ${noun} differ${n === 1 ? 's' : ''} in bytes from the approved ones, `
-          + 'but only in what the approval leaves out (authoring status, code linkage, timestamps) — nothing the design is judged on moved:\n'
-          + named.map((p) => `  ${p}`).join('\n')
-          + (rest > 0 ? `\n  … and ${rest} more — \`wairon status --all\` lists every one` : '')
-          + childNote
-          + carry
-          + '\n',
-        drifted: false,
-        moved: [...diff.changed.map((p) => `~ ${p}`), ...diff.added.map((p) => `+ ${p}`), ...diff.removed.map((p) => `- ${p}`)],
-      };
-    }
-
     return {
       text: `\n${headline} — approved ${stamp}:\n`
         + named.map((p) => `  ${p}`).join('\n')
         + (rest > 0 ? `\n  … and ${rest} more — \`wairon status --all\` lists every one` : '')
+        + (own?.partsMoved && own.partsMoved.length > 0 ? `\nThe approval policy also moved: ${describeApprovalParts(own.partsMoved)}.` : '')
         + (own?.owed !== undefined ? `\nThe approval also owes: ${own.owed}.` : '')
-        + (own?.stampProblem !== undefined ? `\n${stampNotice(own).trim()}` : '')
-        + childNote
-        + carry
+        + historyGapLine(diff)
+        + ignoredNotice(own)
+        + inputs
+        + notes
         + '\n',
       drifted: true,
-      moved: [...diff.changed.map((p) => `~ ${p}`), ...diff.added.map((p) => `+ ${p}`), ...diff.removed.map((p) => `- ${p}`)],
+      moved: [...diff.changed.map(changedLine), ...diff.movedAndChanged.map((p) => `~ ${describeMovedAndChanged(p)}`), ...diff.added.map((p) => `+ ${p}`), ...diff.removed.map((p) => `- ${p}`)],
     };
   } catch {
     return quiet; // never let a report line break the report
   }
 }
 
+/** The line saying why added and removed specs may be unpaired regroups; empty when the lock commit was read or nothing is both added and removed. */
+function historyGapLine(diff: ApprovalDiff): string {
+  if (!diff.historyGap || diff.added.length === 0 || diff.removed.length === 0) return '';
+  return diff.historyGap === 'shallow'
+    ? '\nSome added and removed specs may be one spec moved and changed (a regroup) that cannot be paired here: this checkout\'s history is cut before the commit that wrote .wai/lock.json. Fetch the full history (`fetch-depth: 0` on a CI checkout) to pair them.'
+    : '\nSome added and removed specs may be one spec moved and changed (a regroup) that cannot be paired here: no commit of .wai/lock.json is in this checkout.';
+}
+
 /** How many moved specs the verdict names before it counts the rest. */
 const VERDICT_LIST_LIMIT = 40;
 
-/** The notice for a release stamp this wairon cannot stand behind; empty when there is none. */
-function stampNotice(own: ProjectApproval | undefined): string {
-  return own?.stampProblem !== undefined
-    ? ` Notice: ${own.stampProblem} — the identity alone decided this, and \`wairon lock\` replaces the stamp with this release.`
+/** The notice for parts that do not break down the record's identity; empty when there is none. */
+function ignoredNotice(own: ProjectApproval | undefined): string {
+  return own?.partsIgnored !== undefined
+    ? ` Notice: the record's parts are ignored — ${own.partsIgnored}; \`wairon lock\` rewrites them.`
     : '';
 }
 
 /**
- * Whether a record predates lock format 3: its per-spec digests are the raw
- * content (no design reading named), and its identity was taken with code
- * linkage in. A wairon 5 record: read in the v5 reading only, where it is
- * re-expressed; anywhere else no record is one.
+ * The line beside an approval that names what the build inputs owe: each
+ * debt's sentence with the command that clears it. Never drift, and never
+ * phrased as a change of the design.
  */
-export function isContentReadingRecord(record: LockRecord): boolean {
-  return readsV5Forms() && record.specsReading !== 'design';
+function inputsLine(own: ProjectApproval | undefined): string {
+  const debts = own?.inputs ?? [];
+  if (debts.length === 0) return '';
+  return `\nThe approval holds; the build inputs owe: ${debts.map((d) => d.sentence).join(' ')}`;
 }
 
-/** The hint beside a format-2 lock that still holds. */
-export const REEXPRESS_HINT =
-  'This approval predates lock format 3 and is read in its original reading; `wairon upgrade` carries it '
-  + 'into the design reading without a review (the approval stays the approver\'s), after which adding or moving '
-  + 'a sourcePath never drifts it.';
-
 /**
- * The note for a format-2 lock that no longer matches under its own algorithm:
- * something it covered moved — the design, or only code linkage, which that
- * record can no longer tell apart — so it takes one re-lock.
+ * The upgrade and member lines of the verdict, from the approvals: whether
+ * `wairon upgrade` carried the record over, and which direct members are
+ * drifted or never approved — each the member's to lock, named so this
+ * project knows, never this project's drift.
  */
-export const FORMAT2_STALE_NOTE =
-  'it was taken before code linkage (sourcePath, symbol, simPath and the like) left the approval, and something '
-  + 'it covered moved since — the design, or only code linkage, which this record can no longer tell apart. '
-  + 'One `wairon lock` clears it for good: from then on linkage never drifts the approval';
-
-/** The gate-identity upgrade note: the identity gained inputs, which says nothing about the design. */
-export const GATE_UPGRADE_NOTE =
-  'the gate identity gained inputs in this release (members\' composition subjects, `composition`; '
-  + 'code conformance moved beside the claim)';
-
-/**
- * The note for an approval no own spec file of which moved — not even in code
- * linkage — that still no longer matches: what moved is the gate the design
- * was judged under, never the tree, and the note says so instead of blaming
- * the design.
- */
-export const GATE_MOVED_NOTE =
-  'no own spec file changed since it was taken — not even its code linkage — so what moved is the gate it was '
-  + 'judged under: the design rules this wairon release judges by, or the project\'s rule tuning, `composition`, '
-  + 'network declaration, consumed contracts or a member\'s approval. One `wairon lock` re-approves the unchanged '
-  + 'design under the current gate';
-
-/**
- * The member and upgrade lines of the verdict, from the pin tree: whether this
- * project's own lock was taken under an earlier gate identity, which direct
- * members' pins moved, and which are drifted or never approved. `drift` is
- * this project's drift only: an upgrade or a moved pin — a member that is
- * merely unapproved is the member's to lock.
- */
-function memberNotes(approvals: ProjectApproval[], record?: LockRecord | null, diff?: ApprovalDiff | null): { text: string; drift: boolean; pinsMoved: boolean } {
-  const own = approvals.find((a) => a.key === '');
-  // A part has no approval of its own (stage 8): this project's is its approval.
+function memberNotes(approvals: ProjectApproval[], record: LockRecord): string {
+  // A part has no approval of its own: this project's is its approval.
   const direct = approvals.filter((a) => a.parent === '' && a.as !== 'part');
-  const moved = direct.filter((a) => a.pinned === 'moved');
   const unapproved = direct.filter((a) => a.state !== 'approved');
   const lines: string[] = [];
-  if (own?.upgraded) {
-    // Nothing in the tree moved: the cause is the gate, and saying "the design
-    // or only code linkage" would send the reader looking for an edit nobody made.
-    const by = record?.validatorVersion ? ` (taken by wairon ${record.validatorVersion})` : '';
-    lines.push(diff && diffSize(diff) === 0
-      ? `This approval no longer matches${by}: ${GATE_MOVED_NOTE}.`
-      : record && record.format === 2
-        ? `This approval no longer matches: ${FORMAT2_STALE_NOTE}.`
-        : `This approval was taken under an earlier gate identity — ${GATE_UPGRADE_NOTE}. Re-lock once.`);
-  }
-  if (moved.length) {
-    // Say what moved and why, never just "drifted": the member's own approver
-    // signed its new design off at its own root, and this approval still pins
-    // the earlier one — the fix is a lock here, not a design review here.
-    const names = moved.map((a) => a.alias ?? a.key).join(', ');
-    lines.push(moved.length === 1
-      ? `Member pin moved since approval: ${names} was re-approved at its own root after this approval, which still pins its earlier approval. Run \`wairon lock\` here to pin the new one (\`wairon validate\` first shows what ${names}'s change means for this project).`
-      : `Member pins moved since approval: ${names} were re-approved at their own roots after this approval, which still pins their earlier approvals. Run \`wairon lock\` here to pin the new ones (\`wairon validate\` first shows what their changes mean for this project).`);
+  if (record.upgraded) {
+    lines.push(upgradeLine(record.upgraded.fromFormat, record.upgraded.carried));
   }
   if (unapproved.length) {
-    lines.push(`Member(s) not approved at their own root: ${unapproved.map((a) => `${a.alias ?? a.key} (${a.state}${a.upgraded ? ', re-lock once' : ''})`).join(', ')}.`);
+    lines.push(`Member(s) not approved at their own root: ${unapproved.map((a) => `${a.alias ?? a.key} (${a.state}${a.partsMoved && a.partsMoved.length > 0 ? `: ${describeApprovalParts(a.partsMoved)} moved` : ''})`).join(', ')}.`);
   }
-  return {
-    text: lines.map((l) => `\n${l}`).join(''),
-    drift: !!own?.upgraded || moved.length > 0,
-    pinsMoved: moved.length > 0,
-  };
+  return lines.map((l) => `\n${l}`).join('');
 }

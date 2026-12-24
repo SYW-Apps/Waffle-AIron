@@ -1,0 +1,268 @@
+id: ispec_validator
+name: Spec Validator Interface
+description: >-
+  Interface contract for validating spec tree hierarchies, registry ownerships, project configs,
+  subsystem boundaries, semantic wiring edges (dispatch-table capability contracts, dispatch-,
+  lifecycle-, and declared-invocation-rooted reachability with register-step handoff edges,
+  durability round-trip hydration, typed cross-subsystem seams, prose-claim realization), writer
+  round-trip serializability, structural code↔spec conformance (every implementation and method
+  sourcePath resolves to a real file within the project root; each contract method is realized in
+  its own source file at its conformance tier, and every finding code it declares appears in that
+  file), and dependency conformance (the runtime import graph between component-mapped files must
+  match declared dependsOn/owns edges, with cross-subsystem imports justified by a declared edge to
+  the target subsystem's published surface).
+component: spec_validator
+methods:
+  - name: validateProject
+    description: >-
+      The owner's gate (stage 4): judge the bound project from its own files alone — its specs and
+      its PARTS' specs (stage 8: a part's subsystems are the project's own, whether contained, in a
+      `../` sibling checkout or fetched from git at the pinned commit; a part that cannot be read is
+      PART_UNAVAILABLE, never a pass), its configuration and doctrine, its code, its lock, its
+      externals lock and pinned snapshots, and the export tables of the project members it contains
+      — and nothing else. It never walks up to a parent, never reads a sibling's live tree and
+      discovers nothing, so a project's verdict is the same from every root and with or without its
+      family on disk. A reference into another project is judged before any severity (the rule
+      context's resolveCrossProject): into a contained project member, against that member's live L0
+      table; into a declared external or a referenced project member (a `../`, git or hosted
+      source), against the pinned snapshot only — the public name exists, its audience covers the
+      project, the used member exists — and what cannot be compared is EXTERNAL_CHECK_UNAVAILABLE,
+      never a pass. Every finding about such a reference carries its ReferenceResolution. A project
+      member's own specs are never judged here: its gate judges them under its own configuration.
+      Opened at a non-contained PART (stage 8; a contained part's directory resolves to its parent's
+      root), the gate judges the part's specs alone against its pinned parent excerpt under the
+      excerpt's governing configuration, skipping the rules flagged needsWholeTree and naming them
+      (PART_JUDGED_ALONE, notice), or — with no pin — judges nothing and says "part of <parent>;
+      validate from the parent" (PART_UNPINNED, warning). A --subsystem scope that names no loaded
+      subsystem fails fast with SUBSYSTEM_NOT_FOUND. When the project declares externals the result
+      carries a one-line hint that the gate judged them against the pins alone and that `validate`
+      without `--no-recursive` composes them against their live producers.
+    signature: 'validateProject(options?: ValidationOptions, projectType?: string): ValidationResult'
+    returns: ValidationResult
+    params:
+      - name: options
+        type: ValidationOptions
+        description: >-
+          What this run may vary: rules, project type, subsystem scope, pre-loaded packs and full
+          strictness. A bare RulesConfig is accepted for callers that only override severities
+        optional: true
+      - name: projectType
+        type: string
+        description: >-
+          The project type whose doctrine applies, when it is not carried on the options; defaults
+          to backend
+        optional: true
+    findings:
+      - code: PART_UNPINNED
+        severity: warning
+        summary: >-
+          A part opened alone has no pinned parent excerpt: part of <parent>; validate from the
+          parent.
+      - code: PART_JUDGED_ALONE
+        severity: notice
+        summary: >-
+          A part was judged alone against its pinned parent excerpt; the named whole-system rules
+          were skipped and the full verdict is the parent's.
+  - name: validateRegistry
+    description: Validates legacy/resolved Agent registry constraints
+    signature: 'validateRegistry(registry: Registry, rules: RulesConfig): ValidationResult'
+    returns: ValidationResult
+  - name: validateProjectConfig
+    description: Validates project.yaml configuration file structure
+    signature: 'validateProjectConfig(config: ProjectConfig): ValidationResult'
+    returns: ValidationResult
+  - name: validateAsComplete
+    description: >-
+      The owner's gate at full strictness, treating every spec as complete (no draft severity
+      relaxation) and mutating nothing — the gate behind `wairon lock`. It judges the bound project
+      alone, exactly as validateProject does, so a member locked at its own root and one locked
+      inside its family are held to one verdict; a member's own findings never block its parent's
+      lock (a parent that requires approved members refuses in the lock workflow, on the members'
+      approval states, not here). Its result carries `analysis`: the code-conformance half
+      summarized with the analyzer identity (validator version, code doctrine digest, weakest
+      analysis grade), so the lock can gate and record on the design half alone
+      (ValidationResult.designOnly) and record the code half beside it. The strictness flip happens
+      inside the run, because invalidating the spec cache would discard any status set beforehand.
+    signature: 'validateAsComplete(options?: ValidationOptions): ValidationResult'
+    returns: ValidationResult
+    params:
+      - name: options
+        type: ValidationOptions
+        description: >-
+          What this run may vary; `treatAllAsComplete` is set by this method and not the caller's to
+          unset
+        optional: true
+  - name: listRules
+    description: >-
+      Return the active conformance rule set — the built-in rules plus the loaded programmatic pack
+      rules, in run order — for display by `wairon rules list`. Loads and registers the governing
+      packs, then reads the composed sequence.
+    signature: 'listRules(): list<SddRule>'
+    returns: list<SddRule>
+    params: []
+  - name: validateComponentCandidate
+    description: >-
+      Run the spec-scoped rules against one component that is not yet written: a rule context
+      holding only the candidate (a stub system and no other specs), the rule set seeded with the
+      built-ins and any pack rules, then only the candidate's own findings, split by severity. Draft
+      status relaxes completeness findings as in a tree run; a misplaced field is an error, and the
+      write is refused.
+    signature: >-
+      validateComponentCandidate(candidate: ComponentSpec, opts?: CandidateOptions):
+      CandidateVerdict
+    returns: CandidateVerdict
+    params:
+      - name: candidate
+        type: ComponentSpec
+        description: The component about to be written
+      - name: opts
+        type: CandidateOptions
+        description: Rules config, project type and loaded packs
+        optional: true
+  - name: computeApprovalId
+    description: >-
+      Gather the project's OWN design identity (code linkage, readiness and timestamps left out) and
+      its policy (project type, rule tuning, composition, network, pack selections), and compute the
+      approval identity from them, with its parts. Every input is the bound project's own: never an
+      ancestor's state, never a member's, never anything it consumes.
+    signature: 'computeApprovalId(): StateId'
+    returns: StateId
+    params: []
+    previousNames:
+      - ispec_validator.computeGateStateId
+  - name: findTestsReferencing
+    description: >-
+      Find the tests that encode a given set of methods, resolving the project's declared test roots
+      before handing the walk to the source analyzer. A project that declares none answers empty.
+    signature: >-
+      findTestsReferencing(methods: list<MethodImplementation>, projectRoot: string, testRoots:
+      list<string>, siblingNames?: map<string, set<string>>): list<TestsToRevisit>
+    returns: list<TestsToRevisit>
+    params:
+      - name: methods
+        type: list<MethodImplementation>
+        description: The methods to look for
+      - name: projectRoot
+        type: string
+        description: The root the test roots are resolved within
+      - name: testRoots
+        type: list<string>
+        description: Project-relative test directories; empty answers empty
+      - name: siblingNames
+        type: map<string, set<string>>
+        description: >-
+          Keyed by a method's stored contract name: each method's sibling set, as
+          naming_rule_config.methodCodeNames siblingNames states it, handed on to the source
+          analyzer. When methods given in one call share a stored name across several contracts or
+          types, the key holds the intersection of their sibling sets, so no owner's sibling drops
+          another owner's name. Omitted when the caller holds no contract
+        optional: true
+    guarantees:
+      - idempotent
+  - name: builtinProfileIds
+    description: >-
+      The ids of wairon's built-in architectural profiles — the built-in half of the profiles a
+      projectType may name. A read of a bundled constant; never fails.
+    signature: 'builtinProfileIds(): list<string>'
+    returns: list<string>
+    params: []
+  - name: builtinProjectKinds
+    description: >-
+      The ids of wairon's built-in composite project kinds (fullstack, system-of-systems, monorepo):
+      legal projectType values that are not architectural profiles and carry no doctrine of their
+      own. A read of a bundled constant; never fails.
+    signature: 'builtinProjectKinds(): list<string>'
+    returns: list<string>
+    params: []
+  - name: reachModel
+    description: >-
+      The bound project's own reach model: the rule context validateProject builds, from the same
+      loaded specs, without running a rule, projected with the project's own network declaration
+      (reach_model_projector.project). The family run composes the family's model from each selected
+      project's; the derived networking outputs read it. Reads; writes nothing.
+    signature: 'reachModel(options?: ValidationOptions): ReachModel'
+    returns: ReachModel
+    params:
+      - name: options
+        type: ValidationOptions
+        description: The run's scope, exactly as validateProject takes it
+        optional: true
+    effect: read
+  - name: introducedFindings
+    description: >-
+      Judge one spec about to be written IN its tree (a component or a contract; any other kind
+      answers an empty verdict) — together with the other components the same write changes (a move
+      relocating a pattern with its members) — : the design findings the write itself introduces,
+      and nothing the tree already held. The dependency-edge doctrine, the subsystem-boundary rule
+      and the route-collision rules run twice over the bound tree, read through the core adapter, —
+      as stored, and with the candidate (and the others) in place of the specs they re-author (added
+      when new) — and only the findings the second run raises and the first did not are kept,
+      restricted to those no later write in the sanctioned authoring order can cure without undoing
+      this one: an edge between two existing blocks whose stereotypes forbid it (the
+      ARCHITECTURE_VIOLATION_*_DEP codes, an Index's ownership-dependent allowance excepted), an
+      edge crossing into another subsystem whose target is not a Portal
+      (CROSS_SUBSYSTEM_NON_ADAPTER, CROSS_SUBSYSTEM_PRIVATE_ACCESS and
+      CROSS_SUBSYSTEM_TARGET_NON_PORTAL on it: no trustedLink and no export makes a non-Portal a
+      subsystem's front door; an Adapter its subsystem publishes as shared is no front door but a
+      shared edge, judged by the matrix like an internal one), and two bound methods sharing one
+      HTTP route (ENDPOINT_ROUTE_DUPLICATE). A cross-subsystem edge into a Portal is curable — a
+      client Adapter, a trustedLink on the source subsystem, the target's export — so its findings
+      ride along as warnings, never refuse. Completeness findings never run here, so a component
+      authored before its collaborators is never refused for it. The project's severity overrides
+      apply as they do in validate, so a code tuned down is a warning here too.
+    signature: >-
+      introducedFindings(kind: WritableSpecKind, candidate: ComponentSpec | InterfaceSpec, opts?:
+      CandidateOptions, others?: list<ComponentSpec>): CandidateVerdict
+    returns: CandidateVerdict
+    params:
+      - name: kind
+        type: WritableSpecKind
+        description: >-
+          The kind of spec written; a kind other than component or interface answers an empty
+          verdict
+      - name: candidate
+        type: ComponentSpec | InterfaceSpec
+        description: The spec about to be written, merged and carried
+      - name: opts
+        type: CandidateOptions
+        description: Rules config, project type and loaded packs
+        optional: true
+      - name: others
+        type: list<ComponentSpec>
+        description: The other components the same write changes, each in place of the stored one of its id
+        optional: true
+  - name: resolvedPacks
+    description: >-
+      The bound project's selected extension packs as they resolve now, keyed by pack name: each
+      selection's declared version, the version its manifest resolved to, where it resolved from,
+      and its doctrine digest (approval_identity.packContents). What `wairon lock` and `wairon pack
+      sync` record in the inputs lock; a selection that does not load is left out (it is an input
+      debt, never a recorded pack). Writes nothing.
+    signature: 'resolvedPacks(): map<string, LockedPack>'
+    returns: map<string, LockedPack>
+    params: []
+    guarantees:
+      - idempotent
+    effect: read
+  - name: policyPartsOf
+    description: >-
+      The approval identity's policy parts (rules, composition, network, selections, catalogue:
+      every part but design) for a project's files handed in rather than read from the bound root,
+      projected exactly as computeApprovalId projects them, so they compare with a lock record's
+      parts. The files are project.yaml, the catalogue folder's entry files and the own
+      implementation spec files (for the catalogue entries they reach), by path relative to the
+      project root. A project.yaml that fails its schema answers no policy part, as
+      computeApprovalId's gate config is empty then.
+    signature: 'policyPartsOf(files: map<string, string>): map<string, string>'
+    returns: map<string, string>
+    params:
+      - name: files
+        type: map<string, string>
+        description: >-
+          The texts of project.yaml, the catalogue's entry files and the own implementation specs,
+          by path relative to the project root
+    guarantees:
+      - idempotent
+status: complete
+createdAt: '2026-06-11T14:50:00Z'
+updatedAt: '2026-12-18T10:38:10.865Z'

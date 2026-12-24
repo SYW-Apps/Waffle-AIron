@@ -1,0 +1,15 @@
+kind: enum
+id: fill_mode
+name: FillMode
+description: How a practice fills a slot.
+subsystem: sdd_core
+fields: []
+methods: []
+sourcePath: src/core/skill-slots.ts
+values:
+  - name: append
+    description: The text is added after the slot's default (or after its replacement)
+  - name: replace
+    description: The text takes the place of the slot's default; only a replaceable slot accepts it
+createdAt: '2026-12-06T13:11:51.578Z'
+updatedAt: '2026-12-06T13:11:52.249Z'

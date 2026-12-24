@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { asList, download, get, post, postBinary } from '../api';
+import { asList, download, get, mcpCall, post, postBinary } from '../api';
+import { Link } from 'react-router-dom';
 import {
   AsyncButton,
   AsyncView,
@@ -21,13 +22,46 @@ import {
 } from '../ui';
 import { GitCredentialCard, GitPatSummary } from '../components/GitCredentialCard';
 import { SharingTab } from './Sharing';
+import { CopyRef, FieldChanges, ReviewFindings } from './DevCockpit';
+import { SeverityCounts, useFindingRuling, type RuleFindings } from './ReviewCards';
+import { approveBlockLine, blockingCount, findingTarget, gateOf, REVIEW_GATES } from './reviewLogic';
+import {
+  agentReviewLine,
+  baselineLine,
+  designApproved,
+  offersApprove,
+  groupMoved,
+  levelLabel,
+  markedSpecs,
+  movedKind,
+  parseMoved,
+  refComponent,
+  reviewMoved,
+  toggled,
+  type MovedSpec,
+  type ScopeNode,
+} from './devCockpitLogic';
 import { FamilyPanel } from './FamilyPanel';
+import { OriginPanel } from './OriginPanel';
+import { StagesPanel } from './StagesPanel';
+import { UnitSelect } from '../components/UnitSelect';
+import { EMPTY_CLONE_FORM, cloneArgs, cloneProblem, cloneResult, hasOrigin, type CloneForm } from './originLogic';
 import { externalTone } from './familyPanelLogic';
 import { SpecsTab } from './SpecsEditor';
+import { ProjectNoticeSettings, ReviewLinkNote } from './ReviewNotices';
 import type {
+  ApprovalSettings,
+  ApprovalSettingsOverride,
+  DesignReview,
+  DevReviewState,
   DoctrineChange,
+  FindingSeverity,
   GitBackingStatus,
+  ClonedFrom,
+  CloneOutcome,
   ImpactFinding,
+  OrganizationUnitRecord,
+  OriginReport,
   PackDescriptor,
   PackImpact,
   PolicyEvaluationResult,
@@ -968,18 +1002,394 @@ export function MemberLinks(props: { projectId: string; projects: ProjectRecord[
 
 export { externalTone };
 
+// ── Review ────────────────────────────────────────────────────────────────────
+//
+// The hosted project review page, the hosted twin of the dev page's review screen: what changed since a
+// human last approved or locked, the components the changes touch (each with a copy-reference button to
+// paste into the agent conversation), the approval settings in force with the level each came from
+// (project, instance or default), the agent review's verdict and findings, what is still missing for the
+// lock, one Approve button while the design as it stands is not approved (approval:decide over the project
+// decides it, checked on the server), and Lock once the design is approved.
+//
+// The instance default (who approves, whether an agent review comes first, and whether it is enforced over
+// the projects' own settings) is administered on the instance settings page (ApprovalDefaultTab).
+
+const MARK_TITLE: Record<MovedSpec['mark'], string> = {
+  '~': 'changed since the baseline',
+  '+': 'added since the baseline',
+  '-': 'removed since the baseline',
+};
+
+/** The specs that moved, by subsystem; a spec opens on the project's Specs tab, a component copies its reference. */
+function ChangedSpecs(props: { projectId: string; review: DevReviewState; nodes: ScopeNode[] }) {
+  const nav = useNavigate();
+  const moved = markedSpecs(parseMoved(reviewMoved(props.review)), props.review.changedComponents);
+  if (moved.length === 0) return <p className="hint">No spec has changed.</p>;
+  const groups = groupMoved(moved, props.nodes);
+  return (
+    <div className="change-list">
+      {groups.map((g) => (
+        <div key={g.subsystem || '(other)'} className="change-group">
+          <span className="change-group-head">{g.subsystem || 'Other'}</span>
+          {g.items.map((m) => {
+            const kind = movedKind(m);
+            const label = (
+              <>
+                <span className={`change-mark mark-${m.mark === '~' ? 'chg' : m.mark === '+' ? 'add' : 'del'}`} aria-hidden="true">{m.mark}</span>
+                <span className="change-name">{m.id}</span>
+                {m.folder && <span className="dim change-folder">{m.folder}</span>}
+              </>
+            );
+            const item = m.mark !== '-' && kind ? (
+              <button
+                type="button"
+                className="change-item"
+                title={`${MARK_TITLE[m.mark]} - open`}
+                onClick={() => nav(`/projects/${encodeURIComponent(props.projectId)}/specs/${kind}/${encodeURIComponent(m.id)}`)}
+              >
+                {label}
+              </button>
+            ) : (
+              <span className={m.mark === '-' ? 'change-item is-removed' : 'change-item'} title={MARK_TITLE[m.mark]}>{label}</span>
+            );
+            return (
+              <div key={`${m.path}`} className="change-row">
+                {item}
+                {m.mark !== '-' && m.folder === 'components' && g.subsystem && <CopyRef text={refComponent(g.subsystem, m.id)} />}
+                <FieldChanges review={props.review} spec={m} />
+              </div>
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The latest agent review of the design as it stands: its verdict, counts and findings, each with Ignore or Restore. */
+function AgentReviewSection(props: { review: DevReviewState; nodes: ScopeNode[]; rule?: RuleFindings }) {
+  const r: DesignReview | null = props.review.readiness.agentReview;
+  const gate = gateOf(props.review.readiness.settings);
+  return (
+    <section className="stack-sm">
+      <h4>Agent review</h4>
+      <p className="hint">
+        {agentReviewLine(props.review)}
+        {r ? ` ${r.reviewer.name || r.reviewer.id}, ${new Date(r.at).toLocaleString()}${r.session ? `, session ${r.session}` : ''}.` : ''}
+      </p>
+      {r && r.verdict === 'changes' && <Badge tone="warn">changes requested</Badge>}
+      {r && r.verdict === 'approved' && <Badge tone="ok">approved</Badge>}
+      {r && <SeverityCounts findings={r.report?.findings} gate={gate} />}
+      {r && <ReviewFindings r={r} gate={gate} rule={props.rule} resolve={(f) => findingTarget(f, props.nodes)} />}
+    </section>
+  );
+}
+
+/**
+ * The two approval settings of one project: who approves (human | agent) and agent review (on | off), each
+ * with the level it came from. A change is written at this project's own level; a field an enforced
+ * instance default states is refused by the server, which names it.
+ */
+function ProjectApprovalSettings(props: { projectId: string; settings: ApprovalSettings; onChanged: () => void }) {
+  const toast = useToast();
+  const s = props.settings;
+
+  async function apply(change: ApprovalSettingsOverride, reset?: boolean) {
+    try {
+      await post<ApprovalSettings>('/web/projects/approval-settings', { projectId: props.projectId, change, ...(reset ? { reset: true } : {}) });
+      props.onChanged();
+    } catch (e) {
+      toast.bad(e instanceof Error ? e.message : String(e));
+    }
+  }
+  const origin = (from: ApprovalSettings['approverFrom']): string =>
+    from === 'instance' ? 'From the instance default (it may be enforced over a project’s own).' : `From ${levelLabel(from)}.`;
+
+  return (
+    <section className="settings-cmd approval-settings">
+      <div className="settings-cmd-row">
+        <div className="settings-cmd-text">
+          <strong>Who approves</strong>
+          <span className="hint">
+            {s.approver === 'human' ? 'A human approves on this page; the agent then locks.' : 'An agent approves; the lock stays unratified until a human runs it.'} {origin(s.approverFrom)}
+          </span>
+        </div>
+        <Button size="sm" onClick={() => apply(toggled(s, 'approver'))}>{s.approver}</Button>
+      </div>
+      <div className="settings-cmd-row">
+        <div className="settings-cmd-text">
+          <strong>Agent review</strong>
+          <span className="hint">
+            {s.agentReview ? 'An approving agent review (the sdd-review skill, in a fresh context) comes before the lock.' : 'No agent review is required before the lock.'} {origin(s.agentReviewFrom)}
+          </span>
+        </div>
+        <Button size="sm" onClick={() => apply(toggled(s, 'agentReview'))}>{s.agentReview ? 'on' : 'off'}</Button>
+      </div>
+      <div className="settings-cmd-row">
+        <div className="settings-cmd-text">
+          <strong>Review gate</strong>
+          <span className="hint">Open agent-review findings at {gateOf(s)} or above block approval. {origin(s.reviewGateFrom ?? 'default')}</span>
+        </div>
+        <Select
+          value={gateOf(s)}
+          onChange={(v) => {
+            if (v !== gateOf(s)) void apply({ reviewGate: v as FindingSeverity });
+          }}
+          options={REVIEW_GATES.map((g) => ({ value: g, label: g }))}
+        />
+      </div>
+      <div className="settings-cmd-row">
+        <div className="settings-cmd-text">
+          <strong>Review round cap</strong>
+          <span className="hint">
+            A review series that runs {s.reviewRounds ?? 5} rounds without approving stops, and the agent brings its ledger to you. {origin(s.reviewRoundsFrom ?? 'default')}
+          </span>
+        </div>
+        <input
+          key={s.reviewRounds ?? 5}
+          className="syw-input review-rounds-input"
+          type="number"
+          min={1}
+          step={1}
+          aria-label="Review round cap"
+          defaultValue={s.reviewRounds ?? 5}
+          onBlur={(e) => {
+            const text = e.currentTarget.value.trim();
+            if (text === String(s.reviewRounds ?? 5)) return;
+            if (!/^\d+$/.test(text) || Number(text) < 1) {
+              toast.bad(`The review round cap is a whole number of rounds, at least 1 (got "${e.currentTarget.value}").`);
+              e.currentTarget.value = String(s.reviewRounds ?? 5);
+              return;
+            }
+            void apply({ reviewRounds: Number(text) });
+          }}
+          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+        />
+      </div>
+      <div className="settings-cmd-row">
+        <div className="settings-cmd-text">
+          <strong>This project&rsquo;s own settings</strong>
+          <span className="hint">Changing them needs project:admin over the project. Reset drops them, so the instance default applies.</span>
+        </div>
+        <Button size="sm" variant="ghost" onClick={() => apply({}, true)}>Reset</Button>
+      </div>
+    </section>
+  );
+}
+
+/** The review page of one hosted project (a tab of the project's operations). */
+export function ProjectReviewTab({ projectId }: { projectId: string }) {
+  const toast = useToast();
+  const enc = encodeURIComponent(projectId);
+  const review = useAsync<DevReviewState>(
+    () => get<DevReviewState>(`/web/projects/review?projectId=${enc}`),
+    [projectId],
+    [`project:${projectId}`, 'reviews'],
+  );
+  const nodes = useAsync<{ nodes: ScopeNode[] }>(
+    () => get<{ nodes: ScopeNode[] }>(`/web/graph?tier=project&projectId=${enc}&level=4`).catch(() => ({ nodes: [] as ScopeNode[] })),
+    [projectId],
+    [`project:${projectId}`],
+  );
+
+  const rule = useFindingRuling({
+    path: '/web/projects/review/rule',
+    review: review.data?.readiness.agentReview,
+    scope: { projectId },
+    reload: () => review.reload(),
+  });
+
+  async function approve() {
+    await post<DesignReview>('/web/projects/review/approve', { projectId });
+    toast.ok('Approved');
+    review.reload();
+  }
+  async function lock() {
+    await post('/web/projects/lock', { projectId });
+    toast.ok(`Locked ${projectId}`);
+    review.reload();
+  }
+
+  return (
+    <AsyncView state={review}>
+      {(r) => {
+        const approved = designApproved(r);
+        const blocking = blockingCount(r);
+        const blockLine = approveBlockLine(r);
+        return (
+          <div className="stack-lg">
+            <section className="stack-sm">
+              <ReviewLinkNote projectId={projectId} />
+              <div className="row-actions">
+                <h4>Review the design</h4>
+                {approved ? <Badge tone="ok">approved</Badge> : <Badge tone="warn">not ready to lock</Badge>}
+              </div>
+              <p className="hint">{baselineLine(r)}</p>
+              <ChangedSpecs projectId={projectId} review={r} nodes={nodes.data?.nodes ?? []} />
+              {r.readiness.missing.length > 0 && <p className="hint">Before the lock can run: {r.readiness.missing.join(' ')}</p>}
+              <div className="row-actions">
+                {offersApprove(r) && (
+                  <AsyncButton variant="primary" action={approve} onError={toast.bad} disabled={blocking > 0}>
+                    Approve
+                  </AsyncButton>
+                )}
+                {offersApprove(r) && blockLine && <span className={blocking > 0 ? 'hint review-blocked' : 'hint'}>{blockLine}</span>}
+                {r.readiness.ready && (
+                  <AsyncButton variant="primary" action={lock} onError={toast.bad}>
+                    Lock
+                  </AsyncButton>
+                )}
+              </div>
+              {offersApprove(r) && <p className="hint">Approving needs approval:decide over this project. The lock does not validate or approve anything itself: it carries out an approval.</p>}
+            </section>
+            <AgentReviewSection review={r} nodes={nodes.data?.nodes ?? []} rule={rule} />
+            <section className="stack-sm">
+              <h4>Approval settings</h4>
+              <ProjectApprovalSettings projectId={projectId} settings={r.readiness.settings} onChanged={review.reload} />
+            </section>
+            <section className="stack-sm">
+              <h4>Review notices</h4>
+              <ProjectNoticeSettings projectId={projectId} />
+            </section>
+          </div>
+        );
+      }}
+    </AsyncView>
+  );
+}
+
 // ── Ops shell ────────────────────────────────────────────────────────────────
 
 const OPS_TABS = [
   { id: 'specs', label: 'Specs' },
+  { id: 'review', label: 'Review' },
   { id: 'packs', label: 'Packs' },
   { id: 'policy', label: 'Policy' },
   { id: 'producers', label: 'Producers' },
   { id: 'git', label: 'Git' },
   { id: 'transfer', label: 'Transfer' },
+  { id: 'stages', label: 'Stages' },
   { id: 'sharing', label: 'Sharing' },
   { id: 'relations', label: 'Relations' },
 ];
+
+// ── Clone and origin ─────────────────────────────────────────────────────────
+
+/** The Origin tab: where this clone came from and how the two have moved apart. */
+function OriginTab({ projectId }: { projectId: string }) {
+  const report = useAsync<OriginReport>(() => mcpCall<OriginReport>(projectId, 'sdd_origin_diff', { fields: true }), [projectId], [`project:${projectId}`]);
+  return <AsyncView state={report}>{(r) => <OriginPanel report={r} />}</AsyncView>;
+}
+
+/** The Clone action's form: new id, owner unit, depth and language; the answer is a completed clone or a pending request. */
+function CloneModal(props: { projectId: string; onClose: () => void }) {
+  const toast = useToast();
+  const units = useAsync<{ units: OrganizationUnitRecord[] }>(
+    () => get<{ units: OrganizationUnitRecord[] }>('/web/admin/org/units').catch(() => ({ units: [] as OrganizationUnitRecord[] })),
+    [],
+  );
+  const [form, setForm] = useState<CloneForm>(EMPTY_CLONE_FORM);
+  const [done, setDone] = useState<ReturnType<typeof cloneResult> | null>(null);
+  const set = (p: Partial<CloneForm>) => setForm((f) => ({ ...f, ...p }));
+  const problem = cloneProblem(form);
+
+  async function clone() {
+    const outcome = await mcpCall<CloneOutcome>(props.projectId, 'sdd_host_clone_project', cloneArgs(props.projectId, form));
+    const result = cloneResult(outcome, form.id.trim());
+    toast.ok(result.message);
+    setDone(result);
+  }
+
+  if (done) {
+    return (
+      <Modal
+        title={done.pending ? 'Clone requested' : 'Project cloned'}
+        onClose={props.onClose}
+        footer={
+          <Button variant="primary" onClick={props.onClose}>
+            Done
+          </Button>
+        }
+      >
+        <div className="stack-lg">
+          <p>{done.message}</p>
+          {done.projectId && (
+            <p>
+              <Link to={`/projects/${encodeURIComponent(done.projectId)}`}>Open {done.projectId}</Link>
+            </p>
+          )}
+          {done.unresolvedPacks.length > 0 && (
+            <div className="stack-sm">
+              <strong>Packs not resolved</strong>
+              <ul>
+                {done.unresolvedPacks.map((p) => (
+                  <li key={p}>
+                    <code>{p}</code>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {done.toReview.length > 0 && (
+            <div className="stack-sm">
+              <strong>Implementations to review</strong>
+              <ul>
+                {done.toReview.map((p) => (
+                  <li key={p}>
+                    <code>{p}</code>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      </Modal>
+    );
+  }
+
+  return (
+    <Modal
+      title={`Clone · ${props.projectId}`}
+      onClose={props.onClose}
+      footer={
+        <>
+          <Button variant="ghost" onClick={props.onClose}>
+            Cancel
+          </Button>
+          <AsyncButton variant="primary" action={clone} onError={toast.bad} disabled={!!problem}>
+            Clone
+          </AsyncButton>
+        </>
+      }
+    >
+      <div className="stack-lg">
+        <Field label="New project id">
+          <TextInput value={form.id} onChange={(id) => set({ id })} placeholder="my-clone" />
+        </Field>
+        <Field label="Owner unit">
+          {(units.data?.units.length ?? 0) === 0 ? (
+            <span className="hint">No units to choose from.</span>
+          ) : (
+            <UnitSelect units={units.data?.units ?? []} value={form.ownerUnitId} onChange={(ownerUnitId) => set({ ownerUnitId })} allowEmpty={false} placeholder="Choose the owner unit…" />
+          )}
+        </Field>
+        <Field label="Depth" hint="Implementations carries the whole design; interfaces carries contracts only.">
+          <Select
+            value={form.depth}
+            onChange={(depth) => set({ depth })}
+            options={[
+              { value: 'implementations', label: 'implementations' },
+              { value: 'interfaces', label: 'interfaces' },
+            ]}
+          />
+        </Field>
+        <Field label="Language (optional)">
+          <TextInput value={form.language} onChange={(language) => set({ language })} placeholder="e.g. rust" />
+        </Field>
+      </div>
+    </Modal>
+  );
+}
 
 export function ProjectOps() {
   const params = useParams();
@@ -991,13 +1401,20 @@ export function ProjectOps() {
   const projects = useAsync<{ projects: ProjectRecord[] }>(() => get('/web/projects'), [], ['projects']);
   const listed = projects.data?.projects ?? [];
   const self = listed.find((p) => p.id === projectId);
+  const [cloning, setCloning] = useState(false);
+  // The config view carries `clonedFrom` for a clone; absent or unreadable, the Origin tab stays hidden.
+  const config = useAsync<{ clonedFrom?: ClonedFrom } | null>(
+    () => get<{ clonedFrom?: ClonedFrom }>(`/web/projects/config?projectId=${encodeURIComponent(projectId)}`).catch(() => null),
+    [projectId],
+  );
+  const tabs = hasOrigin(config.data?.clonedFrom) ? [...OPS_TABS, { id: 'origin', label: 'Origin' }] : OPS_TABS;
 
   // The tab (and, on Specs, the open spec) live in the URL path so a view is
   // shareable and the canvas can deep-link into it. `/projects/<id>` → Specs;
   // `/projects/<id>/<tab>`; `/projects/<id>/specs/<kind>/<id…>` opens a spec,
   // the qualified id's `::` mapped to `/` path segments (so no %3A).
   const segs = splat.split('/').filter(Boolean);
-  const tab = segs[0] && OPS_TABS.some((t) => t.id === segs[0]) ? segs[0] : 'specs';
+  const tab = segs[0] && tabs.some((t) => t.id === segs[0]) ? segs[0] : 'specs';
   const selection = useMemo(() => {
     if (tab !== 'specs' || segs.length < 3) return null;
     return { kind: segs[1], id: segs.slice(2).map(decodeURIComponent).join('::') };
@@ -1022,19 +1439,28 @@ export function ProjectOps() {
           <h2>{projectId} · operations</h2>
           <MemberLinks projectId={projectId} projects={listed} />
         </div>
-        <Button variant="ghost" onClick={() => nav(`/canvas/${encodeURIComponent(projectId)}`)}>
-          Open canvas
-        </Button>
+        <div className="row">
+          <Button variant="ghost" onClick={() => setCloning(true)}>
+            Clone
+          </Button>
+          <Button variant="ghost" onClick={() => nav(`/canvas/${encodeURIComponent(projectId)}`)}>
+            Open canvas
+          </Button>
+        </div>
       </div>
-      <Tabs idBase="project-ops" label="Project sections" tabs={OPS_TABS} active={tab} onSelect={selectTab} />
+      {cloning && <CloneModal projectId={projectId} onClose={() => setCloning(false)} />}
+      <Tabs idBase="project-ops" label="Project sections" tabs={tabs} active={tab} onSelect={selectTab} />
       <TabPanel idBase="project-ops" id={tab}>
         {tab === 'specs' && <SpecsTab projectId={projectId} selection={selection} onSelectSpec={selectSpec} />}
+        {tab === 'review' && <ProjectReviewTab projectId={projectId} />}
         {tab === 'packs' && <PacksTab projectId={projectId} />}
         {tab === 'policy' && <PolicyTab projectId={projectId} />}
         {tab === 'producers' && <ProducersTab projectId={projectId} />}
         {tab === 'git' && <GitTab projectId={projectId} />}
         {tab === 'transfer' && <TransferTab projectId={projectId} />}
+        {tab === 'stages' && <StagesPanel projectId={projectId} />}
         {tab === 'sharing' && <SharingTab projectId={projectId} />}
+        {tab === 'origin' && <OriginTab projectId={projectId} />}
         {tab === 'relations' && <FamilyPanel projectId={projectId} actions={false} />}
       </TabPanel>
     </div>

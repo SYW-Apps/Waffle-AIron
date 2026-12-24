@@ -1,0 +1,59 @@
+kind: value-object
+id: staged_spec_tree
+name: StagedSpecTree
+description: >-
+  A spec tree extracted into a staging directory inside its destination and not yet swapped into
+  place: what the commit needs to finish the import, and what a caller may change in staging before
+  it does. Discarding it leaves the destination exactly as it was.
+fields:
+  - name: stagingDir
+    type: string
+    description: The staging directory holding the extracted roots, laid out as a project root
+    optional: false
+  - name: destDir
+    type: string
+    description: The project root the commit swaps the tree into
+    optional: false
+  - name: projectName
+    type: string
+    description: The project name the archive's envelope declares
+    optional: false
+  - name: roots
+    type: list<string>
+    description: >-
+      The project-relative roots extracted, '.' first, contained parts included; the commit swaps
+      exactly these into place, and anything else in staging goes with the staging directory
+    optional: false
+  - name: fileCount
+    type: int
+    description: The number of files extracted
+    optional: false
+  - name: replacing
+    type: bool
+    description: >-
+      Whether any root's destination already holds a spec tree; the commit moves each such tree
+      aside to the backup, decided per root
+    optional: false
+  - name: stateId
+    type: string?
+    description: The content state the archive's envelope stamps
+    optional: false
+  - name: approvalsDropped
+    type: list<string>
+    description: The roots whose approval records were left out of staging
+    optional: false
+  - name: parts
+    type: list<string>
+    description: The roots that are contained parts, from the envelope's parts
+    optional: false
+  - name: renamedFrom
+    type: string
+    description: >-
+      The effective id (declared, or defaulted from the name) the staged top root answered to before
+      the import's projectId replaced it; absent when nothing was replaced
+    optional: true
+methods: []
+componentClass: tree_transfer_orchestrator
+sourcePath: src/core/staged-tree.ts
+createdAt: '2026-12-12T01:12:37.160Z'
+updatedAt: '2026-12-14T19:36:14.526Z'

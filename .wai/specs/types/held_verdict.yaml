@@ -1,0 +1,46 @@
+kind: value-object
+id: held_verdict
+name: HeldVerdict
+description: >-
+  Whether the lock recorded at a commit holds at that commit, judged from git objects (never a
+  checkout): every spec and policy part matches the record by its digest, or counts as holding under
+  the digest-drift allowance. Carries the release key the commit records when it holds and whether a
+  human stands behind its lock.
+subsystem: sdd_core
+fields:
+  - name: holds
+    type: bool
+    description: Whether the lock holds at the commit
+    optional: false
+  - name: commit
+    type: string
+    description: The commit judged
+    optional: false
+  - name: key
+    type: ReleaseKey
+    description: >-
+      The release key the commit records (lock stateId and inputs digest); absent when the commit
+      records no lock
+    optional: true
+  - name: ratified
+    type: bool
+    description: >-
+      Whether the lock is final with a human behind it (LockRecord.ratified): an agent's unratified
+      lock is false
+    optional: false
+  - name: allowed
+    type: list<string>
+    description: >-
+      The spec keys and policy parts that hold only under the digest-drift allowance (digest
+      differs, bytes or parsed fields unchanged since the commit that wrote the lock record)
+    optional: false
+  - name: problems
+    type: list<string>
+    description: >-
+      Why it does not hold: no lock record, an unreadable one, each spec added, removed or changed
+      and each policy part moved since the lock, each named
+    optional: false
+methods: []
+sourcePath: src/models/stages.ts
+createdAt: '2026-12-18T10:32:26.103Z'
+updatedAt: '2026-12-18T10:32:26.645Z'

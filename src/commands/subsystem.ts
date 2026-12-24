@@ -7,6 +7,7 @@ import inquirer from 'inquirer';
 import {
   createMember,
   advanceMember,
+  describeMember,
   moveMember,
   projectConfigExists,
   projectFamily,
@@ -135,15 +136,27 @@ export async function runMemberDemote(alias: string, options: MigrationCommandOp
 }
 
 /**
- * icli_runner.runMemberUpdate — `wairon member update <alias> [--ref | --commit]
- * [--report]` (stage 8): move a git member's pinned commit, printing what
- * changed in its spec files first. Never locks.
+ * icli_runner.runMemberUpdate — `wairon member update <alias> [--description <text>]
+ * [--ref | --commit] [--report]`: set (or, empty, clear) a member's description —
+ * any member — and/or (stage 8) move a git member's pinned commit, printing what
+ * changed in its spec files first. A description alone moves no pin. Never locks.
  */
-export async function runMemberUpdate(alias: string, options: { ref?: string; commit?: string; report?: boolean }): Promise<void> {
+export async function runMemberUpdate(alias: string, options: { description?: string; ref?: string; commit?: string; report?: boolean }): Promise<void> {
   logger.header('wairon member update');
   // Step 1: an initialized project.
   requireProject();
-  // Step 2: move the pin — a dry run with --report.
+  // Steps 2-3: the description, a dry run with --report.
+  if (options.description !== undefined) {
+    const change = describeMember(alias, options.description, options.report);
+    logger.info(`${alias} description before: ${change.before === undefined ? '(none)' : JSON.stringify(change.before)}`);
+    logger.info(`${alias} description after:  ${change.after === undefined ? '(none)' : JSON.stringify(change.after)}`);
+    if (change.written) logger.success(`"${alias}" description written to .wai/project.yaml. It is outside the approval: nothing to re-lock.`);
+    else if (options.report) logger.info('Report only: nothing was written.');
+    else logger.info('The description already reads that way: nothing was written.');
+    // Step 4: no pin to move.
+    if (options.ref === undefined && options.commit === undefined) return;
+  }
+  // Step 5: move the pin — a dry run with --report.
   const advance = advanceMember(alias, options.ref, options.commit, options.report);
   // Step 3: the commits, the spec files that moved, and what the move leaves stale.
   logger.info(`${alias}: ${advance.from || '(no commit)'} → ${advance.to}${advance.ref ? ` (${advance.ref})` : ''}`);

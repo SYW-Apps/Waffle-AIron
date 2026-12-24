@@ -1,0 +1,903 @@
+id: idoctrine_rules
+name: Doctrine Rules Interface
+description: >-
+  One method per rule, named after it, in run order. Each takes the run's RuleContext, reports
+  through its addIssue, and declares the codes it reports as findings. These rules judge the
+  architecture standard's stereotype and pattern doctrine.
+component: doctrine_rules
+methods:
+  - name: portalEndpoints
+    description: >-
+      Rule portal-endpoints. A Portal binds every interface method to a concrete endpoint of its own
+      transport, when that transport requires one (transport.requiresEndpoint): every transport but
+      InProcess, whose verbs are the contract methods themselves, and Custom, whose address is
+      free-form. An abstract Portal binds none, since each implementer Portal binds its own verbs.
+      An HTTP endpoint's path placeholders (`{name}`, or a `:name` segment) bind the method's
+      parameters, so each must be closed, appear once and name a parameter of the method or a field
+      of a parameter's type (a method that states no structured params is not judged on names). An
+      HTTP endpoint's stated `status` is the success code its callers and its OpenAPI document read,
+      so it must be a standard success or redirect code (200-208, 226, 300-308) and must agree with
+      what the method answers: a 204 or a 304 carries no body, so a method that answers a value
+      cannot state it, and a redirect sends the caller on with a Location header and no body, so the
+      value a redirecting method answers is that location — a string (or a named type holding one),
+      never a record. One HTTP route binds one verb: two methods bound to the same HTTP method and
+      path — the Portal's basePath joined in, placeholders compared by position whatever their name
+      or spelling (`{id}` and `:code` are the same segment) — within one Portal, or across Portals
+      that declare the same basePath, are a duplicate route: no router can dispatch both and an
+      OpenAPI document holds one operation per path and verb. An endpoint's path is written under
+      its Portal's basePath, which is joined in front of it, so a path beginning with the basePath's
+      own whole segments (basePath /products with /products/{id}) is joined into a route that
+      repeats the prefix (/products/products/{id}): ENDPOINT_BASEPATH_REPEATED, a warning, naming
+      the joined route and both fixes — a segment prefix only, so /apiary under /api is not judged.
+    signature: 'portalEndpoints(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: MISSING_ENDPOINT
+        severity: error
+        summary: Portal method without a wire endpoint binding, on a transport that requires one
+      - code: ENDPOINT_TRANSPORT_MISMATCH
+        severity: error
+        summary: Endpoint transport does not match the Portal's transport
+      - code: ENDPOINT_PATH_PLACEHOLDER
+        severity: error
+        summary: >-
+          An HTTP endpoint path holds an unclosed placeholder, one placeholder twice, or a
+          placeholder that names no parameter of its method
+      - code: ENDPOINT_ROUTE_DUPLICATE
+        severity: error
+        summary: >-
+          Two methods bound to the same HTTP method and path (placeholders compared by position)
+          within one Portal, or across Portals declaring the same basePath
+      - code: ENDPOINT_STATUS_MISMATCH
+        severity: warning
+        summary: >-
+          An HTTP endpoint states a status that is no standard success or redirect code, or one that
+          contradicts what its method answers: a 204 or 304 for a method answering a value, or a
+          redirect for a method answering anything but the location (a string)
+      - code: ENDPOINT_BASEPATH_REPEATED
+        severity: warning
+        summary: >-
+          An HTTP endpoint's path begins with its Portal's own basePath segments, so the joined
+          route repeats the prefix (basePath /products with /products/{id} serves
+          /products/products/{id})
+  - name: nonPortalEndpoints
+    description: >-
+      Rule non-portal-endpoints. Only a Portal may carry endpoints: a method on a non-Portal
+      component's interface that declares one is publishing a block that is not the system's
+      boundary as if it were.
+    signature: 'nonPortalEndpoints(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: ARCHITECTURE_VIOLATION_NON_PORTAL_ENDPOINT
+        severity: error
+        summary: Non-Portal component method declaring an endpoint
+  - name: portalCallAuth
+    description: >-
+      Rule portal-call-auth. Hardens authenticated cross-service calls. An OUTBOUND narrative `call`
+      into ANOTHER component's Portal verb that is secured — its security being the schemes of the
+      authenticating guards (guards carrying auth) that run for the verb, else the Portal's own
+      auth, as the OpenAPI export reads it; for a cross-project call (alias::portal.verb), the
+      producer's verbSecurity for the verb, else its entry's auth — by any scheme other than `none`
+      must (a) be made by an Adapter — the client block a call to another service goes through, so
+      its transport and the credential it presents are kept in one place — and (b) declare the
+      credential source it presents via the step's `auth.from`. Absence of a source warns
+      PORTAL_AUTH_UNMET; a non-Adapter presenter warns AUTH_PRESENTER_NOT_ADAPTER. The actual secret
+      is never stored in the spec. A verb no guard secures on a Portal whose auth is none needs no
+      source. Dispatch steps (a portal's OWN inbound routing) and self-calls are not cross-service
+      calls and are excluded.
+    signature: 'portalCallAuth(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: PORTAL_AUTH_UNMET
+        severity: warning
+        summary: >-
+          A narrative call into another component's secured Portal verb (a guard's scheme, the
+          Portal's auth, or the producer's verb security) does not declare where its credential
+          loads from
+      - code: AUTH_PRESENTER_NOT_ADAPTER
+        severity: warning
+        summary: >-
+          A non-Adapter component authenticates an outbound call to a portal (external I/O must go
+          through an Adapter)
+  - name: authSourceWiring
+    description: >-
+      Rule auth-source-wiring. Resolves the credential source a narrative call presents to a secured
+      Portal verb — its security read exactly as portal-call-auth reads it: the schemes of the
+      authenticating guards (guards carrying auth) that run for the verb, else the Portal's own
+      auth; for a cross-project call (alias::portal.verb), the producer's verbSecurity for the verb,
+      else its entry's auth — so a call into a verb only a guard's scheme secures is judged too.
+      When the step's `auth.from` is a modeled reference (`component:<id>`) it must name a component
+      that exists (UNKNOWN_AUTH_SOURCE), that can hold or load a secret — an Adapter or a Store
+      (AUTH_SOURCE_NOT_PROVIDER) — and that the presenting component depends on or owns
+      (AUTH_SOURCE_UNWIRED). Opaque sources (env:/config:/vault:/free note) are design notes and are
+      never resolved; a checked `setting:<name>` source is a citation of the presenting component's
+      own setting, resolved by setting-citations (SETTING_UNDECLARED), never here; a missing source
+      is portal-call-auth's finding. Dispatch steps and self-calls are not cross-service calls and
+      are excluded.
+    signature: 'authSourceWiring(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: UNKNOWN_AUTH_SOURCE
+        severity: warning
+        summary: 'auth.from references a component: source that does not exist'
+      - code: AUTH_SOURCE_NOT_PROVIDER
+        severity: warning
+        summary: auth.from references a component that is not an Adapter or Store
+      - code: AUTH_SOURCE_UNWIRED
+        severity: warning
+        summary: 'The presenter declares a component: credential source it does not depend on or own'
+  - name: subsystemBoundaryDependencies
+    description: >-
+      Rule subsystem-boundary-dependencies. Judges every dependsOn edge that leaves its own
+      subsystem, and every one that resolves nowhere. Across subsystems the shape is client Adapter
+      → published remote Portal, OR a direct in-process edge licensed by a trustedLink declared on
+      the SOURCE subsystem (the published-Portal target requirement applies either way). A published
+      surface may also name the subsystems it serves (a publicInterfaces entry's consumers): a
+      component every one of whose entries names consumers may be depended on only from those
+      subsystems. An edge into an Adapter that its subsystem publishes as shared (reach shared) asks
+      for none of this: any component of any subsystem may make it directly, the stereotype matrix
+      judges it as an internal edge, and only the consumers its entries name are checked here
+      (CROSS_SUBSYSTEM_UNLISTED_CONSUMER). An edge into another project is judged on the contract
+      entry it resolves to (resolveSurfaceRef: a contained member's live table, a declared
+      external's pin, or a foreign snapshot). When that entry is backed by an InProcess Portal the
+      edge is a library call (reach library): any component may make it directly, no Adapter is
+      asked for, and library-calls judges it instead. Any other entry asks for the same Adapter as a
+      cross-subsystem hop, and foreign snapshots of several providers that disagree make it
+      SURFACE_REF_AMBIGUOUS. An edge into another project that does not resolve is reported once, by
+      project-boundaries, with its resolution; never here, and never as the retired
+      CROSS_TREE_REF_UNRESOLVED warning. A bare id that names nothing is
+      INVALID_DEPENDENCY_REFERENCE. Boundary rules are never relaxed by a pack profile.
+    signature: 'subsystemBoundaryDependencies(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: INVALID_DEPENDENCY_REFERENCE
+        severity: error
+        summary: dependsOn names a non-existent component
+      - code: SURFACE_REF_AMBIGUOUS
+        severity: error
+        summary: >-
+          Cross-tree dependsOn matched by surface snapshots of several providers with different
+          contracts
+      - code: CROSS_SUBSYSTEM_NON_ADAPTER
+        severity: error
+        summary: Non-Adapter component crossing a subsystem boundary
+      - code: CROSS_SUBSYSTEM_PRIVATE_ACCESS
+        severity: error
+        summary: Cross-subsystem dependency on an unpublished component
+      - code: CROSS_SUBSYSTEM_TARGET_NON_PORTAL
+        severity: error
+        summary: Cross-subsystem hop entering through a non-Portal
+      - code: CROSS_SUBSYSTEM_UNLISTED_CONSUMER
+        severity: error
+        summary: Cross-subsystem dependency on a surface published only to other subsystems
+  - name: logicDependencyClass
+    description: >-
+      Rule logic-dependency-class. Bounds an Orchestrator's dependencies by the dependencyClass it
+      declares: pure logic depends only on pure Orchestrators; read logic also on read
+      Orchestrators, Stores, Repositories, Indexes and Adapters; an Orchestrator that declares no
+      class is a workflow and may depend on anything the rest of the matrix allows. Whether read
+      logic calls a WRITE method on one of those is judged only once facade methods carry effect
+      tags.
+    signature: 'logicDependencyClass(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: DEPENDENCY_CLASS_VIOLATION
+        severity: error
+        summary: >-
+          Orchestrator depending on a component its dependencyClass does not allow: pure logic
+          depends only on pure Orchestrators; read logic also on read Orchestrators, Stores,
+          Repositories, Indexes and Adapters
+  - name: dataBlockDependencies
+    description: >-
+      Rule data-block-dependencies. Keeps the data layer facing down. A Store holds the data and is
+      its one interface: it may depend only on another Store, a backend Adapter or pure logic —
+      Indexes and Queries depend on the Store, never the reverse. An Index is an optional lookup
+      projection kept in memory over its Store's entries: it may depend on its Store and pure logic,
+      and, as an exceptional case, project another Index of the same Repository, never in a cycle.
+      It does no IO: reading data is the Store's work, so an Index depending on an Adapter is
+      INDEX_DOES_IO (an error: the read belongs on the Store, which may depend on the backend
+      Adapter). A Query is a computed read over its Store through a backend Adapter where one serves
+      it. An Adapter is a sink toward the system: it may use pure logic, but never a Store or any
+      other Orchestrator. A Registry is no data block of this matrix: it is a directory of live
+      things a Supervisor keeps, and one used as a write path to a Store is registry-shape's
+      REGISTRY_WRITE_PATH.
+    signature: 'dataBlockDependencies(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: ARCHITECTURE_VIOLATION_STORE_DEP
+        severity: error
+        summary: Store depending on anything but another Store, a backend Adapter or pure logic
+      - code: ARCHITECTURE_VIOLATION_ADAPTER_DEP
+        severity: error
+        summary: Adapter depending on a Store or on an Orchestrator that is not pure
+      - code: ARCHITECTURE_VIOLATION_INDEX_DEP
+        severity: error
+        summary: >-
+          Index depending on anything but its Store, pure logic, an Adapter (reported apart as
+          INDEX_DOES_IO) or another Index of its own Repository (never in a cycle)
+      - code: ARCHITECTURE_VIOLATION_QUERY_DEP
+        severity: error
+        summary: Query depending on anything but its Store, a backend Adapter or pure logic
+      - code: INDEX_DOES_IO
+        severity: error
+        summary: >-
+          Index depending on an Adapter: an Index is an in-memory lookup over its Store's entries
+          and does no IO — the read belongs on the Store, which may depend on the backend Adapter
+  - name: entrypointDependencies
+    description: >-
+      Rule entrypoint-dependencies. Judges the edges at the system's entry points and its process
+      layer. Portals and Observers are top-level entry points and subscribers, so nothing may depend
+      on them — and that is the edge's one finding, which is why no other matrix rule judges it; the
+      message points to the two legal shapes of a Portal over a Portal: a gateway (the variant) in
+      front of the services it guards, or two implementations of one Portal abstraction. Downward, a
+      Portal dispatches to Orchestrators and may READ through Indexes and Repository facades but
+      never reaches Store/Registry/Query or an Adapter, while an Observer forwards to one
+      Orchestrator or Supervisor over a message-bus Adapter. A View stays a passive presenter. A
+      Supervisor stays out of presentation; what it may do to the data it reaches is judged per call
+      (supervisor-shared-data), and what it owns as its supervision state by the ownership rules. A
+      component depending on a live Actor reaches it through the Actor's supervision: by depending
+      on a Supervisor that supervises it and taking the handle from it (a lookup by id, or a runner
+      checked out of a pool, needs no data component), or on a Registry such a Supervisor maintains
+      through lifecycle-effect methods when callers find live Actors by id there. A Registry the
+      Supervisor owns is its private supervision state, so a remedy never names one.
+    signature: 'entrypointDependencies(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: ARCHITECTURE_VIOLATION_PORTAL_DEP
+        severity: error
+        summary: Component depending on a Portal/Observer
+      - code: ARCHITECTURE_VIOLATION_PORTAL_FORBIDDEN_DEP
+        severity: error
+        summary: Portal/Observer reaching the data layer directly
+      - code: ARCHITECTURE_VIOLATION_VIEW_DEP
+        severity: error
+        summary: View depending on persistence layers or on logic that is not pure
+      - code: ARCHITECTURE_VIOLATION_SUPERVISOR_DEP
+        severity: error
+        summary: >-
+          Supervisor depending on a presentation block (View, FeatureComponent, RouterComponent) — a
+          Supervisor manages live processes; the data it reaches is judged per call by
+          supervisor-shared-data
+      - code: ACTOR_REACHED_WITHOUT_SUPERVISOR
+        severity: error
+        summary: >-
+          Component depending on a live Actor it does not supervise, reaching it neither through a
+          Supervisor that supervises it nor through a Registry such a Supervisor maintains — depend
+          on the Supervisor, or on that Registry
+  - name: portalWriteShortcut
+    description: >-
+      Rule portal-write-shortcut. A Portal narrative call step, declared call or dispatch-table
+      binding that reaches a write- or lifecycle-effect method on a Repository or Index directly is
+      the write shortcut: the Portal→data-facade edge is licensed for reads only, and a mutation — a
+      write, or a lifecycle change to what exists — routes through an Orchestrator that owns the
+      workflow. A dispatch step reaches its server only through a table binding, so judging every
+      binding judges each dispatch step that takes it, once, where the route is declared. Methods
+      that carry no effect tag are not judged as writes. A Portal narrative call step, declared call
+      or dispatch-table binding that reaches any other method of a Repository or Index directly —
+      anything but a write or a lifecycle change: a read, an io or none method, or one that carries
+      no effect tag — is the read shortcut: allowed for a small system, never silent. Each Portal's
+      read shortcuts are said once, as PORTAL_READ_SHORTCUT (a warning), naming each method or
+      capability that takes one; a lint.allow with its reason (why this Portal reads its data
+      directly) accepts it, covering the units it names. The recommended shape is a core layer: the
+      Portal hands the read to an Orchestrator (dependencyClass: read), which reads the data.
+    signature: 'portalWriteShortcut(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: PORTAL_WRITE_SHORTCUT
+        severity: error
+        summary: >-
+          Portal narrative call step, declared call or dispatch-table binding reaches a write- or
+          lifecycle-effect method on a Repository/Index directly — reads may shortcut, mutations
+          route through an Orchestrator (judged on effect-tagged facade methods; an untagged method
+          is not judged as a write)
+      - code: PORTAL_READ_SHORTCUT
+        severity: warning
+        summary: >-
+          A Portal reads a Repository or an Index directly (a call step, a declared call or a
+          dispatch binding): allowed for a small system with its reason as a lint.allow; otherwise
+          route the read through an Orchestrator
+  - name: patternMembership
+    description: >-
+      Rule pattern-membership. Only patterns (Repository/FeatureComponent/RouterComponent) own
+      member blocks, and every pattern owns at least one. The one building block that may own is a
+      Supervisor, which owns its supervision state and may own nothing at all; what it may own is
+      pattern-containment's question. Each claim must name a component that exists and is itself a
+      building block — patterns compose at the subsystem (L1) level, never by owning one another —
+      and a block has exactly one owner, the first pattern or Supervisor to claim it.
+    signature: 'patternMembership(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: EMPTY_PATTERN
+        severity: error
+        summary: Pattern with no owned member blocks
+      - code: BLOCK_OWNS_MEMBERS
+        severity: error
+        summary: Building block other than a Supervisor using owns
+      - code: INVALID_OWNED_MEMBER
+        severity: error
+        summary: owns names a non-existent component
+      - code: PATTERN_OWNS_PATTERN
+        severity: error
+        summary: Pattern owning another pattern
+      - code: SHARED_OWNED_MEMBER
+        severity: error
+        summary: Block owned by two owners (patterns or Supervisors)
+  - name: patternContainment
+    description: >-
+      Rule pattern-containment. Holds each owner to the containment its definition prescribes. A
+      Repository may own only Store, Index, Query and (optionally) Adapter, judged member by member,
+      and never a Registry: a Registry member that is a write path (it depends on a Store, or no
+      Supervisor keeps it) is registry-shape's REGISTRY_WRITE_PATH and never also this rule's
+      finding, while one a Supervisor keeps and that depends on no Store is a directory inside a
+      data facade and is reported here, since a directory belongs to its Supervisor. A Supervisor
+      may own only its supervision state — Stores and Registries that are its own, one hop — judged
+      member by member too. A FeatureComponent owns exactly one Orchestrator (the logic side) and
+      one or more Views (its faces — list, detail, form — sharing the one logic component), and
+      nothing else. A RouterComponent owns exactly one Portal as its facade and at least one other
+      child to route to. A counting pattern that still owns a retired member is not judged until
+      that member is migrated: its counts change with the migration, and STEREOTYPE_RETIRED is the
+      one finding.
+    signature: 'patternContainment(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: REPOSITORY_CONTAINMENT
+        severity: error
+        summary: >-
+          Repository owning a member that is not a Store, Index, Query or Adapter — a Registry a
+          Supervisor keeps included (a write-path Registry member is REGISTRY_WRITE_PATH's finding)
+      - code: FEATURE_COMPONENT_CONTAINMENT
+        severity: error
+        summary: FeatureComponent not owning exactly one Orchestrator + one or more Views
+      - code: ROUTER_COMPONENT_CONTAINMENT
+        severity: error
+        summary: RouterComponent not owning exactly one Portal facade, or owning no children to route to
+      - code: SUPERVISOR_CONTAINMENT
+        severity: error
+        summary: >-
+          Supervisor owning anything but a Store or Registry — a Supervisor owns only its
+          supervision state
+  - name: unownedBlocks
+    description: >-
+      Rule unowned-blocks. Judges the data blocks no owner (a pattern, or a Supervisor keeping its
+      supervision state) owns. A Store standing alone is the default shape for state with no lookup
+      needs and raises nothing (UNOWNED_STORE, which once warned about it, is retired): a Repository
+      earns its place only when Indexes, Queries or a backend Adapter are worth keeping private
+      behind one facade. What must never happen is folding the state into a consuming component,
+      where no spec, diagram or conformance check can see it again. A Query has no standalone form
+      at all: it computes reads over its own Repository's Store. A Registry standing alone is
+      registry-shape's question.
+    signature: 'unownedBlocks(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: UNOWNED_QUERY
+        severity: error
+        summary: Query not owned by a Repository — a Query computes reads over its own Repository's Store
+  - name: registryShape
+    description: >-
+      Rule registry-shape. A Registry is a directory of registered live things: the handle directory
+      a Supervisor keeps through lifecycle-effect calls, or one a Supervisor owns as its supervision
+      state. It holds the handles itself and writes to no Store: writes go to the Store directly,
+      the invariants a write keeps are pure logic the Store calls, and the events a write raises are
+      the workflow's (or an Observer's). So a Registry that depends on a Store, a Supervisor keeping
+      it or not, or that a Repository owns and no Supervisor keeps, is REGISTRY_WRITE_PATH, an
+      error: its methods belong on the Store, and `wairon doctor --fix` folds them there — contract
+      and implementation methods with their narratives and code linkage, every reference to the
+      Registry retargeted to the Store, the Registry's specs deleted. A write-path Registry a
+      Repository owns is this rule's one finding, never also REPOSITORY_CONTAINMENT; a Registry a
+      Repository owns that a Supervisor keeps and that depends on no Store is a directory inside a
+      data facade, and that is REPOSITORY_CONTAINMENT's finding, since a directory belongs to its
+      Supervisor. A Registry standing alone that no Supervisor keeps and that depends on no Store is
+      REGISTRY_UNSUPERVISED, a warning recoded from REGISTRY_WITHOUT_STORE since 7.0.0: either it
+      holds the records itself — a mistyped Store: retype it Store with its honest durability — or
+      it is a directory nobody keeps — have the Supervisor whose live things it lists maintain it
+      through lifecycle-effect calls, or own it. An abstract Registry holds a contract and no state
+      and is never judged: each implementing Registry is. ARCHITECTURE_VIOLATION_REGISTRY_DEP, which
+      once held a write-path Registry to its Store, a backend Adapter and pure logic, is retired
+      with the write path itself.
+    signature: 'registryShape(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: REGISTRY_WRITE_PATH
+        severity: error
+        summary: >-
+          A Registry that depends on a Store, a Supervisor keeping it or not, or that a Repository
+          owns and no Supervisor keeps — a write path, retired in 7.0: its methods belong on the
+          Store, and `wairon doctor --fix` folds them there
+      - code: REGISTRY_UNSUPERVISED
+        severity: warning
+        summary: >-
+          Standalone Registry that no Supervisor keeps and that depends on no Store — a mistyped
+          Store holding the records itself, or a directory nobody maintains
+  - name: memberVisibility
+    description: >-
+      Rule member-visibility. A component may depend on a block within its own group (it is the
+      owner, or a sibling member of the same owner), on any pattern facade, or on a standalone block
+      — never on a block privately owned by ANOTHER pattern, which must be reached through that
+      pattern's facade. A Store or Registry a Supervisor owns is that Supervisor's supervision state
+      and nobody else depends on it: a component that does is the intruder, and the finding is
+      reported on it, naming the Supervisor and the state. A retired depending component is skipped,
+      as everywhere in this family.
+    signature: 'memberVisibility(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: VISIBILITY_VIOLATION
+        severity: error
+        summary: Dependency on a block privately owned by another pattern
+      - code: SUPERVISION_STATE_INTRUSION
+        severity: error
+        summary: >-
+          Dependency on a Store or Registry a Supervisor owns as its supervision state — reported on
+          the intruder, naming the Supervisor and the state
+  - name: facadeForwarding
+    description: >-
+      Rule facade-forwarding. A Repository facade method with an authored narrative must be pure 1:1
+      forwarding: exactly one call step, targeting one of the pattern's owned members. Anything else
+      is logic living on the facade — move it into a member block, or acknowledge a deliberate
+      exception via lint.allow.
+    signature: 'facadeForwarding(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: FACADE_FORWARDING
+        severity: warning
+        summary: Pattern facade narrative is not a single call to an owned member
+  - name: projectBoundaries
+    description: >-
+      Rule project-boundaries. The one judge of every cross-project reference the bound project
+      writes (every project is a crate of its own, reached only through its L0 exports and only as a
+      dependency it declared). It reads each of the project's own references from the project graph
+      — `::` forms and bare names bound through `use` imports alike — takes its resolution from
+      resolveCrossProject, decided before any severity from the project's own files alone, and
+      reports every outcome but resolved once, carrying the resolution: forbidden is
+      EXTERNAL_UNDECLARED (the reference reaches a project the referrer declares neither as a member
+      nor as an external, or names a first segment that is none of its subsystems, aliases or
+      foreign providers); missing is EXTERNAL_NOT_EXPORTED (the producer's table — a contained
+      member's live one, or the external's pin — has no public name covering the referrer, or not
+      the used method, or exports the type only inside a signature's closure); an ambiguous import
+      is IMPORT_AMBIGUOUS (two imports supply one bare name: two explicit `use` names, or two `*`
+      with no explicit one — name it `alias::name` or narrow a `use`); unavailable is
+      EXTERNAL_CHECK_UNAVAILABLE (a member absent on disk, or a deprecated form naming no alias —
+      never a pass); unpinned (an alias holding no pin: never pinned, or its lock entry's snapshot
+      file missing or unreadable) is not reported per reference: this rule reports EXTERNAL_UNPINNED
+      (error) once per alias, with the problem and the specs using it, so the owner's gate alone
+      says it and the family composition reports no second one. A bare name no import supplies is
+      not this rule's: it is the unresolved-reference finding it always was, with
+      rule_context.importHint appended. A trustedLinks entry naming a subsystem of another project
+      (`alias::sub`) is TRUSTED_LINK_CROSSES_PROJECT: a sanctioned fast lane stays inside one
+      project. An undeclared, unexported or ambiguous reference is an error, since the owner's gate
+      judges it exactly; a reference is never left to a parent's verdict.
+    signature: 'projectBoundaries(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: EXTERNAL_UNDECLARED
+        severity: error
+        summary: >-
+          A reference reaches another project the referring project declares neither as a member nor
+          as an external, or names a first segment that is none of its subsystems, aliases or
+          foreign providers
+      - code: EXTERNAL_NOT_EXPORTED
+        severity: error
+        summary: >-
+          A reference reaches another project at anything but a public name, or a member of one,
+          whose audience covers the referrer
+      - code: TRUSTED_LINK_CROSSES_PROJECT
+        severity: error
+        summary: A trustedLinks entry names a subsystem of another project
+      - code: EXTERNAL_CHECK_UNAVAILABLE
+        severity: warning
+        summary: >-
+          A reference into another project has nothing to be judged against: a member absent on
+          disk, or a deprecated form naming no alias
+      - code: IMPORT_AMBIGUOUS
+        severity: error
+        summary: >-
+          Two `use` imports supply one bare name: two explicit names, or two `*` imports with no
+          explicit one
+      - code: EXTERNAL_UNPINNED
+        severity: error
+        summary: >-
+          A project uses a git or hosted external or member that holds no pin (never pinned, or its
+          snapshot file missing or unreadable): nothing records what its design is judged against
+  - name: supervisorSharedData
+    description: >-
+      Rule supervisor-shared-data. A Supervisor keeps its own supervision state (the Stores and
+      Registries it owns) with full read and write, but data it does not own is shared: a Supervisor
+      narrative call step or declared call that reaches a method of a Store, Registry, Repository,
+      Index or Query the Supervisor does not own is legal only when that method declares effect read
+      or lifecycle. A write — or a method that declares no effect — goes through a workflow: the
+      Supervisor depends on the Orchestrator that does it. A read on behalf of a request still
+      passes; in practice the paired write is what forces the workflow out, and the read moves with
+      it.
+    signature: 'supervisorSharedData(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: SUPERVISOR_WRITE_SHORTCUT
+        severity: error
+        summary: >-
+          Supervisor narrative call step or declared call reaches a method of a data component it
+          does not own whose declared effect is neither read nor lifecycle — writes to shared data
+          route through an Orchestrator
+  - name: lifecycleEffectClosure
+    description: >-
+      Rule lifecycle-effect-closure. A lifecycle-effect method may create, destroy, or (un)register
+      an entity's existence or membership, never modify its domain fields — and the effect is closed
+      under composition: its narrative steps and declared calls may call only read- and
+      lifecycle-effect methods besides its construction and local steps. A call step or declared
+      call to a write-effect method from a lifecycle-effect method is a declaration error: the
+      method is a write, or the write belongs to a workflow beside it. Called methods that declare
+      no effect are not judged.
+    signature: 'lifecycleEffectClosure(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: LIFECYCLE_CALLS_WRITE
+        severity: error
+        summary: >-
+          Lifecycle-effect method whose narrative or declared calls call a write-effect method — the
+          lifecycle effect is closed under composition
+  - name: libraryCalls
+    description: >-
+      Rule library-calls. Judges every library call: an edge from any component to an exported
+      InProcess Portal of another project (reach library), and each call step, register step or
+      declared `calls` entry that reaches one of its verbs. No Adapter is required; two honest
+      checks replace it. Purity: a component whose dependencyClass is pure may call only library
+      verbs whose effect is none, and one whose class is read only verbs whose effect is none or
+      read; a verb whose effect is io, write or lifecycle, or undeclared, is out of their reach (a
+      workflow, with no dependencyClass, may call anything). The language bridge: a Portal with no
+      abi is a native API in its producer's targetLanguage, so a caller in a project of another
+      targetLanguage needs a binding (declare abi on the producer, or put a network Portal in
+      front). Within one project nothing changes: a sibling subsystem's InProcess Portal is reached
+      through a client Adapter or a trustedLink, as subsystem-boundary-dependencies judges. Wrapping
+      a volatile third-party API in an Adapter stays a recommended pattern, never reported.
+    signature: 'libraryCalls(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: LIBRARY_CALL_IMPURE
+        severity: error
+        summary: >-
+          Pure or read logic calls a library verb whose declared effect it may not reach (io, write,
+          lifecycle, or undeclared)
+      - code: LANGUAGE_BRIDGE_MISSING
+        severity: error
+        summary: A native-ABI InProcess library (no abi) is called from a project of another targetLanguage
+  - name: abstractionShape
+    description: >-
+      Rule abstraction-shape. An abstraction is a component marked abstract: it holds a contract
+      several other components implement, and callers depend on it, never on an implementer. The
+      mark stands on a Portal, Orchestrator, Supervisor, Actor, Store, Index, Query, Registry or
+      Adapter, and never on an Observer (reached by its topic), a pattern or a UI block. An abstract
+      Portal states only its verbs: transport, endpoints, auth, basePath, dispatch and invokedBy
+      belong to each implementer Portal, which binds its own, and an abstract Portal never omits a
+      verb: its contract is complete. An abstraction's own L4 carries code linkage only, the
+      sourcePath of the file declaring the interface, trait or Protocol and, per method, the symbol
+      naming the member (an abstraction's implementation has no symbol of its own): no narrative,
+      intent, calls or reaches, because its methods are realized by declaration and its behaviour
+      lives in the implementers — except a reach of a runtime entry (external_system_kind runtime),
+      a working library the declaration itself uses (async-trait on a Rust trait), which documents
+      the stack and is no behaviour. In a language or codebase that uses one, an abstract class is
+      such a declaration too, whatever constructor, helpers or default bodies it also holds: the
+      design reads only the signatures it declares for the contract's methods, and never models a
+      body there or lets an implementer inherit one, since each implementer realizes every method of
+      its contract in its own code (UNREALIZED_METHOD otherwise).
+    signature: 'abstractionShape(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: ABSTRACT_NOT_ALLOWED
+        severity: error
+        summary: abstract on an Observer, a pattern or a UI block
+      - code: ABSTRACT_PORTAL_BINDS
+        severity: error
+        summary: >-
+          An abstract Portal declaring a transport, endpoints, auth, basePath, dispatch, invokedBy,
+          guards or errors
+      - code: ABSTRACTION_HAS_BEHAVIOUR
+        severity: error
+        summary: >-
+          An abstraction's L4 carries a narrative, an intent, calls or a reach of anything but a
+          runtime entry: it carries code linkage only
+  - name: abstractions
+    description: >-
+      Rule abstractions. Judges an abstraction against what implements it. A contract realizes an
+      abstraction by declaring it in implements, and an abstraction's own contract may implement
+      abstractions in turn (Animal, Dog, GoldenRetriever): it is exploded, declaring every method of
+      what it implements (implements-contracts holds it at every level), so each abstraction is one
+      complete contract and nothing inherits, and a concrete component is never implemented
+      (IMPLEMENTS_NOT_ABSTRACT). The chain is read through ctx.abstractionsOf and
+      ctx.implementersOf, the two cycle-safe queries every rule shares; an implements path that
+      returns to its start, the component itself included, is a cycle (ABSTRACTION_CYCLE), and a
+      member of one is judged by no other check here. An abstraction needs a concrete implementer,
+      direct or through the abstractions below it, unless it, or an abstraction below it, is
+      exported with role implement for other projects to implement (several L4 implementations of
+      one component's contract serve one engine per deployment, and need no abstraction); each
+      implementer, abstract or concrete, is the same stereotype as the abstraction it implements and
+      is owned by the same owner (both unowned, or both owned by the same pattern), judged on each
+      direct edge and so on every edge of the chain. An abstraction implemented from another
+      subsystem must be published by its own subsystem with role implement, honouring the entry's
+      consumers (ABSTRACTION_UNPUBLISHED), since a subsystem's components are reached by others only
+      through what it publishes. A contract implementing more than one abstraction is legal and the
+      exception, one vendor client serving two roles; an entry that is an ancestor of another entry
+      of the same contract is no second role and is not counted. What an implementing contract must
+      declare, its effects and its omissions are implements-contracts' own, and where the mark may
+      stand is abstraction-shape's.
+    signature: 'abstractions(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: ABSTRACTION_UNIMPLEMENTED
+        severity: error
+        summary: >-
+          An abstraction with no concrete implementer, direct or through the abstractions below it,
+          when neither it nor an abstraction below it is exported with role implement
+      - code: ABSTRACTION_SINGLE_IMPLEMENTER
+        severity: notice
+        summary: >-
+          An abstraction with exactly one concrete implementer, direct or through the abstractions
+          below it, unless it or an abstraction below it is exported with role implement: several L4
+          implementations of one component's contract suffice for one engine behind it
+      - code: ABSTRACTION_STEREOTYPE_MISMATCH
+        severity: error
+        summary: An implementer whose stereotype differs from its abstraction's
+      - code: ABSTRACTION_CONTAINMENT
+        severity: error
+        summary: >-
+          An implementer not owned by the abstraction's owner: both unowned, or both owned by the
+          same pattern
+      - code: ABSTRACTION_MULTIPLE
+        severity: notice
+        summary: >-
+          A contract implementing more than one abstraction or extension point that is not an
+          ancestor of another entry of the same contract: legal and the exception; keep it to one
+          responsibility serving several roles, and document it with a lint.allow and a reason
+      - code: ABSTRACTION_CYCLE
+        severity: error
+        summary: >-
+          An implements path returns to its start, a component implementing itself included:
+          abstractions form a chain, never a loop
+      - code: ABSTRACTION_UNPUBLISHED
+        severity: error
+        summary: >-
+          An abstraction implemented from another subsystem that its own subsystem does not publish
+          with role implement, or publishes only to consumers that leave the implementing subsystem
+          out
+  - name: abstractionBypass
+    description: >-
+      Rule abstraction-bypass. Callers depend on the abstraction, so a call step, declared call or
+      dispatch binding that reaches, on a concrete implementer directly, a method any abstraction it
+      implements declares, directly or through the chain (ctx.abstractionsOf), skips the
+      substitution: the caller stops working when an implementer is added or replaced. Only a
+      concrete target is judged: calling a narrower abstraction (`dog.eat` on an abstract Dog) is
+      the substitution itself, never a bypass. Calling a method only the implementer declares is its
+      own extra and is fine, and an implementer's own narrative may call its own methods. A
+      decorator, an implementer that also depends on its abstraction and calls it, is legal: its
+      call lands on the abstraction, not on a concrete implementer, and the walk terminates. A
+      Portal over a Portal stays refused by entrypoint-dependencies, which is why a Portal
+      abstraction is judged by parity rather than by calls.
+    signature: 'abstractionBypass(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: ABSTRACTION_BYPASSED
+        severity: warning
+        summary: >-
+          A call step, declared call or dispatch binding reaches, on a concrete implementer
+          directly, a method an abstraction it implements declares, at any level of the chain;
+          calling the implementer's own extra method, or a narrower abstraction, is fine
+  - name: abstractionFindings
+    description: >-
+      Rule abstraction-findings. The finding codes an abstraction's method declares are what a
+      caller of the abstraction may meet, and only some implementers need raise each (one carrier
+      takes several parcels in a shipment, another refuses them): a code stands when at least one
+      concrete implementer, direct or through the chain (ctx.implementersOf), declares it on its own
+      method of that name, whose code finding-realization then holds to it, and one that none
+      declares is ABSTRACTION_FINDING_UNRAISED. An abstract implementer declaring it raises nothing.
+      An abstraction nothing concrete implements yet (abstractions reports it), or one other
+      projects implement (it, or an abstraction below it, exported with role implement), is not
+      judged. A code only an implementer declares is that implementer's own, a special state of one
+      carrier, and is never reported: the abstraction need not grow with each implementer.
+    signature: 'abstractionFindings(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: ABSTRACTION_FINDING_UNRAISED
+        severity: warning
+        summary: >-
+          A finding code an abstraction's method declares that no concrete implementer, direct or
+          through the chain, declares on that method: callers would handle a code nobody raises; a
+          code only an implementer declares is its own and is never reported
+  - name: verbScopes
+    description: >-
+      Rule verb-scopes. A contract method's scopes are what a caller's credential must grant, so
+      each must be offered by a scheme that runs for that verb: the schemes of the authenticating
+      guards (guards carrying auth) of the Portal's pipeline that run for the verb, else, when none
+      does, the Portal's own auth — for every scheme kind, not only oauth2 (OpenAPI 3.1 allows role
+      lists). A dispatch table entry on a generic dispatch Portal may declare scopes too
+      (dispatch_binding.scopes): they are the capability's scopes, judged exactly as a verb's
+      against the schemes that run for the capability (a guard's verbs may list capabilities). A
+      scope on a method of a non-Portal contract has no scheme at all and is reported the same way.
+      An abstract Portal binds no auth, so its verbs' scopes are never judged on the abstraction:
+      implements-contracts holds every implementer Portal that restates the verb to the same scopes
+      (IMPLEMENTS_MISMATCH), and this rule keeps judging those scopes, as each concrete Portal's
+      own, against that Portal's schemes.
+    signature: 'verbScopes(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: SCOPE_UNDECLARED
+        severity: error
+        summary: >-
+          A verb's or dispatch capability's scope that no scheme running for it (an authenticating
+          guard's auth, else the Portal's auth) lists, or a scope on a method of a non-Portal
+          contract
+  - name: failureMapping
+    description: >-
+      Rule failure-mapping. A Portal's errors map failure values to transport statuses. A failure
+      value is a value of the failure type E of a verb's returns result<T, E> (async or not): an
+      enum's values, or the values of a kinded value-object's discriminator enum. A failure type
+      another project owns (`alias::name`, or a bare name a `use` imports) is read the same way
+      where its producer is held: a producer composed live in the run's family scan (a contained
+      member or a `../` path producer, which the pins never hold) live, as implements-contracts
+      reads a member's extension point — the member's project export table (exportTables, through
+      the family graph's aliases), the type entry by public name, and the type it names among the
+      scan's types; a pinned producer (a hosted or git external or project member) from its pinned
+      snapshot, its surface_type_def by public name. Only a producer neither pinned nor in the scan
+      (or whose pin is missing or unreadable), or a type it does not hold as an enum or kinded
+      value-object, leaves that type's values unknown, and the suspension is narrow, never the whole
+      Portal's: a mapped code no readable type of the Portal holds is left unjudged (never
+      ERROR_CODE_UNKNOWN) only because a verb, capability or guard carrying that unread type might
+      hold it, and the unread type's own values raise no ERROR_UNMAPPED, being unknown; every code a
+      readable type holds is judged as always, and every verb, capability and guard whose type was
+      read keeps all its checks. On a generic dispatch Portal each capability is a verb, as
+      guard-bindings and the surface projector treat it: its failure values are those of the method
+      its dispatch binding targets. The values of a guard method's failure type count for every verb
+      (or capability) the guard runs for. findings are a validator-style method's codes and are
+      never failure values. Each mapped code must be such a value of a verb or capability the Portal
+      serves or of a guard that runs for one; each status must be one the Portal's transport has —
+      an HTTP status 400-599, a gRPC status name, a JSON-RPC error code (an integer), a CLI exit
+      code 1-255 — and a Portal whose transport is any other takes no mapping. A code answers one
+      status, so one code mapped twice on a Portal is ERROR_CODE_DUPLICATE (error), whatever the
+      statuses, reported once with the first entry and judged no further. A failure value no entry
+      maps answers the transport's default failure, which is said as a notice, an expectation held
+      back while the subsystem is designed only to components (the depth gate, at interfaces): a
+      verb's own value once per verb, at the verb; a guard's value once per guard on the Portal, at
+      the guard entry, naming the verbs it runs for — never repeated for each verb the guard covers.
+      Errors on a non-Portal are portal-fields' UNEXPECTED_PORTAL_FIELD, and on an abstract Portal
+      abstraction-shape's ABSTRACT_PORTAL_BINDS, so neither is judged here.
+    signature: 'failureMapping(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: ERROR_CODE_UNKNOWN
+        severity: warning
+        summary: >-
+          A Portal's errors entry maps a code that is no value of the failure type of a verb it
+          serves, of the method a dispatch capability it serves targets, nor of a guard method that
+          runs for a verb or capability
+      - code: ERROR_MAPPING_TRANSPORT
+        severity: error
+        summary: >-
+          A Portal's errors entry on a transport that takes no mapping (only HTTP, gRPC, JSONRPC and
+          CLI do), or a status that is not one of the transport's (HTTP 400-599, a gRPC status name,
+          an integer JSON-RPC code, CLI exit 1-255)
+      - code: ERROR_UNMAPPED
+        severity: notice
+        summary: >-
+          A failure value of a verb or capability the Portal serves (once per verb), or of a guard
+          that runs for one (once per guard), that no errors entry maps: it answers the transport's
+          default failure
+      - code: ERROR_CODE_DUPLICATE
+        severity: error
+        summary: 'A Portal''s errors map one code twice: a code answers one status'
+  - name: pureLogicSettings
+    description: >-
+      Rule pure-logic-settings. Pure logic takes no settings: a value it needs comes in as a
+      parameter from its caller, so it stays a function of its arguments and is the same in every
+      deployment. A pure Orchestrator (dependencyClass pure) that declares settings is reported,
+      naming each setting and the parameter it should become (SETTING_ON_PURE_LOGIC). Read logic,
+      workflows and every other block may declare settings; which ones a shared value belongs on is
+      the author's (a shared Adapter for a value many components need).
+    signature: 'pureLogicSettings(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: SETTING_ON_PURE_LOGIC
+        severity: error
+        summary: 'A pure Orchestrator declares settings: pure logic takes the value as a parameter'
+status: complete
+createdAt: '2026-09-14T06:06:55.453Z'
+updatedAt: '2026-12-23T21:38:44.601Z'

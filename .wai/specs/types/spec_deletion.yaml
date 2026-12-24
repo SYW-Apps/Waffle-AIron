@@ -62,7 +62,32 @@ fields:
       breaks, narrowed to what they use. Filled by the door that read the consumers; absent when
       none breaks.
     optional: true
+  - name: findings
+    type: list<string>
+    description: >-
+      The design findings the deletion brings, read off a rehearsal on a copy of the tree: each
+      error, warning and notice the result reports that the tree does not report now, as `<severity>
+      <CODE> [spec] message`. Empty when it brings none or the rehearsal could not run
+    optional: true
+  - name: testsSearched
+    type: bool
+    description: >-
+      Whether tests were searched for what the deletion took: false when the project declares no
+      test roots, so an empty testsToRevisit then means not searched, never none found — and the
+      answer then says how to have them searched (declare the project's test roots, paths.testRoots
+      in .wai/project.yaml), never the bare flag alone. Set whenever the deletion takes a contract,
+      an implementation or a type, even one with no method left (its module may still be imported by
+      tests); absent when it takes none of them.
+    optional: true
+  - name: released
+    type: list<SpecReference>
+    description: >-
+      Each `owns` entry naming a removed spec, held by an owner outside the removed set: the
+      deletion drops it from its owner (an owned member that goes leaves nothing to decide), so it
+      is never a dangling reference and never refuses the deletion. On a dry run, the entries it
+      would drop.
+    optional: true
 methods: []
 sourcePath: src/core/authoring.ts
 createdAt: '2026-09-24T22:20:44.394Z'
-updatedAt: '2026-10-09T00:25:01.272Z'
+updatedAt: '2026-12-01T20:18:05.677Z'

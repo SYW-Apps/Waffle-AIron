@@ -1,7 +1,10 @@
 import { files } from '../io/index.js';
 import * as path from 'path';
 import * as hostUpgrade from './adapters/upgrade.js';
-import { migratePermissionModel, run as migrateRetiredValues } from './migration.js';
+import { readVersion, writeVersion } from './instance-version-store.js';
+import { copyDataDir, discardDataDir } from './instance-backup.js';
+import { migratePermissionModel } from './migration.js';
+import { run as migrateRetiredValues } from './retired-value-migration.js';
 import type { MigrationReport } from './migration.js';
 import { upgradeMembers } from './members.js';
 import type { MemberUpgradeReport } from './members.js';
@@ -10,7 +13,7 @@ import { appendAuditEvent, effectiveAuditPolicy } from './audit.js';
 import { runWithProjectRoot } from '../utils/fs.js';
 import { WAIRON_MAJOR } from '../config/defaults.js';
 import type { TreeUpgradeReport } from './adapters/upgrade.js';
-import type { AuditEvent, HostConfig, PrincipalSubject } from './types.js';
+import type { AuditEvent, HostConfig, PrincipalSubject, TreeBehind } from './types.js';
 
 // ---------------------------------------------------------------------------
 // Data Dir Upgrade (sdd_host)
@@ -24,7 +27,7 @@ import type { AuditEvent, HostConfig, PrincipalSubject } from './types.js';
 //                                upgrade every hosted tree, register
 //                                the member records, stamp the major.
 // The trees are upgraded before the member records are registered, because a
-// v5 tree declares its members only once its legacy mounts have moved into
+// tree declares its members only once they are in
 // members. A failure stops the start; a tree already upgraded stays upgraded,
 // each family committed whole.
 // ---------------------------------------------------------------------------
@@ -77,94 +80,8 @@ export interface InstanceUpgradeReport {
   trees: HostedTreeUpgrade[];
   /** The member registration step, when it ran. */
   members?: MemberUpgradeReport;
-}
-
-// ── instance_version_store ──────────────────────────────────────────────────
-
-/** The version file of a data directory. */
-function versionFile(dataDir: string): string {
-  return path.join(dataDir, 'version.json');
-}
-
-/**
- * iinstance_version_store.read — the recorded major, or null when none is
- * recorded. A file that does not parse, or whose major is not an integer,
- * refuses with its path, so a start never guesses which major wrote the data.
- */
-export function readVersion(dataDir: string): number | null {
-  const file = versionFile(dataDir);
-  if (!files.exists(file)) return null;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(files.readText(file));
-  } catch (e) {
-    throw new Error(`${file} does not parse (${e instanceof Error ? e.message : String(e)}) — it should read { "major": <number> }`);
-  }
-  const major = (parsed as { major?: unknown } | null)?.major;
-  if (typeof major !== 'number' || !Number.isInteger(major)) {
-    throw new Error(`${file} does not hold an integer "major" — it should read { "major": <number> }`);
-  }
-  return major;
-}
-
-/** iinstance_version_store.write — record the major: a temporary file beside it, renamed over version.json. */
-export function writeVersion(dataDir: string, major: number): void {
-  const file = versionFile(dataDir);
-  files.ensureDir(dataDir);
-  const tmp = `${file}.tmp-${process.pid}`;
-  files.writeText(tmp, JSON.stringify({ major }, null, 2) + '\n');
-  files.rename(tmp, file);
-}
-
-// ── instance_backup_adapter ─────────────────────────────────────────────────
-
-/**
- * iinstance_backup_adapter.copy — copy every file of the data directory,
- * recursively, to `<dataDir>.backup-v<from>-to-v<to>-<UTC timestamp>` beside
- * it, and answer that path. A copy that fails removes what it wrote and
- * refuses with the cause, so no upgrade runs without a complete backup.
- */
-export function copyDataDir(dataDir: string, fromMajor: number, toMajor: number): string {
-  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
-  const target = `${path.resolve(dataDir)}.backup-v${fromMajor}-to-v${toMajor}-${stamp}`;
-  try {
-    files.copy(dataDir, target, { recursive: true, errorOnExist: true, force: false });
-  } catch (e) {
-    try {
-      files.remove(target);
-    } catch {
-      /* the cause below is the one to report */
-    }
-    throw new Error(`could not back up ${dataDir} to ${target}: ${e instanceof Error ? e.message : String(e)}`);
-  }
-  return target;
-}
-
-/**
- * iinstance_backup_adapter.discard — delete the data directory and every
- * `<dataDir>.backup-*` folder beside it, and answer the paths removed. Only the
- * local development server's data directory is ever discarded: the one caller
- * is resetDevDataDir, which refuses a host that is not in development mode.
- */
-export function discardDataDir(dataDir: string): string[] {
-  const dir = path.resolve(dataDir);
-  const parent = path.dirname(dir);
-  const name = path.basename(dir);
-  // Never a filesystem root: a directory with no name beside it has nothing to be a sibling of.
-  if (name === '' || parent === dir) throw new Error(`refusing to discard ${dir}: it is a filesystem root`);
-  const removed: string[] = [];
-  const targets = [dir];
-  if (files.exists(parent)) {
-    for (const entry of files.list(parent)) {
-      if (entry.startsWith(`${name}.backup-`)) targets.push(path.join(parent, entry));
-    }
-  }
-  for (const target of targets) {
-    if (!files.exists(target)) continue;
-    files.remove(target);
-    removed.push(target);
-  }
-  return removed;
+  /** The development server's served trees an older major wrote, left as they are; absent when none. */
+  behind?: TreeBehind[];
 }
 
 // ── instance_upgrade ────────────────────────────────────────────────────────
@@ -243,8 +160,12 @@ export function run(cfg: Pick<HostConfig, 'dataDir' | 'auditPolicy' | 'devMode'>
       );
     }
   }
+  // Step 11a: the development server serves the developer's own checkout, whose upgrade is the
+  // developer's to run (`wairon upgrade`, with its report and the approval it may carry): it upgrades
+  // no tree, starts on one an older major wrote, and reports it behind for the start to print and the page to offer.
+  const trailing = cfg.devMode === true ? behind(cfg) : [];
   // Step 11: run even on a current data directory, so a tree restored or imported from an older major is upgraded too.
-  const trees = upgradeTrees(cfg);
+  const trees = cfg.devMode === true ? [] : upgradeTrees(cfg);
   // Steps 12-13: only a hosted start stops on a failed tree; the development server keeps them in the report,
   // which the start prints and the web UI shows.
   const failed = trees.filter((t) => t.failure !== undefined);
@@ -269,7 +190,26 @@ export function run(cfg: Pick<HostConfig, 'dataDir' | 'auditPolicy' | 'devMode'>
     writeVersion(cfg.dataDir, to);
   }
   // Step 19.
-  return { fromMajor: from, toMajor: to, ...(backup ? { backup } : {}), ...(permissions ? { permissions } : {}), trees, ...(members ? { members } : {}) };
+  return {
+    fromMajor: from, toMajor: to, ...(backup ? { backup } : {}), ...(permissions ? { permissions } : {}), trees,
+    ...(members ? { members } : {}), ...(trailing.length > 0 ? { behind: trailing } : {}),
+  };
+}
+
+/** iinstance_upgrade.behind — the served trees an older major wrote, each family through its top, which the development server serves but never upgrades. */
+export function behind(cfg: Pick<HostConfig, 'dataDir'>): TreeBehind[] {
+  const out: TreeBehind[] = [];
+  const seen = new Set<string>();
+  for (const record of listProjectRecords(cfg.dataDir)) {
+    if (!record.rootPath || isRetiredPart(record)) continue;
+    const root = path.resolve(record.rootPath);
+    if (seen.has(root)) continue;
+    seen.add(root);
+    if (!['.wai', '.wairon'].some((dir) => files.exists(path.join(root, dir, 'project.yaml')))) continue;
+    const stand = runWithProjectRoot(root, () => hostUpgrade.standing(root));
+    if (stand.state === 'older') out.push({ root, writtenMajor: stand.writtenMajor });
+  }
+  return out;
 }
 
 /**

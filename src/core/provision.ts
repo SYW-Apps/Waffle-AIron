@@ -38,10 +38,9 @@ import {
   resolveSubsystemExports,
   resolveProjectExports,
   getSubsystemPath,
-  // The member moves (moveMountToMembers, normalizeReferences) read the graph
-  // and write through the spec repository's two maintenance writes.
+  // The member moves read the graph and write through the spec repository's
+  // maintenance writes.
   graph,
-  deleteMount,
   normalizeReferences as normalizeSpecReferences,
   rewriteReferences as rewriteSpecReferences,
   // The ONE reference-field table (see core/specs.ts). A rename drives it
@@ -56,20 +55,26 @@ import {
   type SpecRefKind,
   type WritableSpecKind,
   assertSpecsInReach,
+  assertContractsWritable,
   PartReadOnly,
   signatureFacts,
   crossProjectWriteRefusal,
   foreignSpecRefusal,
   missingSpecSentence,
 } from './specs.js';
+import { extensionPointMethods } from './reference-reader.js';
 import { aiPathsAt } from '../config/paths.js';
+// Which of a contract's implements entries name a component of this project.
+import { isLocalEntry } from './rules/read-model.js';
 // git_source_adapter (stage 8): a git member's commit resolved and fetched.
 import * as gitSource from './adapters/git-source.js';
 import { projectConfigRepository, projectConfigRepositoryAt } from '../config/project-config.js';
-import { getProjectRoot, runWithProjectRoot, ensureDir, listFilesRecursive, removeFile, renamePath, restoreFile, readsV5Forms, ignoreWriteLock } from '../utils/fs.js';
+import { getProjectRoot, runWithProjectRoot, ensureDir, listFilesRecursive, removeFile, renamePath, restoreFile, ignoreWriteLock } from '../utils/fs.js';
 import { readYamlFile, writeYamlFile } from '../utils/yaml.js';
 import { WaironError } from '../utils/errors.js';
 import { identifierProblem, reservedWordProblem } from '../models/identifiers.js';
+import { castingVoters, methodCodeNames, ownContractMethodNames, ownTypeMethodNames, siblingNamesOf, type VotingContract } from '../models/method-names.js';
+import { languageOfSourcePath } from '../models/code-model.js';
 import { aliasGrammarProblem, admits, declaredMembers, DesignDepthSchema, methodCasingFor, readExternalSource, type ExternalDeclaration, type ExternalSource, effectiveProjectId, memberLocationOf, parseMemberSource, requiredPolicies, EXTERNAL_ALIAS_RE, type InternalizeDestination, type MemberDeclaration, type MemberKind, type MemberStorage, type PackRequirement, type PackSelection, type ProjectConfig } from '../models/project.js';
 // extension_orchestrator: the installed packs a member's required packs are pinned from.
 import { listInstalledPacks, loadProjectExtensions } from './extensions.js';
@@ -77,6 +82,7 @@ import { listInstalledPacks, loadProjectExtensions } from './extensions.js';
 import { BUILTIN_PROFILES } from './rules/types.js';
 import type { InstalledPack } from './packstore.js';
 import { isNewerVersion } from '../utils/version.js';
+import { isTypeVocabulary } from '../models/type-grammar.js';
 import { rekeyAnchor, type CarriedRekey, type IdentityRename } from '../models/identity-rename.js';
 import {
   SpecIdSchema,
@@ -216,6 +222,8 @@ export function ensureProjectInitialized(fallbackName: string, id?: string, visi
     saveSystemSpec(bootstrapSystemSpec(name, now, vision));
     wroteSystem = true;
   }
+  // Step 9: .wai/.gitignore keeps the spec write lock out of git, for a project started without `wairon init` too.
+  ignoreWriteLock(paths.root());
   if (wroteConfig || wroteSystem) invalidateSpecCache();
   return { wroteConfig, wroteSystem };
 }
@@ -224,10 +232,9 @@ export function ensureProjectInitialized(fallbackName: string, id?: string, visi
 // Members (stage 3)
 //
 // A member is a project the bound project contains: declared in its
-// project.yaml `members` (or, in the v5 reading only, by a legacy L1 subsystem that
-// carries projectPath). It is never a subsystem of its parent and carries no
+// project.yaml `members`. It is never a subsystem of its parent and carries no
 // content there. These writers keep the two halves — the declaration and the
-// member project — in step, and never write the L1 mount form.
+// member project — in step.
 // ---------------------------------------------------------------------------
 
 /** Whether an existing member directory holds a part: no id, no L0 and no lock (stage 8). */
@@ -240,14 +247,11 @@ interface MemberAt {
   alias: string;
   /** The path as written, relative to the declaring root. */
   path: string;
-  form: 'members' | 'mount';
 }
 
 /**
- * The members a root declares: its `members` entries first (read through that
- * root's binding), then — in the v5 reading only — each legacy L1 mount of its own
- * spec tree whose alias `members` does not hold. A declaration with a problem,
- * or a mount whose alias `externals` also declares, is not followed.
+ * The members a root declares: its `members` entries (read through that root's
+ * binding). A declaration with a problem is not followed.
  */
 function memberDeclarationsAt(dir: string): MemberAt[] {
   let config: ProjectConfig | null = null;
@@ -257,69 +261,24 @@ function memberDeclarationsAt(dir: string): MemberAt[] {
     config = null;
   }
   const out: MemberAt[] = [];
-  const seen = new Set<string>();
   for (const member of config ? declaredMembers(config) : []) {
-    seen.add(member.alias);
     // A part (stage 8) is no chained project: its subsystems are this root's
     // own, generated, briefed and backfilled with it — never as a root of its own.
     if (member.problem || member.path === undefined || isPartDirectory(path.resolve(dir, member.path))) continue;
-    out.push({ alias: member.alias, path: member.path, form: 'members' });
-  }
-  // A legacy L1 mount (a subsystem carrying projectPath) is a wairon 5 form, read only in the v5 reading.
-  const specsDir = aiPathsAt(dir).specsDir();
-  if (!readsV5Forms() || !ioFiles.exists(specsDir)) return out;
-  for (const file of listFilesRecursive(specsDir, '.yaml')) {
-    let raw: unknown;
-    try {
-      raw = readYamlFile(file);
-    } catch {
-      continue;
-    }
-    if (!(raw && typeof raw === 'object' && 'parentSystem' in raw)) continue;
-    const pp = (raw as { projectPath?: unknown }).projectPath;
-    const id = (raw as { id?: unknown }).id;
-    if (typeof pp !== 'string' || pp.trim() === '' || typeof id !== 'string') continue;
-    if (seen.has(id) || ownGet(config?.externals, id) !== undefined) continue;
-    seen.add(id);
-    out.push({ alias: id, path: pp, form: 'mount' });
+    out.push({ alias: member.alias, path: member.path });
   }
   return out;
 }
 
 /**
- * Walk a project and every member it declares (recursively, either form),
- * invoking `onMember` for each member directory with its alias. Shared scan
- * behind the detection + backfill helpers below.
- */
-function walkMembers(projectRoot: string, onMember: (memberDir: string, alias: string) => void): void {
-  const visited = new Set<string>();
-  const walk = (dir: string): void => {
-    const resolved = path.resolve(dir);
-    if (visited.has(resolved)) return;
-    visited.add(resolved);
-    for (const member of memberDeclarationsAt(dir)) {
-      let memberDir: string;
-      try {
-        memberDir = assertContainedProjectPath(dir, member.path);
-      } catch {
-        continue; // absolute / escaping path — never touch it
-      }
-      onMember(memberDir, member.alias);
-      walk(memberDir); // recurse into the member's own members
-    }
-  };
-  walk(projectRoot);
-}
-
-/**
  * core_orchestrator.listDirectChainedSubprojects — the DIRECT members of a
- * project, one level deep: its `members` entries and, in the v5 reading only, its
- * legacy L1 mounts, each resolved inside the project root as the member's
- * directory, alias and form. An absolute or escaping path is skipped. Used by
- * layered `wairon generate` to cascade one level at a time.
+ * project, one level deep: its `members` entries, each resolved inside the
+ * project root as the member's directory and alias. An absolute or escaping
+ * path is skipped. Used by layered `wairon generate` to cascade one level at
+ * a time.
  */
-export function listDirectChainedSubprojects(projectRoot: string): { dir: string; alias: string; form: 'members' | 'mount' }[] {
-  const out: { dir: string; alias: string; form: 'members' | 'mount' }[] = [];
+export function listDirectChainedSubprojects(projectRoot: string): { dir: string; alias: string }[] {
+  const out: { dir: string; alias: string }[] = [];
   // Steps 1-2: the member declarations, `members` entries first.
   for (const member of memberDeclarationsAt(projectRoot)) {
     // Step 3: resolved inside the root; an absolute or escaping path is skipped.
@@ -329,49 +288,11 @@ export function listDirectChainedSubprojects(projectRoot: string): { dir: string
     } catch {
       continue;
     }
-    // Step 4: the member's directory, alias and form.
-    out.push({ dir, alias: member.alias, form: member.form });
+    // Step 4: the member's directory and alias.
+    out.push({ dir, alias: member.alias });
   }
   // Step 5.
   return out;
-}
-
-/** True when a member dir has a spec tree but no project.yaml (un-runnable standalone). */
-function childHasSpecsButNoConfig(childDir: string): boolean {
-  return ioFiles.exists(aiPathsAt(childDir).specsDir()) && !projectConfigRepositoryAt(childDir).exists();
-}
-
-/**
- * Detect members (recursively, either declaration form) that have specs but
- * no project.yaml — the state that makes a member un-runnable standalone
- * (`wairon` reports "No wairon project found"). Pure read; returns the member
- * dirs. Used by the doctor report to point the user at `--fix`.
- */
-export function findChainingSubprojectsMissingConfig(projectRoot: string): string[] {
-  const missing: string[] = [];
-  walkMembers(projectRoot, (memberDir) => {
-    if (childHasSpecsButNoConfig(memberDir)) missing.push(memberDir);
-  });
-  return missing;
-}
-
-/**
- * Backfill a missing project.yaml on any member that has a spec tree but no
- * project config, declaring its alias as its project id. Existing specs are
- * never touched. Returns the member dirs repaired. Used by `wairon doctor --fix`.
- */
-export function backfillChainedSubprojectConfigs(projectRoot: string): string[] {
-  const backfilled: string[] = [];
-  walkMembers(projectRoot, (memberDir, alias) => {
-    if (childHasSpecsButNoConfig(memberDir)) {
-      runWithProjectRoot(memberDir, () => {
-        // A member is identified by the alias its parent declares it under.
-        ensureProjectInitialized(alias, alias);
-      });
-      backfilled.push(memberDir);
-    }
-  });
-  return backfilled;
 }
 
 /**
@@ -528,6 +449,11 @@ function siblingProblem(relPath: string, root: string, memberDir: string): strin
  */
 function assertDeclarable(alias: string, declaration: { source: string; description?: string }): void {
   const config = projectConfigRepository.load();
+  // The declaration is written into the project's own `.wai/project.yaml`: without one the write would
+  // fail after the member's folders were made, so it is refused here, before anything is.
+  if (config === null) {
+    throw new WaironError(`Refusing to create the member "${alias}": this project has no .wai/project.yaml to declare it in. Create the project's configuration first (wairon init, or wairon doctor --fix). Nothing was written.`);
+  }
   if (ownGet(config?.externals, alias) !== undefined) {
     throw new WaironError(`Refusing to create the member "${alias}": \`externals\` already declares "${alias}", and one alias names one project. Nothing was written.`);
   }
@@ -609,6 +535,8 @@ function createGitMember(alias: string, source: ExternalSource, description: str
   const url = source.git!;
   // Step 7: the commit — given, else the default branch head now.
   const commit = source.commit ?? gitSource.resolve(url, source.ref);
+  // The declaration needs this project's configuration: refused before anything is fetched or written.
+  assertDeclarable(alias, { source: `${url}#${commit}` });
   // Step 8: fetched; the repository must already hold the member.
   const dir = gitSource.fetch(url, commit, source.dir);
   const kind = holdsProjectContent(dir) ? 'project' : 'part';
@@ -682,34 +610,6 @@ function scaffoldMemberProject(alias: string, memberDir: string, description?: s
 }
 
 /**
- * core_orchestrator.updateMember — change an existing member's declaration
- * through the project config Repository (stage 8): the write behind `doctor
- * --fix` rewriting a deprecated long-form `path` to the one location key, and
- * `member update` moving a git member's `#<commit>`. A contained source in the
- * changes is held to the containment guard. Never writes a kind: what a
- * member is follows from its content. Returns whether it wrote.
- */
-export function updateMember(alias: string, changes: MemberDeclaration): boolean {
-  // Step 1: the containment guard, on a contained path the changes carry.
-  const location = memberLocationOf(changes);
-  const contained = location !== undefined && parseMemberSource(location).storage === 'contained';
-  if (contained) {
-    const root = getProjectRoot();
-    const resolved = path.resolve(root, location);
-    let escapes = false;
-    try {
-      escapes = path.resolve(assertContainedProjectPath(root, toPosixPath(location))) === path.resolve(root);
-    } catch {
-      escapes = true;
-    }
-    // Step 4: a contained path outside the project root.
-    if (escapes) throw new WaironError(`PROJECTPATH_ESCAPE: the member "${alias}" source "${location}" resolves to ${resolved}, outside the project root`);
-  }
-  // Steps 2-3: the write, through the Repository.
-  return projectConfigRepository.updateMember(alias, changes);
-}
-
-/**
  * core_orchestrator.declareMember — declare an EXISTING project as a member of
  * the bound project: the write behind `member attach` and `member adopt`,
  * which scaffold nothing (createMember scaffolds). The containment guard comes
@@ -749,9 +649,7 @@ export function rewriteReferences(kind: WritableSpecKind, id: string, edits: Ref
 
 /**
  * core_orchestrator.moveMember — relocate a member of the bound project: move
- * its directory on disk and point its `members` entry there. A member still
- * declared by a legacy L1 mount is first moved into `members`
- * (moveMountToMembers), so wairon never rewrites the L1 form.
+ * its directory on disk and point its `members` entry there.
  */
 export function moveMember(alias: string, newPath: string): void {
   // Step 1: the graph of the bound root — the member the alias declares: a
@@ -764,7 +662,7 @@ export function moveMember(alias: string, newPath: string): void {
   }
   const member = family.nodes.find((n) => n.parent === '' && n.mountAlias === alias)
     ?? (bound?.parts.some((p) => p.alias === alias) || bound?.externals.some((e) => e.role === 'member' && e.alias === alias)
-      ? { mountForm: 'members' as const, legacyMount: null } : undefined);
+      ? true : undefined);
   // Steps 2-3: guard that the alias declares a member.
   if (!member) {
     throw new WaironError(`no member is declared under that alias: the bound project declares no member "${alias}".`);
@@ -773,23 +671,10 @@ export function moveMember(alias: string, newPath: string): void {
     moveSibling(alias, declaredAs.source.path ?? '', newPath, bound?.parts.some((p) => p.alias === alias) ?? false);
     return;
   }
-  // Step 4: a legacy declaration moves into `members` first.
-  if (member.mountForm === 'mount') {
-    // Steps 5-6: never when the mount carries a field the move cannot carry.
-    const carried = mountFieldsBeyondPath(member.legacyMount);
-    if (carried.length > 0) {
-      throw new WaironError(
-        `Refusing to move the member "${alias}": its legacy L1 mount carries ${carried.join(', ')}, which a move cannot carry `
-        + 'and never drops. Run `wairon upgrade` — its chaining migration carries them into the member plan-first — then move it.',
-      );
-    }
-    // Steps 7-8.
-    moveMountToMembers(alias);
-  }
   // Step 9: relocate the directory under the containment guard.
   const root = getProjectRoot();
   const declared = declaredMembers(projectConfigRepository.load() ?? {}).find((m) => m.alias === alias);
-  const currentPath = declared?.path ?? member.legacyMount?.projectPath ?? '';
+  const currentPath = declared?.path ?? '';
   const nextPath = toPosixPath(newPath);
   const oldDir = assertContainedProjectPath(root, currentPath);
   const newDir = assertContainedProjectPath(root, nextPath);
@@ -835,23 +720,6 @@ function moveSibling(alias: string, currentPath: string, newPath: string, isPart
   }
   projectConfigRepository.setMemberPath(alias, nextPath);
   invalidateSpecCache();
-}
-
-/**
- * The fields of a legacy mount beyond its path and description that its member
- * would have to hold — each named once, empty when a move loses nothing.
- */
-function mountFieldsBeyondPath(mount: SubsystemSpec | null): string[] {
-  if (!mount) return [];
-  const out: string[] = [];
-  if (mount.publicInterfaces.length > 0) out.push('publicInterfaces');
-  if (mount.trustedLinks.length > 0) out.push('trustedLinks');
-  if ((mount.lint?.allow ?? []).length > 0) out.push('lint');
-  for (const field of ['lifecycle', 'profile', 'targetLanguage', 'designDepth', 'ext'] as const) {
-    const value = mount[field];
-    if (value !== undefined && !(Array.isArray(value) && value.length === 0)) out.push(field);
-  }
-  return out;
 }
 
 /** Normalize a filesystem path to forward-slash form for portable storage. */
@@ -1099,6 +967,8 @@ interface Crossing {
   spec: RawSpec;
   target: string;
   position: RefPosition | 'bare-type';
+  /** Set when the reference is a contract's local `implements` entry: it crosses only to an abstraction exported with role implement. */
+  viaImplements?: boolean;
 }
 
 /**
@@ -1141,6 +1011,12 @@ function referencesOf(spec: RawSpec, wholeParams: boolean): { ref: string; posit
   return out;
 }
 
+/** The entries of an interface document's `implements`, a single string or a list as the file stores it. */
+function implementsEntriesOf(raw: { implements?: unknown }): string[] {
+  const stated = Array.isArray(raw.implements) ? raw.implements : typeof raw.implements === 'string' ? [raw.implements] : [];
+  return stated.filter((e): e is string => typeof e === 'string');
+}
+
 /** What crosses between the `inside` specs and the `outside` ones, both ways, by the ids each side declares. */
 function crossingsOf(inside: RawSpec[], outside: RawSpec[]): { out: Crossing[]; in: Crossing[]; insideIds: Set<string>; outsideIds: Set<string>; insideTargets: Set<string>; outsideTargets: Set<string> } {
   const idsOf = (specs: RawSpec[]): Set<string> => new Set(specs.filter((s) => s.kind !== 'system').map((s) => s.id));
@@ -1162,7 +1038,7 @@ function crossingsOf(inside: RawSpec[], outside: RawSpec[]): { out: Crossing[]; 
           const id = otherTypes.get(nameKey(ref));
           if (id !== undefined && !found.some((c) => c.spec === spec && c.target === id && c.position === 'bare-type')) found.push({ spec, target: id, position });
         } else if (!ref.includes('::') && other.has(ref) && position !== 'method') {
-          found.push({ spec, target: ref, position });
+          found.push({ spec, target: ref, position, ...(spec.kind === 'interface' && implementsEntriesOf(spec.raw).includes(ref) && ref !== spec.raw.component ? { viaImplements: true } : {}) });
         }
       }
     }
@@ -1198,6 +1074,13 @@ function promoteRefusals(family: ProjectFamily, insideFiles: string[], outsideFi
   for (const c of [...crossing.out, ...crossing.in].filter((x) => x.position === 'component')) {
     const target = [...inside, ...outside].find((s) => s.kind === 'component' && s.id === c.target);
     if (!target) continue;
+    // An implements entry crosses only to an abstraction its subsystem exports with role implement:
+    // an extension point for the other side to implement.
+    if (c.viaImplements) {
+      const extensionPoint = resolveSubsystemExports(String(target.raw.subsystem)).entries.some((e) => e.kind === 'component' && e.component === c.target && e.role === 'implement');
+      if (!extensionPoint) out.push(`"${c.spec.id}" implements "${c.target}", an abstraction its subsystem "${target.raw.subsystem}" does not export with role implement — publish it with role implement first, or the entry cannot cross the project boundary`);
+      continue;
+    }
     const published = resolveSubsystemExports(String(target.raw.subsystem)).entries.some((e) => e.kind === 'component' && e.component === c.target);
     if (!published) out.push(`"${c.spec.id}" uses "${c.target}", which its subsystem "${target.raw.subsystem}" does not publish — making it public is a design decision to make first`);
   }
@@ -1344,7 +1227,11 @@ export function promoteMember(alias: string, id?: string): PromoteResult {
   declareCrossingEntries(inside, outside, parentId || parentName, result);
   recordCrossingTopics(inside, outside, parentId || parentName, result);
   // Step 10 (declare): the new project declares the parent as its external when it references it.
-  if (crossing.out.length > 0 || qualified.out.length > 0 || [...climbs.values()].some((t) => t.startsWith(`${parentId}::`))) runWithProjectRoot(dir, () => projectConfigRepository.declareExternal(parentId, {}));
+  // It is a path external, written with its source path: read live from the parent's folder, never pinned.
+  const parentRoot = getProjectRoot();
+  if (crossing.out.length > 0 || qualified.out.length > 0 || [...climbs.values()].some((t) => t.startsWith(`${parentId}::`))) {
+    runWithProjectRoot(dir, () => projectConfigRepository.declareExternal(parentId, { source: { path: toPosixPath(path.relative(dir, parentRoot)) || '.' } }));
+  }
   // Step 10 (siblings): each other project the moved specs name through the parent's members or externals, declared too.
   declareSiblings(family, inside, dir, alias, result);
   // Step 11: the parent's re-exports of the part's subsystems re-export the member.
@@ -1354,6 +1241,11 @@ export function promoteMember(alias: string, id?: string): PromoteResult {
   exportCrossings([...crossing.out, ...qualified.out], dir, alias, parentId, 'out', result);
   exportCrossings([...crossing.in, ...qualified.in], dir, alias, parentId, 'in', result);
   exportReExported(inside, dir, alias, result);
+  invalidateSpecCache();
+  // Step 21: each implements entry that crosses names the public name the producer exports the abstraction under.
+  nameImplementedAbstractions(crossing, dir, alias, parentId);
+  // Step 21 (every other reference): dependsOn, call/dispatch/register targets, declared calls, type expressions.
+  namePublicReferences([...crossing.out, ...qualified.out], [...crossing.in, ...qualified.in], dir, alias, parentId, result);
   invalidateSpecCache();
   const memberKey = graph().nodes.find((n) => n.parent === '' && n.mountAlias === alias)?.namespace;
   // Step 18 (named before the re-saves below write them): every signature text
@@ -1388,6 +1280,98 @@ export function promoteMember(alias: string, id?: string): PromoteResult {
   rebaseEscapingPaths(dir, getProjectRoot(), result);
   // Step 19: promoted; nothing locked — answered with what crossed.
   return result;
+}
+
+/**
+ * Step 21 of promoteMember: a contract's `implements` entry the respelling made
+ * `<project>::<id>` is respelled to the public name the producer's L0 table
+ * exports the abstraction under (its `as`, else the item's name) — never an
+ * internal id the table does not list.
+ */
+function nameImplementedAbstractions(crossing: { out: Crossing[]; in: Crossing[] }, memberDir: string, alias: string, parentId: string): void {
+  const publicNameOf = (target: string): string | undefined => resolveProjectExports().entries
+    .find((e) => e.kind === 'component' && e.component === target && e.role === 'implement')?.publicName;
+  const respell = (spec: RawSpec, from: string, to: string): void => {
+    if (from === to) return;
+    patchKeepingStamp(spec.file, (raw) => {
+      const list: unknown = raw.implements;
+      if (Array.isArray(list) && list.includes(from)) raw.implements = list.map((e) => (e === from ? to : e));
+      else if (list === from) raw.implements = to;
+      else return false;
+      return true;
+    });
+  };
+  // A member's contract implementing an abstraction of the parent: named by the parent's table.
+  for (const c of crossing.out.filter((x) => x.viaImplements)) {
+    const name = publicNameOf(c.target);
+    if (name !== undefined) respell(c.spec, `${parentId}::${c.target}`, `${parentId}::${name}`);
+  }
+  // A parent's contract implementing an abstraction that moved: named by the member's table.
+  for (const c of crossing.in.filter((x) => x.viaImplements)) {
+    const name = runWithProjectRoot(memberDir, () => { invalidateSpecCache(); return publicNameOf(c.target); });
+    if (name !== undefined) respell(c.spec, `${alias}::${c.target}`, `${alias}::${name}`);
+  }
+}
+
+/** The public name the bound project's L0 table exports an item under (its `as`, else the item's name); the id itself where the table lists none. */
+function publicNameIn(kind: 'component' | 'interface' | 'type', id: string): string {
+  invalidateSpecCache();
+  const entries = resolveProjectExports().entries;
+  const hit = kind === 'type'
+    ? entries.find((e) => e.kind === 'type' && e.typeDef === id)
+    : kind === 'interface'
+      ? entries.find((e) => e.interface === id)
+      : entries.find((e) => e.kind === 'component' && e.component === id);
+  return hit?.publicName ?? id;
+}
+
+/**
+ * Step 21 of promoteMember, for every reference the respelling wrote across the
+ * boundary: a whole-value reference (dependsOn, a call, dispatch or register
+ * target, a declared call, an interface or type position) or a qualified token
+ * of a type expression naming `<producer>::<id>` is respelled to the public
+ * name the producer's L0 table exports the item under, and a bare type name a
+ * member imports is respelled to the name it imports it by. Each respelling
+ * already recorded is brought to the same name.
+ */
+function namePublicReferences(out: Crossing[], into: Crossing[], memberDir: string, alias: string, parentId: string, result: PromoteResult): void {
+  type Kind = 'component' | 'interface' | 'type';
+  const asKind = (position: string): Kind | undefined => (position === 'component' || position === 'interface' || position === 'type' ? position : undefined);
+  const sides = [
+    { crossings: out, prefix: `${parentId}::`, publicOf: (k: Kind, id: string) => publicNameIn(k, id), recorded: result.memberRespelled },
+    { crossings: into, prefix: `${alias}::`, publicOf: (k: Kind, id: string) => runWithProjectRoot(memberDir, () => publicNameIn(k, id)), recorded: result.respelled },
+  ];
+  for (const side of sides) {
+    const specs = side.crossings.map((c) => c.spec).filter(unique);
+    for (const spec of specs) {
+      const bare = side.crossings.filter((c) => c.spec === spec && c.position === 'bare-type').map((c) => c.target);
+      patchKeepingStamp(spec.file, (raw) => {
+        let changed = rewriteSpecRefs(raw, (ref, position) => {
+          const kind = asKind(position);
+          if (kind === undefined || !ref.startsWith(side.prefix)) return ref;
+          return side.prefix + side.publicOf(kind, ref.slice(side.prefix.length));
+        });
+        for (const slot of typeExpressionSlots(spec.kind, raw)) {
+          const before = slot.holder[slot.key] as string;
+          let after = respellTypeNames(before, (token) => (token.startsWith(side.prefix) ? side.prefix + side.publicOf('type', token.slice(side.prefix.length)) : token));
+          for (const id of bare) {
+            const name = side.publicOf('type', id);
+            if (name !== id) after = after.replace(new RegExp(`(^|[^A-Za-z0-9_:.-])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9_:.-])`, 'g'), (_m, lead: string) => `${lead}${name}`);
+          }
+          if (after !== before) {
+            slot.holder[slot.key] = after;
+            changed = true;
+          }
+        }
+        return changed;
+      });
+    }
+    // The respellings already recorded name the same public name.
+    for (const edit of side.recorded) {
+      const kind = asKind(edit.position);
+      if (kind !== undefined && edit.to.startsWith(side.prefix)) edit.to = side.prefix + side.publicOf(kind, edit.to.slice(side.prefix.length));
+    }
+  }
 }
 
 /**
@@ -2005,17 +1989,21 @@ function unique<T>(value: T, index: number, all: T[]): boolean {
 function exportCrossings(crossings: Crossing[], memberDir: string, alias: string, parentId: string, direction: 'out' | 'in', result: PromoteResult): void {
   const targets = [...new Set(crossings.map((c) => c.target))];
   const bare = [...new Set(crossings.filter((c) => c.position === 'bare-type').map((c) => c.target))];
+  // An abstraction a contract on the other side implements is exported with role implement.
+  const implemented = new Set(crossings.filter((c) => c.viaImplements).map((c) => c.target));
   if (direction === 'out') {
-    for (const name of exportItems(targets)) result.exported.push(`${parentId} L0: ${name}`);
+    for (const name of exportItems(targets, implemented)) result.exported.push(`${parentId} L0: ${name}`);
     if (bare.length > 0) {
-      projectConfigRepositoryAt(memberDir).importNames(parentId, bare);
-      result.imported.push(`${alias}: externals.${parentId}.use gains ${bare.join(', ')}`);
+      const names = bare.map((t) => publicNameIn('type', t));
+      projectConfigRepositoryAt(memberDir).importNames(parentId, names);
+      result.imported.push(`${alias}: externals.${parentId}.use gains ${names.join(', ')}`);
     }
   } else {
-    for (const name of runWithProjectRoot(memberDir, () => exportItems(targets))) result.exported.push(`${alias} L0: ${name}`);
+    for (const name of runWithProjectRoot(memberDir, () => exportItems(targets, implemented))) result.exported.push(`${alias} L0: ${name}`);
     if (bare.length > 0) {
-      projectConfigRepository.importNames(alias, bare);
-      result.imported.push(`${parentId}: members.${alias}.use gains ${bare.join(', ')}`);
+      const names = bare.map((t) => runWithProjectRoot(memberDir, () => publicNameIn('type', t)));
+      projectConfigRepository.importNames(alias, names);
+      result.imported.push(`${parentId}: members.${alias}.use gains ${names.join(', ')}`);
     }
   }
 }
@@ -2031,12 +2019,12 @@ function localIn(key: string, project: string): string {
  * already exports through the L0. Each entry is added only when missing, at
  * the audience a family sees (`project`).
  */
-function exportItems(ids: string[]): string[] {
+function exportItems(ids: string[], implemented: ReadonlySet<string> = new Set()): string[] {
   if (ids.length === 0) return [];
   invalidateSpecCache();
   const system = loadSystemSpec();
   if (!system) return [];
-  const entries = [...(system.publicInterfaces ?? [])] as { from?: string; component?: string; typeDef?: string; audience?: string }[];
+  const entries = [...(system.publicInterfaces ?? [])] as { from?: string; component?: string; typeDef?: string; audience?: string; role?: string }[];
   const types = loadTypeSpecs();
   const added: string[] = [];
   for (const id of ids) {
@@ -2055,8 +2043,8 @@ function exportItems(ids: string[]): string[] {
     if (!component) continue;
     const exported = resolveSubsystemExports(component.subsystem).entries.some((e) => e.kind === 'component' && e.component === id);
     if (exported && !entries.some((e) => e.component === id)) {
-      entries.push({ from: component.subsystem, component: id, audience: 'project' });
-      added.push(`${id} (from ${component.subsystem})`);
+      entries.push({ from: component.subsystem, component: id, ...(implemented.has(id) ? { role: 'implement' } : {}), audience: 'project' });
+      added.push(`${id} (from ${component.subsystem})${implemented.has(id) ? ' with role implement' : ''}`);
     }
   }
   if (entries.length !== (system.publicInterfaces ?? []).length) {
@@ -2122,7 +2110,7 @@ export interface InternalizeResult {
 const MEMBER_WAI_GROUPS: ReadonlyMap<string, string> = new Map([
   ['project.yaml', 'project.yaml'],
   ['lock.json', 'lock'],
-  ['externals.lock.yaml', 'pins and snapshots'],
+  ['inputs.lock.yaml', 'pins and snapshots'],
   ['externals', 'pins and snapshots'],
   ['surfaces', 'legacy surfaces'],
   ['agents', 'derived outputs'],
@@ -2140,6 +2128,8 @@ const MEMBER_WAI_GROUPS: ReadonlyMap<string, string> = new Map([
   ['git.json', 'host and producer bindings'],
   ['remote.json', 'host and producer bindings'],
   ['producers.json', 'host and producer bindings'],
+  // A clone's origin record: it records the project's own clonedFrom, so it ends with the project.
+  ['origin.json', 'origin record'],
   ['variants', 'placed in this project'],
   ['packs', 'placed in this project'],
 ]);
@@ -2263,8 +2253,6 @@ export function internalizeMember(alias: string, destination: InternalizeDestina
   // What crosses the old boundary, read BEFORE anything moves.
   const intoMember = crossingReferences(family, '', member.namespace);
   const backOut = crossingReferences(family, member.namespace, '');
-  // Step 11: a legacy mount document goes first, so a moved subsystem can take its folder.
-  deleteMount(alias);
   // Step 12: every subsystem and project-level type moves in.
   const rewritten = moveMemberSpecs(scan, (ref) => intoMember.get(ref) ?? backOut.get(ref) ?? ref);
   // Step 13: what the member held for its subsystems.
@@ -2285,6 +2273,9 @@ export function internalizeMember(alias: string, destination: InternalizeDestina
   // signature text its respelled params contradict named, the re-save writing the derived one.
   rederiveSignatures(new Set(rewritten.map((s) => s.id)), result.signaturesRederived ??= []);
   for (const spec of rewritten) if (spec.kind !== 'system') normalizeSpecReferences(spec.kind, spec.id);
+  invalidateSpecCache();
+  // A consumers list still restricting a surface names the subsystems that came across the old boundary and use it.
+  restoreMovedConsumers(scan.subsystems, result);
   invalidateSpecCache();
   // Step 23.
   return result;
@@ -2541,7 +2532,7 @@ function unholdable(field: string, value: string): string | null {
     return registered ? null : `projectType ${value} not stamped on {ids}: not a subsystem profile (a project kind, or no built-in profile or loaded pack registers it)`;
   }
   if (field === 'designDepth' && !DesignDepthSchema.safeParse(value).success) {
-    return `designDepth ${value} not stamped on {ids}: not a design depth (components | interfaces | implementations | narratives)`;
+    return `designDepth ${value} not stamped on {ids}: not a design depth (components | interfaces | implementations)`;
   }
   return null;
 }
@@ -2909,8 +2900,12 @@ function respellQualifiedBack(
  * the L0 export table governs who may use a name; a part has no export table,
  * so a list that still restricts a surface must name every subsystem across
  * the old boundary that depends on it, or the demote leaves
- * CROSS_SUBSYSTEM_UNLISTED_CONSUMER behind. The subsystems added are exactly
- * the dependents the boundary's exports admitted. A list promote removed
+ * CROSS_SUBSYSTEM_UNLISTED_CONSUMER behind. A surface an export publishes with
+ * role implement is used by its IMPLEMENTERS too: a subsystem whose contract
+ * lists the abstraction in `implements` is as much its consumer as one that
+ * depends on it, and without it the implementer is left
+ * ABSTRACTION_UNPUBLISHED. The subsystems added are exactly the dependents and
+ * implementers the boundary's exports admitted. A list promote removed
  * whole is not recreated: absent is what it reads as (any subsystem of the
  * project may depend), and no durable record survives the promote to tell it
  * from a list that was never written — the promote's plan named its removal.
@@ -2919,12 +2914,20 @@ function restoreCrossingConsumers(memberSide: RawSpec[], parentSide: RawSpec[], 
   const sides: [RawSpec[], RawSpec[]][] = [[memberSide, parentSide], [parentSide, memberSide]];
   for (const [providers, consumers] of sides) {
     const dependents = consumers.filter((c) => c.kind === 'component' && typeof c.raw?.subsystem === 'string' && Array.isArray(c.raw?.dependsOn));
+    // The implementers: each contract's `implements`, held by the subsystem of the contract's component.
+    const subsystemOf = new Map(consumers.filter((c) => c.kind === 'component' && typeof c.raw?.subsystem === 'string').map((c) => [c.id, c.raw.subsystem as string]));
+    const implementers = consumers
+      .filter((c) => c.kind === 'interface' && Array.isArray(c.raw?.implements) && subsystemOf.has(c.raw?.component))
+      .map((c) => ({ subsystem: subsystemOf.get(c.raw.component)!, implements: c.raw.implements as unknown[] }));
     for (const spec of providers.filter((x) => x.kind === 'subsystem')) {
       patchKeepingStamp(spec.file, (raw) => {
         let changed = false;
         for (const entry of raw.publicInterfaces ?? []) {
           if (!Array.isArray(entry?.consumers) || entry.consumers.length === 0 || typeof entry.component !== 'string') continue;
-          const users = [...new Set(dependents.filter((c) => (c.raw.dependsOn as unknown[]).includes(entry.component)).map((c) => c.raw.subsystem as string))]
+          const users = [...new Set([
+            ...dependents.filter((c) => (c.raw.dependsOn as unknown[]).includes(entry.component)).map((c) => c.raw.subsystem as string),
+            ...(entry.role === 'implement' ? implementers.filter((i) => i.implements.includes(entry.component)).map((i) => i.subsystem) : []),
+          ])]
             .filter((sub) => sub !== spec.id && !entry.consumers.includes(sub));
           if (users.length === 0) continue;
           entry.consumers = [...entry.consumers, ...users];
@@ -2935,6 +2938,23 @@ function restoreCrossingConsumers(memberSide: RawSpec[], parentSide: RawSpec[], 
       });
     }
   }
+}
+
+/**
+ * internalizeMember's twin of the demote's restoration: the member's subsystems
+ * (`moved`) now live in this project's tree, so every specs side is read from
+ * the one tree and told apart by the subsystem each spec belongs to.
+ */
+function restoreMovedConsumers(moved: readonly string[], result: InternalizeResult): void {
+  const root = getProjectRoot();
+  const l0 = path.resolve(aiPathsAt(root).specsSystem());
+  const all = rawSpecs(ownSpecFiles(graph(), path.join(aiPathsAt(root).root(), '.none')).filter((f) => path.resolve(f) !== l0));
+  const subsystemOf = new Map(all.filter((c) => c.kind === 'component' && typeof c.raw?.subsystem === 'string').map((c) => [c.id, c.raw.subsystem as string]));
+  const inMoved = (spec: RawSpec): boolean => {
+    const sub = spec.kind === 'subsystem' ? spec.id : spec.kind === 'component' ? spec.raw?.subsystem : spec.kind === 'interface' ? subsystemOf.get(spec.raw?.component) : undefined;
+    return typeof sub === 'string' && moved.includes(sub);
+  };
+  restoreCrossingConsumers(all.filter(inMoved), all.filter((s) => !inMoved(s)), result);
 }
 
 /**
@@ -3560,14 +3580,18 @@ function refuseRetiredIds(wanted: { kind: 'component' | 'interface' | 'implement
  * was derived from the old id, so without it the published name, and every
  * consumer's pin on it, would move with the rename. An L0 entry that states an
  * `id` already names itself. Answers the public names kept and the specs
- * changed; `dryRun` changes nothing.
+ * changed; `dryRun` changes nothing. A public name `drops` says to let go
+ * (a type's old id that is type vocabulary) is not kept: the entry is left to
+ * publish the new id, and the name is answered in `dropped`.
  */
 function keepPublicNames(
   specsDir: string | readonly string[],
   derives: (entry: any, owner?: string) => boolean,
   dryRun = false,
-): { names: string[]; specs: RewrittenSpec[] } {
+  drops?: (name: string) => boolean,
+): { names: string[]; dropped: string[]; specs: RewrittenSpec[] } {
   const names: string[] = [];
+  const dropped: string[] = [];
   const specs: RewrittenSpec[] = [];
   for (const file of specFilesIn(specsDir)) {
     let raw: any;
@@ -3586,6 +3610,10 @@ function keepPublicNames(
       const source = entry.interface ?? entry.component ?? entry.typeDef;
       if (typeof source !== 'string') continue;
       const name = source.split('::').pop() ?? source;
+      if (drops?.(name)) {
+        dropped.push(name);
+        continue;
+      }
       entry.as = name;
       names.push(name);
       changed = true;
@@ -3594,7 +3622,7 @@ function keepPublicNames(
     if (!dryRun) writeYamlFile(file, raw);
     specs.push({ kind, id: kind === 'system' ? 'system' : String(raw.id) });
   }
-  return { names: [...new Set(names)], specs };
+  return { names: [...new Set(names)], dropped: [...new Set(dropped)], specs };
 }
 
 /**
@@ -3679,7 +3707,7 @@ export function renameSpecId(kind: WritableSpecKind, id: string, newId: string, 
   // Steps 1-2: the kinds renamed here.
   if (kind !== 'interface' && kind !== 'implementation' && kind !== 'group') {
     const owner = kind === 'component' ? 'sdd_rename_component' : kind === 'type' ? 'sdd_rename_type' : 'no tool yet';
-    throw new WaironError(`invalid-kind: sdd_rename_spec renames a contract (kind interface), an implementation or a type group on its own; a ${kind} is renamed with ${owner}.`);
+    throw new WaironError(`invalid-kind: sdd_rename_spec renames a contract (kind interface), an implementation or a group (of any kind) on its own; a ${kind} is renamed with ${owner}.`);
   }
   if (kind === 'group') return renameGroupSpec(id, newId, dryRun);
   // Steps 3-5: the spec exists and is the bound project's own — refused with the
@@ -3744,7 +3772,7 @@ export function renameSpecId(kind: WritableSpecKind, id: string, newId: string, 
 export function moveSpec(kind: WritableSpecKind, id: string, subsystem?: string, dryRun?: boolean, parent?: string): SpecMove {
   // Steps 1-2: the kinds that move between subsystems.
   if (kind !== 'component' && kind !== 'type' && kind !== 'group') {
-    throw new WaironError(`invalid-kind: sdd_move_spec moves a component, a type or a type group to another subsystem; a ${kind} ${kind === 'interface' || kind === 'implementation' ? 'follows its component (sdd_move_methods moves behaviour between components)' : 'does not move'}.`);
+    throw new WaironError(`invalid-kind: sdd_move_spec moves a component, a type or a group (of any kind) to another subsystem; a ${kind} ${kind === 'interface' || kind === 'implementation' ? 'follows its component (sdd_move_methods moves behaviour between components)' : 'does not move'}.`);
   }
   // Step 3: the bound project's own subsystems.
   const subsystems = loadSubsystemSpecs().filter((s) => !s.id.includes('::'));
@@ -3807,15 +3835,16 @@ function assertNoGitPartMove(kind: WritableSpecKind, id: string, target: string 
   );
 }
 
-/** The spec ids a group's folder carries along: its types and every group beneath it. */
-function groupMembers(id: string): { types: string[]; groups: string[] } {
+/** The spec ids a group's folder carries along: its members (types, components, subsystems) and every group beneath it. */
+function groupMembers(id: string): { types: string[]; components: string[]; subsystems: string[]; groups: string[] } {
   const groups = loadGroupSpecs().filter((g) => !g.id.includes('::'));
   const below = groups.filter((g) => g.id !== id && groupChain(g, groups).includes(id)).map((g) => g.id);
   const inside = new Set([id, ...below]);
-  return { types: loadTypeSpecs().filter((t) => t.group !== undefined && inside.has(t.group)).map((t) => t.id), groups: below };
+  const named = <T extends { id: string; group?: string }>(specs: T[]): string[] => specs.filter((s) => s.group !== undefined && inside.has(s.group)).map((s) => s.id);
+  return { types: named(loadTypeSpecs()), components: named(loadComponentSpecs()), subsystems: named(loadSubsystemSpecs()), groups: below };
 }
 
-/** Rename a type group on its own: its folder, its types' group and its children's parent follow; no type id changes. */
+/** Rename a group on its own: its folder, its members' group and its children's parent follow; no member id changes. */
 function renameGroupSpec(id: string, newId: string, dryRun?: boolean): SpecIdRename {
   // The group exists and is the bound project's own.
   writeTarget<GroupSpec>('group', id, 'sdd_rename_spec', `sdd_rename_spec group ${localOf(id)} <new id>`, () => loadGroupSpec(id));
@@ -3826,10 +3855,12 @@ function renameGroupSpec(id: string, newId: string, dryRun?: boolean): SpecIdRen
   if (loadGroupSpecs().some((g) => g.id === newId)) throw new WaironError(`id-taken: a group already has the id "${newId}".`);
   const direct = [
     ...loadTypeSpecs().filter((t) => t.group === id).map((t) => t.id),
+    ...loadComponentSpecs().filter((c) => c.group === id).map((c) => c.id),
+    ...loadSubsystemSpecs().filter((s) => s.group === id).map((s) => s.id),
     ...loadGroupSpecs().filter((g) => g.parent === id).map((g) => g.id),
   ];
   const renamed: SpecRename[] = [{ kind: 'group', from: id, to: newId }];
-  // A dry run stops here: the group's types and child groups are the specs whose reference is rewritten.
+  // A dry run stops here: the group's members and child groups are the specs whose reference is rewritten.
   if (dryRun) return { kind: 'group', renamed, rewritten: direct, carried: [], keptPublicNames: [], dryRun: true };
   const done = renameGroup(id, newId);
   invalidateSpecCache();
@@ -3837,7 +3868,7 @@ function renameGroupSpec(id: string, newId: string, dryRun?: boolean): SpecIdRen
 }
 
 /**
- * Move a type group with its whole folder (its index, its types and the groups
+ * Move a group with its whole folder (its index, its members and the groups
  * beneath it) to another home or under another parent: ids never change, so no
  * reference is touched; the group's subsystem and parent are restated, and
  * every group beneath it takes the new home. Placement, not an edit: updatedAt
@@ -3848,18 +3879,30 @@ function moveGroupSpec(id: string, target: string | undefined, parent: string | 
   const group = writeTarget<GroupSpec>('group', id, 'sdd_move_spec', call, () => loadGroupSpec(id));
   const from = group.subsystem ?? '';
   const to = target ?? '';
+  // A components group is homed in one subsystem; a subsystems group sits at the system.
+  if (group.holds === 'components' && to === '') {
+    throw new WaironError(`invalid-subsystem: group "${id}" holds components, so it is homed in a subsystem — name the subsystem it moves to.`);
+  }
+  if (group.holds === 'subsystems' && to !== '') {
+    throw new WaironError(`invalid-subsystem: group "${id}" holds subsystems, which sit at the system — a subsystems group moves only under another parent.`);
+  }
+  // A components group never changes subsystem: its components would cross without the doctrine and
+  // boundary judgement a component move makes. Each crosses on its own (sdd_move_spec kind component).
+  if (group.holds === 'components' && to !== from) {
+    throw new WaironError(`group-home: group "${id}" holds components of "${from}", and a group move would carry them into "${to}" without judging their edges — move each component with sdd_move_spec kind component (it judges the doctrine and the boundary), then regroup it there. Nothing was written.`);
+  }
   const newParent = parent === undefined || parent === '' ? undefined : parent;
   if (to === from && (newParent ?? '') === (group.parent ?? '')) {
-    throw new WaironError(`same-subsystem: group "${id}" already lives ${from ? `in "${from}"` : 'in the shared types folder'}${group.parent ? ` under "${group.parent}"` : ' at the top'} — nothing to move.`);
+    throw new WaironError(`same-subsystem: group "${id}" already lives ${from ? `in "${from}"` : group.holds === 'subsystems' ? 'at the system' : 'in the shared types folder'}${group.parent ? ` under "${group.parent}"` : ' at the top'} — nothing to move.`);
   }
-  // The destination placement is judged as the type-groups rule judges it.
+  // The destination placement is judged as the groups rule judges it.
   const all = loadGroupSpecs().filter((g) => !g.id.includes('::'));
   const placed: GroupSpec = { ...group, subsystem: target, parent: newParent };
   if (target === undefined) delete (placed as { subsystem?: string }).subsystem;
   if (newParent === undefined) delete (placed as { parent?: string }).parent;
   const problem = groupPlacementProblem(placed, all);
   if (problem) throw new WaironError(`${problem.code}: ${problem.message}. Nothing was written.`);
-  const { types, groups } = groupMembers(id);
+  const { types, components, subsystems: memberSubsystems, groups } = groupMembers(id);
   const root = getProjectRoot();
   const shown = (file: string): string => toPosixPath(path.relative(root, file));
   const oldFile = getGroupPath(id);
@@ -3868,7 +3911,13 @@ function moveGroupSpec(id: string, target: string | undefined, parent: string | 
     id,
     from,
     to,
-    moved: [{ kind: 'group', id }, ...groups.map((g) => ({ kind: 'group' as const, id: g })), ...types.map((t) => ({ kind: 'type' as const, id: t }))],
+    moved: [
+      { kind: 'group', id },
+      ...groups.map((g) => ({ kind: 'group' as const, id: g })),
+      ...types.map((t) => ({ kind: 'type' as const, id: t })),
+      ...components.map((c) => ({ kind: 'component' as const, id: c })),
+      ...memberSubsystems.map((s) => ({ kind: 'subsystem' as const, id: s })),
+    ],
     rewritten: [],
     notices: [],
     references: [
@@ -3880,7 +3929,7 @@ function moveGroupSpec(id: string, target: string | undefined, parent: string | 
   const toRoot = homeRootOf(to);
   const rebased = rebaseNote('type', types, fromRoot, toRoot);
   report.references!.push(...rebased);
-  if (dryRun) return { ...report, files: [`${shown(oldFile)} → (${types.length} type${types.length === 1 ? '' : 's'} and ${groups.length} child group${groups.length === 1 ? '' : 's'} move with it)`], dryRun: true };
+  if (dryRun) return { ...report, files: [`${shown(oldFile)} → (${types.length + components.length + memberSubsystems.length} member${types.length + components.length + memberSubsystems.length === 1 ? '' : 's'} and ${groups.length} child group${groups.length === 1 ? '' : 's'} move with it)`], dryRun: true };
   // The folder moves with the group's restated placement; a move is placement, so updatedAt is kept.
   moveGroup(placed, to !== from ? groups : []);
   invalidateSpecCache();
@@ -3992,7 +4041,8 @@ function moveComponentSpec(id: string, target: string | undefined, subsystems: S
   // An owner before its members: the nested layout moves a pattern's folder with its members inside.
   for (const cid of movingIds) {
     const current = loadComponentSpec(cid);
-    if (current) saveComponentSpec({ ...current, subsystem: target });
+    // A group is homed in one subsystem: a component that leaves it leaves its group too.
+    if (current) saveComponentSpec({ ...current, subsystem: target, group: undefined });
     invalidateSpecCache();
   }
   // Between two homes the code paths of the moved implementations are re-expressed against the new root; the files stay.
@@ -4425,12 +4475,11 @@ const METHOD_CASINGS: Readonly<Record<string, RegExp>> = {
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /**
- * Whether a new method name is an identifier in the tree's method casing:
- * naming_rule_config.methodCasingFor(the configured naming, the subsystem's
- * effective targetLanguage) — the casing the naming-conventions rule judges
- * by, so define and rename accept the same names (snake_case in a Rust or
- * Python tree, camelCase in a TypeScript one). A configured regular
- * expression is honoured, on top of the identifier grammar.
+ * Whether a new method name is an identifier in the project's method casing
+ * (projectMethodCasing) — the casing the naming-conventions rule judges by, so
+ * define and rename accept the same names (snake_case in a project whose
+ * contracts are snake_case, camelCase in one whose contracts are camelCase). A
+ * configured regular expression is honoured, on top of the identifier grammar.
  */
 function methodNameFits(name: string, casing: string): boolean {
   const known = ownGet(METHOD_CASINGS, casing);
@@ -4443,9 +4492,50 @@ function methodNameFits(name: string, casing: string): boolean {
   }
 }
 
-/** The method casing of a component's tree: its subsystem's targetLanguage, else the system's, against the configured naming. */
-function methodCasingOf(component: { subsystem: string }): string {
-  return methodCasingFor(projectConfigRepository.load()?.rules?.naming, languageOf(component.subsystem));
+/**
+ * The bound project's method casing: naming_rule_config.methodCasingFor over
+ * its OWN contract method names (drafts vote; a method a contract takes from
+ * another project's extension point does not, nor does a contained member's
+ * contract), under the configured naming. The target language plays no part.
+ * `renaming` names a method a rename is moving, which does not vote under its
+ * old name on the components that move it, and the new name it is renamed to,
+ * which never votes for itself — unless the project's other methods hold no
+ * multi-word name, when the new name decides (naming_rule_config.methodCasingFor's
+ * one voter set, castingVoters).
+ */
+export function projectMethodCasing(contracts: readonly InterfaceSpec[], renaming?: { components: ReadonlySet<string>; method: string; to?: string }): string {
+  const components = new Map(loadComponentSpecs().map((c) => [c.id, c] as const));
+  const owners = graph().owners;
+  const dictated = new Map<string, Set<string>>();
+  const taken = (contract: VotingContract, name: string): boolean => {
+    if (renaming && name === renaming.method && contract.component !== undefined && renaming.components.has(contract.component)) return true;
+    let names = dictated.get(contract.id);
+    if (!names) {
+      const entries = (contract as InterfaceSpec).implements ?? [];
+      names = new Set(entries.filter((e) => !localImplementsEntry(components, contract.id, e)).flatMap((e) => (extensionPointMethods(e) ?? [])));
+      dictated.set(contract.id, names);
+    }
+    return names.has(name);
+  };
+  const own = contracts.filter((i) => (owners.get(i.id) ?? '') === '');
+  // The project's own types' methods vote beside its contracts' (naming_rule_config.methodCasingFor).
+  const ownTypes = loadTypeSpecs().filter((t) => (owners.get(t.id) ?? '') === '');
+  const others = [...ownContractMethodNames(own, taken), ...ownTypeMethodNames(ownTypes)];
+  return methodCasingFor(projectConfigRepository.load()?.rules?.naming, castingVoters(others, renaming?.to !== undefined ? [renaming.to] : []));
+}
+
+/** The components a rename of a method on `componentId` moves it on: the component and every local implementer, through any chain. */
+function renamingComponents(componentId: string, contracts: readonly InterfaceSpec[]): Set<string> {
+  const moving = new Set([componentId]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const contract of contracts) {
+      if (moving.has(contract.component) || !(contract.implements ?? []).some((e) => moving.has(e))) continue;
+      moving.add(contract.component);
+      grew = true;
+    }
+  }
+  return moving;
 }
 
 /** The effective targetLanguage of a subsystem (else the system's), lowercased; undefined when the tree declares none. */
@@ -4460,8 +4550,12 @@ function languageOf(subsystem: string | undefined): string | undefined {
  * characters, a leading digit, __proto__) or a word the tree's target language
  * reserves for that kind (identifier.reservedIn). Null when neither refuses it.
  */
-function memberNameRefusal(name: string, kind: 'method' | 'param' | 'field', subsystem: string | undefined, casing?: string): string | null {
-  return identifierProblem(name, kind) ?? reservedWordProblem(name, kind, languageOf(subsystem), casing);
+function memberNameRefusal(name: string, kind: 'method' | 'param' | 'field', subsystem: string | undefined, casing?: () => string): string | null {
+  const grammar = identifierProblem(name, kind);
+  if (grammar !== null) return grammar;
+  const language = languageOf(subsystem);
+  // The casing only shapes the alternative a refusal offers: read it when one is owed.
+  return reservedWordProblem(name, kind, language) === null ? null : reservedWordProblem(name, kind, language, casing?.());
 }
 
 /**
@@ -4483,7 +4577,7 @@ export interface MethodRename {
   from: string;
   /** The method name after it. */
   to: string;
-  /** Ids of the specs the method moved in: the contracts that declared it, and the implementations of those contracts that realized it. */
+  /** Ids of the specs the method moved in: the contracts that declared it, and the implementations of those contracts that realized it, and the same on every implementer that followed it. */
   renamed: string[];
   /** Ids of the specs whose references were retargeted: narrative call, register and dispatch steps, dispatch-table bindings, and lifecycle entrypoints. */
   rewritten: string[];
@@ -4500,14 +4594,47 @@ export interface MethodRename {
   carried: CarriedRekey[];
   /**
    * The public names of the export entries (L0 and L1) whose contract carries
-   * the renamed method: consumers pinning them see one member removed and one
-   * added. Reported, never prevented. Empty when the contract is not exported.
+   * the renamed method, an implementer's followed method included: consumers
+   * pinning them see one member removed and one added. Reported, never
+   * prevented. Empty when the contract is not exported.
    */
   publishedIn: string[];
   /** True when this report is a dry run: nothing was written. */
   dryRun?: boolean;
-  /** The consumers of an export publishing the method whose specs call it by its old name: the ones the rename breaks. Filled by the caller that read them. */
+  /** The consumers of an export publishing the method, or a method that followed it, whose specs call it by its old name: the ones the rename breaks. Filled by the caller that read them. */
   breaks?: ExternalConsumer[];
+  /**
+   * The methods that followed the rename onto an implementer of this project,
+   * each `<component>.<method>` under the name it now carries (a dry run: would
+   * carry): empty when the component is no abstraction or nothing implements it.
+   * A Portal implementer that merely lists the verb in omits has that entry
+   * renamed, which `renamed` names, and is not listed here. Another project's
+   * implementers are never written: the consumer impact (breaks) names them.
+   */
+  followed: string[];
+}
+
+/**
+ * method_follower — an implementer of this project that a rename of an
+ * abstraction's method or parameter follows onto: the component, abstract or
+ * concrete, and the contract of it that declares the method, or lists it in
+ * omits (omitted).
+ */
+export interface MethodFollower {
+  /** The implementing component. */
+  component: string;
+  /** The contract that declares the method, or that lists it in omits when only that entry follows. */
+  contract: string;
+  /** True when the contract does not declare the method but lists it in omits. */
+  omitted: boolean;
+}
+
+/** method_move — what moving one method name on one component's contracts and implementations wrote. */
+export interface MethodMove {
+  /** Ids of the specs the method moved in: every contract of the component that declared it (or listed it in omits), and the implementations of those contracts. */
+  renamed: string[];
+  /** The code symbol an implementation now declares, when the move pinned the old name. */
+  pinnedSymbol?: string;
 }
 
 /**
@@ -4528,45 +4655,286 @@ function shouldPinSymbol(implementation: ImplementationSpec, methodName: string,
 }
 
 /**
+ * Whether an abstraction's implementation that lists no entry for a renamed
+ * method (code linkage only: a sourcePath, no per-method rows) gets one pinning
+ * the old name (renameMethod step 18): the same pinSymbol rules as shouldPinSymbol —
+ * never when declined, always when asked, else only when its code exists.
+ */
+function pinsLinkageOnly(implementation: ImplementationSpec, abstraction: boolean, methodName: string, pinSymbol: boolean | undefined): boolean {
+  if (!abstraction || implementation.methods.some((m) => m.name === methodName) || pinSymbol === false) return false;
+  if (pinSymbol === true) return true;
+  const file = implementation.sourcePath;
+  return file !== undefined && file !== '' && ioFiles.exists(path.resolve(getProjectRoot(), file));
+}
+
+/**
+ * Whether a contract's `implements` entry names a component of this project: a
+ * bare id, or the key the loader bound a contained member's own entry to. Any
+ * other entry is another project's `alias::name` extension point.
+ */
+function localImplementsEntry(components: ReadonlyMap<string, ComponentSpec>, contractId: string, entry: string): boolean {
+  const owners = graph().owners;
+  return isLocalEntry(components, (id) => owners.get(id) ?? '', contractId, entry);
+}
+
+/** Whether a contract of `componentId` implements another project's extension point (an `alias::name` entry), whose producer names its methods and parameters. */
+function implementsExtensionPoint(componentId: string, contracts: readonly InterfaceSpec[]): boolean {
+  const components = new Map(loadComponentSpecs().map((c) => [c.id, c] as const));
+  return contracts.some((i) => i.component === componentId && (i.implements ?? []).some((e) => !localImplementsEntry(components, i.id, e)));
+}
+
+/**
+ * Whether `methodName` is a method an `alias::name` entry of the component's
+ * `implements` declares — the producer names it, so its casing is exempt. The
+ * exemption is per method: the contract's other methods, and a local
+ * abstraction's methods, are this project's own and follow the casing.
+ */
+function dictatedMethod(componentId: string, methodName: string, contracts: readonly InterfaceSpec[]): boolean {
+  const components = new Map(loadComponentSpecs().map((c) => [c.id, c] as const));
+  return contracts.some((i) => i.component === componentId
+    && (i.implements ?? []).some((e) => !localImplementsEntry(components, i.id, e) && (extensionPointMethods(e) ?? []).includes(methodName)));
+}
+
+/**
+ * core_orchestrator.planRenameCascade — what a rename of an abstraction's
+ * method (or, with `param`, of one of its parameters) follows onto, refused
+ * before anything is written when it cannot. The implementers of the component
+ * in this project, directly or through a chain of abstractions (every local
+ * implements entry of every loaded contract, each component once, so a cyclic
+ * design cannot loop it), each with the contract that declares the method, or
+ * the Portal contract that lists it in omits. Another project's implementers are
+ * never in the answer. A read: writes nothing.
+ */
+export function planRenameCascade(componentId: string, methodName: string, newName: string, param?: string): MethodFollower[] {
+  // Step 1: every contract, whose local implements entries say who realizes what.
+  const components = new Map(loadComponentSpecs().map((c) => [c.id, c] as const));
+  const contracts = loadInterfaceSpecs();
+  const owners = graph().owners;
+  const ownerOf = (id: string): string => owners.get(id) ?? '';
+  const contractsOf = (id: string): InterfaceSpec[] => contracts.filter((i) => i.component === id);
+  const isLocal = (contract: InterfaceSpec, entry: string): boolean => isLocalEntry(components, ownerOf, contract.id, entry);
+  const declares = (id: string): boolean => contractsOf(id).some((i) => i.methods.some((m) => m.name === methodName));
+  // Step 2: the implementers, from those entries.
+  const down = new Map<string, string[]>();
+  const up = new Map<string, string[]>();
+  for (const contract of contracts) {
+    for (const entry of contract.implements ?? []) {
+      if (!isLocal(contract, entry) || components.get(entry)?.abstract !== true || !components.has(contract.component)) continue;
+      down.set(entry, [...(down.get(entry) ?? []), contract.component]);
+      up.set(contract.component, [...(up.get(contract.component) ?? []), entry]);
+    }
+  }
+  const walk = (edges: Map<string, string[]>, from: string): string[] => {
+    const seen = new Set<string>([from]);
+    const order: string[] = [];
+    const queue = [from];
+    for (let i = 0; i < queue.length; i++) {
+      for (const id of edges.get(queue[i]) ?? []) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+        order.push(id);
+        queue.push(id);
+      }
+    }
+    return order;
+  };
+  const implementers = walk(down, componentId);
+  const followers: MethodFollower[] = [];
+  for (const id of implementers) {
+    if (ownerOf(id) !== ownerOf(componentId)) continue;
+    const own = contractsOf(id);
+    const declaring = own.find((i) => i.methods.some((m) => m.name === methodName));
+    const omitting = declaring ? undefined : own.find((i) => (i.omits ?? []).some((o) => o.method === methodName));
+    if (declaring) followers.push({ component: id, contract: declaring.id, omitted: false });
+    else if (omitting) followers.push({ component: id, contract: omitting.id, omitted: true });
+  }
+  // Step 3: a parameter rename follows by position.
+  if (param !== undefined) {
+    // Step 9: the followers whose method holds the parameter under the old name where the component's own does.
+    const own = contractsOf(componentId).find((i) => i.methods.some((m) => m.name === methodName))?.methods.find((m) => m.name === methodName);
+    const at = (own?.params ?? []).findIndex((p) => p.name === param);
+    const kept = followers.filter((f) => {
+      if (f.omitted) return false;
+      const method = contracts.find((i) => i.id === f.contract)?.methods.find((m) => m.name === methodName);
+      // A method taking its signature from a source reads the renamed parameter through its loader: nothing is written to it.
+      return method !== undefined && method.signatureFrom === undefined && at >= 0 && (method.params ?? [])[at]?.name === param;
+    });
+    // Step 10-11: the same parameter name cannot be held twice.
+    for (const f of kept) {
+      const method = contracts.find((i) => i.id === f.contract)!.methods.find((m) => m.name === methodName)!;
+      if ((method.params ?? []).some((p, i) => i !== at && p.name === newName)) {
+        throw new WaironError(`name-taken: implementer "${f.component}" ("${f.contract}.${methodName}") already has a parameter "${newName}".`);
+      }
+      const retired = (method.params ?? []).find((p) => (p.previousNames ?? []).includes(newName));
+      if (retired) {
+        throw new WaironError(`name-retired: implementer "${f.component}": parameter "${retired.name}" of "${f.contract}.${methodName}" lists "${newName}" in its previousNames — the name is retired on that method. Unsetting that previousNames releases it.`);
+      }
+      // The follower's subsystem may be written in another language than the component's: the new name
+      // must be an identifier there and no word that language reserves for a parameter.
+      const refusal = memberNameRefusal(newName, 'param', components.get(f.component)?.subsystem);
+      if (refusal !== null) {
+        throw new WaironError(`invalid-name: ${refusal} (implementer "${f.component}", method "${methodName}", subsystem "${components.get(f.component)?.subsystem}").`);
+      }
+    }
+    // Step 12.
+    return kept;
+  }
+  // Step 4-5: a component that implements an abstraction still declaring the method is renamed there.
+  // A member of a cycle is also an implementer: the chain follows, it does not bar the rename.
+  const above = walk(up, componentId).filter((a) => declares(a) && !implementers.includes(a));
+  if (above.length > 0) {
+    const topmost = above.filter((a) => !walk(up, a).some(declares));
+    const named = (topmost.length > 0 ? topmost : above).map((a) => `"${a}"`).join(', ');
+    throw new WaironError(`declared-above: ${named} still declares "${methodName}", and "${componentId}" implements it — rename it on ${named} and every implementer follows.`);
+  }
+  // Step 6-7: can every follower follow?
+  const chain = new Set([componentId, ...implementers]);
+  for (const f of followers) {
+    const follower = components.get(f.component)!;
+    const own = contractsOf(f.component);
+    const taken = own.find((i) => i.methods.some((m) => m.name === newName));
+    if (taken) throw new WaironError(`name-taken: implementer "${f.component}" already declares a method "${newName}" on "${taken.id}", so "${methodName}" cannot follow the rename onto it.`);
+    const retired = own.find((i) => i.methods.some((m) => (m.previousNames ?? []).includes(`${i.id}.${newName}`)));
+    if (retired) throw new WaironError(`name-retired: implementer "${f.component}" lists "${newName}" in a previousNames of "${retired.id}" — the name is retired there. Unsetting that previousNames releases it.`);
+    for (const contract of own) {
+      for (const entry of contract.implements ?? []) {
+        const conflicts = isLocal(contract, entry)
+          ? !chain.has(entry) && declares(entry)
+          : (extensionPointMethods(entry) ?? []).includes(methodName);
+        if (conflicts) {
+          throw new WaironError(`follow-conflict: implementer "${f.component}" also implements "${entry}", outside the chain of "${componentId}", which declares "${methodName}" too — one method cannot follow both abstractions.`);
+        }
+      }
+    }
+    const refusal = memberNameRefusal(newName, 'method', follower.subsystem, () => projectMethodCasing(contracts, { components: renamingComponents(componentId, contracts), method: methodName, to: newName }));
+    if (refusal !== null) throw new WaironError(`invalid-name: ${refusal} (implementer "${f.component}", subsystem "${follower.subsystem}").`);
+  }
+  // Step 8.
+  return followers;
+}
+
+/** The contracts of a component that declare a method or list it in omits: where a move of the name writes. */
+function contractsMoving(componentId: string, methodName: string): InterfaceSpec[] {
+  return loadInterfaceSpecs().filter((i) => i.component === componentId
+    && (i.methods.some((m) => m.name === methodName) || (i.omits ?? []).some((o) => o.method === methodName)));
+}
+
+/**
+ * core_orchestrator.moveContractMethod — move one method name on ONE
+ * component's contracts and implementations, and nothing else: the contract's
+ * method renamed with its former key appended to its rename trace (an omits
+ * entry naming it renamed in place, its reason kept), and each implementation of
+ * those contracts with the method renamed carrying narrative, sourcePath,
+ * symbol, detail and intent, an implementation that named no symbol pinned to
+ * the old name when its code exists. The move beneath renameMethod: the
+ * component asked about and each implementer that follows it take the same one.
+ */
+export function moveContractMethod(componentId: string, methodName: string, newName: string, pinSymbol?: boolean): MethodMove {
+  // Steps 1-4: each contract of the component that declares the method or lists it in omits.
+  const owning = contractsMoving(componentId, methodName);
+  const renamed: string[] = [];
+  for (const contract of owning) {
+    saveInterfaceSpec({
+      ...contract,
+      methods: contract.methods.map((m) => (m.name === methodName
+        ? {
+          ...m,
+          name: newName,
+          previousNames: traced(m.previousNames, `${contract.id}.${methodName}`),
+          ...(m.params === undefined && m.signatureFrom === undefined
+            ? { signature: renameInSignature(m.signature, methodName, newName) }
+            : {}),
+        }
+        : m)),
+      ...((contract.omits ?? []).some((o) => o.method === methodName)
+        ? { omits: (contract.omits ?? []).map((o) => (o.method === methodName ? { ...o, method: newName } : o)) }
+        : {}),
+    });
+    renamed.push(contract.id);
+  }
+  // Steps 5-9: and on the implementations of those contracts that realize it,
+  // carrying narrative, sourcePath, symbol, detail and intent unchanged.
+  const movingContracts = new Set(owning.map((i) => i.id));
+  const abstraction = loadComponentSpec(componentId)?.abstract === true;
+  let pinnedSymbol: string | undefined;
+  for (const implementation of loadImplementationSpecs()) {
+    if (!movingContracts.has(implementation.contract)) continue;
+    // An abstraction's linkage-only implementation lists no entry: it gets one naming just the pinned symbol.
+    if (pinsLinkageOnly(implementation, abstraction, methodName, pinSymbol)) {
+      pinnedSymbol = methodName;
+      saveImplementationSpec({ ...implementation, methods: [...implementation.methods, { name: newName, symbol: methodName, narrative: [] }] });
+      renamed.push(implementation.id);
+      continue;
+    }
+    if (!implementation.methods.some((m) => m.name === methodName)) continue;
+    // An implementation that named no symbol needs one now — the function it
+    // binds to still carries the old name — unless the caller declined the pin.
+    const pin = shouldPinSymbol(implementation, methodName, pinSymbol);
+    if (pin) pinnedSymbol = methodName;
+    saveImplementationSpec({
+      ...implementation,
+      methods: implementation.methods.map((m) => (m.name === methodName
+        ? { ...m, name: newName, ...(pin ? { symbol: methodName } : {}) }
+        : m)),
+    });
+    renamed.push(implementation.id);
+  }
+  // Step 10: the next read sees the moved names.
+  invalidateSpecCache();
+  // Step 11.
+  return { renamed, ...(pinnedSymbol ? { pinnedSymbol } : {}) };
+}
+
+/**
  * Rename a contract method and every reference to it in the bound tree. The
  * method moves on every interface of the component that declares it — its name,
  * and the name inside its signature — and on the implementations of those
  * contracts, carrying narrative, sourcePath, symbol, detail, intent and
  * findings unchanged; an implementation that declared no symbol is pinned to
  * the old name unless `pinSymbol` is false, so the function it already binds to
- * keeps binding. Before writing anything it refuses a component that does not
+ * keeps binding. Renaming a method of an abstraction moves the same method on
+ * every implementer of this project, directly or through a chain, all or
+ * nothing. Before writing anything it refuses a component that does not
  * exist (spec-missing), one another project holds
  * (chained-spec), a new name outside the identifier grammar
- * (invalid-name), a method the component does not declare (method-missing), and
- * a new name a moving contract already declares (name-taken).
+ * (invalid-name), a method the component does not declare (method-missing), a
+ * new name a moving contract already declares (name-taken), and what
+ * planRenameCascade refuses.
  */
 export function renameMethod(componentId: string, methodName: string, newName: string, pinSymbol?: boolean, dryRun?: boolean): MethodRename {
   // Steps 1–5: the component must exist and belong to the bound project itself —
   // refused with the boundary's one sentence: another project's, or missing.
   const component = writeTarget('component', componentId, 'sdd_rename_method', `sdd_rename_method ${localOf(componentId)} ${methodName} <new name>`, () => loadComponentSpec(componentId));
-  // Steps 6–7: the new name must be an identifier in the tree's method casing —
-  // unless a contract of the component implements another project's extension
-  // point, whose producer names those methods in its own language: then any
-  // identifier, and IMPLEMENTS_MISMATCH judges it against the producer's.
-  const casing = methodCasingOf(component);
-  const dictated = loadInterfaceSpecs().some((i) => i.component === componentId && i.implements !== undefined);
-  // The identifier grammar and the target language's reserved words, whatever the casing.
-  const refusal = memberNameRefusal(newName, 'method', component.subsystem, casing);
+  // Steps 6–7: the identifier grammar and the target language's reserved
+  // words (judged by the name as that language's code spells it), whatever
+  // the casing — neither needs more than the component loaded.
+  const refusal = memberNameRefusal(newName, 'method', component.subsystem, () => projectMethodCasing(loadInterfaceSpecs(), { components: renamingComponents(componentId, loadInterfaceSpecs()), method: methodName, to: newName }));
   if (refusal !== null) throw new WaironError(`invalid-name: ${refusal}.`);
+
+  // Step 8: every contract — the project's own method names the casing is
+  // judged by — the component's own, and the ones declaring the method.
+  const everyInterface = loadInterfaceSpecs();
+  const contracts = everyInterface.filter((i) => i.component === componentId);
+  // Steps 9–10: the new name must be in the project's method casing — unless
+  // the method is one an `alias::name` entry of the component's `implements`
+  // declares, whose producer names it in its own language: then any
+  // identifier, and IMPLEMENTS_MISMATCH judges it against the producer's. The
+  // exemption is per method; a local abstraction's methods are this project's
+  // own. The method being renamed does not vote under its old name, and its
+  // new name votes only when the project's other methods hold no multi-word name.
+  const dictated = dictatedMethod(componentId, methodName, everyInterface);
+  const casing = projectMethodCasing(everyInterface, { components: renamingComponents(componentId, everyInterface), method: methodName, to: newName });
   if (dictated ? !IDENTIFIER.test(newName) : !methodNameFits(newName, casing)) {
     throw new WaironError(dictated
       ? `invalid-name: "${newName}" is not an identifier (a letter or underscore, then letters, digits or underscores).`
-      : `invalid-name: "${newName}" is not an identifier in this tree's method casing (${casing}).`);
+      : `invalid-name: "${newName}" is not an identifier in the project's method casing (${casing}).`);
   }
-
-  // Step 8: the component's own contracts, and the ones declaring the method.
-  const contracts = loadInterfaceSpecs().filter((i) => i.component === componentId);
   const moving = contracts.filter((i) => i.methods.some((m) => m.name === methodName));
-  // Steps 9–10: the component must declare the method…
+  // Steps 11–12: the component must declare the method…
   if (moving.length === 0) {
     throw new WaironError(`method-missing: no contract of "${componentId}" declares the method "${methodName}".`);
   }
-  // Steps 11–12: …and the new name must be free on every contract that moves.
+  // Step 13: …and the new name must be free on every contract that moves.
   const taken = moving.filter((i) => i.methods.some((m) => m.name === newName)).map((i) => `"${i.id}"`);
   if (taken.length > 0) {
     throw new WaironError(`name-taken: ${taken.join(', ')} already declares a method under the name "${newName}".`);
@@ -4583,133 +4951,123 @@ export function renameMethod(componentId: string, methodName: string, newName: s
     );
   }
 
-  // Step 13: every implementation, for the realizations of those contracts.
-  const implementations = loadImplementationSpecs();
-  const movingContracts = new Set(moving.map((i) => i.id));
-  const renamed: string[] = [];
+  // Step 11 (cascade): the implementers the rename follows onto, refused before any write when one cannot follow.
+  const followers = planRenameCascade(componentId, methodName, newName);
+  const movers = [componentId, ...followers.map((f) => f.component)];
 
-  // Step 14: the move as the register and the lint allows are keyed by it: the
+  // Step 12: every implementation, for the realizations of those contracts.
+  const implementations = loadImplementationSpecs();
+  const everyContract = loadInterfaceSpecs();
+  const declaring = (id: string): InterfaceSpec[] => everyContract.filter((i) => i.component === id && i.methods.some((m) => m.name === methodName));
+  const realizing = (id: string): ImplementationSpec[] => {
+    const ids = new Set(declaring(id).map((i) => i.id));
+    const abstraction = loadComponentSpec(id)?.abstract === true;
+    return implementations.filter((impl) => ids.has(impl.contract)
+      && (impl.methods.some((m) => m.name === methodName) || pinsLinkageOnly(impl, abstraction, methodName, pinSymbol)));
+  };
+  // The contracts a move writes: the declaring ones and a Portal's that only lists the verb in omits.
+  const written = (id: string): InterfaceSpec[] => everyContract.filter((i) => i.component === id
+    && (i.methods.some((m) => m.name === methodName) || (i.omits ?? []).some((o) => o.method === methodName)));
+
+  // Step 13: the move as the register and the lint allows are keyed by it: the
   // method on the contracts that declare it and the implementations that
-  // realize it, and `<component>.<method>` wherever a unit names it. Refused
-  // before the first write when the register cannot be rewritten precisely.
+  // realize it — the component's and each follower's — and `<component>.<method>`
+  // wherever a unit names it. Refused before the first write when the register
+  // cannot be rewritten precisely.
   const rename: IdentityRename = {
-    methods: [{
-      component: componentId,
+    methods: movers.map((id) => ({
+      component: id,
       method: methodName,
-      toComponent: componentId,
+      toComponent: id,
       toMethod: newName,
-      specs: [
-        ...moving.map((i) => i.id),
-        ...implementations
-          .filter((impl) => movingContracts.has(impl.contract) && impl.methods.some((m) => m.name === methodName))
-          .map((impl) => impl.id),
-      ],
-    }],
+      specs: [...declaring(id).map((i) => i.id), ...realizing(id).map((impl) => impl.id)],
+    })),
   };
   const registerEdits = projectConfigRepository.rekeyCarried(rename, true);
 
-  // Inside a hosted request, every spec the rename would write — the contracts
-  // and implementations it moves the method in, and every spec whose
-  // references it retargets — is judged against the request's write reach
-  // before the first write; nothing is written on a refusal.
+  // Step 14: inside a hosted request, every spec the rename would write — the
+  // contracts and implementations it moves the method in, each follower's, and
+  // every spec whose references it retargets — is judged against the request's
+  // write reach before the first write; nothing is written on a refusal.
+  const owners = new Set(movers);
   const methodRemap = (ref: string, position: RefPosition, owner?: string): string =>
-    (position === 'method' && owner === componentId && ref === methodName ? newName : ref);
+    (position === 'method' && owner !== undefined && owners.has(owner) && ref === methodName ? newName : ref);
   const reachDir = ownSpecsDirs();
   assertSpecsInReach(
     [
-      ...(rename.methods?.[0]?.specs ?? []).map((id) => ({ kind: moving.some((i) => i.id === id) ? 'interface' : 'implementation', id })),
+      ...movers.flatMap((id) => [
+        ...written(id).map((i) => ({ kind: 'interface', id: i.id })),
+        ...realizing(id).map((impl) => ({ kind: 'implementation', id: impl.id })),
+      ]),
       ...rewriteRefFields(reachDir, methodRemap, undefined, true),
       ...rekeyLintAllows(reachDir, rename, true),
     ],
     `renaming method "${componentId}.${methodName}"`,
     Array.isArray(registerEdits) && registerEdits.length > 0,
   );
+  // Every contract and implementation the move saves must be writable where it lives (a part fetched from git is not),
+  // asked before the first write so the refusal never lands after it.
+  assertContractsWritable(movers.flatMap((id) => [
+    ...written(id).map((i) => ({ kind: 'interface' as const, id: i.id })),
+    ...realizing(id).map((impl) => ({ kind: 'implementation' as const, id: impl.id })),
+  ]));
+  const followed = followers.filter((f) => !f.omitted).map((f) => `${f.component}.${newName}`);
+  const moved = movers.flatMap((id) => written(id));
+  const publishedIn = [...new Set(movers.flatMap((id) => exportsPublishing(id, new Set(declaring(id).map((i) => i.id)))))].sort();
 
   // Steps 15-16: a dry run answers what the rename WOULD do — refused exactly
   // as the real one above — and writes nothing.
   if (dryRun) {
-    const realizing = implementations.filter((impl) => movingContracts.has(impl.contract) && impl.methods.some((m) => m.name === methodName));
-    const wouldPin = realizing.some((impl) => shouldPinSymbol(impl, methodName, pinSymbol));
+    const wouldPin = movers.some((id) => realizing(id).some((impl) => shouldPinSymbol(impl, methodName, pinSymbol)
+      || pinsLinkageOnly(impl, loadComponentSpec(id)?.abstract === true, methodName, pinSymbol)));
     const wouldRewrite = [...rewriteRefFields(reachDir, methodRemap, undefined, true), ...rekeyLintAllows(reachDir, rename, true)];
     return {
       component: componentId,
       from: methodName,
       to: newName,
-      renamed: [...moving.map((i) => i.id), ...realizing.map((impl) => impl.id)],
+      renamed: movers.flatMap((id) => [...written(id).map((i) => i.id), ...realizing(id).map((impl) => impl.id)]),
       rewritten: [...new Set(wouldRewrite.map((spec) => spec.id))],
-      mentions: collectMentions(reachDir, methodName, moving),
+      mentions: collectMentions(reachDir, methodName, moved),
       ...(wouldPin ? { pinnedSymbol: methodName } : {}),
       carried: Array.isArray(registerEdits) ? registerEdits : [],
-      publishedIn: exportsPublishing(componentId, new Set(moving.map((i) => i.id))),
+      publishedIn,
+      followed,
       dryRun: true,
     };
   }
 
-  // Steps 15–16: the method moves on each of those contracts — its name, and,
-  // for a prose method, the name inside its signature. A method with params has
-  // its text derived from the new name by the writer, and a sourced method
-  // stores no text at all. Params, returns, signatureFrom, description,
-  // guarantees, endpoint and findings stay exactly as they are.
-  for (const contract of moving) {
-    saveInterfaceSpec({
-      ...contract,
-      methods: contract.methods.map((m) => (m.name === methodName
-        ? {
-          ...m,
-          name: newName,
-          previousNames: traced(m.previousNames, `${contract.id}.${methodName}`),
-          ...(m.params === undefined && m.signatureFrom === undefined
-            ? { signature: renameInSignature(m.signature, methodName, newName) }
-            : {}),
-        }
-        : m)),
-    });
-    renamed.push(contract.id);
-  }
-
-  // Steps 17–20: and on the implementations of those contracts that realize it,
-  // carrying narrative, sourcePath, symbol, detail and intent unchanged.
+  // Steps 17–18: the method moves on the component and on every implementer
+  // that follows it, the same move for each.
+  const renamed: string[] = [];
   let pinnedSymbol: string | undefined;
-  for (const implementation of implementations) {
-    if (!movingContracts.has(implementation.contract)) continue;
-    const realization = implementation.methods.find((m) => m.name === methodName);
-    if (!realization) continue;
-    // Steps 18–19: an implementation that named no symbol needs one now — the
-    // function it binds to still carries the old name — unless the caller
-    // declined the pin.
-    const pin = shouldPinSymbol(implementation, methodName, pinSymbol);
-    if (pin) pinnedSymbol = methodName;
-    saveImplementationSpec({
-      ...implementation,
-      methods: implementation.methods.map((m) => (m.name === methodName
-        ? { ...m, name: newName, ...(pin ? { symbol: methodName } : {}) }
-        : m)),
-    });
-    renamed.push(implementation.id);
+  for (const id of movers) {
+    const move = moveContractMethod(id, methodName, newName, pinSymbol);
+    renamed.push(...move.renamed);
+    if (move.pinnedSymbol) pinnedSymbol = move.pinnedSymbol;
   }
 
-  // Step 21: the saves moved names the retargeting below must read.
+  // Step 19: the saves moved names the retargeting below must read.
   invalidateSpecCache();
 
-  // Step 22: every reference to the method on THIS component, retargeted where
-  // it is named: a narrative call, register or dispatch step, a dispatch-table
-  // binding, and a lifecycle entrypoint. The rewriter persists what it changes.
+  // Step 20: every reference to the method on the component and on each
+  // follower, retargeted where it is named: a narrative call, register or
+  // dispatch step, a dispatch-table binding, a lifecycle entrypoint and a
+  // signatureFrom. The rewriter persists what it changes.
   const specsDir = ownSpecsDirs();
   const retargeted = rewriteRefFields(specsDir, methodRemap);
-  // Still step 22: the lint allows naming it — a site on a spec it moved in, a
+  // Still step 20: the lint allows naming it — a site on a spec it moved in, a
   // covered unit — follow as the register does.
   const allowsRekeyed = rekeyLintAllows(specsDir, rename);
   const rewritten = [...new Set([...retargeted, ...allowsRekeyed].map((spec) => spec.id))];
 
-  // Step 23: what names the method and is left alone — and the export
+  // Step 21: what names the method and is left alone — and the export
   // entries publishing it, whose consumers see a member renamed.
-  const mentions = collectMentions(specsDir, methodName, moving);
-  const publishedIn = exportsPublishing(componentId, new Set(moving.map((i) => i.id)));
+  const mentions = collectMentions(specsDir, methodName, moved);
 
-  // Step 24: the debt register, keyed by exactly the identity just moved.
+  // Step 22: the debt register, keyed by exactly the identity just moved.
   const carried = projectConfigRepository.rekeyCarried(rename);
 
-  // Step 25: the report.
+  // Step 23: the report.
   return {
     component: componentId,
     from: methodName,
@@ -4720,6 +5078,7 @@ export function renameMethod(componentId: string, methodName: string, newName: s
     ...(pinnedSymbol ? { pinnedSymbol } : {}),
     carried,
     publishedIn,
+    followed,
   };
 }
 
@@ -4770,7 +5129,13 @@ function collectMentions(specsDir: string | readonly string[], methodName: strin
     if (wireBound) mentions.add(contract.id);
   }
 
-  const named = identifierPattern(methodName);
+  // A method is mentioned as `<owner>.<method>` — its component's id or its
+  // contract's id, then the name — never by the bare word: a method named
+  // `find` or `post` is also ordinary English, and a bare match listed every
+  // spec that said "find the file". A prose naming the method without its owner
+  // is the writer's to find; the narrowest sound rule is the qualified form.
+  const owners = [...new Set(moved.flatMap((contract) => [contract.component, contract.id]).filter((o): o is string => !!o))];
+  const named = new RegExp(`(?<![A-Za-z0-9_])(?:${owners.map(escapeForPattern).join('|') || '(?!)'})\\.${escapeForPattern(methodName)}(?![A-Za-z0-9_])`);
   /** Whether any prose field this value nests names the method. */
   const namesMethod = (value: unknown): boolean => {
     if (Array.isArray(value)) return value.some(namesMethod);
@@ -4843,6 +5208,8 @@ export interface TypeRename {
   rewritten: string[];
   /** The export entries (L0 and L1) that exported the type without an `as`: the rename wrote `as: <old name>` on them. */
   keptPublicNames: string[];
+  /** Export public names the rename did not keep because they are type vocabulary ignoring case: the entry now publishes the new id. Absent when none. */
+  droppedPublicNames?: string[];
   /** Every public name a consumer reaches the type through: an exported type that is or embeds it (member `type`), an exported contract whose methods name one in their signature closure (those methods). */
   publishedIn: ExportUse[];
   /** Every edit the rename made to the debt register: an entry anchored on the type. */
@@ -4888,8 +5255,8 @@ function localOf(id: string): string {
  * so another project's spec — named through its alias, its key, or a bare id
  * only a member holds — is refused as living in another project, naming which
  * one and the call to make there, and an id no project holds as missing. A
- * spec read under a qualified key the boundary let through (a legacy L1
- * mount's) is still never written across. `keyOf` answers the stored key.
+ * spec read under a qualified key the boundary let through is still never
+ * written across. `keyOf` answers the stored key.
  */
 function writeTarget<T>(kind: WritableSpecKind, id: string, tool: string, call: string, read: () => T | null, keyOf?: (spec: T) => string): T {
   const refusal = crossProjectWriteRefusal([{ kind, id }], tool, call, true);
@@ -4926,6 +5293,9 @@ export function renameType(typeId: string, newId: string, dryRun?: boolean, allo
   // Steps 6–7: the new id must be a plain lowercase identifier.
   if (!SpecIdSchema.safeParse(newId).success) {
     throw new WaironError(`invalid-id: "${newId}" is not a lowercase identifier with no namespace separator.`);
+  }
+  if (isTypeVocabulary(newId)) {
+    throw new WaironError(`shadowed-by-vocabulary: "${newId}" is type vocabulary (ignoring case), so no bare reference could name a type with that id. Pick another id.`);
   }
   // Steps 8–10: no type of the same owner may hold or have retired the new id.
   const sameOwner = (t: TypeSpec): boolean => (t.subsystem ?? '') === (type.subsystem ?? '');
@@ -5018,6 +5388,10 @@ export function renameType(typeId: string, newId: string, dryRun?: boolean, allo
       cur.position = 'linkedEntity';
       if (typeof raw.linkedEntity === 'string' && namesType(raw.linkedEntity, owner)) at(raw, 'linkedEntity', owner);
       for (const m of Array.isArray(raw.methods) ? raw.methods : []) methodPositions(m, owner, false);
+    } else if (kind === 'component') {
+      // Each setting's type (settings[].type), a type position read from the component's subsystem.
+      const owner = typeof raw.subsystem === 'string' ? raw.subsystem : undefined;
+      for (const s of Array.isArray(raw.settings) ? raw.settings : []) { cur.position = `setting ${s?.name}`; at(s, 'type', owner); }
     } else if (kind === 'subsystem' || kind === 'system') {
       const owner = kind === 'subsystem' ? String(raw.id) : undefined;
       for (const e of Array.isArray(raw.publicInterfaces) ? raw.publicInterfaces : []) {
@@ -5063,7 +5437,7 @@ export function renameType(typeId: string, newId: string, dryRun?: boolean, allo
   const shadowedReport = shadowedSites.length > 0 ? { shadowed: shadowedSites } : {};
   // Inside a hosted request, every spec the rename would write is judged
   // against the request's write reach before the first write.
-  const keptDry = keepPublicNames(specsDir, derivesName, true);
+  const keptDry = keepPublicNames(specsDir, derivesName, true, isTypeVocabulary);
   const wouldRewrite = [...keptDry.specs, ...respellAll(true), ...rekeyLintAllows(specsDir, rename, true)];
   assertSpecsInReach(
     [{ kind: 'type', id: oldId }, ...wouldRewrite],
@@ -5081,6 +5455,7 @@ export function renameType(typeId: string, newId: string, dryRun?: boolean, allo
       to: qualifiedTypeId({ id: newId, subsystem: type.subsystem }),
       rewritten: [...new Set(wouldRewrite.filter((spec) => !(spec.kind === 'type' && spec.id === oldId)).map((spec) => spec.id))],
       keptPublicNames: keptDry.names,
+      ...(keptDry.dropped.length > 0 ? { droppedPublicNames: keptDry.dropped } : {}),
       publishedIn,
       carried: Array.isArray(registerEdits) ? registerEdits : [],
       ...shadowedReport,
@@ -5088,7 +5463,7 @@ export function renameType(typeId: string, newId: string, dryRun?: boolean, allo
     };
   }
   // The published names first, then the positions; traces are never touched.
-  const kept = keepPublicNames(specsDir, derivesName);
+  const kept = keepPublicNames(specsDir, derivesName, false, isTypeVocabulary);
   const respelled = respellAll(false);
   const allowsRekeyed = rekeyLintAllows(specsDir, rename);
   const rewritten = [...new Set([...kept.specs, ...respelled, ...allowsRekeyed]
@@ -5114,6 +5489,7 @@ export function renameType(typeId: string, newId: string, dryRun?: boolean, allo
     to: qualifiedTypeId({ id: newId, subsystem: type.subsystem }),
     rewritten,
     keptPublicNames: kept.names,
+    ...(kept.dropped.length > 0 ? { droppedPublicNames: kept.dropped } : {}),
     publishedIn,
     carried,
     ...shadowedReport,
@@ -5231,18 +5607,24 @@ export function renameField(typeId: string, field: string, newName: string, dryR
     }
     return out;
   };
-  const wouldRespell = respell(true);
-  assertSpecsInReach([{ kind: 'type', id: type.id }, ...wouldRespell], `renaming field "${field}" of type "${typeId}"`, false);
+  // Findings keyed on the field follow it as a method's do: a lint allow on the type at the field,
+  // a covered unit `<type>.<field>`, and the debt-register entries keyed the same way.
+  const rename: IdentityRename = { methods: [{ component: type.id, method: field, toComponent: type.id, toMethod: newName, specs: [type.id] }] };
+  const registerEdits = projectConfigRepository.rekeyCarried(rename, true);
+  const wouldRespell = [...respell(true), ...rekeyLintAllows(specsDir, rename, true)];
+  assertSpecsInReach([{ kind: 'type', id: type.id }, ...wouldRespell], `renaming field "${field}" of type "${typeId}"`, Array.isArray(registerEdits) && registerEdits.length > 0);
   // Where a consumer reaches the field: every export carrying the type.
   const publishedIn = publishedCarriers(type);
   // Step 6: the prose still naming the old field, left alone.
   const mentions = fieldMentions(specsDir, type, field);
   // A dry run stops here, refused exactly as the real rename above.
   if (dryRun) {
-    return { type: qualifiedTypeId(type), from: field, to: newName, rewritten: wouldRespell.map((spec) => spec.id), mentions, publishedIn, dryRun: true };
+    return { type: qualifiedTypeId(type), from: field, to: newName, rewritten: [...new Set(wouldRespell.filter((spec) => spec.id !== type.id).map((spec) => spec.id))], mentions, publishedIn, dryRun: true };
   }
   // Step 9: the references.
-  const rewritten = respell(false).map((spec) => spec.id);
+  const respelled = respell(false);
+  const allowsRekeyed = rekeyLintAllows(specsDir, rename);
+  const rewritten = [...new Set([...respelled, ...allowsRekeyed].filter((spec) => spec.id !== type.id).map((spec) => spec.id))];
   invalidateSpecCache();
   // Step 10: the field under its new name, its old one traced; a self-reference moves with it.
   const stored = loadTypeSpecs().find((t) => t.id === type.id && (t.subsystem ?? '') === (type.subsystem ?? '')) ?? type;
@@ -5254,8 +5636,11 @@ export function renameField(typeId: string, field: string, newName: string, dryR
       ? { ...f, ...self, name: newName, previousNames: [...(f.previousNames ?? []), field] }
       : { ...f, ...self };
   });
-  saveSpec('type', { ...stored, fields: renamed } as TypeSpec);
+  // A kinded type's discriminator names a field: renaming that field renames it too.
+  saveSpec('type', { ...stored, fields: renamed, ...(stored.discriminator === field ? { discriminator: newName } : {}) } as TypeSpec);
   invalidateSpecCache();
+  // The debt register, keyed by the move.
+  projectConfigRepository.rekeyCarried(rename);
   // Step 11.
   return { type: qualifiedTypeId(type), from: field, to: newName, rewritten, mentions, publishedIn };
 }
@@ -5397,6 +5782,22 @@ export interface ParamRename {
   dryRun?: boolean;
   /** The consumers whose specs call the method on one of publishedIn: the ones that must follow. Filled by the caller that read them. */
   breaks?: ExternalConsumer[];
+  /**
+   * The implementer methods the parameter rename followed onto, each
+   * `<component>.<method>`: an implementer of this project, directly or through a
+   * chain of abstractions, whose method held the parameter under the old name at
+   * the same position. Empty when nothing implements the component. A dry run
+   * names them too; another project's implementers are never written and are
+   * named by breaks.
+   */
+  followed: string[];
+  /**
+   * The code that keeps the old name until someone edits it (the next validate reports
+   * PARAM_NAME_MISMATCH there), `<file>: <symbol>` for each realizing function of each method the
+   * parameter moved on, an abstraction's declaration included. Read from the implementations' recorded
+   * sourcePath and symbol; the code is never read or written. Absent when none names a file.
+   */
+  codeToRename?: string[];
 }
 
 /**
@@ -5453,23 +5854,33 @@ export function renameParam(componentId: string, methodName: string, param: stri
   }
   const paramRefusal = memberNameRefusal(newName, 'param', component.subsystem);
   if (paramRefusal !== null) throw new WaironError(`invalid-name: ${paramRefusal}.`);
-  // A producer names the parameters of an extension point this component implements.
+  // A producer names the parameters of an extension point (an `alias::name` entry) this component implements.
   const variables = projectConfigRepository.load()?.rules?.naming?.variables;
-  const dictated = contracts.some((i) => i.implements !== undefined);
+  const dictated = implementsExtensionPoint(componentId, contracts);
   if (variables && !dictated && !methodNameFits(newName, variables)) {
     throw new WaironError(`invalid-name: "${newName}" does not match this tree's parameter naming (rules.naming.variables: ${variables}).`);
   }
-  if (newName === param) return { component: componentId, method: methodName, from: param, to: newName, movedIn: [], rewritten: [], publishedIn: [], ...(dryRun ? { dryRun: true } : {}) };
-  // Step 5: the followers — every contract method of the bound tree whose
-  // signatureFrom takes this method's signature, so it reads the renamed
-  // parameter through the loader — and the export entries publishing it.
-  const source = `${componentId}.${methodName}`;
-  const followers = loadInterfaceSpecs().filter((i) => !moving.includes(i) && i.methods.some((m) => followsSource(m.signatureFrom, source, i.component)));
-  // What publishes the method: its own contract's entries, and every
-  // follower's (a published Portal verb forwarding it) under the follower's verb.
+  if (newName === param) return { component: componentId, method: methodName, from: param, to: newName, movedIn: [], rewritten: [], publishedIn: [], followed: [], ...(dryRun ? { dryRun: true } : {}) };
+  // Step 8: the implementers of this project the parameter follows onto, refused before any write when one holds the new name.
+  const implementers = planRenameCascade(componentId, methodName, newName, param);
+  const implementing = implementers.flatMap((f) => loadInterfaceSpecs().filter((i) => i.component === f.component && i.methods.some((m) => m.name === methodName)));
+  const followed = implementers.map((f) => `${f.component}.${methodName}`);
+  // Step 9: the followers — every contract method of the bound tree whose
+  // signatureFrom takes the signature of this method, or of an implementer's
+  // that follows, so it reads the renamed parameter through the loader — and
+  // the export entries publishing them.
+  const sources = [
+    { component: componentId, contracts: moving },
+    ...implementers.map((f) => ({ component: f.component, contracts: implementing.filter((i) => i.component === f.component) })),
+  ];
+  const sourceNames = sources.map((s) => `${s.component}.${methodName}`);
+  const isFollowerOf = (i: InterfaceSpec, signatureFrom: string | undefined): boolean => sourceNames.some((s) => followsSource(signatureFrom, s, i.component));
+  const followers = loadInterfaceSpecs().filter((i) => !moving.includes(i) && !implementing.includes(i) && i.methods.some((m) => isFollowerOf(i, m.signatureFrom)));
+  // What publishes the method: its own contract's entries, each implementer's,
+  // and every follower's (a published Portal verb forwarding it) under the follower's verb.
   const published = mergeUses([
-    ...publishingUses(componentId, moving, (m) => m.name === methodName),
-    ...followers.flatMap((i) => publishingUses(i.component, [i], (m) => followsSource(m.signatureFrom, source, i.component))),
+    ...sources.flatMap((s) => publishingUses(s.component, s.contracts, (m) => m.name === methodName)),
+    ...followers.flatMap((i) => publishingUses(i.component, [i], (m) => isFollowerOf(i, m.signatureFrom))),
   ]);
   const publishedIn = published.map((u) => u.publicName);
   // Step 6: the hosted request's write reach, before the first write — the
@@ -5478,7 +5889,7 @@ export function renameParam(componentId: string, methodName: string, param: stri
     const rewritten: string[] = [];
     const methods = contract.methods.map((m) => {
       const own = !isFollower && m.name === methodName;
-      if (!own && !(isFollower && followsSource(m.signatureFrom, source, contract.component))) return m;
+      if (!own && !(isFollower && isFollowerOf(contract, m.signatureFrom))) return m;
       const params = own
         ? (m.params ?? []).map((p) => (p.name === param ? { ...p, name: newName, previousNames: [...(p.previousNames ?? []), param] } : p))
         : m.params;
@@ -5489,24 +5900,48 @@ export function renameParam(componentId: string, methodName: string, param: stri
   };
   const followerEdits = followers.map((i) => ({ contract: i, ...respelled(i, true) })).filter((e) => e.rewritten.length > 0);
   assertSpecsInReach(
-    [...moving, ...followerEdits.map((e) => e.contract)].map((i) => ({ kind: 'interface', id: i.id })),
+    [...moving, ...implementing, ...followerEdits.map((e) => e.contract)].map((i) => ({ kind: 'interface', id: i.id })),
     `renaming parameter "${param}" of "${componentId}.${methodName}"`,
     false,
   );
-  const ownEdits = moving.map((i) => ({ contract: i, ...respelled(i, false) }));
+  const moves = [...moving, ...implementing];
+  assertContractsWritable([...moves, ...followerEdits.map((e) => e.contract)].map((i) => ({ kind: 'interface' as const, id: i.id })));
+  const ownEdits = moves.map((i) => ({ contract: i, ...respelled(i, false) }));
   const rewritten = [...ownEdits, ...followerEdits].flatMap((e) => e.rewritten);
-  // Steps 7-8: a dry run stops here, refused exactly as the real rename above.
+  // Step 10: the code that keeps the old name, from the implementations' recorded linkage.
+  const codeToRename = renameParamCode(moves, methodName);
+  const code = codeToRename.length > 0 ? { codeToRename } : {};
+  // Steps 10-12: a dry run stops here, refused exactly as the real rename above.
   if (dryRun) {
-    return { component: componentId, method: methodName, from: param, to: newName, movedIn: moving.map((i) => i.id), rewritten, publishedIn, ...(published.length ? { published } : {}), dryRun: true };
+    return { component: componentId, method: methodName, from: param, to: newName, movedIn: moves.map((i) => i.id), rewritten, publishedIn, ...(published.length ? { published } : {}), followed, ...code, dryRun: true };
   }
-  // Steps 9-11: the parameter moves on each contract; the writer derives the signature.
+  // Steps 13-15: the parameter moves on each contract, the component's own and each implementer's; the writer derives the signature.
   for (const edit of ownEdits) saveInterfaceSpec({ ...edit.contract, methods: edit.methods });
-  // Steps 12-14: each follower's placeholder follows.
+  // Steps 16-18: each follower's placeholder follows.
   for (const edit of followerEdits) saveInterfaceSpec({ ...edit.contract, methods: edit.methods });
-  // Step 15.
+  // Step 19.
   invalidateSpecCache();
-  // Step 16.
-  return { component: componentId, method: methodName, from: param, to: newName, movedIn: moving.map((i) => i.id), rewritten, publishedIn, ...(published.length ? { published } : {}) };
+  // Step 20.
+  return { component: componentId, method: methodName, from: param, to: newName, movedIn: moves.map((i) => i.id), rewritten, publishedIn, ...(published.length ? { published } : {}), followed, ...code };
+}
+
+/** `<file>: <names>` for each function realizing `method` on one of `contracts`, from the implementations' recorded sourcePath and symbol: the names the function may carry there (naming_rule_config.methodCodeNames in that file's language), joined with " or ". */
+function renameParamCode(contracts: InterfaceSpec[], method: string): string[] {
+  const out = new Set<string>();
+  for (const impl of loadImplementationSpecs()) {
+    const contract = contracts.find((c) => c.id === impl.contract);
+    if (!contract) continue;
+    // The siblings: the stored names of the contract's other methods and the symbols the implementation declares for them.
+    const siblings = siblingNamesOf(method, contract.methods, impl.methods, { defaultFile: impl.sourcePath });
+    const entries = impl.methods.filter((x) => x.name === method);
+    for (const m of entries) {
+      const file = m.sourcePath ?? impl.sourcePath;
+      if (file) out.add(`${file}: ${methodCodeNames(m.name, m.symbol, languageOfSourcePath(file), siblings).join(' or ')}`);
+    }
+    // An implementation listing no entry for the method (an abstraction's, code linkage only) realizes it in its own file.
+    if (entries.length === 0 && impl.sourcePath) out.add(`${impl.sourcePath}: ${methodCodeNames(method, undefined, languageOfSourcePath(impl.sourcePath), siblings).join(' or ')}`);
+  }
+  return [...out];
 }
 
 /**
@@ -5620,51 +6055,6 @@ function respellPlaceholder<E extends { transport: string; path?: string } | und
 /** The file the loader keeps a type in, by its id, owner and group. */
 function typeFileOf(id: string, type: TypeSpec): string {
   return getTypePath(id, type.subsystem, type.group);
-}
-
-// ---------------------------------------------------------------------------
-// Stage 3's member moves (core_orchestrator moveMountToMembers /
-// normalizeReferences) — the two writes the chaining migration drives per
-// member: a legacy L1 mount becomes a `members` entry, and a spec's
-// references are re-written in their canonical form.
-// ---------------------------------------------------------------------------
-
-/**
- * core_orchestrator.moveMountToMembers — move one legacy L1 mount of the bound
- * project into its `members`: its projectPath as the member's path and its
- * description as the member's description, then delete the L1 document. The
- * caller carries the mount's other fields first. Idempotent: a mount already
- * moved writes nothing.
- */
-export function moveMountToMembers(alias: string): boolean {
-  // Step 1: the graph of the bound root — the member the alias declares, with its legacy mount.
-  const family = graph();
-  const member = family.nodes.find((n) => n.parent === '' && n.mountAlias === alias);
-  const mount = member?.legacyMount ?? null;
-  // Steps 2-3: no legacy mount under the alias — already moved, or nothing to move.
-  if (!mount || member?.mountForm !== 'mount') {
-    if (member?.mountForm === 'members') return false;
-    throw new WaironError(`Refusing to move "${alias}" into \`members\`: the bound project declares no legacy L1 mount under that alias, and no member.`);
-  }
-  // Step 4: declare the member — refused there when the alias holds a different one.
-  projectConfigRepository.declareMember(alias, {
-    source: mount.projectPath!,
-    ...(mount.description ? { description: mount.description } : {}),
-  });
-  // Step 5: delete the L1 mount document, so the member is declared in one place.
-  deleteMount(alias);
-  // Step 6: it wrote.
-  return true;
-}
-
-/**
- * core_orchestrator.normalizeReferences — re-save one spec of the family with
- * every reference in its canonical stage-3 form through the spec repository;
- * targets never change.
- */
-export function normalizeReferences(kind: WritableSpecKind, id: string): boolean {
-  // Step 1.
-  return normalizeSpecReferences(kind, id);
 }
 
 /** An external declaration's source in its object form, whichever form was written (readExternalSource). */

@@ -1,0 +1,408 @@
+id: host_core_adapter_impl
+name: Host Core Client Adapter Implementation
+description: >-
+  Forwards spec-tree operations to the core portal for provisioning, lock records, and the approval
+  baseline.
+contract: ihost_core_adapter
+sourcePath: src/server/adapters/core.ts
+methods:
+  - name: provisionProject
+    narrative:
+      - stepNumber: 1
+        description: Forward provisioning to the core portal
+        type: call
+        targetComponent: spec_maintenance_portal
+        targetMethod: provisionProject
+  - name: computeStateId
+    narrative:
+      - stepNumber: 1
+        description: Forward StateId computation to the core portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: computeStateId
+  - name: writeLockRecord
+    narrative:
+      - stepNumber: 1
+        description: Forward lock-record write to the core portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: writeLockRecord
+  - name: renderDiagram
+    narrative:
+      - stepNumber: 1
+        description: Forward diagram rendering to the core portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: renderDiagram
+  - name: loadSystemSpec
+    narrative:
+      - stepNumber: 1
+        description: Forward the L0 system spec read to the core portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: loadSystemSpec
+  - name: loadSubsystemSpecs
+    narrative:
+      - stepNumber: 1
+        description: Forward the subsystem specs read to the core portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: loadSubsystemSpecs
+  - name: buildProjectGraph
+    narrative:
+      - stepNumber: 1
+        description: Forward the project-graph projection to the core portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: buildProjectGraph
+  - name: globalPacksDir
+    narrative:
+      - stepNumber: 1
+        description: Forward to the extension portal
+        type: call
+        targetComponent: extension_portal
+        targetMethod: globalPacksDir
+  - name: discoverPacks
+    narrative:
+      - stepNumber: 1
+        description: Forward to the extension portal
+        type: call
+        targetComponent: extension_portal
+        targetMethod: discoverPacks
+  - name: loadExtensionPacks
+    narrative:
+      - stepNumber: 1
+        description: Forward to the extension portal
+        type: call
+        targetComponent: extension_portal
+        targetMethod: loadExtensionPacks
+  - name: checkDeclarativePack
+    narrative:
+      - stepNumber: 1
+        description: Forward to the extension portal
+        type: call
+        targetComponent: extension_portal
+        targetMethod: checkDeclarativePack
+  - name: resolveContainedProjectPath
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Forward to the spec tree portal's containment check, which answers the contained absolute
+          child root
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: assertContainedProjectPath
+  - name: readLockState
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Forward the lock-verdict resolution to the core portal, passing the caller's current gate
+          identity
+        type: call
+        targetComponent: approval_portal
+        targetMethod: readLockState
+  - name: exportSpecTree
+    narrative:
+      - stepNumber: 1
+        description: Forward the spec-tree export to the core portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: exportSpecTree
+  - name: importSpecTree
+    narrative:
+      - stepNumber: 1
+        description: Forward the spec-tree import to the core portal
+        type: call
+        targetComponent: spec_maintenance_portal
+        targetMethod: importSpecTree
+  - name: captureApprovedSpecs
+    narrative:
+      - stepNumber: 1
+        description: Forward approval capture to the core portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: captureApprovedSpecs
+  - name: loadProjectConfig
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core portal
+        type: call
+        targetComponent: project_config_portal
+        targetMethod: loadProjectConfig
+  - name: removePackSelection
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core portal
+        type: call
+        targetComponent: project_config_portal
+        targetMethod: removePackSelection
+  - name: setProjectType
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core portal
+        type: call
+        targetComponent: project_config_portal
+        targetMethod: setProjectType
+  - name: recordProfileSelection
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core portal
+        type: call
+        targetComponent: project_config_portal
+        targetMethod: recordProfileSelection
+  - name: registerPackRef
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core portal
+        type: call
+        targetComponent: project_config_portal
+        targetMethod: registerPackRef
+  - name: deregisterPackRef
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core portal
+        type: call
+        targetComponent: project_config_portal
+        targetMethod: deregisterPackRef
+  - name: buildCanvasDataModel
+    narrative:
+      - stepNumber: 1
+        description: Forward to the spec tree portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: buildCanvasDataModel
+      - stepNumber: 2
+        description: >-
+          When the model is empty (no subsystem, no component, no finding), read the L0 through the
+          spec tree portal: a tree with an L0 is drawn as it is, and one with none says the project
+          holds no system spec instead of drawing an empty page
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: loadSystemSpec
+  - name: packEntryRef
+    narrative:
+      - stepNumber: 1
+        description: Forward to the extension portal
+        type: call
+        targetComponent: extension_portal
+        targetMethod: packEntryRef
+  - name: packEntryLabel
+    narrative:
+      - stepNumber: 1
+        description: Forward to the extension portal
+        type: call
+        targetComponent: extension_portal
+        targetMethod: packEntryLabel
+  - name: resolveProjectExports
+    narrative:
+      - stepNumber: 1
+        description: Forward the resolved export table read to the core portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: resolveProjectExports
+  - name: loadInterfaceSpecs
+    narrative:
+      - stepNumber: 1
+        description: Forward the interface specs read to the core portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: loadInterfaceSpecs
+  - name: parseDeclarativePack
+    narrative:
+      - stepNumber: 1
+        description: Forward to the extension portal
+        type: call
+        targetComponent: extension_portal
+        targetMethod: parseDeclarativePack
+  - name: describeProject
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core portal
+        type: call
+        targetComponent: project_config_portal
+        targetMethod: describeProject
+  - name: packInstallLockFile
+    narrative:
+      - stepNumber: 1
+        description: Forward to the extension portal
+        type: call
+        targetComponent: extension_portal
+        targetMethod: packInstallLockFile
+  - name: findPackDeclaring
+    narrative:
+      - stepNumber: 1
+        description: Forward to the extension portal
+        type: call
+        targetComponent: extension_portal
+        targetMethod: findPackDeclaring
+  - name: approvalVerdict
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: approvalVerdict
+  - name: approvalRecord
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: approvalRecord
+  - name: familyMembers
+    narrative:
+      - stepNumber: 1
+        description: Forward to the spec tree portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: familyMembers
+  - name: approvalSettings
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: approvalSettings
+  - name: configureApproval
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: configureApproval
+  - name: approveDesign
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: approveDesign
+  - name: lockReadiness
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: lockReadiness
+  - name: changedSinceReview
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: changedSinceReview
+  - name: loadComponentSpecs
+    narrative:
+      - stepNumber: 1
+        description: Forward to the spec tree portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: loadComponentSpecs
+  - name: loadImplementationSpecs
+    narrative:
+      - stepNumber: 1
+        description: Forward to the spec tree portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: loadImplementationSpecs
+  - name: recordAgentReview
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: recordAgentReview
+  - name: cloneProject
+    narrative:
+      - stepNumber: 1
+        description: Forward the clone to the core portal
+        type: call
+        targetComponent: spec_maintenance_portal
+        targetMethod: cloneProject
+  - name: diffOrigin
+    narrative:
+      - stepNumber: 1
+        description: Forward the origin diff to the core portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: diffOrigin
+  - name: lockTree
+    narrative:
+      - stepNumber: 1
+        description: Forward to the spec tree portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: lockTree
+  - name: unlockTree
+    narrative:
+      - stepNumber: 1
+        description: Forward to the spec tree portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: unlockTree
+  - name: pruneStage
+    narrative:
+      - stepNumber: 1
+        description: Forward to the stage portal
+        type: call
+        targetComponent: stage_portal
+        targetMethod: prune
+  - name: packVersion
+    narrative:
+      - stepNumber: 1
+        description: Forward to the stage portal
+        type: call
+        targetComponent: stage_portal
+        targetMethod: packVersion
+  - name: unpackVersion
+    narrative:
+      - stepNumber: 1
+        description: Forward to the stage portal
+        type: call
+        targetComponent: stage_portal
+        targetMethod: unpackVersion
+  - name: takeCheckpoint
+    narrative:
+      - stepNumber: 1
+        description: Forward to the dev history portal
+        type: call
+        targetComponent: dev_history_portal
+        targetMethod: takeCheckpoint
+  - name: listCheckpoints
+    narrative:
+      - stepNumber: 1
+        description: Forward to the dev history portal
+        type: call
+        targetComponent: dev_history_portal
+        targetMethod: checkpoints
+  - name: removeCheckpoint
+    narrative:
+      - stepNumber: 1
+        description: Forward to the dev history portal
+        type: call
+        targetComponent: dev_history_portal
+        targetMethod: removeCheckpoint
+  - name: resetDev
+    narrative:
+      - stepNumber: 1
+        description: Forward to the dev history portal
+        type: call
+        targetComponent: dev_history_portal
+        targetMethod: reset
+  - name: ruleFindings
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: ruleFindings
+  - name: hostedRoutes
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: hostedRoutes
+status: complete
+createdAt: '2026-07-04T12:53:08.391Z'
+updatedAt: '2026-12-24T01:29:34.712Z'

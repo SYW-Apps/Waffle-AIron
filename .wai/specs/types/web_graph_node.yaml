@@ -66,7 +66,13 @@ fields:
       Number of validator notices overlaid onto this node (project tier), absent when it has none —
       kept apart from issueCount so a node holding only notices is never drawn as failing.
     optional: true
+  - name: typeKind
+    type: TypeKind
+    description: >-
+      On a type node: the type's kind (entity, value-object, enum, signature), so an editor offers
+      only enum fields as a kinded value-object's discriminator without fetching each type
+    optional: true
 methods: []
 sourcePath: src/server/types.ts
 createdAt: '2026-07-11T11:31:08.145Z'
-updatedAt: '2026-10-04T23:40:54.978Z'
+updatedAt: '2026-12-05T18:11:59.112Z'

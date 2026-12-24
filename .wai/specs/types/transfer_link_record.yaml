@@ -1,0 +1,57 @@
+kind: entity
+id: transfer_link_record
+name: TransferLinkRecord
+description: >-
+  One open transfer link: a single-use capability for one operation on one hosted project. The token
+  itself is never stored, only its SHA-256 digest; the authority is re-evaluated for the recorded
+  subject when the link is redeemed.
+subsystem: sdd_host
+fields:
+  - name: tokenDigest
+    type: string
+    description: SHA-256 of the link's token, hex
+    optional: false
+    key: primary
+  - name: operation
+    type: transfer_operation
+    optional: false
+  - name: projectId
+    type: string
+    description: The hosted record the link serves
+    optional: false
+  - name: subject
+    type: principal_subject
+    description: >-
+      The subject (a user or a service principal) whose credential asked for the link; the authority
+      is evaluated for this subject again at redemption
+    optional: false
+  - name: keyNarrowing
+    type: list<string>
+    description: >-
+      The project narrowing of the API key the link was asked for under; absent for a session or an
+      unnarrowed key
+    optional: true
+  - name: replaceExisting
+    type: bool
+    description: 'upload only: the replace choice made when the link was issued'
+    optional: true
+  - name: suggestedFileName
+    type: string
+    description: 'download only: the archive''s file name, answered as the download''s file name'
+    optional: true
+  - name: expiresAt
+    type: datetime
+    description: 15 minutes after issue; past it the link is gone
+    optional: false
+  - name: contentType
+    type: string
+    description: >-
+      The kept file's media type for a download: absent for a tree archive (application/zip),
+      application/yaml for a stage version bundle
+    optional: true
+methods: []
+componentClass: transfer_link_store
+invariants: []
+sourcePath: src/server/types.ts
+createdAt: '2026-12-14T18:35:15.709Z'
+updatedAt: '2026-12-19T11:17:11.572Z'

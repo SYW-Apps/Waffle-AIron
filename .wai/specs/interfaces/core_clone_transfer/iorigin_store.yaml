@@ -1,0 +1,38 @@
+id: iorigin_store
+name: Origin Store Interface
+description: >-
+  Read and write a project's origin record, .wai/origin.json under the given root (the bound
+  project's when omitted).
+component: origin_store
+methods:
+  - name: read
+    description: >-
+      The origin record under the root, or null only when the file is absent. A file that exists but
+      cannot be read as an origin record (not JSON, not an object, a format newer than this release
+      reads, a field of the wrong shape) fails closed, naming the file and what is wrong: a broken
+      record is never read as no record.
+    signature: 'read(root?: string): origin_record?'
+    returns: origin_record?
+    params:
+      - name: root
+        type: string
+        description: The project root; the bound project when omitted
+        optional: true
+    effect: read
+  - name: write
+    description: >-
+      Write the origin record under the root as .wai/origin.json, replacing any record already
+      there, through a temporary sibling renamed into place.
+    signature: 'write(record: origin_record, root: string): void'
+    returns: void
+    params:
+      - name: record
+        type: origin_record
+        description: The record to write
+      - name: root
+        type: string
+        description: The project root to write it under
+    effect: write
+status: complete
+createdAt: '2026-12-13T22:17:28.085Z'
+updatedAt: '2026-12-13T22:17:28.488Z'

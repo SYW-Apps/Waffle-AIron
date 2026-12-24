@@ -1,0 +1,17 @@
+kind: enum
+id: alias_section
+name: AliasSection
+description: >-
+  Where `.wai/project.yaml` declares an alias: the section its `use` line is written under
+  (`members.<alias>.use`, `externals.<alias>.use`).
+subsystem: sdd_core
+fields: []
+methods: []
+sourcePath: src/models/references.ts
+values:
+  - name: members
+    description: 'A member: a part or a project the family holds'
+  - name: externals
+    description: An external this project consumes
+createdAt: '2026-12-18T03:06:32.648Z'
+updatedAt: '2026-12-18T03:06:33.258Z'

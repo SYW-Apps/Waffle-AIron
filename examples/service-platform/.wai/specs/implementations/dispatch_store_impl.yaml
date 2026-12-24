@@ -1,0 +1,13 @@
+schemaVersion: 1.0.0
+id: dispatch_store_impl
+name: Dispatch Store Implementation
+description: Dispatches in the service's database.
+contract: idispatch_store
+sourcePath: src/dispatch/store.ts
+methods:
+  - name: save
+    intent: Upserts the receipt under its dispatch id.
+  - name: get
+    intent: Answers the receipt stored under the dispatch id, or fails naming the id when there is none.
+createdAt: '2026-12-15T10:00:00Z'
+updatedAt: '2026-12-15T10:00:00Z'

@@ -3,13 +3,11 @@ import * as path from 'path';
 import * as core from './adapters/core.js';
 import * as validator from './adapters/validator.js';
 import type { ValidationIssue } from '../core/validation.js';
-import * as chaining from './chaining-migration.js';
 import * as membership from './membership.js';
 import * as identity from './identity.js';
 import * as boundary from './boundary.js';
 import * as transaction from './transaction.js';
 import { getHostedLookup, getProjectRoot, getRequestParentReach, getWriteReach, runWithHostedLookup, runWithProjectBinding, runWithProjectRoot, writeReachDenials } from '../utils/fs.js';
-import type { ChainingMigrationPlan } from './chaining-migration.js';
 import { dependencyCycles, type ProjectFamily } from '../models/project-family.js';
 import {
   blocked,
@@ -19,8 +17,6 @@ import {
   type FileChange,
   type MigrationPlan,
   type MigrationRequest,
-  type PlannedEdit,
-  type PlannedEditKind,
   type RecoveredTransaction,
   type Rehearsal,
   type TransactionScope,
@@ -71,10 +67,10 @@ export function plan(request: MigrationRequest): MigrationPlan {
   // relocation's coordinator too, which journals a hosted detach or adopt.
   const pending = unfinished(top, bound, request.relocation?.coordinator);
   if (pending.length > 0) return refusedForPending(request, top, whole, pending);
-  // Steps 8-23: the verb's planner — a verb reads the live family under the top root's binding; the chaining migration climbs from the caller's.
-  const planned = request.verb === 'chaining' ? route(request, family, boundKey) : runWithProjectRoot(top, () => route(request, family, boundKey));
+  // Steps 8-23: the verb's planner — a verb reads the live family under the top root's binding.
+  const planned = runWithProjectRoot(top, () => route(request, family, boundKey));
   // Steps 24-25: rehearse (an already-refused plan comes back unchanged).
-  return rehearse(request.verb === 'chaining' ? planned : { ...planned, familyRoot: top, whole });
+  return rehearse({ ...planned, familyRoot: top, whole });
 }
 
 /** Step 5: the transactions a crash left under the family root and the bound root, writing nothing. */
@@ -121,47 +117,9 @@ function route(request: MigrationRequest, family: ProjectFamily, bound: string):
     case 'demote':
       // Step 19: a boundary or storage verb, through the boundary migration's one entry.
       return boundary.plan(family, bound, request);
-    case 'chaining':
-      // Step 21: its own climb, from the caller's binding.
-      return fromChaining(request, chaining.plan());
     default:
-      throw new Error(`there is no "${request.verb}" family migration: attach | detach | adopt | rename | rename-alias | internalize | externalize | promote | demote | chaining`);
+      throw new Error(`there is no "${request.verb}" family migration: attach | detach | adopt | rename | rename-alias | internalize | externalize | promote | demote`);
   }
-}
-
-/** Step 21: the chaining migration's plan carried whole — its blocking findings become refusals, its writes edits. */
-function fromChaining(request: MigrationRequest, plan: ChainingMigrationPlan): MigrationPlan {
-  return {
-    request,
-    familyRoot: plan.familyRoot,
-    whole: plan.whole,
-    edits: chainingEdits(plan),
-    refusals: plan.findings.filter((f) => f.blocking).map((f) => ({ code: f.kind, project: f.project, detail: f.detail })),
-    changes: [],
-    relock: [],
-    notes: [],
-    chaining: plan,
-  };
-}
-
-/** A chaining plan's writes as the semantic edits a person reads, owners in walk order. */
-function chainingEdits(plan: ChainingMigrationPlan): PlannedEdit[] {
-  const edits: PlannedEdit[] = [];
-  for (const p of plan.projects) {
-    const add = (kind: PlannedEditKind, detail: string): void => { edits.push({ project: p.project, kind, detail }); };
-    if (p.idToWrite !== undefined) add('id', `id: ${p.idToWrite}`);
-    if (p.createsSystem) add('export', 'a minimal L0');
-    for (const e of p.exports) add('export', `export ${e.component ?? e.typeDef} as ${e.publicName}`);
-    for (const e of p.externals) add('external', `externals: ${e.alias}`);
-    for (const m of p.members) add('member', `members: ${m.alias} (moved from its legacy mount)`);
-    for (const i of p.imports) add('reference', `use ${i.alias}::${i.name}`);
-    for (const key of p.supersededPins) add('pin', `family pin ${key} removed`);
-    for (const alias of p.pins) add('pin', `pin ${alias}`);
-  }
-  for (const r of plan.rewrites) {
-    edits.push({ project: r.project, kind: 'reference', detail: `${r.specId} (${r.position}): ${r.from} → ${r.to}`, reference: { kind: r.kind, specId: r.specId, position: r.position, from: r.from, to: r.to } });
-  }
-  return edits;
 }
 
 /** ifamily_migration_orchestrator.rehearse — run the verb's writes on a copy; its difference is the plan's file changes. */
@@ -199,9 +157,32 @@ export function rehearse(plan: MigrationPlan): MigrationPlan {
     return { ...plan, refusals: [...plan.refusals, ...refused] };
   }
   // Steps 19-20: what the result will report that the family does not now.
-  const announced = plan.request.announce === true ? newFindings(plan, rehearsal, scopeOf(plan, projects), changes) : [];
-  // Steps 21-23.
-  return { ...plan, notes: [...plan.notes, ...announced], rehearsal, changes, relock: relockOf(plan, changes, rehearsal) };
+  const announced = plan.request.announce === true ? newFindings(plan, rehearsal, scopeOf(plan, projects), changes) : { notes: [], added: [] };
+  // Steps 17-19: a new error the result reports (other than one the plan's named follow-up
+  // clears) refuses the plan, as a move_spec is refused; a warning never does.
+  const newErrors = announced.added.filter((f) => f.issue.severity === 'error' && !FOLLOWED_UP.has(f.issue.code));
+  if (newErrors.length > 0) {
+    transaction.discard(rehearsal);
+    return {
+      ...plan,
+      refusals: [...plan.refusals, ...newErrors.map((f) => ({
+        code: 'new-errors',
+        project: f.owner.startsWith('loop ') ? '' : f.owner,
+        detail: `after ${plan.request.verb}: the result would report ${f.issue.code}${f.issue.specId ? ` [${f.issue.specId}]` : ''} in ${f.owner.startsWith('loop ') ? 'the family' : `project ${f.owner}`}, which the projects it changes do not report now: ${f.issue.message.replace(/\.\s*$/, '')}`,
+      }))],
+    };
+  }
+  // Steps 20-22.
+  return { ...plan, notes: [...plan.notes, ...announced.notes], rehearsal, changes, relock: relockOf(plan, changes, rehearsal) };
+}
+
+/** Errors owed to a step the plan names after apply (an external to pin): never a refusal. */
+const FOLLOWED_UP = new Set(['EXTERNAL_UNPINNED']);
+
+/** A finding `validate --ci` waives while a spec is draft: named after the ones it fails on. */
+function waivedFirst<T extends { code: string }>(items: T[]): T[] {
+  const draft = (i: T): number => (i.code.startsWith('DRAFT_') ? 1 : 0);
+  return [...items].sort((a, b) => draft(a) - draft(b));
 }
 
 /** How many new findings of one severity a note names before it counts the rest. */
@@ -223,9 +204,10 @@ const NOTE_HEAD = 5;
  * of the .wai trees, so neither reads code, and the live sources are never
  * analysed for it. A run that throws names nothing.
  */
-function newFindings(plan: MigrationPlan, rehearsal: Rehearsal, scope: TransactionScope, changes: FileChange[]): string[] {
+function newFindings(plan: MigrationPlan, rehearsal: Rehearsal, scope: TransactionScope, changes: FileChange[]): { notes: string[]; added: { owner: string; issue: ValidationIssue }[] } {
+  const none = { notes: [], added: [] };
   const owners = [...new Set(changes.map((c) => path.resolve(c.project)))];
-  if (owners.length === 0) return [];
+  if (owners.length === 0) return none;
   type Found = { owner: string; issue: ValidationIssue };
   const run = (copy: Rehearsal): Found[] | null => {
     try {
@@ -247,7 +229,7 @@ function newFindings(plan: MigrationPlan, rehearsal: Rehearsal, scope: Transacti
   // The result first: a result that reports no error or warning announces
   // nothing, and the projects as they stand need no judging at all.
   const after = onCopy(rehearsal, () => run(rehearsal));
-  if (after === null || after.length === 0) return [];
+  if (after === null || after.length === 0) return none;
   let before: Found[] | null = null;
   let pristine: Rehearsal | null = null;
   try {
@@ -259,25 +241,27 @@ function newFindings(plan: MigrationPlan, rehearsal: Rehearsal, scope: Transacti
   } finally {
     if (pristine) transaction.discard(pristine);
   }
-  if (before === null || after === null) return [];
+  if (before === null || after === null) return none;
   const key = (f: Found): string => `${f.owner}|${f.issue.severity}|${f.issue.code}|${f.issue.specId ?? ''}`;
   const seen = new Map<string, number>();
   for (const f of before) seen.set(key(f), (seen.get(key(f)) ?? 0) + 1);
-  const added: ValidationIssue[] = [];
+  const addedFound: Found[] = [];
   for (const f of after) {
     const left = seen.get(key(f)) ?? 0;
     if (left > 0) seen.set(key(f), left - 1);
-    else added.push(f.issue);
+    else addedFound.push(f);
   }
+  const added = addedFound.map((f) => f.issue);
   const notes: string[] = [];
   for (const severity of ['error', 'warning'] as const) {
-    const these = added.filter((i) => i.severity === severity);
+    const these = waivedFirst(added.filter((i) => i.severity === severity));
     if (these.length === 0) continue;
     const named = these.slice(0, NOTE_HEAD).map((i) => `${i.code}${i.specId ? ` [${i.specId}]` : ''} ${i.message.replace(/\.\s*$/, '')}`);
     const rest = these.length - named.length;
-    notes.push(`after ${plan.request.verb}: ${these.length} new ${severity}(s) the projects it changes do not report now: ${named.join('; ')}${rest > 0 ? `; … and ${rest} more` : ''}.`);
+    const code = severity === 'warning' ? ' Code findings (an import across the new boundary, say) are not foretold: the copies hold no code, and the next validate judges it.' : '';
+    notes.push(`after ${plan.request.verb}: ${these.length} new ${severity}(s) the projects it changes do not report now: ${named.join('; ')}${rest > 0 ? `; … and ${rest} more` : ''}.${code}`);
   }
-  return notes;
+  return { notes, added: addedFound };
 }
 
 /**
@@ -449,10 +433,6 @@ function writeVerb(plan: MigrationPlan, rehearsal: Rehearsal): void {
       // Step 11.
       boundary.write(plan, rehearsal);
       return;
-    case 'chaining':
-      // Step 13: ids, exports, externals, the position migration, and pins LAST — its order unchanged.
-      chaining.write(plan.chaining!, rehearsal);
-      return;
     default:
       throw new Error(`there is no "${plan.request.verb}" family migration`);
   }
@@ -471,9 +451,12 @@ function onCopy<T>(rehearsal: Rehearsal, run: () => T): T {
 }
 
 /**
- * Step 16: each changed owner that carries a lock is a project to re-lock. A
+ * Step 20: each changed owner that carries a lock is a project to re-lock. A
  * rename lists every owner it writes, lock or none, the renamed project first:
- * the id is part of what any approval of them names. An owner the plan takes
+ * the id is part of what any approval of them names; a parent whose only
+ * changed file is its .wai/lock.json (its `members` evidence re-keyed) is
+ * listed too — the renamed member's release key changes, so the parent's next
+ * release needs that entry refreshed (the plan's notes say why). An owner the plan takes
  * apart (its project.yaml deleted, an internalized member) has nothing left to
  * re-lock.
  */
@@ -498,7 +481,7 @@ function relockOf(plan: MigrationPlan, changes: FileChange[], rehearsal?: Rehear
       if (!storageMove || !rehearsal) return false;
       try {
         const diff = core.diffAgainstApproval(rehearsalRoot(rehearsal, owner));
-        return diff !== null && diff.added.length + diff.changed.length + diff.removed.length === 0;
+        return diff !== null && diff.added.length + diff.changed.length + diff.removed.length + diff.movedAndChanged.length === 0;
       } catch {
         return false;
       }
@@ -517,7 +500,7 @@ export function apply(plan: MigrationPlan): FamilyMigrationReport {
     if (plan.rehearsal) transaction.discard(plan.rehearsal);
     return { plan: plan, applied: false, relock: [] };
   }
-  // Steps 4-5: a plan made without a rehearsal (doctor's chaining plan, confirmed as printed) is rehearsed now.
+  // Steps 4-5: a plan made without a rehearsal (confirmed as printed) is rehearsed now.
   const current = plan.rehearsal ? plan : rehearse({ ...plan, request: { ...plan.request, rehearse: true } });
   // Steps 6-8: refused on the copy, or nothing to do.
   if (blocked(current) || isEmpty(current)) {

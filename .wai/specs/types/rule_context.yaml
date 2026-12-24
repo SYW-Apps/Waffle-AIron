@@ -85,9 +85,9 @@ fields:
     type: list<SurfaceSnapshot>
     description: >-
       The foreign surface snapshots (exchanged or authored imports in .wai/surfaces/) the bound root
-      holds, which references into a foreign provider are checked against. Only the bound root's
-      own: no member's snapshots are pooled or consulted (the mount-pool lookup is retired with
-      resolve-through-parent).
+      holds, taken from referenceSources: the last step of the one resolver, for a name no declared
+      alias or import supplies. Only the bound root's own: no member's snapshots are pooled or
+      consulted.
     optional: false
   - name: codeModel
     type: CodeModel
@@ -173,18 +173,20 @@ fields:
   - name: pinnedExternals
     type: list<PinnedExternal>
     description: >-
-      The bound project's declared externals with their lock entries and pinned snapshots, read by
-      the validator from the project's own .wai/externals files: what a reference into a project
-      outside the scan is judged against. Never the live producer, never anything above the bound
-      root. Empty on a candidate run.
+      The bound project's declared hosted and git externals (and referenced git or hosted members)
+      with their lock entries and pinned snapshots, taken from referenceSources: a snapshot counts
+      only with its lock entry, as reference_resolver.pins decides. What a reference into a project
+      outside the scan is judged against. Never the live producer of a hosted or git source. A path
+      producer is never here: it is a node of the scan, read live. Empty on a candidate run.
     optional: false
   - name: declaredMembers
     type: list<DeclaredMember>
     description: >-
       The bound root's declared members (project_config.declaredMembers), read by the validator from
-      its configuration (stage 8), so the member-declarations rule names a member declared with the
-      deprecated long-form `path` without I/O. Absent when the root has no readable configuration,
-      and on a candidate run.
+      its configuration (stage 8), so the external-reaches rule (integrity_rules.externalReaches
+      step 4) counts each member alias of the bound root among the project's own names
+      (EXTERNAL_SYSTEM_IS_OWN_CODE) without I/O, a member the scan did not follow included. Absent
+      when the root has no readable configuration, and on a candidate run.
     optional: true
   - name: signatureFacts
     type: SignatureFacts
@@ -217,14 +219,6 @@ fields:
       (project_node.targetLanguage): what library-calls judges a contained member's native library
       against. A project that declares none is absent. Absent on a candidate run.
     optional: true
-  - name: retiredReachFacts
-    type: list<RetiredReachFact>
-    description: >-
-      The retired reachability forms the run's scan met (spec_loader.retiredReachFacts): the loaded
-      specs already read them compatibly (a retired invokedBy kind as entry or runtime), so these
-      facts are the only place the stored form is still visible. entry-declarations reports
-      INVOKED_BY_RETIRED_KIND from them. Absent on a candidate run.
-    optional: true
   - name: bindingModules
     type: list<BindingModule>
     description: >-
@@ -245,20 +239,20 @@ fields:
   - name: groups
     type: list<group_spec>
     description: >-
-      The loaded type groups, each with its parent; read by the type-groups rule. Absent on a
-      candidate run, which judges no layout
+      The loaded groups of every kind (types, subsystems, components), each with its holds, parent
+      and reasoning; read by the groups rule. Absent on a candidate run, which judges no layout
     optional: true
   - name: groupFiles
     type: map<string, string>
     description: >-
-      The file each type group was read from, by group id: what the type-groups rule compares the
-      folder chain with. Absent with groups
+      The file each group was read from, by group id: what the groups rule compares the folder chain
+      with. Absent with groups
     optional: true
   - name: typeFiles
     type: map<string, string>
     description: >-
-      The file each grouped type was read from, by type id: the type-groups rule reports a type
-      whose folder is not its group's. Absent with groups
+      The file each grouped type was read from, by type id: the groups rule reports a type whose
+      folder is not its group's. Absent with groups
     optional: true
   - name: sharedSet
     type: map<string, set<string>>
@@ -287,6 +281,61 @@ fields:
       gathered by the validator for the lint-allow audit: an allow of one is
       RETIRED_LINT_ALLOW_CODE, a notice, not UNKNOWN_LINT_ALLOW_CODE
     optional: false
+  - name: ruleCodes
+    type: list<RuleCode>
+    description: >-
+      Every registered rule's code catalogue entries, gathered by the validator for the lint-allow
+      audit: it reads each code's recode transitions (recodedFrom) and the codes that leave it
+      unjudged at a site (unjudgedBy)
+    optional: false
+  - name: skillTemplates
+    type: list<skill_template>
+    description: >-
+      The built-in skill templates wairon ships, read by the validator, so practice-references
+      judges a practice's fills against the slots each one marks (skill_template.slots) without I/O.
+    optional: false
+  - name: issueCodeMeasures
+    type: map<string, list<rule_measure>>
+    description: >-
+      The measures each known code declares (rule_code.measures), gathered by the validator with the
+      known issue codes: what addIssue reads to judge an allow's `while` against a finding's
+      measured values, and what the lint-allows audit judges a `while` against. A code that declares
+      none is absent.
+    optional: false
+  - name: componentFiles
+    type: map<string, string>
+    description: >-
+      The file each grouped component was read from, by component id: the groups rule reports a
+      component whose folder is not its group's (GROUP_MISPLACED). Absent with groups
+    optional: true
+  - name: interfaceFiles
+    type: map<string, string>
+    description: >-
+      The file each grouped component's contract was read from, by interface id, judged against the
+      component's group. Absent with groups
+    optional: true
+  - name: implementationFiles
+    type: map<string, string>
+    description: >-
+      The file each grouped component's implementation was read from, by implementation id, judged
+      against the component's group. Absent with groups
+    optional: true
+  - name: subsystemFiles
+    type: map<string, string>
+    description: >-
+      The file each grouped subsystem was read from, by subsystem id: the groups rule reports a
+      subsystem whose folder is not its group's (GROUP_MISPLACED). Absent with groups
+    optional: true
+  - name: referenceSources
+    type: ReferenceSources
+    description: >-
+      Everything the bound project may read for a cross-project reference, gathered once by the
+      validator through the core adapter (reference_reader.referenceSources): own and live export
+      tables, aliases with their `use` imports and lock-gated pins, a part's parent excerpt, foreign
+      surface snapshots. Every reference query of the context answers through the one reference
+      resolver over these sources, so the gate, authoring, signatures and briefs agree. Absent on a
+      candidate run.
+    optional: true
 methods:
   - name: isComponentDraft
     signature: 'isComponentDraft(compId: string): boolean'
@@ -312,19 +361,23 @@ methods:
       the bound project may name — owner-scoped and explicit, with no family-wide suffix matching
       anywhere. A bare identifier resolves among the bound project's OWN types first, by
       type_ref_resolution.resolve(ref, from, types): the referrer's subsystem `from` (a contract's
-      component's subsystem, a type's own subsystem; absent for the L0) is preferred, and an
-      ambiguous match counts as resolved here — the type-ref-scope rule reports it once — then
-      through the project's imports exactly as resolveCrossProject resolves a bare name: to a public
-      type one import supplies — a contained member's live L0 table, or the pin of a declared
-      external (its exported types; a type only inside a signature's closure is not importable). A
-      contained member's types are never matched otherwise: the suffix match that used to accept
-      `WafflerError` from anywhere in the scan is gone. A reference written through an alias
-      (`billing::money`) resolves to a public type of that project the same way. The dotted form
-      `billing.money` is a SUBSYSTEM reference: when its first segment names no subsystem of the
-      bound project but one of its aliases, it does NOT resolve — another project is reached only as
-      `alias::name`, and a dotted spelling left behind by a boundary move must never pass silently
-      (aliasSpelling names the replacement). A first segment equal to the project's own id is read
-      as its own id and resolves locally, reported by reference-forms as a deprecated form.
+      component's subsystem, a type's own subsystem, a component's own subsystem for its setting
+      types; absent for the L0) is preferred, and an ambiguous match counts as resolved here — the
+      type-ref-scope rule reports it once — then through the project's imports exactly as
+      resolveCrossProject resolves a bare name: to a public type one import supplies — a contained
+      member's live L0 table, or the pin of a declared external (its exported types; a type only
+      inside a signature's closure is not importable). A contained member's types are never matched
+      otherwise: the suffix match that used to accept `WafflerError` from anywhere in the scan is
+      gone. A reference written through an alias (`billing::money`) at any position the scan records
+      as a type position — a field, param or return type, or a component's setting type
+      (settings[].type) — counts as resolved here, its verdict (EXTERNAL_UNDECLARED,
+      EXTERNAL_NOT_EXPORTED) being project-boundaries'; so an `alias::name` setting type is accepted
+      by the settings rule and judged once, by the family rules. The dotted form `billing.money` is
+      a SUBSYSTEM reference: when its first segment names no subsystem of the bound project but one
+      of its aliases, it does NOT resolve — another project is reached only as `alias::name`, and a
+      dotted spelling left behind by a boundary move must never pass silently (aliasSpelling names
+      the replacement). A first segment equal to the project's own id is read as its own id and
+      resolves locally, reported by reference-forms as a deprecated form.
   - name: targetLanguageFor
     signature: 'targetLanguageFor(subsystemId?: string): string | undefined'
     returns: string?
@@ -339,7 +392,8 @@ methods:
   - name: addIssue
     signature: >-
       addIssue(defaultSeverity: string, code: string, message: string, specId?: string,
-      isDraftContext?: boolean, resolution?: ReferenceResolution, parts?: FindingParts): void
+      isDraftContext?: boolean, resolution?: ReferenceResolution, parts?: FindingParts, measured?:
+      map<string, int>): void
     returns: void
     description: >-
       Record a finding in the run's issue sink, the context's one effectful method. It drops a
@@ -349,7 +403,12 @@ methods:
       where the finding landed and whether it landed as an error (what the lint-allows audit reads),
       lets a matching lint allow silence a warning, lets a matching debt-register entry carry a
       warning whose every unit it lists (naming back any unit it does not), and attaches the
-      reference resolution a cross-project finding carries.
+      reference resolution a cross-project finding carries. measured carries the values the rule
+      took for the measures its code declares (rule_code.measures). A matching allow that states a
+      `while` covers the finding only while each value it names is at or below the allow's limit;
+      one above it lapses the allow — the finding is reported, its message naming the allow's
+      reason, the measure, the limit and the value — while a measure the finding does not carry (not
+      taken this run) holds. An allow whose `while` the lint-allows audit refuses covers nothing.
   - name: isInChainedSubproject
     signature: 'isInChainedSubproject(subsystemId: string): boolean'
     returns: bool
@@ -364,12 +423,12 @@ methods:
     description: >-
       The declared contract entry a reference that leaves the bound project lands on, so the
       contract checks (method exposed, capability served, guarantees declared, the Adapter-to-Portal
-      shape) judge it like a local one. A reference whose alias names a declared external is looked
-      up in that alias's pinned snapshot, by public name only; any other reference into a foreign
-      provider is looked up in the bound root's own foreign snapshots, matched by provider, and
-      snapshots of several providers that disagree on the contract make it ambiguous. No member's
-      snapshots are consulted, and a reference resolveCrossProject does not report resolved is never
-      looked up here.
+      shape) judge it like a local one: the reference resolver's answer over referenceSources, as a
+      contract. A declared alias answers through its own source only (its pin, by public name; a
+      contract or a type); a bare name through the imports that may supply it, then the foreign
+      snapshots, which make it ambiguous when providers disagree on the contract. A declared but
+      unpinned alias never falls through to a foreign snapshot. No member's snapshots are consulted,
+      and a reference resolveCrossProject does not report resolved is never looked up here.
   - name: interfaceMethodsOf
     signature: 'interfaceMethodsOf(compId: string): MethodSignature[]'
     returns: list<MethodSignature>
@@ -406,7 +465,8 @@ methods:
     returns: CodeIndex
     description: >-
       The run's source-code model keyed for lookup, derived on first ask and kept — the one index
-      the conformance family and the narrative detail dial read instead of each building its own
+      the conformance family and the open-method complexity rule read instead of each building its
+      own
   - name: realizationIndex
     signature: 'realizationIndex(): RealizationIndex'
     returns: RealizationIndex
@@ -457,32 +517,34 @@ methods:
     returns: ReferenceResolution?
     description: >-
       The owner's resolution of one reference the scan recorded (the project graph's authored
-      references), before any severity: null for a reference that stays inside the bound project. A
-      reference bound to a contained member is resolved against that member's live L0 export table
-      (exported: resolved; unexported: missing). A reference bound outside the scan — an alias of a
-      declared external — is resolved against pinnedExternals only: no pin is unavailable, a public
-      name or member the pinned snapshot does not carry is missing, one it carries is resolved. A
-      bare name of form import is resolved by the scan's import binding, completed here for
-      externals outside the scan: the names each such external's `use` supplies are read from its
-      pin (every exported name, closure-only types excluded, for `*`), compared by nameKey, with the
-      same precedence — an explicit name beats a `*`, one supplier resolves, two are ambiguous
-      (IMPORT_AMBIGUOUS), none leaves the name unresolved with a hint. A reference that reaches a
-      project the bound project does not declare, or names a first segment that is neither one of
-      its subsystems, a declared alias nor the provider of a foreign snapshot, is forbidden. A
-      deprecated form that names no alias is unavailable. The result carries the owner, the call
-      site, the canonical target, the import it came through and the digest of the input it was
-      judged against, so every rule that reads it agrees and only project-boundaries reports a
-      non-resolved outcome.
+      references), before any severity: null for a reference that stays inside the bound project. It
+      is the one reference resolver's answer over referenceSources
+      (validator_core_adapter.resolveWith), mapped onto an outcome: a reference the scan bound to a
+      contained member or a path producer (read live) is exported (resolved) or unexported
+      (missing); a reference the scan left outside (an alias of a git or hosted member or external,
+      or an import that may name one) is answered through that alias's pin alone: a name the pin
+      carries is resolved, one it does not is missing, and an alias holding no pin is unpinned,
+      which no rule reports per reference (EXTERNAL_UNPINNED names the alias once). A bare name of
+      form import takes the resolver's import step: an explicit name beats a `*`, one supplier
+      resolves, two are ambiguous (IMPORT_AMBIGUOUS), none leaves it unresolved with the hint. A
+      path producer whose folder is missing, and a deprecated form that names no alias, are
+      unavailable. A reference that reaches a project the bound project does not declare, or names a
+      first segment that is neither one of its subsystems, a declared alias nor the provider of a
+      foreign snapshot, is forbidden. The result carries the owner, the call site, the canonical
+      target, the import it came through and the digest of the input it was judged against, so every
+      rule that reads it agrees and only project-boundaries reports a non-resolved outcome (never
+      unpinned).
   - name: importHint
     signature: 'importHint(name: string): string | null'
     returns: string?
     description: >-
-      For a bare name that resolves nowhere: the declared external or member of the bound project
-      whose table (a member's live one, an external's pin) exports a name with the same nameKey
-      without the project importing it, and the `use` line that would — `externals.shared.use:
-      [waffler-error]`. Null when no declared dependency exports it: the lookup never leaves the
-      project's own alias table. The unresolved-reference rules (UNDEFINED_TYPE_REFERENCE,
-      INVALID_DEPENDENCY_REFERENCE, INVALID_TARGET_COMPONENT_REFERENCE) append it to their message.
+      For a bare name that resolves nowhere: the hint of the reference resolver's unresolved answer
+      over referenceSources, naming the declared external or member whose source (a member's live
+      table, an external's pin) exports a name with the same nameKey without the project importing
+      it, and the `use` line that would: `externals.shared.use: [waffler-error]`. Null when no
+      declared dependency exports it: the lookup never leaves the project's own alias table. The
+      unresolved-reference rules (UNDEFINED_TYPE_REFERENCE, INVALID_DEPENDENCY_REFERENCE,
+      INVALID_TARGET_COMPONENT_REFERENCE) append it to their message.
   - name: severityOf
     signature: 'severityOf(code: string, specId: string): string | undefined'
     returns: string?
@@ -501,10 +563,11 @@ methods:
     returns: string?
     description: >-
       For a dotted type reference `<first>.<name>` whose first segment is an alias the bound project
-      declares (a member or an external) rather than one of its subsystems, and whose supplier
-      exports the name: the `alias::publicName` text it must be written as; null otherwise. The
-      type-reference rules append it to UNDEFINED_TYPE_REFERENCE, so the finding says the project is
-      another project and how to name its type.
+      declares (a member or an external) rather than one of its subsystems, and whose source exports
+      the name as the reference resolver reads it over referenceSources: the `alias::publicName`
+      text it must be written as; null otherwise. The type-reference rules append it to
+      UNDEFINED_TYPE_REFERENCE, so the finding says the project is another project and how to name
+      its type.
   - name: projectOf
     signature: 'projectOf(specId: string): string'
     params:
@@ -524,6 +587,152 @@ methods:
       the bound project's own types: type_ref_resolution.resolve(ref, from, types), the referrer's
       subsystem first. The one entry the integrity and wiring rules read, so no rule re-derives
       which type a bare name lands on. Pure: over the types the context already holds.
+  - name: abstractionsOf
+    signature: 'abstractionsOf(componentId: string): list<string>'
+    params:
+      - name: componentId
+        type: string
+        description: A component id of the bound project
+    returns: list<string>
+    description: >-
+      The abstractions a component implements, directly and through the abstractions those implement
+      in turn: every local abstract component id, and every alias::name extension point, that a
+      contract of the component, or of an abstraction reached on the way, names in implements.
+      Derived on first ask from the interfaces' implements entries (a single string is a one-element
+      list) and kept. Pure and cycle-safe: a path that returns to a component already visited ends
+      there instead of looping, so a cyclic design answers each member's reachable set and never
+      hangs (abstraction-shape's sibling rule reports the cycle as ABSTRACTION_CYCLE). The component
+      itself is not in its own answer unless a cycle returns to it. A caller tells abstract from
+      concrete by the component's abstract mark. One query for every rule that judges implementers,
+      so none re-derives the chain.
+  - name: implementersOf
+    signature: 'implementersOf(abstractionId: string): list<string>'
+    params:
+      - name: abstractionId
+        type: string
+        description: A local abstract component id
+    returns: list<string>
+    description: >-
+      The components that implement an abstraction, directly and through the abstractions that
+      implement it in turn: every component, abstract or concrete, whose contract names it in
+      implements, or names an abstraction that reaches it. Derived on first ask from the same
+      implements entries as abstractionsOf, the one the other inverts, and kept. Pure and cycle-safe
+      in the same way. The caller separates the concrete implementers from the abstract ones by the
+      abstract mark of each component, so the one query serves a rule that counts concrete
+      implementers and one that follows the chain downwards.
+  - name: partFolderOf
+    signature: 'partFolderOf(specId: string): string?'
+    params:
+      - name: specId
+        type: string
+        description: A spec key of the run's scan
+    returns: string?
+    description: >-
+      The folder of the part that holds a spec key of the run's scan, relative to the bound root, as
+      the scan recorded it (a part's specIds and directory); absent for a spec of the bound
+      project's own folder and for a member project's. Pure over the scan: the rules that name a
+      path a part's author may have written from the part's folder read it, so none re-derives the
+      part layout.
+  - name: importOfName
+    signature: 'importOfName(name: string): string?'
+    params:
+      - name: name
+        type: string
+        description: A bare type name, as written
+    returns: string?
+    description: >-
+      For a bare name: the `alias::publicName` that a declared member or external of the bound
+      project supplies for it through a `*` import (its `use` lists `*` and its source exports the
+      name, compared by nameKey: a member's live table, an external's pin, as the reference resolver
+      reads them over referenceSources), and the `use` line that imports it, as `alias::publicName
+      (<section>.<alias>.use: [*])`; null when no `*` import supplies it. A NAMED import a local
+      spec hides is not counted: that is IMPORT_SHADOWED_BY_LOCAL, an error, already. Read by the
+      type-ref-scope rule to tell that a local type hides a name a glob import brings in. Pure over
+      the sources the context already holds.
+  - name: catalogueOf
+    signature: 'catalogueOf(specId: string): catalogue_read'
+    params:
+      - name: specId
+        type: string
+        description: A spec key of the run's scan
+    returns: catalogue_read
+    description: >-
+      The catalogue of external systems of the project that owns a spec key (projectOf; a part's
+      spec reads its project's), as the validator read it once per project before the run from that
+      project's catalogue folder (project_config.catalogueFolder): the entries and the files that
+      did not read. An empty catalogue for a project with no folder. Pure over what was read.
+  - name: externalSystemOf
+    signature: 'externalSystemOf(specId: string, id: string): external_system?'
+    params:
+      - name: specId
+        type: string
+        description: A spec key of the run's scan
+      - name: id
+        type: string
+        description: A catalogue entry id, as a reach names it
+    returns: external_system?
+    description: >-
+      The entry with this id in the catalogue of the spec's project (catalogueOf), matched exactly;
+      none when that catalogue holds no such entry. Pure over what was read.
+  - name: depthUnjudged
+    signature: 'depthUnjudged(code: string, specId: string): design_depth?'
+    params:
+      - name: code
+        type: string
+        description: The issue code
+      - name: specId
+        type: string
+        description: The spec the allow sits on
+    returns: design_depth?
+    description: >-
+      The design depth this code needs, when the effective design depth of the spec's subsystem is
+      shallower and the depth gate therefore skips the code there (UNUSED_METHOD and
+      UNUSED_COMPONENT need implementations, as do SETTING_UNUSED — a tree designed only to
+      components or interfaces writes no citations — and SETTING_BINDING_UNREALIZED, a code finding;
+      ERROR_UNMAPPED and MISSING_CONTRACT need interfaces, expectations held back while a subsystem
+      is designed only to components, where verbs state no failure types and no contract is designed
+      yet); none when the code is judged at that depth. The lint-allows audit reads it to tell an
+      allow the depth does not judge from a stale one
+    sourcePath: src/core/rules/depth-gate.ts
+  - name: methodCasingOf
+    signature: 'methodCasingOf(specId: string): string'
+    params:
+      - name: specId
+        type: string
+        description: The spec whose owning project's method casing is asked
+    returns: string
+    description: >-
+      The method casing of the project that owns the spec: naming_rule_config.methodCasingFor over
+      the project's voters, under that project's naming config (its configured `methods` casing when
+      set, else the casing most of the voters' multi-word names use). Read once per project per run
+      and kept. The target language plays no part
+    sourcePath: src/core/rules/method-casing.ts
+  - name: verbSecurityOf
+    signature: 'verbSecurityOf(component: string, method: string, fromSubsystem?: string): list<PortalAuth>?'
+    params:
+      - name: component
+        type: string
+        description: >-
+          The target component as written: a component id this tree holds, or an alias::name
+          reference into another project
+      - name: method
+        type: string
+        description: The verb (or, on a generic dispatch Portal, the capability) whose security is asked
+      - name: fromSubsystem
+        type: string
+        description: The subsystem the reference is written in, which an alias::name reference resolves from
+        optional: true
+    returns: list<PortalAuth>?
+    description: >-
+      The schemes that secure a verb or capability, read as the OpenAPI export reads it: a Portal
+      this tree holds by its pipeline (the auth of each authenticating guard that runs for it, in
+      pipeline order, else the Portal's own auth, none when it declares none; a guard runs for a
+      name when it states no verbs or lists it); another project's Portal by the producer's surface
+      contract entry the reference resolves to (its verbSecurity for the verb, else the entry's
+      auth); none for a target that resolves to no Portal. Shared by guard-bindings, verb-scopes,
+      failure-mapping, portal-call-auth, auth-source-wiring, call-conformance and the reachability
+      walk so they agree
+    sourcePath: src/core/rules/request-pipeline.ts
 sourcePath: src/core/rules/types.ts
 createdAt: '2026-07-14T18:57:12.033Z'
-updatedAt: '2026-11-14T19:07:10.075Z'
+updatedAt: '2026-12-23T07:26:33.474Z'

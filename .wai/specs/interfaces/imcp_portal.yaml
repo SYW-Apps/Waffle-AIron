@@ -46,14 +46,42 @@ methods:
       variant), so it is authored in one call. An Adapter may state the transport it calls its
       target Portal over; when it states none and the Portals its dependsOn names share one
       transport, the tool fills it in from them and says so (a stated transport that disagrees with
-      the target's is ADAPTER_TRANSPORT_MISMATCH). The input may state the spec's lifecycle status,
-      so a component can be authored straight at design or complete instead of being born draft and
-      needing a follow-up edit nobody remembers. An unstated status means draft for a new spec and
-      the stored status for a re-authoring, and a stated status that would lower the stored one is
-      refused by name: reopening a frozen spec is an update, not a restatement. The answer carries
-      the write receipt as structured content beside the sentence, so a caller learns the status
-      written and whether a spec already held that id without parsing English; the sentence itself
-      is unchanged.
+      the target's is ADAPTER_TRANSPORT_MISMATCH). A component may state `abstract: true` to be an
+      abstraction several other components implement, on any building block but an Observer, a
+      pattern or a UI block (an abstract Portal states no transport, endpoints, auth, basePath,
+      dispatch, entry, guards or errors, and an abstract Store no durability); abstractions chain,
+      an abstraction's own contract implementing abstractions in turn (Animal, Dog,
+      GoldenRetriever), each one a complete contract that declares every method of what it
+      implements, and a concrete component is never implemented, so there is no class inheritance;
+      an abstraction implemented from another subsystem is published by its own subsystem with role
+      implement (ABSTRACTION_UNPUBLISHED otherwise). The tool carries the mark through and never
+      defaults it. A component may declare the `settings` it receives when it is built
+      (setting_declaration: name, type, default, check, secret, description), each named in the
+      project's method casing and typed by a primitive scalar, a named scalar holding one or an enum
+      (a log level); a setting typed by an own type (the one own type its name resolves to from the
+      component's subsystem first, as the gate resolves it) that is anything else (a collection, an
+      entity, a record, a union, any) is refused with its replacement, while another project's type
+      (`alias::name`, or a bare name a `use` import supplies, which the tree does not hold) is not
+      judged, as the gate's setting-types rule does not judge it, and an ambiguous bare name
+      (several own types match and nothing in the component's subsystem settles which is meant) is
+      not refused but left to the gate's AMBIGUOUS_TYPE_REF, as setting-types leaves it; a pure
+      Orchestrator's settings are SETTING_ON_PURE_LOGIC. A generic dispatch Portal's `dispatch`
+      table takes, on each entry (dispatch_binding: capability, component, method, description?,
+      scopes?), the `scopes` a caller's credential must grant to reach that capability: the tool's
+      input schema for a dispatch entry, strict as it is, accepts `scopes` (a list of scope names)
+      beside the other fields, and the tool carries them through as declared. A Portal may declare
+      its `guards` (portal_guard: component, method, auth?, verbs?), the ordered request pipeline
+      every request passes before dispatch, each naming a guard-variant Orchestrator it depends on,
+      and its `errors` (error_mapping: code, status, description?), the failure values of its verbs'
+      (and guards') result failure types mapped to transport statuses; both are Portal-only, refused
+      on any other component as UNEXPECTED_PORTAL_FIELD is, and the tool stores the guards in the
+      order given. The input may state the spec's lifecycle status, so a component can be authored
+      straight at design or complete instead of being born draft and needing a follow-up edit nobody
+      remembers. An unstated status means draft for a new spec and the stored status for a
+      re-authoring, and a stated status that would lower the stored one is refused by name:
+      reopening a frozen spec is an update, not a restatement. The answer carries the write receipt
+      as structured content beside the sentence, so a caller learns the status written and whether a
+      spec already held that id without parsing English; the sentence itself is unchanged.
     signature: 'addComponent(spec: ComponentSpec): SpecWriteReceipt'
     returns: SpecWriteReceipt
     endpoint:
@@ -67,19 +95,35 @@ methods:
       three ways: structured params with returns (the signature text is then DERIVED and written by
       the server — a text the caller passes is ignored, and a notice names one that differed), a
       signatureFrom naming its source — a signature type, or `component.method` along a
-      dependsOn/owns edge — with neither params nor returns (both together are refused,
-      SIGNATURE_SOURCE_RESTATED), or, for a method without params, a prose signature with returns.
-      Every param type and returns is written in the neutral type grammar; today's spellings (`T[]`,
-      `T | null`, `Promise<T>`, `boolean`, `Record<K, V>`, ...) are accepted and stored canonical,
-      the receipt's respellings naming each, and a position that is not canonical is refused with
-      its replacement (`number`: int or float?; an inline function type: a signature type; a literal
-      union: an enum). The input may state the spec's lifecycle status, so a contract can be
-      authored straight at design or complete instead of being born draft and needing a follow-up
-      edit nobody remembers. An unstated status means draft for a new spec and the stored status for
-      a re-authoring, and a stated status that would lower the stored one is refused by name —
-      reopening a frozen spec is an update, not a restatement. The answer carries the write receipt
-      as structured content beside the sentence, so a caller learns the status written and whether a
-      spec already held that id without parsing English; the sentence itself is unchanged.
+      dependsOn/owns edge, or, on an implementer, a method of an abstraction it implements, directly
+      or through a chain — with neither params nor returns (both together are refused,
+      SIGNATURE_SOURCE_RESTATED; a source never chains: name the level that states the signature),
+      or, for a method without params, a prose signature with returns. Every param type and returns
+      is written in the neutral type grammar; today's spellings (`T[]`, `T | null`, `Promise<T>`,
+      `boolean`, `Record<K, V>`, ...) are accepted and stored canonical, the receipt's respellings
+      naming each, and a position that is not canonical is refused with its replacement (`number`:
+      int or float?; an inline function type: a signature type; a literal union: an enum). A method
+      may state its `deadline` ({policy: required | optional | none, limit?: a duration literal such
+      as 30s}), a property of the method that a signatureFrom never carries; a limit that is no
+      duration literal is refused, and so is a limit beside policy none (a method that takes no
+      deadline has no bound to state). A Portal verb may state its `scopes`, the scopes or roles a
+      caller's credential must grant, each one a scheme that runs for the verb lists
+      (SCOPE_UNDECLARED, judged by validate, not refused here). The contract may state `implements`,
+      a list of the abstractions it realizes: each a local abstract component id, or `alias::name`
+      for another project's extension point (a single string is read as a one-element list; a
+      concrete component is never implemented). An abstraction's own contract may implement
+      abstractions too, and is then exploded: it declares every method of each itself, so each
+      abstraction is one complete contract and nothing inherits, and a path that returns to its
+      start is ABSTRACTION_CYCLE. On a concrete Portal that implements a Portal abstraction,
+      directly or through a chain, `omits` states the verbs this transport deliberately does not
+      serve, each with a reason (an abstract Portal never omits). The input may state the spec's
+      lifecycle status, so a contract can be authored straight at design or complete instead of
+      being born draft and needing a follow-up edit nobody remembers. An unstated status means draft
+      for a new spec and the stored status for a re-authoring, and a stated status that would lower
+      the stored one is refused by name — reopening a frozen spec is an update, not a restatement.
+      The answer carries the write receipt as structured content beside the sentence, so a caller
+      learns the status written and whether a spec already held that id without parsing English; the
+      sentence itself is unchanged.
     signature: 'defineInterface(spec: InterfaceSpec): SpecWriteReceipt'
     returns: SpecWriteReceipt
     endpoint:
@@ -89,7 +133,13 @@ methods:
       - imcp_portal.sdd_define_interface
   - name: writeNarrative
     description: >-
-      Tool: write an L4 implementation spec with L5 method narratives. The input may state the
+      Tool: write an L4 implementation spec with L5 method narratives. Any narrative step may cite
+      the settings of its own component it uses (`settings: [name, ...]`), a method with no steps
+      cites them in its own `settings` beside its calls (refused beside a non-empty narrative, as
+      calls are), and a call step's `auth.from` may name one as `setting:<name>`; each must be a
+      setting the component declares (SETTING_UNDECLARED). The implementation may bind each setting
+      to the name its code reads it under in `settingBindings` (`{ databaseUrl: DATABASE_URL }`):
+      code linkage, outside the approval like sourcePath, never a citation. The input may state the
       spec's lifecycle status, so an implementation can be authored straight at design or complete
       instead of being born draft and needing a follow-up edit nobody remembers. An unstated status
       means draft for a new spec and the stored status for a re-authoring, and a stated status that
@@ -106,22 +156,35 @@ methods:
       - imcp_portal.sdd_write_narrative
   - name: validateTree
     description: >-
-      Tool: validate and answer with every finding, split into errors, warnings and notices (three
-      separate lists, in the structured content and the text block alike). Notices never make the
-      tree invalid. The structured content and the hint line carry `validatorVersion`, the wairon
-      release of the running server process (ValidationResult.validatorVersion), so a verdict pasted
-      into a thread can be dated and a stale server told from a current one. At a project that
-      declares members it is the family run — every selected project's own gate verbatim under its
-      project key, the composition of each project's externals against their live producers, and the
-      family checks — unless `recursive` is false, which asks for the owner's gate alone; at any
-      other project it is the owner's gate, unless `family` is true. The hosted data plane serves
-      this same tool, so a hosted verdict is the same function's: a member-qualified credential
-      binds the member root and gets the member's own gate (its family run composes only within the
-      credential's reach). Optionally narrowed to one subsystem, or to one member by its key. An
-      unfinished family-migration transaction under the bound root adds a notice naming it and
-      pointing at `wairon doctor --fix` (the pending-transaction banner).
-    signature: 'validateTree(subsystem?: string, recursive?: bool, family?: bool): ValidationResult'
-    returns: ValidationResult
+      Tool: validate and answer the whole run's verdict and counts with ONE PAGE of its findings, so
+      a large tree's answer fits an agent's tool result. valid, totals (errors, warnings, notices),
+      byCode (every code with its severity and count), hint and projects always describe the whole
+      run; errors, warnings and notices (three separate lists, in the structured content and the
+      text block alike) hold the page: by default the first 25 findings in the order errors,
+      warnings, notices, each in the run's order. codes, severity and spec narrow the findings the
+      page is taken from; limit sets the page size (1 to 500); cursor continues from the page before
+      (page.nextCursor), and is refused when the filters differ or the matching findings changed
+      since; all answers every matching finding unpaged. Every caller that reads the lists as the
+      whole run asks for all: the web Specs editor and dev page, the legacy page web_portal serves,
+      the static demo builder and `wairon remote validate`. Every call reruns the gate. Notices
+      never make the tree invalid. The structured content and the hint line carry
+      `validatorVersion`, the wairon release of the running server process
+      (ValidationResult.validatorVersion), so a verdict pasted into a thread can be dated and a
+      stale server told from a current one. At a project that declares members it is the family run
+      — every selected project's own gate verbatim under its project key, the composition of each
+      project's externals against their live producers, and the family checks — unless `recursive`
+      is false, which asks for the owner's gate alone; at any other project it is the owner's gate,
+      unless `family` is true. The hosted data plane serves this same tool, so a hosted verdict is
+      the same function's: a member-qualified credential binds the member root and gets the member's
+      own gate (its family run composes only within the credential's reach). Optionally narrowed to
+      one subsystem, or to one member by its key. An unfinished family-migration transaction under
+      the bound root adds a notice naming it and pointing at `wairon doctor --fix` (the
+      pending-transaction banner).
+    signature: >-
+      validateTree(subsystem?: string, recursive?: bool, family?: bool, codes?: list<string>,
+      severity?: IssueSeverity, spec?: string, limit?: int, cursor?: string, all?: bool):
+      validation_page
+    returns: validation_page
     params:
       - name: subsystem
         type: string
@@ -139,6 +202,30 @@ methods:
           Ask for the family run at any project; at a member this composes its externals against
           their live producers, within the request's reach
         optional: true
+      - name: codes
+        type: list<string>
+        description: Only findings with one of these codes
+        optional: true
+      - name: severity
+        type: IssueSeverity
+        description: Only findings of this severity
+        optional: true
+      - name: spec
+        type: string
+        description: Only findings about this spec id
+        optional: true
+      - name: limit
+        type: int
+        description: Findings per page, 1 to 500; 25 when omitted
+        optional: true
+      - name: cursor
+        type: string
+        description: The page.nextCursor of the page before
+        optional: true
+      - name: all
+        type: bool
+        description: Every matching finding, unpaged; refused beside limit or cursor
+        optional: true
     endpoint:
       transport: JSONRPC
       method: tools/call sdd_validate_tree
@@ -149,18 +236,19 @@ methods:
       Tool: the spec tree's status. By default a SUMMARY sized for an agent's context: the approval
       verdict, each level's counts per subsystem (members as projects), the findings counted by
       code, and what to read next; `detail: full` answers the whole report — the spec tree as a
-      structure with each level's completeness (types counted per subsystem and per type group),
-      each member printed as a project holding its own subsystems. Optionally narrowed to one
-      subsystem, and optionally descending into members. The structured content carries the answer
-      as `report` (exactly the text block of the detail asked for, so a client that reads only the
-      structured content sees what the text says) beside `detail` and `validatorVersion` (the
-      running server's wairon release, StatusReport.validatorVersion); the text also ends with
-      `wairon <version>`. On a stale server the answer LEADS with the staleness — whether the build
-      on disk changed and whether spec writes are refused because its schemas changed — so the first
-      call of a session surfaces it before anything is written; an unfinished family-migration
-      transaction under the bound root leads likewise, one notice line each, pointing at `wairon
-      doctor --fix`. Both leads are kept in the summary. The summary is cut in this layer: the CLI's
-      wairon status and every other reader of the status report keep the whole report.
+      structure with each level's completeness (types counted per subsystem and per group;
+      components and subsystems listed under their groups), each member printed as a project holding
+      its own subsystems. Optionally narrowed to one subsystem, and optionally descending into
+      members. The structured content carries the answer as `report` (exactly the text block of the
+      detail asked for, so a client that reads only the structured content sees what the text says)
+      beside `detail` and `validatorVersion` (the running server's wairon release,
+      StatusReport.validatorVersion); the text also ends with `wairon <version>`. On a stale server
+      the answer LEADS with the staleness — whether the build on disk changed and whether spec
+      writes are refused because its schemas changed — so the first call of a session surfaces it
+      before anything is written; an unfinished family-migration transaction under the bound root
+      leads likewise, one notice line each, pointing at `wairon doctor --fix`. Both leads are kept
+      in the summary. The summary is cut in this layer: the CLI's wairon status and every other
+      reader of the status report keep the whole report.
     signature: 'getStatus(subsystem?: string, recursive?: bool, detail?: StatusDetail): string'
     returns: string
     params:
@@ -285,11 +373,22 @@ methods:
   - name: renameMethod
     description: >-
       Tool: rename a contract method and retarget every reference to it; the method moves on the
-      component's interfaces and their implementations, carrying its narrative and bindings. Reports
-      the specs moved, the specs retargeted, the specs whose prose still names it, and every
-      consumer of an export publishing the method whose specs call it (breaks) — the family in reach
-      and, with search, the consumer checkouts in the named folders. dryRun answers all of it and
-      writes nothing.
+      component's interfaces and their implementations, carrying its narrative and bindings.
+      Renaming a method of an abstraction renames it on every implementer of this project too,
+      directly or through a chain of abstractions, all or nothing: the implementer's contract with
+      its own rename trace, its implementation, every call, dispatch, lifecycle and signatureFrom
+      reference and every matching omits entry, the lint allows and the debt register entries, and
+      the dry run and the report name each implementer method that follows (followed). It refuses,
+      before any write, an implementer that already holds the new name, one that also implements an
+      abstraction or extension point outside the chain that declares the old name, and a rename
+      asked of an implementer for a method an abstraction it implements still declares, naming the
+      abstraction to rename instead; when the abstraction no longer declares the old name, renaming
+      the implementer is allowed, which is the repair of a manual edit that IMPLEMENTS_MISMATCH
+      reported. Another project's implementers are never written: the consumer impact names them.
+      Reports the specs moved, the specs retargeted, the specs whose prose still names it, and every
+      consumer of an export publishing the method, or a method that followed it, whose specs call it
+      (breaks) — the family in reach and, with search, the consumer checkouts in the named folders.
+      dryRun answers all of it and writes nothing.
     signature: >-
       renameMethod(id: string, method: string, newName: string, pinSymbol?: bool, dryRun?: bool,
       search?: list<string>): MethodRename
@@ -304,16 +403,20 @@ methods:
       - name: newName
         type: string
         description: >-
-          Its new name, an identifier in the tree's method casing
-          (naming_rule_config.methodCasingFor its targetLanguage) — any identifier for a component
-          one of whose contracts implements another project's extension point, whose producer names
-          those methods
+          Its new name, an identifier in the project's method casing
+          (naming_rule_config.methodCasingFor over its own contract and type method names, the
+          method being renamed left out) — any identifier when the method is one an `alias::name`
+          entry of the component's `implements` declares, whose producer names that method; the
+          contract's other methods, and a local abstraction's methods, are this project's own and
+          follow the casing
       - name: pinSymbol
         type: bool
         description: >-
-          Whether an implementation that declares no symbol is pinned to the old name so its
-          function still binds: omitted, it is pinned only when the file realizing the method exists
-          (no code, nothing to keep binding); true always pins, false never does
+          Whether an implementation that declares no symbol is pinned to the old name as the spec
+          stored it, which a lookup accepts as written and rendered in the file's language
+          (naming_rule_config.methodCodeNames), so its function still binds: omitted, it is pinned
+          only when the file realizing the method exists (no code, nothing to keep binding); true
+          always pins, false never does
         optional: true
       - name: dryRun
         type: bool
@@ -338,12 +441,27 @@ methods:
       states params means unsetting its params and returns in the same delta, or the write is
       refused (SIGNATURE_SOURCE_RESTATED). A type position the delta writes as an alias is stored
       canonical and named in the report's respellings; one it writes that is not canonical is
-      refused with its replacement, while a stored one it leaves alone is not judged. The delta's
+      refused with its replacement, while a stored one it leaves alone is not judged. What
+      sdd_add_component and sdd_define_interface refuse is refused in a delta too: a setting the
+      delta writes typed by an own type (resolved from the component's subsystem first) that is
+      anything but a primitive scalar, a named scalar holding one or an enum (a collection, an
+      entity, a record, a union, any, an open value), with its replacement — another project's type,
+      `alias::name` or a bare name a `use` import supplies, which the tree does not hold, is not
+      judged, as at the gate, and an ambiguous bare name is not refused but left to the gate's
+      AMBIGUOUS_TYPE_REF —, a deadline the delta writes whose limit is no duration literal, and a
+      merged deadline whose policy is none beside a limit, when the delta wrote either. The delta's
       arrays UPSERT by element identity rather than replace, so a delta naming one element leaves
-      the others intact, and it is deliberately open below its top level — a key that is not a field
-      at its depth is named back under NO EFFECT instead of being silently dropped. The answer
-      carries the change report as structured content beside the rendered sentence, from the one
-      report, so the prose can never disagree with the data.
+      the others intact — a Portal's errors identified by code and its guards by component and
+      method; the guards, an ordered pipeline, follow the delta's order: a delta restating EVERY
+      stored guard, with or without new ones, sets the pipeline to its order exactly, each new guard
+      where it places it (stored [A, B] with [B, A, C] gives [B, A, C]), one restating SOME stored
+      guards in their stored relative order with every new guard after them appends its new guards,
+      and any other partial delta (out of order, or a new guard before or between stored ones) is
+      refused, `restate the whole guards list to place or reorder guards` — and it is deliberately
+      open below its top level — a key that is not a field at its depth is named back under NO
+      EFFECT instead of being silently dropped. The answer carries the change report as structured
+      content beside the rendered sentence, from the one report, so the prose can never disagree
+      with the data.
     signature: >-
       updateSpec(kind: WritableSpecKind, id: string, delta: SpecDelta, dryRun?: bool, search?:
       list<string>): SpecChangeReport
@@ -423,9 +541,11 @@ methods:
       its target's. An own Adapter item may say `shared: true` to publish the Adapter to every
       subsystem of the project. The tool for backfilling bindings once a subsystem's components
       exist, because a cross-subsystem dependency may only target a published public component.
+      `dryRun` answers the change and what it breaks (an implementer whose subsystem is taken off an
+      implement-role entry) and writes nothing.
     signature: >-
-      setPublicInterfaces(subsystemId: string, publicInterfaces: list<PublicInterface>):
-      SpecChangeReport
+      setPublicInterfaces(subsystemId: string, publicInterfaces: list<PublicInterface>, dryRun?:
+      bool): SpecChangeReport
     returns: SpecChangeReport
     params:
       - name: subsystemId
@@ -434,6 +554,10 @@ methods:
       - name: publicInterfaces
         type: list<PublicInterface>
         description: The full replacement list of published surfaces for this subsystem
+      - name: dryRun
+        type: bool
+        description: Answer what the replacement would change and break, writing nothing
+        optional: true
     endpoint:
       transport: JSONRPC
       method: tools/call sdd_set_public_interfaces
@@ -477,23 +601,29 @@ methods:
     description: >-
       Tool: define a type — an entity or value-object, the data the components operate on, a
       signature, a named function type, or an enum, a closed ordered set of named values (`values:
-      [{name, description?}]`, with optional pure methods and nothing else — ENUM_MEMBERS). A
+      [{name, description?, wire?}]`, with optional pure methods and nothing else — ENUM_MEMBERS; a
+      value's `wire` is its spelling on this project's wire when that differs from its name). A
       value-object may instead be a named scalar: `holds: <primitive>` (string, int, float, bool,
-      bytes, date, datetime or duration) in place of fields, a newtype or type alias in every
-      language (NAMED_SCALAR_MEMBERS beside fields or on another kind). Entities are owned by a
-      subsystem; a shared value object, signature or enum names none and is system-level. Fields are
-      data; methods are PURE intrinsic behaviour only, because anything needing a collaborator
-      belongs on a component that takes the entity as an argument, and a type method may carry
-      structured params, which then derive its signature text as a contract method's do. A signature
-      carries params and returns and nothing else (SIGNATURE_TYPE_MEMBERS); a contract method takes
-      it by naming it as its signatureFrom. Every type position is written in the neutral type
-      grammar (string, int, float, bool, bytes, date, datetime, duration, void, any; list<T>,
-      set<T>, map<K, V>; `T?`; `A | B` of named types; `async T` on a returns); today's spellings
-      are accepted and stored canonical, the receipt's respellings naming each, and a position that
-      is not canonical is refused with its replacement (`number`: int or float?). A type may also
-      CLAIM code: a sourcePath names the file holding its declaration and a symbol binds the
-      code-level name, and the file must then resolve with the declaration anchored in it. The
-      answer carries the write receipt as structured content beside the sentence.
+      bytes, date, datetime or duration) in place of fields — or `holds: any` with `wire.format`
+      naming the encoding, an open value: any value of that wire format, opaque to the design —, a
+      newtype or type alias in every language (NAMED_SCALAR_MEMBERS beside fields or on another
+      kind), and may state its `wire` format ({as?, grammar?, regex?, timeZone?, spellings?: {true,
+      false}, format?, example?}: how it travels on this project's wire; WIRE_FORMAT_INVALID on
+      anything but a named scalar). Entities are owned by a subsystem; a shared value object,
+      signature or enum names none and is system-level. Fields are data; methods are PURE intrinsic
+      behaviour only, because anything needing a collaborator belongs on a component that takes the
+      entity as an argument, and a type method may carry structured params, which then derive its
+      signature text as a contract method's do. A signature carries params and returns and nothing
+      else (SIGNATURE_TYPE_MEMBERS); a contract method takes it by naming it as its signatureFrom.
+      Every type position is written in the neutral type grammar (string, int, float, bool, bytes,
+      date, datetime, duration, void, any; list<T>, set<T>, map<K, V>; `T?`; `A | B` of named types;
+      `async T` on a returns); today's spellings are accepted and stored canonical, the receipt's
+      respellings naming each, and a position that is not canonical is refused with its replacement
+      (`number`: int or float?). A type may also CLAIM code: a sourcePath names the file holding its
+      declaration and a symbol binds the code-level name, and the file must then resolve with the
+      declaration anchored in it. The answer carries the write receipt as structured content beside
+      the sentence. The input may state the spec's lifecycle status, so a type can be authored
+      straight at design or complete instead of being born draft.
     signature: 'addType(spec: TypeSpec, dryRun?: bool): SpecWriteReceipt'
     returns: SpecWriteReceipt
     params:
@@ -514,13 +644,23 @@ methods:
   - name: moveMethods
     description: >-
       Tool: move contract methods from one component to another, carrying each method's narrative,
-      calls and bindings, and re-pointing every reference that named the old home. A target without
-      a contract receives one, i<target>, and a target contract without an implementation receives
-      <target>_impl (inheriting the source implementation's sourcePath) when implementation entries
-      travel; the report names what it created. One all-or-nothing gated write: if a rule refuses
-      the move, nothing is written and the report names the rule plus where these methods could live
-      instead, cheapest legal home first. A dry run runs the whole move, gate included, and reports
-      what it would have done.
+      calls and bindings, and re-pointing every reference that named the old home, a Portal's guards
+      included (a guard naming a moved method names the target, and a moved Portal verb leaves its
+      own guards' verbs). A target without a contract receives one, i<target>, and a target contract
+      without an implementation receives <target>_impl (inheriting the source implementation's
+      sourcePath) when implementation entries travel; the report names what it created. Settings do
+      not travel: the report's strandedSettings names each setting a moved method cites that the
+      target does not declare (SETTING_UNDECLARED there) and each source setting a moved method
+      cited that no method remaining on the source cites (possible SETTING_UNUSED; a setting no
+      moved method cited is not the move's doing and is never named) with any settingBindings left
+      on the source implementation, and its strandedErrors, as a heads-up, each source Portal
+      failure-mapping entry a moved verb's own failure type held that no failure type this project
+      owns, still on the source, holds (likely ERROR_CODE_UNKNOWN there; a code another project's
+      failure type might hold is never named, and validate is the authority); nothing is declared or
+      removed automatically. One all-or-nothing gated write: if a rule refuses the move, nothing is
+      written and the report names the rule plus where these methods could live instead, cheapest
+      legal home first. A dry run runs the whole move, gate included, and reports what it would have
+      done.
     signature: 'moveMethods(from: string, to: string, methods: list<string>, dryRun?: bool): MethodMoveReport'
     returns: MethodMoveReport
     params:
@@ -601,10 +741,13 @@ methods:
       method: tools/call getProjectConfig
   - name: pinExternals
     description: >-
-      Tool (scope: tree, a write): pin the bound project's declared externals — the named aliases,
-      else all — into .wai/externals/<alias>.yaml and .wai/externals.lock.yaml, recording each used
-      member's signature digest. Answers one outcome per alias (pinned, unchanged, unresolved,
-      unreachable) with its unexported references.
+      Tool (scope: tree, a write): pin the bound project's declared hosted and git externals (the
+      named aliases, else all), each from its producer's approved state, into
+      .wai/externals/<alias>.yaml and .wai/inputs.lock.yaml, recording each used member's signature
+      digest. A path external is read live and never pinned. Answers one outcome per alias (pinned,
+      unchanged, unresolved, unreachable, or refused: a producer with no approved design, or a used
+      member renamed or removed) with its unexported references. A pin refreshes a build input and
+      never moves the approval.
     signature: 'pinExternals(aliases?: list<string>): list<ExternalPin>'
     returns: list<ExternalPin>
     params:
@@ -671,9 +814,7 @@ methods:
     previousNames:
       - imcp_portal.sdd_add_member
   - name: moveMember
-    description: >-
-      Tool: relocate a member's directory on disk and point its `members` entry there (a member
-      still declared in the legacy L1 form is moved into `members` first).
+    description: 'Tool: relocate a member''s directory on disk and point its `members` entry there.'
     signature: 'moveMember(alias: string, newPath: string): void'
     returns: void
     params:
@@ -948,23 +1089,28 @@ methods:
       resolves to it from where it is written — a bare name resolves in the referring subsystem
       first, so a same-named type of another subsystem is left alone; the old id joins the type's
       rename trace (previousIds), and an export entry that derived its public name from the old id
-      keeps it through `as`. A contract method's stored signature text is re-derived from its
-      params; a prose signature without params has only its result respelled. Refuses an id another
-      type of the same owner holds or retired, a reference that matches several types including this
-      one (ambiguous-ref: every such site is listed, qualify each as subsystem::name first), and a
+      keeps it through `as` — unless that name is type vocabulary ignoring case
+      (TYPE_NAME_SHADOWED_BY_VOCABULARY): no bare reference ever reached it, so the entry publishes
+      the new id, the old name is reported in `droppedPublicNames` and its qualified consumers are
+      among the breaks. A contract method's stored signature text is re-derived from its params; a
+      prose signature without params has only its result respelled. Refuses an id another type of
+      the same owner holds or retired, a new id that is type vocabulary ignoring case
+      (shadowed-by-vocabulary), a reference that matches several types including this one
+      (ambiguous-ref: every such site is listed, qualify each as subsystem::name first), and a
       reference that binds to this type while another type carries that name and sits at least as
       close to where it is written (shadowed-ref: every such site is listed as `<file> <position>:
       "<token>" binds to <boundTo> while <shadowedBy> carries that name`; write which type is meant,
       the type's id or subsystem::name, in those specs, or pass allowShadowed to rename anyway and
-      respell them). Reports the specs rewritten, the public names kept, the debt-register edits,
-      `shadowed` (the shadowed sites respelled), `publishedIn` (every public name a consumer reaches
-      the type through: an exported type that is or embeds it, an exported contract whose methods
-      name one in their signature closure) and `breaks`: the consumers in reach (family members
-      included, and checkouts in the `search` folders) whose specs reach one of those — a contract
-      they depend on as a whole included — narrowed to what carries the type, as sdd_rename_field
-      and sdd_rename_param name theirs. With dryRun it answers what the rename would do and writes
-      nothing; it lists the shadowed sites separately and says the real rename refuses without
-      allowShadowed, while an ambiguous site still refuses it.
+      respell them). Reports the specs rewritten, the public names kept (`keptPublicNames`) and
+      dropped (`droppedPublicNames`), the debt-register edits, `shadowed` (the shadowed sites
+      respelled), `publishedIn` (every public name a consumer reaches the type through: an exported
+      type that is or embeds it, an exported contract whose methods name one in their signature
+      closure) and `breaks`: the consumers in reach (family members included, and checkouts in the
+      `search` folders) whose specs reach one of those — a contract they depend on as a whole
+      included — narrowed to what carries the type, as sdd_rename_field and sdd_rename_param name
+      theirs. With dryRun it answers what the rename would do and writes nothing; it lists the
+      shadowed sites separately and says the real rename refuses without allowShadowed, while an
+      ambiguous site still refuses it.
     signature: >-
       renameType(id: string, newId: string, dryRun?: bool, search?: list<string>, allowShadowed?:
       bool): TypeRename
@@ -1024,7 +1170,8 @@ methods:
         type: string
         description: >-
           Where the producer is: `../sibling`, `hosted:<id>`, `<git url>` or `<git url>#<commit>`;
-          omit when the family provides it
+          omitted, the relative path of the family project on disk that answers to the producer id
+          is written for it
         optional: true
       - name: project
         type: string
@@ -1142,20 +1289,22 @@ methods:
       method: tools/call sdd_remove_external
   - name: updateExternal
     description: >-
-      Tool (scope: tree, a write): add and remove `use` imports of one declared external, so the
-      project's specs may name the producer's public names bare (an `implements` of another
-      project's trait may then spell the producer's types as the producer does). An added name is
-      checked against what the producer exports to this project; refusals are one sentence naming
-      the closest exported names or the audience. Use it instead of editing .wai/project.yaml by
-      hand.
+      Tool (scope: tree, a write): change one declared external field by field — add and remove
+      `use` imports, so the project's specs may name the producer's public names bare (an
+      `implements` of another project's trait may then spell the producer's types as the producer
+      does), and give it a new location without removing and re-adding it. An added name is checked
+      against what the producer exports to this project, a new location against the id its producer
+      answers to; the pin follows a new location (dropped for a path producer, read live; re-taken
+      for a git or hosted one). Refusals are one sentence naming the closest exported names, the
+      audience, or the id. Use it instead of editing .wai/project.yaml by hand.
     signature: >-
-      updateExternal(alias: string, addUse?: list<string>, removeUse?: list<string>, dryRun?: bool):
-      ExternalUseChange
+      updateExternal(alias: string, addUse?: list<string>, removeUse?: list<string>, dryRun?: bool,
+      source?: string): ExternalUseChange
     returns: ExternalUseChange
     params:
       - name: alias
         type: string
-        description: The declared external whose `use` changes
+        description: The declared external to change
       - name: addUse
         type: list<string>
         description: Public names to import bare (`*` for all)
@@ -1166,7 +1315,11 @@ methods:
         optional: true
       - name: dryRun
         type: bool
-        description: Answer the resulting list, writing nothing
+        description: Answer the resulting list and declaration, writing nothing
+        optional: true
+      - name: source
+        type: string
+        description: 'A new location: `../sibling`, `hosted:<id>`, `<git url>` or `<git url>#<commit>`'
         optional: true
     endpoint:
       transport: JSONRPC
@@ -1211,11 +1364,16 @@ methods:
       Tool: rename a parameter of a contract method; the old name joins the parameter's rename trace
       (previousNames), which the design export shows as `formerly`, each signature is re-derived and
       an HTTP path placeholder that bound the parameter is respelled — on the method's own binding
-      and on every method whose signatureFrom takes its signature. Refuses a name another parameter
-      of the method holds or retired. Reports the interfaces it moved in, the placeholders
-      respelled, the public names publishing the method and, as `breaks`, the consumers — family
-      members included, plus checkouts in the searched folders — that call it. With dryRun it
-      answers all of that and writes nothing.
+      and on every method whose signatureFrom takes its signature. Renaming a parameter of an
+      abstraction's method renames the parameter at the same position on every implementer of this
+      project that holds it under the old name, directly or through a chain of abstractions, and
+      names each (followed). Refuses a name another parameter of the method, or of an implementer
+      that would follow, holds or retired, and one that is no identifier, or a reserved word, in the
+      language of an implementer that would follow. Reports the interfaces it moved in, the
+      placeholders respelled, the public names publishing the method and, as `breaks`, the consumers
+      — family members included, plus checkouts in the searched folders — that call it; another
+      project's implementers are never written, the breaks name them. With dryRun it answers all of
+      that and writes nothing.
     signature: >-
       renameParam(id: string, method: string, param: string, newName: string, dryRun?: bool,
       search?: list<string>): ParamRename
@@ -1281,16 +1439,17 @@ methods:
       method: tools/call sdd_surface_diff
   - name: renameSpec
     description: >-
-      Tool: rename one contract (interface), one implementation or one type group on its own — the
-      ids a component rename keeps when they are not derived from the component's (i<id>, <id>_impl)
-      — and rewrite every reference to it: an implementation's contract, an export entry's interface
-      (a public name derived from the old id is kept with `as`), lint allows and debt-register
-      entries keyed on it. A GROUP rename moves the group's folder to the new id, retargets the
-      `group` of every type in it and the `parent` of every child group, and keeps the old id in its
-      rename trace; type ids never change. The spec moves to its new id and file, its old id in its
-      rename trace. Refuses, writing nothing: another kind, a spec that does not exist or lives in
-      another project, a new id outside the grammar (an interface id begins with i), taken or
-      retired. With dryRun it answers what it would do and writes nothing.
+      Tool: rename one contract (interface), one implementation or one group (of any kind) on its
+      own — the ids a component rename keeps when they are not derived from the component's (i<id>,
+      <id>_impl) — and rewrite every reference to it: an implementation's contract, an export
+      entry's interface (a public name derived from the old id is kept with `as`), lint allows and
+      debt-register entries keyed on it. A GROUP rename moves the group's folder to the new id,
+      retargets the `group` of every member in it (types, components or subsystems) and the `parent`
+      of every child group, and keeps the old id in its rename trace; member ids never change. The
+      spec moves to its new id and file, its old id in its rename trace. Refuses, writing nothing:
+      another kind, a spec that does not exist or lives in another project, a new id outside the
+      grammar (an interface id begins with i), taken or retired. With dryRun it answers what it
+      would do and writes nothing.
     signature: 'renameSpec(kind: WritableSpecKind, id: string, newId: string, dryRun?: bool): SpecIdRename'
     returns: SpecIdRename
     params:
@@ -1312,22 +1471,23 @@ methods:
       method: tools/call sdd_rename_spec
   - name: moveSpec
     description: >-
-      Tool: move a component, a type or a type group to another subsystem with everything that
-      follows it — and, with `together`, more specs of the same kind in the same call: a connected
-      cluster whose edges no single move could keep inside one subsystem, judged together and
-      planned by one dry run. A component takes the members it owns, its contracts and their
+      Tool: move a component, a type or a group (of any kind) to another subsystem with everything
+      that follows it — and, with `together`, more specs of the same kind in the same call: a
+      connected cluster whose edges no single move could keep inside one subsystem, judged together
+      and planned by one dry run. A component takes the members it owns, its contracts and their
       implementations (their files move to the new subsystem's folder); ids do not change, so
       references by id stay, and what names the old subsystem follows — its export entries and
       lifecycle entrypoints for the moved components, an L0 re-export from it. A type takes its
       file, its L1 export entries and every reference qualified by the old subsystem, in either
       spelling (`old::type`, `old.type`) and wherever it stands in a type expression; omit subsystem
-      to make a type system-level. A GROUP moves with its whole folder (its types and child groups)
-      either to another subsystem's types folder (`subsystem`) or under another parent group
-      (`parent`; omitted, it becomes top-level in the destination home); every type in it keeps its
-      id, and a parent that would close a loop is refused. Gated: a move that would create a
-      forbidden doctrine edge or a cross-subsystem edge into a non-Portal is refused with the rule's
-      words — naming the collaborators to move `together` — and a curable boundary finding is named
-      as a notice. With dryRun it answers the plan and writes nothing.
+      to make a type system-level. A GROUP moves with its whole folder (its members — types, a
+      component's files, a subsystem's folder — and child groups) either to another subsystem's
+      folder (`subsystem`) or under another parent group (`parent`; omitted, it becomes top-level in
+      the destination home); every member in it keeps its id, and a parent that would close a loop
+      or holds another kind is refused. Gated: a move that would create a forbidden doctrine edge or
+      a cross-subsystem edge into a non-Portal is refused with the rule's words — naming the
+      collaborators to move `together` — and a curable boundary finding is named as a notice. With
+      dryRun it answers the plan and writes nothing.
     signature: >-
       moveSpec(kind: WritableSpecKind, id: string, subsystem?: string, dryRun?: bool, together?:
       list<string>, parent?: string): SpecMove
@@ -1364,25 +1524,35 @@ methods:
       method: tools/call sdd_move_spec
   - name: addGroup
     description: >-
-      Tool: define a type group, a folder of types that organizes a large type surface without
-      changing any type's identity (type ids stay bare and global). A group may name a `parent`
-      group, making the groups a tree whose folders mirror the parent chain; the parent must exist
-      and share the group's home. `subsystem` places the group (and its parent chain) in that
-      subsystem's types folder instead of the project's shared one; omit it for the shared folder. A
-      type joins a group by naming it (`group` on sdd_add_type or sdd_update_spec on the type), and
-      moves between groups the same way — the type's file follows. A define is an UPSERT like every
-      create tool: re-defining an id restates its name, description and parent (an omitted
-      description or parent is cleared and reported); moving a group under a different parent or
-      subsystem is sdd_move_spec kind group, a rename is sdd_rename_spec kind group, a delete is
-      sdd_delete_spec kind group (refused while types or child groups remain unless forced). Gated
-      like any write: a parent that does not exist or that would close a loop is refused. The answer
-      carries the write receipt as structured content beside the sentence.
+      Tool: define a group: a reasoned namespace that holds subsystems, components or types under
+      one name, with zero functional effect (ids stay bare and global, no reference resolves through
+      a group, it publishes and hides nothing). `holds` says which: types (the default), subsystems
+      (homed at the system) or components (homed in the subsystem named by `subsystem`). A group
+      exists only when it can be reasoned: state its `intent` (why the segment exists, why these
+      members belong apart) and its `responsibility` (what it holds together, so a member that does
+      not serve it visibly does not belong); where no honest reason can be written, reconsider the
+      decomposition instead of making the group (GROUP_UNREASONED warns when either is missing or
+      under 40 characters). A group may name a `parent` group holding the same kind, making the
+      groups a tree whose folders mirror the parent chain; the parent must exist, share the group's
+      home and hold the same kind. For a types group, `subsystem` places it in that subsystem's
+      types folder instead of the project's shared one. A member joins a group by naming it (`group`
+      on sdd_add_type, sdd_add_component or sdd_add_subsystem, or sdd_update_spec on the member),
+      and moves between groups the same way — its files follow, a component's component, contract
+      and implementation together. A define is an UPSERT like every create tool: re-defining an id
+      restates its name, holds, intent, responsibility, description and parent (an omitted optional
+      field is cleared and reported); moving a group under a different parent or home is
+      sdd_move_spec kind group, a rename is sdd_rename_spec kind group, a delete is sdd_delete_spec
+      kind group (refused while any member or child group names it, unless forced). Gated like any
+      write: a parent that does not exist, holds another kind or would close a loop is refused. The
+      answer carries the write receipt as structured content beside the sentence.
     signature: 'addGroup(spec: GroupSpec, dryRun?: bool): SpecWriteReceipt'
     returns: SpecWriteReceipt
     params:
       - name: spec
         type: GroupSpec
-        description: 'The group: id, name, description, parent and the subsystem that homes it'
+        description: >-
+          The group: id, name, holds, intent, responsibility, description, parent and the subsystem
+          that homes it
       - name: dryRun
         type: bool
         description: Answer the receipt the write would give and write nothing
@@ -1393,8 +1563,9 @@ methods:
   - name: searchSpecs
     description: >-
       Tool (scope: tree, a read): find design elements from whatever the agent holds (an id or part
-      of one, a name, a method, a type, an endpoint, a code file or symbol), ranked by evidence,
-      each with its place, approval, realization and the component whose brief covers it.
+      of one, a name, a method, a type, an endpoint, a code file or symbol, or a phrase the design's
+      prose uses: a setting name, a header, a message text), ranked by evidence, each with its
+      place, approval, realization and the component whose brief covers it.
     signatureFrom: mcp_lookup_orchestrator.search
     endpoint:
       transport: JSONRPC
@@ -1430,51 +1601,55 @@ methods:
     endpoint:
       transport: JSONRPC
       method: tools/call sdd_use_practices
-  - name: requestReview
-    description: >-
-      Tool: ask the human to review the design (`kind: review`) or to approve it with a lock (`kind:
-      lock`, optionally of one subsystem), with a note saying what changed and what to look at. It
-      validates first: a design with errors is refused with every error and nothing is shown to the
-      human (a lock request is validated as the lock will validate it), so the human only ever
-      reviews a design that validates; warnings are answered but do not block. It never locks: the
-      human decides, in the `wairon dev` page (which shows the request at once when it runs) or by
-      running `wairon lock`. Answers the request id, and the dev page's URL when one runs, else that
-      the human should open `wairon dev` or lock in the terminal. Wait for the answer with
-      sdd_await_review. On a hosted server a lock request is the hosted approval request.
-    signature: 'requestReview(kind: string, note: string, subsystem?: string): ReviewReceipt'
-    returns: ReviewReceipt
-    params:
-      - name: kind
-        type: string
-        description: '`review` or `lock`'
-      - name: note
-        type: string
-        description: What changed and what the human should look at
-      - name: subsystem
-        type: string
-        description: For a lock request, the one subsystem to re-approve
-        optional: true
-    endpoint:
-      transport: JSONRPC
-      method: tools/call sdd_request_review
   - name: awaitReview
     description: >-
-      Tool: wait for the human's answer to a review request — locked, approved, changes requested
-      (with the comment and every note pinned to a spec), superseded (the design changed after the
-      request) or withdrawn. It blocks until decided or until timeoutSeconds pass (default one
-      hour), sending a progress notification every few minutes so a long wait stays alive; a timeout
-      answers `pending` and the agent may wait again. A lock made in the terminal answers it too.
+      Tool: wait until the design as it stands may be locked — the human approved it (and, when the
+      settings ask, the agent review of it names no open finding at or above the review gate, from a
+      full or sweep round). It blocks until then, until the review series stops converging, or until
+      timeoutSeconds pass — 300 by default, at most 1800 locally (a longer one is cut to that), at
+      most 300 on a hosted project — sending a progress notification every few minutes so a long
+      wait stays alive. The wait is bounded so a session nobody watches is never stuck: a wait that
+      ends unapproved is a normal outcome, and answers what is still missing, each blocking finding
+      named; then the agent makes sure the human has its summary and how to approve, ends its turn,
+      and when they say it is approved calls sdd_lock (or waits again with a longer timeoutSeconds
+      while they review). Locally, once the human holds the next step (their approval is the one
+      piece missing, or the series stopped), it shows one desktop notification per call naming the
+      project (and opening the dev page where the platform allows), unless the human turned it off
+      (`wairon approval --notify off`); on a hosted instance it raises one review notice instead, an
+      inbox entry for the project's recipients (by default you, when you may approve it, else
+      everyone who may) with a link to its review page, posted to the project's or the instance's
+      webhook when one is set. The agent needs no notification of its own for the handoff. The
+      design is read anew on every poll: editing it while waiting makes an earlier approval count
+      for nothing, and a finding the human ignores meanwhile counts at once. BEFORE waiting, present
+      the summary to the human in the conversation — what changed, what to look at, and how to
+      approve — since nothing the agent writes after the call reaches them until it returns. When an
+      agent review is needed, start the reviewer yourself: the approval settings are the human's
+      standing request for one, so never ask the human whether or how. Hand a subagent only the
+      handoff (`Use the sdd-review skill to review the design of project <id>. Intent of this
+      change: <one or two sentences>.`; a reviewer whose skill list lacks sdd-review reads
+      `wairon-skill://sdd-review`). Reviews converge as a series since the last lock: the first
+      round is full, later ones are delta rounds that read the ledger and the specs changed since,
+      and an approving delta round leaves one sweep round owed, which reads the whole change cold;
+      the answer names the round owed. When a round asks for changes (an open finding at or above
+      the gate), fix those findings and start a new reviewer; bring a finding you dispute to the
+      human, who may ignore it. When the series stops converging (it reached the round cap, `wairon
+      approval --review-rounds`, 5 by default, or its blocking findings did not fall for two
+      rounds), the wait answers at once: start no other reviewer; bring the ledger to the human, who
+      decides how to go on (more rounds, fixing chosen findings, ignoring the rest and approving, or
+      checking chosen findings by hand). A review records against the project the reviewer's wairon
+      connection is rooted at, so a member project is reviewed from a session opened at that
+      member's root. Only where the AI tool has no subagents, show the handoff to the human to paste
+      into a fresh session opened in this project. The human approves, or tells you what to change.
       Claude Code moves a long call to the background, so the agent can keep working and is told
-      when the answer arrives.
-    signature: 'awaitReview(id: string, timeoutSeconds?: int): ReviewRequest'
-    returns: ReviewRequest
+      when the answer arrives. Then call sdd_lock.
+    signature: 'awaitReview(timeoutSeconds?: int): LockReadiness'
+    returns: LockReadiness
     params:
-      - name: id
-        type: string
-        description: The request id sdd_request_review answered
       - name: timeoutSeconds
         type: int
-        description: How long to wait at most (default 3600); 0 reads the status once
+        description: >-
+          How long to wait at most, in seconds (default 300; at most 1800 locally and 300 on a
+          hosted project, a longer one cut to that); 0 reads the readiness once
         optional: true
     endpoint:
       transport: JSONRPC
@@ -1538,11 +1713,17 @@ methods:
     description: >-
       Tool (scope: tree, a write): change the bound project's own settings in .wai/project.yaml —
       name, description, projectType, execution tier, packs to select and deselect, useGlobalPacks,
-      targets and composition; each only when stated. Members, externals, network, practices and
-      rules have their own tools. Answers the configuration before and after and the parts of the
-      approval the change moves (packs, composition, projectType), which the human re-locks. Use it
-      instead of editing .wai/project.yaml by hand. dryRun writes nothing.
-    signature: 'configureProject(change: ProjectChange, dryRun?: bool): ProjectRevision'
+      targets, composition, the stage ladder (`stages`, lowest first, the lowest dev; in a git
+      repository each stage names its branch; a reorder, a missing dev or a duplicate is refused,
+      and a removed stage's versions stay in the store) and dev's history settings (`history`: log,
+      logEntries and checkpoints, the last two at least 1; on a hosting server only checkpoints);
+      each only when stated. With `search` folders, a ladder change that removes or renames a stage
+      names the consumers there that pin it (they would read EXTERNAL_STAGE_UNKNOWN). Members,
+      externals, network, practices and rules have their own tools. Answers the configuration before
+      and after and the parts of the approval the change moves (packs, composition, projectType),
+      which the human re-locks; the ladder and the history settings move none. Use it instead of
+      editing .wai/project.yaml by hand. dryRun writes nothing.
+    signature: 'configureProject(change: ProjectChange, dryRun?: bool, search?: list<string>): ProjectRevision'
     returns: ProjectRevision
     params:
       - name: change
@@ -1552,11 +1733,263 @@ methods:
         type: bool
         description: Answer what the change would do and write nothing
         optional: true
+      - name: search
+        type: list<string>
+        description: Folders holding consumer checkouts, for a ladder change
+        optional: true
     endpoint:
       transport: JSONRPC
       method: tools/call sdd_configure_project
     guarantees:
       - idempotent
+  - name: updateMember
+    description: >-
+      Tool (scope: tree, a write): set, or with an empty text clear, the description of one member
+      the bound project declares in .wai/project.yaml `members`, keeping every other part of its
+      entry. The text is stored exactly as given, line breaks and paragraphs included, and is
+      refused, writing nothing, if it would not read back equal. A member's description documents
+      the family; it is outside every approval, so nothing is re-locked. Use it instead of editing
+      .wai/project.yaml by hand. Answers the description before and after. dryRun writes nothing.
+      Moving a git member's pin is the human's `wairon member update`.
+    signature: 'updateMember(alias: string, description: string, dryRun?: bool): MemberDescriptionChange'
+    returns: MemberDescriptionChange
+    params:
+      - name: alias
+        type: string
+        description: The member's alias
+      - name: description
+        type: string
+        description: The new description; empty clears it
+      - name: dryRun
+        type: bool
+        description: Answer the change and write nothing
+        optional: true
+    endpoint:
+      transport: JSONRPC
+      method: tools/call sdd_update_member
+    guarantees:
+      - idempotent
+  - name: deriveParams
+    description: >-
+      Tool: derive structured params for contract methods that carry only a prose signature, from
+      the param list in their prose (`name: type`, `name?: type`, a receiver skipped). A legacy
+      builtin with no neutral meaning is replaced through `replacements` (`{"Uuid": "uuid-value"}`),
+      or the method stays blocked. A method is adopted whole or not at all; its `returns` is kept.
+      Dry run by default: the answer counts the prose-only methods, the derivable ones and lists
+      every method with its derived params or why it is blocked, plus replacement keys nothing used.
+      With dryRun false every derivable method is written through the ordinary writer — a design
+      change: the approval of each contract written re-opens and the human re-locks.
+    signature: >-
+      deriveParams(replacements?: map<string, string>, scope?: list<string>, dryRun?: bool):
+      ParamDerivationReport
+    returns: ParamDerivationReport
+    params:
+      - name: replacements
+        type: map<string, string>
+        description: Legacy builtin name to the type written in its place, matched ignoring case
+        optional: true
+      - name: scope
+        type: list<string>
+        description: 'Subsystem or component ids whose contracts are read; omitted: the whole bound project'
+        optional: true
+      - name: dryRun
+        type: bool
+        description: Answer the plan and write nothing; true when omitted
+        optional: true
+    endpoint:
+      transport: JSONRPC
+      method: tools/call sdd_derive_params
+  - name: setExternalSystem
+    description: >-
+      Tool: add or replace one entry of the project's catalogue of external systems — something the
+      design reaches but does not build (a library, a service, a partner's system, a program it
+      runs, a runtime library the whole codebase uses): its id (the name a reach declares), name,
+      kind (library | api | partner | tool | runtime; a runtime entry is never policed and any
+      component may reach it), docs link, matches (the distinctive tokens the leakage checks police,
+      matched as whole words; the id when omitted), packages (the package names its code is imported
+      by) and versions (each a label with an optional status and docs link; when any is listed, a
+      reach names one, `postnl@v5`). Never the project's own code: an id naming one of its
+      subsystems, members or externals is refused. The answer is the receipt: added, updated or
+      unchanged, the file, and the implementations that reach the entry. For an entry of the
+      project's own catalogue that an implementation reaches, a change of its tokens (a non-runtime
+      entry's: a runtime entry polices none), or of its kind to or from runtime, re-opens the
+      approval, since they decide which design findings are raised; its name, docs, versions and
+      packages never do, and neither does an entry nothing reaches or a shared catalogue.
+    signature: 'setExternalSystem(entry: external_system, dryRun?: bool): external_system_change'
+    returns: external_system_change
+    params:
+      - name: entry
+        type: external_system
+        description: The entry to store
+      - name: dryRun
+        type: bool
+        description: Answer the receipt and write nothing
+        optional: true
+    endpoint:
+      transport: JSONRPC
+      method: tools/call sdd_set_external_system
+  - name: removeExternalSystem
+    description: >-
+      Tool: remove one entry of the project's catalogue of external systems. Refused while an
+      implementation still reaches it, naming each (remove those reaches first through
+      sdd_write_narrative or sdd_update_spec).
+    signature: 'removeExternalSystem(id: string, dryRun?: bool): external_system_change'
+    returns: external_system_change
+    params:
+      - name: id
+        type: string
+        description: The entry's id
+      - name: dryRun
+        type: bool
+        description: Answer the receipt and write nothing
+        optional: true
+    endpoint:
+      transport: JSONRPC
+      method: tools/call sdd_remove_external_system
+  - name: review
+    description: >-
+      Tool: record an AGENT REVIEW of the design as it stands — your report, no verdict: the verdict
+      follows from your findings against the review gate the human set (an open finding at or above
+      it asks for changes; none approves). The report: the findings (known false), each with its
+      reference, its severity (required: critical when the design would ship broken or unsafe — data
+      loss, a security hole, a contract that cannot be met; error for a contradiction between specs,
+      a broken contract or a doctrine rule broken; warning for a gap, an ambiguity or an unstated
+      decision an implementer would have to guess; note for wording, naming or style), security true
+      on anything about authentication, authorization, secrets, injection or data exposure whatever
+      its severity, the spec id it is about whenever it is about one spec, new or a recurrence of a
+      claim an earlier round fixed, and the series id of the ledger finding it continues when it
+      does (an open one still standing, or a settled one found false again as a recurrence; never a
+      settled finding reported anew, and each id once); the claims you checked and found true, each
+      with what you checked it against (a file and line, or a search and its result; never a spec
+      sentence or a comment); the claims of the change you did not check; and after implementation
+      the components whose code you read for what the design never asked for and those you did not;
+      a reference is a spec reference or, for code, a file and line. You never send a ruling: only
+      the human ignores a finding, and a finding carrying one is refused (REVIEW_RULING_SENT). A
+      finding the human ignored that you repeat unchanged (same ref, spec, text, severity and
+      security as sdd_get_status shows it) keeps its ruling: the server carries it; a finding you
+      change is open again. A finding naming an id the ledger does not hold, or an id another
+      finding names too, is refused (REVIEW_FINDING_ID). The findings are stored sorted (security
+      first, then by severity), and their stored numbers are the ones the human sees; a finding sent
+      without an id that repeats a finding of the latest round word for word (same ref, spec, text,
+      severity and security) keeps that finding's id, and any other gets a new one (`R<round>.<n>`).
+      The review is the next round of the review series since the last lock, of the kind
+      sdd_get_status names (full, delta or sweep). For the reviewer the sdd-review skill describes:
+      a subagent the author started and handed only the review, or a fresh session opened in this
+      project where the AI tool has no subagents — never the author reviewing its own work in its
+      own context. Accepted only while the approval settings ask for an agent review; otherwise
+      refused, naming the settings. Refused for a report naming no claim as checked and none as
+      unchecked (REVIEW_UNACCOUNTED). It validates first: a design with errors is refused. It
+      answers the review recorded, with its derived verdict, its round and kind, without the
+      per-spec digests; its text names the review gate in force and marks each open finding at or
+      above it as blocking. A review counts for the design exactly as it stands: any change after it
+      needs a new review. The human sees the report, and which session recorded it, beside their
+      Approve button, and may ignore a finding there or with `wairon review ignore`, which changes
+      the verdict without a new review; the next reviewer reads it in sdd_get_status.
+    signatureFrom: mcp_orchestrator.review
+    endpoint:
+      transport: JSONRPC
+      method: tools/call sdd_review
+    effect: write
+  - name: lock
+    description: >-
+      Tool: lock the design as it stands once it is approved — the long mechanical run (validate as
+      complete, write .wai/lock.json, refresh the generated outputs) carried out for the approver.
+      The approval settings decide what must exist first: by default a human's approval of exactly
+      this design (`wairon review approve`, or Approve in `wairon dev`); with agent review on, also
+      an agent review of it (sdd_review, by a reviewer the sdd-review skill describes) with no open
+      finding at or above the review gate; with the approver set to agent, the agent itself approves
+      and the record reads unratified until a human locks the same design. Not approved yet: answers
+      what is missing, each blocking finding named, and runs nothing. A design that moved after its
+      approval needs a new one. Answers whether it locked, the approver recorded, and what the lock
+      printed. Commit .wai/lock.json with the change.
+    signatureFrom: mcp_orchestrator.lock
+    endpoint:
+      transport: JSONRPC
+      method: tools/call sdd_lock
+    effect: write
+  - name: diffOrigin
+    description: >-
+      Tool: the bound clone's origin diff — how this clone and its source moved since the clone,
+      spec by spec: diverged here, moved or removed at the source, moved on both sides (to reconcile
+      by hand), added and removed on either side, dropped by the depth, and the implementations
+      listed for review; with fields, each moved spec's field changes from the source to the clone.
+      When the source is out of reach the answer says why and lists only what moved in the clone.
+      Served locally and on the hosted data plane as a read (project:read over the bound clone);
+      hosted, the source is reached only as `hosted:<id>`, through a record the caller may read, and
+      no path is read. The structured content carries the report. A read: writes nothing. Refuses a
+      project that is not a clone, or a clone without an origin record.
+    signatureFrom: mcp_orchestrator.diffOrigin
+    endpoint:
+      transport: JSONRPC
+      method: tools/call sdd_origin_diff
+    effect: read
+  - name: promoteStage
+    description: >-
+      Tool: promote a stage — put dev's approved design into the next stage as a new version, move
+      the version a stage holds up one stage, or with version put back a version the stage held
+      before. Locally it runs `wairon promote` with this agent as the one running it (--via,
+      --session): in a checkout with git it is refused (a stage is a branch: promote by a pull
+      request gated with `wairon stage check`); without git it is refused unless dev's lock holds,
+      is final under the approval setting and owes no input, and no path external reads dev live,
+      and under approver human it answers its dry run and refuses the write (a human runs `wairon
+      promote`); in a checkout attached to a hosted project it promotes on the instance as this
+      agent (sdd_promote_stage), so the instance's approval settings judge it as an agent's. On the
+      hosted data plane the hosting request orchestrator serves it instead (the project's hosted
+      stage store, stage:promote, the hosted approval settings, always as an agent), so an agent
+      uses the same tool locally and hosted. dryRun writes nothing. Never locks or changes dev.
+    signatureFrom: mcp_orchestrator.promoteStage
+    endpoint:
+      transport: JSONRPC
+      method: tools/call sdd_promote_stage
+    effect: write
+  - name: stageVersions
+    description: >-
+      Tool: every stage of the ladder with the version it holds and its versions newest first (git:
+      the stage branch commits where the release key changed, their tests recomputed, the last
+      passing one held; git-less, and every hosted project: the stage store). A read: writes
+      nothing, fetches nothing. On the hosted data plane the hosting request orchestrator serves it
+      (project:read).
+    signatureFrom: mcp_orchestrator.stageVersions
+    endpoint:
+      transport: JSONRPC
+      method: tools/call sdd_stage_versions
+    effect: read
+  - name: checkpoint
+    description: >-
+      Tool: dev's checkpoints. take: a named copy of dev's design to reset to (for a family root,
+      every project member's design too), the name asked or the UTC time, keep to hold it outside
+      the cap (history.checkpoints unkept ones are kept, the oldest dropped); list: every
+      checkpoint, newest first; remove: one by name. Locally it runs `wairon checkpoint` with this
+      agent as the one running it (--via): with git it is refused (a checkpoint is a commit),
+      without git the checkpoints live in .wai/.local/checkpoints/, and in a checkout attached to a
+      hosted project it acts on the instance. On the hosted data plane the hosting request
+      orchestrator serves it instead (the record's checkpoint store outside its tree; take needs
+      project:write over the project and project:read over each member, list project:read, remove
+      project:write). Never locks and never changes dev.
+    signatureFrom: mcp_orchestrator.checkpoint
+    endpoint:
+      transport: JSONRPC
+      method: tools/call sdd_checkpoint
+    effect: write
+  - name: resetDev
+    description: >-
+      Tool: reset dev to a checkpoint (its name) or a released version (<stage>@<number>): the
+      specs, catalogue, lock record, inputs and the policy fields of project.yaml replaced by the
+      source's, for a family root every project member's too, all or nothing; every other setting
+      stays dev's. The lock comes with it, so no approval is owed. Refused while dev holds changes
+      no checkpoint holds (take one, or pass discard), a dry run excepted (its discarded says the
+      reset would drop them), when the source's project id or parts differ, when an alias the source
+      uses is declared differently, and with git (cut a hotfix branch from the released version's
+      stage-branch commit instead). A dry run also names, per project, the specs the reset would
+      add, change, remove and move. Locally it runs `wairon reset` with this agent as the one
+      running it (--via); attached to a hosted project it resets on the instance. On the hosted data
+      plane the hosting request orchestrator serves it (project:write over the project and every
+      member). dryRun writes nothing.
+    signatureFrom: mcp_orchestrator.resetDev
+    endpoint:
+      transport: JSONRPC
+      method: tools/call sdd_reset_dev
+    effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-11-14T16:11:10.961Z'
+updatedAt: '2026-12-24T01:46:04.425Z'

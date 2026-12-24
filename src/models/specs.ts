@@ -1,9 +1,12 @@
+import { createHash } from 'crypto';
 import { z } from 'zod';
+import { canonicalize } from '../utils/canonical-json.js';
 // The zod 3 wording of refused values, set before any parse (models/zod-messages.ts).
 import './zod-messages';
 import { INVISIBLE_CHARACTERS, MAX_IDENTIFIER_LENGTH } from './identifiers.js';
-import { fieldTypeRefs, methodTypeRefs, signatureTypeRefs, typeMatchesRef } from './type-references.js';
-import { readsV5Forms } from '../utils/fs.js';
+import { readReach, type ExternalReach } from './external-systems.js';
+import { fieldTypeRefs, methodTypeRefs, qualifiedTypeId, resolveTypeRef, signatureTypeRefs } from './type-references.js';
+import { writtenTypeRefs } from './type-grammar.js';
 
 // ---------------------------------------------------------------------------
 // Common Identifier Schema
@@ -140,7 +143,7 @@ export type DiagramConfig = z.infer<typeof DiagramConfigSchema>;
  * gRPC, GraphQL, MessageBus, Custom) cross a network, take scoped entries and
  * produce flows; local ones (CLI, NamedPipe, IPC, JSONRPC) stay on one host;
  * InProcess is a library call that binds no endpoint. The retired portalType
- * spelling HTTP_API is read as HTTP only in the v5 reading (readRetiredReachForms).
+ * spelling is a wairon 5 form the loader refuses.
  */
 export const TransportSchema = z.enum(['HTTP', 'gRPC', 'GraphQL', 'MessageBus', 'CLI', 'NamedPipe', 'IPC', 'JSONRPC', 'InProcess', 'Custom']);
 export type Transport = z.infer<typeof TransportSchema>;
@@ -198,12 +201,6 @@ export function transportExportKind(transport: Transport): PublicInterfaceType {
 }
 
 /**
- * The retired portalType spellings and the transport each is read as. Only
- * HTTP was spelled differently; the others keep their names.
- */
-export const RETIRED_PORTAL_TYPE_SPELLINGS: Readonly<Record<string, Transport>> = { HTTP_API: 'HTTP' };
-
-/**
  * Where the callers of an entry come from, relative to the component: outside
  * the innermost declared network around it (the default), or inside it.
  */
@@ -219,12 +216,12 @@ export type ExportRole = z.infer<typeof ExportRoleSchema>;
  * (callers outside the design reach a Portal verb over its transport) or
  * `runtime` (the process's own runtime: a composition root, scheduler, signal
  * or framework callback). The retired kinds `external` and `sibling-subsystem`
- * are read only in the v5 reading (readRetiredReachForms) and never authored.
+ * are wairon 5 forms the loader refuses (v5FormsIn), never authored.
  */
 export const InvocationKindSchema = z.enum(['entry', 'runtime']);
 export type InvocationKind = z.infer<typeof InvocationKindSchema>;
 
-/** The invokedBy kinds the reachability model retired, read only in the v5 reading. */
+/** The invokedBy kinds the reachability model retired: wairon 5 forms the loader refuses. */
 export const RETIRED_INVOCATION_KINDS: ReadonlySet<string> = new Set(['external', 'sibling-subsystem']);
 
 /**
@@ -267,16 +264,14 @@ export type SurfaceAudience = z.infer<typeof SurfaceAudienceSchema>;
  */
 export const SystemPublicInterfaceSchema = z.object({
   /**
-   * A wairon 5 form, no longer authored: the public name, now `as`. Read only in
-   * the v5 reading and rewritten by the reachability migration; the loader
-   * refuses it anywhere else (v5FormsIn).
+   * A wairon 5 form, no longer authored: the public name, now `as`. The loader
+   * refuses it (v5FormsIn).
    */
   id: z.string().optional(),
   name: z.string().optional(),
   /**
-   * A wairon 5 form, no longer authored: the source subsystem, now `from`. Read
-   * only in the v5 reading and rewritten by the reachability migration; the
-   * loader refuses it anywhere else (v5FormsIn).
+   * A wairon 5 form, no longer authored: the source subsystem, now `from`. The
+   * loader refuses it (v5FormsIn).
    */
   subsystem: z.string().optional(),
   /** The component re-exported one to one; without it and without `typeDef`, a wildcard. */
@@ -291,9 +286,8 @@ export const SystemPublicInterfaceSchema = z.object({
   as: z.string().optional(),
   /**
    * A wairon 5 form, no longer authored: the export kind is derived from the
-   * backing Portal's transport (transportExportKind). Read only in the v5
-   * reading and recorded as a retired reach fact there; the loader refuses it
-   * anywhere else (v5FormsIn).
+   * backing Portal's transport (transportExportKind). The loader refuses it
+   * (v5FormsIn).
    */
   type: z.string().optional(),
   details: z.string().optional(),
@@ -354,8 +348,7 @@ export type SystemSpec = z.infer<typeof SystemSpecSchema>;
 export const PublicInterfaceSchema = z.object({
   /**
    * A wairon 5 form, no longer authored: derived from the backing Portal's
-   * transport (transportExportKind). Read only in the v5 reading and recorded
-   * as a retired reach fact there; the loader refuses it anywhere else.
+   * transport (transportExportKind). The loader refuses it.
    */
   type: PublicInterfaceTypeSchema.optional(),
   /** Consumer-facing description of an own item; a re-export inherits its target's. */
@@ -453,8 +446,24 @@ export const LintAllowSchema = z.object({
    * taken about its neighbours. Meaningless without `at`, and refused there.
    */
   covers: z.array(z.string()).optional(),
+  /**
+   * A PROVEN SHORTCUT's condition: each entry names a measure the allowed code
+   * declares (rule_code.measures) and the limit its measured value must not exceed.
+   * The allow covers the finding while every named value is at or below its limit
+   * and lapses the day one exceeds it; a measure the code does not declare, or a
+   * limit below zero or above the measure's cap, is refused by the lint-allows
+   * audit and covers nothing.
+   */
+  while: z.record(z.string(), z.number().int()).optional(),
   /** Why this finding is acceptable here (e.g. "dispatcher — fan-out is the point"). */
   reason: z.string().min(1),
+  /**
+   * What was measured to make the reason true, each entry one check a reader can
+   * repeat (a file and line, a search and its result, a command and its output).
+   * Outside the approval like code linkage: lintAllowDesignView drops it, so
+   * re-measuring never re-opens an approval. Absent: the reason is an unmeasured claim.
+   */
+  evidence: z.array(z.string().min(1)).optional(),
 }).refine(a => !a.covers?.length || !!a.at, {
   message: '`covers` names the units of ONE finding, so it needs the `at` that says which finding — add the site, or drop covers.',
   path: ['covers'],
@@ -508,6 +517,8 @@ export const SubsystemSpecSchema = z.object({
   id: SpecIdSchema,
   name: DisplayNameSchema,
   description: z.string(),
+  /** The subsystems group (group_spec) this subsystem sits in; its folder lives in the group's folder. */
+  group: z.string().optional(),
   parentSystem: z.string(), // References L0 System Name or file
   publicInterfaces: z.array(PublicInterfaceSchema).default([]),
   /** Declared init/shutdown flow roots (see LifecycleEntrypointSchema). */
@@ -519,7 +530,7 @@ export const SubsystemSpecSchema = z.object({
    * may register more. Unknown names get UNKNOWN_PROFILE.
    */
   profile: z.string().optional(),
-  projectPath: z.string().optional(), // A wairon 5 form (a legacy L1 mount): read only in the v5 reading, refused by the loader anywhere else (v5FormsIn)
+  projectPath: z.string().optional(), // A wairon 5 form (a legacy L1 mount): refused by the loader (v5FormsIn)
   /** Optional override of the system-level targetLanguage for this subsystem. */
   targetLanguage: z.string().optional(),
   /** Explicitly sanctioned tight couplings with peer subsystems (see TrustedLinkSchema). */
@@ -533,7 +544,7 @@ export const SubsystemSpecSchema = z.object({
    * Expectation checks below the depth are gated; soundness of authored
    * content never is.
    */
-  designDepth: z.enum(['components', 'interfaces', 'implementations', 'narratives']).optional(),
+  designDepth: z.enum(['components', 'interfaces', 'implementations']).optional(),
   /** Per-spec lint suppressions (see LintConfigSchema). */
   lint: LintConfigSchema.optional(),
   /** Opaque pack/tool extension data (see ExtDataSchema) — preserved verbatim. */
@@ -570,9 +581,8 @@ export const ComponentTypeSchema = z.enum([
   'Repository',
   'FeatureComponent', // Logic Hook + View Presenter pattern
   'RouterComponent',  // Switch/routing component pattern
-  // Retired stereotypes: parsed so the v5 reading can load a tree using them
-  // and `wairon upgrade` retire them; anywhere else the loader refuses one
-  // (v5FormsIn). Never authored new.
+  // Retired stereotypes: parsed so the loader can name them when it refuses
+  // one (v5FormsIn). Never authored new.
   'Specialist', // logic is an Orchestrator with a dependencyClass
   'Gateway',    // a gateway is a Portal with the gateway variant
 ]);
@@ -581,7 +591,7 @@ export type ComponentType = z.infer<typeof ComponentTypeSchema>;
 /** Component types that are patterns (own member blocks) rather than building blocks. */
 export const PATTERN_TYPES: ReadonlySet<ComponentType> = new Set(['Repository', 'FeatureComponent', 'RouterComponent']);
 
-/** Retired component types: only the v5 reading loads them, until `wairon upgrade` migrates the tree. */
+/** Retired component types: wairon 5 forms the loader refuses. */
 export const RETIRED_STEREOTYPES: ReadonlySet<ComponentType> = new Set(['Specialist', 'Gateway']);
 
 /**
@@ -602,8 +612,28 @@ export const DispatchBindingSchema = z.object({
   method: z.string(),
   /** What this capability does. */
   description: z.string().optional(),
+  /**
+   * The scopes a caller's credential must grant to reach this capability, as a
+   * Portal verb's contract method declares them (SCOPE_UNDECLARED judges them
+   * against the schemes that run for the capability). Design; a carried fact on
+   * the surface, never digested. Absent: none beyond its schemes.
+   */
+  scopes: z.array(z.string().min(1)).optional(),
 });
 export type DispatchBinding = z.infer<typeof DispatchBindingSchema>;
+
+/** The capability of a dispatch step that routes the matched verb through the Portal's whole table. */
+export const WHOLE_TABLE_CAPABILITY = '*';
+
+/**
+ * The bindings of a Portal's dispatch table a dispatch step reaches: the ONE
+ * binding whose capability equals a named capability, or EVERY binding for the
+ * capability "*". Empty when the table has no matching binding.
+ */
+export function dispatchBindingsOf(table: readonly DispatchBinding[] | undefined, capability: string | undefined): DispatchBinding[] {
+  if (!table || capability === undefined) return [];
+  return capability === WHOLE_TABLE_CAPABILITY ? [...table] : table.filter(b => b.capability === capability);
+}
 
 /**
  * Store durability declaration — the orthogonal axis to the access shape
@@ -706,13 +736,103 @@ export const PortalAuthSchema = z.object({
   authorizationUrl: z.string().optional(),
   tokenUrl: z.string().optional(),
   refreshUrl: z.string().optional(),
+  /**
+   * Any scheme: the scopes (or roles) the scheme offers. A Portal verb's scopes
+   * must each be one a scheme that runs for it lists (SCOPE_UNDECLARED).
+   */
   scopes: z.array(z.object({ name: z.string(), description: z.string() })).optional(),
   flow: OAuthFlowSchema.optional(),
   openIdConnectUrl: z.string().optional(),
   description: z.string().optional(),
   example: z.string().optional(),
+  /**
+   * bearer, oauth2 and openIdConnect: the audience a presented token must carry
+   * (not `audience`, which means the exposure ceiling on a surface entry). Part
+   * of a scheme's identity in the OpenAPI export; a carried fact on the surface.
+   */
+  tokenAudience: z.string().optional(),
 });
 export type PortalAuth = z.infer<typeof PortalAuthSchema>;
+
+/**
+ * portal_guard — one entry of a Portal's ordered request pipeline: a guard
+ * component's method every request it runs for passes before dispatch. The
+ * component is an Orchestrator of the guard variant the Portal depends on
+ * (GUARD_NOT_A_GUARD), the method is on its contract (GUARD_METHOD_UNKNOWN),
+ * and one component and method listed twice is GUARD_DUPLICATE. Identified in
+ * an sdd_update_spec delta by component and method. Design.
+ */
+export const PortalGuardSchema = z.object({
+  /** The guard component's id. Rewritten by a component rename. */
+  component: z.string().min(1),
+  /** The method on the guard's contract that runs for each request. Rewritten by a method rename. */
+  method: z.string().min(1),
+  /** The scheme this guard authenticates by, when it is an authenticating guard. */
+  auth: PortalAuthSchema.optional(),
+  /** The Portal verbs (or dispatch capabilities) it runs for; absent, every one (GUARD_VERB_UNKNOWN). */
+  verbs: z.array(z.string().min(1)).optional(),
+});
+export type PortalGuard = z.infer<typeof PortalGuardSchema>;
+
+/**
+ * error_mapping — one entry of a Portal's failure mapping: a failure value of a
+ * verb's, a dispatch capability's or a guard's result failure type, mapped to
+ * the transport status the Portal answers it with. Identified in an
+ * sdd_update_spec delta by code. Design.
+ */
+export const ErrorMappingSchema = z.object({
+  /** A value of a failure type the Portal answers for (ERROR_CODE_UNKNOWN otherwise). */
+  code: z.string().min(1),
+  /**
+   * The transport status, as written for the Portal's transport: an HTTP status
+   * 400-599, a gRPC status name, a JSON-RPC error code, a CLI exit code 1-255.
+   * A number written in YAML is read as its decimal text.
+   */
+  status: z.preprocess((v) => (typeof v === 'number' ? String(v) : v), z.string().min(1)),
+  /** What the failure means to a caller, carried into the exported response. */
+  description: z.string().optional(),
+});
+export type ErrorMapping = z.infer<typeof ErrorMappingSchema>;
+
+/**
+ * The duration literal grammar, shared by a deadline's limit and a duration
+ * setting's default: a non-negative number followed by one unit of ms, s, m or
+ * h, with no space (500ms, 1.5s, 30s, 5m, 2h).
+ */
+export const DURATION_LITERAL_RE = /^\d+(?:\.\d+)?(?:ms|s|m|h)$/;
+
+/** Whether a text is a duration literal (DURATION_LITERAL_RE). */
+export function isDurationLiteral(text: string): boolean {
+  return DURATION_LITERAL_RE.test(text);
+}
+
+/** A duration literal, refused in any other spelling. */
+export const DurationLiteralSchema = z.string().regex(DURATION_LITERAL_RE, 'A duration is a number and a unit of ms, s, m or h, with no space (500ms, 30s, 5m, 2h)');
+
+/**
+ * setting_declaration — one setting a component receives when it is built: the
+ * composition root reads the value and hands it in. Logical design only: its
+ * name, type, default, check and secrecy, never its value per environment, and
+ * never the name the code reads it under (implementation_spec.settingBindings).
+ */
+export const SettingDeclarationSchema = z.object({
+  /** An identifier in the project's method casing, unique within the component (by name key). */
+  name: z.string().min(1),
+  /** A neutral type expression naming a primitive scalar, a named scalar or an enum. A type position. */
+  type: z.string().min(1),
+  /** The value when none is given, in the held type's literal form; absent, the setting is required. */
+  default: z.string().optional(),
+  /** Prose: what makes a value valid, checked at start-up. */
+  check: z.string().optional(),
+  /** The value is a secret: never logged, read through a secrets port when the project has one. */
+  secret: z.boolean().optional(),
+  /** What the setting is for. */
+  description: z.string().optional(),
+});
+export type SettingDeclaration = z.infer<typeof SettingDeclarationSchema>;
+
+/** The `auth.from` prefix that cites a setting of the presenting step's own component. */
+export const SETTING_AUTH_SOURCE = 'setting:';
 
 /**
  * A spec's RENAME TRACE: every id it held before, oldest first. Written only by
@@ -778,6 +898,8 @@ export const ComponentSpecSchema = z.object({
   name: DisplayNameSchema,
   description: z.string(),
   subsystem: z.string(), // References L1 Subsystem id
+  /** The components group (group_spec) this component sits in; its files live in the group's folder. */
+  group: z.string().optional(),
   componentType: ComponentTypeSchema,
   /** Member block ids privately owned by this component (patterns only; one hop). */
   owns: z.array(z.string()).default([]),
@@ -786,7 +908,7 @@ export const ComponentSpecSchema = z.object({
   /**
    * On a Portal (and expected on every Portal): how callers reach its verbs
    * (see TransportSchema). Replaces the retired portalType, which the loader
-   * reads only in the v5 reading (HTTP_API as HTTP). Which process serves
+   * refuses. Which process serves
    * which Portal is implementation: there are no listener mounts. On an
    * Adapter, optional: the transport it calls its target Portal over —
    * inferred from the target when absent, and ADAPTER_TRANSPORT_MISMATCH when
@@ -828,6 +950,11 @@ export const ComponentSpecSchema = z.object({
   patterns: z.array(PatternRefSchema).optional(),
   /** Optional component variant — a declared, base-anchored specialization of this component's stereotype (resolved against the variant registry; UNKNOWN_VARIANT / VARIANT_BASE_MISMATCH). */
   variant: z.string().optional(),
+  /**
+   * Marks an abstraction: a component that holds a contract several OTHER components implement, so
+   * callers depend on it rather than on an implementer (ABSTRACT_NOT_ALLOWED / ABSTRACT_PORTAL_BINDS).
+   */
+  abstract: z.boolean().optional(),
   /** Opaque external references (see ExternalLinkSchema) — documented URLs wairon does
    *  not fetch or validate. An `implementation` link is the external source-of-record and
    *  satisfies the source requirement for a source-less implementation (suppresses
@@ -835,6 +962,24 @@ export const ComponentSpecSchema = z.object({
   externalLinks: z.array(ExternalLinkSchema).optional(),
   /** The rename trace (see PreviousIdsSchema). */
   previousIds: PreviousIdsSchema.optional(),
+  /**
+   * Portal-only: the ordered request pipeline (see PortalGuardSchema). An
+   * abstract Portal takes none (ABSTRACT_PORTAL_BINDS); a non-Portal declaring
+   * guards is UNEXPECTED_PORTAL_FIELD. Design.
+   */
+  guards: z.array(PortalGuardSchema).optional(),
+  /**
+   * Portal-only: the failure mapping (see ErrorMappingSchema). An abstract
+   * Portal takes none (ABSTRACT_PORTAL_BINDS); a non-Portal declaring errors is
+   * UNEXPECTED_PORTAL_FIELD. Design.
+   */
+  errors: z.array(ErrorMappingSchema).optional(),
+  /**
+   * The settings this component receives when it is built, each declared once
+   * (see SettingDeclarationSchema). Cited by its implementations' steps and
+   * step-less methods; bound to code names by implementation_spec.settingBindings. Design.
+   */
+  settings: z.array(SettingDeclarationSchema).optional(),
   /** Per-spec lint suppressions (see LintConfigSchema). */
   lint: LintConfigSchema.optional(),
   /** Opaque pack/tool extension data (see ExtDataSchema) — preserved verbatim. */
@@ -857,24 +1002,6 @@ export function defaultConformanceTier(component?: Pick<ComponentSpec, 'componen
 }
 
 /**
- * component_spec.defaultNarrativeDetail — the narrative detail the component's
- * methods get when neither the method nor its implementation sets one:
- * calls-only for Portals, Observers and Adapters (boundary pass-throughs);
- * intent for Stores, Indexes, Queries and Registries (a contract paragraph, not
- * choreography); full otherwise, and full when the component does not resolve.
- */
-export function defaultNarrativeDetail(component?: Pick<ComponentSpec, 'componentType'>): NarrativeDetail {
-  const componentType = component?.componentType;
-  if (componentType === 'Portal' || componentType === 'Observer' || componentType === 'Adapter') {
-    return 'calls-only';
-  }
-  if (componentType === 'Store' || componentType === 'Index' || componentType === 'Query' || componentType === 'Registry') {
-    return 'intent';
-  }
-  return 'full';
-}
-
-/**
  * component_spec.isPattern — whether the component is a pattern that owns
  * member blocks (Repository, FeatureComponent or RouterComponent) rather than a
  * building block.
@@ -886,7 +1013,7 @@ export function isPattern(component: Pick<ComponentSpec, 'componentType'>): bool
 /**
  * component_spec.isLogic — whether the component's methods are flowcharts of
  * the system's logic: an Orchestrator, Supervisor or Actor, or a Specialist
- * until it is retired (a type only the v5 reading loads).
+ * until it is retired (a type the loader refuses).
  */
 export function isLogic(component: Pick<ComponentSpec, 'componentType'>): boolean {
   const componentType = component.componentType;
@@ -904,8 +1031,7 @@ export function holdsState(component: Pick<ComponentSpec, 'componentType'>): boo
 
 /**
  * component_spec.isRetired — whether the component's type is a retired
- * stereotype (Specialist or Gateway): a form only the v5 reading loads, which
- * `wairon upgrade` retires. No rule judges one: outside the v5 reading the
+ * stereotype (Specialist or Gateway): a wairon 5 form. No rule judges one: the
  * loader refuses it before any rule runs.
  */
 export function isRetired(component: Pick<ComponentSpec, 'componentType'>): boolean {
@@ -925,7 +1051,7 @@ const BLOCK_NOUNS: ReadonlySet<string> = new Set([
 /**
  * component_spec.headNoun — the last word of the component's id, which names
  * what the component IS: the head noun of "pack_store_adapter" is "adapter",
- * and of "credential_write_registry" is "registry". Qualifiers before it name
+ * and of "share_snapshot_store" is "store". Qualifiers before it name
  * what the component works on, so only the head noun says what it IS.
  */
 export function headNoun(component: Pick<ComponentSpec, 'id'>): string {
@@ -1039,8 +1165,29 @@ export type FindingDeclaration = z.infer<typeof FindingDeclarationSchema>;
  * observes held state, `write` modifies it, `lifecycle` creates or destroys an
  * entity's existence, `io` reaches files, the network, the clock or randomness.
  */
-export const MethodEffectSchema = z.enum(['none', 'read', 'write', 'lifecycle', 'io']);
+export const MethodEffectSchema = z.enum(['none', 'read', 'write', 'lifecycle', 'io'], {
+  error: (iss) => iss.input === 'pure'
+    ? '`pure` is not an effect: a pure method is spelled `none`'
+    : 'Invalid effect: expected one of none, read, write, lifecycle, io',
+});
 export type MethodEffect = z.infer<typeof MethodEffectSchema>;
+
+/** deadline_policy — whether a caller passes a contract method a deadline: always, when it wants, or never. */
+export const DeadlinePolicySchema = z.enum(['required', 'optional', 'none']);
+export type DeadlinePolicy = z.infer<typeof DeadlinePolicySchema>;
+
+/**
+ * deadline_declaration — a contract method's deadline, a property of the method
+ * and never of its signature: its policy and an optional upper bound, a duration
+ * literal (the schema refuses any other spelling). The writers refuse a limit
+ * beside policy none.
+ */
+export const DeadlineDeclarationSchema = z.object({
+  policy: DeadlinePolicySchema,
+  /** The longest deadline a caller may grant; absent, no upper bound. Only under required or optional. */
+  limit: DurationLiteralSchema.optional(),
+});
+export type DeadlineDeclaration = z.infer<typeof DeadlineDeclarationSchema>;
 
 /**
  * One contract method as a spec file STORES it (method_signature). The shape
@@ -1129,6 +1276,17 @@ export const MethodSignatureSchema = z.object({
   }).optional(),
   /** The method's rename trace (see PreviousNamesSchema). */
   previousNames: PreviousNamesSchema.optional(),
+  /**
+   * A Portal verb's required scopes (or roles): each must be one a scheme that
+   * runs for the verb lists (SCOPE_UNDECLARED). Design; a carried fact on the surface.
+   */
+  scopes: z.array(z.string().min(1)).optional(),
+  /**
+   * The method's deadline (see DeadlineDeclarationSchema). Absent: read as
+   * none. Never inherited through signatureFrom. Design; the policy joins the
+   * method's shape digest on a published surface, the limit is carried.
+   */
+  deadline: DeadlineDeclarationSchema.optional(),
   /** Opaque pack/tool extension data (see ExtDataSchema) — preserved verbatim. */
   ext: ExtDataSchema.optional(),
 });
@@ -1246,6 +1404,18 @@ export function passesIntentFloor(text: string | undefined, methodName: string):
   return true;
 }
 
+/**
+ * A verb a Portal implementer deliberately does not serve: the abstract Portal's method it leaves
+ * out, with the reason this transport has no form of it.
+ */
+export const OmittedMethodSchema = z.object({
+  /** The name of a method the implemented Portal abstraction declares. */
+  method: z.string().min(1),
+  /** Why this transport does not serve it. */
+  reason: z.string().min(1),
+});
+export type OmittedMethod = z.infer<typeof OmittedMethodSchema>;
+
 export const InterfaceSpecSchema = z.object({
   id: SpecIdSchema.regex(/^i[a-z0-9-_]+$/, 'Interface id must be prefixed with a lowercase "i"'),
   name: DisplayNameSchema,
@@ -1259,13 +1429,17 @@ export const InterfaceSpecSchema = z.object({
   /** Opaque pack/tool extension data (see ExtDataSchema) — preserved verbatim. */
   ext: ExtDataSchema.optional(),
   /**
-   * The exported extension point this contract realizes, as alias::name:
-   * another project's export entry with role implement. Every method of the
-   * extension point is declared here with the same signature
-   * (IMPLEMENTS_MISMATCH), and the methods count as reached, because the
-   * producer calls them.
+   * The abstractions this contract realizes: each entry a local abstract component id or
+   * alias::name, another project's export entry with role implement. A single string is read as
+   * a one-element list. Every method of each is declared here with the same signature
+   * (IMPLEMENTS_MISMATCH); the methods count as reached when the abstraction's are.
    */
-  implements: z.string().min(1).optional(),
+  implements: z.preprocess((v) => (typeof v === 'string' ? [v] : v), z.array(z.string().min(1))).optional(),
+  /**
+   * Only on a Portal's contract that implements a Portal abstraction: the verbs this transport
+   * deliberately does not serve, each with a reason (OMISSION_NOT_ALLOWED).
+   */
+  omits: z.array(OmittedMethodSchema).optional(),
   status: SpecStatusSchema.optional().default('complete'),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
@@ -1348,6 +1522,14 @@ export const NarrativeStepSchema = z.object({
    * persist so later deltas can reference existing steps symbolically.
    */
   label: z.string().min(1).optional(),
+  /**
+   * A one-line name for the step (the flowchart box shows it in place of the
+   * description's own text). At most 80 characters, no line break.
+   */
+  title: z.string()
+    .max(80, 'A step title is at most 80 characters: it is the one-line name the flowchart box shows; the description holds the full text')
+    .regex(/^[^\r\n]*$/, 'A step title is one line: it holds no line break')
+    .optional(),
   description: z.string(),
   type: NarrativeStepTypeSchema,
   targetComponent: z.string().optional(), // Required if type is 'call', 'register' or 'dispatch', references L2 Component id
@@ -1385,7 +1567,7 @@ export const NarrativeStepSchema = z.object({
   loopKind: LoopKindSchema.optional(),     // loop (default: forEach when `over`, else while)
   over: z.string().optional(),             // loop (forEach/for): iteration source
   endStep: z.number().int().positive().optional(),      // loop/try/parallel: last step of the body region
-  catches: z.array(CatchClauseSchema).optional(),        // try
+  catches: z.array(CatchClauseSchema).optional(),        // try; also a call's own catch edges
   finallyStep: z.number().int().positive().optional(),   // try: first step of the always-runs region
   branches: z.array(ParallelBranchSchema).optional(),    // parallel (required, >= 2 arms)
   toStep: z.number().int().positive().optional(),        // jump (required)
@@ -1397,6 +1579,12 @@ export const NarrativeStepSchema = z.object({
   detach: z.boolean().optional(),
   outcome: z.string().optional(),          // return: 'success' / 'not found' / …
   error: z.string().optional(),            // throw: the raised error
+  /**
+   * Any step type: the settings of its own component this step uses, by name
+   * (SETTING_UNDECLARED when the component declares none of that name). A
+   * citation keeps a declared setting from SETTING_UNUSED. Design.
+   */
+  settings: z.array(z.string().min(1)).optional(),
 });
 
 export type NarrativeStep = z.infer<typeof NarrativeStepSchema>;
@@ -1406,17 +1594,8 @@ export type NarrativeStep = z.infer<typeof NarrativeStepSchema>;
 // ---------------------------------------------------------------------------
 
 /**
- * The narrative detail dial — declared per method (or per spec as a default),
- * IN the implementation spec. Absent = the component stereotype's default
- * (Portal/Observer/Adapter → calls-only, Store/Index/Query/Registry → intent,
- * everything else → full). Levels are floors, not ceilings.
- */
-export const NarrativeDetailSchema = z.enum(['full', 'calls-only', 'intent']);
-export type NarrativeDetail = z.infer<typeof NarrativeDetailSchema>;
-
-/**
  * The conformance dial — declared per method (or per spec as a
- * default), mirroring the narrative detail dial. Absent = the component
+ * default). Absent = the component
  * stereotype's default (Portal → anchored, everything else → declared).
  * `declared` requires a declaration-tier anchor for each contract method in
  * the sourcePath file; `anchored` also accepts exact string-literal
@@ -1436,11 +1615,9 @@ export const MethodImplementationSchema = z.object({
    */
   sourcePath: z.string().optional(),
   narrative: z.array(NarrativeStepSchema).default([]), // Level 5 Narrative
-  /** Detail level for THIS method (overrides the spec-level default). */
-  detail: NarrativeDetailSchema.optional(),
   /**
-   * Behavioral specification as prose — the narrative substitute at
-   * detail: intent. Subject to the INTENT_FLOOR check: non-trivial, and
+   * Behavioral specification as prose — the narrative substitute of an
+   * open method (one with neither steps nor declared calls). Subject to the INTENT_FLOOR check: non-trivial, and
    * failure behavior stated here or in the contract's guarantees.
    */
   intent: z.string().optional(),
@@ -1452,7 +1629,7 @@ export const MethodImplementationSchema = z.object({
    * The mirror of the contract's `invokedBy`: that declares the caller
    * OUTSIDE the modeled graph, this declares the callees INSIDE it. It lives
    * here and not on the L3 method because what a method CALLS is a property
-   * of the realization — the detail dial that hides the steps is here, and two
+   * of the realization — the absence of steps it stands in for is here, and two
    * implementations of one contract may reach different collaborators —
    * whereas an external caller is a fact about the contract's role that must
    * hold for every realization.
@@ -1464,7 +1641,7 @@ export const MethodImplementationSchema = z.object({
    *
    * The narrative graph walk takes exactly these edges for a method with no
    * narrative, and NOTHING else: an undeclared collaborator is not reached,
-   * so a lower detail dial no longer vouches for everything the component
+   * so a method with no steps no longer vouches for everything the component
    * declares. Each entry gets the same target validation a `call` step gets
    * (the component resolves, the caller declares it, the method is on its
    * contract) AND the same code↔spec reading (call-conformance, both
@@ -1498,6 +1675,12 @@ export const MethodImplementationSchema = z.object({
    * allows nothing, so the field can never become a free-text suppression.
    */
   exportedVia: z.string().optional(),
+  /**
+   * The settings this method uses, by name, when it has no narrative steps —
+   * beside its calls, and like them refused beside a non-empty narrative, where
+   * the steps say it (narrative step settings). Design.
+   */
+  settings: z.array(z.string().min(1)).optional(),
   /** Opaque pack/tool extension data (see ExtDataSchema) — preserved verbatim. */
   ext: ExtDataSchema.optional(),
 });
@@ -1535,9 +1718,10 @@ export interface CallClaim {
   /** A step marked detach: the method goes on without waiting for the call. Absent on a declared call. */
   detach?: boolean;
   /**
-   * A step inside the body of a try step that names a catch — any enclosing one —
-   * so the design says an error the call raises is caught there. The try's catch
-   * and finally regions are not its body. Absent on a declared call.
+   * A call step that names catches of its own, or one inside the body of a try
+   * step that names a catch — any enclosing one — so the design says an error the
+   * call raises is caught there. The try's catch and finally regions are not its
+   * body. Absent on a declared call.
    */
   caught?: boolean;
 }
@@ -1570,7 +1754,7 @@ export function callClaims(method: Pick<MethodImplementation, 'narrative' | 'cal
   const bodies = catchingBodies(method.narrative ?? []);
   for (const step of method.narrative ?? []) {
     if (step.type !== 'call' || !step.targetComponent || !step.targetMethod) continue;
-    const caught = bodies.some(b => step.stepNumber >= b.from && step.stepNumber <= b.to);
+    const caught = !!step.catches?.length || bodies.some(b => step.stepNumber >= b.from && step.stepNumber <= b.to);
     claims.push({
       step: step.stepNumber, component: step.targetComponent, method: step.targetMethod,
       ...(step.detach ? { detach: true } : {}),
@@ -1586,52 +1770,17 @@ export function callClaims(method: Pick<MethodImplementation, 'narrative' | 'cal
 
 /**
  * method_implementation.statesCalls — whether the method states what it calls:
- * declared calls, or a narrative whose detail, stated on the method or its
- * implementation, is call-level (full or calls-only). Stated, its claims are
- * binding — the whole list; unstated, every other route the component's
- * dependsOn allows is open, never assumed.
+ * written narrative steps, or declared calls. Stated, its claims are binding —
+ * the whole list; with neither, the method is open and every route the
+ * component's dependsOn allows is open, never assumed.
  */
-export function statesCalls(
-  method: Pick<MethodImplementation, 'detail' | 'narrative' | 'calls'>,
-  implementation: Pick<ImplementationSpec, 'detail'>,
-  component?: Pick<ComponentSpec, 'componentType'>,
-): boolean {
-  if ((method.calls?.length ?? 0) > 0) return true;
-  const detail = effectiveDetail(method, implementation, component);
-  return detail.explicit && detail.level !== 'intent' && (method.narrative ?? []).length > 0;
+export function statesCalls(method: Pick<MethodImplementation, 'narrative' | 'calls'>): boolean {
+  return (method.narrative ?? []).length > 0 || (method.calls?.length ?? 0) > 0;
 }
 
 /** How a finding points at a claim: its step, or the declared call. */
 export function claimSite(claim: CallClaim): string {
   return claim.step !== undefined ? `step ${claim.step}` : 'a declared call';
-}
-
-/**
- * technology — one entry of an implementation's `technologies`: a bare name
- * (`mysql`), which is also the token the technology-boundaries rule matches,
- * or `{ name, matches }` when the name is no usable marker of the technology.
- * The `yaml` package is named after the file format the whole tree talks
- * about, so its bare name reported every mention of the format as leaked
- * vendor text; `matches` names the tokens that DO mark it (a package phrase,
- * an API name), and only those are policed. The name stays the label.
- */
-export const TechnologySchema = z.union([
-  z.string().min(1),
-  z.object({
-    name: z.string().min(1),
-    matches: z.array(z.string().min(1)).min(1),
-  }).strict(),
-]);
-export type Technology = z.infer<typeof TechnologySchema>;
-
-/** technology.label — the technology's name, whichever form the entry is written in. */
-export function technologyName(tech: Technology): string {
-  return typeof tech === 'string' ? tech : tech.name;
-}
-
-/** technology.tokens — what the technology-boundaries rule matches: the declared `matches`, else the name. */
-export function technologyTokens(tech: Technology): string[] {
-  return typeof tech === 'string' ? [tech] : [...tech.matches];
 }
 
 export const ImplementationSpecSchema = z.object({
@@ -1661,15 +1810,18 @@ export const ImplementationSpecSchema = z.object({
    */
   bindings: z.array(z.string()).optional(),
   /**
-   * External technologies (vendor, engine, SDK, service) this implementation
-   * binds to — e.g. ["mysql"], ["sendgrid"]. Declaring one makes this
-   * component's ownership tree the technology's home: references anywhere
-   * outside it are flagged (TECH_LEAKAGE), contract identifiers must stay
-   * intent-language (VENDOR_NAME_IN_CONTRACT), and only data-layer
-   * stereotypes should bind tech directly (TECH_ON_LOGIC_COMPONENT). An entry
-   * is a bare name or `{ name, matches }` (see TechnologySchema).
+   * The external systems this implementation's code reaches — each a catalogue
+   * entry id, `<id>@<version>` when the entry lists versions (readReach reads
+   * one): third-party, never the project's own code. The manifest line of the
+   * realization, declared here rather than on the component because two
+   * realizations of one contract reach different systems. Declaring one makes
+   * this component's ownership tree the system's home in this project: its
+   * tokens referenced anywhere outside it are flagged (EXTERNAL_LEAKAGE),
+   * contract identifiers must stay intent-language (EXTERNAL_NAME_IN_CONTRACT),
+   * and only data-layer stereotypes should reach one directly
+   * (EXTERNAL_ON_LOGIC_COMPONENT). Never derived from narrative steps.
    */
-  technologies: z.array(TechnologySchema).optional(),
+  reaches: z.array(z.string().min(1)).optional(),
   /**
    * The parameter names THIS realization takes BEFORE the ones its contract
    * declares — a config object, a data root, the transport handles a portal is
@@ -1696,6 +1848,13 @@ export const ImplementationSpecSchema = z.object({
    * Outside the approval, like every linkage field.
    */
   router: z.string().min(1).optional(),
+  /**
+   * Code linkage: the name each setting of this implementation's component is
+   * read under in code, by setting name (`{ databaseUrl: DATABASE_URL }`).
+   * Outside the approval, like sourcePath; it belongs to this implementation
+   * alone, and is never a citation (SETTING_UNUSED still counts it unused).
+   */
+  settingBindings: z.record(z.string(), z.string().min(1)).optional(),
   methods: z.array(MethodImplementationSchema).default([]).superRefine((methods, ctx) => {
     // `calls` is the NARRATIVE-LESS spelling of a call. A method that has a
     // narrative already says what it calls, in steps the flow rules check; a
@@ -1708,9 +1867,17 @@ export const ImplementationSpecSchema = z.object({
         message: `Method "${m.name}" declares calls AND a narrative — \`calls\` says what a method calls when its narrative does not show it, and this one has ${m.narrative.length} step(s) that already do. Add the call step, or drop the declaration.`,
       });
     });
+    // `settings` on the method is the narrative-less spelling of a citation,
+    // exactly as `calls` is: beside steps it could only disagree with them.
+    methods.forEach((m, i) => {
+      if (!m.settings?.length || m.narrative.length === 0) return;
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [i, 'settings'],
+        message: `Method "${m.name}" declares settings AND a narrative — a method's own \`settings\` says which settings it uses when it has no steps, and this one has ${m.narrative.length} step(s): cite each setting on the step that uses it (a step's \`settings\`), or drop the declaration.`,
+      });
+    });
   }),
-  /** Spec-level narrative detail default for all methods (each may override). */
-  detail: NarrativeDetailSchema.optional(),
   /** Spec-level conformance tier default (each method may override). */
   conformance: ConformanceTierSchema.optional(),
   /** The rename trace (see PreviousIdsSchema). */
@@ -1736,33 +1903,6 @@ export function methodSourceFile(
   implementationSourcePath?: string,
 ): string | undefined {
   return method.sourcePath || implementationSourcePath || undefined;
-}
-
-/**
- * The narrative detail a method is held to (resolved_detail), and whether the
- * method or its implementation set it rather than it defaulting from the
- * component's type.
- */
-export interface ResolvedDetail {
-  level: NarrativeDetail;
-  /** True when declared on the method or its implementation (as opposed to the component type's default). */
-  explicit: boolean;
-}
-
-/**
- * method_implementation.effectiveDetail — the narrative detail this method is
- * held to: its own detail, else the implementation's, else the component's
- * default (component_spec.defaultNarrativeDetail); explicit when either of the
- * first two set it.
- */
-export function effectiveDetail(
-  method: Pick<MethodImplementation, 'detail'>,
-  implementation: Pick<ImplementationSpec, 'detail'>,
-  component?: Pick<ComponentSpec, 'componentType'>,
-): ResolvedDetail {
-  if (method.detail) return { level: method.detail, explicit: true };
-  if (implementation.detail) return { level: implementation.detail, explicit: true };
-  return { level: defaultNarrativeDetail(component), explicit: false };
 }
 
 /**
@@ -1793,6 +1933,7 @@ export function cognitiveScore(method: Pick<MethodImplementation, 'narrative'>):
         score += 1 + nestingDepthAt(s.stepNumber);
         break;
       case 'try':
+      case 'call':
         for (const c of s.catches ?? []) score += 1 + nestingDepthAt(c.step);
         break;
       case 'jump':
@@ -1875,6 +2016,12 @@ export const TypeFieldSchema = z.object({
    * shows it as `formerly`, so a consumer holding the old name can follow it.
    */
   previousNames: PreviousNamesSchema.optional(),
+  /**
+   * On a kinded value-object: the values of the discriminator's enum whose
+   * kinds carry this field; absent when every kind carries it
+   * (KINDED_TYPE_INVALID).
+   */
+  when: z.array(z.string()).optional(),
 });
 export type TypeField = z.infer<typeof TypeFieldSchema>;
 
@@ -1947,14 +2094,51 @@ export type Invariant = z.infer<typeof InvariantSchema>;
 export const EnumValueSchema = z.object({
   name: z.string().min(1),
   description: z.string().optional(),
+  /**
+   * The value's spelling on this project's wire when it differs from its name;
+   * two values of one enum spelled alike on the wire is WIRE_FORMAT_INVALID. Design.
+   */
+  wire: z.string().min(1).optional(),
 });
 export type EnumValue = z.infer<typeof EnumValueSchema>;
+
+/** wire_bool_spellings — how the wire spells the two values of a bool named scalar. */
+export const WireBoolSpellingsSchema = z.object({
+  true: z.string(),
+  false: z.string(),
+});
+export type WireBoolSpellings = z.infer<typeof WireBoolSpellingsSchema>;
+
+/**
+ * wire_format — how a named scalar travels on this project's own wire when that
+ * differs from the primitive it holds. Only on a named scalar; what it may say
+ * is judged by WIRE_FORMAT_INVALID (the schema reads the shape only). Design.
+ */
+export const WireFormatSchema = z.object({
+  /** The primitive the wire carries: string, int, float or bool. Absent: the held primitive. */
+  as: z.string().optional(),
+  /** The format as readable text (YYYY-MM-DD). */
+  grammar: z.string().optional(),
+  /** The format as a regular expression; exported as the OpenAPI pattern. */
+  regex: z.string().optional(),
+  /** An IANA time zone; only on a named scalar holding date or datetime. */
+  timeZone: z.string().optional(),
+  /** How the wire spells true and false; only on a named scalar holding bool. */
+  spellings: WireBoolSpellingsSchema.optional(),
+  /** An open value's (holds any) encoding, any value of which it admits: msgpack, json, cbor. Only there, and required there. */
+  format: z.string().optional(),
+  /** One valid wire value, as the wire writes it. */
+  example: z.string().optional(),
+});
+export type WireFormat = z.infer<typeof WireFormatSchema>;
 
 export const TypeSpecSchema = z.object({
   kind: TypeKindSchema, // discriminator — entity | value-object | signature | enum
   id: SpecIdSchema,
   name: DisplayNameSchema,
   description: z.string().optional(),
+  /** Authoring readiness, as on every other spec; outside the approval and no finding reads it. Absent: unstated. */
+  status: z.enum(['draft', 'design', 'complete']).optional(),
   /** Owning subsystem id (entities). Omit for system-level shared value objects. */
   subsystem: z.string().optional(),
   /** Optional logical group ID to organize this type in subfolders. */
@@ -2030,6 +2214,18 @@ export const TypeSpecSchema = z.object({
    * fields (NAMED_SCALAR_MEMBERS).
    */
   holds: z.string().optional(),
+  /**
+   * Makes a value-object kinded: names one of its own fields, whose type is an
+   * enum, as its kind; the fields that name a value in `when` are carried by
+   * that kind only. Never beside holds (KINDED_TYPE_INVALID).
+   */
+  discriminator: z.string().optional(),
+  /**
+   * A named scalar's representation on this project's own wire where it
+   * differs from what it holds (see WireFormatSchema). Design; it joins the
+   * type's shape digest on a published surface.
+   */
+  wire: WireFormatSchema.optional(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
 });
@@ -2093,21 +2289,22 @@ export function typeSourceFiles(
 /** Each schema's fields, split into the design (approved), the code linkage and the readiness (neither approved). */
 export const DESIGN_VIEW_FIELDS = {
   implementation: {
-    linkage: ['sourcePath', 'simPath', 'bindings', 'router', 'injectedParams', 'conformance', 'createdAt', 'updatedAt'],
+    linkage: ['sourcePath', 'simPath', 'bindings', 'router', 'injectedParams', 'settingBindings', 'conformance', 'createdAt', 'updatedAt'],
     readiness: ['status'],
-    design: ['id', 'name', 'description', 'contract', 'technologies', 'methods', 'detail', 'previousIds', 'lint', 'ext'],
+    design: ['id', 'name', 'description', 'contract', 'reaches', 'methods', 'previousIds', 'lint', 'ext'],
   },
   implementationMethod: {
     linkage: ['sourcePath', 'symbol', 'exportedVia', 'conformance'],
     readiness: [],
-    design: ['name', 'narrative', 'detail', 'intent', 'calls', 'ext'],
+    design: ['name', 'narrative', 'intent', 'calls', 'settings', 'ext'],
   },
   type: {
     linkage: ['sourcePath', 'symbol', 'createdAt', 'updatedAt'],
-    readiness: [],
+    readiness: ['status'],
     design: [
       'kind', 'id', 'name', 'description', 'subsystem', 'group', 'fields', 'methods', 'componentClass', 'invariants',
-      'database', 'table', 'linkedEntity', 'previousIds', 'lint', 'ext', 'params', 'returns', 'values', 'holds',
+      'database', 'table', 'linkedEntity', 'previousIds', 'lint', 'ext', 'params', 'returns', 'values', 'holds', 'discriminator',
+      'wire',
     ],
   },
   typeMethod: {
@@ -2119,35 +2316,48 @@ export const DESIGN_VIEW_FIELDS = {
     linkage: ['externalLinks', 'createdAt', 'updatedAt'],
     readiness: ['status'],
     design: [
-      'id', 'name', 'description', 'subsystem', 'componentType', 'owns', 'dependsOn', 'transport', 'abi', 'invokedBy',
+      'id', 'name', 'description', 'subsystem', 'group', 'componentType', 'owns', 'dependsOn', 'transport', 'abi', 'invokedBy',
       'basePath', 'auth', 'dispatch', 'durability', 'dependencyClass', 'emits', 'subscribesTo', 'patterns', 'variant',
-      'previousIds', 'lint', 'ext',
+      'abstract', 'previousIds', 'guards', 'errors', 'settings', 'lint', 'ext',
     ],
   },
   subsystem: {
     linkage: ['createdAt', 'updatedAt'],
     readiness: ['status'],
     design: [
-      'id', 'name', 'description', 'parentSystem', 'publicInterfaces', 'lifecycle', 'profile', 'projectPath',
+      'id', 'name', 'description', 'group', 'parentSystem', 'publicInterfaces', 'lifecycle', 'profile', 'projectPath',
       'targetLanguage', 'trustedLinks', 'designDepth', 'lint', 'ext',
     ],
   },
   interface: {
     linkage: ['createdAt', 'updatedAt'],
     readiness: ['status'],
-    design: ['id', 'name', 'description', 'component', 'methods', 'previousIds', 'lint', 'ext', 'implements'],
+    design: ['id', 'name', 'description', 'component', 'methods', 'previousIds', 'lint', 'ext', 'implements', 'omits'],
   },
-  /**
-   * A retired listener mount as a stored file may still hold it until doctor
-   * --fix migrates it: its `via` was linkage (the router entry, now the
-   * Portal implementation's `router`), so a raw file still digests as it did.
-   */
-  retiredMount: {
-    linkage: ['via'],
+  lintAllow: {
+    linkage: ['evidence'],
     readiness: [],
-    design: ['portal', 'prefixes'],
+    design: ['code', 'at', 'covers', 'while', 'reason'],
   },
 } as const;
+
+/**
+ * lint_allow.designView — this allow as the approval sees it: its evidence
+ * left out (what was measured is not what was decided), code, at, covers,
+ * while and reason kept. Pure.
+ */
+export function lintAllowDesignView<T>(allow: T): T {
+  return withoutFields(allow, DESIGN_VIEW_FIELDS.lintAllow.linkage);
+}
+
+/** A view whose `lint.allow` entries are read through lintAllowDesignView; anything malformed passes through. */
+function withLintDesignView<T>(view: T): T {
+  const lint = (view as { lint?: unknown }).lint;
+  if (!lint || typeof lint !== 'object' || Array.isArray(lint)) return view;
+  const allow = (lint as { allow?: unknown }).allow;
+  if (!Array.isArray(allow)) return view;
+  return { ...view, lint: { ...lint, allow: allow.map(lintAllowDesignView) } };
+}
 
 /** What the approval leaves out of one kind's top level: its linkage and its readiness. */
 function outOfApproval(kind: keyof typeof DESIGN_VIEW_FIELDS): readonly string[] {
@@ -2174,7 +2384,7 @@ function eachOf<T>(items: T, project: (item: unknown) => unknown): T {
  * its own sourcePath, simPath, injectedParams and conformance tier, each
  * method's sourcePath, symbol, exportedVia and conformance tier, and the
  * readiness (status) and the timestamps left out. Everything else — the
- * contract, technologies, the detail dial, each method's narrative, intent and
+ * contract, reaches, each method's narrative, intent and
  * calls, the rename trace, lint, ext — stays. Pure: a sourcePath added, moved
  * or removed, or a status promoted, never changes it. Reads a stored (raw)
  * spec as readily as a loaded one.
@@ -2182,7 +2392,15 @@ function eachOf<T>(items: T, project: (item: unknown) => unknown): T {
 export function implementationDesignView<T extends object>(impl: T): T {
   const view = withoutFields(impl, outOfApproval('implementation')) as Record<string, unknown>;
   if ('methods' in view) view.methods = eachOf(view.methods, (m) => withoutFields(m, DESIGN_VIEW_FIELDS.implementationMethod.linkage));
-  return view as T;
+  return withLintDesignView(view) as T;
+}
+
+/**
+ * implementation_spec.externalReaches — every reach this implementation
+ * declares, read, in declared order; empty when it declares none. Pure.
+ */
+export function implementationReaches(impl: Pick<ImplementationSpec, 'reaches'>): ExternalReach[] {
+  return (impl.reaches ?? []).map(readReach);
 }
 
 /**
@@ -2194,7 +2412,7 @@ export function implementationDesignView<T extends object>(impl: T): T {
 export function typeDesignView<T extends object>(type: T): T {
   const view = withoutFields(type, outOfApproval('type')) as Record<string, unknown>;
   if ('methods' in view) view.methods = eachOf(view.methods, (m) => withoutFields(m, DESIGN_VIEW_FIELDS.typeMethod.linkage));
-  return view as T;
+  return withLintDesignView(view) as T;
 }
 
 /**
@@ -2202,14 +2420,10 @@ export function typeDesignView<T extends object>(type: T): T {
  * externalLinks, its readiness (status) and the timestamps left out; every
  * other field stays,
  * including transport, abi and invokedBy. Pure. It reads a stored (raw) file
- * as readily as a loaded spec, so a file still holding a retired listener
- * mount (until doctor --fix migrates it) keeps that mount's `via` out, as the
- * approval always did: an unmigrated file digests as it did when it was locked.
+ * as readily as a loaded spec.
  */
 export function componentDesignView<T extends object>(component: T): T {
-  const view = withoutFields(component, outOfApproval('component')) as Record<string, unknown>;
-  if (readsV5Forms() && 'mounts' in view) view.mounts = eachOf(view.mounts, (m) => withoutFields(m, DESIGN_VIEW_FIELDS.retiredMount.linkage));
-  return view as T;
+  return withLintDesignView(withoutFields(component, outOfApproval('component')));
 }
 
 /**
@@ -2218,7 +2432,7 @@ export function componentDesignView<T extends object>(component: T): T {
  * Pure, and reads a stored (raw) spec as readily as a loaded one.
  */
 export function subsystemDesignView<T extends object>(subsystem: T): T {
-  return withoutFields(subsystem, outOfApproval('subsystem'));
+  return withLintDesignView(withoutFields(subsystem, outOfApproval('subsystem')));
 }
 
 /**
@@ -2254,27 +2468,43 @@ const SCHEMA_OF_KIND = {
  * one like schemaVersion) means nothing to the loaded tree, so the gate
  * identity, which digests the loaded specs, never sees it — and the per-spec
  * approval digests, which read the stored file, must not either, or `status`
- * and `lock-check` disagree over an edit that changed no design. A component's
- * retired `mounts` stays (it is read in the v5 reading, and its design view keeps
- * it). Nothing is added — no schema default — so a document holding only known
+ * and `lock-check` disagree over an edit that changed no design. Nothing is added — no schema default — so a document holding only known
  * keys comes back as it is. A document its schema refuses comes back as it is.
  */
 export function asSchemaReads(kind: keyof typeof SCHEMA_OF_KIND, doc: Record<string, unknown>): Record<string, unknown> {
   const parsed = SCHEMA_OF_KIND[kind].safeParse(doc);
   if (!parsed.success) return doc;
-  const kept = withoutUnknownKeys(doc, parsed.data) as Record<string, unknown>;
-  if (readsV5Forms() && kind === 'component' && 'mounts' in doc) kept.mounts = doc.mounts;
-  return kept;
+  return withoutUnknownKeys(doc, parsed.data) as Record<string, unknown>;
 }
 
 /**
  * interface_spec.designView — this contract as the approval sees it: its
  * readiness (status) and the timestamps left out; every other field stays,
- * the methods, endpoints and findings included. Pure, and reads a stored
- * (raw) spec as readily as a loaded one.
+ * the methods, endpoints and findings included. A method naming a
+ * signatureFrom is read as authored: the params, returns and signature text
+ * its source supplies are left out (the source's design, digested where the
+ * source is), so a producer read live never moves this approval through them;
+ * its signatureFrom and its effect stay. Its implements is read in one
+ * canonical form, so a re-save that writes the same entries differently never
+ * moves the approval: a one-entry list reads as that entry's plain string and an
+ * empty list as absent (the form an approval recorded over a string survives a
+ * save in). Pure, and reads a stored (raw) spec as readily as a loaded one.
  */
 export function interfaceDesignView<T extends object>(contract: T): T {
-  return withoutFields(contract, outOfApproval('interface'));
+  let view = withLintDesignView(withoutFields(contract, outOfApproval('interface'))) as T & { methods?: unknown; implements?: unknown };
+  if (Array.isArray(view.implements)) {
+    const entries = view.implements;
+    const { implements: _stated, ...rest } = view;
+    view = (entries.length === 0 ? rest : { ...rest, implements: entries.length === 1 ? entries[0] : entries }) as typeof view;
+  }
+  if (!Array.isArray(view.methods)) return view;
+  return { ...view, methods: eachOf(view.methods, asAuthored) } as T;
+}
+
+/** A contract method as its author wrote it: a sourced method without what its source supplies. */
+function asAuthored(method: unknown): unknown {
+  if (!method || typeof method !== 'object' || (method as { signatureFrom?: unknown }).signatureFrom === undefined) return method;
+  return withoutFields(method, ['params', 'returns', 'signature']);
 }
 
 /**
@@ -2299,245 +2529,26 @@ export function componentEntryFor(
   return own;
 }
 
-// ---------------------------------------------------------------------------
-// Retired reachability forms — read only in the v5 reading
-// ---------------------------------------------------------------------------
-
-/**
- * A form the reachability model retired, as the scan met it in a stored spec.
- * `retired-allow` (a lint allow of a retired code) is never recorded by the
- * scan: the reachability migration reads the allows itself and names its
- * rewrites with it.
- */
-export const RetiredReachFormSchema = z.enum(['portal-type', 'listener-mounts', 'invoked-by-kind', 'export-type', 'export-name', 'in-process-endpoint', 'retired-allow']);
-export type RetiredReachForm = z.infer<typeof RetiredReachFormSchema>;
-
-/**
- * One retired reachability form the current scan met, with what the stored
- * spec held, so the migration can rewrite it and the doctor report can explain
- * it without reading files again. Nothing the loader reads compatibly is
- * dropped: the stored value lives on here.
- */
-export interface RetiredReachFact {
-  /** Which retired form. */
-  form: RetiredReachForm;
-  /** The key of the spec holding it (`system` for an L0). */
-  specId: string;
-  /** Where in the spec: a method name, an export entry's public name, a mounted portal's id. */
-  at?: string;
-  /** What the stored spec held there, exactly as read. */
-  stored: unknown;
-}
-
-/** The spec kinds that can hold a retired reachability form. */
-export type RetiredReachHolder = 'system' | 'subsystem' | 'component' | 'interface';
-
-/**
- * Whether a Custom endpoint's address names an in-process call rather than a
- * wire: `in-process …`, or a `<package>#<function>` library symbol.
- */
-export function isInProcessAddress(address: string): boolean {
-  const text = address.trim();
-  return /^in-process\b/i.test(text) || /^[^\s#]+#[A-Za-z_$][\w$]*$/.test(text);
-}
-
-/** An export entry's public name, as far as a stored entry spells it. */
-function storedExportName(entry: Record<string, unknown>): string | undefined {
-  for (const key of ['as', 'id', 'interface', 'component', 'typeDef', 'from'] as const) {
-    const value = entry[key];
-    if (typeof value === 'string' && value !== '') return value;
-  }
-  return undefined;
-}
-
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
-
-/**
- * Read one stored spec document's retired reachability forms compatibly, IN
- * PLACE, and answer what it held. Pure over the document; the caller parses it
- * afterwards with the current schema, which no longer carries the retired
- * forms.
- *
- * - A component's `portalType` becomes `transport` (HTTP_API as HTTP) unless
- *   the document already states a transport; the stored value is a fact.
- * - A component's listener `mounts` are kept as facts, one per mounted portal
- *   (or one holding the stored value for a listener that mounted nothing). The
- *   schema no longer types them, so the parse drops them; the caller keeps
- *   them READ but untyped on the loaded spec (attachRetiredMounts) for the
- *   rules that still judge them until the reachability rules replace them, and
- *   the writer carries them back onto the file (carryRetiredReachForms), so
- *   nothing is silently dropped before the migration rewrites them.
- * - An interface method's invokedBy of a retired kind is read as `runtime`
- *   (`isPortalContract` true reads `external` as `entry`); the stored kind is a
- *   fact. Without the contract's component at hand the caller re-reads
- *   `external` once it knows (the scan does, after every spec is keyed).
- * - A Custom endpoint naming an in-process call is a fact; it still parses.
- * - An authored `type` on an L1 or L0 export entry is a fact; it still parses
- *   as the legacy value.
- */
-export function readRetiredReachForms(
-  holder: RetiredReachHolder,
-  doc: Record<string, unknown>,
-  isPortalContract?: boolean,
-): RetiredReachFact[] {
-  // Step 1: a retired form is read only in the v5 reading; everywhere else the loader has refused it.
-  if (!readsV5Forms()) return [];
-  const facts: RetiredReachFact[] = [];
-  const specId = holder === 'system' ? 'system' : String(doc.id ?? '');
-  if (holder === 'component') {
-    if ('portalType' in doc) {
-      const stored = doc.portalType;
-      facts.push({ form: 'portal-type', specId, stored });
-      if (doc.transport === undefined && typeof stored === 'string') {
-        doc.transport = RETIRED_PORTAL_TYPE_SPELLINGS[stored] ?? stored;
-      }
-      delete doc.portalType;
-    }
-    if ('mounts' in doc) {
-      const stored = doc.mounts;
-      if (Array.isArray(stored) && stored.length > 0) {
-        for (const mount of stored) {
-          const portal = isRecord(mount) && typeof mount.portal === 'string' ? mount.portal : undefined;
-          facts.push({ form: 'listener-mounts', specId, ...(portal !== undefined ? { at: portal } : {}), stored: mount });
-        }
-      } else {
-        facts.push({ form: 'listener-mounts', specId, stored });
-      }
-    }
-    return facts;
-  }
-  if (holder === 'interface') {
-    for (const method of Array.isArray(doc.methods) ? doc.methods : []) {
-      if (!isRecord(method)) continue;
-      const name = typeof method.name === 'string' ? method.name : undefined;
-      const invokedBy = method.invokedBy;
-      if (isRecord(invokedBy) && typeof invokedBy.kind === 'string' && RETIRED_INVOCATION_KINDS.has(invokedBy.kind)) {
-        facts.push({ form: 'invoked-by-kind', specId, ...(name !== undefined ? { at: name } : {}), stored: invokedBy.kind });
-        method.invokedBy = { ...invokedBy, kind: retiredInvocationReadAs(invokedBy.kind, isPortalContract === true) };
-      }
-      const endpoint = method.endpoint;
-      if (isRecord(endpoint) && endpoint.transport === 'Custom' && typeof endpoint.address === 'string' && isInProcessAddress(endpoint.address)) {
-        facts.push({ form: 'in-process-endpoint', specId, ...(name !== undefined ? { at: name } : {}), stored: { ...endpoint } });
-      }
-    }
-    return facts;
-  }
-  for (const entry of Array.isArray(doc.publicInterfaces) ? doc.publicInterfaces : []) {
-    if (!isRecord(entry) || entry.type === undefined) continue;
-    const at = storedExportName(entry);
-    facts.push({ form: 'export-type', specId, ...(at !== undefined ? { at } : {}), stored: entry.type });
-  }
-  return facts;
-}
-
-/**
- * A retired listener mount as a stored file may still hold it: the portal a
- * listener served, under which path prefixes, through which router entry.
- * Read, never typed on ComponentSpec, and never authored.
- */
-export interface RetiredMount {
-  portal: string;
-  prefixes: string[];
-  via?: string;
-}
-
-/**
- * Keep a stored component's retired listener `mounts` READ on the parsed spec,
- * untyped: the schema drops them, and until the reachability rules replace
- * the ones that judge them (and doctor --fix rewrites them) they stay where
- * the loader's reference binding, the rules and the writer's carry can see
- * them. Answers the parsed spec.
- */
-export function attachRetiredMounts<T extends object>(parsed: T, doc: Record<string, unknown>): T {
-  if (readsV5Forms() && Array.isArray(doc.mounts)) (parsed as Record<string, unknown>).mounts = doc.mounts;
-  return parsed;
-}
-
-/**
- * A loaded component's retired listener mounts, as far as each is well formed
- * (a portal id, its prefixes, its router entry); none when it declares none.
- * `declared` says whether the field is present at all — even empty, it marked
- * a listener.
- */
-export function retiredMountsOf(component: object): { declared: boolean; mounts: RetiredMount[] } {
-  if (!readsV5Forms()) return { declared: false, mounts: [] };
-  const raw = (component as Record<string, unknown>).mounts;
-  if (!Array.isArray(raw)) return { declared: raw !== undefined, mounts: [] };
-  const mounts: RetiredMount[] = [];
-  for (const entry of raw) {
-    if (!isRecord(entry) || typeof entry.portal !== 'string') continue;
-    const prefixes = Array.isArray(entry.prefixes) ? entry.prefixes.filter((p): p is string => typeof p === 'string') : [];
-    mounts.push({ portal: entry.portal, prefixes, ...(typeof entry.via === 'string' ? { via: entry.via } : {}) });
-  }
-  return { declared: true, mounts };
-}
-
-/**
- * The kind a retired invokedBy kind is read as: `external` is an entry on a
- * Portal's contract and a runtime hook elsewhere; `sibling-subsystem` is a
- * runtime hook (its caller is in the same tree, so the call should be
- * modelled).
- */
-export function retiredInvocationReadAs(kind: string, isPortalContract: boolean): InvocationKind {
-  return kind === 'external' && isPortalContract ? 'entry' : 'runtime';
-}
-
-/**
- * The retired forms a stored component or interface file holds that the
- * document about to be written over it would erase without anyone deciding
- * to: a Portal's listener `mounts`, and an interface method's retired
- * invokedBy kind when the written method still declares the kind it was read
- * as. Carried onto `out` IN PLACE, so a write through any tool keeps them until
- * the reachability migration rewrites them. A deliberate change (the method's
- * invokedBy rewritten or removed, the component no longer a Portal) is the
- * author's, and is not undone. Pure.
- */
-export function carryRetiredReachForms(
-  holder: 'component' | 'interface',
-  stored: Record<string, unknown> | null | undefined,
-  out: Record<string, unknown>,
-): void {
-  if (!readsV5Forms() || !isRecord(stored)) return;
-  if (holder === 'component') {
-    if ('mounts' in stored && !('mounts' in out) && out.componentType === 'Portal') out.mounts = stored.mounts;
-    return;
-  }
-  const storedMethods = new Map<string, Record<string, unknown>>();
-  for (const method of Array.isArray(stored.methods) ? stored.methods : []) {
-    if (isRecord(method) && typeof method.name === 'string') storedMethods.set(method.name, method);
-  }
-  for (const method of Array.isArray(out.methods) ? out.methods : []) {
-    if (!isRecord(method) || typeof method.name !== 'string') continue;
-    const before = storedMethods.get(method.name)?.invokedBy;
-    const now = method.invokedBy;
-    if (!isRecord(before) || !isRecord(now) || typeof before.kind !== 'string' || !RETIRED_INVOCATION_KINDS.has(before.kind)) continue;
-    const readAs = before.kind === 'external' ? ['entry', 'runtime'] : ['runtime'];
-    const sameCaller = now.caller === before.caller;
-    if (typeof now.kind === 'string' && readAs.includes(now.kind) && sameCaller && now.scope === undefined) {
-      method.invokedBy = { ...now, kind: before.kind };
-    }
-  }
-}
 
 /** The kinds of stored document that can hold a wairon 5 form (v5FormsIn). */
 export type V5FormHolder = 'system' | 'subsystem' | 'component' | 'interface';
 
 /**
- * An L0 export entry's public name: `as`. The wairon 5 `id` is read as `as` in
- * the v5 reading only (the reading `wairon upgrade` binds, which rewrites it);
- * the loader refuses it anywhere else.
+ * An L0 export entry's public name: `as`. The wairon 5 `id` is a form the
+ * loader refuses (v5FormsIn).
  */
 export function l0ExportName(entry: { as?: string; id?: string }): string | undefined {
-  return entry.as ?? (readsV5Forms() ? entry.id : undefined);
+  return entry.as;
 }
 
 /**
- * An L0 export entry's source subsystem: `from`. The wairon 5 `subsystem` is read
- * as `from` in the v5 reading only, as l0ExportName reads `id`.
+ * An L0 export entry's source subsystem: `from`. The wairon 5 `subsystem` is a
+ * form the loader refuses, as it refuses `id`.
  */
 export function l0ExportFrom(entry: { from?: string; subsystem?: string }): string | undefined {
-  return entry.from ?? (readsV5Forms() ? entry.subsystem : undefined);
+  return entry.from;
 }
 
 /** The component types wairon 5 had and wairon 6 does not, with what replaces each. */
@@ -2549,10 +2560,8 @@ const RETIRED_COMPONENT_TYPES: Readonly<Record<string, string>> = {
 /**
  * The wairon 5 forms one stored spec document holds, each as a sentence that
  * names the form and what wairon 6 reads instead. The core reads only the
- * running major's forms: the v5 forms are read in the v5 reading `wairon
- * upgrade` binds, and anywhere else the loader refuses a document holding one
- * with these sentences. Pure over the document, and independent of the
- * reading: the caller decides whether a form found is refused.
+ * running major's forms: the loader refuses a document holding a wairon 5 form
+ * with these sentences. Pure over the document.
  */
 export function v5FormsIn(holder: V5FormHolder, doc: Record<string, unknown>): string[] {
   const found: string[] = [];
@@ -2621,6 +2630,8 @@ export const SurfaceTypeDefSchema = z.object({
      * anonymous shape change. Provenance: it enters no digest.
      */
     formerly: z.array(z.string()).optional(),
+    /** On a kinded type: the kinds that carry this field; absent when every kind does. Digested. */
+    when: z.array(z.string()).optional(),
   })).default([]),
   /** A signature's parameters (name, type, optional, description, rename trace) in declared order; only on kind signature. */
   params: z.array(z.object({
@@ -2636,6 +2647,13 @@ export const SurfaceTypeDefSchema = z.object({
   values: z.array(EnumValueSchema).optional(),
   /** A named scalar's one primitive, in place of fields; only on a value-object that declares it. */
   holds: z.string().optional(),
+  /** A kinded value-object's discriminator field. */
+  discriminator: z.string().optional(),
+  /**
+   * A named scalar's wire format as the producer declares it; shape, so it
+   * enters the type's digest. An enum's wire spellings travel on its values.
+   */
+  wire: WireFormatSchema.optional(),
   /**
    * The type's own methods (its checked constructors, its pure operations),
    * each with its signature, params and returns, so a binding written against
@@ -2668,6 +2686,49 @@ export const SurfaceTypeExportSchema = z.object({
   audience: z.string().default('instance'),
 });
 export type SurfaceTypeExport = z.infer<typeof SurfaceTypeExportSchema>;
+
+/**
+ * surface_guard — one guard of a surface contract entry's request pipeline,
+ * projected from the backing Portal's guards: which verbs it runs for, the
+ * scheme it authenticates by, and its method's failure type and values. A
+ * carried fact, never digested itself.
+ */
+export const SurfaceGuardSchema = z.object({
+  /** The guard component's local name in the producing project (informational). */
+  component: z.string(),
+  /** The method on the guard's contract that runs for each request. */
+  method: z.string(),
+  /** The scheme the guard authenticates by, when it authenticates. */
+  auth: PortalAuthSchema.optional(),
+  /** The entry's verbs (or capabilities) it runs for, narrowed to the entry's interface; absent, every one. */
+  verbs: z.array(z.string()).optional(),
+  /** The guard method's failure values in declared order; absent with no failure type, or a foreign one. */
+  failures: z.array(z.string()).optional(),
+  /** The guard method's failure type E: an own canonical type reference, or a foreign reference as carried. */
+  failureType: z.string().optional(),
+  /** For a failure type a declared external owns: the producer's project id. */
+  failureProducer: z.string().optional(),
+});
+export type SurfaceGuard = z.infer<typeof SurfaceGuardSchema>;
+
+/**
+ * surface_capability — one dispatch capability of a generic dispatch Portal's
+ * surface entry: the failure type and values of the method its binding
+ * targets, and the verbs that dispatch it. A carried fact, never digested itself.
+ */
+export const SurfaceCapabilitySchema = z.object({
+  /** The capability name, as the entry's dispatch table spells it. */
+  capability: z.string(),
+  /** The failure type E of the method the binding targets: an own canonical reference, or a foreign one as carried. */
+  failureType: z.string().optional(),
+  /** That failure type's values in declared order; absent with failureType, or for a foreign type. */
+  failures: z.array(z.string()).optional(),
+  /** The entry's verbs whose narratives dispatch it; absent, every verb counts. */
+  dispatchedBy: z.array(z.string()).optional(),
+  /** For a failure type a declared external owns: the producer's project id. */
+  failureProducer: z.string().optional(),
+});
+export type SurfaceCapability = z.infer<typeof SurfaceCapabilitySchema>;
 
 /** One exported interface at CONTRACT grade — full methods + dispatch table. */
 export const SurfaceContractEntrySchema = z.object({
@@ -2726,6 +2787,18 @@ export const SurfaceContractEntrySchema = z.object({
    * fact and no drift comparison reads it; a fresh projection never has it.
    */
   retired: z.array(z.string()).optional(),
+  /**
+   * Per verb (or dispatch capability), the schemes of the backing Portal's
+   * authenticating guards that run for it, in pipeline order; a verb absent
+   * from the map is secured by the entry's auth. A carried fact, never digested.
+   */
+  verbSecurity: z.record(z.string(), z.array(PortalAuthSchema)).optional(),
+  /** The backing Portal's failure mapping. A carried fact, never digested. */
+  errors: z.array(ErrorMappingSchema).optional(),
+  /** The backing Portal's request pipeline, in pipeline order. A carried fact, never digested. */
+  guards: z.array(SurfaceGuardSchema).optional(),
+  /** For a generic dispatch Portal, one entry per capability. A carried fact, never digested. */
+  capabilities: z.array(SurfaceCapabilitySchema).optional(),
 });
 export type SurfaceContractEntry = z.infer<typeof SurfaceContractEntrySchema>;
 
@@ -2783,7 +2856,7 @@ export const SurfaceSnapshotSchema = z.object({
 export type SurfaceSnapshot = z.infer<typeof SurfaceSnapshotSchema>;
 
 // ---------------------------------------------------------------------------
-// Pinned externals (.wai/externals.lock.yaml + .wai/externals/<alias>.yaml)
+// Build inputs (.wai/inputs.lock.yaml + .wai/externals/<alias>.yaml)
 // ---------------------------------------------------------------------------
 
 /**
@@ -2800,19 +2873,72 @@ export const ExternalLockEntrySchema = z.object({
   commit: z.string().optional(),
   /** external | member | parent (stage 8); absent reads as external. */
   role: z.string().optional(),
+  /** The producer's stage the pin was taken from, for a staged external only. */
+  stage: z.string().optional(),
+  /** The number of the version a git-less producer's stage held at pin time (StageVersion.number); a git producer's version is its commit. */
+  version: z.number().int().optional(),
 });
 export type ExternalLockEntry = z.infer<typeof ExternalLockEntrySchema>;
 
 /**
- * externals_lock — the content of .wai/externals.lock.yaml: one entry per
- * pinned producer, and — in a non-contained part's lock (stage 8) — its
- * parent, whose snapshot is a ParentExcerpt.
+ * locked_pack — one selected pack as the inputs lock records it (keyed by pack
+ * name): what the selection resolved to when `wairon pack sync` or `wairon
+ * lock` last recorded it. A build input, never part of the approval: when the
+ * pack loaded now digests differently, the build owes a sync (InputDebtKind
+ * pack), and the approval holds.
  */
-export const ExternalsLockSchema = z.object({
+export const LockedPackSchema = z.object({
+  /** The version the selection declares in .wai/project.yaml, as written. */
+  declared: z.string().optional(),
+  /** The version the selection resolved to, from the pack's manifest. */
+  resolved: z.string().optional(),
+  /** Where it was resolved from: the bundled path, the source URL, or `installed`. */
+  source: z.string().optional(),
+  /** The pack's doctrine digest (approval_identity.packContents). */
+  digest: z.string(),
+});
+export type LockedPack = z.infer<typeof LockedPackSchema>;
+
+/**
+ * inputs_lock — the content of .wai/inputs.lock.yaml: the project's build
+ * inputs from outside its own files, recorded mechanically and judged beside
+ * the approval, never part of it. `externals` holds one entry per pinned
+ * producer (a hosted or git external, a referenced git or hosted member); a
+ * path producer is read live and has no entry. `parent` holds a
+ * non-contained part's pinned parent excerpt. `packs` records each extension
+ * pack as resolved.
+ */
+export const InputsLockSchema = z.object({
   externals: z.record(z.string(), ExternalLockEntrySchema).default({}),
   parent: ExternalLockEntrySchema.optional(),
+  packs: z.record(z.string(), LockedPackSchema).default({}),
 });
-export type ExternalsLock = z.infer<typeof ExternalsLockSchema>;
+export type InputsLock = z.infer<typeof InputsLockSchema>;
+
+/** An external's lock entry without its provenance: the commit it was pinned at and, once externals pin stages, its stage and version. */
+function withoutProvenance(entry: ExternalLockEntry): Record<string, unknown> {
+  const { commit: _commit, stage: _stage, version: _version, ...rest } = entry;
+  return rest;
+}
+
+/**
+ * inputs_lock.releaseDigest — the inputs half of a release key: sha256 hex over
+ * this inputs lock as canonical JSON (keys sorted at every depth, no
+ * whitespace), with its provenance fields left out: each external's and the
+ * parent's `commit` (and `stage` and `version`), and each pack's `source`.
+ * Line endings, and a producer that moved or promoted without changing its
+ * surface, never change it; a re-pin that changes a snapshot digest or the uses
+ * does. Pure.
+ */
+export function releaseDigest(inputs: InputsLock): string {
+  const read = InputsLockSchema.parse(inputs);
+  const body = {
+    externals: Object.fromEntries(Object.entries(read.externals).map(([alias, entry]) => [alias, withoutProvenance(entry)])),
+    ...(read.parent !== undefined ? { parent: withoutProvenance(read.parent) } : {}),
+    packs: Object.fromEntries(Object.entries(read.packs).map(([name, { source: _source, ...rest }]) => [name, rest])),
+  };
+  return createHash('sha256').update(canonicalize(body)).digest('hex');
+}
 
 /**
  * parent_excerpt — the pinned slice of a parent that a part opened alone is
@@ -2858,7 +2984,7 @@ export interface PinnedParent {
 /**
  * pinned_external — one declared external as the owner's gate judges against
  * it: its lock entry and the snapshot that entry names, read from the bound
- * project's own .wai/externals.lock.yaml and .wai/externals/ and nothing else.
+ * project's own .wai/inputs.lock.yaml and .wai/externals/ and nothing else.
  * The producer is never read.
  */
 export interface PinnedExternal {
@@ -2893,6 +3019,18 @@ export interface ExternalPin {
 }
 
 /**
+ * producer_pin — what pinning one hosted or git producer from its approved
+ * state did: the outcome reported for the alias and, when it pinned, the lock
+ * entry that replaces the previous one. No entry means the previous pin stays.
+ */
+export interface ProducerPin {
+  /** The outcome for the alias, as pinExternals reports it. */
+  pin: ExternalPin;
+  /** The new lock entry; absent when the pin was refused or the producer was unreachable. */
+  entry?: ExternalLockEntry;
+}
+
+/**
  * external_request — what `wairon externals add` and sdd_add_external ask for:
  * one external to declare in the bound project's `.wai/project.yaml`, written
  * exactly as a person would say it.
@@ -2900,7 +3038,7 @@ export interface ExternalPin {
 export interface ExternalRequest {
   /** The alias the project's specs will reference it by (`alias::name`). */
   alias: string;
-  /** Where the producer is, in the one location grammar; omitted when the family provides it. */
+  /** Where the producer is, in the one location grammar (`../geo-sdk`, `hosted:<id>`, `<git url>`, `<git url>#<commit>`). Omitted, it is filled in from the family: the relative path of the family project on disk that answers to the producer id, so the external is read live like a path dependency; refused when no family project on disk answers to it. */
   source?: string;
   /** The producer's project id when it differs from the alias. */
   project?: string;
@@ -2916,6 +3054,8 @@ export interface ExternalRequest {
   pin?: boolean;
   /** Answer what would be declared, writing nothing. */
   dryRun?: boolean;
+  /** The producer's stage to pin (staging, prod); dev, or none, reads its dev design. Refused beside a ref or a `#<ref>` source: the stage names the branch. */
+  stage?: string;
 }
 
 /**
@@ -2976,8 +3116,12 @@ export interface ExternalUseRequest {
   add?: string[];
   /** Names to stop importing. */
   remove?: string[];
+  /** A new location for the producer, in the one location grammar; checked against the producer exactly as declaring one is, the pin following it (dropped for a path producer, which is read live; re-taken for a git or hosted one). */
+  source?: string;
   /** Answer what the `use` would become, writing nothing. */
   dryRun?: boolean;
+  /** Move the external to this stage of its producer; `dev` removes the stage. Refused while its source carries a git ref. */
+  stage?: string;
 }
 
 /**
@@ -2996,6 +3140,10 @@ export interface ExternalUseChange {
   removed: string[];
   /** Why nothing was written, in one sentence. */
   refusal?: string;
+  /** The location the declaration names after the change, when the change set one. */
+  source?: string;
+  /** What the location change did to the pin: dropped (a path producer, read live) or re-taken; absent when the location did not change. */
+  pin?: string;
 }
 
 /** The verdict on one used member of a pinned external. */
@@ -3045,6 +3193,14 @@ export interface ExternalStatus {
    * producer was not read or nothing carried moved.
    */
   staleFacts?: string[];
+  /** The producer's stage a staged external pins. */
+  stage?: string;
+  /** For a staged external, the version the pin records: its commit, or `v<number>` for a git-less producer. */
+  pinnedVersion?: string;
+  /** For a staged external, the version its stage holds now, spelled as pinnedVersion; drifted when it differs. */
+  liveVersion?: string;
+  /** The reason the producer recorded for promoting that live version past incompatible consumers. */
+  overrideReason?: string;
 }
 
 /** ok | drifted | incompatible | unavailable — a relation's health in one word. */
@@ -3098,14 +3254,24 @@ export const NamedOpenApiSpecSchema = z.object({
 });
 export type NamedOpenApiSpec = z.infer<typeof NamedOpenApiSpecSchema>;
 
+/** What a group holds: one kind per group, so a member's files and its group's folder sit in one place. */
+export const GroupMemberKindSchema = z.enum(['types', 'subsystems', 'components']);
+export type GroupMemberKind = z.infer<typeof GroupMemberKindSchema>;
+
 export const GroupSpecSchema = z.object({
   kind: z.literal('group'),
   id: SpecIdSchema,
   name: z.string(),
   description: z.string().optional(),
+  /** What the group holds; absent means types. */
+  holds: GroupMemberKindSchema.optional(),
+  /** Why the segment exists (the groups rule requires it, 40 characters or more). */
+  intent: z.string().optional(),
+  /** What the group holds together (the groups rule requires it, 40 characters or more). */
+  responsibility: z.string().optional(),
   /** The group this one sits under (the groups form a tree); absent for a top-level group. Same home as this group. */
   parent: SpecIdSchema.optional(),
-  /** The subsystem whose types folder homes the group; absent for the shared types folder. */
+  /** The home: the subsystem holding the group (its types folder, or the components it groups); absent for a group homed at the system. */
   subsystem: z.string().optional(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
@@ -3138,6 +3304,11 @@ const leadsToItself = (group: GroupSpec, all: readonly GroupSpec[]): boolean => 
 };
 const dirOf = (p: string): string => { const q = slashes(p); const i = q.lastIndexOf('/'); return i < 0 ? '' : q.slice(0, i); };
 const baseOf = (p: string): string => { const q = slashes(p); return q.slice(q.lastIndexOf('/') + 1); };
+/** The folder a top-level group belongs in: its id, inside the nearest ancestor folder named `types` of its file (its home's types folder); undefined when no ancestor is one. */
+const topLevelDir = (file: string, id: string): string | undefined => {
+  for (let d = dirOf(file); d !== ''; d = dirOf(d)) if (baseOf(d) === 'types') return `${d}/${id}`;
+  return undefined;
+};
 const sameFolder = (a: string, b: string): boolean => slashes(a).toLowerCase() === slashes(b).toLowerCase();
 
 /**
@@ -3161,12 +3332,12 @@ export function misplacedGroupFiles(groups: readonly GroupSpec[], groupFiles: Re
     const folder = dirOf(file);
     const parentFile = g.parent !== undefined ? groupFiles[g.parent] : undefined;
     if (baseOf(folder) !== g.id) {
-      out.push({ kind: 'group', id: g.id, file, expectedDir: parentFile ? `${dirOf(dirOf(parentFile))}/${g.parent}/${g.id}` : undefined, reason: `group "${g.id}" sits in a folder named "${baseOf(folder)}", not "${g.id}"` });
+      out.push({ kind: 'group', id: g.id, file, expectedDir: parentFile ? `${dirOf(dirOf(parentFile))}/${g.parent}/${g.id}` : topLevelDir(file, g.id), reason: `group "${g.id}" sits in a folder named "${baseOf(folder)}", not "${g.id}"` });
     } else if (parentFile !== undefined) {
       const wanted = `${dirOf(parentFile)}/${g.id}`;
       if (!sameFolder(folder, wanted)) out.push({ kind: 'group', id: g.id, file, expectedDir: wanted, reason: `group "${g.id}" sits in ${folder}, not inside its parent "${g.parent}" (${dirOf(parentFile)})` });
     } else if (baseOf(dirOf(folder)) !== 'types') {
-      out.push({ kind: 'group', id: g.id, file, reason: `top-level group "${g.id}" sits in ${folder}, not directly in a types folder` });
+      out.push({ kind: 'group', id: g.id, file, expectedDir: topLevelDir(file, g.id), reason: `top-level group "${g.id}" sits in ${folder}, not directly in a types folder` });
     }
   }
   for (const t of types) {
@@ -3197,7 +3368,7 @@ export interface GroupPlacementProblem {
   message: string;
 }
 
-const homeLabel = (home: string): string => (home === '' ? 'the shared types folder' : `subsystem "${home}"`);
+const homeLabel = (home: string, holds: GroupMemberKind | undefined): string => (home === '' ? (holds === 'subsystems' ? 'the system' : 'the shared types folder') : `subsystem "${home}"`);
 
 /**
  * Whether a group may sit where it says it sits: its parent exists, shares its
@@ -3205,7 +3376,7 @@ const homeLabel = (home: string): string => (home === '' ? 'the shared types fol
  * the authoring gate and a group move share. Pure over the groups handed in
  * (the candidate replaces a stored group of its id).
  */
-export function groupPlacementProblem(candidate: Pick<GroupSpec, 'id' | 'parent' | 'subsystem'>, all: readonly GroupSpec[]): GroupPlacementProblem | null {
+export function groupPlacementProblem(candidate: Pick<GroupSpec, 'id' | 'parent' | 'subsystem'> & { holds?: GroupMemberKind }, all: readonly GroupSpec[]): GroupPlacementProblem | null {
   if (candidate.parent === undefined || candidate.parent === '') return null;
   const others = all.filter((g) => g.id !== candidate.id);
   const self = { ...candidate, kind: 'group', name: candidate.id, createdAt: '', updatedAt: '' } as GroupSpec;
@@ -3221,7 +3392,10 @@ export function groupPlacementProblem(candidate: Pick<GroupSpec, 'id' | 'parent'
     return { code: 'GROUP_CYCLE', message: `group "${candidate.id}" would sit under its own descendant "${candidate.parent}" (${loop.join(' > ')}) — the parent chain must end at a top-level group` };
   }
   if ((parent.subsystem ?? '') !== (candidate.subsystem ?? '')) {
-    return { code: 'GROUP_PARENT_CROSS_HOME', message: `group "${candidate.id}" lives in ${homeLabel(candidate.subsystem ?? '')} but its parent "${parent.id}" lives in ${homeLabel(parent.subsystem ?? '')} — a group and its parent share one home; move one of the two` };
+    return { code: 'GROUP_PARENT_CROSS_HOME', message: `group "${candidate.id}" lives in ${homeLabel(candidate.subsystem ?? '', candidate.holds)} but its parent "${parent.id}" lives in ${homeLabel(parent.subsystem ?? '', parent.holds)} — a group and its parent share one home; move one of the two` };
+  }
+  if ((parent.holds ?? 'types') !== (candidate.holds ?? 'types')) {
+    return { code: 'GROUP_PARENT_CROSS_HOME', message: `group "${candidate.id}" holds ${candidate.holds ?? 'types'} but its parent "${parent.id}" holds ${parent.holds ?? 'types'} — a group and its parent hold the same kind` };
   }
   return null;
 }
@@ -3326,7 +3500,8 @@ type ReferenceNote = (position: string, target: SpecRef) => void;
 /**
  * spec_index.referencesTo — every reference a spec OUTSIDE the targets holds
  * to one of them, each with its position: a component's subsystem, owns,
- * dependsOn and dispatch; a contract's component and the head of a signature
+ * dependsOn and dispatch, a Portal's guards (a guard's component, and the
+ * method of a target contract it runs); a contract's component and the head of a signature
  * source; an implementation's contract, a step's target and a declared call; a
  * subsystem's published interfaces, lifecycle entrypoints and trusted links;
  * the L0's export table; and every type position naming a target type by its
@@ -3338,19 +3513,25 @@ export function specIndexReferencesTo(index: SpecTreeIndex, targets: ReadonlyArr
   const subsystems = ids('subsystem');
   const components = ids('component');
   const interfaces = ids('interface');
+  const groups = ids('group');
   const targetTypes = index.types.filter((t) => inTargets('type', t.id));
   const out: SpecReference[] = [];
   const holder = (kind: SpecRef['kind'], id: string): ReferenceNote => (position, target) => { out.push({ kind, id, position, target }); };
-  const types = (note: ReferenceNote, position: string, refs: string[]): void => {
+  // A reference counts when it RESOLVES to a target — the referrer's subsystem first, as the loader and
+  // the validator read it — never because it shares a display name with one the reference binds past.
+  const types = (note: ReferenceNote, position: string, refs: string[], from?: string): void => {
+    if (targetTypes.length === 0) return;
     for (const ref of new Set(refs)) {
-      const hit = targetTypes.find((t) => t.name === ref || typeMatchesRef(t, ref));
+      const resolution = resolveTypeRef(ref, from, index.types);
+      if (resolution.outcome !== 'resolved') continue;
+      const hit = targetTypes.find((t) => t.id === resolution.type && resolution.candidates.includes(qualifiedTypeId(t)));
       if (hit) note(position, { kind: 'type', id: hit.id });
     }
   };
   const component = (note: ReferenceNote, position: string, ref: string | undefined): void => {
     if (ref !== undefined && components.has(ref)) note(position, { kind: 'component', id: ref });
   };
-  const published = (note: ReferenceNote, entries: ReadonlyArray<Record<string, unknown>> | undefined): void => {
+  const published = (note: ReferenceNote, entries: ReadonlyArray<Record<string, unknown>> | undefined, owner?: string): void => {
     for (const entry of entries ?? []) {
       const text = (key: string): string | undefined => (typeof entry[key] === 'string' ? entry[key] as string : undefined);
       const from = text('from');
@@ -3359,7 +3540,7 @@ export function specIndexReferencesTo(index: SpecTreeIndex, targets: ReadonlyArr
       const intf = text('interface');
       if (intf !== undefined && interfaces.has(intf)) note('publicInterfaces', { kind: 'interface', id: intf });
       const typeDef = text('typeDef');
-      if (typeDef !== undefined) types(note, 'publicInterfaces.typeDef', [typeDef]);
+      if (typeDef !== undefined) types(note, 'publicInterfaces.typeDef', [typeDef], owner);
     }
   };
 
@@ -3367,27 +3548,40 @@ export function specIndexReferencesTo(index: SpecTreeIndex, targets: ReadonlyArr
   for (const sub of index.subsystems) {
     if (inTargets('subsystem', sub.id)) continue;
     const note = holder('subsystem', sub.id);
-    published(note, sub.publicInterfaces as unknown as ReadonlyArray<Record<string, unknown>>);
+    published(note, sub.publicInterfaces as unknown as ReadonlyArray<Record<string, unknown>>, sub.id);
     for (const entry of sub.lifecycle ?? []) component(note, 'lifecycle', entry.component);
     for (const link of sub.trustedLinks ?? []) if (subsystems.has(link.subsystem)) note('trustedLinks', { kind: 'subsystem', id: link.subsystem });
+    if (sub.group !== undefined && groups.has(sub.group)) note('group', { kind: 'group', id: sub.group });
   }
   for (const comp of index.components) {
     if (inTargets('component', comp.id)) continue;
     const note = holder('component', comp.id);
     if (subsystems.has(comp.subsystem)) note('subsystem', { kind: 'subsystem', id: comp.subsystem });
+    if (comp.group !== undefined && groups.has(comp.group)) note('group', { kind: 'group', id: comp.group });
     for (const ref of comp.owns ?? []) component(note, 'owns', ref);
     for (const ref of comp.dependsOn ?? []) component(note, 'dependsOn', ref);
     for (const binding of comp.dispatch ?? []) component(note, 'dispatch', binding.component);
+    // A Portal's request pipeline: each guard's component, and the method of a
+    // target contract it runs.
+    (comp.guards ?? []).forEach((guard, i) => {
+      component(note, `guards[${i}].component`, guard.component);
+      const contract = index.interfaces.find((intf) => interfaces.has(intf.id) && intf.component === guard.component && intf.methods.some((m) => m.name === guard.method));
+      if (contract) note(`guards[${i}].method`, { kind: 'interface', id: contract.id });
+    });
+    // Each setting's type: a type use, read from the component's subsystem.
+    for (const setting of comp.settings ?? []) types(note, `settings.${setting.name}.type`, writtenTypeRefs(setting.type, 'field'), comp.subsystem);
   }
   for (const intf of index.interfaces) {
     if (inTargets('interface', intf.id)) continue;
     const note = holder('interface', intf.id);
     component(note, 'component', intf.component);
+    // A local implements entry names the abstraction as a component, like a dependsOn does.
+    for (const entry of intf.implements ?? []) component(note, 'implements', entry);
     for (const method of intf.methods) {
       const source = method.signatureFrom;
       const cut = source?.lastIndexOf('.') ?? -1;
       if (source !== undefined && cut > 0) component(note, `methods.${method.name}.signatureFrom`, source.slice(0, cut));
-      types(note, `methods.${method.name}`, methodTypeRefs(method));
+      types(note, `methods.${method.name}`, methodTypeRefs(method), index.components.find((c) => c.id === intf.component)?.subsystem);
     }
   }
   for (const impl of index.implementations) {
@@ -3399,8 +3593,7 @@ export function specIndexReferencesTo(index: SpecTreeIndex, targets: ReadonlyArr
       for (const entry of method.calls ?? []) component(note, `methods.${method.name}.calls`, parseDeclaredCall(entry)?.compId);
     }
   }
-  // A type naming a target group, and a child group naming one as its parent.
-  const groups = ids('group');
+  // A type, component or subsystem naming a target group, and a child group naming one as its parent.
   for (const g of index.groups ?? []) {
     if (inTargets('group', g.id)) continue;
     if (g.parent !== undefined && groups.has(g.parent)) holder('group', g.id)('parent', { kind: 'group', id: g.parent });
@@ -3410,9 +3603,9 @@ export function specIndexReferencesTo(index: SpecTreeIndex, targets: ReadonlyArr
     const note = holder('type', type.id);
     if (type.group !== undefined && groups.has(type.group)) note('group', { kind: 'group', id: type.group });
     if (type.subsystem !== undefined && subsystems.has(type.subsystem)) note('subsystem', { kind: 'subsystem', id: type.subsystem });
-    for (const field of type.fields ?? []) types(note, `fields.${field.name}`, fieldTypeRefs(type, field.type));
-    types(note, 'signature', signatureTypeRefs(type));
-    for (const method of type.methods ?? []) types(note, `methods.${method.name}`, methodTypeRefs(method));
+    for (const field of type.fields ?? []) types(note, `fields.${field.name}`, fieldTypeRefs(type, field.type), type.subsystem);
+    types(note, 'signature', signatureTypeRefs(type), type.subsystem);
+    for (const method of type.methods ?? []) types(note, `methods.${method.name}`, methodTypeRefs(method), type.subsystem);
   }
   return out;
 }
@@ -3422,8 +3615,9 @@ export function specIndexReferencesTo(index: SpecTreeIndex, targets: ReadonlyArr
  * named contract methods of `component`, each with its position: a call,
  * register or dispatch narrative step naming component and method, a declared
  * call `<component>.<method>`, a dispatch-table binding, a subsystem lifecycle
- * entrypoint, and a contract method taking its signature from it
- * (signatureFrom). Each target is the component's contract declaring the
+ * entrypoint, a contract method taking its signature from it
+ * (signatureFrom), a Portal's guards entry naming component and method, and,
+ * on the Portal itself, a guard's verbs entry naming the method. Each target is the component's contract declaring the
  * method (the component itself when no contract of the index declares it).
  * What a removal of those methods would leave dangling. Pure.
  */
@@ -3446,6 +3640,15 @@ export function specIndexMethodReferences(index: SpecTreeIndex, component: strin
     for (const binding of comp.dispatch ?? []) {
       if (hits(binding.component, binding.method)) out.push({ kind: 'component', id: comp.id, position: 'dispatch', target: target(binding.method) });
     }
+    // A Portal's guards: the guard method a pipeline runs, and, on the Portal
+    // itself, a verb a guard runs for.
+    (comp.guards ?? []).forEach((guard, i) => {
+      if (hits(guard.component, guard.method)) out.push({ kind: 'component', id: comp.id, position: `guards[${i}]`, target: target(guard.method) });
+      if (comp.id !== component) return;
+      for (const verb of guard.verbs ?? []) {
+        if (named.has(verb)) out.push({ kind: 'component', id: comp.id, position: `guards[${i}].verbs`, target: target(verb) });
+      }
+    });
   }
   for (const intf of index.interfaces) {
     for (const method of intf.methods) {
@@ -3470,4 +3673,232 @@ export function specIndexMethodReferences(index: SpecTreeIndex, component: strin
     }
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// group-layout — where the files of a group's members belong. Pure over the
+// groups, members and file paths handed in: the groups rule reports what it
+// finds (GROUP_MISPLACED) and `wairon doctor --fix` moves what it names.
+//
+// A group holds one kind. Beside a group's `.index.yaml`:
+//  - subsystems (homed at the system): nested, each member's folder
+//    <chain>/<id>/.index.yaml; flat, <chain>/<id>.yaml.
+//  - components (homed in one subsystem): nested, each member's folder
+//    <chain>/<id>/ holds the component, contract and implementation; flat,
+//    components/<chain>/<id>.yaml, with the contract at
+//    interfaces/<chain>/<id>.yaml and the implementation at
+//    implementations/<chain>/<id>.yaml.
+// A member owned by a pattern nests in its owner's folder and is not judged.
+// (The groups that hold types are judged by misplacedGroupFiles.)
+// ---------------------------------------------------------------------------
+
+export type MisplacedMemberKind = 'group' | 'component' | 'contract' | 'implementation' | 'subsystem';
+
+/** One group, subsystem, component, contract or implementation file outside the folder its group names. */
+export interface MisplacedGroupMember {
+  kind: MisplacedMemberKind;
+  id: string;
+  /** The file as it sits (for a nested member, its index file). */
+  file: string;
+  /** The folder it belongs in; absent when it cannot be named. */
+  expectedDir?: string;
+  /** True when the whole folder of the file moves to expectedDir (a group, a nested subsystem or component), false when only the file moves into it. */
+  folder: boolean;
+  /** What is off, in a sentence for a finding. */
+  reason: string;
+}
+
+/** What the layout judgement reads: the groups and members, and the file each was read from. */
+export interface GroupLayoutInput {
+  groups: readonly GroupSpec[];
+  groupFiles: Readonly<Record<string, string>>;
+  subsystems: ReadonlyArray<Pick<SubsystemSpec, 'id' | 'group'>>;
+  components: ReadonlyArray<Pick<ComponentSpec, 'id' | 'group' | 'subsystem' | 'owns'>>;
+  interfaces: ReadonlyArray<Pick<InterfaceSpec, 'id' | 'component'>>;
+  implementations: ReadonlyArray<Pick<ImplementationSpec, 'id' | 'contract'>>;
+  subsystemFiles: Readonly<Record<string, string>>;
+  componentFiles: Readonly<Record<string, string>>;
+  interfaceFiles: Readonly<Record<string, string>>;
+  implementationFiles: Readonly<Record<string, string>>;
+}
+
+const same = (a: string, b: string): boolean => slashes(a).toLowerCase() === slashes(b).toLowerCase();
+
+/** What a group holds (types when absent). */
+export const holdsOf = (g: Pick<GroupSpec, 'holds'>): 'types' | 'subsystems' | 'components' => g.holds ?? 'types';
+
+const leadsBack = (g: GroupSpec, all: readonly GroupSpec[]): boolean => {
+  const seen = new Set<string>();
+  let at = g.parent;
+  while (at !== undefined && !seen.has(at)) {
+    if (at === g.id) return true;
+    seen.add(at);
+    at = all.find((x) => x.id === at)?.parent;
+  }
+  return false;
+};
+
+/** The ids from the top-level group down to `g` through `all`; a break or a cycle ends the walk. */
+function chainIds(g: GroupSpec, all: readonly GroupSpec[]): string[] {
+  const chain = [g.id];
+  let at = g;
+  while (at.parent !== undefined) {
+    const up = all.find((x) => x.id === at.parent);
+    if (!up || chain.includes(up.id)) break;
+    chain.unshift(up.id);
+    at = up;
+  }
+  return chain;
+}
+
+/** The folder `levels` above `dir`. */
+const up = (dir: string, levels: number): string => { let d = dir; for (let i = 0; i < levels; i++) d = dirOf(d); return d; };
+
+/**
+ * The files of groups holding subsystems or components, and of their members,
+ * that sit outside the folder their group chain names. A group whose chain is
+ * broken or cyclic is not compared: its errors are reported elsewhere.
+ */
+export function misplacedGroupMembers(input: GroupLayoutInput): MisplacedGroupMember[] {
+  const out: MisplacedGroupMember[] = [];
+  const groups = input.groups.filter((g) => holdsOf(g) !== 'types');
+  const sound = new Map<string, GroupSpec>();
+  for (const g of groups) {
+    if (input.groupFiles[g.id] === undefined || leadsBack(g, input.groups)) continue;
+    if (g.parent !== undefined && !input.groups.some((p) => p.id === g.parent)) continue;
+    sound.set(g.id, g);
+  }
+  judgeGroups(input, sound, out);
+  judgeSubsystems(input, sound, out);
+  judgeComponents(input, sound, out);
+  return out;
+}
+
+function judgeGroups(input: GroupLayoutInput, sound: Map<string, GroupSpec>, out: MisplacedGroupMember[]): void {
+  for (const g of sound.values()) {
+    const file = input.groupFiles[g.id];
+    const folder = dirOf(file);
+    const holds = holdsOf(g);
+    const parentFile = g.parent !== undefined ? input.groupFiles[g.parent] : undefined;
+    const container = dirOf(folder);
+    if (parentFile !== undefined) {
+      const wanted = `${dirOf(parentFile)}/${g.id}`;
+      if (!same(folder, wanted)) out.push({ kind: 'group', id: g.id, file, expectedDir: wanted, folder: true, reason: `group "${g.id}" sits in ${folder}, not inside its parent "${g.parent}" (${dirOf(parentFile)})` });
+      continue;
+    }
+    const nestedHome = holds === 'components' && g.subsystem !== undefined ? input.subsystemFiles[g.subsystem] : undefined;
+    const homeFolder = nestedHome !== undefined && baseOf(nestedHome) === '.index.yaml' ? dirOf(nestedHome) : undefined;
+    const containerOk = holds === 'subsystems'
+      ? ['specs', 'subsystems'].includes(baseOf(container))
+      : baseOf(container) === 'components' || (homeFolder !== undefined && same(container, homeFolder));
+    if (!containerOk) {
+      out.push({
+        kind: 'group', id: g.id, file, folder: true,
+        ...(homeFolder !== undefined ? { expectedDir: `${homeFolder}/${g.id}` } : {}),
+        reason: `top-level group "${g.id}" sits in ${folder}, not directly in ${holds === 'subsystems' ? 'the system\'s specs folder' : 'its subsystem\'s folder or the components folder'}`,
+      });
+    } else if (baseOf(folder) !== g.id) {
+      out.push({ kind: 'group', id: g.id, file, expectedDir: `${container}/${g.id}`, folder: true, reason: `group "${g.id}" sits in a folder named "${baseOf(folder)}", not "${g.id}"` });
+    }
+  }
+}
+
+function judgeSubsystems(input: GroupLayoutInput, sound: Map<string, GroupSpec>, out: MisplacedGroupMember[]): void {
+  for (const s of input.subsystems) {
+    const g = s.group === undefined ? undefined : sound.get(s.group);
+    const file = input.subsystemFiles[s.id];
+    if (g === undefined || holdsOf(g) !== 'subsystems' || file === undefined) continue;
+    const groupFolder = dirOf(input.groupFiles[g.id]);
+    if (baseOf(file) === '.index.yaml') {
+      const wanted = `${groupFolder}/${s.id}`;
+      if (!same(dirOf(file), wanted)) out.push({ kind: 'subsystem', id: s.id, file, expectedDir: wanted, folder: true, reason: `subsystem "${s.id}" sits in ${dirOf(file)}, not in the folder of its group "${g.id}" (${wanted})` });
+    } else if (!same(dirOf(file), groupFolder)) {
+      out.push({ kind: 'subsystem', id: s.id, file, expectedDir: groupFolder, folder: false, reason: `subsystem "${s.id}" sits in ${dirOf(file)}, not in the folder of its group "${g.id}" (${groupFolder})` });
+    }
+  }
+}
+
+function judgeComponents(input: GroupLayoutInput, sound: Map<string, GroupSpec>, out: MisplacedGroupMember[]): void {
+  // A pattern's owned member is placed by its owner, whatever group it names: inside the
+  // owner's folder when nested, beside the owner's file when flat.
+  const ownerOf = new Map<string, Pick<ComponentSpec, 'id' | 'group' | 'subsystem'>>();
+  for (const o of input.components) for (const m of o.owns ?? []) if (m !== o.id) ownerOf.set(m, o);
+  for (const c of input.components) {
+    const file = input.componentFiles[c.id];
+    if (file === undefined || c.id.includes('::')) continue;
+    const owner = ownerOf.get(c.id);
+    if (owner !== undefined) {
+      judgeOwnedMember(input, sound, c.id, file, owner, out);
+      continue;
+    }
+    const placer = c;
+    const g = placer.group === undefined ? undefined : sound.get(placer.group);
+    if (g === undefined || holdsOf(g) !== 'components' || (g.subsystem ?? '') !== placer.subsystem) continue;
+    const chain = chainIds(g, input.groups);
+    const groupFolder = dirOf(input.groupFiles[g.id]);
+    const whose = `its group "${g.id}"`;
+    if (baseOf(file) === '.index.yaml') {
+      // Nested: the contract and implementation travel with the folder.
+      const wanted = `${groupFolder}/${c.id}`;
+      if (!same(dirOf(file), wanted)) out.push({ kind: 'component', id: c.id, file, expectedDir: wanted, folder: true, reason: `component "${c.id}" sits in ${dirOf(file)}, not in the folder of ${whose} (${wanted})` });
+      continue;
+    }
+    if (!same(dirOf(file), groupFolder)) out.push({ kind: 'component', id: c.id, file, expectedDir: groupFolder, folder: false, reason: `component "${c.id}" sits in ${dirOf(file)}, not in the folder of ${whose} (${groupFolder})` });
+    // The contract and implementation folders mirror the components folder the chain sits under.
+    const componentsRoot = up(groupFolder, chain.length);
+    if (baseOf(componentsRoot) !== 'components') continue;
+    const sibling = (name: string): string => `${dirOf(componentsRoot)}/${name}/${chain.join('/')}`;
+    for (const i of input.interfaces.filter((x) => x.component === c.id)) {
+      const f = input.interfaceFiles[i.id];
+      const wanted = sibling('interfaces');
+      if (f !== undefined && baseOf(f) !== '.interface.yaml' && !same(dirOf(f), wanted)) out.push({ kind: 'contract', id: i.id, file: f, expectedDir: wanted, folder: false, reason: `contract "${i.id}" sits in ${dirOf(f)}, not in the folder of its component's group "${g.id}" (${wanted})` });
+      for (const m of input.implementations.filter((x) => x.contract === i.id)) {
+        const mf = input.implementationFiles[m.id];
+        const mwanted = sibling('implementations');
+        if (mf !== undefined && baseOf(mf) !== '.implementation.yaml' && !same(dirOf(mf), mwanted)) out.push({ kind: 'implementation', id: m.id, file: mf, expectedDir: mwanted, folder: false, reason: `implementation "${m.id}" sits in ${dirOf(mf)}, not in the folder of its component's group "${g.id}" (${mwanted})` });
+      }
+    }
+  }
+}
+
+/**
+ * An owned member's files sit with its owner's (integrity_rules.groups step 9):
+ * nested, its folder inside the owner's; flat, its file beside the owner's and
+ * its contract and implementation in the owner's group chain. An owner in
+ * another layout than its member, or one whose group chain is broken, is not
+ * judged here.
+ */
+function judgeOwnedMember(
+  input: GroupLayoutInput, sound: Map<string, GroupSpec>, id: string, file: string,
+  owner: Pick<ComponentSpec, 'id' | 'group' | 'subsystem'>, out: MisplacedGroupMember[],
+): void {
+  const ownerFile = input.componentFiles[owner.id];
+  if (ownerFile === undefined) return;
+  const nested = baseOf(file) === '.index.yaml';
+  if (nested !== (baseOf(ownerFile) === '.index.yaml')) return;
+  if (nested) {
+    const wanted = `${dirOf(ownerFile)}/${id}`;
+    if (!same(dirOf(file), wanted)) out.push({ kind: 'component', id, file, expectedDir: wanted, folder: true, reason: `owned member "${id}" sits in ${dirOf(file)}, not inside its owner "${owner.id}"'s folder (${wanted})` });
+    return;
+  }
+  const wanted = dirOf(ownerFile);
+  if (!same(dirOf(file), wanted)) out.push({ kind: 'component', id, file, expectedDir: wanted, folder: false, reason: `owned member "${id}" sits in ${dirOf(file)}, not beside its owner "${owner.id}" (${wanted})` });
+  // The contract and implementation sit in the owner's group chain under interfaces/ and implementations/.
+  const g = owner.group === undefined ? undefined : sound.get(owner.group);
+  if (owner.group !== undefined && g === undefined) return;
+  const chain = g !== undefined ? chainIds(g, input.groups) : [];
+  // The owner's group names where the contract files go, wherever the owner's own file sits now.
+  const componentsRoot = g !== undefined ? up(dirOf(input.groupFiles[g.id]), chain.length) : wanted;
+  if (baseOf(componentsRoot) !== 'components') return;
+  const sibling = (name: string): string => [`${dirOf(componentsRoot)}/${name}`, ...chain].join('/');
+  for (const i of input.interfaces.filter((x) => x.component === id)) {
+    const f = input.interfaceFiles[i.id];
+    const iwanted = sibling('interfaces');
+    if (f !== undefined && baseOf(f) !== '.interface.yaml' && !same(dirOf(f), iwanted)) out.push({ kind: 'contract', id: i.id, file: f, expectedDir: iwanted, folder: false, reason: `contract "${i.id}" sits in ${dirOf(f)}, not with its owner "${owner.id}"'s contract files (${iwanted})` });
+    for (const m of input.implementations.filter((x) => x.contract === i.id)) {
+      const mf = input.implementationFiles[m.id];
+      const mwanted = sibling('implementations');
+      if (mf !== undefined && baseOf(mf) !== '.implementation.yaml' && !same(dirOf(mf), mwanted)) out.push({ kind: 'implementation', id: m.id, file: mf, expectedDir: mwanted, folder: false, reason: `implementation "${m.id}" sits in ${dirOf(mf)}, not with its owner "${owner.id}"'s implementation files (${mwanted})` });
+    }
+  }
 }

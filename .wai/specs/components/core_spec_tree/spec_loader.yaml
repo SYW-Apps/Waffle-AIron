@@ -1,0 +1,25 @@
+id: spec_loader
+name: Spec Loader
+description: >-
+  The spec repository — authoritative state boundary of the product. A facade over its owned faces:
+  loads forward 1:1 to the Spec Index, export tables and reference usage forward 1:1 to the Export
+  Index, the project graph forwards 1:1 to the Project Family Index, saves, the round-trip dry run
+  and all file I/O forward 1:1 to the Spec File Store; a few reads compose its faces instead of
+  forwarding 1:1 — readPinnedSpec, readProjectSystem and extensionPointMethods, each read across the
+  project family. Consumers depend on this facade only.
+subsystem: sdd_core
+group: core_spec_tree
+componentType: Repository
+owns:
+  - spec_file_store
+  - spec_index
+  - export_index
+  - project_family_index
+dependsOn:
+  - files_adapter
+  - reference_resolver
+lint:
+  allow: []
+status: complete
+createdAt: '2026-06-10T19:28:00.000Z'
+updatedAt: '2026-12-23T20:53:21.507Z'

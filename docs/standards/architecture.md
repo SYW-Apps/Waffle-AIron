@@ -63,6 +63,12 @@ The labels L0–L5 walk down containment first, then refinement:
 - `.interface.yaml` (L3) — **method signatures** (name, params/returns referencing types, optional HTTP/gRPC/event binding). Interfaces are **method contracts only** — fields are implementation, never part of the contract.
 - `.implementation.yaml` (L4+L5) — `sourcePath`, the **concurrency variant**, and the **per-method narrative** (L5 steps).
 
+**The flat layout.** A tree may instead keep each kind of spec in one folder:
+`.wai/specs/subsystems/<id>.yaml`, `components/<id>.yaml`, `interfaces/<id>.yaml`,
+`implementations/<id>.yaml` and `types/<id>.yaml` (wairon's own tree does). Both layouts are
+first-class: the loader reads both, and the write tools keep whichever layout a folder already uses,
+per kind. A new tree starts nested. Never move spec files between the layouts by hand.
+
 Different agents own different refinement files: the **architect** owns
 `.index.yaml` + `.interface.yaml`; the **implementer** owns `.implementation.yaml`. (A tree written by an older wairon major, with undotted names such as `system.yaml`, is moved by `wairon upgrade`.)
 
@@ -81,7 +87,7 @@ These ten are the **only** atomic component types.
 | **Store** | Authoritative state boundary for **one aggregate** — the **default data component**: it holds the data and is its one interface | the aggregate's entities | `get`, `list`, `write`, `remove` |
 | **Index** | **Optional** read path; derived lookup maps kept in memory over a Store's entries — **no IO** | derived lookup state | `get_by_<key>`, `list_by_<key>` |
 | **Query** | A **Repository member** for computed reads over its Store — results the backend computes per call (an aggregate, a ranking, a report) | dependencies only | one method per computed read |
-| **Registry** | **Optional** write path (CUD) for one aggregate (the write-path Registry retires in 7.0) | dependencies only | `create`, `update`, `delete` |
+| **Registry** | A **directory of live things a Supervisor keeps** — the handles it registers and unregisters through lifecycle calls, or its own supervision state. Never a write path to a Store (`REGISTRY_WRITE_PATH`, since 7.0): writes are the Store's own methods | the directory of live handles | `register`, `unregister`, `find` |
 | **Adapter** | A **client to an external system/protocol** (DB, FS, HTTP, gRPC, WS, message bus). The client block for an outside system: **recommended, not required** — one place to change or migrate a library, and one step for other components to make an outside call; using a library's simple API directly, or creating and using a handle, is also valid | a connection/resource handle | protocol-shaped (`query`/`execute`, `send`/`receive`, `publish`…) |
 | **Observer** | Subscribes to events and forwards them to one workflow | a subscription | `on_event(event)` |
 
@@ -92,7 +98,7 @@ is whether it also owns **state** or **workflow**:
 
 | Owns domain/runtime state | Owns workflow | Owns only dependencies (stateless paths and boundaries) |
 |---|---|---|
-| Store (authoritative), Index (derived); Supervisor, Actor (runtime) | Orchestrator | Registry, Query, Portal, Observer, Adapter* |
+| Store (authoritative), Index (derived); Supervisor, Actor, Registry (runtime) | Orchestrator | Query, Portal, Observer, Adapter* |
 
 \*The Adapter holds a *resource handle* (a connection), not domain state.
 "Stateless" means **no domain state** — not "no fields."
@@ -107,12 +113,14 @@ standard.
 ### Dependency rules
 
 - **Pure logic** — an Orchestrator with `dependencyClass: pure` — may be used by
-  **every** block: a Store, Registry, Index or Query validating or deriving
+  **every** block: a Store, Index or Query validating or deriving
   through it, an Adapter translating with it. It depends only on other pure
   Orchestrators, so it never drags data, I/O or held state into its caller.
 - **Portal** is the inbound boundary; no *local* component may depend on it. It
-  dispatches to Orchestrators and may consult Repository and Index **read** faces
-  for passthrough reads; a write reached from a Portal's narrative or dispatch
+  dispatches to Orchestrators. A small system may let it read a Repository or
+  Index directly, never silently: each such Portal is `PORTAL_READ_SHORTCUT` (a
+  warning) until a `lint.allow` with its reason accepts it; the recommended shape
+  is a read Orchestrator in between. A write reached from a Portal's narrative or dispatch
   table — or a lifecycle change — routes through an Orchestrator
   (`PORTAL_WRITE_SHORTCUT`). It never depends
   on a Store, Registry, Adapter or Query. A Portal may **message a Supervisor by
@@ -167,13 +175,14 @@ standard.
   Both `write` and `lifecycle` are mutations: a Portal's read shortcut covers
   neither, and a durable Store needs a hydration read-back for both.
 - **Store** may depend on an **Adapter** (its backend), another Store, or pure
-  logic. It is depended *upon* by Registries, Indexes and Queries — never the reverse.
+  logic. It is depended *upon* by Indexes and Queries — never the reverse. Its writes are
+  its own methods: the invariants a write keeps are pure logic it calls, and the events a
+  write raises are the calling workflow's (or an Observer's).
 - **Index** is an optional, read-only **projection over a Store**: it shares the
   Store's per-entry references and is kept in memory. It may depend on its Store and
   pure logic, and does **no IO** — reading data is the Store's work, so an Index
-  that depends on an Adapter is `INDEX_DOES_IO` (a warning while the standard
-  moves, an error in 7.0): put the read on the Store, which may depend on the
-  Adapter. It **never** depends on a Registry — read and write paths are decoupled.
+  that depends on an Adapter is `INDEX_DOES_IO` (an error since 7.0): put the
+  read on the Store, which may depend on the Adapter. The Store never updates it — read and write paths are decoupled.
   As an **exceptional case**, when one Index's projection is itself worth
   re-presenting another way, a derived Index may depend on another Index — only
   one **owned by the same Repository**, and never in a cycle of Index edges
@@ -187,9 +196,13 @@ standard.
 - **Query** computes reads over its own Repository's Store: it depends **only on
   its Store, a backend Adapter or pure logic**, and it lives only inside a
   Repository (`UNOWNED_QUERY`).
-- **Registry** is an optional write path to a Store (retiring in 7.0); it may depend on its Store, Adapters
-  (e.g. a message-bus Adapter to publish), and pure logic for validation. It does
-  **not** depend on Indexes, and it drives no workflow.
+- **Registry** is a directory of live things a Supervisor keeps — handles it
+  registers and unregisters through lifecycle-effect calls, or its own supervision
+  state — and writes to no Store. A Registry that depends on a Store, or that a
+  Repository owns, is the retired write path (`REGISTRY_WRITE_PATH`, an error since
+  7.0): its methods belong on the Store, and `wairon doctor --fix` folds them there.
+  One standing alone that no Supervisor keeps is `REGISTRY_UNSUPERVISED`: a mistyped
+  Store, or a directory nobody maintains.
 - **Adapter** is a dependency-sink toward the system (its other side is external).
   It may use pure logic, but never a Store or any other Orchestrator. Workflows,
   read logic, Actors, Supervisors and the data blocks may depend on an Adapter to
@@ -254,7 +267,7 @@ instantiation lifecycle is irrelevant to correctness.
   Supervisor's own method over its own runtime state, or a type method for
   arithmetic over one value's own fields (§5). A verdict, a translation, a derived
   view and a multi-step workflow are all Orchestrators; what tells them apart is
-  what they may depend on. **Local control flow** (guard clauses, a Registry's
+  what they may depend on. **Local control flow** (guard clauses, a Store's
   `exists?` check) is fine anywhere.
 - **The dependency class** says what an Orchestrator may reach:
 
@@ -339,7 +352,7 @@ finds whatever fell due while the process was down.
 The **Adapter** is the recommended boundary to the outside world (a recommendation, not a requirement: using a library's simple API directly, or creating a handle such as a client or a process and using it, is valid by design; the Adapter keeps one place to change or migrate a library and lets other components make an outside call in one step), in two shapes:
 1. **Behind a Store** — a DB/FS Adapter the Store translates domain calls into
    (`store.get` → `adapter.query(...)` → deserialize → entity).
-2. **Standalone outbound** — an Orchestrator, Actor or Registry calling an
+2. **Standalone outbound** — an Orchestrator or Actor calling an
    HTTP/gRPC/email/message-bus Adapter directly for an external effect. An
    external tool — a linter run as a process, a policy engine behind an API — has
    the same shape: an Adapter runs it, and an Orchestrator interprets its output.
@@ -367,11 +380,118 @@ an emitted topic nobody consumes is `UNCONSUMED_TOPIC`, a subscription with no
 source is `UNSOURCED_SUBSCRIPTION` (topics with external ends are acknowledged
 via `lint.allow`). Trees that use no events see neither check.
 
-**Ports + implementations (the Carrier rule).** When a capability has multiple
-external providers, define an **interface (a port)** and one Adapter per provider:
-`Carrier` interface ← `DhlAdapter`, `UpsAdapter`. Callers depend on the `Carrier`
-interface; the concrete Adapter is injected at bootstrap. This is composition +
-polymorphism via interfaces — **not** inheritance.
+### Abstractions: one contract, several implementers
+
+A component marked `abstract: true` is an **abstraction**: it holds a contract that
+several other components implement. Each implementer's contract lists the
+abstraction in `implements` (a list: a local abstract component id, or an
+`alias::name` extension point of another project, §9). **Callers depend on the
+abstraction**, never on an implementer; the concrete implementer is chosen at
+bootstrap. This is composition and polymorphism through a contract — **not**
+inheritance. Pick the shape by the variation you actually have:
+
+| The variation is… | Model it as |
+|---|---|
+| One engine per deployment (MySQL or Postgres behind a Store) | Several L4 implementations of **one** component's contract, each with its own `reaches` (§10) |
+| Several live implementations used together (carriers, payment providers, rule sets, exporters) | An **abstraction** with one implementer per variant: `Carrier` ← `DhlAdapter`, `UpsAdapter` |
+| A broadcast to whoever listens | **Events**: a topic and a payload, `emits` / `subscribesTo` |
+| The same code, many live instances | **One Actor** and a Registry the Supervisor keeps |
+
+Base classes are never modelled. A Portal over a Portal is a **gateway** (§7), or
+two implementations of one Portal abstraction.
+
+**What an abstraction is.** The mark stands on any block except an Observer, a
+pattern or a UI block (`ABSTRACT_NOT_ALLOWED`). Its L3 contract declares the
+methods; its L4 carries code linkage only — the file that declares the interface,
+trait or Protocol — and no narrative, intent, calls or reaches
+(`ABSTRACTION_HAS_BEHAVIOUR`), except a reach of a runtime catalogue entry the declaration itself
+uses (`async-trait` on a Rust trait), which documents the stack and is no behaviour. An abstraction no concrete component implements,
+directly or down a chain, is `ABSTRACTION_UNIMPLEMENTED` unless it, or one below it,
+is exported with role `implement`; one with a single concrete implementer is the
+notice `ABSTRACTION_SINGLE_IMPLEMENTER` — one engine behind a component needs
+several L4 implementations, not an abstraction.
+
+**The declaration is checked against the contract.** Where the code model reads
+member signatures (TypeScript at exact grade, a Python Protocol or abstract base class), the interface is
+compared with the abstraction's contract as a body is: parameters, return type and
+whether it completes later. So the abstraction's code, its contract, each
+implementer's contract and that implementer's code are held to one another. An
+abstract class is as valid a declaration as an interface, whatever constructor,
+helpers or default bodies it also holds: the design reads only the signatures it
+declares for the contract's methods, and never models a body there or lets an
+implementer inherit one, since each implementer realizes every method of its
+contract in its own code (`UNREALIZED_METHOD` otherwise). A concrete class declares
+nothing. In Python an abstract base class (`ABC` or `metaclass=ABCMeta`) with at
+least one `@abstractmethod` declares, `__init__` and helpers included, and one with
+none is a concrete class. An interface that extends another and an intersection
+alias read as the one shape they are, the inherited members included. A declaration
+nothing could compare (a language with no reader of member signatures such as Rust,
+Go or Java, a file read below exact grade, or a member on a concrete class only) is
+the notice `ABSTRACTION_DECLARATION_UNCOMPARED`, once per implementation: an
+uncompared declaration is never silent, and never fails a gate.
+
+**What an implementer owes.** It keeps the abstraction's stereotype
+(`ABSTRACTION_STEREOTYPE_MISMATCH`) and owner (`ABSTRACTION_CONTAINMENT`), declares
+every method of the abstraction with the same signature (`IMPLEMENTS_MISMATCH`), and
+is no wider in effect or dependency class (`IMPLEMENTS_EFFECT_WIDER`), since callers
+rely on the abstraction's. A local `implements` entry must name an abstract
+component (`IMPLEMENTS_NOT_ABSTRACT`). A call that reaches, on an implementer
+directly, a method its abstraction declares bypasses the abstraction
+(`ABSTRACTION_BYPASSED`); the implementer's own extra methods are fine to call. In
+code an implementer may import, extend or call into its abstraction's file; the
+reverse is an undeclared dependency.
+
+**Chains.** An abstraction may implement abstractions, at any depth: `Animal` ←
+`Dog` ← `GoldenRetriever`. Every level is a whole contract: it states each method
+of what it implements, or takes that method's signature with `signatureFrom` from
+the level that states it (§9). Nothing is inherited. A concrete component is never
+implemented, and a chain that returns to itself is `ABSTRACTION_CYCLE`. Calling a
+narrower abstraction (`Dog` where `Animal` would do) is substitution, never a
+bypass. A chain is for depth a system really has; one level is the normal shape.
+
+**Finding codes.** A code an abstraction's method declares is one a caller of the
+abstraction may meet, and only some implementers raise each (one carrier takes
+several parcels in a shipment, another refuses them). It stands when at least one
+concrete implementer declares it on its own method of that name, and that
+implementer's code is held to it; a code none declares is
+`ABSTRACTION_FINDING_UNRAISED`. An implementer may declare codes of its own that the
+abstraction does not, a special state of one carrier: nothing reports them, and the
+brief of a caller lists both, each with who declares it, so the caller handles the
+abstraction's by code and relays the rest. An invariant owned by an abstraction is
+asserted by its concrete implementers, each in its own write method of that name
+(`UNASSERTED_INVARIANT`).
+
+**Across subsystems.** An abstraction implemented from another subsystem is
+published by its own subsystem with role `implement`, for that subsystem when the
+entry names `consumers` (`ABSTRACTION_UNPUBLISHED`).
+
+**Renames follow.** Renaming a method or parameter of an abstraction renames it on
+every implementer in the project, down the whole chain, all or nothing; the dry run
+names each one. The rename is asked of the topmost level that declares the method.
+A hand edit or a moved method follows nothing, so `IMPLEMENTS_MISMATCH` reports
+what drifted. Implementers in other projects are named, never written.
+
+**One contract, several abstractions** is legal but the exception — one vendor
+client serving two roles. It raises the notice `ABSTRACTION_MULTIPLE`; keep it to
+one responsibility serving several roles and document it with a `lint.allow` and a
+reason. Two abstractions whose same-named methods differ in params, returns or
+effect cannot both be served (`IMPLEMENTS_CONFLICT`). An entry that is an ancestor
+of another on the same contract is no second role.
+
+**Portal parity.** An abstract Portal is a parity contract across transports: it
+binds nothing — no transport, endpoints, auth or entry (`ABSTRACT_PORTAL_BINDS`).
+Each implementer Portal binds its own transport and endpoints, and serves every
+verb of the abstraction, or lists the ones it leaves out in `omits` with a reason.
+`omits` stands only on a concrete Portal implementing a Portal abstraction and names
+only verbs an abstraction of its chain declares (`OMISSION_NOT_ALLOWED`); any other missing verb is
+`IMPLEMENTS_MISMATCH`. So an HTTP Portal and a CLI Portal can be held to one verb
+set, the gaps stated rather than silent.
+
+On the canvas an abstraction wears an «abstract» mark and each implementer draws a
+dashed `implements` line with a hollow head to it, like a UML realization — a
+relation of the design, never a dependency. Reachability flows from an
+abstraction's methods to its implementers', and from Portal implementers to the
+verbs of a Portal abstraction.
 
 ---
 
@@ -385,7 +505,7 @@ The test: **can the object do this autonomously, using only its own state?**
   invariants, self-contained state transitions).
 - **No (it needs an external actor or system) → a method on the acting *block*,
   taking the entity as an argument.** An order cannot ship itself → a `Carrier`
-  (interface) with `DhlAdapter.ship(order)`. A dog cannot take itself out → a
+  (an abstraction, §4) with `DhlAdapter.ship(order)`. A dog cannot take itself out → a
   `Caretaker` (an Orchestrator) with `take_out(dog)`.
 
 This is the rich-vs-anemic balance, and it maps onto the blocks: **the Store holds
@@ -401,8 +521,7 @@ together (§10), with the ids generated in the workflow and the dependent
 referencing its owner.
 
 **Composition over inheritance.** The model has no class hierarchies. Variation is
-expressed by **interfaces (ports) with multiple implementations** (the Carrier
-example) and by **composition** (a pattern owns blocks). Inheritance is avoided;
+expressed by **abstractions with several implementers** (see *Abstractions*, §4) and by **composition** (a pattern owns blocks). Inheritance is avoided;
 "is-a" relationships that tempt a hierarchy are almost always "implements-an-
 interface" or "is-composed-of."
 
@@ -514,16 +633,20 @@ pattern (§9).
 > The data-access-layer component for **one aggregate**, for state whose lookups or
 > backend are worth keeping private behind one facade. It **owns** exactly one
 > **Store** — the aggregate's entity and everything that must stay consistent with
-> it, across as many tables as that takes — and the faces over it: optionally a
-> optional **Registry** (write face), optional **Indexes** (read faces, in memory, no IO), any
-> **Queries** (computed reads), and optionally one **Adapter** (the backend). It contains **no logic of
-> its own**. The Store and Adapter are **private behind** the Registry, Indexes and
-> Queries. Its facade **forwards 1:1** to the Registry (writes) and to the Indexes
-> and Queries (reads); **consumers depend on the Repository facade only** — never
-> the inner blocks.
+> it, across as many tables as that takes — and the faces over it: optional
+> **Indexes** (read faces, in memory, no IO), any **Queries** (computed reads), and
+> optionally one **Adapter** (the backend). It contains **no logic of its own** and
+> **no Registry**: the Store holds the data and is its one interface. The Adapter is
+> **private behind** the Store and Queries. Its facade **forwards 1:1** to the Store
+> (writes, and reads by key) and to the Indexes and Queries (reads); **consumers
+> depend on the Repository facade only** — never the inner blocks.
 
-The Registry's write is `validate → store.write (→ optionally publish)`; it does
-**not** touch the Indexes. Indexes are **projections over the Store** that share its
+A write is the Store's own method: `check → write`, the check pure logic the Store
+calls; the events a write raises are the calling workflow's (or an Observer's), never
+the Store's. A Registry beside the Store was the write path wairon 6 sanctioned; since
+7.0 it is `REGISTRY_WRITE_PATH`, and `wairon doctor --fix` folds it into the Store —
+its methods, narratives and code linkage moved, every reference retargeted. A write
+does **not** touch the Indexes. Indexes are **projections over the Store** that share its
 per-entry references — a value-content update is seen through the shared reference
 with no index change; only create/delete, or an update that changes an *indexed
 field*, propagates structurally from the Store to its Indexes. Write-time
@@ -566,10 +689,10 @@ constraints exist. A Store declares its `durability` like every Store (`durable`
 an in-memory Repository (`ram-projection` Store inside) and a persisted bare Store
 (`read-through` file backing) are both legal quadrants. What is NEVER sanctioned is
 the third path — folding held state into an Orchestrator's fields; hidden state
-is invisible to every rule in this standard. And a standalone **Registry** is not a
-shape at all: a Registry is the write path to a Store (`REGISTRY_WITHOUT_STORE`) —
-a component that itself holds persisted state is a *Store*, whatever its file I/O
-looks like. A **Query** has no standalone shape either: it lives only inside the
+is invisible to every rule in this standard. And a **Registry** is no data shape at
+all: it is a directory of live things a Supervisor keeps (`REGISTRY_WRITE_PATH` for
+one writing a Store, `REGISTRY_UNSUPERVISED` for one nobody keeps) — a component that
+itself holds persisted state is a *Store*, whatever its file I/O looks like. A **Query** has no standalone shape either: it lives only inside the
 Repository whose Store it reads (`UNOWNED_QUERY`).
 
 ### gateway: a Portal variant
@@ -682,7 +805,7 @@ to dispatch; a **Facade** does *no* routing (the caller already chose the method
 ```
 Ingress:   Portal  (with the gateway variant when it authenticates, authorizes, validates or rate-limits first)
 Workflow:  Orchestrators: workflows, over read and pure logic
-Data:      Store (default, one aggregate); Repository = Store + optional Registry (write) + optional Indexes (in memory, no IO) / Queries (read) + Adapter (private)
+Data:      Store (default, one aggregate; its writes are its own); Repository = Store + optional Indexes (in memory, no IO) / Queries (read) + Adapter (private)
 Process:   a Supervisor tree + Actors (sessions, connections, timers, live entity instances)
 ```
 
@@ -848,7 +971,7 @@ wait-free reads, no write lock; non-shared / write-once state → plain ownershi
 A transaction is a **value, not a place**. The doctrine, in five rules:
 
 1. **The backend Adapter issues the transaction context.** The Adapter over the
-   transactional technology (declared via `technologies` on its L4) exposes
+   transactional external system (declared via `reaches` on its L4) exposes
    begin/commit/rollback as ordinary contract methods; `begin` returns an opaque
    transaction-context value. No other block ever creates one.
 2. **The method that owns the workflow owns the scope** — an Orchestrator's
@@ -858,7 +981,7 @@ A transaction is a **value, not a place**. The doctrine, in five rules:
    rollback in the `catch` handler. The transaction boundary is thereby VISIBLE
    in the L5 narrative, reviewable like any other flow.
 3. **The context travels as an explicit method argument.** Repository facades
-   (and their inner Registry/Store) MAY accept an optional transaction-context
+   (and their inner Store) MAY accept an optional transaction-context
    parameter on write-face methods and pass it through to the backend Adapter.
    Never store the context in component state — a held transaction is hidden
    state and a concurrency hazard in one.
@@ -866,7 +989,7 @@ A transaction is a **value, not a place**. The doctrine, in five rules:
    its own state after the commit step, never before: a rollback leaves nothing in
    memory to undo, and no reader sees a state the Store does not hold.
 5. **Guarantee tags stay honest.** A method declaring `transactional`/`atomic`
-   should either bind a transactional backend through its technology Adapter or
+   should either bind a transactional backend through its Adapter over that system or
    accept the context parameter. The validator checks claim↔declaration
    consistency (a narrative step asserting a guarantee must call a method
    declaring it) — whether the transaction actually holds is implementation
@@ -892,8 +1015,8 @@ zero-copy and **value-content updates are transparent**: updating the entity beh
 its shared reference is seen by the Store and every Index at once, with no index
 change. Only **structural** changes — create, delete, or an update that changes an
 indexed field — propagate from the Store to its Indexes (an internal change-
-propagation mechanism, *not* the domain Observer block). The **Registry** writes
-only the Store; it never updates Indexes. (Where a language can't share references
+propagation mechanism, *not* the domain Observer block). A write goes to the
+Store alone; it never updates Indexes. (Where a language can't share references
 safely, the binding appendix gives the equivalent.)
 
 A derived Index — the exceptional Index over another Index of the same
@@ -982,7 +1105,7 @@ bidders.
 | `deadline_sweep` | Actor | the process-wide tick that closes lots whose deadline has passed |
 | `outbox_relay` | Actor | publishing outbox entries through the event bus and marking them delivered |
 | `auction_runtime` | Supervisor (root) | starting and stopping `live_lots`, `deadline_sweep` and `outbox_relay` |
-| `lot_repository` | Repository | the lot aggregate: a Store over the tables `lots` and `bids`, a Registry, an Index by id and by `endsAt`, and the Query `bid_history` |
+| `lot_repository` | Repository | the lot aggregate: a Store over the tables `lots` and `bids` (its writes its own), an Index by id and by `endsAt`, and the Query `bid_history` |
 | `bidder_repository` | Repository | the bidder aggregate |
 | `outbox_repository` | Repository | the outbox aggregate |
 | `auction_database` | Adapter | the database connection; issues transactions |
@@ -1082,8 +1205,8 @@ tell apart components that share a noun, and it matches the block:
    required where a caller could not make the call itself (Portal → Orchestrator
    → Adapter), and removable where every caller could (`REMOVABLE_FORWARDER`,
    kept on purpose with a reasoned `lint.allow`).
-6. State-owners (Store/Index for domain state; Supervisor/Actor for runtime state) ≠
-   components holding only collaborators (Orchestrator/Registry/Query/Portal/Observer).
+6. State-owners (Store/Index for domain state; Supervisor/Actor/Registry for runtime state) ≠
+   components holding only collaborators (Orchestrator/Query/Portal/Observer).
 7. All logic is a flowchart: an Orchestrator's methods, or an Actor's or
    Supervisor's own methods over its runtime state. An Orchestrator's
    `dependencyClass` bounds its dependencies — `pure` on pure logic only, `read` also
@@ -1107,11 +1230,12 @@ tell apart components that share a noun, and it matches the block:
 11. Structure is L2/L3; the concurrency variant is L4 (neutral strategy here,
     primitives in the language-bindings appendix). The bus client, composition root,
     and cross-cutting concerns are infrastructure, not blocks.
-12. A Store covers one aggregate and is the default data component. An optional
-    Registry (write), Index and Query (read) are decoupled — all work on the Store;
-    Indexes are in-memory, reference-sharing projections that do no IO,
-    Queries compute per call inside their Repository, and the Registry updates
-    neither. Reads across aggregates go through read logic or a read-model Repository.
+12. A Store covers one aggregate, is the default data component and holds its
+    own writes (invariants are pure logic it calls, events the workflow's). Index
+    and Query (read) are decoupled from it — Indexes are in-memory,
+    reference-sharing projections that do no IO, Queries compute per call inside
+    their Repository, and a write updates neither. A Registry is no write path: it
+    is a directory of live things a Supervisor keeps. Reads across aggregates go through read logic or a read-model Repository.
 13. Right-size: L1, concurrency, and events are all optional; use the smallest set
     of blocks a system needs, while upholding the same discipline at any scale.
 14. A gateway is a Portal with the `gateway` variant. Variants load built-in →

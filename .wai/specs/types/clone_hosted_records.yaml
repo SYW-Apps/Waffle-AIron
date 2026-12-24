@@ -1,0 +1,22 @@
+kind: value-object
+id: clone_hosted_records
+name: CloneHostedRecords
+description: >-
+  What a hosted clone tells the core clone about the hosted records it copies from, so the clone
+  records hosted locations and no server path: the source's record id, and the record id of each
+  member project registered directly beneath it, by its path in the source.
+fields:
+  - name: sourceId
+    type: string
+    description: 'The source''s hosted record id: the origin record''s source is `hosted:<sourceId>`'
+    optional: false
+  - name: members
+    type: map<string, string>
+    description: >-
+      Each member record whose parent is the source, keyed by its memberPath (relative to the source
+      root, forward slashes), to its record id
+    optional: false
+methods: []
+sourcePath: src/core/clone-plan.ts
+createdAt: '2026-12-14T07:13:11.131Z'
+updatedAt: '2026-12-14T07:13:11.262Z'

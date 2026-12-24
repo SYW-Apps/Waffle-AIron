@@ -1,0 +1,175 @@
+id: itree_transfer_orchestrator
+name: Tree Transfer Orchestrator Interface
+description: >-
+  The spec-tree transfer workflows over the bound project root: pack the whole tree (with every
+  chained subproject) for transfer, and take one in under an explicit, non-permissive import policy
+  — in one call, or in two halves (stage, then commit or discard) for a caller that changes the
+  staged copy before it lands.
+component: tree_transfer_orchestrator
+methods:
+  - name: exportSpecTree
+    description: >-
+      Pack the bound project's spec tree — its own .wai, the .wai of every chained subproject, and
+      the .wai of every contained part (marked as a part in the envelope) — into a .waitree archive,
+      stamped with the tree's current content state. A git-less project's stage store (.wai/stages/)
+      is never packed: the archive is also what a released version holds, and a version never holds
+      versions. Throws when the bound root holds no spec tree, rather than returning an empty
+      archive that would look like a successful export of nothing. Refuses, naming every mount it
+      would leave out and why (escaping its project, missing on disk, cyclic, nested too deep, or
+      holding no spec tree), rather than returning an archive that looks complete but is not —
+      unless allowPartial is set, in which case the archive is built and the result lists what was
+      skipped.
+    signature: 'exportSpecTree(includeDerived?: bool, allowPartial?: bool): TreeExportResult'
+    returns: TreeExportResult
+    params:
+      - name: includeDerived
+        type: bool
+        description: Pack regenerable artifacts (generated/, docs/) too; default false
+        optional: true
+      - name: allowPartial
+        type: bool
+        description: >-
+          Build the archive even when some mounts cannot be packed, listing them in the result;
+          default false
+        optional: true
+  - name: importSpecTree
+    description: >-
+      Import a .waitree archive into a project root: stage it (inspect before touching disk, refuse
+      an incompatible archive or — judged per root — a root whose destination holds authored design
+      the caller did not ask to replace, extract into staging) and commit it (all or nothing within
+      the process: set aside every existing root tree into a backup, swap in, invalidate the spec
+      repository's cached index). A failed commit is undone, the staged copy discarded best effort,
+      and the commit's CommitFailure raised with its cause unchanged and, in its leftovers, the
+      staging directory too when the discard could not remove it. Every root, a contained part's
+      included, is restored at its relative path inside the destination root — on a hosted import
+      inside the bound project's own root, as a local part sits. Returns what was written and where
+      the backup went.
+    signature: >-
+      importSpecTree(archive: bytes, options: tree_import_options): result<TreeImportResult,
+      commit_failure>
+    returns: result<TreeImportResult, commit_failure>
+    params:
+      - name: archive
+        type: bytes
+      - name: options
+        type: tree_import_options
+  - name: stageSpecTree
+    description: >-
+      The first half of an import: inspect the archive before touching disk, refuse an incompatible
+      archive, and refuse — judged per root, for every root the envelope declares, not the
+      destination root alone — a destination where any root's folder holds authored design the
+      caller did not ask to replace (replaceExisting, which a clone never passes); then extract it
+      into a staging directory inside the destination under the enforced limits and leave its
+      approval records out when the options ask for it. The destination's live tree is untouched;
+      the answer says where the staged copy is, so the caller can change it there before
+      commitStagedSpecTree swaps it into place, or discardStagedSpecTree throws it away. A failed
+      extraction or approval drop removes the staging directory before it raises.
+    signature: 'stageSpecTree(archive: bytes, options: tree_import_options): staged_spec_tree'
+    returns: staged_spec_tree
+    params:
+      - name: archive
+        type: bytes
+      - name: options
+        type: tree_import_options
+  - name: commitStagedSpecTree
+    description: >-
+      The second half of an import, all or nothing within the process: every root whose destination
+      holds a tree has it set aside into one timestamped backup (per root; nothing is deleted
+      without its backup), each staged root is moved into place, and a failed move is undone —
+      committed roots removed, set-aside trees moved back, every undo action best effort — before
+      the commit's CommitFailure is raised, passed on unchanged: its cause the original move
+      failure, its leftovers the paths not undone, as data. A process killed mid-commit is not
+      covered: what was set aside then stays in the backup folder. Success or failure, it drops the
+      spec repository's cached index, because either way trees moved on disk; on success it also
+      removes the emptied staging directory and answers what was written and where the backup went.
+    signature: 'commitStagedSpecTree(staged: staged_spec_tree): result<TreeImportResult, commit_failure>'
+    returns: result<TreeImportResult, commit_failure>
+    params:
+      - name: staged
+        type: staged_spec_tree
+  - name: discardStagedSpecTree
+    description: >-
+      Abandon a staged tree: remove its staging directory and everything in it, leaving every tree
+      at the destination exactly as it was before stageSpecTree (a destination folder the stage
+      itself created is left, empty, for the caller that wanted it to decide). Best effort and never
+      raises, so a caller can discard on its own failure path without replacing that failure;
+      answers whether the staging directory is gone, so such a caller names one left behind.
+    signature: 'discardStagedSpecTree(staged: staged_spec_tree): bool'
+    returns: bool
+    params:
+      - name: staged
+        type: staged_spec_tree
+    guarantees:
+      - idempotent
+  - name: addStagedPart
+    description: >-
+      Bring a part the archive did not carry into a staged tree: refuse when the part's destination
+      folder holds authored design (the same per-root refusal the stage makes), pack the folder's
+      .wai as one root with the export's own file selection (machine-local state and derived
+      generated/ and docs/ left out), extract it into the staging directory at relativePath, leave
+      its approval record out (lock.json) and the build inputs it kept as a non-contained part (its
+      inputs.lock.yaml parent pin and its externals/ parent excerpt), and answer the staged tree
+      with that path added to its roots and its parts, so the commit restores it like any carried
+      part and nothing an export never carries is copied. Refuses a path that escapes the staging
+      directory and a folder holding no .wai; never writes to the folder it copies from.
+    signature: >-
+      addStagedPart(staged: staged_spec_tree, fromDir: string, relativePath: string):
+      staged_spec_tree
+    returns: staged_spec_tree
+    params:
+      - name: staged
+        type: staged_spec_tree
+      - name: fromDir
+        type: string
+        description: The absolute folder whose .wai is copied
+      - name: relativePath
+        type: string
+        description: The part's project-relative path in the staged tree
+  - name: commitStagedDesign
+    description: >-
+      The second half of a reset, in place of commitStagedSpecTree: swap only the design set of the
+      staged tree's own root and its contained parts into the destination, all or nothing within the
+      process. The design set is exactly what a tree archive carries of a project's design, all
+      inside its .wai: project.yaml as the caller merged it in the staged copy, the specs folder,
+      the catalogue folder when it lies inside .wai (one outside .wai is shared, read live and never
+      moved), the lock record, the inputs lock and the pinned snapshots; every other file of the
+      destination's .wai is left as it is, and the chained project roots the staged copy also
+      carries are never moved (each is reset from its own source). Success or failure, it drops the
+      spec repository's cached index; on success it removes the staging directory and answers what
+      was written and where the backup went, which restoreStagedDesign undoes. A failed swap is
+      undone before its CommitFailure is raised unchanged.
+    signature: 'commitStagedDesign(staged: staged_spec_tree): result<TreeImportResult, commit_failure>'
+    returns: result<TreeImportResult, commit_failure>
+    params:
+      - name: staged
+        type: staged_spec_tree
+    effect: write
+  - name: restoreStagedDesign
+    description: >-
+      Undo a design set commitStagedDesign swapped in, from the backup it answered: the undo of a
+      family reset whose later commit failed. Best effort and never raising; drops the spec
+      repository's cached index; answers each path it could not put back.
+    signature: 'restoreStagedDesign(staged: staged_spec_tree, committed: TreeImportResult): list<string>'
+    returns: list<string>
+    params:
+      - name: staged
+        type: staged_spec_tree
+        description: 'The staged tree that was committed: its destination and its parts'
+      - name: committed
+        type: TreeImportResult
+        description: 'What its commit answered: the backup'
+    effect: write
+  - name: designDigest
+    description: >-
+      The digest of the bound project's design set as a reset replaces it (its own root and its
+      contained parts, never a chained project root): what a checkpoint records for each project it
+      holds, and what tells whether dev as it stands is held by one.
+    signature: 'designDigest(): string'
+    returns: string
+    params: []
+    guarantees:
+      - idempotent
+    effect: read
+status: complete
+createdAt: '2026-08-12T17:24:29.791Z'
+updatedAt: '2026-12-20T00:24:58.707Z'

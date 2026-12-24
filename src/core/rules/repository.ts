@@ -2,6 +2,7 @@ import { SddRule, RuleCode } from './types.js';
 
 import { hierarchyRule } from './integrity/hierarchy-integrity.js';
 import { reservedIdSegmentsRule } from './integrity/reserved-id-segments.js';
+import { externalLinksRule } from './integrity/external-links.js';
 import { memberNamesRule } from './integrity/member-names.js';
 import { localIdsRule } from './integrity/local-ids.js';
 import { projectIdentityRule } from './integrity/project-identity.js';
@@ -17,16 +18,24 @@ import { signatureTextRule } from './integrity/signature-text.js';
 import { typeExpressionsRule } from './integrity/type-expressions.js';
 import { enumTypesRule } from './integrity/enum-types.js';
 import { namedScalarTypesRule } from './integrity/named-scalar-types.js';
+import { kindedTypesRule } from './integrity/kinded-types.js';
+import { wireFormatsRule } from './integrity/wire-formats.js';
+import { settingDeclarationsRule } from './integrity/setting-declarations.js';
+import { settingTypesRule } from './integrity/setting-types.js';
+import { settingBindingsRule } from './integrity/setting-bindings.js';
 import { renameTracesRule } from './integrity/rename-traces.js';
-import { typeGroupsRule } from './integrity/type-groups.js';
+import { typeGroupsRule } from './integrity/groups.js';
 import { publicSurfaceBindingRule } from './integrity/public-surface-binding.js';
 import { publicSurfaceConsumersRule } from './integrity/public-surface-consumers.js';
 import { publicSurfaceSharedRule } from './integrity/public-surface-shared.js';
 import { implementsContractsRule } from './integrity/implements-contracts.js';
+import { implementsCompatibilityRule } from './integrity/implements-compatibility.js';
+import { implementsConsistencyRule } from './integrity/implements-consistency.js';
 import { publicSurfaceBoundContractRule } from './integrity/public-surface-bound-contract.js';
 import { exportTablesRule } from './integrity/export-tables.js';
 import { externalDeclarationsRule } from './integrity/external-declarations.js';
 import { memberDeclarationsRule } from './integrity/member-declarations.js';
+import { projectUseCyclesRule } from './integrity/project-use-cycles.js';
 import { projectBoundariesRule } from './doctrine/project-boundaries.js';
 import { lintAllowsRule } from './integrity/lint-allows.js';
 import { contractSymmetryRule } from './narrative/contract-symmetry.js';
@@ -37,14 +46,18 @@ import { guaranteeTokensRule } from './narrative/guarantee-tokens.js';
 import { narrativeStepConfigRule } from './narrative/narrative-step-config.js';
 import { narrativeReachabilityRule } from './narrative/narrative-reachability.js';
 import { narrativeJumpEdgesRule } from './narrative/narrative-jump-edges.js';
+import { catchErrorsRule } from './narrative/catch-errors.js';
+import { settingCitationsRule } from './narrative/setting-citations.js';
 import { meaninglessBranchesRule } from './narrative/meaningless-branches.js';
 import { inescapableCyclesRule } from './narrative/inescapable-cycles.js';
 import { unconditionalCallCyclesRule } from './narrative/unconditional-call-cycles.js';
-import { narrativeDetailRule } from './narrative/narrative-detail.js';
-import { detailSufficiencyRule } from './narrative/detail-sufficiency.js';
+import { openIntentRule } from './narrative/open-intent.js';
+import { openComplexityRule } from './narrative/open-complexity.js';
 import { portalFieldsRule } from './intrinsic/portal-fields.js';
 import { durabilityDeclarationRule } from './intrinsic/durability-declaration.js';
 import { logicDeclarationRule } from './intrinsic/logic-declaration.js';
+import { verbScopesRule } from './doctrine/verb-scopes.js';
+import { failureMappingRule } from './doctrine/failure-mapping.js';
 import { portalsRule } from './doctrine/portal-endpoints.js';
 import { nonPortalEndpointsRule } from './doctrine/non-portal-endpoints.js';
 import { portalCallAuthRule } from './doctrine/portal-call-auth.js';
@@ -52,6 +65,7 @@ import { authSourceWiringRule } from './doctrine/auth-source-wiring.js';
 import { subsystemBoundaryDepsRule } from './doctrine/subsystem-boundary-dependencies.js';
 import { libraryCallsRule } from './doctrine/library-calls.js';
 import { logicDependencyClassRule } from './doctrine/logic-dependency-class.js';
+import { pureLogicSettingsRule } from './doctrine/pure-logic-settings.js';
 import { dataBlockDepsRule } from './doctrine/data-block-dependencies.js';
 import { entrypointDepsRule } from './doctrine/entrypoint-dependencies.js';
 import { portalWriteShortcutRule } from './doctrine/portal-write-shortcut.js';
@@ -60,8 +74,13 @@ import { lifecycleEffectClosureRule } from './doctrine/lifecycle-effect-closure.
 import { patternMembershipRule } from './doctrine/pattern-membership.js';
 import { patternContainmentRule } from './doctrine/pattern-containment.js';
 import { unownedBlocksRule } from './doctrine/unowned-blocks.js';
+import { registryShapeRule } from './doctrine/registry-shape.js';
 import { memberVisibilityRule } from './doctrine/member-visibility.js';
 import { facadeForwardingRule } from './doctrine/facade-forwarding.js';
+import { abstractionShapeRule } from './doctrine/abstraction-shape.js';
+import { abstractionsRule } from './doctrine/abstractions.js';
+import { abstractionBypassRule } from './doctrine/abstraction-bypass.js';
+import { abstractionFindingsRule } from './doctrine/abstraction-findings.js';
 import { profileRegistrationRule } from './extension/profile-registration.js';
 import { profileStereotypeFencingRule } from './extension/profile-stereotype-fencing.js';
 import { packProfileStereotypesRule } from './extension/pack-profile-stereotypes.js';
@@ -76,6 +95,7 @@ import { reproducibilityRule } from './extension/pack-reproducibility.js';
 import { packRequirementsRule } from './extension/pack-requirements.js';
 import { cyclesRule } from './wiring/dependency-cycles.js';
 import { dispatchTableBindingsRule } from './wiring/dispatch-table-bindings.js';
+import { guardBindingsRule } from './wiring/guard-bindings.js';
 import { dispatchStepRoutingRule } from './wiring/dispatch-step-routing.js';
 import { lifecycleRule } from './wiring/lifecycle-entrypoints.js';
 import { entryDeclarationsRule } from './wiring/entry-declarations.js';
@@ -96,6 +116,8 @@ import { methodRealizationRule } from './conformance/method-realization.js';
 import { findingRealizationRule } from './conformance/finding-realization.js';
 import { callConformanceRule } from './conformance/call-conformance.js';
 import { hiddenStateRule } from './conformance/hidden-state.js';
+import { platformCallsRule } from './conformance/platform-calls.js';
+import { colocationRule } from './conformance/colocation.js';
 import { dependencyConformanceRule } from './conformance/dependency-conformance.js';
 import { portalImportsRule } from './conformance/portal-imports.js';
 import { integrationSimDeclarationRule } from './conformance/integration-sim-declaration.js';
@@ -110,23 +132,29 @@ import { asyncConformanceRule } from './conformance/async-conformance.js';
 import { callMannerConformanceRule } from './conformance/call-manner-conformance.js';
 import { bindingModulesRule } from './conformance/binding-modules.js';
 import { routeCoverageRule } from './conformance/route-coverage.js';
+import { guardRealizationRule } from './conformance/guard-realization.js';
+import { settingBindingRealizationRule } from './conformance/setting-binding-realization.js';
 import { unclaimedSourceRule } from './conformance/unclaimed-source.js';
 import { exportConformanceRule } from './conformance/export-conformance.js';
 import { carriedDebtRule } from './conformance/carried-debt.js';
 import { couplingRule } from './heuristic/coupling-health.js';
 import { narrativeLanguageConstructsRule } from './heuristic/narrative-language-constructs.js';
-import { technologyBindingRule } from './heuristic/technology-binding.js';
-import { technologyRule } from './heuristic/technology-boundaries.js';
+import { externalBindingRule } from './heuristic/external-binding.js';
+import { externalBoundariesRule } from './heuristic/external-boundaries.js';
+import { externalReachesRule } from './integrity/external-reaches.js';
 import { namingRule } from './heuristic/naming-conventions.js';
 import { complexityRule } from './heuristic/complexity-and-metadata.js';
 import { narrativeComplexityRule } from './heuristic/narrative-complexity.js';
 import { namingDisciplineRule } from './heuristic/naming-discipline.js';
+import { runtimeMechanicsRule } from './heuristic/runtime-mechanics.js';
+import { signatureMechanicsRule } from './heuristic/signature-mechanics.js';
 import { methodCohesionRule } from './heuristic/method-cohesion.js';
 import { removableForwarderRule } from './heuristic/removable-forwarder.js';
 import { signatureSourceSuggestionsRule } from './heuristic/signature-source-suggestions.js';
+import { stepRestatesCalleeRule } from './heuristic/step-restates-callee.js';
 
 // ---------------------------------------------------------------------------
-// Rule repository (rule_store + rule_registry + rule_index + rule_repository).
+// Rule repository (rule_store + rule_index + rule_repository).
 // The in-memory rule set for one validation run: the built-in rules plus any
 // programmatic pack rules, in registration order. A ram-projection — reseeded
 // each run, never persisted. `wairon rules list` and the validator read the
@@ -134,7 +162,7 @@ import { signatureSourceSuggestionsRule } from './heuristic/signature-source-sug
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// The registry. Order matters only for issue-list readability (hierarchy first,
+// The built-in rule set, in run order. Order matters only for issue-list readability (hierarchy first,
 // heuristics last) — rules are independent.
 // ---------------------------------------------------------------------------
 
@@ -145,6 +173,7 @@ export const SDD_RULES: SddRule[] = [
   // questions of the same ids: the segment no id may spend, and whether a
   // local id names one spec (and reads apart from the project's aliases).
   reservedIdSegmentsRule,
+  externalLinksRule,
   memberNamesRule,
   localIdsRule,
   // The project's own id, beside the spec ids: declared, well-formed, and the
@@ -166,9 +195,19 @@ export const SDD_RULES: SddRule[] = [
   // The type grammar beside the signatures: how each stored type position is
   // spelled, then what an enum and a named scalar may hold.
   typeExpressionsRule,
+  // Every reach an implementation declares resolves in its project's catalogue.
+  externalReachesRule,
   enumTypesRule,
   namedScalarTypesRule,
-  // The type groups: the layout tree types sit in, and the files that follow it.
+  // A named scalar's wire format and an enum value's wire spelling.
+  wireFormatsRule,
+  kindedTypesRule,
+  // A component's settings in three questions: the declaration's name and
+  // secrecy, its type and default, and the setting names its bindings key.
+  settingDeclarationsRule,
+  settingTypesRule,
+  settingBindingsRule,
+  // The groups: the reasoned namespaces members sit in, and the files that follow them.
   typeGroupsRule,
   // The rename traces: a former key a consumer resolves must name one element.
   renameTracesRule,
@@ -190,6 +229,9 @@ export const SDD_RULES: SddRule[] = [
   narrativeStepConfigRule,
   narrativeReachabilityRule,
   narrativeJumpEdgesRule,
+  catchErrorsRule,
+  // The settings a step or a step-less method cites must be its component's own.
+  settingCitationsRule,
   // Antipatterns right after flow soundness: they read the same step graphs
   // and only make sense once the graphs are structurally valid. Three things
   // structure alone can prove, in widening scope: a decision that decides
@@ -197,14 +239,18 @@ export const SDD_RULES: SddRule[] = [
   meaninglessBranchesRule,
   inescapableCyclesRule,
   unconditionalCallCyclesRule,
-  // The detail dial in two questions: does a method carry the detail its level
-  // promises, and is that level low enough to be hiding something.
-  narrativeDetailRule,
-  detailSufficiencyRule,
+  // An open method (no steps, no declared calls) in two questions: does it state
+  // its intent, and is it low enough to be hiding something.
+  openIntentRule,
+  openComplexityRule,
   // Field shape before endpoint bindings: a Portal-only field on the wrong
   // stereotype explains the endpoint findings around it, and this half is
   // spec-scoped so the write boundary refuses it first.
   portalFieldsRule,
+  // A Portal's request pipeline beside its fields: the scopes a verb requires,
+  // and the failure mapping its verbs, capabilities and guards answer through.
+  verbScopesRule,
+  failureMappingRule,
   // Endpoints from both sides: a Portal binds every method to its transport,
   // and nothing that is not a Portal may bind one at all.
   portalsRule,
@@ -226,6 +272,8 @@ export const SDD_RULES: SddRule[] = [
   // bridge judge it instead.
   libraryCallsRule,
   logicDependencyClassRule,
+  // Pure logic takes no settings: a value it needs comes in as a parameter.
+  pureLogicSettingsRule,
   dataBlockDepsRule,
   entrypointDepsRule,
   portalWriteShortcutRule,
@@ -239,9 +287,16 @@ export const SDD_RULES: SddRule[] = [
   patternMembershipRule,
   patternContainmentRule,
   unownedBlocksRule,
+  registryShapeRule,
   memberVisibilityRule,
   // Facade shape rides with pattern ownership: same §7 doctrine, narrative side.
   facadeForwardingRule,
+  // Abstractions in three questions: where the mark may stand and what an
+  // abstraction holds, what implements it, and whether callers go through it.
+  abstractionShapeRule,
+  abstractionsRule,
+  abstractionBypassRule,
+  abstractionFindingsRule,
   // Profiles in three questions, three owners: is the name real (the
   // project's config), does the built-in family doctrine allow this
   // stereotype (wairon), does the pack's declared doctrine allow it (the pack).
@@ -267,6 +322,8 @@ export const SDD_RULES: SddRule[] = [
   publicSurfaceConsumersRule,
   publicSurfaceSharedRule,
   implementsContractsRule,
+  implementsCompatibilityRule,
+  implementsConsistencyRule,
   publicSurfaceBoundContractRule,
   // The export tables the resolver settled: what the published names bind.
   exportTablesRule,
@@ -277,12 +334,15 @@ export const SDD_RULES: SddRule[] = [
   // projects depend on each other without a loop.
   externalDeclarationsRule,
   memberDeclarationsRule,
+  projectUseCyclesRule,
   projectBoundariesRule,
   cyclesRule,
   // Semantic-edge family: dispatch/lifecycle validity BEFORE reachability so a
   // reader sees the broken edge finding next to the unused-detection fallout
   // it explains.
   dispatchTableBindingsRule,
+  // A Portal's guards beside its dispatch table: both are edges the walk follows.
+  guardBindingsRule,
   dispatchStepRoutingRule,
   lifecycleRule,
   // The declared entries' shape and prose before the walk their declarations
@@ -327,6 +387,10 @@ export const SDD_RULES: SddRule[] = [
   callConformanceRule,
   // The fields-vs-Store criterion: mutable module state in logic-only files.
   hiddenStateRule,
+  // A logic component's direct read of the clock or randomness.
+  platformCallsRule,
+  // The N:1 shortcut's limit: a guest sharing a file whose method grows logic.
+  colocationRule,
   dependencyConformanceRule,
   // Where a declared crossing LANDS: on the target subsystem's portal file.
   portalImportsRule,
@@ -355,18 +419,22 @@ export const SDD_RULES: SddRule[] = [
   // How a realized call runs, where the narrative says it: waited for, detached, caught.
   callMannerConformanceRule,
   routeCoverageRule,
+  // Whether the Portal's router file registers each guard (advisory).
+  guardRealizationRule,
   unclaimedSourceRule,
   exportConformanceRule,
   // A consumer's hand-written binding module against the pins it binds.
   bindingModulesRule,
+  // Each setting binding's name somewhere in the analyzed code.
+  settingBindingRealizationRule,
   couplingRule,
   // Target-language fit: what a NARRATIVE may describe. What a contract may
   // name is the neutral type grammar's (type-expressions), not a language's.
   narrativeLanguageConstructsRule,
-  // The declaration before the consequences: which stereotype may bind a
-  // technology at all, then where its name may appear.
-  technologyBindingRule,
-  technologyRule,
+  // The declaration before the consequences: which stereotype may reach an
+  // external system at all, then where its name may appear.
+  externalBindingRule,
+  externalBoundariesRule,
   namingRule,
   complexityRule,
   // The doctrine heuristics ride with the structural caps: same subject
@@ -374,9 +442,13 @@ export const SDD_RULES: SddRule[] = [
   // same complexity dial.
   narrativeComplexityRule,
   namingDisciplineRule,
+  // Runtime mechanics in a contract, then in a signature type.
+  runtimeMechanicsRule,
+  signatureMechanicsRule,
   methodCohesionRule,
   removableForwarderRule,
   signatureSourceSuggestionsRule,
+  stepRestatesCalleeRule,
   // Pack resolution and reproducibility run late: they are about project
   // CONFIGURATION (does the declared pack set resolve, and can it be reproduced
   // elsewhere?) rather than spec content.
@@ -413,14 +485,14 @@ function clear(): void {
   ruleSet = [];
 }
 
-/** rule_registry: seed the built-in SDD rule set, starting from an empty set so a repeated run never holds a rule twice. */
-function registryRegisterBuiltinRules(): void {
+/** rule_store.registerBuiltinRules: seed the built-in SDD rule set, starting from an empty set so a repeated run never holds a rule twice. */
+function storeRegisterBuiltinRules(): void {
   clear();
   for (const rule of SDD_RULES) addRule(rule);
 }
 
-/** rule_registry: register programmatic pack rules after the built-ins (project pack order is precedence). */
-function registryRegisterPackRules(packRules: SddRule[]): void {
+/** rule_store.registerPackRules: register programmatic pack rules after the built-ins (project pack order is precedence). */
+function storeRegisterPackRules(packRules: SddRule[]): void {
   for (const rule of packRules) addRule(rule);
 }
 
@@ -459,17 +531,17 @@ function indexRetiredIssueCodes(): Set<string> {
 
 // ── rule_repository: the facade (1:1 forwarding) ───────────────────────────
 // The only names this module exports for the rule set. Each forwards to its
-// member, so the repository -> registry/index hop is a call the facade's
+// member, so the repository -> store/index hop is a call the facade's
 // narrative names rather than the member's own body.
 
 /** Seed the built-in rule set through the repository facade. */
 export function registerBuiltinRules(): void {
-  registryRegisterBuiltinRules();
+  storeRegisterBuiltinRules();
 }
 
 /** Register pack rules after the built-ins through the repository facade. */
 export function registerPackRules(packRules: SddRule[]): void {
-  registryRegisterPackRules(packRules);
+  storeRegisterPackRules(packRules);
 }
 
 /** The ordered run sequence, through the repository facade. */

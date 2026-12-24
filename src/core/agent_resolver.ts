@@ -23,6 +23,8 @@ import {
   loadInterfaceSpecs,
   loadImplementationSpecs,
   loadTypeSpecs,
+  loadGroupSpecs,
+  groupChain,
   getSubsystemPath,
   getComponentPath,
   getInterfacePath,
@@ -33,15 +35,23 @@ import {
   // collapsing to one delegating owner.
   graph,
 } from './specs.js';
-import { ComponentSpec, callClaims, implementationSourceFiles, statesCalls, typeSourceFiles, type ImplementationSpec, type InterfaceSpec, type TypeSpec } from '../models/specs.js';
+// The practice selection with the entries the project's family passes down.
+import { practiceSelection } from './practice-selection.js';
+import { ComponentSpec, callClaims, implementationSourceFiles, statesCalls, typeSourceFiles, type GroupSpec, type ImplementationSpec, type InterfaceSpec, type PortalAuth, type PortalGuard, type TypeSpec, type PinnedExternal } from '../models/specs.js';
 import { fieldTypeRefs, methodTypeRefs, resolveTypeRef, typeMatchesRef } from '../models/type-references.js';
+import { parseTypeExpression, writtenTypeRefs } from '../models/type-grammar.js';
 import { languageOfSourcePath } from '../models/code-model.js';
+import { methodCodeNames, siblingIndex } from '../models/method-names.js';
+import { implementsChain } from './rules/read-model.js';
 import { typeMappingFor } from '../models/type-dialects.js';
 import { readYamlFile } from '../utils/yaml.js';
+// reference_reader: the bound project's pins as the one reference resolver decides them.
+import { pinnedInputs } from './reference-reader.js';
 import { loadProjectVariants, composeVariantGuidance, type VariantDef } from './variants.js';
 import { loadProjectExtensions, type LoadedInstructionBlock } from './extensions.js';
 import { blockReaches } from '../models/pack-instructions.js';
 import { practiceSections, resolvePractices } from '../models/practices.js';
+import { fillSlots, shippedSkillTemplates, slotsDiffering } from './skill-slots.js';
 import type { PracticeSelection } from '../models/project.js';
 
 // Cache for project files relative to the system root
@@ -295,23 +305,21 @@ function resolveLayer(delegate: boolean, implementers = false): AgentRecord[] {
   // .claude/agents/ (and the context every session loads) proportional to one
   // layer, not the whole deep tree.
   const isLocal = (id: string): boolean => !id.includes('::');
-  // Each member the bound root declares — `members` (or, in the v5 reading only,
-  // a legacy L1 mount) — is one delegating owner here, shaped as the mount
-  // subsystem it used to be.
+  // Each member the bound root declares in `members` is one delegating owner
+  // here, shaped as a subsystem carrying its project path.
   const members = graph().nodes
     .filter((n) => n.parent === '' && n.mountAlias !== undefined)
     .map((n) => ({
       id: n.mountAlias!,
       name: n.mountAlias!,
       projectPath: path.relative(getProjectRoot(), n.directory).replace(/\\/g, '/'),
-      form: n.mountForm,
-      createdAt: n.legacyMount?.createdAt ?? system.createdAt,
-      updatedAt: n.legacyMount?.updatedAt ?? system.updatedAt,
+      createdAt: system.createdAt,
+      updatedAt: system.updatedAt,
     }));
   const subsystems = [
     ...loadSubsystemSpecs().filter((s) => isLocal(s.id)),
     ...members,
-  ] as (ReturnType<typeof loadSubsystemSpecs>[number] & { form?: 'members' | 'mount' })[];
+  ] as ReturnType<typeof loadSubsystemSpecs>;
   // Stage 8: the parts this layer declares — their subsystems are this
   // layer's own (no delegating owner); a git part's files are read-only here.
   const parts = graph().nodes.find((n) => n.namespace === '')?.parts ?? [];
@@ -377,11 +385,8 @@ function resolveLayer(delegate: boolean, implementers = false): AgentRecord[] {
     // It never enumerates the child's internals here — that is the whole point of
     // stacking agents per layer instead of flattening the tree at the top.
     if (sub.projectPath) {
-      // The declaration it owns: the legacy mount's spec file, or — declared in
-      // project.yaml `members` — the member's own tree it delegates into.
-      const mountSpecPath = sub.form === 'members'
-        ? `${sub.projectPath}/**`
-        : path.relative(getProjectRoot(), getSubsystemPath(sub.id)).replace(/\\/g, '/');
+      // The declaration it owns: the member's own tree it delegates into.
+      const mountSpecPath = `${sub.projectPath}/**`;
       agents.push({
         id: `${sub.id}-owner`,
         name: `${sub.name} (member project)`,
@@ -559,6 +564,7 @@ function resolveLayer(delegate: boolean, implementers = false): AgentRecord[] {
         ...compInterfaces.map((i) => rel(getInterfacePath(i.id, comp.id))),
         ...compImpls.map((impl) => rel(getImplementationPath(impl.id, impl.contract))),
         ...contractTypes(compInterfaces, types, new Map([[comp.id, comp.subsystem]])).map((t) => rel(getTypePath(t.id, t.subsystem, t.group))),
+        ...settingTypesOf(comp, types).map((t) => rel(getTypePath(t.id, t.subsystem, t.group))),
         ...depInterfaces.map((i) => rel(getInterfacePath(i.id, i.component))),
         ...depFiles,
       ])];
@@ -656,7 +662,8 @@ export function composeAgentBrief(agentId: string, sessionPractices?: readonly s
   }
 
   // The project configuration, read once: the global templates directory the template
-  // lookup consults, and the execution settings the budget is resolved from.
+  // lookup consults, and the execution settings the budget is resolved from. The
+  // practice selection is read apart, with the entries the family passes down.
   const config = projectConfigRepository.load();
   if (!config) throw new ProjectNotInitializedError();
   const template = loadTemplate(record.template, config.globalTemplatesDir);
@@ -711,8 +718,30 @@ export function composeAgentBrief(agentId: string, sessionPractices?: readonly s
 
   // Steps 11-12: the governing packs' guidance for briefs, under the profile
   // governing this agent, ahead of the project guidance (the last word).
-  const packGuidance = packBriefSections(record, config.projectType ?? null, config.practices, sessionPractices ?? []);
+  const packGuidance = packBriefSections(record, config.projectType ?? null, practiceSelection() ?? undefined, sessionPractices ?? []);
   if (packGuidance) instructions = `${instructions.trimEnd()}\n\n${packGuidance}\n`;
+
+  // Step colocationBrief: the files this record's components share with other
+  // modules, and the rules for sharing, ahead of the project guidance.
+  const colocation = colocationBrief(record);
+  if (colocation) instructions = `${instructions.trimEnd()}\n\n${colocation}\n`;
+
+  // Step abstractionBrief: what the abstractions this record's components take
+  // part in ask of its code, ahead of the project guidance.
+  const abstractions = abstractionBrief(record);
+  if (abstractions) instructions = `${instructions.trimEnd()}\n\n${abstractions.section}\n`;
+
+  // Step 19: the record's namespace, ahead of the project guidance.
+  const namespace = namespaceBrief(record);
+  if (namespace) instructions = `${instructions.trimEnd()}\n\n${namespace}\n`;
+
+  // Step 20 (settingsBrief): the settings the record's components receive, ahead of the project guidance.
+  const settings = settingsBrief(record);
+  if (settings) instructions = `${instructions.trimEnd()}\n\n${settings}\n`;
+
+  // Step 21 (pipelineBrief): a Portal's request pipeline, ahead of the project guidance.
+  const pipeline = pipelineBrief(record);
+  if (pipeline) instructions = `${instructions.trimEnd()}\n\n${pipeline}\n`;
 
   // Fold the optional user-owned project guidance (.wai/agents/<agentId>.md,
   // read LIVE — an edit applies on the next call) under an attributed section,
@@ -726,17 +755,32 @@ export function composeAgentBrief(agentId: string, sessionPractices?: readonly s
   // the language this agent's implementations are written in, so an
   // implementer maps list<T>, T?, async T and an enum by rule, not by guess.
   const language = implementationLanguage(record);
-  const typeMapping = (language ? typeMappingFor(language) : null) ?? undefined;
-  if (typeMapping) {
-    instructions = `${instructions.trimEnd()}\n\n## Types in ${language}\n\nContracts speak wairon's neutral type grammar; write each type in ${language} as:\n\n${typeMapping.map((line) => `- ${line}`).join('\n')}\n`;
+  const dialectMapping = (language ? typeMappingFor(language) : null) ?? undefined;
+  // Step 22 (wireAndDeadlineBrief): the wire rules of the types the contracts
+  // reach follow the dialect's mapping lines, or stand alone, for every language.
+  const wire = wireLines(record);
+  const typeMapping = dialectMapping || wire.length > 0 ? [...(dialectMapping ?? []), ...wire] : undefined;
+  const wireBlock = wire.length > 0
+    ? `On this project's wire, these types are written and read in exactly this form, the same in every language, while the contract keeps the neutral type:\n\n${wire.map((line) => `- ${line}`).join('\n')}\n\n`
+    : '';
+  if (dialectMapping) {
+    instructions = `${instructions.trimEnd()}\n\n## Types in ${language}\n\nContracts speak wairon's neutral type grammar; write each type in ${language} as:\n\n${dialectMapping.map((line) => `- ${line}`).join('\n')}\n\n${wireBlock}${methodNamesSection(record, language!)}`;
+  } else {
+    if (wireBlock) instructions = `${instructions.trimEnd()}\n\n## Wire formats\n\n${wireBlock}`;
+    // Every language gets the method spellings: where no type table is
+    // shipped (C#, Go), in a section of their own. No language known at all
+    // leaves it out — a camelCase rendering would say nothing about the code.
+    if (language) instructions = `${instructions.trimEnd()}\n\n## Method names in ${language}\n\n${methodNamesSection(record, language)}`;
   }
+  const deadlines = deadlinesSection(record, language);
+  if (deadlines) instructions = `${instructions.trimEnd()}\n\n${deadlines}\n`;
 
   // The externals a consumer codes against: each other project this record's
   // components reach, the names they use, the producer's transport and abi
   // where the pin records them, and the pinned snapshot — the contract the
   // consumer codes against — which joins the read list.
   const externals = externalsUsedBy(record);
-  let readPaths = record.readPaths;
+  let readPaths = abstractions ? [...new Set([...record.readPaths, ...abstractions.readPaths])] : record.readPaths;
   if (externals.length > 0) {
     const bindings = bindingModulesOf(record);
     // What the binding is compared with: a pin, a member's live export table, or either.
@@ -755,7 +799,7 @@ export function composeAgentBrief(agentId: string, sessionPractices?: readonly s
       ? `\nThe binding modules these implementations name are the one place the code spells the producer's names — keep them exactly as ${source} (\`validate\` compares them with it and reports a stale name, parameter or field as BINDING_DRIFT, with the rename to follow): ${bindings.map((b) => `\`${b}\``).join(', ')}.${tagNote}\n`
       : `\nWhen the code reaches a producer through a hand-written binding module (a typed binding to a native library, a client stub), name it on the implementation as \`bindings\` — code linkage, no re-lock — so \`validate\` compares it with ${comparedWith}.${tagNote}\n`;
     instructions = `${instructions.trimEnd()}\n\n## Externals used\n\nThese components reach other projects through \`alias::name\`; code against the pinned snapshot (for a member project, its live L0 export table), never the producer's source:\n\n${externals.map(describeExternal).join('\n')}\n${bindingNote}`;
-    readPaths = [...new Set([...record.readPaths, ...externals.map((e) => e.pin)])];
+    readPaths = [...new Set([...readPaths, ...externals.filter((e) => e.pinned).map((e) => e.pin)])];
   }
 
   // The resource axis, resolved from the same live topology as the rest of the
@@ -917,11 +961,10 @@ function codeFenceOf(record: AgentRecord): string[] | null {
 
 /**
  * The brief's account of what the design fixes and what it leaves open, one
- * line per method this agent implements. Stated detail is binding: the code
- * makes exactly the calls the narrative or declared calls name. Unstated, the
- * narrative says what the design says, and every other collaborator the
- * component depends on is a route the design allows without saying the
- * method takes it: open, never assumed — used only as the method needs, and
+ * line per method this agent implements. A method with written steps or
+ * declared calls is binding: the code makes exactly the calls they name. One
+ * with neither is open: every collaborator the component depends on is a
+ * route the design allows without saying the method takes it, never assumed — used only as the method needs, and
  * named in the report. Null when the agent implements no method.
  */
 function detailSection(record: AgentRecord): string | null {
@@ -935,23 +978,22 @@ function detailSection(record: AgentRecord): string | null {
     for (const method of impl.methods) {
       const named = [...new Set(callClaims(method).map((c) => c.component))];
       const where = `\`${component.id}.${method.name}\``;
-      if (statesCalls(method, impl, component)) {
+      if (statesCalls(method)) {
         const list = method.narrative.length > 0 ? 'narrative' : 'declared calls';
         lines.push(`- ${where}: binding — make exactly the calls its ${list} name${named.length > 0 ? ` (${named.join(', ')})` : ''}.`);
         continue;
       }
-      const open = component.dependsOn.filter((dep) => !named.includes(dep));
-      const says = named.length > 0 ? `its narrative names ${named.join(', ')}` : 'its narrative names no collaborator';
+      const open = component.dependsOn;
       lines.push(open.length > 0
-        ? `- ${where}: open — ${says}; it may also call ${open.join(', ')}, which the design allows without saying this method does.`
-        : `- ${where}: open — ${says}, every collaborator its component depends on.`);
+        ? `- ${where}: open — it has no steps and declares no calls; it may call ${open.join(', ')}, which the design allows without saying this method does.`
+        : `- ${where}: open — it has no steps and declares no calls, and its component depends on no collaborator.`);
     }
   }
   if (lines.length === 0) return null;
   return [
     '## What the design fixes and what it leaves open',
     '',
-    'Where a method states its detail (or declares its calls) its calls are binding: the narrative is the whole list, and a call it leaves out fails `validate --ci` (UNNARRATED_CALL). Where it does not, the design is open: take an open route only as the method needs it, and name every one you use in your report — `validate` shows each as OPEN_ROUTE_CALL.',
+    'Where a method has written steps (or declares its calls) its calls are binding: they are the whole list, and a call they leave out fails `validate --ci` (UNNARRATED_CALL). Where it has neither, the method is open: take an open route only as the method needs it, and name every one you use in your report — `validate` shows each as OPEN_ROUTE_CALL.',
     '',
     ...lines,
     '',
@@ -959,21 +1001,140 @@ function detailSection(record: AgentRecord): string | null {
 }
 
 /**
- * The language a record's implementations are written in: a technology they
- * bind that names a language a dialect is shipped for, else the language their
+ * The language a record's implementations are written in: the language their
  * source files are analyzed as. Undefined when the record implements nothing
  * (the architect, a delegating member owner) or no file names a language.
  */
+/**
+ * How the contracts' neutral method names are written in this language's code
+ * (the first entry of naming_rule_config.methodCodeNames with the stored names
+ * and declared symbols of the contract's other methods as siblingNames: the
+ * symbol when set, else the stored name, rendered in the language's
+ * convention, unless a sibling claims that spelling), naming each of the
+ * record's contract methods whose code name differs from its contract name —
+ * so the implementer writes the name the conformance checks look up.
+ */
+function methodNamesSection(record: AgentRecord, language: string): string {
+  const owned = new Set(record.ownedPaths);
+  const contracts = new Map(loadInterfaceSpecs().map((i) => [i.id, i]));
+  const lines = new Set<string>();
+  // The record's contract methods: the implementations of the components it
+  // implements, and any whose files it owns — a design with no code yet (a
+  // fresh clone, a planned component) is briefed as well as a written one.
+  const scope = new Set(scopeComponents(record).map((c) => c.id));
+  const scopedContracts = new Set([...contracts.values()].filter((c) => scope.has(c.component)).map((c) => c.id));
+  const realizations = loadImplementationSpecs().filter((i) => scopedContracts.has(i.contract) || implementationSourceFiles(i).some((file) => owned.has(file)));
+  for (const impl of realizations) {
+    // One sibling index per realization: every method's set from one pass.
+    const siblingsOf = siblingIndex(contracts.get(impl.contract)?.methods, impl.methods, { defaultFile: impl.sourcePath, language });
+    for (const method of contracts.get(impl.contract)?.methods ?? []) {
+      const entry = impl.methods.find((m) => m.name === method.name);
+      const file = entry?.sourcePath ?? impl.sourcePath;
+      const fileLanguage = (file ? languageOfSourcePath(file) : undefined) ?? language;
+      const siblings = siblingsOf.of(method.name);
+      const written = methodCodeNames(method.name, entry?.symbol, fileLanguage, siblings)[0];
+      if (written !== method.name) lines.add(`- contract method \`${method.name}\` is \`${written}\` in this ${fileLanguage} code`);
+    }
+  }
+  const rule = `Contract method names are neutral: ${language} code writes each in its own convention (a symbol the implementation pins is rendered the same way), and the conformance checks look the method up under that spelling — the spelling the contract stores is accepted too; a wire name stays on the endpoint.`;
+  return lines.size > 0 ? `${rule} Here:\n\n${[...lines].join('\n')}\n` : `${rule}\n`;
+}
+
+/**
+ * Step 22 (wireAndDeadlineBrief), the wire half: one line per named type the
+ * record's contracts reach (params and returns, through their types' fields
+ * and a signature type's params and returns) that states a wire form — a
+ * named scalar with its `wire`, an enum whose values state wire spellings.
+ */
+function wireLines(record: AgentRecord): string[] {
+  const scope = new Set(scopeComponents(record).map((c) => c.id));
+  if (scope.size === 0) return [];
+  const types = loadTypeSpecs().filter((t) => !t.id.includes('::'));
+  const pending: { ref: string; from: string | undefined }[] = [];
+  for (const intf of loadInterfaceSpecs().filter((i) => scope.has(i.component))) {
+    const subsystem = loadComponentSpecs().find((c) => c.id === intf.component)?.subsystem;
+    for (const method of intf.methods) for (const ref of methodTypeRefs(method)) pending.push({ ref, from: subsystem });
+  }
+  const seen = new Set<TypeSpec>();
+  const reached: TypeSpec[] = [];
+  while (pending.length > 0) {
+    const { ref, from } = pending.shift()!;
+    if (ref.includes('::')) continue;
+    const r = resolveTypeRef(ref, from, types);
+    if (r.outcome !== 'resolved') continue;
+    const type = types.find((t) => t.id === r.type && t.subsystem === from) ?? types.find((t) => t.id === r.type);
+    if (!type || seen.has(type)) continue;
+    seen.add(type);
+    reached.push(type);
+    for (const field of type.fields ?? []) for (const next of fieldTypeRefs(type, field.type)) pending.push({ ref: next, from: type.subsystem });
+    if (type.kind === 'signature') {
+      for (const next of methodTypeRefs({ params: type.params ?? [], returns: type.returns })) pending.push({ ref: next, from: type.subsystem });
+    }
+  }
+  const lines: string[] = [];
+  for (const type of reached.sort((a, b) => a.id.localeCompare(b.id))) {
+    const wire = type.wire;
+    if (type.kind === 'value-object' && type.holds !== undefined && wire) {
+      const parts = [wire.format !== undefined ? `travels as any ${wire.format} value` : `travels as ${wire.as ?? type.holds}`];
+      if (wire.grammar) parts.push(`grammar \`${wire.grammar}\``);
+      if (wire.regex) parts.push(`matching \`${wire.regex}\``);
+      if (wire.timeZone) parts.push(`in time zone ${wire.timeZone}`);
+      if (wire.spellings) parts.push(`true spelled \`${wire.spellings.true}\` and false \`${wire.spellings.false}\``);
+      if (wire.example) parts.push(`for example \`${wire.example}\``);
+      lines.push(`\`${type.id}\` (a named scalar holding ${type.holds}) on the wire: ${parts.join(', ')}`);
+    } else if (type.kind === 'enum' && (type.values ?? []).some((v) => v.wire !== undefined)) {
+      lines.push(`\`${type.id}\` (an enum) on the wire: ${(type.values ?? []).map((v) => `\`${v.name}\` as \`${v.wire ?? v.name}\``).join(', ')}`);
+    }
+  }
+  return lines;
+}
+
+/** The deadline carrier the record's language takes, by its convention (the carriers param-conformance sets aside). */
+function deadlineCarrierRule(language: string | undefined): string {
+  const lang = language?.toLowerCase();
+  const any = 'Any other carrier — a typed timeout argument (`timeout: number`, a TimeSpan), an options object holding a signal — is declared in the implementation\'s `injectedParams`; a request handle such as HttpContext is no deadline carrier and is declared there too. Never add it to the contract (DEADLINE_RESTATED, RUNTIME_MECHANIC_IN_CONTRACT).';
+  const names = 'or a parameter left unannotated under one of the names ct, ctx, cancellationToken, cancel, signal, abortSignal, deadline, timeout';
+  if (lang === 'go') {
+    return `In Go the deadline is carried by a leading \`ctx context.Context\`, the first parameter, which the contract does not list. No Go parameter reader exists, so this convention is not checked: follow it. ${any}`;
+  }
+  const by: Record<string, string> = {
+    typescript: 'a trailing `AbortSignal` (a reference to one, or a path-qualified spelling, counts the same)',
+    javascript: 'a trailing `AbortSignal`',
+    csharp: 'a trailing `CancellationToken`',
+    'c#': 'a trailing `CancellationToken`',
+    rust: 'a trailing Rust cancellation type — tokio_util\'s `CancellationToken`, or the futures crate\'s `AbortHandle` or `AbortRegistration` (`&CancellationToken` or `tokio_util::sync::CancellationToken` counts the same)',
+    python: 'a trailing anyio or trio `CancelScope`',
+  };
+  const position = lang && by[lang]
+    ? `In ${language} it is ${by[lang]}, ${names}`
+    : `It is ONE parameter the contract does not list — leading in Go (\`ctx context.Context\`), trailing elsewhere by the language's convention — typed as a cancellation or context mechanic (a context.Context in Go, a CancellationToken in C#, an AbortSignal in TypeScript, a Rust cancellation type — tokio_util's CancellationToken, the futures crate's AbortHandle or AbortRegistration — or Python's anyio or trio CancelScope; a reference or pointer to one, or a path-qualified spelling, counts the same), ${names}`;
+  return `${position}: ONE such parameter, which the contract does not list, needs no \`injectedParams\`. ${any}${lang === undefined ? ' Go has no parameter reader, so its leading carrier is the convention to follow and is not checked.' : ''}`;
+}
+
+/**
+ * Step 22 (wireAndDeadlineBrief), the deadline half: a '## Deadlines' section
+ * naming each contract method the record implements whose deadline policy is
+ * required or optional, and how the code carries it. Null when none has one.
+ */
+function deadlinesSection(record: AgentRecord, language: string | undefined): string | null {
+  const scope = new Set(scopeComponents(record).map((c) => c.id));
+  const lines: string[] = [];
+  for (const intf of loadInterfaceSpecs().filter((i) => scope.has(i.component))) {
+    for (const method of intf.methods) {
+      const deadline = method.deadline;
+      if (!deadline || (deadline.policy !== 'required' && deadline.policy !== 'optional')) continue;
+      const policy = deadline.policy === 'required' ? 'required: every caller passes one' : 'optional: a caller may pass one';
+      lines.push(`- \`${intf.id}.${method.name}\` — deadline ${policy}${deadline.limit ? `; at most ${deadline.limit}` : ''}`);
+    }
+  }
+  if (lines.length === 0) return null;
+  return ['## Deadlines', '', 'These methods take a deadline; the contract states it as a property of the method, never as a parameter:', '', ...lines, '', deadlineCarrierRule(language)].join('\n');
+}
+
 function implementationLanguage(record: AgentRecord): string | undefined {
   const owned = new Set(record.ownedPaths);
   const implementations = loadImplementationSpecs()
     .filter((impl) => implementationSourceFiles(impl).some((file) => owned.has(file)));
-  for (const impl of implementations) {
-    for (const technology of impl.technologies ?? []) {
-      const name = typeof technology === 'string' ? technology : technology.name;
-      if (typeMappingFor(name)) return name.toLowerCase();
-    }
-  }
   for (const impl of implementations) {
     for (const file of implementationSourceFiles(impl)) {
       const language = languageOfSourcePath(file);
@@ -1022,6 +1183,21 @@ function packBriefSections(
   const inForce = resolvePractices(selection, { ...scope, role: record.template, session: sessionPractices });
   const practices = practiceSections(inForce, extensions.practices ?? []);
   if (practices) sections.push(practices);
+  // The slot texts this agent's scope resolves where they differ from the project-level
+  // ones the installed skills carry: an override for this component, saying it takes the
+  // place of what the skill holds for that slot. A slot that resolves the same adds nothing.
+  const declared = extensions.practices ?? [];
+  if (declared.some((p) => (p.fills?.length ?? 0) > 0)) {
+    const own = fillSlots(selection, { ...scope, role: record.template, session: sessionPractices }, declared);
+    const project = fillSlots(selection, {}, declared);
+    for (const slot of slotsDiffering(shippedSkillTemplates(), own, project)) {
+      sections.push(`## For this component: slot "${slot.slot}" of ${slot.skill}
+
+This takes the place of what the ${slot.skill} skill holds for this slot.
+
+${slot.text}`);
+    }
+  }
   return sections.length > 0 ? sections.join('\n\n') : null;
 }
 
@@ -1137,6 +1313,293 @@ function linkageSection(record: AgentRecord): string {
   return parts.join('\n');
 }
 
+/** One finding code a method may report, with who declares it: the severity and summary as its contract declares them. */
+interface BriefFinding { code: string; severity: string; summary: string; declaredBy: string[]; own: boolean }
+
+/** The finding codes an abstraction's contract declares on each of its methods, by method name (a Map: a code or method name is only ever a key). */
+function declaredFindings(contracts: readonly InterfaceSpec[]): Map<string, { code: string; severity: string; summary: string }[]> {
+  const out = new Map<string, { code: string; severity: string; summary: string }[]>();
+  for (const contract of contracts) {
+    for (const method of contract.methods) {
+      for (const finding of method.findings ?? []) {
+        const held = out.get(method.name) ?? [];
+        if (!held.some((h) => h.code === finding.code)) held.push({ code: finding.code, severity: finding.severity, summary: finding.summary });
+        out.set(method.name, held);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * The finding codes a caller of an abstraction may meet, per method: the ones the abstraction
+ * declares and those only its concrete implementers declare on their own method of that name,
+ * each with its severity, summary and the implementers that declare it, read now from their
+ * contracts so a new implementer's code shows on the next brief. No codes, no lines.
+ */
+function callerFindingLines(dep: ComponentSpec, interfaces: readonly InterfaceSpec[], concrete: readonly string[]): string[] {
+  const own = declaredFindings(interfaces.filter((i) => i.component === dep.id));
+  const methods = [...new Set(interfaces.filter((i) => i.component === dep.id).flatMap((i) => i.methods.map((m) => m.name)))];
+  const out: string[] = [];
+  for (const method of methods) {
+    const found = new Map<string, BriefFinding>();
+    for (const x of own.get(method) ?? []) found.set(x.code, { ...x, declaredBy: [], own: true });
+    for (const id of concrete) {
+      for (const contract of interfaces.filter((i) => i.component === id)) {
+        for (const finding of contract.methods.find((m) => m.name === method)?.findings ?? []) {
+          const held = found.get(finding.code) ?? { code: finding.code, severity: finding.severity, summary: finding.summary, declaredBy: [], own: false };
+          if (!held.declaredBy.includes(id)) held.declaredBy.push(id);
+          found.set(finding.code, held);
+        }
+      }
+    }
+    for (const x of found.values()) {
+      const who = x.declaredBy.length > 0 ? `declared by ${x.declaredBy.map((id) => `\`${id}\``).join(', ')}` : 'declared by no implementer yet';
+      out.push(`  - \`${dep.id}.${method}\` may report \`${x.code}\` (${x.severity}: ${x.summary}); ${x.own ? "the abstraction's own" : 'its implementers\' own'}, ${who}.`);
+    }
+  }
+  if (out.length === 0) return out;
+  return [`  Finding codes a call to \`${dep.id}\` may meet: handle the abstraction's own by code, and relay any other with its code and the message or work instruction it carries, never branching on which implementer raised it, so the caller keeps working when an implementer is added.`, ...out];
+}
+
+/**
+ * Step 19: the namespace the record's components sit in — each one's path through its subsystem's groups, the
+ * subsystem and its own groups, and why each group exists. A matching code folder is a hint, never enforced.
+ */
+function namespaceBrief(record: AgentRecord): string | null {
+  const comps = scopeComponents(record).filter((c) => !c.id.includes('::'));
+  const groups = loadGroupSpecs().filter((g) => !g.id.includes('::'));
+  if (comps.length === 0 || groups.length === 0) return null;
+  const byId = new Map(groups.map((g) => [g.id, g] as const));
+  const subsystems = new Map(loadSubsystemSpecs().map((s) => [s.id, s] as const));
+  const chainOf = (id: string | undefined): GroupSpec[] => {
+    const g = id === undefined ? undefined : byId.get(id);
+    return g === undefined ? [] : groupChain(g, groups).map((x) => byId.get(x)).filter((x): x is GroupSpec => x !== undefined);
+  };
+  const used = new Map<string, GroupSpec>();
+  const lines: string[] = [];
+  for (const comp of comps) {
+    const subGroups = chainOf(subsystems.get(comp.subsystem)?.group);
+    const compGroups = chainOf(comp.group);
+    if (subGroups.length === 0 && compGroups.length === 0) continue;
+    for (const g of [...subGroups, ...compGroups]) used.set(g.id, g);
+    const segments = [subGroups.map((g) => g.id).join('/'), comp.subsystem, [...compGroups.map((g) => g.id), comp.id].join('/')].filter((s) => s !== '');
+    lines.push(`- \`${segments.join(' > ')}\``);
+  }
+  if (lines.length === 0) return null;
+  const why = [...used.values()].map((g) => `- \`${g.id}\` (${g.name}): ${g.intent ?? 'no intent stated'} ${g.responsibility ?? ''}`.trimEnd());
+  return [
+    '## Namespace',
+    '',
+    'Where the components you implement sit (system groups / subsystem groups > subsystem > component groups / component):',
+    '',
+    ...lines,
+    '',
+    'Why each group exists:',
+    '',
+    ...why,
+    '',
+    'A code folder or module that matches a group is a hint, never enforced: code layout follows the language\'s conventions, and a group is a namespace with no functional effect, so no id, reference or import is derived from it.',
+  ].join('\n');
+}
+
+/**
+ * The own types a component's settings name (component_spec.settings, each
+ * setting's type: an enum, a named scalar), each resolved from the component's
+ * subsystem first; an ambiguous one names every candidate. Another project's
+ * type is read through its pin instead.
+ */
+function settingTypesOf(comp: ComponentSpec, types: TypeSpec[]): TypeSpec[] {
+  const local = types.filter((t) => !t.id.includes('::'));
+  const found: TypeSpec[] = [];
+  for (const setting of comp.settings ?? []) {
+    for (const ref of writtenTypeRefs(setting.type, 'field')) {
+      if (ref.includes('::')) continue;
+      const r = resolveTypeRef(ref, comp.subsystem, local);
+      const hits = r.outcome === 'resolved' ? local.filter((t) => t.id === r.type)
+        : r.outcome === 'ambiguous' ? local.filter((t) => typeMatchesRef(t, ref)) : [];
+      for (const t of hits) if (!found.includes(t)) found.push(t);
+    }
+  }
+  return found;
+}
+
+/**
+ * Step 20 (settingsBrief): the settings of the record's components, in a
+ * '## Settings' section — one line per setting with its type (an enum with its
+ * value names, a named scalar with the primitive it holds), its default or that
+ * it is required, its check, its description, its secrecy, and the name each
+ * implementation binds it to in code. Null when no component declares settings.
+ */
+function settingsBrief(record: AgentRecord): string | null {
+  const comps = scopeComponents(record).filter((c) => (c.settings ?? []).length > 0);
+  if (comps.length === 0) return null;
+  const types = loadTypeSpecs().filter((t) => !t.id.includes('::'));
+  const interfaces = loadInterfaceSpecs();
+  const implementations = loadImplementationSpecs();
+  const hasSecretsPort = loadComponentSpecs().some((c) => !c.id.includes('::') && c.componentType === 'Adapter' && c.variant === 'secrets');
+  const typeWords = (comp: ComponentSpec, written: string): string => {
+    if (written.includes('::')) return `\`${written}\` (another project's type)`;
+    const r = resolveTypeRef(written, comp.subsystem, types);
+    const type = r.outcome === 'resolved'
+      ? types.find((t) => t.id === r.type && t.subsystem === comp.subsystem) ?? types.find((t) => t.id === r.type)
+      : undefined;
+    if (type?.kind === 'enum') return `\`${written}\` (an enum: ${(type.values ?? []).map((v) => `\`${v.name}\``).join(', ')} — accept exactly these)`;
+    if (type?.kind === 'value-object' && type.holds !== undefined) return `\`${written}\` (a named scalar holding ${type.holds})`;
+    return `\`${written}\``;
+  };
+  const blocks: string[] = [];
+  for (const comp of comps) {
+    const contracts = new Set(interfaces.filter((i) => i.component === comp.id).map((i) => i.id));
+    const impls = implementations.filter((impl) => contracts.has(impl.contract));
+    const lines = (comp.settings ?? []).map((s) => {
+      const parts = [`- \`${s.name}\`: ${typeWords(comp, s.type)}`, s.default !== undefined ? `default \`${s.default}\`` : 'required'];
+      if (s.check) parts.push(`check: ${s.check}`);
+      if (s.description) parts.push(s.description);
+      if (s.secret) parts.push(`secret: never logged${hasSecretsPort ? ', read through the project\'s secrets port (the Adapter with the secrets variant)' : ''}`);
+      const bound = impls.map((impl) => {
+        const name = impl.settingBindings?.[s.name];
+        return name !== undefined ? `\`${impl.id}\` binds it to \`${name}\`` : `\`${impl.id}\` leaves it unbound yet`;
+      });
+      return `${parts.join('; ')}${bound.length ? ` — ${bound.join(', ')}` : ''}`;
+    });
+    blocks.push(`Component \`${comp.id}\`:`, '', ...lines, '');
+  }
+  return [
+    '## Settings',
+    '',
+    'The settings the components you implement receive when they are built:',
+    '',
+    ...blocks,
+    'The composition root reads each value and hands it to the component when it is built; the component never reads the process environment itself, and a start without a required setting fails. The check is enforced at start-up. Each method uses the settings it cites (on its steps, its own `settings` list, or a step\'s `auth.from: setting:<name>`). Once the code reads a value under a name, declare that name as the implementation\'s `settingBindings` (sdd_update_spec — code linkage, no re-lock); it is looked for as a literal across every analyzed file (SETTING_BINDING_UNREALIZED otherwise, a notice while the project declares no source roots, rules.conformance.sourceRoots, since only then is the composition root read).',
+  ].join('\n');
+}
+
+/** The code name of an abstraction's declared interface: the component id in PascalCase (a symbol names a method, never the interface). */
+function abstractionTypeName(abstraction: ComponentSpec): string {
+  return abstraction.id.split(/[-_]/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join('');
+}
+
+/**
+ * What the abstractions a record's components take part in ask of its code, in
+ * an '## Abstractions' section, and the abstractions' contracts to read. Every
+ * level of a chain is named (an abstraction may implement abstractions; the
+ * chain is read through implementsChain, the queries rule_context answers). An
+ * implementer is told the contract of each abstraction it implements, directly
+ * or through the chain, and the interface its class declares it implements at
+ * each level; an abstraction declares the interface, trait or Protocol only, in
+ * the one file its implementation names, with each method's symbol naming the
+ * member, states every method of the abstractions it implements itself (nothing
+ * inherits) and lists its implementers at every level below it; a caller holds
+ * the abstraction's type, never an implementer's, a narrower abstraction's
+ * included. Null when the record touches no abstraction.
+ */
+function abstractionBrief(record: AgentRecord): { section: string; readPaths: string[] } | null {
+  const comps = scopeComponents(record);
+  if (comps.length === 0) return null;
+  const byId = new Map(loadComponentSpecs().filter((c) => !c.id.includes('::')).map((c) => [c.id, c]));
+  const interfaces = loadInterfaceSpecs();
+  const implementations = loadImplementationSpecs();
+  const chain = implementsChain(byId, interfaces, () => '');
+  const implsOf = (componentId: string): ImplementationSpec[] => {
+    const ids = new Set(interfaces.filter((i) => i.component === componentId).map((i) => i.id));
+    return implementations.filter((impl) => ids.has(impl.contract));
+  };
+  const rel = (p: string): string => path.relative(getProjectRoot(), p).replace(/\\/g, '/');
+  const lines: string[] = [];
+  const readPaths: string[] = [];
+  for (const comp of comps) {
+    // Implementer: each local abstraction this component implements, directly or through the chain.
+    const above = chain.abstractionsOf(comp.id).map((id) => byId.get(id)).filter((c): c is ComponentSpec => c !== undefined && c.abstract === true);
+    for (const abstraction of above) {
+      const abstractImpls = implsOf(abstraction.id);
+      const abstractContracts = interfaces.filter((i) => i.component === abstraction.id);
+      for (const i of abstractContracts) readPaths.push(rel(getInterfacePath(i.id, abstraction.id)));
+      // An abstraction's own declaration states every method of what it implements itself, so it
+      // reads each contract but has no class to declare anything with.
+      if (comp.abstract === true) continue;
+      const typeName = abstractionTypeName(abstraction);
+      const file = abstractImpls.flatMap((impl) => implementationSourceFiles(impl))[0];
+      const methods = abstractContracts.flatMap((i) => i.methods.map((m) => m.name));
+      const symbols = abstractImpls.flatMap((impl) => impl.methods.filter((m) => m.symbol !== undefined).map((m) => `\`${m.name}\` as \`${m.symbol}\``));
+      const declaration = file
+        ? `the interface, trait or Protocol that \`${file}\` declares for \`${abstraction.id}\`${symbols.length > 0 ? ` (its members are named by each method's symbol: ${symbols.join(', ')})` : ''}`
+        : `the interface, trait or Protocol for \`${abstraction.id}\`, which is not written yet (name it \`${typeName}\` when you write it)`;
+      let line = `- \`${comp.id}\` implements the abstraction \`${abstraction.id}\` (${methods.length > 0 ? `methods: ${methods.join(', ')}` : 'no methods yet'}). Its class declares that it implements ${declaration}, and provides every one of those methods with the same signature, with effects and a dependencyClass no wider than the abstraction's.`;
+      if (comp.componentType === 'Portal') {
+        const omits = interfaces.filter((i) => i.component === comp.id).flatMap((i) => i.omits ?? []);
+        line += ` It binds its own transport, endpoints, auth and entry${omits.length > 0 ? `, and deliberately leaves out ${omits.map((o) => `\`${o.method}\` (${o.reason})`).join('; ')}` : ''}.`;
+      }
+      // The finding codes its methods declare: only some implementers raise some of them, so it
+      // declares on its own contract each it raises, beside any code of its own.
+      const codes = [...declaredFindings(abstractContracts)].flatMap(([method, found]) => found.map((x) => `\`${x.code}\` on \`${method}\` (${x.severity}: ${x.summary})`));
+      if (codes.length > 0) {
+        line += ` \`${abstraction.id}\` declares finding codes: ${codes.join('; ')}. Declare on your own contract, on the method of that name, each of them your code raises (only some implementers raise some of them), and any code of your own beside them.`;
+      }
+      lines.push(line);
+    }
+    // The abstraction itself: the declaration only.
+    if (comp.abstract === true) {
+      const files = [...new Set(implsOf(comp.id).flatMap((impl) => implementationSourceFiles(impl)))];
+      const implementers = chain.implementersOf(comp.id).filter((id) => byId.has(id));
+      const named = files.length > 0 ? ` in ${files.map((f) => `\`${f}\``).join(', ')}` : ` (the file is not named yet; name the type \`${abstractionTypeName(comp)}\` when you write it)`;
+      const inTurn = above.length > 0 ? ` It implements ${above.map((c) => `\`${c.id}\``).join(', ')} in turn: its declaration states every method of each itself, since nothing inherits.` : '';
+      lines.push(`- \`${comp.id}\` IS an abstraction. Declare the interface, trait or Protocol only${named} — no behaviour, no body, no narrative, no reach: its methods are realized by that declaration, which serves every implementer${implementers.length > 0 ? ` (${implementers.map((c) => `\`${c}\``).join(', ')})` : ''}, at every level below it.${inTurn}`);
+    }
+    // Caller: a dependency that is an abstraction.
+    for (const depId of [...comp.dependsOn, ...(comp.owns ?? [])]) {
+      const dep = byId.get(depId);
+      if (!dep || dep.abstract !== true) continue;
+      const depFile = implsOf(dep.id).flatMap((impl) => implementationSourceFiles(impl))[0];
+      const depType = depFile ? `the one \`${depFile}\` declares` : `not written yet; name it \`${abstractionTypeName(dep)}\` when it is written`;
+      lines.push(`- \`${comp.id}\` depends on the abstraction \`${dep.id}\`: hold its interface type, ${depType}, never an implementer's class, nor a narrower abstraction's, so the code keeps working when an implementer is added or replaced.`);
+      lines.push(...callerFindingLines(dep, interfaces, chain.implementersOf(dep.id).filter((id) => byId.has(id) && byId.get(id)!.abstract !== true)));
+    }
+  }
+  if (lines.length === 0) return null;
+  return { section: `## Abstractions\n\n${lines.join('\n')}`, readPaths: [...new Set(readPaths)] };
+}
+
+/**
+ * The '## Shared source files' section: each file the record's implementations
+ * name that implementations of another module of the project name too (a
+ * pattern and the members it owns are one module, so a Repository's own file is
+ * not shared), with the rules for living in it. Null when no file is shared.
+ */
+function colocationBrief(record: AgentRecord): string | null {
+  const own = scopeComponents(record);
+  if (own.length === 0) return null;
+  const components = loadComponentSpecs().filter((c) => !c.id.includes('::'));
+  const ownerOf = new Map<string, string>();
+  for (const component of components) for (const member of component.owns ?? []) if (!ownerOf.has(member)) ownerOf.set(member, component.id);
+  const moduleOf = (id: string): string => ownerOf.get(id) ?? id;
+  const interfaces = loadInterfaceSpecs();
+  const componentOfContract = new Map(interfaces.map((i) => [i.id, i.component]));
+  const ownIds = new Set(own.map((c) => c.id));
+  const ownModules = new Set(own.map((c) => moduleOf(c.id)));
+  const sharers = new Map<string, Set<string>>();
+  const named = new Map<string, Set<string>>();
+  for (const impl of loadImplementationSpecs()) {
+    const componentId = componentOfContract.get(impl.contract);
+    if (!componentId) continue;
+    for (const file of implementationSourceFiles(impl)) {
+      const key = file.replace(/\\/g, '/');
+      const ids = named.get(key) ?? new Set<string>();
+      ids.add(componentId);
+      named.set(key, ids);
+    }
+  }
+  for (const [file, ids] of named) {
+    if (![...ids].some((id) => ownIds.has(id))) continue;
+    const others = [...ids].filter((id) => !ownModules.has(moduleOf(id))).sort();
+    if (others.length > 0) sharers.set(file, new Set(others));
+  }
+  if (sharers.size === 0) return null;
+  const lines = [...sharers].sort(([a], [b]) => a.localeCompare(b))
+    .map(([file, others]) => `- \`${file}\`, shared with ${[...others].map((id) => `\`${id}\``).join(', ')}`);
+  return `## Shared source files\n\n${lines.join('\n')}\n\nSharing a file is a decision the design took. Keep each component's functions apart; a call from one to the other is the narrated step it is (\`UNDECLARED_COLOCATED_CALL\` otherwise), and the smaller one holds no state of its own. When a component outgrows a shared file (\`COLOCATION_OUTGROWN\`), report it: moving it to its own file is the design's call, never done in passing.`;
+}
+
 /** Whether any implementation of the record's components names a code file at all. */
 function namesAnyCode(record: AgentRecord): boolean {
   const ids = new Set(scopeComponents(record).map((c) => c.id));
@@ -1232,7 +1695,7 @@ interface ExternalUse {
   /** The producer Portal's transport and abi per used name, where the pin records them. */
   bindings: Map<string, { transport?: string; abi?: string }>;
   /** A contained member project, read live and never pinned: its id and its L0 spec, project-relative. */
-  member?: { id: string; system: string };
+  member?: { id: string; system: string; pathExternal?: { root: string } };
 }
 
 /** The components a record implements: those whose implementations name a file it owns, or the one its id names. */
@@ -1262,7 +1725,7 @@ function externalsUsedBy(record: AgentRecord): ExternalUse[] {
   const refs: string[] = [];
   for (const c of components) refs.push(...c.dependsOn, ...(c.owns ?? []));
   const contracts = loadInterfaceSpecs().filter((i) => ids.has(i.component));
-  for (const contract of contracts) if (contract.implements) refs.push(contract.implements);
+  for (const contract of contracts) refs.push(...(contract.implements ?? []));
   // The types its contracts name: a types-only library is reached through them.
   for (const contract of contracts) for (const m of contract.methods) refs.push(...methodTypeRefs(m));
   const contractIds = new Set(contracts.map((i) => i.id));
@@ -1281,21 +1744,30 @@ function externalsUsedBy(record: AgentRecord): ExternalUse[] {
   const local = new Set(loadSubsystemSpecs().filter((s) => !s.id.includes('::')).map((s) => s.id));
   const members = graph().nodes.filter((n) => n.parent === '' && n.namespace !== '');
   const memberOf = (segment: string) => members.find((n) => n.mountAlias === segment || n.namespace === segment);
+  // A path external (a `../` source) is read live like a member, though it is declared under `externals`.
+  const pathExternalOf = (segment: string) => members.find((n) => n.pathExternal !== undefined && n.mountAlias === segment);
+  const liveNodeOf = (segment: string) => pathExternalOf(segment) ?? (externals.has(segment) ? undefined : memberOf(segment));
   const byAlias = new Map<string, Set<string>>();
   for (const ref of refs) {
     const cut = ref.indexOf('::');
     if (cut <= 0) continue;
     const segment = ref.slice(0, cut);
-    const node = externals.has(segment) ? undefined : memberOf(segment);
+    const node = liveNodeOf(segment);
     if (!externals.has(segment) && !node && local.has(segment)) continue;
     const alias = node?.mountAlias ?? segment;
     const names = byAlias.get(alias) ?? new Set<string>();
     names.add(ref.slice(cut + 2));
     byAlias.set(alias, names);
   }
+  // Step 15: the bound project's pins, lock-gated — read once, only when an alias is no live project.
+  let pins: Map<string, PinnedExternal> | undefined;
+  const pinOf = (alias: string): PinnedExternal | undefined => {
+    pins ??= new Map(pinnedInputs().map((p) => [p.alias, p]));
+    return pins.get(alias);
+  };
   const out: ExternalUse[] = [];
   for (const [alias, names] of [...byAlias].sort(([a], [b]) => a.localeCompare(b))) {
-    const node = externals.has(alias) ? undefined : memberOf(alias);
+    const node = liveNodeOf(alias);
     if (node) {
       // A contained member is read live: its L0 export table is the contract, never a pin.
       const system = path.relative(root, path.join(node.directory, '.wai', 'specs', '.index.yaml')).replace(/\\/g, '/');
@@ -1303,20 +1775,18 @@ function externalsUsedBy(record: AgentRecord): ExternalUse[] {
       // `geo::distance` to the internal id it names, which the brief maps back.
       const publicName = memberPublicNames(path.join(node.directory, '.wai', 'specs', '.index.yaml'));
       const spelled = [...new Set([...names].map((n) => publicName.get(n) ?? n))].sort();
-      out.push({ alias, names: spelled, pin: system, pinned: true, bindings: new Map(), member: { id: node.id ?? node.namespace, system } });
+      out.push({ alias, names: spelled, pin: system, pinned: true, bindings: new Map(), member: { id: node.id ?? node.namespace, system, ...(node.pathExternal ? { pathExternal: { root: path.relative(root, node.directory).replace(/\\/g, '/') || '.' } } : {}) } });
       continue;
     }
+    // A pinned snapshot counts only with its lock entry; an alias without one is named as unpinned.
     const pin = `.wai/externals/${alias}.yaml`;
+    const held = pinOf(alias);
+    const snapshot = held?.entry && !held.problem ? held.snapshot : undefined;
     const bindings = new Map<string, { transport?: string; abi?: string }>();
-    let pinned = false;
-    try {
-      const doc = readYamlFile(path.join(root, pin)) as { interfaces?: Array<{ id?: string; transport?: string; abi?: string }> } | null;
-      pinned = !!doc;
-      for (const entry of doc?.interfaces ?? []) {
-        if (entry.id && names.has(entry.id)) bindings.set(entry.id, { transport: entry.transport, abi: entry.abi });
-      }
-    } catch { /* no pin on disk: named as unpinned */ }
-    out.push({ alias, names: [...names].sort(), pin, pinned, bindings });
+    for (const entry of snapshot?.interfaces ?? []) {
+      if (entry.id && names.has(entry.id)) bindings.set(entry.id, { transport: entry.transport, abi: entry.abi });
+    }
+    out.push({ alias, names: [...names].sort(), pin, pinned: snapshot !== undefined, bindings });
   }
   return out;
 }
@@ -1353,8 +1823,106 @@ function describeExternal(use: ExternalUse): string {
     const how = [binding?.transport ? `transport ${binding.transport}` : '', binding?.abi ? `abi ${binding.abi}` : ''].filter(Boolean).join(', ');
     return `\`${use.alias}::${name}\`${how ? ` (${how})` : ''}`;
   });
+  if (use.member?.pathExternal) {
+    return `- **${use.alias}** — uses ${names.join(', ')}; a path external (\`${use.member.id}\`, root \`${use.member.pathExternal.root}\`), read live and never pinned: code against what its L0 export table (\`${use.member.system}\`) exports now`;
+  }
   if (use.member) {
     return `- **${use.alias}** — uses ${names.join(', ')}; a member project (\`${use.member.id}\`), read live and never pinned: code against what its L0 export table (\`${use.member.system}\`) exports now`;
   }
   return `- **${use.alias}** — uses ${names.join(', ')}; pinned snapshot \`${use.pin}\`${use.pinned ? '' : ` (not pinned yet — run \`wairon externals pin ${use.alias}\` before coding against it)`}`;
+}
+
+/**
+ * The failure values of a returns text's failure type E (`result<T, E>`, async
+ * or not), read from the project's own types only: an enum's values, or a
+ * kinded value-object's discriminator enum's; none for no E, a foreign E, or
+ * an own E that is neither.
+ */
+function ownFailureValues(returns: string | undefined, types: readonly TypeSpec[]): string[] {
+  if (!returns) return [];
+  let expr = parseTypeExpression(returns, 'returns').expression;
+  if (expr?.form === 'async') expr = expr.args[0] ?? null;
+  const err = expr?.form === 'result' ? expr.args[1] : undefined;
+  if (err?.form !== 'named' || !err.name) return [];
+  const last = (ref: string): string => ref.split(/::|\./).filter(Boolean).pop() ?? ref;
+  const find = (ref: string): TypeSpec | undefined => types.find((t) => t.id === ref)
+    ?? (ref.includes('::') ? undefined : types.find((t) => t.name === last(ref) || t.id === last(ref)));
+  const type = find(err.name);
+  if (type?.kind === 'enum') return (type.values ?? []).map((v) => v.name);
+  const field = type?.discriminator ? type.fields.find((f) => f.name === type.discriminator) : undefined;
+  const ref = field ? parseTypeExpression(field.type, 'field').expression : null;
+  const enumType = ref?.form === 'named' && ref.name ? find(ref.name) : undefined;
+  return enumType?.kind === 'enum' ? (enumType.values ?? []).map((v) => v.name) : [];
+}
+
+/** A scheme as a brief names it: its kind, where it reads the credential, its token audience. */
+function describeScheme(auth: PortalAuth | undefined): string {
+  if (!auth || auth.scheme === 'none') return 'none';
+  const where = auth.in && auth.name ? ` (${auth.in} \`${auth.name}\`)` : '';
+  const audience = auth.tokenAudience ? `, token audience \`${auth.tokenAudience}\`` : '';
+  return `${auth.scheme}${where}${audience}`;
+}
+
+/** Whether a guard runs for a verb or capability: it states no verbs, or lists the name. */
+function briefGuardRunsFor(guard: PortalGuard, name: string): boolean {
+  return guard.verbs === undefined || guard.verbs.length === 0 || guard.verbs.includes(name);
+}
+
+/**
+ * Step 21 (pipelineBrief): for a record implementing a Portal that declares
+ * guards, a failure mapping or a dispatch table whose entries declare scopes,
+ * a '## Request pipeline' section: the guards in order, each verb's and
+ * capability's security and scopes, and the failure mapping with the failure
+ * values no entry maps. Null when no Portal of the record has any of these.
+ */
+function pipelineBrief(record: AgentRecord): string | null {
+  const portals = scopeComponents(record).filter((c) => c.componentType === 'Portal' && c.abstract !== true
+    && ((c.guards ?? []).length > 0 || (c.errors ?? []).length > 0 || (c.dispatch ?? []).some((d) => (d.scopes ?? []).length > 0)));
+  if (portals.length === 0) return null;
+  const interfaces = loadInterfaceSpecs();
+  const types = loadTypeSpecs().filter((t) => !t.id.includes('::'));
+  const methodsOf = (compId: string): InterfaceSpec['methods'] => interfaces.filter((i) => i.component === compId).flatMap((i) => i.methods);
+  const blocks: string[] = [];
+  for (const portal of portals) {
+    const verbs = methodsOf(portal.id);
+    const capabilities = portal.dispatch ?? [];
+    const names = [...verbs.map((v) => v.name), ...capabilities.map((d) => d.capability)];
+    const security = (name: string): string => {
+      const guarded = (portal.guards ?? []).filter((g) => g.auth && briefGuardRunsFor(g, name)).map((g) => describeScheme(g.auth));
+      return guarded.length > 0 ? `${guarded.join(' AND ')} (its guards)` : `${describeScheme(portal.auth)} (the Portal's auth)`;
+    };
+    const scopes = (list: string[] | undefined): string => ((list ?? []).length > 0 ? `; scopes ${list!.map((s) => `\`${s}\``).join(', ')}` : '');
+    const lines: string[] = [`Portal \`${portal.id}\`:`, ''];
+    (portal.guards ?? []).forEach((g, i) => {
+      const runs = g.verbs && g.verbs.length > 0 ? `runs for ${g.verbs.map((v) => `\`${v}\``).join(', ')}` : 'runs for every verb and capability';
+      lines.push(`${i + 1}. guard \`${g.component}.${g.method}\` — ${runs}${g.auth ? `; authenticates with ${describeScheme(g.auth)}` : ''}`);
+    });
+    if ((portal.guards ?? []).length > 0) lines.push('');
+    for (const v of verbs) lines.push(`- verb \`${v.name}\`: secured by ${security(v.name)}${scopes(v.scopes)}`);
+    for (const d of capabilities) lines.push(`- capability \`${d.capability}\` (dispatched to \`${d.component}.${d.method}\`): secured by ${security(d.capability)}${scopes(d.scopes)}`);
+    const mapped = portal.errors ?? [];
+    if (mapped.length > 0) {
+      lines.push('', 'Failure mapping:', '', ...mapped.map((e) => `- \`${e.code}\` → ${e.status}${e.description ? ` — ${e.description}` : ''}`));
+    }
+    const codes = new Set(mapped.map((e) => e.code));
+    const failureOf = (compId: string, method: string): string[] => {
+      return ownFailureValues(methodsOf(compId).find((m) => m.name === method)?.returns, types);
+    };
+    const unmapped = [
+      ...verbs.map((v) => ({ who: `verb \`${v.name}\``, values: failureOf(portal.id, v.name) })),
+      ...capabilities.map((d) => ({ who: `capability \`${d.capability}\``, values: failureOf(d.component, d.method) })),
+      ...(portal.guards ?? []).filter((g) => names.some((n) => briefGuardRunsFor(g, n))).map((g) => ({ who: `guard \`${g.component}.${g.method}\``, values: failureOf(g.component, g.method) })),
+    ].map((c) => ({ ...c, values: c.values.filter((v) => !codes.has(v)) })).filter((c) => c.values.length > 0);
+    if (unmapped.length > 0) {
+      lines.push('', `Unmapped failure values (each answers the ${portal.transport ?? 'transport'}'s default failure):`, '',
+        ...unmapped.map((c) => `- ${c.who}: ${c.values.map((v) => `\`${v}\``).join(', ')}`));
+    }
+    blocks.push(...lines, '');
+  }
+  return [
+    '## Request pipeline',
+    '',
+    ...blocks,
+    'The guards run before dispatch, in the listed order, and are registered in the Portal\'s router: the router file imports each guard\'s source file (by any name: the method, its class, a default), or the guard is written in the router file itself (naming the guard method there counts as registering it). The check is an advisory notice (GUARD_UNREALIZED), never a warning — where the router does not import a guard\'s file, and unjudged where the router\'s language\'s imports do not name files (C#, Java, Go), where the router file\'s imports were not recorded (TypeScript or JavaScript read without the compiler, at pattern grade), or where no router is declared or its file is missing or unreadable; declaring a router the analysis reads (`router`, code linkage, no re-lock) lets it judge. A verb\'s narrative never calls its own guards: the pipeline runs them. A capability\'s scopes are checked like a verb\'s, before it is dispatched. A failure value answers with the status its mapping names, and an unmapped one with the transport\'s default failure.',
+  ].join('\n');
 }

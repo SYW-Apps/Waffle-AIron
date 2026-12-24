@@ -1,0 +1,33 @@
+kind: value-object
+id: notice_channel_change
+name: NoticeChannelChange
+description: >-
+  A change to the review notice settings of the instance or one project: any field may be left out
+  and keeps its value; an empty string clears a text field, an empty list clears the recipients
+  (back to the default).
+subsystem: sdd_host
+fields:
+  - name: publicUrl
+    type: string
+    description: 'Instance only: the public base URL'
+    optional: true
+  - name: webhookUrl
+    type: string
+    description: >-
+      The webhook URL (http or https); empty removes the webhook and overwrites its secret with an
+      empty value. Setting it, at either level, needs project:admin at instance scope
+    optional: true
+  - name: webhookSecret
+    type: string
+    description: >-
+      The signing secret, written to the secret repository and never answered; empty overwrites it
+      with an empty value and stops signing
+    optional: true
+  - name: recipients
+    type: list<string>
+    description: 'Project only: the user record ids notices go to; empty returns to the default'
+    optional: true
+methods: []
+sourcePath: src/server/review-notices.ts
+createdAt: '2026-12-21T22:54:08.407Z'
+updatedAt: '2026-12-21T23:04:51.228Z'

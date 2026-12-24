@@ -1,58 +1,28 @@
-import * as crypto from 'crypto';
-import { files } from '../io/index.js';
-import * as path from 'path';
 import type { IncomingMessage, ServerResponse } from 'http';
-import { signSsoState, verifySsoState, authenticateSession, verifyBuiltinAdmin, localDevSubject } from './auth.js';
-import { resolveEndpoints, buildAuthorizationUrl, exchangeCode, resolveSubject, resolveGroups } from './idp.js';
-import {
-  resolveEnabledProvider,
-  auditSignIn,
-  isInAdminGroup,
-  type SsoStatePayload,
-} from './identity.js';
-import { SSO_ADMIN_ROLE_ID, providerSetupProblem, providerNotSetUpMessage } from './types.js';
 import * as webadmin from './webadmin.js';
 import * as webproject from './webproject.js';
 import * as projectops from './projectops.js';
-import { listIdentityProviderRecords } from './policy.js';
+import * as reviewNotices from './review-notices.js';
+import type { NoticeChannelChange, NoticeChannelView, ReviewLinkTarget, ReviewNotice } from './review-notices.js';
+import type { HostedApprovalDefault } from './approval-policy.js';
 import { getHealthReport, getUsage } from './operations.js';
 import { listPendingRequests, decideRequest } from './projectlifecycle.js';
-import { UnauthenticatedError, ForbiddenError, AdminAuthError } from './errors.js';
-import { findUserByExternalSubject, upsertUser } from './users.js';
-import {
-  createWebSession,
-  removeWebSession,
-  pruneExpiredWebSessions,
-  touchWebSession,
-  listWebSessionsBySubject,
-} from './websessions.js';
-import { existingProjectRoot, listFamilyRecords, resolveProjectRoot } from './projects.js';
+import { UnauthenticatedError, ForbiddenError, AdminAuthError, commitFailureContent } from './errors.js';
+import { signInWithPassword, startSignIn, completeSignIn, signOut, signOutEverywhere, getCurrentContext, getLoginOptions, startDevSession } from './web-session.js';
+import { appDocument, getGraph, getProjectCanvas, getProjectCanvasModel, getProjectExternals, getProjectMembers, getProjectNetwork, getProjectOpenApi } from './web-graph.js';
 import * as shareadmin from './shareadmin.js';
-import { runWithProjectBinding, runWithProjectRoot } from '../utils/fs.js';
-import * as hostCore from './adapters/core.js';
-import type { FamilyMember } from '../core/index.js';
 import * as devCockpit from './dev-commands.js';
-import type { DevApproval, DevCommandResult, DevReview, DevFamilyAction, DevFamilyCommand, DevReviewDecision } from './dev-commands.js';
-import type { ReviewNote, ReviewStatus } from '../core/reviews.js';
-import * as hostSurfaces from './adapters/surfaces.js';
-import * as hostNetwork from './adapters/network.js';
-import { validateAsCompleteAsync } from './adapters/validator.js';
-import * as hostValidator from './adapters/validator.js';
-import { swaggerUiPage } from './swagger.js';
+import type { ValidationResult } from '../core/validation.js';
+import type { DevApproval, DevCommandResult, DevReviewState, DevFamilyAction, DevFamilyCommand, DevUpgradeNeed, DevOpenResult } from './dev-commands.js';
+import type { ApprovalSettings, ApprovalSettingsLevel, ApprovalSettingsOverride, DesignReview, OriginReport } from '../core/index.js';
+import type { FindingRulingRequest } from '../core/reviews.js';
 import { generateLandscape } from './landscape.js';
 import { sendJson, sendJsonTagged, setSessionCookie, clearSessionCookie, errorText } from './httpio.js';
-import * as viewCache from './view-cache.js';
-import type { CachedView } from './view-cache.js';
 import { publishNudge } from './realtime.js';
-import type { FindingsState } from '../core/canvas.js';
-import type { ValidationResult } from '../core/validation.js';
-import type { ValidationIssue } from '../core/validation.js';
 import type { TreeExportResult, TreeImportResult } from '../core/treetransfer.js';
 import type { GitBackingStatus, GitPublish } from '../git/index.js';
 import type { ProducerConfig } from '../producers/index.js';
 import type { PackImpact } from '../models/pack-impact.js';
-import type { ExternalStatus } from '../models/index.js';
-import { readExternalSource } from '../models/project.js';
 import type {
   DevStatus,
   OwnTokenSummary,
@@ -79,7 +49,6 @@ import type {
   PermissionAssignment,
   EffectivePermission,
   PolicyEvaluationResult,
-  PrincipalSubject,
   ProjectConfigView,
   ProjectProfileSelection,
   ResourceUsageSnapshot,
@@ -91,12 +60,6 @@ import type {
   ShareLinkInput,
   ShareLinkUpdate,
   UnitDisposition,
-  WebContext,
-  WebGraphModel,
-  WebGraphNode,
-  WebGraphNodeKind,
-  WebLoginOptions,
-  WebSession,
 } from './types.js';
 
 // ---------------------------------------------------------------------------
@@ -130,418 +93,7 @@ import type {
 // helper is imported from identity.ts / auth.ts / idp.ts (never duplicated).
 // ---------------------------------------------------------------------------
 
-/** Browser session lifetime: long enough for a working session, short enough to
- *  bound a stolen cookie. Authentication rejects a session past its expiry. */
-const WEB_SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 
-// ── Local developer server (`wairon dev`) conventions ────────────────────────
-//
-// The single-project dev server auto-signs a synthetic local-developer identity
-// into a session scoped to exactly ONE local project (never instance-wide), so a
-// leaked dev session can only touch that one local tree. These constants are the
-// sole source of those conventions (subject id, project id, session lifetime).
-
-/** The synthetic identity behind the local dev session: the PERSISTED
- *  boot-reserved local-developer UUID, resolved through authentication
- *  (which owns built-in subject recognition — see auth.localDevSubject; it
- *  throws when the instance identity has never been seeded). */
-function devSubject(cfg: HostConfig): PrincipalSubject {
-  return localDevSubject(cfg.dataDir);
-}
-
-/** The fixed hosted-project id the dev server registers the cwd under. */
-const DEV_PROJECT_ID = 'local';
-
-/** Dev session lifetime — long enough to span a working session and repeated
- *  `wairon dev` restarts (the dev data dir is stable per cwd, so the session is
- *  reused rather than churned), yet still bounded. */
-const DEV_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
-
-// ── Web Orchestrator ─────────────────────────────────────────────────────────
-
-/**
- * Return the pre-auth login options the login screen renders from: passwordLogin
- * = whether the built-in admin password login is configured (BOTH env-anchored
- * builtinAdminUser and builtinAdminPassword set on the host config — either
- * unset means password login is disabled), and providers = one { id, displayName }
- * entry per ENABLED identity provider read through the policy repository,
- * displayName defaulting to the provider id when the admin set none.
- * Unauthenticated by nature — a pre-auth read for the login page. The projection
- * carries ONLY provider ids and display labels (standard, safe pre-auth SSO
- * discovery); never secrets, clientIds, endpoints, or any other config. Reads
- * only; not audited.
- */
-/** The user-facing reason a provider that is not set up yet is unavailable. */
-const NOT_SET_UP_REASON = 'Not set up yet — ask an administrator';
-
-export function getLoginOptions(cfg: HostConfig): WebLoginOptions {
-  // step 1: password login is configured only when BOTH env values are set.
-  const passwordLogin = !!(cfg.builtinAdminUser && cfg.builtinAdminPassword);
-
-  // steps 2–3: read the providers through the policy repository, keep only the
-  // ENABLED ones, and project each to exactly { id, displayName } — no secret,
-  // clientId, endpoint, or any other config field ever crosses into the
-  // pre-auth payload.
-  const providers = listIdentityProviderRecords(cfg.dataDir)
-    .filter((p) => p.enabled)
-    .map((p) => {
-      const base = { id: p.id, displayName: p.displayName || p.id };
-      return providerSetupProblem(p)
-        ? { ...base, available: false, unavailableReason: NOT_SET_UP_REASON }
-        : { ...base, available: true };
-    });
-
-  return { passwordLogin, providers }; // step 4
-}
-
-/**
- * Begin a browser SSO sign-in: resolve the enabled provider, generate a nonce,
- * sign an SSO state binding providerId + nonce + redirectUri, build the provider
- * authorization URL, append a best-effort web.signin.start (info) audit event, and
- * return the authorization URL together with the nonce. The caller (the HTTP
- * portal) installs the nonce as a short-lived HttpOnly cookie so the callback can
- * prove the completing browser is the one that started — defeating login CSRF.
- * Unauthenticated by nature — no caller credential.
- */
-export async function startSignIn(
-  cfg: HostConfig,
-  providerId: string,
-  redirectUri: string,
-): Promise<{ url: string; nonce: string }> {
-  const provider = resolveEnabledProvider(cfg, providerId); // steps 1–4 (throws on unknown/disabled)
-
-  // A provider that is not set up yet starts no sign-in: audit the refusal
-  // (best-effort, no actor) and answer without echoing any supplied address.
-  if (providerSetupProblem(provider)) {
-    auditSignIn(cfg, null, 'web.signin.refused', 'warning', { target: providerId, metadata: JSON.stringify({ reason: 'provider-not-set-up' }) });
-    throw new Error(providerNotSetUpMessage(provider));
-  }
-
-  const nonce = crypto.randomBytes(16).toString('hex'); // step 5
-  const payload: SsoStatePayload = { providerId, nonce, redirectUri };
-  const state = signSsoState(JSON.stringify(payload)); // step 6
-  // step 7: resolve the provider's concrete endpoints (overrides -> discovery ->
-  // template); step 8: build the authorization URL against the front-channel endpoint.
-  const endpoints = await resolveEndpoints(provider);
-  // buildAuthorizationUrl enforces the provider's redirect allowlist, as it does
-  // on every sign-in start path.
-  const url = buildAuthorizationUrl(provider, endpoints, state, redirectUri);
-
-  // steps 9–12: best-effort append (auditSignIn wraps the try/jump/catch).
-  auditSignIn(cfg, null, 'web.signin.start', 'info', { target: providerId });
-
-  return { url, nonce }; // step 13
-}
-
-/**
- * Complete a browser SSO sign-in: verify the signed state (tampered/expired is
- * rejected), resolve the bound enabled provider, exchange the code and resolve the
- * external subject, look up the hosted user by issuer + external subject, provision
- * a first-login active user (binding the built-in sso-admin role when the verified
- * groups match adminGroupClaims) when absent, reject re-login for an existing
- * deactivated user before creating a session, refresh the sso-admin role binding
- * against the verified membership, and create a permission-free browser session
- * bound to the resolved subject (prior sessions left intact — multi-device);
- * append a best-effort web.signin (security) audit event and return the new
- * session id. Unauthenticated by nature — no caller credential.
- * `expectedNonce` is the value of the browser's SSO-nonce cookie: it MUST equal
- * the nonce inside the signed state, proving the completing browser is the one
- * that started the flow (login-CSRF defense). Async: exchangeCode does provider
- * network I/O.
- */
-export async function completeSignIn(cfg: HostConfig, state: string, code: string, expectedNonce: string | null): Promise<string> {
-  // Verify + parse the signed state (throws on a tampered or expired state).
-  const payload = JSON.parse(verifySsoState(state)) as SsoStatePayload; // steps 1–2
-  const { providerId, redirectUri } = payload;
-
-  // Bind the completing browser to the initiating one: the state's nonce must
-  // match the HttpOnly nonce cookie. A forged/replayed callback delivered to a
-  // victim carries no matching cookie (an attacker cannot set it), so it fails
-  // closed — the login-CSRF vector.
-  if (!nonceMatches(payload.nonce, expectedNonce)) {
-    throw new ForbiddenError('SSO state does not match this browser — restart sign-in');
-  }
-
-  const provider = resolveEnabledProvider(cfg, providerId); // steps 3–6
-
-  // step 7: resolve the provider endpoints (front-channel authorize + back-channel
-  // token/jwks, honoring split-horizon overrides). step 8: exchange the code
-  // (network I/O). step 9: verify the id_token against the JWKS and resolve the
-  // external subject — never leaking raw provider tokens across the boundary.
-  const endpoints = await resolveEndpoints(provider);
-  const summary = await exchangeCode(provider, endpoints, code, redirectUri);
-  const subject = await resolveSubject(provider, endpoints, summary);
-
-  // steps 10–11: read the groups claim from the SAME summary resolveSubject just
-  // verified, then decide the SSO-admin membership against adminGroupClaims.
-  const groups = resolveGroups(summary);
-  const inAdminGroup = isInAdminGroup(provider, groups);
-
-  // Look up the hosted user by issuer + external subject; provision on first login.
-  let user = findUserByExternalSubject(cfg.dataDir, subject.issuer, subject.externalSubject ?? ''); // step 12
-  if (!user) {
-    // steps 13 → 14
-    const provisioned: HostedUserRecord = {
-      id: subject.userId,
-      subject,
-      status: 'active',
-      // first-login: bind the built-in sso-admin ROLE when the verified groups
-      // match adminGroupClaims, otherwise no bindings — an admin assigns roles
-      // and grid assignments later. Permissions never live on the user record;
-      // the role resolves through permission rules (project:admin +
-      // project:create @instance, OVERRIDABLE — never the instance-admin bypass).
-      roleBindings: inAdminGroup ? [{ roleId: SSO_ADMIN_ROLE_ID }] : [],
-      createdAt: new Date().toISOString(),
-    };
-    user = upsertUser(cfg.dataDir, provisioned); // step 15
-  }
-
-  // Reject re-login for a deactivated user before creating a session. A freshly
-  // provisioned first-login record is always active, so only an existing
-  // deactivated user is rejected here.
-  if (user.status !== 'active') {
-    // steps 16–17
-    throw new ForbiddenError('deactivated user may not sign in');
-  }
-
-  // steps 18–19: refresh the sso-admin ROLE BINDING when it disagrees with the
-  // verified admin-group membership — entering the group binds the role, leaving
-  // it unbinds it on this login (server-driven, straight through the repository).
-  const bindings = user.roleBindings ?? [];
-  const hasSsoAdmin = bindings.some((b) => b.roleId === SSO_ADMIN_ROLE_ID);
-  if (hasSsoAdmin !== inAdminGroup) {
-    user = upsertUser(cfg.dataDir, {
-      ...user,
-      roleBindings: inAdminGroup
-        ? [...bindings, { roleId: SSO_ADMIN_ROLE_ID }]
-        : bindings.filter((b) => b.roleId !== SSO_ADMIN_ROLE_ID),
-    });
-  }
-
-  // Build the new WebSession (the repository mints the reserved-prefix id and
-  // stamps createdAt/lastSeenAt). The session stores NO permissions and no
-  // narrowing ('*'): authentication resolves the subject's permissionSubject
-  // (roleBindings + instanceAdmin) LIVE on every request, so revocations take
-  // effect immediately. Prior sessions are LEFT INTACT so one principal may hold
-  // concurrent sessions.
-  const session: WebSession = {
-    id: '', // web_session_repository mints a ws_-prefixed id
-    subject: user.subject,
-    projects: ['*'],
-    createdAt: '', // stamped by the registry
-    expiresAt: new Date(Date.now() + WEB_SESSION_TTL_MS).toISOString(),
-    providerId,
-  }; // step 20
-  const stored = createWebSession(cfg.dataDir, session); // step 21
-
-  // steps 22–25: best-effort security-level append. The actor carries WHO signed
-  // in; the target is the providerId (the session id is a secret credential and
-  // must never be logged — the audit sink rejects credential-shaped targets).
-  auditSignIn(cfg, user.subject, 'web.signin', 'security', { target: providerId });
-
-  return stored.id; // step 26 (the portal sets it as the session cookie)
-}
-
-// ── Built-in super-admin password sign-in ─────────────────────────────────────
-//
-// The env-anchored (WAIRON_ADMIN_USER/_PASSWORD) web login. This is the ONLY path
-// to an instance-wide *:* session: the identity orchestrator hard-reserves that
-// grant away from user records and minted tokens, so the double-wildcard exists
-// exclusively on sessions minted here (and on the master-token principal).
-
-/** Consecutive failures per username before a short lockout begins. */
-const LOGIN_THROTTLE_MAX_FAILS = 5;
-/** Lockout duration once the failure threshold is reached. */
-const LOGIN_THROTTLE_LOCKOUT_MS = 5 * 60 * 1000; // 5 minutes
-
-/** Transient, in-memory failed-attempt state per presented username. A module-level
- *  Map — deliberately NOT a store: it holds no authoritative state, is lost on
- *  restart, and exists only as a minimal anti-bruteforce speed bump. */
-const loginThrottle = new Map<string, { fails: number; lockedUntil: number }>();
-
-/** Clear the transient login throttle. Test hook only (mirrors __clearIdpCaches). */
-export function __resetLoginThrottle(): void {
-  loginThrottle.clear();
-}
-
-/**
- * Sign the built-in super-admin in with the env-configured username + password.
- * Consult the minimal in-memory failed-attempt throttle first (~5 consecutive
- * failures lock the username out for a short window; attempts during the lockout
- * are rejected outright). Verify BOTH values via authentication's
- * constant-time verifyBuiltinAdmin (unset env = password login disabled, always
- * fails). On failure, record the attempt and reject as unauthenticated. On
- * success, clear the throttle entry and create a browser session bound to the
- * stable built-in super-admin subject carrying the single instance-wide
- * super-admin grant ({projectId '*', permissions ['*']}) — the ONLY *:* in the
- * system. Appends a best-effort web.signin.password (security) audit event and
- * returns the new session id (the portal sets it as the session cookie).
- */
-export function signInWithPassword(cfg: HostConfig, user: string, password: string): string {
-  const key = String(user ?? '');
-  const now = Date.now();
-
-  // steps 1–2: an active lockout rejects outright, without consulting credentials.
-  const entry = loginThrottle.get(key);
-  if (entry && entry.lockedUntil > now) {
-    throw new UnauthenticatedError();
-  }
-  // A lockout that has lapsed resets the counter (fresh window).
-  if (entry && entry.lockedUntil !== 0 && entry.lockedUntil <= now) {
-    loginThrottle.delete(key);
-  }
-
-  // step 3: constant-time verification of BOTH values (null on mismatch/disabled).
-  const subject = verifyBuiltinAdmin(cfg, user, password);
-  if (!subject) {
-    // steps 4–6: record the failure (starting a short lockout at the threshold)
-    // and reject — the same rejection for a wrong credential and disabled login.
-    const fails = (loginThrottle.get(key)?.fails ?? 0) + 1;
-    loginThrottle.set(key, {
-      fails,
-      lockedUntil: fails >= LOGIN_THROTTLE_MAX_FAILS ? now + LOGIN_THROTTLE_LOCKOUT_MS : 0,
-    });
-    throw new UnauthenticatedError();
-  }
-
-  // step 7: success clears the throttle. The session stores NO permissions —
-  // the subject IS the persisted built-in super-admin, so authentication
-  // resolves instanceAdmin (the permission-rules bypass) live at authentication.
-  loginThrottle.delete(key);
-  const session: WebSession = {
-    id: '', // web_session_repository mints a ws_-prefixed id
-    subject,
-    projects: ['*'],
-    createdAt: '', // stamped by the registry
-    expiresAt: new Date(now + WEB_SESSION_TTL_MS).toISOString(),
-  };
-  const stored = createWebSession(cfg.dataDir, session); // step 8
-
-  // steps 9–12: best-effort security-level append (no credential-shaped target).
-  auditSignIn(cfg, subject, 'web.signin.password', 'security');
-
-  return stored.id; // step 13 (the portal sets it as the session cookie)
-}
-
-/**
- * End a browser session: remove it by id, opportunistically prune all
- * already-expired sessions (housekeeping on the sign-out write path), and append a
- * best-effort web.signout (info) audit event. Never resolves the session (the id is
- * a secret credential), so the event carries no raw session id.
- */
-export function signOut(cfg: HostConfig, sessionId: string): void {
-  removeWebSession(cfg.dataDir, sessionId); // step 1
-  pruneExpiredWebSessions(cfg.dataDir, new Date().toISOString()); // step 2
-
-  // steps 3–6: best-effort append.
-  auditSignIn(cfg, null, 'web.signout', 'info');
-  // step 7: return once removed.
-}
-
-/**
- * Resolve the session to a Principal via the single auth authority's session
- * bridge (an expired/absent session is rejected), record activity by touching
- * lastSeenAt to now, and assemble the slim WebContext. Reads only; not audited.
- */
-export function getCurrentContext(cfg: HostConfig, sessionId: string): WebContext {
-  const principal = authenticateSession(cfg.dataDir, sessionId); // step 1
-  if (!principal.authenticated) throw new UnauthenticatedError();
-
-  touchWebSession(cfg.dataDir, sessionId, new Date().toISOString()); // step 2
-
-  // step 3: the coarse instance-admin flag comes from the resolved permission
-  // subject (the env-anchored super-admin / master / devMode subject — the
-  // permission-rules bypass). The context carries NO permission projections: the client
-  // lists projects via /web/projects (permission-rules-filtered server-side) and drives
-  // delegated/SSO admin chrome from its project:admin visible scopes.
-  return {
-    subject: principal.subject ?? { userId: principal.tokenId, kind: 'service', issuer: 'local' },
-    isAdmin: principal.permissionSubject?.instanceAdmin === true,
-    // local signals the reused client to hide the tenancy/login chrome. It is the
-    // server posture (cfg.devMode), never a session property — only the local
-    // developer server sets it, so the hosted UI always sees local=false.
-    local: !!cfg.devMode,
-  }; // step 4
-}
-
-/**
- * Mint (or reuse) the local-developer session for the single-project dev server and
- * return its id. REFUSED unless the server is in local developer mode (cfg.devMode)
- * — this is the ONLY unauthenticated session-minting path and it exists solely for
- * `wairon dev` (loopback, auth off). The session is bound to the persisted
- * boot-reserved local-developer subject, narrowed to the ONE local project; it
- * carries NO permissions of its own — authentication resolves THIS subject's
- * permissionSubject (instanceAdmin = full local access) live at authentication.
- * Reuses an existing dev session rather than churning the store on every
- * cookieless hit.
- */
-export function startDevSession(cfg: HostConfig): string {
-  // steps 1–2: never mint a dev session in a hosted deployment.
-  if (!cfg.devMode) {
-    throw new Error('dev session is only available under wairon dev (devMode)');
-  }
-
-  // step 3: drop already-expired sessions BEFORE looking for one to reuse — an aged-out
-  // dev session must never be handed back as a dead credential (the dev UI would land
-  // on a login screen that devMode configures no login method for).
-  pruneExpiredWebSessions(cfg.dataDir, new Date().toISOString());
-
-  // step 4: list the surviving (live) sessions for the synthetic local-developer subject.
-  const dev = devSubject(cfg);
-  const existing = listWebSessionsBySubject(cfg.dataDir, dev.userId);
-
-  // steps 5–6: reuse a live dev session (no churn).
-  if (existing.length > 0) {
-    return existing[0].id;
-  }
-
-  // step 7: build a new session bound to the local-developer subject, narrowed to
-  // the one local project (never instance-wide '*'); the session stores NO
-  // permissions — authentication resolves them live from the subject identity.
-  const session: WebSession = {
-    id: '', // web_session_repository mints a ws_-prefixed id
-    subject: dev,
-    projects: [DEV_PROJECT_ID],
-    createdAt: '', // stamped by the registry
-    expiresAt: new Date(Date.now() + DEV_SESSION_TTL_MS).toISOString(),
-  };
-  const stored = createWebSession(cfg.dataDir, session); // step 8
-
-  return stored.id; // step 9
-}
-
-/**
- * Return the live level-of-detail graph for the requested tier and detail level by
- * delegating to the web graph orchestrator, which authenticates the session and
- * scopes the result.
- */
-export function getGraph(
-  cfg: HostConfig,
-  sessionId: string,
-  tier: string,
-  projectId: string,
-  level: number,
-): Promise<WebGraphModel> {
-  return getWebGraph(cfg, sessionId, tier, projectId, level); // step 1 (delegate)
-}
-
-/**
- * Return the interactive architecture canvas HTML for the requested project by
- * delegating to the web graph orchestrator, which authenticates the session and
- * scopes the result to the principal's authorized projects.
- */
-export function getProjectCanvas(cfg: HostConfig, sessionId: string, projectId: string): string {
-  return getWebProjectCanvas(cfg, sessionId, projectId); // step 1 (delegate)
-}
-
-/**
- * Return one authorized project's canvas model (data, not HTML) by delegating to
- * the web graph orchestrator, which authenticates the session and scopes the
- * result to the principal's authorized projects.
- */
-export function getProjectCanvasModel(cfg: HostConfig, sessionId: string, projectId: string): Promise<unknown> {
-  return getWebProjectCanvasModel(cfg, sessionId, projectId); // step 1 (delegate)
-}
 
 /**
  * Return what did not load of the local development server's family, by
@@ -560,22 +112,71 @@ function memberOf(body: Record<string, unknown> | undefined | null): string | un
   return member;
 }
 
-/** Forward the session to the dev cockpit orchestrator: the pending review requests of the served project and its member projects. */
-export function getDevReviews(cfg: HostConfig, sessionId: string): DevReview[] {
-  return devCockpit.reviews(cfg, sessionId); // step 1 (call)
+/** Forward the session to the dev cockpit orchestrator: what the reviewing human is shown for the served project, or a direct member project's. */
+export function getDevReview(cfg: HostConfig, sessionId: string, member?: string): DevReviewState {
+  return devCockpit.review(cfg, sessionId, member); // step 1 (call)
 }
 
-/** Forward the session and the decoded arguments to the dev cockpit orchestrator: the human's decision on a review request. */
-export function decideDevReview(
+/** Forward the session to the dev cockpit orchestrator: the human's Approve of the design as it stands. */
+export function approveDevDesign(cfg: HostConfig, sessionId: string, member?: string): DesignReview {
+  return devCockpit.approve(cfg, sessionId, member); // step 1 (call)
+}
+
+/** The rulings a review rule route's body names: a non-empty list of { index, reason? }, each index a 0-based finding position. */
+function rulingsOf(body: Record<string, unknown> | undefined | null): FindingRulingRequest[] {
+  const raw = body?.rulings;
+  if (!Array.isArray(raw) || raw.length === 0) throw new Error('rulings must be a non-empty list of { index, reason? }');
+  return raw.map((r, i): FindingRulingRequest => {
+    if (r === null || typeof r !== 'object' || Array.isArray(r)) throw new Error(`rulings[${i}] must be an object { index, reason? }`);
+    const v = r as Record<string, unknown>;
+    if (typeof v.index !== 'number' || !Number.isInteger(v.index) || v.index < 0) throw new Error(`rulings[${i}].index must be a 0-based finding position`);
+    if (v.reason !== undefined && v.reason !== null && typeof v.reason !== 'string') throw new Error(`rulings[${i}].reason must be text`);
+    return typeof v.reason === 'string' && v.reason.trim() !== '' ? { index: v.index, reason: v.reason } : { index: v.index };
+  });
+}
+
+/** The recorded time of the agent review a review rule route's body names. */
+function reviewedAtOf(body: Record<string, unknown> | undefined | null): string {
+  const at = body?.reviewedAt;
+  if (typeof at !== 'string' || at === '') throw new Error('reviewedAt must be the recorded time of the agent review the page showed');
+  return at;
+}
+
+/** A refusal of the core review (a stale review, an unknown position, no agent review) as a 409 naming its code; anything else rethrown. */
+function sendReviewRefusal(res: ServerResponse, err: unknown): void {
+  if (err instanceof Error && err.name === 'ReviewError') {
+    sendJson(res, 409, { error: err.message, code: (err as Error & { code?: string }).code });
+    return;
+  }
+  throw err;
+}
+
+/** Forward the session, the review's recorded time, the rulings, undo and the member to the dev cockpit orchestrator: the page's Ignore and Undo. */
+export function ruleDevFindings(
   cfg: HostConfig,
   sessionId: string,
-  id: string,
-  outcome: ReviewStatus,
-  comment?: string,
-  notes?: ReviewNote[],
+  reviewedAt: string,
+  rulings: FindingRulingRequest[],
+  undo?: boolean,
   member?: string,
-): Promise<DevReviewDecision> {
-  return devCockpit.decide(cfg, sessionId, id, outcome, comment, notes, member); // step 1 (call)
+): DesignReview {
+  return devCockpit.ruleFindings(cfg, sessionId, reviewedAt, rulings, undo, member); // step 1 (call)
+}
+
+/** Forward the session to the dev cockpit orchestrator: the approval settings in force for the served project. */
+export function getDevApprovalSettings(cfg: HostConfig, sessionId: string): ApprovalSettings {
+  return devCockpit.settings(cfg, sessionId); // step 1 (call)
+}
+
+/** Forward the session and the decoded arguments to the dev cockpit orchestrator: change the approval settings. */
+export function setDevApprovalSettings(
+  cfg: HostConfig,
+  sessionId: string,
+  level: ApprovalSettingsLevel,
+  change: ApprovalSettingsOverride,
+  reset?: boolean,
+): ApprovalSettings {
+  return devCockpit.configure(cfg, sessionId, level, change, reset); // step 1 (call)
 }
 
 /** Forward the session to the dev cockpit orchestrator: the served project's approval state. */
@@ -583,9 +184,34 @@ export function getDevApproval(cfg: HostConfig, sessionId: string): DevApproval 
   return devCockpit.approval(cfg, sessionId); // step 1 (call)
 }
 
+/** Forward the session and the fields flag to the dev cockpit orchestrator: the served project's origin diff, for the dev page's Origin tab. */
+export function getDevOrigin(cfg: HostConfig, sessionId: string, fields?: boolean): OriginReport {
+  return devCockpit.origin(cfg, sessionId, fields); // step 1 (call)
+}
+
+/** Forward the session to the dev cockpit orchestrator: the served project's findings as the lock judges them, computed on the validation thread. */
+export function getDevFindings(cfg: HostConfig, sessionId: string): Promise<ValidationResult> {
+  return devCockpit.findings(cfg, sessionId); // step 1 (call)
+}
+
 /** Forward the session and the decoded arguments to the dev cockpit orchestrator: run one command the CLI handed the server. */
-export function runDevCommand(cfg: HostConfig, sessionId: string, command: string, subsystem?: string, member?: string): Promise<DevCommandResult> {
-  return devCockpit.run(cfg, sessionId, command, subsystem, member); // step 1 (call)
+export function runDevCommand(cfg: HostConfig, sessionId: string, command: string, member?: string): Promise<DevCommandResult> {
+  return devCockpit.run(cfg, sessionId, command, member); // step 1 (call)
+}
+
+/** Forward the session to the dev cockpit orchestrator: the trees an older major wrote, or null when none. */
+export function getDevUpgrade(cfg: HostConfig, sessionId: string): DevUpgradeNeed | null {
+  return devCockpit.upgradeNeed(cfg, sessionId); // step 1 (call)
+}
+
+/** Forward the session and the decoded flag to the dev cockpit orchestrator: the upgrade's report, or the upgrade itself. */
+export function runDevUpgrade(cfg: HostConfig, sessionId: string, report: boolean): Promise<DevCommandResult> {
+  return devCockpit.upgrade(cfg, sessionId, report); // step 1 (call)
+}
+
+/** Forward the session and the decoded file and line to the dev cockpit orchestrator: open the file in the developer's editor. */
+export function openDevSource(cfg: HostConfig, sessionId: string, file: string, line?: number): Promise<DevOpenResult> {
+  return devCockpit.openSource(cfg, sessionId, file, line); // step 1 (call)
 }
 
 /** Forward the session and the decoded family command to the dev cockpit orchestrator: a preview, or the change itself. */
@@ -593,562 +219,8 @@ export function runDevFamilyCommand(cfg: HostConfig, sessionId: string, command:
   return devCockpit.family(cfg, sessionId, command); // step 1 (call)
 }
 
-/**
- * Return one authorized project's relation health — its externals status, one
- * entry per external — by delegating to the web graph orchestrator, which
- * authenticates the session and scopes the read to the caller's reach.
- */
-export function getProjectExternals(cfg: HostConfig, sessionId: string, projectId: string): ExternalStatus[] {
-  return getWebProjectExternals(cfg, sessionId, projectId); // step 1 (delegate)
-}
 
-/**
- * Return the members one authorized project declares by delegating to the web graph
- * orchestrator, which authenticates the session and scopes the read to the caller's reach.
- */
-export function getProjectMembers(cfg: HostConfig, sessionId: string, projectId: string): FamilyMember[] {
-  return getWebProjectMembers(cfg, sessionId, projectId); // step 1 (delegate)
-}
 
-/**
- * Return one authorized project's network view — its declared networks, the
- * workloads inside them, the gateways and the allowed flows per workload pair,
- * derived from the design — by delegating to the web graph orchestrator, which
- * authenticates the session and scopes the read to the caller's reach.
- */
-export function getProjectNetwork(cfg: HostConfig, sessionId: string, projectId: string): hostNetwork.NetworkViewModel {
-  return getWebProjectNetwork(cfg, sessionId, projectId); // step 1 (delegate)
-}
-
-/**
- * Return one authorized project's API explorer page by delegating to the web
- * graph orchestrator, which authenticates the session, scopes the project and
- * chooses between the explorer and the index of the project's APIs.
- */
-export function getProjectOpenApi(cfg: HostConfig, sessionId: string, projectId: string, portalId?: string): string {
-  return getWebProjectOpenApi(cfg, sessionId, projectId, portalId); // step 1 (delegate)
-}
-
-/**
- * Revoke every browser session belonging to the caller's principal (sign out on
- * all devices/tabs): resolve the presented session to a Principal (an expired or
- * absent session yields an unauthenticated principal → idempotent no-op), remove
- * all of that subject's sessions, and append a best-effort web.signout.all
- * (security) audit event.
- */
-export function signOutEverywhere(cfg: HostConfig, sessionId: string): void {
-  const principal = authenticateSession(cfg.dataDir, sessionId); // step 1
-  if (!principal.authenticated) {
-    // steps 2–3: nothing to revoke.
-    return;
-  }
-
-  const subject = principal.subject ?? { userId: principal.tokenId, kind: 'service', issuer: 'local' };
-  const sessions = listWebSessionsBySubject(cfg.dataDir, subject.userId); // step 4
-  for (const session of sessions) {
-    // steps 5–6
-    removeWebSession(cfg.dataDir, session.id);
-  }
-
-  // steps 7–10: best-effort security-level append. The actor carries the subject;
-  // no session id is logged (the audit sink rejects credential-shaped targets).
-  auditSignIn(cfg, subject, 'web.signout.all', 'security');
-  // step 11: return, all of the principal's sessions revoked.
-}
-
-// ── Web Graph Orchestrator ─────────────────────────────────────────────────────
-
-/**
- * Resolve the session to a Principal (rejecting an expired/absent session as
- * unauthenticated). For tier 'landscape', delegate to the landscape orchestrator's
- * already-scoped generation (presenting the session id as the credential per the
- * auth bridge) and reshape the LandscapeGraphModel into a level-of-detail
- * WebGraphModel. For tier 'project', resolve+bind the requested project's isolated
- * root within the principal's authorized set (cross-project → Forbidden), project
- * its spec tree at the requested level, overlay validator issues as per-node issue
- * counts, and return it. An unknown tier is rejected.
- */
-export async function getWebGraph(
-  cfg: HostConfig,
-  sessionId: string,
-  tier: string,
-  projectId: string,
-  level: number,
-): Promise<WebGraphModel> {
-  const principal = authenticateSession(cfg.dataDir, sessionId); // step 1
-  if (!principal.authenticated) throw new UnauthenticatedError();
-
-  switch (tier) {
-    // step 2
-    case 'landscape': {
-      // step 3: present the session id as the credential (the auth bridge — a
-      // session resolves to a Principal exactly like a bearer). The landscape
-      // orchestrator applies its own landscape:read scoping.
-      const landscape = generateLandscape(cfg, sessionId, 'instance');
-      return reshapeLandscapeGraph(landscape, level); // steps 4–5
-    }
-    case 'project': {
-      // step 6: authorize on the RESOLVED, org-unit-aware mcp:read scope — the
-      // same scoped set the web project orchestrator lists. The flat
-      // principal.projects projection carries a literal '*' for a unit-scoped
-      // '*'+orgUnitId grant, so the authorized-set bind alone would read
-      // ANOTHER tenant's spec tree; the scoped project list bounds a unit
-      // grant to its subtree. Then resolve+bind the project's isolated root
-      // (out-of-scope, unknown, and inactive all yield the same Forbidden — no
-      // existence leak).
-      if (!webproject.listProjects(cfg, sessionId).some((r) => r.id === projectId)) {
-        throw new ForbiddenError('project not authorized or unknown');
-      }
-      const root = resolveProjectRoot(cfg.dataDir, principal, projectId);
-      if (!root) {
-        throw new ForbiddenError('project not authorized or unknown');
-      }
-      // Steps 7-9: the graph kept for this project and level, if any.
-      const key = 'graph\u0000' + projectId + '\u0000' + String(level);
-      const kept = viewCache.read(key);
-      // Step 10: nothing changed since it was built with the gate's current findings.
-      if (kept?.current) return kept.model as WebGraphModel; // step 21
-      return runWithProjectRoot(root, async () => {
-        const version = viewCache.version(); // step 11
-        const graph = hostCore.buildProjectGraph(level); // step 12
-        // Step 13: the gate, waited for at most a moment; a gate that fails fails the read, as before.
-        const gate = validateAsCompleteAsync();
-        const drawn = await findingsWithin(gate, kept, 'throw'); // step 14
-        // Step 15: overlay and stamp.
-        const model: WebGraphModel = { ...overlayProjectIssues(graph, drawn.issues, projectId, level), findingsState: drawn.state };
-        // Steps 16-17: kept current only when its findings are and nothing changed while it was built.
-        viewCache.write(key, { model, issues: drawn.issues, current: drawn.state === 'current' && viewCache.version() === version });
-        // Steps 18-19: a gate still running nudges the page when it answers.
-        if (drawn.state !== 'current') nudgeWhenAnswered(gate, projectId);
-        return model; // step 20
-      });
-    }
-    default:
-      throw new Error('unsupported graph tier'); // step 22
-  }
-}
-
-/**
- * Render ONE authorized project's interactive architecture canvas as a
- * self-contained HTML string, reusing the SAME engine as the static
- * `wairon diagram --format canvas` export (renderCanvasHtml: Cytoscape layout,
- * edge routing, type-ERD/database views, search, resizable details sidebar) —
- * NOT a second renderer. Resolve the session to a Principal (an expired/absent
- * session is unauthenticated), resolve+bind the requested project's isolated root
- * within the principal's authorized set (an out-of-scope or unknown project
- * resolves to null → Forbidden, no existence leak), then render the 'canvas'
- * diagram over the bound spec tree via the host core adapter.
- */
-export function getWebProjectCanvas(cfg: HostConfig, sessionId: string, projectId: string): string {
-  const principal = authenticateSession(cfg.dataDir, sessionId); // step 1
-  if (!principal.authenticated) throw new UnauthenticatedError();
-
-  // step 2: authorize on the RESOLVED, org-unit-aware mcp:read scope (the same
-  // scoped set the web project orchestrator lists — a unit-scoped '*'+orgUnitId
-  // grant projects a flat '*' into principal.projects and must NOT render
-  // another tenant's canvas), then resolve+bind within the principal's
-  // authorized set.
-  if (!webproject.listProjects(cfg, sessionId).some((r) => r.id === projectId)) {
-    throw new ForbiddenError('project not authorized or unknown');
-  }
-  const root = resolveProjectRoot(cfg.dataDir, principal, projectId);
-  if (!root) {
-    throw new ForbiddenError('project not authorized or unknown');
-  }
-
-  // Steps 5-6: the family's relation health, read within the caller's reach —
-  // the listed projects, exactly as the canvas model and the Relations tab read,
-  // so a member or producer outside it is unavailable, never read and never ok.
-  const listed = webproject.listProjects(cfg, sessionId);
-  const relations = runWithProjectBinding(root, readReach(cfg, projectId, root, listed), () => hostValidator.familyRelations());
-  // Step 7: render the interactive canvas over the bound tree, each consumption
-  // edge carrying its relation's health.
-  return runWithProjectRoot(root, () => hostCore.renderDiagram('canvas', relations));
-}
-
-/**
- * The full CanvasModel (data, not HTML) for one authorized project — the JSON
- * sibling of getWebProjectCanvas. Same scoped authorization: authenticate the
- * session, confirm the project is in the caller's resolved mcp:read set (cross-
- * project → Forbidden), bind its isolated root, and build the model over the
- * bound tree. Consumed by the web app's in-React canvas renderer so it mounts the
- * shared renderer directly instead of iframing the static HTML.
- */
-export async function getWebProjectCanvasModel(cfg: HostConfig, sessionId: string, projectId: string): Promise<unknown> {
-  const principal = authenticateSession(cfg.dataDir, sessionId);
-  if (!principal.authenticated) throw new UnauthenticatedError();
-  if (!webproject.listProjects(cfg, sessionId).some((r) => r.id === projectId)) {
-    throw new ForbiddenError('project not authorized or unknown');
-  }
-  const root = resolveProjectRoot(cfg.dataDir, principal, projectId);
-  if (!root) {
-    throw new ForbiddenError('project not authorized or unknown');
-  }
-  // Steps 5-6: the family's relation health, read within the caller's reach —
-  // the listed projects, exactly as the Relations tab reads — so a member or
-  // producer outside it is unavailable, never ok.
-  const listed = webproject.listProjects(cfg, sessionId);
-  // Steps 6-7: the model kept for this project and this reach (the reach decides the relation
-  // health and the project links, so callers with different reach never share one).
-  const key = 'canvas\u0000' + projectId + '\u0000' + listed.map((r) => r.id).sort().join(',');
-  const kept = viewCache.read(key);
-  // Step 8: nothing changed since it was built with the gate's current findings.
-  if (kept?.current) return kept.model; // step 22
-  const version = viewCache.version(); // step 9
-  const relations = runWithProjectBinding(root, readReach(cfg, projectId, root, listed), () => hostValidator.familyRelations()); // step 10
-  // Step 11: the owner's gate, off the serving thread, waited for at most a moment, so a cold run
-  // holds up neither this read nor the server's other requests and its live connections.
-  const gate = runWithProjectRoot(root, () => hostValidator.validateProjectAsync());
-  // Step 12: a gate that cannot run draws no findings rather than fail the read, as the build itself does.
-  const drawn = await findingsWithin(gate, kept, 'none');
-  // Step 13: the model, each consumption edge carrying its relation's health, drawn
-  // with the step-12 findings so the build runs no gate of its own.
-  const built = runWithProjectRoot(root, () => hostCore.buildCanvasDataModel(relations, drawn.issues));
-  // Steps 14-16: the family canvas — a member project node is linked to its
-  // member's record, and an external project node to the hosted record its
-  // external names, only when the caller may read that record; any other node
-  // stays unlinked (no id leaks).
-  const readable = new Set(listed.map((r) => r.id));
-  const members = new Set(listFamilyRecords(cfg.dataDir, projectId).filter((r) => r.parentProjectId !== undefined).map((r) => r.id));
-  const hostedOf = externalRecords(runWithProjectRoot(root, () => hostCore.loadProjectConfig()));
-  const model = withProjectLinks(built, (node) => {
-    const id = node.external ? hostedOf.get(node.id) : node.id;
-    if (id === undefined || !readable.has(id)) return undefined;
-    return node.external || members.has(id) ? id : undefined;
-  });
-  model.findingsState = drawn.state;
-  // Steps 17-18: kept current only when its findings are and nothing changed while it was built.
-  viewCache.write(key, { model, issues: drawn.issues, current: drawn.state === 'current' && viewCache.version() === version });
-  // Steps 19-20: a gate still running nudges the page when it answers.
-  if (drawn.state !== 'current') nudgeWhenAnswered(gate, projectId);
-  return model; // step 21
-}
-
-/** How long a read waits for the gate before it draws the last known findings. */
-export const GATE_WAIT_MS = 1500;
-
-/** The findings a view is drawn with, and how current they are. */
-export interface DrawnFindings {
-  issues: ValidationIssue[];
-  state: FindingsState;
-}
-
-/**
- * The gate's findings, as current, when it answers within GATE_WAIT_MS; else the kept view's
- * findings, as stale, or none, as pending. A gate that fails within the wait draws no findings
- * ('none') or fails the read ('throw').
- */
-export async function findingsWithin(gate: Promise<ValidationResult>, kept: CachedView | undefined, onFailure: 'none' | 'throw'): Promise<DrawnFindings> {
-  const late = Symbol('late');
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const wait = new Promise<typeof late>((resolve) => {
-    timer = setTimeout(() => resolve(late), GATE_WAIT_MS);
-  });
-  const answer = gate.then(
-    (v) => v.issues,
-    (err: unknown) => {
-      if (onFailure === 'throw') throw err;
-      return [] as ValidationIssue[];
-    },
-  );
-  try {
-    const first = await Promise.race([answer, wait]);
-    if (first !== late) return { issues: first, state: 'current' };
-  } finally {
-    if (timer !== undefined) clearTimeout(timer);
-  }
-  // The late answer is awaited by nudgeWhenAnswered; its failure is no unhandled rejection.
-  answer.catch(() => undefined);
-  return kept ? { issues: kept.issues, state: 'stale' } : { issues: [], state: 'pending' };
-}
-
-/** When a gate the read left running answers (or fails), nudge the project's channel without outdating the kept views. */
-function nudgeWhenAnswered(gate: Promise<unknown>, projectId: string): void {
-  const nudge = (): void => publishNudge('project:' + projectId);
-  gate.then(nudge, nudge);
-}
-
-/**
- * web_graph_orchestrator.outdate — every kept view stops being current, keeping each view
- * and its findings. The realtime change publication calls it before each change nudge.
- */
-export function outdateViews(): void {
-  viewCache.outdate(); // step 1
-} // step 2
-
-/** Each declared external's alias → the hosted record its `source.hosted` names. */
-function externalRecords(config: { externals?: Record<string, { source?: unknown } | null> } | null): Map<string, string> {
-  const out = new Map<string, string>();
-  for (const [alias, decl] of Object.entries(config?.externals ?? {})) {
-    // Either form of the source: `hosted:<id>` or { hosted }.
-    const hosted = readExternalSource(decl?.source).source?.hosted;
-    if (hosted !== undefined) out.set(alias, hosted);
-  }
-  return out;
-}
-
-/** The canvas model with each project node carrying the record id `linkOf` answers for it — only one the caller may read. */
-function withProjectLinks<T>(model: T, linkOf: (node: { id: string; external?: boolean }) => string | undefined): T {
-  const m = model as { subsystems?: { id: string; project?: boolean; external?: boolean; recordId?: string }[] };
-  if (!Array.isArray(m.subsystems)) return model;
-  return {
-    ...model,
-    subsystems: m.subsystems.map((s) => {
-      const recordId = s.project ? linkOf(s) : undefined;
-      return recordId !== undefined ? { ...s, recordId } : s;
-    }),
-  } as T;
-}
-
-/**
- * Relation health for ONE authorized project: its externals status, each
- * declared external's pin compared with its live producer, read over the
- * project's root bound with the caller's reach — the family above it only when
- * the caller may read the family root, a hosted producer only when the caller
- * may read that record. Unavailable is never a pass.
- */
-export function getWebProjectExternals(cfg: HostConfig, sessionId: string, projectId: string): ExternalStatus[] {
-  // Step 1.
-  const principal = authenticateSession(cfg.dataDir, sessionId);
-  if (!principal.authenticated) throw new UnauthenticatedError();
-  // Step 2.
-  const readable = webproject.listProjects(cfg, sessionId);
-  if (!readable.some((r) => r.id === projectId)) throw new ForbiddenError('project not authorized or unknown');
-  // Step 3.
-  const root = resolveProjectRoot(cfg.dataDir, principal, projectId);
-  if (!root) throw new ForbiddenError('project not authorized or unknown');
-  // Steps 4-6: bound with the caller's reach — the caller must gate on reach itself.
-  return runWithProjectBinding(root, readReach(cfg, projectId, root, readable), () => hostSurfaces.getExternalsStatus());
-}
-
-/**
- * The members ONE authorized project declares, one row per member (a part with its
- * subsystems, a member project, each with its storage), read from the family graph
- * under the project's root without validating: same scoped authorization as
- * getWebProjectExternals.
- */
-export function getWebProjectMembers(cfg: HostConfig, sessionId: string, projectId: string): FamilyMember[] {
-  // Step 1.
-  const principal = authenticateSession(cfg.dataDir, sessionId);
-  if (!principal.authenticated) throw new UnauthenticatedError();
-  // Step 2.
-  const readable = webproject.listProjects(cfg, sessionId);
-  if (!readable.some((r) => r.id === projectId)) throw new ForbiddenError('project not authorized or unknown');
-  // Step 3.
-  const root = resolveProjectRoot(cfg.dataDir, principal, projectId);
-  if (!root) throw new ForbiddenError('project not authorized or unknown');
-  // Step 4.
-  return runWithProjectBinding(root, readReach(cfg, projectId, root, readable), () => hostCore.familyMembers());
-}
-
-/**
- * The network view of ONE authorized project, derived from the design: same
- * scoped authorization and reach as getWebProjectExternals — the family above
- * the project is composed only when its root is listed too.
- */
-export function getWebProjectNetwork(cfg: HostConfig, sessionId: string, projectId: string): hostNetwork.NetworkViewModel {
-  // Step 1.
-  const principal = authenticateSession(cfg.dataDir, sessionId);
-  if (!principal.authenticated) throw new UnauthenticatedError();
-  // Step 2.
-  const readable = webproject.listProjects(cfg, sessionId);
-  if (!readable.some((r) => r.id === projectId)) throw new ForbiddenError('project not authorized or unknown');
-  // Step 3.
-  const root = resolveProjectRoot(cfg.dataDir, principal, projectId);
-  if (!root) throw new ForbiddenError('project not authorized or unknown');
-  // Steps 4-6: bound with the caller's reach, the view read over it.
-  return runWithProjectBinding(root, readReach(cfg, projectId, root, readable), () => hostNetwork.view({}));
-}
-
-/** The caller's read reach around a project: its family root (when readable) and a hosted record lookup over its readable records. */
-function readReach(cfg: HostConfig, projectId: string, root: string, readable: HostedProjectRecord[]): { topRoot: string; parentReach: boolean; hostedLookup: (id: string) => string | null } {
-  const ids = new Set(readable.map((r) => r.id));
-  const familyRoot = listFamilyRecords(cfg.dataDir, projectId)[0];
-  const parentReach = familyRoot !== undefined && ids.has(familyRoot.id);
-  return {
-    topRoot: parentReach ? familyRoot.rootPath : root,
-    parentReach,
-    hostedLookup: (id) => (ids.has(id) ? existingProjectRoot(cfg.dataDir, id) : null),
-  };
-}
-
-/**
- * An interactive Swagger UI page for one authorized project's public surface.
- * Same scoped authorization as the canvas. The OWNER sees the FULL surface
- * (audience 'project' ceiling — every gateway entry), unlike a public share link,
- * which projects only the external surface.
- */
-export function getWebProjectOpenApi(cfg: HostConfig, sessionId: string, projectId: string, portalId?: string): string {
-  const principal = authenticateSession(cfg.dataDir, sessionId);
-  if (!principal.authenticated) throw new UnauthenticatedError();
-  if (!webproject.listProjects(cfg, sessionId).some((r) => r.id === projectId)) {
-    throw new ForbiddenError('project not authorized or unknown');
-  }
-  const root = resolveProjectRoot(cfg.dataDir, principal, projectId);
-  if (!root) throw new ForbiddenError('project not authorized or unknown');
-  const result = runWithProjectRoot(root, () => hostSurfaces.exportSurface('project', 'openapi')) as {
-    rendered?: string;
-    renderedSet?: { portalId: string; name: string; document: string }[];
-  };
-  // One named spec per public portal. Fall back to the single `rendered` doc.
-  const specs = result.renderedSet ?? (result.rendered ? [{ portalId: '', name: projectId, document: result.rendered }] : []);
-  // Never serve an EMPTY explorer, and never substitute a DIFFERENT API for the
-  // one that was asked for — both misrepresent what this project publishes. An
-  // unknown spec lands on the index of the APIs that actually exist.
-  if (specs.length === 0) return openApiIndexPage(projectId, []);
-  if (portalId) {
-    const sel = specs.find((s) => s.portalId === portalId);
-    return sel ? swaggerUiPage(sel.document, sel.name) : openApiIndexPage(projectId, specs);
-  }
-  if (specs.length === 1) return swaggerUiPage(specs[0].document, specs[0].name);
-  // Multiple public portals ⇒ separate APIs. List them rather than merge.
-  return openApiIndexPage(projectId, specs);
-}
-
-/** A landing page listing a multi-portal project's per-portal OpenAPI specs — each
- *  a separate API (own document + auth), opened via ?spec=<portalId>. */
-function openApiIndexPage(projectId: string, specs: { portalId: string; name: string }[]): string {
-  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
-  const items = specs
-    .map((s) => `<li><a href="/web/openapi?projectId=${encodeURIComponent(projectId)}&spec=${encodeURIComponent(s.portalId)}">${esc(s.name)}</a> <code>${esc(s.portalId)}</code></li>`)
-    .join('');
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(projectId)} — API specs</title>`
-    + `<style>body{font-family:system-ui,sans-serif;max-width:680px;margin:48px auto;padding:0 20px;color:#e6e6e6;background:#161616}`
-    + `h1{font-size:20px}a{color:#6ea8fe;text-decoration:none}a:hover{text-decoration:underline}li{margin:10px 0}code{color:#8a94a6;font-size:12px;margin-left:8px}</style></head>`
-    + `<body><h1>${esc(projectId)} — API specs</h1>`
-    + (specs.length
-      ? `<p>This project exposes ${specs.length} separate public APIs, each with its own OpenAPI document and auth:</p><ul>${items}</ul>`
-      : `<p>This project publishes no HTTP API — no public portal exposes one.</p>`)
-    + `</body></html>`;
-}
-
-/**
- * Reshape an already-scoped LandscapeGraphModel into a level-of-detail
- * WebGraphModel: orgUnit → kind 'unit' at level 0 (carrying its parent unit as
- * parentId, derived from the hierarchy edges), project → kind 'project' at level 0,
- * publicInterface → kind 'interface' at level 2. Keep only nodes at or below the
- * requested detail level and carry the landscape edges over: a relation edge
- * (relationId set) whose publishedInterface endpoint was dropped by the cutoff is
- * retargeted to that interface's owning project node — one edge per relation — so
- * cross-project relations stay visible at the project level of detail; any other
- * edge touching a dropped node is dropped. Stamp tier 'landscape', scope 'instance'.
- */
-function reshapeLandscapeGraph(model: LandscapeGraphModel, level: number): WebGraphModel {
-  const unitNodeIds = new Set(model.nodes.filter((n) => n.nodeKind === 'orgUnit').map((n) => n.id));
-  // A unit's parent is the source of the hierarchy ('contains') edge whose target
-  // is that unit and whose source is itself a unit node.
-  const parentOf = new Map<string, string>();
-  for (const e of model.edges) {
-    if (unitNodeIds.has(e.to) && unitNodeIds.has(e.from)) parentOf.set(e.to, e.from);
-  }
-
-  const nodes: WebGraphNode[] = [];
-  for (const n of model.nodes) {
-    let kind: WebGraphNodeKind;
-    let nodeLevel: number;
-    if (n.nodeKind === 'orgUnit') {
-      kind = 'unit';
-      nodeLevel = 0;
-    } else if (n.nodeKind === 'project') {
-      kind = 'project';
-      nodeLevel = 0;
-    } else if (n.nodeKind === 'publicInterface') {
-      kind = 'interface';
-      nodeLevel = 2;
-    } else {
-      continue; // an unrecognized landscape node kind is not projected
-    }
-    const node: WebGraphNode = { id: n.id, label: n.label, kind, level: nodeLevel };
-    if (n.projectId !== undefined) node.projectId = n.projectId;
-    if (n.status !== undefined) node.status = n.status;
-    // Carry actionability through: a breadcrumb ancestor renders read-only.
-    if (n.actionable !== undefined) node.actionable = n.actionable;
-    const parentId = parentOf.get(n.id);
-    if (parentId !== undefined) node.parentId = parentId;
-    nodes.push(node);
-  }
-
-  const kept = nodes.filter((n) => n.level <= level);
-  const keptIds = new Set(kept.map((n) => n.id));
-  const projectNodeIdByProject = new Map<string, string>();
-  const interfaceOwnerProject = new Map<string, string>();
-  for (const n of model.nodes) {
-    if (n.projectId === undefined) continue;
-    if (n.nodeKind === 'project') projectNodeIdByProject.set(n.projectId, n.id);
-    else if (n.nodeKind === 'publicInterface') interfaceOwnerProject.set(n.id, n.projectId);
-  }
-  // A dropped endpoint retargets to its owning project node only for relation
-  // edges — publishes/hierarchy edges to filtered nodes stay dropped.
-  const retarget = (endpoint: string): string | undefined => {
-    if (keptIds.has(endpoint)) return endpoint;
-    const owner = interfaceOwnerProject.get(endpoint);
-    const projectNode = owner === undefined ? undefined : projectNodeIdByProject.get(owner);
-    return projectNode !== undefined && keptIds.has(projectNode) ? projectNode : undefined;
-  };
-  const edges: WebGraphModel['edges'] = [];
-  for (const e of model.edges) {
-    if (keptIds.has(e.from) && keptIds.has(e.to)) {
-      edges.push(e);
-      continue;
-    }
-    if (e.relationId === undefined) continue;
-    const from = retarget(e.from);
-    const to = retarget(e.to);
-    if (from === undefined || to === undefined || from === to) continue;
-    edges.push({ ...e, from, to });
-  }
-
-  return {
-    tier: 'landscape',
-    nodes: kept,
-    edges,
-    level,
-    generatedAt: new Date().toISOString(),
-    scope: 'instance',
-  };
-}
-
-/**
- * Overlay validator issues onto a project graph's nodes as per-node issueCounts
- * (errors and warnings) and, apart from them, noticeCounts (notices),
- * grouping each issue by the component/spec id it references, and stamp tier
- * 'project', scope = the project id, level = the requested level, generatedAt = now.
- */
-function overlayProjectIssues(
-  graph: WebGraphModel,
-  issues: ValidationIssue[],
-  projectId: string,
-  level: number,
-): WebGraphModel {
-  const counts = new Map<string, number>();
-  const noticeCounts = new Map<string, number>();
-  for (const issue of issues) {
-    const id = issue.specId;
-    if (!id) continue;
-    // A notice is never a failing issue: counted apart, so a node holding only
-    // notices is not drawn with the error pill.
-    const into = issue.severity === 'notice' ? noticeCounts : counts;
-    into.set(id, (into.get(id) ?? 0) + 1);
-  }
-  const nodes = graph.nodes.map((n) => {
-    const count = counts.get(n.id);
-    const notices = noticeCounts.get(n.id);
-    if (count === undefined && notices === undefined) return n;
-    return {
-      ...n,
-      ...(count !== undefined ? { issueCount: count } : {}),
-      ...(notices !== undefined ? { noticeCount: notices } : {}),
-    };
-  });
-  return {
-    ...graph,
-    nodes,
-    tier: 'project',
-    scope: projectId,
-    level,
-    generatedAt: new Date().toISOString(),
-  };
-}
 
 // ── Web Portal (HTTP, DATA plane) ──────────────────────────────────────────────
 //
@@ -1185,11 +257,6 @@ function clearNonceCookie(secure: boolean): string {
   return `${WEB_SSO_NONCE_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secure ? '; Secure' : ''}`;
 }
 
-/** Constant-time equality for the two hex nonces (absent cookie fails closed). */
-function nonceMatches(a: string | null, b: string | null): boolean {
-  if (!a || !b || a.length !== b.length) return false;
-  return crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
-}
 
 /**
  * Serve the unified web UI client application shell for the requested path. No
@@ -1222,30 +289,6 @@ function nonceMatches(a: string | null, b: string | null): boolean {
  * viewport with no chrome.
  */
 /**
- * Locate the built, self-contained React web UI (dist/webapp.html, produced by
- * `npm run build:web` + scripts/embed-web.mjs) and return its HTML, or null when
- * it is not present. Resolved from __dirname with the same candidate-path pattern
- * the canvas templates use, so it works from the bundled dist entry, the CLI
- * entry, and `tsx` dev (reading web/dist directly). A cheap read-through — the
- * app document is fetched once per navigation, so no caching is warranted.
- */
-function loadReactBundle(): string | null {
-  const candidates = [
-    path.resolve(__dirname, 'webapp.html'), // dist/index.js -> dist/webapp.html
-    path.resolve(__dirname, '..', 'webapp.html'), // dist/cli/index.js -> dist/webapp.html
-    path.resolve(__dirname, '..', '..', 'web', 'dist', 'index.html'), // tsx dev: src/server -> web/dist
-  ];
-  for (const candidate of candidates) {
-    try {
-      if (files.exists(candidate)) return files.readText(candidate);
-    } catch {
-      /* try the next candidate */
-    }
-  }
-  return null;
-}
-
-/**
  * Serve the web application document. Prefers the built React single-page bundle
  * (dist/webapp.html); during the migration, when that bundle is absent it falls
  * back to the legacy hand-written shell so the UI is never broken. The React app
@@ -1253,7 +296,7 @@ function loadReactBundle(): string | null {
  * is returned for every /web app path — the SPA renders the matching view.
  */
 export function serveApp(pathname: string): string {
-  const bundle = loadReactBundle();
+  const bundle = appDocument();
   if (bundle) return bundle;
   return serveLegacyApp(pathname);
 }
@@ -1942,7 +985,7 @@ details.adv summary { cursor:pointer; color:var(--dim); font-size:12px; margin-b
   }
   $('btnValidate').addEventListener('click', function () {
     var insp = $('insp'); insp.innerHTML = '<div class="hint">Validating…</div>';
-    mcp('sdd_validate_tree', {}).then(function (res) {
+    mcp('sdd_validate_tree', { all: true }).then(function (res) {
       // sdd_validate_tree answers with three lists — errors, warnings, notices;
       // this view used to read an "issues" list the tool never sends, so it
       // reported every tree clean.
@@ -2428,7 +1471,7 @@ details.adv summary { cursor:pointer; color:var(--dim); font-size:12px; margin-b
   // The permission model's role templates. Built-in reserved roles (e.g.
   // sso-admin) are intrinsic — the server refuses to create/edit/delete them, so
   // only admin-defined roles are listed here.
-  var CAPS = ['project:read', 'project:create', 'project:write', 'project:admin', 'approval:decide'];
+  var CAPS = ['project:read', 'project:create', 'project:write', 'project:admin', 'approval:decide', 'share:create', 'stage:promote'];
   var VALUES = ['yes', 'approval', 'no', 'inherit'];
   function renderRolesPanel(el) {
     el.innerHTML = '<div class="hint">Loading…</div>';
@@ -3621,6 +2664,113 @@ function opsSetExposure(cfg: HostConfig, sessionId: string, policy: HostExposure
   return projectops.setExposurePolicy(cfg, sessionId, policy);
 }
 
+// ── Review notices (session-scoped /web/inbox, /web/review-links/<token>, /web/review-notice-channels) ──
+
+/** The caller's review notices; forwards to review_notice_orchestrator.inbox. */
+function getInbox(cfg: HostConfig, sessionId: string): ReviewNotice[] {
+  return reviewNotices.inbox(cfg, sessionId);
+}
+
+/** Take one notice out of the caller's inbox; forwards to review_notice_orchestrator.dismiss. */
+function dismissInboxEntry(cfg: HostConfig, sessionId: string, noticeId: string): void {
+  reviewNotices.dismiss(cfg, sessionId, noticeId);
+}
+
+/** Where a review link leads; forwards to review_notice_orchestrator.openLink. */
+function openReviewLink(cfg: HostConfig, sessionId: string, token: string): ReviewLinkTarget {
+  return reviewNotices.openLink(cfg, sessionId, token);
+}
+
+/** The review notice settings of the instance or a project; forwards to review_notice_orchestrator.channels. */
+function getReviewNoticeChannels(cfg: HostConfig, sessionId: string, projectId?: string): NoticeChannelView {
+  return reviewNotices.channels(cfg, sessionId, projectId);
+}
+
+/** Change the review notice settings of the instance or a project; forwards to review_notice_orchestrator.configureChannels. */
+function setReviewNoticeChannels(cfg: HostConfig, sessionId: string, change: NoticeChannelChange, projectId?: string): NoticeChannelView {
+  return reviewNotices.configureChannels(cfg, sessionId, change, projectId);
+}
+
+/** A notice channel change as the request body states it: each field of the right type, or a refusal naming it. */
+function noticeChannelChangeOf(value: unknown): NoticeChannelChange {
+  const raw = bodyObject(value, 'change');
+  const change: NoticeChannelChange = {};
+  const text = (value: unknown, field: string): string | undefined => {
+    if (value === undefined) return undefined;
+    if (typeof value !== 'string') throw new Error(`change.${field} must be a string`);
+    return value;
+  };
+  const publicUrl = text(raw.publicUrl, 'publicUrl');
+  const webhookUrl = text(raw.webhookUrl, 'webhookUrl');
+  const webhookSecret = text(raw.webhookSecret, 'webhookSecret');
+  if (publicUrl !== undefined) change.publicUrl = publicUrl;
+  if (webhookUrl !== undefined) change.webhookUrl = webhookUrl;
+  if (webhookSecret !== undefined) change.webhookSecret = webhookSecret;
+  if (raw.recipients !== undefined) {
+    if (!Array.isArray(raw.recipients) || !raw.recipients.every((r) => typeof r === 'string')) {
+      throw new Error('change.recipients must be a list of user ids');
+    }
+    change.recipients = raw.recipients as string[];
+  }
+  return change;
+}
+
+// ── Review and approval settings (session-scoped /web/projects/review*, /web/projects/approval-settings, /web/admin/approval-default) ──
+
+/** What the human reviewing a project's design is shown; forwards to web_project_orchestrator.review. */
+function getProjectReview(cfg: HostConfig, sessionId: string, projectId: string): DevReviewState {
+  return webproject.review(cfg, sessionId, projectId);
+}
+
+/** The human's Approve of a project's design as it stands; forwards to web_project_orchestrator.approve. */
+function approveProjectDesign(cfg: HostConfig, sessionId: string, projectId: string): DesignReview {
+  return webproject.approve(cfg, sessionId, projectId);
+}
+
+/** Ignore or (with undo) restore findings of a project's agent review; forwards to web_project_orchestrator.ruleFindings. */
+function ruleProjectFindings(
+  cfg: HostConfig,
+  sessionId: string,
+  projectId: string,
+  reviewedAt: string,
+  rulings: FindingRulingRequest[],
+  undo?: boolean,
+): DesignReview {
+  return webproject.ruleFindings(cfg, sessionId, projectId, reviewedAt, rulings, undo);
+}
+
+/** The approval settings in force for a project; forwards to web_project_orchestrator.approvalSettings. */
+function getProjectApprovalSettings(cfg: HostConfig, sessionId: string, projectId: string): ApprovalSettings {
+  return webproject.approvalSettings(cfg, sessionId, projectId);
+}
+
+/** Change a project's own approval settings; forwards to web_project_orchestrator.configureApprovalSettings. */
+function setProjectApprovalSettings(
+  cfg: HostConfig,
+  sessionId: string,
+  projectId: string,
+  change: ApprovalSettingsOverride,
+  reset?: boolean,
+): ApprovalSettings {
+  return webproject.configureApprovalSettings(cfg, sessionId, projectId, change, reset);
+}
+
+/** Read the instance approval default; forwards to project_ops_orchestrator.getApprovalDefault. */
+function adminGetApprovalDefault(cfg: HostConfig, sessionId: string): HostedApprovalDefault {
+  return projectops.getApprovalDefault(cfg, sessionId);
+}
+
+/** Change the instance approval default; forwards to project_ops_orchestrator.setApprovalDefault. */
+function adminSetApprovalDefault(cfg: HostConfig, sessionId: string, change: HostedApprovalDefault, reset?: boolean): HostedApprovalDefault {
+  return projectops.setApprovalDefault(cfg, sessionId, change, reset);
+}
+
+/** The fields a request body states as an object, or a refusal naming the field. */
+function bodyObject(value: unknown, what: string): Record<string, unknown> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new Error(`${what} must be an object`);
+  return value as Record<string, unknown>;
+}
+
 /**
  * Route one web UI request to the orchestrator and write the HTTP response,
  * managing the session cookie on the response. Owns its own error → status mapping
@@ -3669,7 +2819,7 @@ export async function handleWebRequest(
     // POST /web/sso/start  { providerId, redirectUri } → { url }; also installs the
     // short-lived HttpOnly nonce cookie that binds this browser to the flow.
     if (req.method === 'POST' && parts.length === 3 && parts[1] === 'sso' && parts[2] === 'start') {
-      const started = await startSignIn(cfg, body?.providerId as string, body?.redirectUri as string);
+      const started = await startSignIn(cfg, body?.providerId as string, body?.redirectUri as string, body?.silent === true);
       res.writeHead(200, {
         'content-type': 'application/json',
         'set-cookie': setNonceCookie(started.nonce, ctx.secureCookie),
@@ -3681,6 +2831,19 @@ export async function handleWebRequest(
     // GET /web/sso/callback?state=&code= → require the nonce cookie to match the
     // signed state, then set the session cookie, clear the nonce cookie, land on /.
     if (req.method === 'GET' && parts.length === 3 && parts[1] === 'sso' && parts[2] === 'callback') {
+      // The provider answered with an error instead of a code (login_required after a
+      // silent start, access_denied): no session is created, and the browser returns to
+      // the login screen with the reason — never an error page.
+      const providerError = url.searchParams.get('error');
+      if (providerError && !url.searchParams.get('code')) {
+        const reason = /^[a-z_]{1,64}$/.test(providerError) ? providerError : 'sign_in_failed';
+        res.writeHead(302, {
+          'set-cookie': clearNonceCookie(ctx.secureCookie),
+          location: `/?sso_error=${encodeURIComponent(reason)}`,
+        });
+        res.end();
+        return;
+      }
       const newSessionId = await completeSignIn(
         cfg,
         url.searchParams.get('state') ?? '',
@@ -3773,37 +2936,78 @@ export async function handleWebRequest(
       return sendJson(res, 200, getDevStatus(cfg, sessionId));
     }
 
-    // The dev cockpit's routes — DEV MODE ONLY, mounted nowhere else: the served project's pending
-    // review requests, the human's decision on one, and the commands the CLI handed the server.
+    // The dev cockpit's routes — DEV MODE ONLY, mounted nowhere else: the served project's review,
+    // the human's Approve, the approval settings, and the commands the CLI handed the server.
     // The session is authenticated by the orchestrator exactly as the other /web routes are.
-    // GET /web/dev/reviews → the pending review requests.
-    if (cfg.devMode === true && req.method === 'GET' && parts.length === 3 && parts[1] === 'dev' && parts[2] === 'reviews') {
-      return sendJson(res, 200, getDevReviews(cfg, sessionId));
+    // GET /web/dev/review?member= → what the reviewing human is shown.
+    if (cfg.devMode === true && req.method === 'GET' && parts.length === 3 && parts[1] === 'dev' && parts[2] === 'review') {
+      const member = new URL(req.url ?? '/', 'http://local').searchParams.get('member');
+      return sendJson(res, 200, getDevReview(cfg, sessionId, member === null || member === '' ? undefined : member));
+    }
+    // GET /web/dev/approval-settings → the approval settings in force, each with its level.
+    if (cfg.devMode === true && req.method === 'GET' && parts.length === 3 && parts[1] === 'dev' && parts[2] === 'approval-settings') {
+      return sendJson(res, 200, getDevApprovalSettings(cfg, sessionId));
+    }
+    // POST /web/dev/approval-settings { level, change, reset? } → the settings now in force.
+    if (cfg.devMode === true && req.method === 'POST' && parts.length === 3 && parts[1] === 'dev' && parts[2] === 'approval-settings') {
+      const level = String(body?.level ?? '');
+      if (level !== 'project' && level !== 'machine') throw new Error('level must be "project" or "machine"');
+      const change = body?.change;
+      if (change === null || typeof change !== 'object' || Array.isArray(change)) throw new Error('change must be an object');
+      return sendJson(res, 200, setDevApprovalSettings(cfg, sessionId, level, change as ApprovalSettingsOverride, body?.reset === true));
+    }
+    // POST /web/dev/review/approve { member? } → the human's approval, as recorded.
+    if (cfg.devMode === true && req.method === 'POST' && parts.length === 4 && parts[1] === 'dev' && parts[2] === 'review' && parts[3] === 'approve') {
+      return sendJson(res, 200, approveDevDesign(cfg, sessionId, memberOf(body)));
+    }
+    // POST /web/dev/review/rule { reviewedAt, rulings: [{ index, reason? }], undo?, member? } → the review as now stored.
+    if (cfg.devMode === true && req.method === 'POST' && parts.length === 4 && parts[1] === 'dev' && parts[2] === 'review' && parts[3] === 'rule') {
+      let ruled: DesignReview;
+      try {
+        ruled = ruleDevFindings(cfg, sessionId, reviewedAtOf(body), rulingsOf(body), body?.undo === true, memberOf(body));
+      } catch (err) {
+        return sendReviewRefusal(res, err);
+      }
+      // The review pages open on the served project read it again.
+      publishNudge('project:local');
+      return sendJson(res, 200, ruled);
+    }
+    // GET /web/dev/origin?fields=1 → the served project's origin diff (the dev page's Origin tab), with the field view when asked.
+    if (cfg.devMode === true && req.method === 'GET' && parts.length === 3 && parts[1] === 'dev' && parts[2] === 'origin') {
+      return sendJson(res, 200, getDevOrigin(cfg, sessionId, url.searchParams.get('fields') === '1'));
+    }
+    // GET /web/dev/findings → the served project's findings as the lock judges them, off the serving thread.
+    if (cfg.devMode === true && req.method === 'GET' && parts.length === 3 && parts[1] === 'dev' && parts[2] === 'findings') {
+      return sendJson(res, 200, await getDevFindings(cfg, sessionId));
     }
     // GET /web/dev/approval → the served project's approval state (the lock bar and the lock confirmation).
     if (cfg.devMode === true && req.method === 'GET' && parts.length === 3 && parts[1] === 'dev' && parts[2] === 'approval') {
       return sendJson(res, 200, getDevApproval(cfg, sessionId));
     }
-    // POST /web/dev/reviews/decide { id, outcome, comment?, notes?, member? } → { request, lock? }.
-    if (cfg.devMode === true && req.method === 'POST' && parts.length === 4 && parts[1] === 'dev' && parts[2] === 'reviews' && parts[3] === 'decide') {
-      return sendJson(res, 200, await decideDevReview(
-        cfg,
-        sessionId,
-        String(body?.id ?? ''),
-        String(body?.outcome ?? '') as ReviewStatus,
-        typeof body?.comment === 'string' ? body.comment : undefined,
-        Array.isArray(body?.notes) ? (body.notes as ReviewNote[]) : undefined,
-        memberOf(body),
-      ));
-    }
-    // POST /web/dev/commands { command, subsystem?, member? } → { command, ok, output }.
+    // POST /web/dev/commands { command, member? } → { command, ok, output }.
     if (cfg.devMode === true && req.method === 'POST' && parts.length === 3 && parts[1] === 'dev' && parts[2] === 'commands') {
       return sendJson(res, 200, await runDevCommand(
         cfg,
         sessionId,
         String(body?.command ?? ''),
-        typeof body?.subsystem === 'string' && body.subsystem !== '' ? body.subsystem : undefined,
         memberOf(body),
+      ));
+    }
+    // GET /web/dev/upgrade → { trees, runningMajor, uncommitted, command } | null.
+    if (cfg.devMode === true && req.method === 'GET' && parts.length === 3 && parts[1] === 'dev' && parts[2] === 'upgrade') {
+      return sendJson(res, 200, getDevUpgrade(cfg, sessionId));
+    }
+    // POST /web/dev/upgrade { report } → { command, ok, output }.
+    if (cfg.devMode === true && req.method === 'POST' && parts.length === 3 && parts[1] === 'dev' && parts[2] === 'upgrade') {
+      return sendJson(res, 200, await runDevUpgrade(cfg, sessionId, body?.report === true));
+    }
+    // POST /web/dev/open { file, line? } → { opened, editor?, reason? }.
+    if (cfg.devMode === true && req.method === 'POST' && parts.length === 3 && parts[1] === 'dev' && parts[2] === 'open') {
+      return sendJson(res, 200, await openDevSource(
+        cfg,
+        sessionId,
+        typeof body?.file === 'string' ? body.file : '',
+        typeof body?.line === 'number' && Number.isInteger(body.line) ? body.line : undefined,
       ));
     }
     // POST /web/dev/family { action, args, options, report } → { command, ok, output }. The orchestrator
@@ -3848,6 +3052,30 @@ export async function handleWebRequest(
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
       res.end(html);
       return;
+    }
+
+    // ── Review notices (any signed-in user; settings by their administrators) ──
+    // GET /web/inbox → the caller's review notices.
+    if (req.method === 'GET' && parts.length === 2 && parts[1] === 'inbox') {
+      return sendJson(res, 200, { notices: getInbox(cfg, sessionId) });
+    }
+    // POST /web/inbox/dismiss { noticeId } → take one notice out of the caller's inbox.
+    if (req.method === 'POST' && parts.length === 3 && parts[1] === 'inbox' && parts[2] === 'dismiss') {
+      dismissInboxEntry(cfg, sessionId, String(body?.noticeId ?? ''));
+      return sendJson(res, 200, { ok: true });
+    }
+    // GET /web/review-links/<token> → where a review link leads (project:read over its project).
+    if (req.method === 'GET' && parts.length === 3 && parts[1] === 'review-links') {
+      return sendJson(res, 200, openReviewLink(cfg, sessionId, parts[2]));
+    }
+    // GET /web/review-notice-channels?projectId= → the settings of the instance (none) or a project.
+    if (req.method === 'GET' && parts.length === 2 && parts[1] === 'review-notice-channels') {
+      return sendJson(res, 200, getReviewNoticeChannels(cfg, sessionId, url.searchParams.get('projectId') || undefined));
+    }
+    // POST /web/review-notice-channels { change, projectId? } → change them (audited); the secret is write-only.
+    if (req.method === 'POST' && parts.length === 2 && parts[1] === 'review-notice-channels') {
+      const projectId = typeof body?.projectId === 'string' && body.projectId !== '' ? body.projectId : undefined;
+      return sendJson(res, 200, setReviewNoticeChannels(cfg, sessionId, noticeChannelChangeOf(body?.change), projectId));
     }
 
     // ── Agent-token self-service (any signed-in user) ────────────────────────
@@ -3897,9 +3125,43 @@ export async function handleWebRequest(
           ),
         );
       }
-      // POST /web/projects/lock { projectId } — lock (approval:decide over the project) or, for a writer, request it; decided by the lifecycle orchestrator.
+      // POST /web/projects/lock { projectId } — the lock, an action: refused naming what is missing until the design is approved on its review page.
       if (req.method === 'POST' && parts.length === 3 && parts[2] === 'lock') {
         return sendJson(res, 200, projectLock(cfg, sessionId, String(body?.projectId ?? '')));
+      }
+      // GET /web/projects/review?projectId= — what the human reviewing the design is shown (project:read).
+      if (req.method === 'GET' && parts.length === 3 && parts[2] === 'review') {
+        return sendJson(res, 200, getProjectReview(cfg, sessionId, projectIdParam(url)));
+      }
+      // POST /web/projects/review/approve { projectId } — the human's Approve (approval:decide over the project).
+      if (req.method === 'POST' && parts.length === 4 && parts[2] === 'review' && parts[3] === 'approve') {
+        const approvedProject = String(body?.projectId ?? '');
+        const review = approveProjectDesign(cfg, sessionId, approvedProject);
+        // The review pages open on this project (another reviewer's, an agent's wait) read it again.
+        publishNudge('project:' + approvedProject);
+        return sendJson(res, 200, review);
+      }
+      // POST /web/projects/review/rule { projectId, reviewedAt, rulings: [{ index, reason? }], undo? } — Ignore / Undo (approval:decide over the project).
+      if (req.method === 'POST' && parts.length === 4 && parts[2] === 'review' && parts[3] === 'rule') {
+        const ruledProject = String(body?.projectId ?? '');
+        let ruled: DesignReview;
+        try {
+          ruled = ruleProjectFindings(cfg, sessionId, ruledProject, reviewedAtOf(body), rulingsOf(body), body?.undo === true);
+        } catch (err) {
+          return sendReviewRefusal(res, err);
+        }
+        // The review pages open on this project (another reviewer's, an agent's wait) read it again.
+        publishNudge('project:' + ruledProject);
+        return sendJson(res, 200, ruled);
+      }
+      // GET /web/projects/approval-settings?projectId= — the settings in force, each with its level (project:read).
+      if (req.method === 'GET' && parts.length === 3 && parts[2] === 'approval-settings') {
+        return sendJson(res, 200, getProjectApprovalSettings(cfg, sessionId, projectIdParam(url)));
+      }
+      // POST /web/projects/approval-settings { projectId, change, reset? } — the project's own override (project:admin).
+      if (req.method === 'POST' && parts.length === 3 && parts[2] === 'approval-settings') {
+        const change = bodyObject(body?.change, 'change') as ApprovalSettingsOverride;
+        return sendJson(res, 200, setProjectApprovalSettings(cfg, sessionId, String(body?.projectId ?? ''), change, body?.reset === true));
       }
       // POST /web/projects/destroy { id } — deregister (project:destroy scope).
       if (req.method === 'POST' && parts.length === 3 && parts[2] === 'destroy') {
@@ -4246,6 +3508,15 @@ export async function handleWebRequest(
       if (req.method === 'POST' && parts.length === 3 && parts[2] === 'exposure') {
         return sendJson(res, 200, opsSetExposure(cfg, sessionId, body as HostExposurePolicy));
       }
+      // GET /web/admin/approval-default — the instance approval default (instance-level project:admin).
+      if (req.method === 'GET' && parts.length === 3 && parts[2] === 'approval-default') {
+        return sendJson(res, 200, adminGetApprovalDefault(cfg, sessionId));
+      }
+      // POST /web/admin/approval-default { change, reset? } — change it (audited).
+      if (req.method === 'POST' && parts.length === 3 && parts[2] === 'approval-default') {
+        const change = bodyObject(body?.change, 'change') as HostedApprovalDefault;
+        return sendJson(res, 200, adminSetApprovalDefault(cfg, sessionId, change, body?.reset === true));
+      }
       // GET /web/admin/git-backing — the container-level backup bindings in reach.
       if (req.method === 'GET' && parts.length === 3 && parts[2] === 'git-backing') {
         return sendJson(res, 200, { bindings: opsListGitBacking(cfg, sessionId) });
@@ -4369,6 +3640,10 @@ export async function handleWebRequest(
     }
     // A lock that refused before writing anything is a conflict with the tree's state.
     if (err instanceof Error && err.name === 'LockRefusedError') return sendJson(res, 409, { error: err.message });
+    // A tree import whose commit failed (and was undone) answers its cause and
+    // leftovers as data: { code: COMMIT_FAILED, cause, leftovers }.
+    const commitFailure = commitFailureContent(err);
+    if (commitFailure) return sendJson(res, 500, commitFailure);
     const msg = errorText(err);
     if (/unsupported graph tier/i.test(msg)) return sendJson(res, 400, { error: msg });
     if (/not found|unknown/i.test(msg)) return sendJson(res, 404, { error: msg });

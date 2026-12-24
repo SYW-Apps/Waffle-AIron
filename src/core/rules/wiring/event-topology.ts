@@ -71,7 +71,7 @@ export const eventTopologyRule: SddRule = {
   description:
     'Bipartite completeness of the declared pub/sub graph: every topic a component emits (emits declarations, MessageBus publish endpoints) must have at least one subscriber (subscribesTo declarations, MessageBus subscribe endpoints), and every subscription must have at least one source. Pairing is by exact topic name, and a topic is reported once per component however many declarations bind it there. Trees that declare no event edges see nothing — the rule costs request/response systems zero noise. Warnings + lint.allow: a topic produced for (or consumed from) an EXTERNAL system is a legitimate, declarable exception.',
   codes: [
-    { code: 'UNCONSUMED_TOPIC', defaultSeverity: 'warning', summary: 'Topic is emitted but nothing in the tree subscribes to it' },
+    { code: 'UNCONSUMED_TOPIC', defaultSeverity: 'warning', summary: "Topic is emitted but nothing in the tree subscribes to it; measures onSpec, the component's unconsumed topics this run (cap 20), for a lint allow's `while`", measures: [{ name: 'onSpec', summary: "How many of this component's topics this run reports UNCONSUMED_TOPIC for, covered or not", cap: 20 }] },
     { code: 'UNSOURCED_SUBSCRIPTION', defaultSeverity: 'warning', summary: 'Topic is subscribed to but nothing in the tree emits it' },
   ],
   check(ctx) {
@@ -81,8 +81,10 @@ export const eventTopologyRule: SddRule = {
     const emittedTopics = new Set(emitters.map(e => e.topic));
     const subscribedTopics = new Set(subscribers.map(s => s.topic));
 
-    for (const e of emitters) {
-      if (subscribedTopics.has(e.topic)) continue;
+    const unconsumed = emitters.filter((e) => !subscribedTopics.has(e.topic));
+    const perComponent = new Map<string, number>();
+    for (const e of unconsumed) perComponent.set(e.compId, (perComponent.get(e.compId) ?? 0) + 1);
+    for (const e of unconsumed) {
       ctx.addIssue(
         'warning',
         'UNCONSUMED_TOPIC',
@@ -91,6 +93,8 @@ export const eventTopologyRule: SddRule = {
         ctx.isComponentDraft(e.compId),
         undefined,
         { at: e.topic },
+        undefined,
+        { onSpec: perComponent.get(e.compId) ?? 0 },
       );
     }
     for (const s of subscribers) {

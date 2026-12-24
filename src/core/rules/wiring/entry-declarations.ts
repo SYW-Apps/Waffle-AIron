@@ -27,7 +27,7 @@ export const entryDeclarationsRule: SddRule = {
         ctx.addIssue(
           'error',
           'ENTRY_ON_NON_PORTAL',
-          `${at !== undefined ? `Method "${at}" on ${comp.componentType}` : comp.componentType} "${comp.id}" declares an entry (invokedBy kind entry), but only a Portal verb is entered by callers outside the design. A hook the process's own runtime calls (a composition root, timer, signal or framework callback) declares kind runtime; an outside caller of this component needs a Portal in front of it.`,
+          `${at !== undefined ? `Method "${at}" on ${comp.componentType}` : comp.componentType} "${comp.id}" declares an entry (invokedBy kind entry), but only a Portal verb is entered by callers outside the design. A hook the process's own runtime calls (a composition root, timer, signal or framework callback) declares kind runtime; an outside caller of this component needs a Portal in front of it. An outside caller is a person at a terminal, a browser, another program or an AI tool: add a Portal that serves it and declare the entry on that Portal's verb, with the transport that caller uses (CLI for a command a person runs, HTTP for a browser or another service, InProcess for a library linked into another program), never runtime.`,
           specId,
           draft,
           undefined,

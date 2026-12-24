@@ -1,0 +1,559 @@
+id: agent_resolver_impl
+name: Agent Topology Resolver Implementation
+description: Concrete implementation resolving dynamic agent topology from spec loaders.
+contract: iagent_resolver
+sourcePath: src/core/agent_resolver.ts
+methods:
+  - name: resolveAgentTopology
+    narrative:
+      - stepNumber: 1
+        description: Load system spec
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadSystemSpec
+      - stepNumber: 2
+        description: >-
+          Load subsystem specs and keep only THIS layer's LOCAL subsystems — a member project's
+          subsystem carries its project key as a :: prefix and belongs to the member's own layer,
+          not this one
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadSubsystemSpecs
+      - stepNumber: 3
+        description: Load component specs
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadComponentSpecs
+      - stepNumber: 4
+        description: Load interface specs
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadInterfaceSpecs
+      - stepNumber: 5
+        description: Load implementation specs
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadImplementationSpecs
+      - stepNumber: 6
+        description: >-
+          Load type specs: the sourcePaths of the types a subsystem owns (a type's own and its
+          methods') are code locations its owner fences, and those of the types whose componentClass
+          a component is are its implementer's
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadTypeSpecs
+      - stepNumber: 7
+        description: >-
+          Load the component-variant registry (the dynamic layer on top of packs), so each
+          owner/implementer can carry its variant-tagged components' guidance + same-variant
+          siblings
+        type: call
+        targetComponent: variant_registry_adapter
+        targetMethod: loadProjectVariants
+      - stepNumber: 8
+        description: >-
+          Render each owner/implementer's variant guidance through the variant registry, so the
+          generated agent and the MCP spec-read path emit the SAME text from one implementation
+          rather than two copies kept in step by hand.
+        type: call
+        targetComponent: variant_registry_adapter
+        targetMethod: composeVariantGuidance
+      - stepNumber: 9
+        description: >-
+          Read the project configuration through the project config repository: its enabled targets,
+          stamped on every record.
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: load
+      - stepNumber: 10
+        description: >-
+          Read the declared domains through the topology repository's facade, so a domain the
+          repository declares but the spec tree does not model still gets an owner — domains are a
+          superset of subsystems, which is the whole reason this read exists
+        type: call
+        targetComponent: topology_repository
+        targetMethod: loadConfig
+      - stepNumber: 11
+        description: >-
+          For each member the bound root declares directly, bind the member's own root and collect
+          the ids of the agents ITS layer resolves (its architect, its owners and implementers, and
+          its own members' delegating owners — never expanding those further), each qualified
+          `<alias>::<agentId>`. Ids only: nothing of the member's agents is rendered here, and the
+          walk stops at one level, so this layer's topology stays proportional to itself
+        type: local
+      - stepNumber: 12
+        description: Ask the spec loader where each local subsystem's spec lives, for its owner's ownedPaths
+        type: call
+        targetComponent: spec_loader
+        targetMethod: subsystemPath
+      - stepNumber: 13
+        description: Ask where each component's spec lives, for its owner's and implementer's ownedPaths
+        type: call
+        targetComponent: spec_loader
+        targetMethod: componentPath
+      - stepNumber: 14
+        description: Ask where each of the component's interfaces lives, for its implementer's ownedPaths
+        type: call
+        targetComponent: spec_loader
+        targetMethod: interfacePath
+      - stepNumber: 15
+        description: Ask where each of the component's implementations lives, for its implementer's ownedPaths
+        type: call
+        targetComponent: spec_loader
+        targetMethod: implementationPath
+      - stepNumber: 16
+        description: >-
+          Ask where the spec of each type a component's contracts use lives (and of the types their
+          fields name), and of each type its settings name (component_spec.settings, each setting's
+          type: an enum, a named scalar), for its implementer's readPaths. Each reference is
+          resolved from the contract's component's subsystem first (type_ref_resolution.resolve) — a
+          setting's from the component's own subsystem first — and an ambiguous one puts every
+          candidate in the brief
+        type: call
+        targetComponent: spec_loader
+        targetMethod: typePath
+      - stepNumber: 17
+        description: >-
+          Only for a component whose implementations name no source file: infer one as a fallback,
+          resolving the project root its subsystem lives in (a member's root, else this one) through
+          the spec loader and matching that project's files against the component's name
+        type: call
+        targetComponent: spec_loader
+        targetMethod: resolveSubprojectForNamespace
+      - stepNumber: 18
+        description: >-
+          Build the LAYERED AgentRecord list: the system architect, one owner per local subsystem,
+          and ONE delegating owner per member project this project declares (in `members`) that
+          routes work into the member without enumerating its internals and lists the member's
+          agents by reference (delegatesTo); component implementers only when a per-component brief
+          asks for one, never as part of the materialized topology: the owner of each subsystem owns
+          its components' code. A PART (stage 8) is no member project here: its subsystems are this
+          layer's local subsystems, so each gets an ordinary owner whose fence holds the part's spec
+          files where the part stores them, and whose description names the part — a part fetched
+          from git is read, never owned (its files are the fetch cache's; it is changed in its own
+          repository and taken in with `member update`). Each owner's and implementer's ownedPaths
+          fence holds every code location its specs ALONE name, whether the file exists yet or is
+          PLANNED: the source files its implementations and their methods name, their simPath
+          harnesses and binding modules, and the sourcePaths of its types (an owner's: the types its
+          subsystem owns; an implementer's: the types whose componentClass its component is, and the
+          types only its own contracts use — a type's own file and its methods'). A file the specs
+          of another subsystem (for an implementer, another component) also name is no single
+          fence's — a shared models module, or one types file holding the entity types of two
+          components — and is left out whichever way it is named: a componentClass claims its type's
+          file only when no other component's specs name that file too. A last pass holds the
+          invariant outright: a file that still lands in two implementers' fences (an inferred
+          fallback path meeting a named one) is taken out of both. So no path has two owners; the
+          brief lists such a file as shared. An implementer's readPaths are the system spec, its
+          component, contract and implementation specs, the specs of the types its contracts use and
+          of the types their fields name, the specs of the types its component's settings name, its
+          dependencies' contract specs and the files that realize them. A planned path is declared
+          at design time since code linkage left the approval, so the fence of a component with no
+          code yet is already the file the implementer must create. Each record carries the rendered
+          variantGuidance for its variant-tagged components.
+        type: local
+  - name: composeAgentBrief
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Is the id qualified by a direct member's alias (`<alias>::<rest>`, the alias declared in
+          this project's `members`)?
+        type: branch
+        condition: the id's first segment is the alias of a direct member
+        onTrueStep: 2
+        onFalseStep: 5
+      - stepNumber: 2
+        description: >-
+          Bind the member's own root and compose the brief for `<rest>` there — the member's own
+          topology, template, guidance and configuration, so the brief is exactly the one the
+          member's own session gets and never grows with the family; `<rest>` may itself be
+          qualified, one hop per member. The binding is restored afterwards
+        type: call
+        targetComponent: agent_resolver
+        targetMethod: composeAgentBrief
+      - stepNumber: 3
+        description: >-
+          Re-express the brief's ownedPaths, readPaths, codeFence and sharedPaths under the member's
+          directory relative to this root, set `root` to that directory, and qualify its agentId
+          with the alias, so the fence is correct from the asking root
+        type: local
+      - stepNumber: 4
+        description: Return the member's brief
+        type: return
+        outcome: brief composed through the mount
+      - stepNumber: 5
+        description: >-
+          Resolve the current agent topology (resolveAgentTopology over the live spec tree) and
+          locate the record whose id matches agentId; when none does and the id names a component
+          (`<component>` or `<component>-implementer`), derive that component's implementer record
+          on demand, so a per-component brief is always available without agent files
+        type: local
+      - stepNumber: 6
+        description: Refuse unknown agents
+        type: branch
+        condition: no record matches agentId
+        onTrueStep: 7
+        onFalseStep: 8
+      - stepNumber: 7
+        description: >-
+          Unknown agent id — name the known ids (and that a component id composes its implementer's
+          brief) in the error so a caller can self-correct
+        type: throw
+        error: UnknownAgentError
+      - stepNumber: 8
+        description: >-
+          Read the project configuration through the project config repository: the global templates
+          directory the template lookup consults, and the execution settings the brief's budget is
+          resolved from.
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: load
+      - stepNumber: 9
+        description: >-
+          Read the practice selection through the core orchestrator, with the entries the project's
+          family passes down (practices.family), so a practice selected at the family root reaches
+          this brief like the project's own
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: practiceSelection
+      - stepNumber: 10
+        description: Load the record's instruction template through the template source adapter
+        type: call
+        targetComponent: template_source_adapter
+        targetMethod: loadTemplate
+      - stepNumber: 11
+        description: >-
+          Build the variable map from the record (agentName, ownedPaths fence, domain context,
+          rendered variantGuidance) and substitute the {{variable}} placeholders into the template
+          body
+        type: local
+      - stepNumber: 12
+        description: >-
+          Load the governing packs' instruction blocks and practices; a load that fails leaves the
+          brief without pack guidance and practices rather than failing the brief
+        type: call
+        targetComponent: extension_orchestrator
+        targetMethod: loadProjectExtensions
+      - stepNumber: 13
+        description: >-
+          Resolve the profile governing this agent — its component's subsystem profile, else the
+          project's projectType — and append each block that reaches the brief channel under it
+          (loaded_instruction_block.reaches) under an attributed '## From pack "<name>"' heading, in
+          pack load order. Then resolve the practices in force for this agent
+          (practice_selection.resolve with its subsystem, its component, its role — the record's
+          template — and the session's practices) and append each declared one's guidance under '##
+          Practice "<id>" (pack "<name>")', in resolved order; an id no loaded pack declares is
+          skipped (validation reports it). Then compare the slot texts this agent's scope resolves
+          (practice_selection.fillSlots with the same subsystem, component, role and session) with
+          the project-level ones the installed skills carry (fillSlots with none of them): each slot
+          whose resolution differs is appended under '## For this component: slot "<slot>" of
+          <skill>' with the text in force there (the replacement or the default, then the appended
+          texts, each attributed), saying it takes the place of what the skill holds for that slot;
+          a slot that resolves the same adds nothing. All of it comes before the project guidance,
+          which stays the last word
+        type: local
+      - stepNumber: 14
+        description: >-
+          Read the optional per-agent project guidance file (.wai/agents/<agentId>.md), live, so a
+          user edit applies on the next fetch; when guidance exists, append it to the rendered
+          instructions under an attributed '## Project guidance' section, so the user's delta stays
+          legible AS a delta over the inferred brief
+        type: call
+        targetComponent: template_source_adapter
+        targetMethod: loadAgentOverride
+      - stepNumber: 15
+        description: >-
+          Read the bound project's pins as the one reference resolver decides them: a pinned
+          snapshot `.wai/externals/<alias>.yaml` is named in '## Externals used' and joins readPaths
+          only when it holds its lock entry; an alias without one is named as unpinned, with no
+          contract file to read yet
+        type: call
+        targetComponent: reference_reader
+        targetMethod: pinnedInputs
+      - stepNumber: 16
+        description: >-
+          Fold in the code write fence, the type mapping and the externals. The fence is EXACT
+          FILES, never a folder glob: each file the specs name for this record's components alone —
+          implementation and method source files, simPath harnesses and binding modules, and the
+          source files of the types it owns (an implementer's: the types whose componentClass its
+          component is, and the types only its own contracts use, and the file only a type's METHODS
+          name when its narratives alone call one of those methods — the pure logic it implements,
+          never a shared file nobody owns; an owner's: its subsystem's types) — existing or planned;
+          a file the specs of another component (for an owner, another subsystem) also name belongs
+          to no single fence. Carried as codeFence and as a '## Code write fence' section placed
+          ahead of the project guidance (which stays the last word), each planned file marked
+          `(planned — create it)`; when no spec names a location yet, the section says so and that
+          the spawning session should declare the planned sourcePath on the implementation now —
+          code linkage, not part of the approval, so it costs no re-lock. The shared files come
+          next, carried as sharedPaths and listed in the same section apart from the fence: the
+          files its specs name that other components' specs also name (a shared type module —
+          created at its planned home exactly as its spec declares it, never redeclared locally — or
+          a shared binding module), and, where they exist, the project setup files from the project
+          root down to each folder of its files (package.json and its lockfile, tsconfig.json,
+          Cargo.toml, pyproject.toml, go.mod), the package or crate roots in those folders
+          (index.ts, lib.rs, main.rs, mod.rs, __init__.py) — existing, or planned where a spec names
+          one, so a first-wave module beside its Portal's planned mod.rs may add the line declaring
+          itself, and a module root another agent's fence holds takes only that line — and the
+          source files beside its own that no spec names, capped so the brief stays small. The
+          section states the rule for them once: create or extend a shared or unnamed file (a
+          helper, the composition root, test setup, a module manifest beside its code) only for this
+          component's needs, and name each in the report; a shared file that would need a
+          responsibility of its own (domain logic, held state, a decision the design does not make)
+          is a design change — stop and report it; and it never deletes or moves a file or folder
+          outside the files the brief fences (an ignored or scratch-looking project folder included)
+          nor uses an existing project folder as scratch space — scratch work lives in a temporary
+          directory outside the repository. So a first implementation (composition root, module
+          setup, test setup) is never blocked, and nothing it writes outside its own files is
+          silent. An implementer's readPaths add the specs of every type its contracts use (and of
+          the types their fields name) and of every type its component's settings name (the enums
+          and named scalars the '## Settings' section renders), its dependencies' contracts and the
+          files realizing them, so it reads the code it will call instead of guessing it. The
+          mapping: find the language the record's implementations are written in (the language their
+          source files are analyzed as, else the language a planned file's extension names, else the
+          L0 targetLanguage), take its write table (type_dialect.mappingFor — a shipped dialect's,
+          or a mapping-only table for a language no analyzer reads yet, which says so) and, when
+          there is one, carry it as the brief's typeMapping and as a '## Types in <language>'
+          section of the instructions — so an implementer maps `list<T>`, `T?`, `async T` and an
+          enum by rule rather than by guess. Whether or not that language has a type table, the
+          brief states how the contract's method names are written in that language's code — inside
+          the '## Types in <language>' section when there is one, else in a '## Method names in
+          <language>' section of its own, so a C# or Go brief, where PascalCase makes most names
+          differ, carries it too (the first entry of naming_rule_config.methodCodeNames with the
+          contract's sibling set (naming_rule_config.methodCodeNames siblingNames)), naming each of
+          the record's contract methods whose code name differs from its contract name — contract
+          method addParcel is add_parcel in this Rust code — so the implementer writes the name the
+          conformance checks look up. When no language is known at all (no source file, no planned
+          file's extension, no targetLanguage), the method-names section is left out: methodCodeName
+          would render camelCase, which says nothing about the code. The externals: for a component
+          the record implements that reaches another project — a dependsOn, a narrative or declared
+          call, an `implements`, or a type its contracts' params and returns write, naming
+          `alias::name` — a '## Externals used' section names each alias, the names it uses, the
+          transport and abi of the producer Portal where the pin records them, the pinned snapshot
+          `.wai/externals/<alias>.yaml`, which also joins readPaths (the pin is the contract the
+          consumer codes against) — or, for a contained member project (named by its alias or its
+          project id) or a path external (a `../` source, read live like a member and never pinned),
+          that project's L0 export table read live, its root named and never a pin to take, each
+          used name spelled by its PUBLIC name in that table (the internal id the loader resolved a
+          reference to is mapped back through the table's entries) — and the binding modules its
+          implementations name, which spell the producer's names exactly as the pin does (for a
+          member or a path external, as its live export table names them), each declaration in them
+          that mirrors a producer name tagged with a doc comment naming it (`/** alias::name */`
+          above an interface, a class or a type, `/** alias::name.method */` above a free function),
+          so validate compares it with that export alone and names a verb the producer no longer
+          holds, where an untagged declaration nothing matches by name reads as the binding's own
+          plumbing and is never judged. The code linkage the implementer owns: a record whose
+          components include a Portal gets a '## Handler shape' section — each verb's function takes
+          the contract's own parameters in order under the contract's names; the handles its
+          framework hands it (a request, a response, a context, next) are wiring, named in the
+          implementation's injectedParams at the start or the end of the list; where the framework
+          hands the function the request alone, each contract parameter is read off it by its own
+          name (the request's params, query or body, or a URL's searchParams); the router linkage
+          names the entry its file exports or a central route table; and the conformance dial `off`
+          is for generated or vendored code only and never switches the doctrine off. Every record
+          with a fence is told that injectedParams are code linkage the implementer declares once
+          its code takes such a parameter (sdd_write_narrative injectedParams, or sdd_update_spec —
+          no re-lock), never guessed at design time, and the ones its implementations already
+          declare are listed as possibly design-time guesses, to be removed when the code does not
+          take them (UNUSED_INJECTED_PARAM). Each method the record implements then gets one line in
+          a '## What the design fixes and what it leaves open' section, ahead of the project
+          guidance: binding where the method states its calls (written narrative steps, or declared
+          calls) — the code makes exactly the calls named, a call left out is UNNARRATED_CALL; open
+          where it has neither — every collaborator its component depends on, which the design
+          allows without saying the method takes it: taken only as the method needs, and named in
+          the report (OPEN_ROUTE_CALL). An agent that implements nothing gets none of these
+        type: local
+      - stepNumber: 17
+        label: colocationBrief
+        description: >-
+          Fold in colocation, in a '## Shared source files' section ahead of the project guidance:
+          for each file the record's implementations name that implementations of other components
+          of the project name too — a pattern and the members it owns counted as one module, so a
+          Repository's own file is not shared — name the file and those components. Say once that
+          sharing a file is a decision the design took: each component's functions stay apart, a
+          call from one to the other is the narrated step it is (UNDECLARED_COLOCATED_CALL
+          otherwise), and the smaller one holds no state of its own; a component that has outgrown a
+          shared file (COLOCATION_OUTGROWN) is reported, never split in passing — moving it to its
+          own file is the design's call. An agent whose files no other component names gets no such
+          section
+        type: local
+      - stepNumber: 18
+        label: abstractionBrief
+        description: >-
+          Fold in the abstractions the record's components take part in, in a '## Abstractions'
+          section ahead of the project guidance, naming every level of a chain (ctx.abstractionsOf
+          and ctx.implementersOf read the chain: an abstraction may implement abstractions). For a
+          component that IMPLEMENTS one (its contract names a local abstract component in
+          implements, or an abstraction that does): the contract of each abstraction it implements,
+          directly or through the chain, is added to readPaths and its methods are listed, and the
+          section names the interface, trait or Protocol to implement at each level — the
+          declaration in the abstraction's own file, named by its implementation's sourcePath, with
+          each method's own symbol naming the member (an abstraction's implementation has no symbol
+          of its own) — that this component's code must satisfy with every method, the effects and
+          dependencyClass no wider than the abstraction's, and, for a concrete Portal, the omits it
+          states with their reasons; it binds its own transport, endpoints, auth and entry. Where
+          those abstractions' methods declare finding codes, they are listed, and it is told to
+          declare on its own contract each it raises, and any code of its own beside them: only some
+          implementers raise some codes. An `alias::name` extension point it implements is the
+          externals section's, unchanged. For an ABSTRACTION itself (a component marked abstract):
+          the section says to declare the interface, trait or Protocol only, in the one file its
+          implementation names — and suggests a type name for it only when no file is named — with
+          no behaviour, no body, no narrative, no reach, lists its implementers at every level below
+          it so the declaration serves them all, and, where it implements abstractions in turn,
+          names them: its declaration states every method of each itself, since nothing inherits;
+          its methods are realized by that declaration. A CALLER of an abstraction gets its
+          dependency's contract as for any dependency and is told to hold the abstraction's
+          interface type, never an implementer's, a narrower abstraction's included. It is given,
+          per method, the finding codes it may meet there, each with its severity and summary: those
+          the abstraction declares, and those only implementers below it declare on that method,
+          each named with the implementers that declare it, read now from their contracts so a new
+          implementer's code shows on the next brief. It handles the abstraction's by code, and
+          relays any other with its code and the message or work instruction it carries, never
+          branching on which implementer raised it, so it keeps working when an implementer is
+          added. An agent that touches no abstraction gets no such section
+        type: local
+      - stepNumber: 19
+        description: >-
+          Name the record's namespace in a '## Namespace' section ahead of the project guidance: for
+          each component it implements, the path of its subsystem's group chain, the subsystem, and
+          its own group chain (for example `payments/ledger > ledger_core > posting/ledger_store`),
+          each group with its intent and responsibility so the agent sees why the component sits
+          where it does. Say once that a matching code folder or module is a hint, never enforced:
+          code layout follows the language's conventions, and the group is a namespace with no
+          functional effect, so no id, reference or import is derived from it. A record whose
+          components sit in no group, in a subsystem in no group, gets no such section
+        type: local
+      - stepNumber: 20
+        label: settingsBrief
+        description: >-
+          Fold in the settings of the record's components, in a '## Settings' section ahead of the
+          project guidance: for each component it implements that declares settings
+          (component_spec.settings), one line per setting — its name, its type (a primitive as
+          written; an enum with its value names in order, so the code accepts exactly those; a named
+          scalar with the primitive it holds; another project's type by its `alias::name`), its
+          default or that it is required, its check, its description, and, when secret, that it is
+          never logged and is read through the project's secrets port when there is one (an Adapter
+          with the secrets variant) — followed by the name each implementation binds it to in code
+          for its own realization (implementation_spec.settingBindings), or that it is unbound yet.
+          Say once how settings reach the code: the composition root reads each value and hands it
+          to the component when it is built, the component never reads the process environment
+          itself, and a start without a required setting fails; the check is enforced at start-up;
+          each method's cited settings (method_implementation.citedSettings) are the ones it uses;
+          and the binding is code linkage the implementer declares once its code reads the value
+          under a name (sdd_update_spec settingBindings — no re-lock), looked for as a literal
+          across every analyzed file (SETTING_BINDING_UNREALIZED otherwise, a notice while the
+          project declares no source roots, rules.conformance.sourceRoots, since only then is the
+          composition root read). A record whose components declare no settings gets no such section
+        type: local
+      - stepNumber: 21
+        label: pipelineBrief
+        description: >-
+          For a record implementing a Portal that declares guards, a failure mapping or a dispatch
+          table whose entries declare scopes, fold in a '## Request pipeline' section ahead of the
+          project guidance: each guard in order (its component and method, the verbs and dispatch
+          capabilities it runs for or that it runs for every one, and the scheme it authenticates
+          with), each verb's security (the schemes of the guards that run for it, else the Portal's
+          auth, with the verb's scopes and the token audience), each dispatch capability's security
+          beside the verbs' (the schemes of the guards that run for it, else the Portal's auth, with
+          the capability's scopes, dispatch_binding.scopes), and the failure mapping (each failure
+          code with its status, and the failure values of each verb that no entry maps, which answer
+          the transport's default failure). Say once that guards run before dispatch in the listed
+          order and are registered in the Portal's router, which imports each guard's source file
+          (any name: the method, its class, a default) or writes the guard itself (naming the guard
+          method in the router file counts as registering it); that the check is an advisory notice
+          (GUARD_UNREALIZED), never a warning — where the router does not import a guard's file, and
+          unjudged where the router's language's imports do not name files (C#, Java, Go), where the
+          router file's imports were not recorded (TypeScript or JavaScript read without the
+          compiler, at pattern grade), or where no router is declared or its file is missing or
+          unreadable, in which case declaring a router the analysis reads (`router`, code linkage,
+          no re-lock) lets it judge; that a verb's narrative never calls its own guards; and that a
+          capability's scopes are checked like a verb's before it is dispatched. A record with none
+          of these gets no such section
+        type: local
+      - stepNumber: 22
+        label: wireAndDeadlineBrief
+        description: >-
+          Fold in the wire rules and the deadline carrier, for every language whether or not a
+          dialect is shipped. Wire: walk the named types the record's contracts reach (params and
+          returns, transitively through their types' fields and a signature type's params and
+          returns) and, for each named scalar stating a wire format, append to the brief's
+          typeMapping one line naming the type, the primitive it holds and its wire form (the `as`
+          it travels as, its grammar or regex, its time zone, its bool spellings, an open value's
+          format, its example), and for each enum whose values state wire spellings one line naming
+          the type and each value with its wire spelling; the lines follow the dialect's mapping
+          lines, or stand alone when the language has no type table, and are rendered into the '##
+          Types in <language>' section (else a '## Wire formats' section of their own), saying once
+          that the code writes and reads each value in exactly that form on the project's wire, the
+          same in every language, while the contract keeps the neutral type. Deadline: for each
+          contract method the record implements whose deadline policy is required or optional, one
+          line in a '## Deadlines' section naming the method, its policy (required: every caller
+          passes one; optional: a caller may) and its limit when it states one (the upper bound a
+          deadline may carry), and saying once how the code carries it, naming exactly the carriers
+          the parameter check accepts without injectedParams
+          (conformance_rules_impl.paramConformance deadlineParam): ONE parameter the contract does
+          not list, leading in Go and trailing elsewhere by the language's convention, that is
+          either typed as a cancellation or context mechanic of the not-neutral list (a
+          context.Context in Go, a CancellationToken in C#, an AbortSignal in TypeScript, a Rust
+          cancellation type — tokio_util's CancellationToken, the futures crate's AbortHandle or
+          AbortRegistration — or Python's anyio or trio CancelScope; a reference or pointer to one,
+          or a path-qualified spelling, counts the same) or left unannotated under one of the names
+          ct, ctx, cancellationToken, cancel, signal, abortSignal, deadline, timeout. Any other
+          carrier — a typed timeout argument (`timeout: number`, a TimeSpan), an options object
+          holding a signal — is declared in the implementation's injectedParams; a request handle
+          such as HttpContext is no deadline carrier and is declared there too. Never a contract
+          parameter (DEADLINE_RESTATED, RUNTIME_MECHANIC_IN_CONTRACT). For Go it says plainly that
+          no Go parameter reader exists, so the leading `ctx context.Context` is the convention to
+          follow and is not checked. The section names the position for the record's language when
+          one is known, else states the rule. A record that reaches no wire format and implements no
+          method with a deadline gets none of these lines
+        type: local
+      - stepNumber: 23
+        description: >-
+          Derive the execution profile of the agent's record from the live topology, the input to
+          its resource budget
+        type: call
+        targetComponent: execution_profiler
+        targetMethod: derive
+      - stepNumber: 24
+        description: >-
+          Resolve the resource budget the profile earns under the project's execution tier; absent
+          at tier off
+        type: call
+        targetComponent: budget_policy
+        targetMethod: resolve
+      - stepNumber: 25
+        description: >-
+          Return the AgentBrief: rendered instructions plus the structured scope fields (ownedPaths,
+          readPaths, codeFence, sharedPaths, domainRoot, template)
+        type: return
+        outcome: brief composed
+  - name: loadRegistry
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Refuse unless the project is initialized, and answer an empty registry when the tree holds
+          no system spec — a project that has not been designed yet has no agents, which is an
+          answer rather than a failure
+        type: local
+      - stepNumber: 2
+        description: >-
+          Derive the agent topology from the spec tree and wrap it in the Registry shape, stamped
+          with the time it was derived
+        type: return
+        outcome: derived
+    symbol: loadRegistry
+lint:
+  allow:
+    - code: HIDDEN_STATE
+      reason: >-
+        projectFilesCache memoizes the project's source file listing within one resolveLayer call,
+        which clears it first: it lives for one composition and is never read across calls, so it is
+        a loss-safe memo, not held state.
+      evidence:
+        - >-
+          grep -rn projectFilesCache src: all hits in src/core/agent_resolver.ts (:54 declaration,
+          :88 get, :101/:111 set, :291 clear).
+        - >-
+          src/core/agent_resolver.ts:291 projectFilesCache.clear() is the first statement of
+          resolveLayer (:290).
+status: complete
+createdAt: '2026-06-11T14:50:00Z'
+updatedAt: '2026-12-22T23:10:09.337Z'

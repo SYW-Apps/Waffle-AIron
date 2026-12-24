@@ -1,18 +1,11 @@
 import * as crypto from 'crypto';
 import type { DiagramFormat } from '../core/diagram.js';
 import { runWithProjectBinding, runWithProjectRoot } from '../utils/fs.js';
-import { WAIRON_VERSION } from '../config/defaults.js';
 
-import type { LockRecord, MemberPin } from '../core/lockfile.js';
-import type { StateId } from '../core/statehash.js';
-import type { ValidationResult } from '../core/validation.js';
-import type { ProjectConfig } from '../models/project.js';
-import { designOnly, memberPinOf, type ApproverIdentity, type CodeAnalysis, type ProjectApproval } from '../models/lock.js';
-import { effectiveProjectId } from '../models/project.js';
+import type { LockRecord } from '../core/lockfile.js';
 import { authenticateMaster, authenticateCredential, signViewToken } from './auth.js';
 import { authorize } from './authorization.js';
-import { placeProject, listOrganizationUnits } from './organization.js';
-import { resetDevDataDir } from './upgrade.js';
+import { deletePlacement, placeProject, listOrganizationUnits } from './organization.js';
 import {
   hashToken,
   createCredential,
@@ -21,9 +14,6 @@ import {
 } from './credentials.js';
 import {
   createProjectRecord,
-  registerProjectRecord,
-  registerMemberRecord,
-  planMemberRecords,
   listProjectRecords,
   removeProjectRecord,
   existingProjectRoot,
@@ -33,22 +23,20 @@ import {
 } from './projects.js';
 import * as hostCore from './adapters/core.js';
 import * as hostGit from './adapters/git.js';
-import * as hostProducer from './adapters/producer.js';
-import { validateAsComplete, computeGateStateId, familyApprovals, familyRelations } from './adapters/validator.js';
+import * as hostedLock from './hosted-lock.js';
+import * as reviewNotices from './review-notices.js';
+import { familyRelations } from './adapters/validator.js';
 import type { TreeExportResult, TreeImportResult } from '../core/treetransfer.js';
 import type { GitBackingStatus, GitPublish } from '../git/index.js';
 // The secret store's write is reached through its module namespace: this module
 // exports its own credential-checked setSecret, and a call written through an
 // import alias is one the call-graph conformance analysis cannot follow.
 import * as secretStore from '../utils/secrets.js';
-import { listSecretKeys, resolveGitToken, resolveSecret } from '../utils/secrets.js';
-import type { ProducerConfig } from '../producers/index.js';
+import { listSecretKeys, resolveGitToken } from '../utils/secrets.js';
 import type {
   ApiKeyRecord,
-  DevFamilyRegistration,
   HostConfig,
   HostedProjectRecord,
-  PlannedMemberRecord,
   Principal,
   PrincipalSubject,
   DisplayRole,
@@ -67,7 +55,9 @@ import type {
 // the git-backed publish opens.
 // ---------------------------------------------------------------------------
 
-import { AdminAuthError, LockValidationError } from './errors.js';
+import { AdminAuthError } from './errors.js';
+import { approver } from './types.js';
+import { pathRelativeTo, textRelativeTo } from './project-relative.js';
 
 function requireAdmin(credential: string | null): void {
   if (!authenticateMaster(credential).authenticated) throw new AdminAuthError();
@@ -169,46 +159,80 @@ export function executeApprovedCreate(
   return rec;
 }
 
+/**
+ * Pre-authorized entry for the clone workflow: creates the project record with
+ * an empty isolated root and places it in the REQUIRED owner unit, WITHOUT
+ * bootstrapping a spec tree, so the caller fills the root. No authentication
+ * (the caller enforced permission-based authorization); never routed from any
+ * portal. The record reserves its id from the start; executeApprovedRelease
+ * removes it when filling the root fails.
+ */
+export function executeApprovedAllocate(
+  cfg: HostConfig,
+  id: string,
+  unitId: string,
+  placedBy?: PrincipalSubject,
+): HostedProjectRecord {
+  requireExistingUnit(cfg, unitId);
+  // Step 1: allocate and register the project — its empty isolated root and its record.
+  const rec = createProjectRecord(cfg.dataDir, id);
+  // Step 2: place it in the required owner unit; no spec tree is bootstrapped.
+  placeProject(cfg.dataDir, {
+    id: reservedPlacementId(id),
+    projectId: id,
+    unitId,
+    role: 'owner',
+    createdAt: '',
+    createdBy: placedBy ?? { userId: 'system', kind: 'service', issuer: 'local' },
+  });
+  // Step 3: the created record.
+  return rec;
+}
+
+/**
+ * Pre-authorized undo of executeApprovedAllocate: removes the record's owner
+ * placement and deregisters the record with its folder. Best effort and never
+ * raises: each part is tried whatever happened to the other, and the answer
+ * names each part that could not be removed (empty when both were).
+ */
+export function executeApprovedRelease(cfg: HostConfig, id: string): string[] {
+  const leftBehind: string[] = [];
+  // Steps 1-4: remove the owner placement, a failure noted rather than raised.
+  try {
+    deletePlacement(cfg.dataDir, reservedPlacementId(id));
+  } catch (e) {
+    leftBehind.push(`the owner placement of "${id}" (${e instanceof Error ? e.message : String(e)})`);
+  }
+  // Steps 5-8: deregister the record and remove its folder, a failure noted rather than raised.
+  try {
+    removeProjectRecord(cfg.dataDir, id);
+  } catch (e) {
+    leftBehind.push(`the record of "${id}" (${e instanceof Error ? e.message : String(e)})`);
+  }
+  // Step 9: the parts left behind; never raise.
+  return leftBehind;
+}
+
+/**
+ * The owner placement id an allocation stamps, derived from the project id so
+ * its release removes exactly that placement: a UUID-shaped digest.
+ */
+function reservedPlacementId(projectId: string): string {
+  const hex = crypto.createHash('sha256').update(`allocated-owner-placement:${projectId}`).digest('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
 export function destroyProject(cfg: HostConfig, credential: string | null, id: string): void {
   const principal = requirePrincipal(cfg, credential);
   if (authorize(cfg.dataDir, principal, 'project:admin', 'project', id).value !== 'yes') {
     throw new AdminAuthError('Forbidden — destroying a project requires project:admin over it');
   }
+  // Step 5: first drop the review notices, notice settings and webhook secret it holds, so a
+  // project created later under the same id inherits none; a failure fails the destroy before
+  // anything is removed, so a retry still finds the project.
+  reviewNotices.forget(cfg.dataDir, id);
+  // Step 6.
   removeProjectRecord(cfg.dataDir, id);
-}
-
-/**
- * Register the local development server's single project at the developer's
- * own working directory (upsert by id), and the readable part of its family.
- * `wairon dev` runs with auth off and no credential exists, so the workflow
- * admits only a development-mode host configuration and refuses every other.
- * The data directory is disposable: a stale one is reset first, and a member
- * that cannot be read is answered with its reason, never refused.
- */
-export function registerLocalDevProject(cfg: HostConfig, id: string, rootPath: string): DevFamilyRegistration {
-  // Step 1–2: only a development-mode configuration may register a project at a caller-named directory
-  if (!cfg.devMode) {
-    throw new Error('Registering a project at a working directory is reserved for the local development server.');
-  }
-  // Step 3: discard a stale data directory (never backed up, never migrated) before anything is written into it
-  const reset = resetDevDataDir(cfg);
-  // Step 4: register the project record at the working directory
-  const project = registerProjectRecord(cfg.dataDir, id, rootPath);
-  // Step 5: the members the project declares on disk, each as the record it should hold or as unreadable
-  const planned = planMemberRecords(cfg.dataDir, id);
-  // Steps 6–7: every readable member gets its record (parents come first in the plan); no reach screening, no audit.
-  // A record the registry refuses (a clash the plan could not see) is answered as unreadable too: the start never stops.
-  const members = planned.map((member): PlannedMemberRecord => {
-    if (member.action === 'unreadable' || member.action === 'retire') return member;
-    try {
-      registerMemberRecord(cfg.dataDir, member.record);
-      return member;
-    } catch (e) {
-      return { ...member, action: 'unreadable', reason: `its record was refused: ${e instanceof Error ? e.message : String(e)}` };
-    }
-  });
-  // Step 8
-  return { project, members, reset };
 }
 
 export function listProjects(cfg: HostConfig, credential: string | null): HostedProjectRecord[] {
@@ -257,36 +281,31 @@ export function listKeys(cfg: HostConfig, credential: string | null, project: st
 
 export function lockProject(cfg: HostConfig, credential: string | null, project: string): LockRecord {
   const principal = requirePrincipal(cfg, credential);
-  // A lock is the project's approval: only approval:decide over the project
-  // approves it. A writer requests one through sdd_host_lock_project instead.
+  // The admin plane's lock is the approver's: approval:decide over the project (a writer
+  // locks through the project lifecycle on the data or web plane).
   if (authorize(cfg.dataDir, principal, 'approval:decide', 'project', project).value !== 'yes') {
     throw new AdminAuthError(
-      'Forbidden — locking a project approves it, which requires approval:decide over it; '
-        + 'a writer requests the lock with sdd_host_lock_project, for someone else to approve',
+      'Forbidden — locking a project through the admin plane requires approval:decide over it; '
+        + 'a writer locks with sdd_host_lock_project once the design is approved on its review page',
     );
   }
-  return executeApprovedLock(cfg, project, hostedApprover(principal.subject));
-}
-
-/**
- * The hosted caller as the identity a lock records.
- *
- * This is the one surface where wairon actually AUTHENTICATED who is approving —
- * the instance issued the credential and resolved it to a subject — so the
- * record says so (`source: 'hosted'`) rather than settling for the self-declared
- * git or machine identity a local lock has to use. It previously wrote the
- * constant 'admin:master' and threw the real identity away.
- *
- * No subject means the bootstrap master credential: a real actor, but an
- * instance-wide one belonging to no user, and named as exactly that.
- */
-export function hostedApprover(subject?: PrincipalSubject): ApproverIdentity {
-  if (!subject) return { id: 'master', name: 'instance master credential', source: 'hosted' };
-  return {
-    id: subject.userId,
-    ...(subject.displayName ? { name: subject.displayName } : {}),
-    source: 'hosted',
-  };
+  // The tree the way the lock would validate it: errors refuse, naming the count and each code.
+  hostedLock.assertApprovable(cfg, project);
+  // The admin plane's lock is a human approver's: it approves the design as it stands as it
+  // locks, as a local `wairon lock` does, with the caller as approver and no review required.
+  const expected = hostedLock.identity(cfg, project);
+  const approvedBy = principal.subject
+    ? approver(principal.subject)
+    : { id: 'master', name: 'instance master credential', source: 'hosted' as const };
+  const record = hostedLock.execute(cfg, project, approvedBy, expected).record;
+  // Steps 8-11: settle the project's review notices without letting a failure fail the lock.
+  try {
+    reviewNotices.settle(cfg.dataDir, project);
+  } catch (err) {
+    console.error(`[admin] settling the review notices of "${project}" failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  // Step 12.
+  return record;
 }
 
 /**
@@ -305,223 +324,6 @@ function repositoryScopeOf(cfg: HostConfig, projectId: string): RepositoryScope 
   const scope = projectRepositoryScope(cfg.dataDir, projectId);
   if (!scope) throw new Error(`Unknown project "${projectId}".`);
   return scope;
-}
-
-/**
- * Thrown when a hosted lock refuses before writing anything for a reason other
- * than design errors: the design moved after the lock was requested, an input
- * moved while the lock ran, or composition.requireApprovedMembers found a
- * direct member not approved. Nothing is written in any of these cases.
- */
-class LockRefusedError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'LockRefusedError';
-  }
-}
-
-/**
- * The refusal of a lock requested about a design that has since moved. It
- * carries both identities, so the approval workflow can cancel the request
- * with the reason; its name stays LockRefusedError, which the portals map.
- */
-class RequestedDesignMovedError extends LockRefusedError {
-  constructor(readonly requested: string, readonly now: string) {
-    super(`The design changed since the lock was requested (requested ${requested}, now ${now}); `
-      + 'request the lock again. Nothing was written.');
-  }
-}
-
-/** A gate identity rendered the way requests and member pins store it. */
-function renderIdentity(stateId: StateId): string {
-  return `${stateId.algorithm}:${stateId.digest}`;
-}
-
-/**
- * The gate identity of the tree a lock of this project's own record would certify NOW, rendered `<algorithm>:<digest>`.
- * Pre-authorized like executeApprovedLock and for the same caller: the project
- * lifecycle orchestrator records it on a project:lock request when the request
- * is created, so the approved execution can refuse a tree that moved after the
- * request. Read-only: no sync, no validation, no write.
- */
-export function gateIdentity(cfg: HostConfig, projectId: string): string {
-  const root = boundLifecycleRoot(cfg, projectId);
-  return runWithProjectRoot(root, () => renderIdentity(computeGateStateId()));
-}
-
-/**
- * Pre-authorized like executeApprovedLock and for the same caller: validate the
- * tree of this project's own record the way an approved lock would (as-complete,
- * the design half) and refuse with a LockValidationError naming the error count
- * and each error's code. Warnings and notices never refuse, as at the local
- * `wairon lock`. Read-only: no sync, no lock record, no write — the project
- * lifecycle orchestrator calls it before it creates a pending project:lock
- * request, so a request is never made about a tree the approved lock would refuse.
- */
-export function checkLockable(cfg: HostConfig, projectId: string): void {
-  const root = boundLifecycleRoot(cfg, projectId);
-  runWithProjectRoot(root, () => {
-    refuseDesignErrors(validateAsComplete());
-  });
-}
-
-/**
- * Pre-authorized entry for the approval workflow: the same privileged action as
- * lockProject but WITHOUT credential authentication — the caller
- * (project_lifecycle_orchestrator, or lockProject after its own authorization)
- * has already enforced permission-based authorization and resolved `approver`
- * from the credential. Never routed from any portal.
- *
- * The same flow as the local `wairon lock` (stage 5): the gate identity is
- * CAPTURED before validation; an `expected` identity (an approval request's
- * gateStateId) must equal it; only the DESIGN half of the as-complete run may
- * refuse (code findings are recorded beside the claim as `code`);
- * composition.requireApprovedMembers refuses while a direct member is drifted
- * or never approved; the identity is re-confirmed before the record is
- * written; and the record is format 2 (`members`, never `children`). It
- * writes one file, the bound root's .wai/lock.json, and nothing below it.
- *
- * It locks the project's OWN record: a member is a record since stage 7, so
- * its own tree is bound. Git goes through the project's family repository:
- * sync at the family root's repository root, and publish ONLY the project's own
- * .wai/ pathspec there, so a member's lock reaches the remote without sweeping
- * its parent's or siblings' trees.
- */
-export function executeApprovedLock(
-  cfg: HostConfig,
-  projectId: string,
-  approver: ApproverIdentity,
-  expected?: string,
-): LockRecord {
-  // Step 1: the family repository scope, and the project's own root to bind.
-  const scope = repositoryScopeOf(cfg, projectId);
-  const root = boundLifecycleRoot(cfg, projectId);
-  return runWithProjectRoot(root, () => {
-    // Step 2: git-backed — pull the default branch into the working branch at
-    // the family repository root first, so the lock (and PR) is based on the
-    // latest. No-op for a native family.
-    runWithProjectRoot(scope.repositoryRoot, () => hostGit.sync());
-    // Capture what the record will certify before anything is judged.
-    const captured = computeGateStateId();
-    refuseUnrequestedDesign(captured, expected);
-    const gate = validateAsComplete();
-    const design = refuseDesignErrors(gate);
-    const members = familyApprovals(1).filter((a) => a.parent === '');
-    const config = hostCore.loadProjectConfig();
-    refuseUnapprovedMembers(config?.composition?.requireApprovedMembers === true, members);
-    const specs = hostCore.captureApprovedSpecs();
-    // Did any input move while the lock ran? Then the validation just
-    // performed does not describe what would be recorded.
-    refuseMovedInputs(captured, computeGateStateId());
-    const record = lockRecordOf(captured, approver, design, gate, config, specs, members);
-    // Write the record BEFORE publishing, so the commit that ships the specs
-    // also contains the approval that certifies them.
-    hostCore.writeLockRecord(record);
-    return publishLock(record, scope);
-  });
-}
-
-/** Refuse, writing nothing, when the lock was requested about a different design. */
-function refuseUnrequestedDesign(captured: StateId, expected: string | undefined): void {
-  if (expected === undefined || renderIdentity(captured) === expected) return;
-  // Approving now would certify a design nobody asked to have approved.
-  throw new RequestedDesignMovedError(expected, renderIdentity(captured));
-}
-
-/** The design half of the as-complete run, or a refusal naming its errors. */
-function refuseDesignErrors(gate: ValidationResult): ValidationResult {
-  const design = designOnly(gate);
-  const errors = design.issues.filter((i) => i.severity === 'error');
-  if (errors.length) {
-    throw new LockValidationError(errors.map((e) => ({ code: e.code, message: e.message, specId: e.specId })));
-  }
-  return design;
-}
-
-/** composition.requireApprovedMembers: refuse, naming each direct member not approved. */
-function refuseUnapprovedMembers(required: boolean, members: ProjectApproval[]): void {
-  // A PROJECT member only: a part's approval is this lock (stage 8).
-  const unapproved = members.filter((m) => m.as !== 'part' && m.state !== 'approved');
-  if (!required || unapproved.length === 0) return;
-  const named = unapproved.map((m) => `${m.alias ?? m.key} (${m.state}${
-    m.upgraded ? ' — approved under an earlier gate identity, re-lock it once' : ''})`);
-  throw new LockRefusedError(
-    `composition.requireApprovedMembers: direct member(s) not approved — ${named.join(', ')}. `
-      + 'Lock each at its own root first; a parent never approves below itself. Nothing was written.',
-  );
-}
-
-/** Refuse, writing nothing, when the gate identity moved between capture and write. */
-function refuseMovedInputs(captured: StateId, now: StateId): void {
-  if (now.algorithm === captured.algorithm && now.digest === captured.digest) return;
-  throw new LockRefusedError(
-    'The lock\'s inputs changed while it ran — a spec, the doctrine, an input, the composition block or a '
-      + 'member\'s approval moved between the validation and the write. Nothing was written; run the lock again.',
-  );
-}
-
-/** A format-2 record at the captured identity: members and code beside the claim, never `children`. */
-function lockRecordOf(
-  captured: StateId,
-  approver: ApproverIdentity,
-  design: ValidationResult,
-  gate: ValidationResult,
-  config: ProjectConfig | null,
-  specs: LockRecord['specs'],
-  members: ProjectApproval[],
-): LockRecord {
-  const count = (severity: string): number => design.issues.filter((i) => i.severity === severity).length;
-  // The bound tree's effective id, so a later id change is caught (PROJECT_ID_CHANGED).
-  const projectId = config ? effectiveProjectId(config) : null;
-  return {
-    // Format 3: the design gate algorithm, design-reading digests.
-    format: 3,
-    // The captured identity alone: asRecorded is a reading, never recorded.
-    stateId: { algorithm: captured.algorithm, digest: captured.digest },
-    lockedAt: new Date().toISOString(),
-    lockedBy: approver,
-    validatorVersion: WAIRON_VERSION,
-    validationResult: { valid: design.valid, errors: count('error'), warnings: count('warning'), notices: count('notice') },
-    status: 'ready',
-    ...(projectId !== null ? { projectId } : {}),
-    specs,
-    specsReading: 'design',
-    // Each input of the certified identity on its own, exactly as the local
-    // lock records them: what lets a later check name the one that moved.
-    ...(captured.parts ? { gateParts: captured.parts } : {}),
-    members: memberPins(members),
-    ...(gate.analysis ? { code: withoutCodes(gate.analysis) } : {}),
-  };
-}
-
-/** Each direct member's alias → a project member's {as: project, project, subject, state} or a part's {as: part, contentDigest, commit, state} (stage 8). */
-function memberPins(members: ProjectApproval[]): Record<string, MemberPin> {
-  const pins: Record<string, MemberPin> = {};
-  for (const m of members) pins[m.alias ?? m.key] = memberPinOf(m);
-  return pins;
-}
-
-/** The analysis as a lock records it: its codes list is noise the analyzer identity already pins. */
-function withoutCodes(analysis: CodeAnalysis): CodeAnalysis {
-  const { codes: _codes, ...rest } = analysis;
-  return rest;
-}
-
-/**
- * Git-backed: the lock is the semantic checkpoint — commit ONLY the project's
- * own .wai/ pathspec at the family repository root with a message referencing
- * the certified identity, and push. No-op for a native family or a clean
- * pathspec. Only a real publish has a commit to record: the two published
- * fields are known only AFTER the commit, so they are re-written into a record
- * the commit already carries.
- */
-function publishLock(record: LockRecord, scope: RepositoryScope): LockRecord {
-  const message = `wairon lock: ${record.projectId ?? 'project'} @ ${renderIdentity(record.stateId)}`;
-  const publish = runWithProjectRoot(scope.repositoryRoot, () => hostGit.publish(message, scope.pathspecs));
-  if (!publish.published) return record;
-  const published: LockRecord = { ...record, commitSha: publish.commitSha, compareUrl: publish.compareUrl };
-  hostCore.writeLockRecord(published);
-  return published;
 }
 
 // ── Git backing ─────────────────────────────────────────────────────────────
@@ -699,55 +501,6 @@ function familyPathspecs(cfg: HostConfig, familyRootId: string): string[] {
   return [...new Set(specs)];
 }
 
-// ── Producers ───────────────────────────────────────────────────────────────
-
-function boundProject(cfg: HostConfig, project: string): string {
-  const root = existingProjectRoot(cfg.dataDir, project);
-  if (!root) throw new Error(`Unknown project "${project}".`);
-  return root;
-}
-
-/** A producer publishes the project's specs to an external target — project
- *  administration. Shared gate for the four producer methods. */
-function requireProducerAdmin(cfg: HostConfig, credential: string | null, project: string, verb: string): void {
-  const principal = requirePrincipal(cfg, credential);
-  if (authorize(cfg.dataDir, principal, 'project:admin', 'project', project).value !== 'yes') {
-    throw new AdminAuthError(`Forbidden — ${verb} requires project:admin over the project`);
-  }
-}
-
-export function configureProducer(cfg: HostConfig, credential: string | null, project: string, target: string, parentPageId: string): void {
-  requireProducerAdmin(cfg, credential, project, 'configuring a producer');
-  runWithProjectRoot(boundProject(cfg, project), () => hostProducer.configure(target, parentPageId));
-}
-
-export async function produceProducer(cfg: HostConfig, credential: string | null, project: string, target: string): Promise<void> {
-  requireProducerAdmin(cfg, credential, project, 'running a producer');
-  const root = boundProject(cfg, project);
-  const base = process.env['WAIRON_PUBLIC_URL'] || `http://${cfg.host}:${cfg.port}`;
-  const diagramUrl = `${base}/view/diagram?token=${signViewToken(project, 'canvas')}`;
-  // The host resolves the target's token from its own secret repository and
-  // hands it to the one call it authorizes; the producer never asks for it. An
-  // unconfigured target needs no token: the producer refuses it by name.
-  const configured = runWithProjectRoot(root, () => hostProducer.list()).some((p) => p.target === target);
-  const token = configured ? resolveSecret(`${target}-token`) : null;
-  if (configured && !token) {
-    const label = target.charAt(0).toUpperCase() + target.slice(1);
-    throw new Error(`No ${label} token — set WAIRON_${target.toUpperCase()}_TOKEN or run \`wairon host secret set ${target}-token <secret>\`.`);
-  }
-  await runWithProjectRoot(root, () => hostProducer.produce(target, diagramUrl, token ?? ''));
-}
-
-export function removeProducer(cfg: HostConfig, credential: string | null, project: string, target: string): void {
-  requireProducerAdmin(cfg, credential, project, 'removing a producer');
-  runWithProjectRoot(boundProject(cfg, project), () => hostProducer.remove(target));
-}
-
-export function listProducers(cfg: HostConfig, credential: string | null, project: string): ProducerConfig[] {
-  requireProducerAdmin(cfg, credential, project, 'listing producers');
-  return runWithProjectRoot(boundProject(cfg, project), () => hostProducer.list());
-}
-
 // ── Secrets (runtime-configurable integration tokens) ─────────────────────────
 
 export function setSecret(_cfg: HostConfig, credential: string | null, key: string, value: string): void {
@@ -804,18 +557,80 @@ export function importProjectTree(
   if (authorize(cfg.dataDir, principal, 'project:admin', 'project', project).value !== 'yes') {
     throw new AdminAuthError("Forbidden — importing a project's spec tree requires project:admin over it");
   }
-  // An archive may carry approval records; only someone who may approve the
-  // project brings one in. Anyone else imports the design unapproved.
+  // Step 5: an archive may carry approval records; only someone who may approve
+  // the project brings one in. Anyone else imports the design unapproved.
   const mayApprove = authorize(cfg.dataDir, principal, 'approval:decide', 'project', project).value === 'yes';
+  // Step 6-7: run the import and answer what it answers, or raise its CommitFailure, unchanged.
+  return executeApprovedImport(cfg, project, archive, replaceExisting === true, mayApprove);
+}
+
+/**
+ * Pre-authorized import of a .waitree archive into a hosted project, for a
+ * caller that already decided the authority (importProjectTree, a redeemed
+ * upload link). Performs no authentication. Executable entries are always
+ * refused; the imported top root answers to the record's id; approval records
+ * ride in only when mayApprove; every path in the answer or the failure is
+ * stated relative to the project's root.
+ */
+export function executeApprovedImport(
+  cfg: HostConfig,
+  project: string,
+  archive: Uint8Array,
+  replaceExisting: boolean,
+  mayApprove: boolean,
+): TreeImportResult {
+  // Step 1: the project's root — a member's own root when it is a member record.
   const root = boundLifecycleRoot(cfg, project);
-  return runWithProjectRoot(root, () =>
-    hostCore.importSpecTree(archive, {
-      destDir: root,
-      replaceExisting: replaceExisting === true,
-      refuseExecutableEntries: true,
-      dropApprovals: !mayApprove,
-    }),
-  );
+  let result: TreeImportResult;
+  try {
+    // Step 2: import within that scope, executable entries always refused, the record's id adopted.
+    result = runWithProjectRoot(root, () =>
+      hostCore.importSpecTree(archive, {
+        destDir: root,
+        replaceExisting,
+        refuseExecutableEntries: true,
+        dropApprovals: !mayApprove,
+        projectId: project,
+      }),
+    );
+  } catch (failure) {
+    // Step 3: a failed import raises its failure with every path restated relative to the project's root.
+    throw failureRelativeTo(root, failure);
+  }
+  // Step 3: every path in the answer restated relative to the project's root.
+  return importResultRelativeTo(root, result);
+}
+
+/** executeApprovedImport step 3: an import result whose every path is relative to the project's root. */
+function importResultRelativeTo(root: string, result: TreeImportResult): TreeImportResult {
+  const relative: TreeImportResult = { ...result, destDir: pathRelativeTo(root, result.destDir) };
+  if (result.backupPath !== undefined) relative.backupPath = pathRelativeTo(root, result.backupPath);
+  if (result.stagingLeftBehind !== undefined) relative.stagingLeftBehind = pathRelativeTo(root, result.stagingLeftBehind);
+  return relative;
+}
+
+/**
+ * executeApprovedImport step 3: a failed import's failure with every path relative to the project's
+ * root: a CommitFailure's leftovers and its cause's text, and any other
+ * failure's message. The failure keeps its identity (name, class), so each
+ * door still answers a CommitFailure as COMMIT_FAILED.
+ */
+function failureRelativeTo(root: string, failure: unknown): unknown {
+  if (!(failure instanceof Error)) return failure;
+  const commit = failure as Error & { cause?: unknown; leftovers?: unknown };
+  if (failure.name === 'CommitFailure' && Array.isArray(commit.leftovers)) {
+    const original = commit.cause;
+    if (original instanceof Error) {
+      const cause = new Error(textRelativeTo(root, original.message));
+      cause.name = original.name;
+      commit.cause = cause;
+    } else if (original !== undefined) {
+      commit.cause = textRelativeTo(root, String(original));
+    }
+    commit.leftovers = commit.leftovers.map((p) => pathRelativeTo(root, String(p)));
+  }
+  failure.message = textRelativeTo(root, failure.message);
+  return failure;
 }
 
 // ── Diagrams ──────────────────────────────────────────────────────────────

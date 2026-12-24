@@ -31,7 +31,7 @@ const problems = [];
 // What the CLI needs at runtime, and what a user reads.
 for (const p of ['dist/cli/index.js', 'dist/index.js', 'dist/webapp.html', 'dist/templates/architect.yaml',
   'dist/templates/canvas/cytoscape.min.js', 'README.md', 'LICENSE', 'package.json', 'CONTRIBUTING.md', 'CHANGELOG.md',
-  'docs/cli.md', 'schemas/design-export-2.json']) if (!has(p)) problems.push(`missing ${p}`);
+  'docs/cli.md', 'schemas/design-export-3.json']) if (!has(p)) problems.push(`missing ${p}`);
 // Every plain entry of package.json "files" that exists must have shipped something.
 const files = JSON.parse(fs.readFileSync(path.join(repo, 'package.json'), 'utf8')).files ?? [];
 for (const entry of files.filter((f) => !/[*]/.test(f) && fs.existsSync(path.join(repo, f))))
@@ -73,12 +73,12 @@ check_smoke() {
   cd "$REPO" || true
 }
 
-# (c) The upgrade journey (tests/e2e/upgrade-from-v5.1.0.test.ts) against the PACKED CLI.
+# (c) The upgrade journeys (tests/e2e/upgrade-journeys.test.ts) against the PACKED CLI.
 check_upgrade() {
   local cli="$TC/node_modules/@wairon/cli/dist/cli/index.js"
   [ -f "$cli" ] || { fail "c upgrade test" "no packed CLI in $TC"; return; }
-  if (cd "$REPO" && WAIRON_E2E_CLI="$(native "$cli")" npx vitest run --config vitest.e2e.config.ts tests/e2e/upgrade-from-v5.1.0.test.ts > "$WORK/upgrade.log" 2>&1); then
-    pass "c v5.1.0 upgrade test (packed RC CLI)"
+  if (cd "$REPO" && WAIRON_E2E_CLI="$(native "$cli")" npx vitest run --config vitest.e2e.config.ts tests/e2e/upgrade-journeys.test.ts > "$WORK/upgrade.log" 2>&1); then
+    pass "c upgrade journeys test (packed RC CLI)"
   else
     fail "c v5.1.0 upgrade test" "$(tail -15 "$WORK/upgrade.log")"
   fi

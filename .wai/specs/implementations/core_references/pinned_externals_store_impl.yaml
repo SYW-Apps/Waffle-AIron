@@ -1,0 +1,57 @@
+id: pinned_externals_store_impl
+name: Pinned Externals Store Implementation
+description: >-
+  src/core/externals.ts. A read-through Store: each method is one file operation through the
+  externals file adapter.
+contract: ipinned_externals_store
+sourcePath: src/core/externals.ts
+methods:
+  - name: readLock
+    narrative: []
+    intent: >-
+      Reads the lock through the file adapter on every call and returns it, or null when no lock
+      file exists; a malformed lock propagates the adapter's error.
+    calls:
+      - externals_file_adapter.readLock
+      - files_adapter.exists
+  - name: writeLock
+    narrative: []
+    intent: Writes the lock through the file adapter; a write failure propagates.
+    calls:
+      - externals_file_adapter.writeLock
+      - files_adapter.exists
+      - files_adapter.removeFile
+  - name: readSnapshot
+    narrative: []
+    intent: >-
+      Reads the alias's snapshot through the file adapter on every call, or null when none is
+      stored.
+    calls:
+      - externals_file_adapter.readSnapshot
+      - files_adapter.exists
+  - name: writeSnapshot
+    narrative: []
+    intent: Writes the alias's snapshot through the file adapter; a write failure propagates.
+    calls:
+      - externals_file_adapter.writeSnapshot
+  - name: removeSnapshot
+    narrative: []
+    intent: Removes the alias's snapshot through the file adapter and reports whether one existed.
+    calls:
+      - externals_file_adapter.deleteSnapshot
+  - name: readExcerpt
+    narrative: []
+    intent: >-
+      Reads the part's parent excerpt through the file adapter on every call (read-through: no RAM
+      copy); a missing or malformed file answers null.
+    calls:
+      - externals_file_adapter.readExcerpt
+      - files_adapter.exists
+  - name: writeExcerpt
+    narrative: []
+    intent: Writes the part's parent excerpt through the file adapter; a write failure propagates.
+    calls:
+      - externals_file_adapter.writeExcerpt
+status: complete
+createdAt: '2026-09-26T17:47:54.596Z'
+updatedAt: '2026-12-07T18:28:05.538Z'

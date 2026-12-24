@@ -99,6 +99,22 @@ methods:
       Calls listRules on the validator portal: the active rule set, each rule saying whether it
       judges the design or the code.
     signatureFrom: validator_portal.listRules
+  - name: computeApprovalId
+    description: >-
+      Forward to validator_portal.computeApprovalId: the approval identity (own design plus own
+      policy) a review names and a lock certifies.
+    signatureFrom: validator_portal.computeApprovalId
+    effect: read
+  - name: stageVersions
+    description: 'Forward to validator_portal.stageVersions: every stage with what it holds and its versions.'
+    signatureFrom: validator_portal.stageVersions
+    effect: io
+  - name: stageProducerVersions
+    description: >-
+      Forward to validator_portal.stageProducerVersions: the version each staged external's producer
+      holds at its stage now, which the externals tools hand to the pin and the status.
+    signatureFrom: validator_portal.stageProducerVersions
+    effect: io
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-11-11T23:27:13.445Z'
+updatedAt: '2026-12-18T22:31:12.393Z'

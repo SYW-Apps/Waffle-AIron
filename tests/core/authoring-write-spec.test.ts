@@ -55,7 +55,7 @@ const COMPONENT_FIELDS = [
 const INTERFACE_FIELDS = ['id', 'name', 'description', 'component', 'methods', 'status'];
 const INTERFACE_METHOD_FIELDS = ['name', 'description', 'signature', 'returns', 'params', 'guarantees', 'effect', 'invokedBy', 'findings', 'ext'];
 const IMPL_FIELDS = [
-  'id', 'name', 'description', 'contract', 'sourcePath', 'simPath', 'technologies', 'injectedParams', 'detail',
+  'id', 'name', 'description', 'contract', 'sourcePath', 'simPath', 'reaches', 'injectedParams', 'detail',
   'conformance', 'methods', 'status',
 ];
 const IMPL_METHOD_FIELDS = ['name', 'sourcePath', 'detail', 'intent', 'conformance', 'symbol', 'exportedVia', 'ext', 'narrative', 'calls'];
@@ -200,7 +200,7 @@ describe('writeSpec — the L0', () => {
   it('initializes a system and answers with a receipt carrying no status', () => {
     project({ system: false });
     const receipt = writeSpec({ kind: 'system', spec: { name: 'New', vision: 'v', boundaries: [], globalRequirements: [] } as unknown as SystemSpec, fields: SYSTEM_FIELDS });
-    expect(receipt).toEqual({ kind: 'system', id: 'system', name: 'New', replacedExisting: false, notices: [], respellings: [], testsToRevisit: [] });
+    expect(receipt).toEqual({ kind: 'system', id: 'system', name: 'New', replacedExisting: false, notices: [], warnings: [], respellings: [], testsToRevisit: [], findingsChecked: false });
     invalidateSpecCache();
     expect(loadSystemSpec()?.databases).toEqual([]);
   });
@@ -275,7 +275,7 @@ describe('writeSpec — a component', () => {
   it('answers the gate warnings as notices', () => {
     project();
     const receipt = writeSpec(component({ componentType: 'Store' }));
-    expect(receipt.notices.some(n => n.startsWith('MISSING_DURABILITY'))).toBe(true);
+    expect(receipt.warnings.some(n => n.startsWith('MISSING_DURABILITY'))).toBe(true);
   });
 
   it('keeps the stored status when none is stated, and says so on the receipt', () => {
@@ -465,10 +465,10 @@ describe('writeSpec — a type', () => {
     expect(loadTypeSpec('money')?.subsystem).toBe('shop');
   });
 
-  it('needs no parent, carries no status, and names a removed member', () => {
+  it('needs no parent, is born draft like every spec, and names a removed member', () => {
     project();
     const created = writeSpec(type({ fields: [{ name: 'amount', type: 'float', optional: false }, { name: 'legacy', type: 'string', optional: false }] }));
-    expect(created.status).toBeUndefined();
+    expect(created.status).toBe('draft');
     invalidateSpecCache();
     const receipt = writeSpec(type({ fields: [{ name: 'amount', type: 'float', optional: false }] }));
     expect(receipt.notices.some(n => n.startsWith('REMOVED by this restatement: member "field legacy"'))).toBe(true);
@@ -502,6 +502,6 @@ describe('deleteSpec — the delete names the tests of the methods it took away'
 
   it('reports nothing for a spec without methods', () => {
     project({ testRoots: ['tests'] });
-    expect(deleteSpec('component', 'checkout')).toEqual({ kind: 'component', id: 'checkout', deleted: true, dryRun: false, removed: [{ kind: 'component', id: 'checkout' }], references: [], testsToRevisit: [], published: [] });
+    expect(deleteSpec('component', 'checkout')).toEqual({ kind: 'component', id: 'checkout', deleted: true, dryRun: false, removed: [{ kind: 'component', id: 'checkout' }], references: [], testsToRevisit: [], published: [], findings: [] });
   });
 });

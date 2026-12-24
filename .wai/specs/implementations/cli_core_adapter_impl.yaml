@@ -427,6 +427,160 @@ methods:
         type: call
         targetComponent: approval_portal
         targetMethod: withdrawDevServer
+  - name: relocateAllows
+    narrative:
+      - stepNumber: 1
+        description: Forward the allow relocation, planned or applied, to the core portal
+        type: call
+        targetComponent: spec_maintenance_portal
+        targetMethod: relocateAllows
+  - name: describeMember
+    narrative:
+      - stepNumber: 1
+        description: Forward the description change, planned or applied, to the core portal
+        type: call
+        targetComponent: spec_maintenance_portal
+        targetMethod: describeMember
+  - name: retireTechnologies
+    narrative:
+      - stepNumber: 1
+        description: Forward the retirement, planned or applied, to the spec maintenance portal
+        type: call
+        targetComponent: spec_maintenance_portal
+        targetMethod: retireTechnologies
+  - name: approvalSettings
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: approvalSettings
+  - name: configureApproval
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: configureApproval
+  - name: approveDesign
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: approveDesign
+  - name: lockReadiness
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: lockReadiness
+  - name: changedSinceReview
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: changedSinceReview
+  - name: retireNarrativeDetail
+    narrative:
+      - stepNumber: 1
+        description: Forward the retirement, planned or applied, to the spec maintenance portal
+        type: call
+        targetComponent: spec_maintenance_portal
+        targetMethod: retireNarrativeDetail
+  - name: loadComponentSpecs
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: loadComponentSpecs
+  - name: cloneProject
+    narrative:
+      - stepNumber: 1
+        description: Forward the clone to the core portal.
+        type: call
+        targetComponent: spec_maintenance_portal
+        targetMethod: cloneProject
+  - name: diffOrigin
+    narrative:
+      - stepNumber: 1
+        description: Forward the origin diff to the core portal.
+        type: call
+        targetComponent: approval_portal
+        targetMethod: diffOrigin
+  - name: pruneStage
+    narrative:
+      - stepNumber: 1
+        description: Forward to the stage portal
+        type: call
+        targetComponent: stage_portal
+        targetMethod: prune
+  - name: exportStageVersion
+    narrative:
+      - stepNumber: 1
+        description: Forward to the stage portal
+        type: call
+        targetComponent: stage_portal
+        targetMethod: exportVersion
+  - name: importStageVersion
+    narrative:
+      - stepNumber: 1
+        description: Forward to the stage portal
+        type: call
+        targetComponent: stage_portal
+        targetMethod: importVersion
+  - name: localApprover
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: localApprover
+  - name: takeCheckpoint
+    narrative:
+      - stepNumber: 1
+        description: Forward to the dev history portal
+        type: call
+        targetComponent: dev_history_portal
+        targetMethod: takeCheckpoint
+  - name: listCheckpoints
+    narrative:
+      - stepNumber: 1
+        description: Forward to the dev history portal
+        type: call
+        targetComponent: dev_history_portal
+        targetMethod: checkpoints
+  - name: removeCheckpoint
+    narrative:
+      - stepNumber: 1
+        description: Forward to the dev history portal
+        type: call
+        targetComponent: dev_history_portal
+        targetMethod: removeCheckpoint
+  - name: resetDev
+    narrative:
+      - stepNumber: 1
+        description: Forward to the dev history portal
+        type: call
+        targetComponent: dev_history_portal
+        targetMethod: reset
+  - name: ruleFindings
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: ruleFindings
+  - name: foldWriteRegistries
+    narrative:
+      - stepNumber: 1
+        description: Forward the fold, planned or applied, to the spec maintenance portal
+        type: call
+        targetComponent: spec_maintenance_portal
+        targetMethod: foldWriteRegistries
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-11-07T02:43:11.409Z'
+updatedAt: '2026-12-23T20:20:43.284Z'

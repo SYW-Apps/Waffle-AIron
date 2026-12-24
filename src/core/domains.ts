@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// The free-standing domains a project registers — `domain_registry`, and
+// The free-standing domains a project registers — `topology_store`'s own writes since the 7.0 fold, and
 // nothing but the writes.
 //
 // Every write is read-modify-write through the store: load the configuration,
@@ -8,10 +8,10 @@
 //
 // It guards the integrity of the set it OWNS — no two registered domains may
 // answer to one id — and nothing beyond it. A domain that binds to a subsystem
-// is DERIVED from the spec tree and is not registry business at all: refusing
+// is DERIVED from the spec tree and is not the store's business at all: refusing
 // an id the spec tree already answers to needs both sources at once, which is
 // workflow, and `domain_curator` does it before it calls here. That is why this
-// file no longer names ./specs.js — a Registry reaches its own Store, a backend
+// file no longer names ./specs.js — the Store's writes reach its own file, a backend
 // Adapter or pure logic, and the spec tree is none of the three.
 //
 // The reads moved out with it, to `domain_projector`. What is left here is only

@@ -1,5 +1,5 @@
 import { SddRule } from '../types.js';
-import { fieldTypeRefs, methodTypeRefs, signatureTypeRefs, typeMatchesRef } from '../../../models/index.js';
+import { fieldTypeRefs, methodTypeRefs, signatureTypeRefs, typeMatchesRef, writtenTypeRefs } from '../../../models/index.js';
 
 /**
  * A type nothing names: no field of any type, no contract signature, no
@@ -14,9 +14,9 @@ export const unusedTypesRule: SddRule = {
   needsWholeTree: true,
   judges: 'design',
   description:
-    "Flags types no field of any type, no interface method signature, no contract method's signatureFrom, no other type's method signature and no export table references. References are matched through the type-reference grammar (generic arguments, collections, qualified ids), and the declaring type's own generic parameters are left out: a type parameter is not a reference to a type. A signature type is used when a method names it as its signatureFrom or a param is typed by it. A type exported by an L1 or L0 export entry (typeDef) is used by definition: its consumers are outside this tree. A type named only by its OWN methods stays unused, the way a function that only calls itself is.",
+    "Flags types no field of any type, no interface method signature, no contract method's signatureFrom, no other type's method signature, no component's setting (setting_declaration.type) and no export table references. References are matched through the type-reference grammar (generic arguments, collections, qualified ids), and the declaring type's own generic parameters are left out: a type parameter is not a reference to a type. A position that does not parse under the grammar (a trailing note, a tuple, a form it leaves out) still references every type identifier written in it, read leniently token by token: an absence finding never rests on a position nobody could read, so the type it names is never reported unused because the text around it is malformed (TYPE_EXPRESSION_INVALID reports the text itself). A signature type is used when a method names it as its signatureFrom or a param is typed by it. A named scalar a setting is typed by is used, as a field's type is. A type exported by an L1 or L0 export entry (typeDef) is used by definition: its consumers are outside this tree. A type named only by its OWN methods stays unused, the way a function that only calls itself is.",
   codes: [
-    { code: 'UNUSED_TYPE', defaultSeverity: 'warning', summary: 'Type never referenced by fields, signatures, type methods or an export table' },
+    { code: 'UNUSED_TYPE', defaultSeverity: 'warning', summary: "Type never referenced by fields, signatures, settings, type methods or an export table" },
   ],
   check(ctx) {
     const referencedTypes = new Set<string>();
@@ -86,6 +86,15 @@ export const unusedTypesRule: SddRule = {
       }
     }
 
+    // 4b. Each component's setting types (setting_declaration.type), read from
+    // the component's subsystem: a named scalar or an enum a setting is typed
+    // by is used, as a field's type is.
+    for (const comp of ctx.components) {
+      for (const setting of comp.settings ?? []) {
+        for (const ref of writtenTypeRefs(setting.type, 'field')) markTypeReferenced(ref, comp.subsystem);
+      }
+    }
+
     // 5. The exported types: every L1 and L0 export entry's typeDef, and every
     // type the resolved tables bind. Its consumers are outside this tree, so
     // an exported type is used by definition.
@@ -105,7 +114,7 @@ export const unusedTypesRule: SddRule = {
         ctx.addIssue(
           'warning',
           'UNUSED_TYPE',
-          `Type "${t.id}" is defined but never referenced by any type field, interface method, other type's method or export table.`,
+          `Type "${t.id}" is defined but never referenced by any type field, interface method, other type's method or export table. A type is used when a contract signature, a field or a narrative names it, or when it is published: a type that is the surface itself (a library of value types and their pure methods) is published by its subsystem's publicInterfaces with a typeDef entry naming it, the type naming that subsystem as its owner (its subsystem field).`,
           t.id,
           isDraftCtx,
         );

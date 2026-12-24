@@ -13,6 +13,11 @@ lint:
         No declaration in code: the SDK keeps an archive entry's kind a plain string (classifyKind
         in sdk/src/archive.ts returns string, ArchiveEntryMeta.kind is string), so the enum is
         modelled only, as its description says.
+      evidence:
+        - >-
+          sdk/src/archive.ts:90 `function classifyKind(name: string, symlinks: Set<string>): string`
+          returns plain string; :37 assigns it to `kind` of ArchiveEntryMeta.
+        - No enum or union declaration of the kinds exists in sdk/src/archive.ts.
 values:
   - name: file
     description: A regular file
@@ -21,4 +26,4 @@ values:
   - name: symlink
     description: A symbolic link (refused on extraction)
 createdAt: '2026-10-04T23:34:20.397Z'
-updatedAt: '2026-10-07T06:30:07.859Z'
+updatedAt: '2026-12-11T12:02:10.409Z'

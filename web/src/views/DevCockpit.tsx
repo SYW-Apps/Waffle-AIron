@@ -1,48 +1,94 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { asList, get, mcpCall, post } from '../api';
-import { AsyncButton, AsyncView, Badge, Button, ErrorNote, Field, Modal, Select, Spinner, useAsync, useToast } from '../ui';
+import { get, post } from '../api';
+import { AsyncButton, AsyncView, Badge, Button, ErrorNote, Modal, Select, Spinner, useAsync, useToast } from '../ui';
+import { SywSegmented } from '@syw/design-react';
 import { ThemeSections } from '../ThemeControls';
-import type { DevCommandResult, DevReview, DevReviewDecision, DevStatus, ReviewNote, ReviewRequest, ReviewStatus } from '../types';
+import { copyText } from '../components/CopyId';
+import type { ApprovalSettings, DesignReview, DevCommandResult, DevReviewState, DevStatus, FindingSeverity, MemberApproval, SpecChange } from '../types';
 import {
+  memberReviewOffer,
+  agentApproves,
+  agentReviewLine,
+  diffSummary,
+  reviewPrompt,
+  type DiffToken,
+  approveBody,
   barState,
+  baselineLine,
   branchChipText,
-  inPlaceScope,
-  lockBody,
-  movedScope,
-  offersLockInPlace,
-  otherBranchLine,
   branchChangeNotice,
   bannerState,
   changeCount,
+  designApproved,
+  fieldChangeRow,
+  fieldChangesOf,
   groupMoved,
+  missingLine,
+  offersApprove,
+  isUnratified,
+  levelLabel,
+  lockBody,
   memberName,
-  memberOfScope,
   membersToLock,
+  memberReason,
   movedKind,
-  MEMBER_SCOPE_PREFIX,
-  pendingReviews,
-  specRoute,
+  offersLockInPlace,
   parseMoved,
+  projectActionsFor,
+  refComponent,
+  reviewMoved,
+  reviewQuery,
+  reviewableMembers,
+  settingsBody,
+  specRoute,
+  toggled,
   type DevApprovalData,
-  type MovedScope,
   type MovedSpec,
+  type ProjectActionRef,
+  type ProjectActions,
   type ScopeNode,
 } from './devCockpitLogic';
+import {
+  approveBlockLine,
+  blockingCount,
+  canvasPath,
+  entryTarget,
+  findingTarget,
+  gateOf,
+  REVIEW_GATES,
+  serverDigestOf,
+  groupChanges,
+  readSeen,
+  seenKey,
+  shownAgentReview,
+  specDigest,
+  writeSeen,
+  canvasTarget,
+  type ChangeEntry,
+  type MarkStore,
+  type SpecRef,
+} from './reviewLogic';
+import { ChangeCard, ReviewReportCards, SeenMeter, SeverityCounts, useFindingRuling, type RuleFindings } from './ReviewCards';
 
 /**
  * The `wairon dev` cockpit, browser side. Mounted only by the local dev shell (the session context says
  * `local`), because the server mounts the /web/dev/* routes only under dev mode. The whole page is the cockpit:
  *
- *  - CockpitProvider: reads the approval state (GET /web/dev/approval) and the pending review requests on
- *    load and on every `project:<id>` / `reviews` realtime nudge (no polling), and shows the floating action
- *    bar on every view while there is something to approve: Lock, or Review for a pending request.
- *  - LockModal: every lock is confirmed here - what moved since the last lock, the current warnings, whole
- *    design or one subsystem - then runs and shows the output. Nothing locks without the confirm.
- *  - ReviewScreen: the agent's note, the specs changed since the last lock, the warnings, notes, and
- *    Lock / Approve / Request changes.
+ *  - CockpitProvider: reads the approval state (GET /web/dev/approval), the review state (GET /web/dev/review)
+ *    and the approval settings on load and on every `project:<id>` / `reviews` realtime nudge (no polling), and
+ *    shows the floating action bar on every view while there is something to approve: Review (then Approve) for
+ *    a design no one approved yet, then Lock (the agent locks an approved design; the human may lock it
+ *    themselves), and Lock to ratify an agent's lock.
+ *  - LockModal: every lock is confirmed here - what moved since the last lock, the current warnings - then runs
+ *    and shows the output. Nothing locks without the confirm.
+ *  - ReviewScreen: a summary (specs changed, the agent review's state, findings, how many the reader has seen),
+ *    the changed specs as cards by subsystem and component (each with Show in canvas, its field changes and a
+ *    per-viewer seen mark), the agent reviewer's report as cards, the approval settings, and one Approve button
+ *    while the design as it stands is not approved (never blocked by unseen specs).
+ *  - ApprovalToggles: the header's two settings (who approves, agent review) with the level each came from.
  *  - LockInPlaceButton: the Lock action the specs and diagrams views carry.
- *  - SettingsCog: the header cog; appearance, plus Generate and Doctor --fix.
+ *  - SettingsCog: the header cog; appearance, the approval settings, plus Generate and Doctor --fix.
  */
 
 const DEV_PROJECT_ID = 'local';
@@ -52,12 +98,33 @@ interface Findings {
   warnings: any[];
 }
 
+/**
+ * The served project's findings as the lock judges them, read from the dev server's own route: it
+ * validates on the validation thread, so an Approve clicked meanwhile is answered at once (an MCP
+ * sdd_validate_tree call would hold the server until it finished).
+ */
+async function devFindings(): Promise<Findings> {
+  const r = await get<{ issues?: Array<{ severity: string }> }>('/web/dev/findings');
+  const issues = r.issues ?? [];
+  return { errors: issues.filter((i) => i.severity === 'error'), warnings: issues.filter((i) => i.severity === 'warning') };
+}
+
 interface Cockpit {
   approval?: DevApprovalData;
+  review?: DevReviewState;
+  settings?: ApprovalSettings;
   nodes: ScopeNode[];
-  scope: MovedScope;
-  /** Open the lock confirmation; `subsystem` or `member` (a member project's alias) preselects the scope. */
-  openLock: (subsystem?: string, member?: string) => void;
+  /** Open the lock confirmation; `member` (a member project's alias) locks that member project. */
+  openLock: (member?: string) => void;
+  /** Open the review screen for the served project, or for a direct member project (its alias). */
+  openReview: (member?: string) => void;
+  /** Whether the header's settings panel is open, and whether it was asked to focus the approval section. */
+  settingsOpen: boolean;
+  settingsFocusApproval: boolean;
+  /** Open (or close) the header settings panel; `focusApproval` scrolls it to the approval settings. */
+  setSettingsOpen: (open: boolean, focusApproval?: boolean) => void;
+  /** Read the approval, review and settings again; settles once all three show the new state. */
+  reload: () => Promise<void>;
 }
 
 const CockpitContext = createContext<Cockpit | null>(null);
@@ -76,12 +143,19 @@ export function CockpitProvider(props: { children: ReactNode }) {
     [],
     [`project:${DEV_PROJECT_ID}`, 'reviews'],
   );
-  const reviews = useAsync<DevReview[]>(
-    async () => asList<DevReview | ReviewRequest>(await get('/web/dev/reviews'), 'reviews').map(toDevReview),
+  const reviewState = useAsync<DevReviewState | null>(
+    () => get<DevReviewState>('/web/dev/review').catch(() => null),
+    [],
+    [`project:${DEV_PROJECT_ID}`, 'reviews'],
+  );
+  const settingsState = useAsync<ApprovalSettings | null>(
+    () => get<ApprovalSettings>('/web/dev/approval-settings').catch(() => null),
     [],
     ['reviews'],
   );
   const approval = approvalState.data ?? undefined;
+  const review = reviewState.data ?? undefined;
+  const settings = settingsState.data ?? review?.readiness.settings;
   const toast = useToast();
   // A banner when the checkout's branch changes between two reads of the approval state.
   const lastBranch = useRef<{ seen: boolean; branch?: string }>({ seen: false });
@@ -92,7 +166,6 @@ export function CockpitProvider(props: { children: ReactNode }) {
     if (notice) toast.ok(notice);
     lastBranch.current = { seen: true, branch };
   }, [approvalState.data]);
-  const pending = pendingReviews(reviews.data);
 
   // The spec tree is only needed to place moved specs in a subsystem, i.e. while something moved.
   const need = !!approval && (!approval.approved || approval.verdict.drifted || membersToLock(approval).length > 0);
@@ -102,69 +175,67 @@ export function CockpitProvider(props: { children: ReactNode }) {
     need ? [`project:${DEV_PROJECT_ID}`] : [],
   );
   const nodes = useMemo(() => graph.data?.nodes ?? [], [graph.data]);
-  const scope = useMemo(() => movedScope(approval?.verdict.moved, nodes), [approval, nodes]);
 
-  const [lock, setLock] = useState<{ subsystem?: string; member?: string } | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
-  const open = openId ? pending.find((r) => r.request.id === openId) : undefined;
-  // A request decided elsewhere (the terminal's lock) leaves the pending list: close its screen.
-  useEffect(() => {
-    if (openId && reviews.data && !open) setOpenId(null);
-  }, [openId, reviews.data, open]);
+  const [lock, setLock] = useState<{ member?: string } | null>(null);
+  const [reviewOpen, setReviewOpen] = useState<{ member?: string } | null>(null);
+  const [settingsPanel, setSettingsPanel] = useState({ open: false, focusApproval: false });
+  const reload = async () => {
+    await Promise.all([approvalState.reload(), reviewState.reload(), settingsState.reload()]);
+  };
 
-  const ctx: Cockpit = { approval, nodes, scope, openLock: (subsystem, member) => setLock({ subsystem, member }) };
-  const first = pending[0]?.request;
-  const bar = barState(approval, pending.length, first?.kind);
+  const ctx: Cockpit = {
+    approval,
+    review,
+    settings,
+    nodes,
+    openLock: (member) => setLock({ member }),
+    openReview: (member) => setReviewOpen({ member }),
+    settingsOpen: settingsPanel.open,
+    settingsFocusApproval: settingsPanel.focusApproval,
+    setSettingsOpen: (open, focusApproval = false) => setSettingsPanel({ open, focusApproval: open && focusApproval }),
+    reload,
+  };
+  const bar = barState(approval, review);
   const changes = changeCount(approval);
 
   return (
     <CockpitContext.Provider value={ctx}>
       {props.children}
-      {bar.show && !open && !lock && (
+      {bar.show && !reviewOpen && !lock && (
         <div className="syw-card cockpit-bar" role="status">
           <div className="cockpit-bar-text">
             <strong>{bar.line}</strong>
             {approval?.branch && <span className="dim"> on {approval.branch}</span>}
-            {bar.action === 'review' && pending[0]?.member && <MemberChip alias={pending[0].member} />}
-            {bar.action === 'review' && first && otherBranchLine(first.branch, approval?.branch) && (
-              <span className="dim"> ({otherBranchLine(first.branch, approval?.branch)})</span>
-            )}
-            {bar.action === 'review' && first && <span className="dim"> {first.note}</span>}
-            {bar.action !== 'review' && approval?.verdict.text && approval.verdict.drifted && (
+            {bar.action === 'review' && approval?.verdict.text && approval.verdict.drifted && (
               <span className="dim"> {firstLine(approval.verdict.text)}</span>
             )}
           </div>
           {changes > 0 && <ChangesButton approval={approval} nodes={nodes} />}
-          {bar.action === 'review' && first ? (
-            <Button size="sm" variant="primary" onClick={() => setOpenId(first.id)}>
+          {bar.action === 'review' && (
+            <Button size="sm" variant="primary" onClick={() => ctx.openReview(undefined)}>
               Review
             </Button>
-          ) : (
-            <Button size="sm" variant="primary" onClick={() => ctx.openLock(scope.subsystem)}>
-              Lock
+          )}
+          {(bar.action === 'lock' || bar.action === 'ratify') && (
+            <Button size="sm" variant="primary" onClick={() => ctx.openLock(undefined)}>
+              {bar.action === 'ratify' ? 'Lock to ratify' : 'Lock'}
             </Button>
           )}
+          <MemberReviewMenu
+            members={membersToLock(approval)}
+            primary={bar.action === 'none'}
+            opensUp
+            onReview={(name) => ctx.openReview(name)}
+          />
         </div>
       )}
-      {open && (
-        <ReviewScreen
-          request={open.request}
-          member={open.member}
-          onClose={() => setOpenId(null)}
-          onDecided={() => {
-            reviews.reload();
-            approvalState.reload();
-          }}
-        />
-      )}
+      {reviewOpen && <ReviewScreen initialMember={reviewOpen.member} onClose={() => setReviewOpen(null)} />}
       {lock && (
         <LockModal
-          initialSubsystem={lock.subsystem}
           initialMember={lock.member}
-          run={async (subsystem, member) => {
-            const res = await post<DevCommandResult>('/web/dev/commands', lockBody(subsystem, member));
-            approvalState.reload();
-            reviews.reload();
+          run={async (member) => {
+            const res = await post<DevCommandResult>('/web/dev/commands', lockBody(member));
+            reload();
             return res;
           }}
           onClose={() => setLock(null)}
@@ -174,36 +245,166 @@ export function CockpitProvider(props: { children: ReactNode }) {
   );
 }
 
-/** Older servers answer the bare requests; the new shape wraps each with its member project. */
-function toDevReview(r: DevReview | ReviewRequest): DevReview {
-  return 'request' in r ? r : { request: r };
-}
-
-function MemberChip(props: { alias: string }) {
-  return <span className="syw-chip badge badge-neutral member-chip" title="Made inside this member project">member: {props.alias}</span>;
-}
-
 function firstLine(text: string): string {
   return text.split(/\r?\n/).map((l) => l.trim()).find((l) => l.length > 0) ?? '';
+}
+
+// ── Copy reference ───────────────────────────────────────────────────────────
+
+/** Copies one reference to the clipboard and says so (or says it could not): what the canvas's copy buttons call. */
+export function useCopyRef(): (text: string) => Promise<void> {
+  const toast = useToast();
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
+  return useMemo(
+    () => async (text: string) => {
+      if (await copyText(text)) toastRef.current.ok(`Copied: ${text}`);
+      else toastRef.current.bad('Could not copy to the clipboard');
+    },
+    [],
+  );
+}
+
+/** A small button copying one reference (a component, an edge, a step) to paste into the agent conversation. */
+export function CopyRef(props: { text: string; label?: string }) {
+  const copy = useCopyRef();
+  return (
+    <button
+      type="button"
+      className="syw-button syw-button--ghost btn-sm copy-ref"
+      aria-label={`Copy reference ${props.text}`}
+      title={`Copy: ${props.text}`}
+      onClick={(e) => {
+        e.stopPropagation();
+        void copy(props.text);
+      }}
+    >
+      {props.label ?? 'Copy ref'}
+    </button>
+  );
 }
 
 // ── Changes: list, panel, banner ───────────────────────────────────────────────
 
 const MARK_TITLE: Record<MovedSpec['mark'], string> = {
-  '~': 'changed since the lock',
-  '+': 'added since the lock',
-  '-': 'removed since the lock',
+  '~': 'changed since the baseline',
+  '+': 'added since the baseline',
+  '-': 'removed since the baseline',
 };
 
-/** Moved specs grouped by subsystem; a spec opens on the Specs page, a removed one is struck through. */
-function ChangeList(props: { moved: MovedSpec[]; nodes: ScopeNode[]; onOpen: (kind: string, id: string) => void }) {
+/** A before or after value: short ones inline, long ones collapsed. */
+function FieldValue(props: { v: { text: string; long: boolean } }) {
+  return props.v.long ? (
+    <details className="field-value">
+      <summary className="dim">{firstLine(props.v.text).slice(0, 120)}{props.v.text.length > 120 || props.v.text.includes('\n') ? ' ...' : ''}</summary>
+      <pre className="cmd-output">{props.v.text}</pre>
+    </details>
+  ) : (
+    <code className="field-value">{props.v.text}</code>
+  );
+}
+
+function DiffTokens(props: { tokens: DiffToken[] }) {
+  return (
+    <>
+      {props.tokens.map((t, n) =>
+        t.op === 'same' ? <span key={n}>{t.text}</span> : t.op === 'del' ? <del key={n} className="diff-del">{t.text}</del> : <ins key={n} className="diff-add">{t.text}</ins>,
+      )}
+    </>
+  );
+}
+
+/** A changed text: the summary line holds the changed words with a little context, the opened body the whole text, marked. */
+function DiffValue(props: { tokens: DiffToken[] }) {
+  return (
+    <details className="field-value field-diff">
+      <summary><DiffTokens tokens={diffSummary(props.tokens)} /></summary>
+      <pre className="cmd-output"><DiffTokens tokens={props.tokens} /></pre>
+    </details>
+  );
+}
+
+/**
+ * The field-level changes of one changed spec: path, kind, and before -> after. Without them (the server could not
+ * say, or the spec was added or removed) the spec reads as changed as a whole.
+ */
+export function FieldChanges(props: { review?: DevReviewState; spec: MovedSpec }) {
+  if (props.spec.mark !== '~') return null;
+  const changes = fieldChangesOf(props.review, props.spec);
+  if (!changes) return <div className="field-changes dim">changed as a whole</div>;
+  return <ChangeRows changes={changes} />;
+}
+
+/** A spec's field changes as rows: path, kind, and before -> after. */
+export function ChangeRows(props: { changes: SpecChange[] }) {
+  const changes = props.changes;
+  if (changes.length === 0) return null;
+  return (
+    <ul className="field-changes">
+      {changes.map((c, n) => {
+        const r = fieldChangeRow(c);
+        return (
+          <li key={`${c.path}:${n}`} className="field-change">
+            <code className="field-path">{c.path}</code> <span className="dim">{r.change}</span>
+            {r.diff ? (
+              <DiffValue tokens={r.diff} />
+            ) : r.before && (
+              <>
+                {' '}
+                <FieldValue v={r.before} />
+              </>
+            )}
+            {!r.diff && r.before && r.after && <span className="dim"> -&gt; </span>}
+            {!r.diff && r.after && (
+              <>
+                {' '}
+                <FieldValue v={r.after} />
+              </>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Moved specs grouped by subsystem; a spec opens on the Specs page, a removed one is struck through, a component copies its reference. */
+function ChangeList(props: { moved: MovedSpec[]; nodes: ScopeNode[]; onOpen: (kind: string, id: string) => void; review?: DevReviewState; collapsible?: boolean }) {
   const groups = groupMoved(props.moved, props.nodes);
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const allOpen = groups.length > 0 && groups.every((g) => open[g.subsystem]);
+  const wrap = (g: { subsystem: string; items: MovedSpec[] }, children: ReactNode) =>
+    props.collapsible ? (
+      <details
+        key={g.subsystem || "(other)"}
+        className="change-group"
+        open={!!open[g.subsystem]}
+        onToggle={(e) => {
+          const o = (e.currentTarget as HTMLDetailsElement).open;
+          setOpen((cur) => (!!cur[g.subsystem] === o ? cur : { ...cur, [g.subsystem]: o }));
+        }}
+      >
+        <summary className="change-group-head">
+          {g.subsystem || 'Other'} <span className="dim">({g.items.length} spec{g.items.length === 1 ? '' : 's'} changed)</span>
+        </summary>
+        {children}
+      </details>
+    ) : (
+      <div key={g.subsystem || "(other)"} className="change-group">
+        <span className="change-group-head">{g.subsystem || 'Other'}</span>
+        {children}
+      </div>
+    );
   return (
     <div className="change-list">
-      {groups.map((g) => (
-        <div key={g.subsystem || '(other)'} className="change-group">
-          <span className="change-group-head">{g.subsystem || 'Other'}</span>
-          {g.items.map((m) => {
+      {props.collapsible && groups.length > 0 && (
+        <div>
+          <Button size="sm" onClick={() => setOpen(Object.fromEntries(groups.map((g) => [g.subsystem, !allOpen])))}>
+            {allOpen ? 'Collapse all' : 'Expand all'}
+          </Button>
+        </div>
+      )}
+      {groups.map((g) => wrap(g, g.items.map((m) => {
             const kind = movedKind(m);
             const label = (
               <>
@@ -212,25 +413,30 @@ function ChangeList(props: { moved: MovedSpec[]; nodes: ScopeNode[]; onOpen: (ki
                 {m.folder && <span className="dim change-folder">{m.folder}</span>}
               </>
             );
-            return m.mark !== '-' && kind ? (
-              <button key={m.path} type="button" className="change-item" title={`${MARK_TITLE[m.mark]} - open`} onClick={() => props.onOpen(kind, m.id)}>
+            const item = m.mark !== '-' && kind ? (
+              <button type="button" className="change-item" title={`${MARK_TITLE[m.mark]} - open`} onClick={() => props.onOpen(kind, m.id)}>
                 {label}
               </button>
             ) : (
-              <span key={m.path} className={m.mark === '-' ? 'change-item is-removed' : 'change-item'} title={MARK_TITLE[m.mark]}>
+              <span className={m.mark === '-' ? 'change-item is-removed' : 'change-item'} title={MARK_TITLE[m.mark]}>
                 {label}
               </span>
             );
-          })}
-        </div>
-      ))}
+            return (
+              <div key={m.path} className="change-row">
+                {item}
+                {m.mark !== '-' && m.folder === 'components' && g.subsystem && <CopyRef text={refComponent(g.subsystem, m.id)} />}
+                {props.review && <FieldChanges review={props.review} spec={m} />}
+              </div>
+            );
+          })))}
     </div>
   );
 }
 
 /** The floating bar's "N changes" button and its popover: changed specs by subsystem, drifted member projects with Lock. */
 function ChangesButton(props: { approval?: DevApprovalData; nodes: ScopeNode[] }) {
-  const { openLock } = useCockpit();
+  const { openReview } = useCockpit();
   const nav = useNavigate();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -275,16 +481,16 @@ function ChangesButton(props: { approval?: DevApprovalData; nodes: ScopeNode[] }
               {members.map((m) => (
                 <div key={m.key} className="change-member">
                   <span className="change-name">{memberName(m)}</span>
-                  <span className="dim">{m.state === 'never' ? 'never locked' : 'changed'}</span>
+                  <span className="dim">{memberReason(m)}</span>
                   <Button
                     size="sm"
                     variant="primary"
                     onClick={() => {
                       setOpen(false);
-                      openLock(undefined, memberName(m));
+                      openReview(memberName(m));
                     }}
                   >
-                    Lock
+                    Review
                   </Button>
                 </div>
               ))}
@@ -297,17 +503,87 @@ function ChangesButton(props: { approval?: DevApprovalData; nodes: ScopeNode[] }
 }
 
 /**
- * The specs page's approval banner: nothing while the design is approved and unchanged; otherwise one row
- * with what changed, a Show changes toggle and the Lock button.
+ * Review for the member projects whose own approval is owed: one member is its own "Review <member>" button; more
+ * are one "Review members (N)" button opening a menu of them, each with why it is owed, so the bar and the banner
+ * stay one row however many members a family has.
+ */
+function MemberReviewMenu(props: { members: MemberApproval[]; primary: boolean; opensUp?: boolean; onReview: (member: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) setOpen(false);
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown, true);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+  const offer = memberReviewOffer(props.members);
+  if (offer.kind === 'none') return null;
+  const variant = props.primary ? 'primary' : undefined;
+  if (offer.kind === 'single') {
+    const m = props.members[0];
+    return (
+      <Button size="sm" variant={variant} title={memberReason(m)} onClick={() => props.onReview(memberName(m))}>
+        {offer.label}
+      </Button>
+    );
+  }
+  return (
+    <div className="member-review-wrap" ref={rootRef}>
+      <button
+        type="button"
+        className={`syw-button btn-sm ${props.primary ? 'syw-button--primary' : ''}`}
+        aria-haspopup="true"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        {offer.label} ▾
+      </button>
+      {open && (
+        <div className={`syw-popover member-review-pop ${props.opensUp ? 'opens-up' : ''}`} role="menu" aria-label="Member projects to review">
+          {props.members.map((m) => (
+            <div key={m.key} className="change-member" role="none">
+              <span className="change-name">{memberName(m)}</span>
+              <span className="dim">{memberReason(m)}</span>
+              <button
+                type="button"
+                className="syw-button syw-button--primary btn-sm"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  props.onReview(memberName(m));
+                }}
+              >
+                Review
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The specs page's approval banner: nothing while the design is approved, ratified and unchanged; otherwise one
+ * row with what changed, a Show changes toggle, and Review (not approved yet) or Lock.
  */
 export function ApprovalBanner() {
-  const { approval, scope, nodes, openLock } = useCockpit();
+  const { approval, review, nodes, openLock, openReview } = useCockpit();
   const nav = useNavigate();
   const [showList, setShowList] = useState(false);
   const b = bannerState(approval);
   if (!b.show) return null;
   const moved = parseMoved(approval?.verdict.moved);
-  const onlyMembers = approval?.approved && !approval.verdict.drifted && b.members.length > 0;
+  const bar = barState(approval, review);
   return (
     <div className="syw-alert syw-alert--warning lock-banner approval-banner" role="status">
       <div className="approval-banner-row">
@@ -318,13 +594,17 @@ export function ApprovalBanner() {
             {showList ? 'Hide changes' : 'Show changes'}
           </Button>
         )}
-        <Button
-          size="sm"
-          variant="primary"
-          onClick={() => (onlyMembers ? openLock(undefined, memberName(b.members[0])) : openLock(scope.subsystem))}
-        >
-          Lock
-        </Button>
+        {bar.action === 'review' && (
+          <Button size="sm" variant="primary" onClick={() => openReview(undefined)}>
+            Review
+          </Button>
+        )}
+        {(bar.action === 'lock' || bar.action === 'ratify') && (
+          <Button size="sm" variant="primary" onClick={() => openLock(undefined)}>
+            {bar.action === 'ratify' ? 'Lock to ratify' : 'Lock'}
+          </Button>
+        )}
+        <MemberReviewMenu members={b.members} primary={bar.action === 'none'} onReview={(name) => openReview(name)} />
       </div>
       {showList && moved.length > 0 && (
         <ChangeList moved={moved} nodes={nodes} onOpen={(kind, id) => nav(specRoute(kind, id))} />
@@ -336,17 +616,29 @@ export function ApprovalBanner() {
 // ── Lock in place ────────────────────────────────────────────────────────────
 
 /**
- * The Lock action of the specs and diagrams views. Shows only while the design is unlocked or moved; scoped
- * to `viewSubsystem` when that is the only subsystem that moved, otherwise a whole-design lock. The
- * confirmation still lets the human change the scope.
+ * The Lock action of the specs and diagrams views. Shows only while the design is unlocked or moved, or an
+ * agent's lock awaits ratification. A design no one approved yet opens the review screen (Approve) instead.
  */
-export function LockInPlaceButton(props: { viewSubsystem?: string }) {
-  const { approval, scope, openLock } = useCockpit();
+export function LockInPlaceButton() {
+  const { approval, review, openLock, openReview } = useCockpit();
   if (!offersLockInPlace(approval)) return null;
-  const sub = inPlaceScope(props.viewSubsystem, scope);
+  if (isUnratified(approval) && !approval?.verdict.drifted) {
+    return (
+      <Button size="sm" variant="primary" title="A human runs the lock on the design the agent locked" onClick={() => openLock()}>
+        Lock to ratify
+      </Button>
+    );
+  }
+  if (!designApproved(review)) {
+    return (
+      <Button size="sm" variant="primary" title="Review what changed and approve the design" onClick={() => openReview(undefined)}>
+        Review
+      </Button>
+    );
+  }
   return (
-    <Button size="sm" variant="primary" title={sub ? `Approve ${sub}` : 'Approve the whole design'} onClick={() => openLock(sub)}>
-      {sub ? `Lock ${sub}` : 'Lock'}
+    <Button size="sm" variant="primary" title="Approved - the agent locks it; lock it yourself instead" onClick={() => openLock()}>
+      Lock
     </Button>
   );
 }
@@ -354,6 +646,40 @@ export function LockInPlaceButton(props: { viewSubsystem?: string }) {
 /** The dev approval state, for views that show it as a line (the floating bar carries the Lock). */
 export function useApproval(): DevApprovalData | undefined {
   return useCockpit().approval;
+}
+
+/**
+ * The canvas sidebar's project actions (its Actions tab): the approval status of the served system and of each
+ * member project, with Review (and Lock) opening the cockpit's own screens. `key` changes when the answers do.
+ */
+export function useProjectActions(): {
+  projectActions: (ref: ProjectActionRef) => ProjectActions | null;
+  onProjectAction: (ref: ProjectActionRef, actionId: string) => void;
+  projectActionsKey: string;
+} {
+  const { approval, review, openReview, openLock } = useCockpit();
+  return {
+    projectActions: (ref) => projectActionsFor(approval, review, ref),
+    onProjectAction: (ref, actionId) => {
+      if (actionId === 'lock') {
+        openLock(undefined);
+        return;
+      }
+      if (actionId !== 'review') return;
+      if (ref.kind === 'system') {
+        openReview(undefined);
+        return;
+      }
+      const m = (approval?.members ?? []).find((x) => x.alias === ref.alias || x.key === ref.alias);
+      openReview(m ? memberName(m) : ref.alias);
+    },
+    projectActionsKey: JSON.stringify([approval?.approved, approval?.verdict.drifted, approval?.ratified, approval?.members, review?.readiness.ready, review?.readiness.missing]),
+  };
+}
+
+/** The review state (the components that changed since the baseline, the readiness), for marking them. */
+export function useReviewState(): DevReviewState | undefined {
+  return useCockpit().review;
 }
 
 /** The header's branch chip: the checkout's branch (or a detached HEAD's short commit). Absent outside a git checkout. */
@@ -378,42 +704,29 @@ export function useScopeNodes(): ScopeNode[] {
 // ── Lock confirmation ────────────────────────────────────────────────────────
 
 export function LockModal(props: {
-  initialSubsystem?: string;
-  /** Preselect a member project (its alias) as the scope. */
+  /** Lock this member project (its alias) instead of the served project. */
   initialMember?: string;
-  /** Pin the scope to a member project (a lock request made inside it). */
-  fixedMember?: string;
-  /** Pin the scope (a lock request that names its subsystem). */
-  fixedSubsystem?: string;
-  run: (subsystem?: string, member?: string) => Promise<DevCommandResult>;
+  run: (member?: string) => Promise<DevCommandResult>;
   onClose: () => void;
   /** Called when the modal is closed after a lock that succeeded. */
   onLocked?: () => void;
 }) {
-  const { approval, nodes } = useCockpit();
-  const memberStart = props.fixedMember ?? props.initialMember;
-  const [subsystem, setSubsystem] = useState(
-    memberStart ? MEMBER_SCOPE_PREFIX + memberStart : props.fixedSubsystem ?? props.initialSubsystem ?? '',
-  );
-  const member = memberOfScope(subsystem);
+  const { approval } = useCockpit();
+  const member = props.initialMember;
+  const ratify = !member && isUnratified(approval);
   const [phase, setPhase] = useState<'confirm' | 'running' | 'done'>('confirm');
   const [result, setResult] = useState<DevCommandResult | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const findings = useAsync<Findings>(async () => {
-    const r = await mcpCall<Findings>(DEV_PROJECT_ID, 'sdd_validate_tree', {});
-    return { errors: r.errors ?? [], warnings: r.warnings ?? [] };
+    return devFindings();
   }, []);
   const moved = parseMoved(approval?.verdict.moved);
-  const subsystems = nodes.filter((n) => n.kind === 'subsystem').map((n) => n.id).sort();
-  if (subsystem && !member && !subsystems.includes(subsystem)) subsystems.push(subsystem);
-  const memberOptions = membersToLock(approval).map(memberName);
-  if (member && !memberOptions.includes(member)) memberOptions.push(member);
 
   async function confirm() {
     setPhase('running');
     setFailure(null);
     try {
-      setResult(await props.run(member ? undefined : subsystem || undefined, member));
+      setResult(await props.run(member));
     } catch (e) {
       setFailure(e instanceof Error ? e.message : String(e));
     }
@@ -428,7 +741,7 @@ export function LockModal(props: {
   return (
     <Modal
       wide
-      title={member ? `Lock member project ${member}` : subsystem ? `Lock ${subsystem}` : 'Lock the design'}
+      title={member ? `Lock member project ${member}` : ratify ? 'Lock to ratify' : 'Lock the design'}
       onClose={close}
       footer={
         <>
@@ -447,24 +760,13 @@ export function LockModal(props: {
         {phase === 'confirm' && (
           <>
             <p className="hint">
-              Locking approves the design as it is now and records your git identity as the approver. Nothing is locked
-              until you confirm.
+              {ratify
+                ? 'An agent locked this design: no human stands behind it yet. Locking it again records your git identity as the approver and ratifies it.'
+                : 'Locking approves the design as it is now and records your git identity as the approver. Nothing is locked until you confirm.'}
               {approval?.approvedAt
                 ? ` Last locked ${approval.approvedBy ? `by ${approval.approvedBy} ` : ''}${new Date(approval.approvedAt).toLocaleString()}.`
                 : ''}
             </p>
-            <Field label="Scope">
-              <Select
-                value={subsystem}
-                disabled={!!props.fixedSubsystem || !!props.fixedMember}
-                onChange={setSubsystem}
-                options={[
-                  { value: '', label: 'Whole design' },
-                  ...subsystems.map((s) => ({ value: s, label: `Subsystem ${s}` })),
-                  ...memberOptions.map((a) => ({ value: MEMBER_SCOPE_PREFIX + a, label: `Member project ${a}` })),
-                ]}
-              />
-            </Field>
             <section className="stack-sm">
               <h4>Changed since the last lock</h4>
               {member ? (
@@ -533,153 +835,637 @@ function FindingsList(props: { state: ReturnType<typeof useAsync<Findings>> }) {
   );
 }
 
-// ── Review screen ────────────────────────────────────────────────────────────
+// ── Approval settings ────────────────────────────────────────────────────────
 
-function ReviewScreen(props: { request: ReviewRequest; member?: string; onClose: () => void; onDecided: () => void }) {
-  const { request, member } = props;
+/**
+ * The two approval settings: who approves (human | agent) and agent review (on | off), each with the level it
+ * came from, and a choice of which level a change is written at (this project or this machine).
+ */
+export function ApprovalSettingsPanel() {
+  const { settings, reload } = useCockpit();
   const toast = useToast();
-  const { approval } = useCockpit();
-  const isLock = request.kind === 'lock';
-  const findings = useAsync<Findings>(
-    async () => {
-      const r = await mcpCall<Findings>(DEV_PROJECT_ID, 'sdd_validate_tree', {});
-      return { errors: r.errors ?? [], warnings: r.warnings ?? [] };
-    },
-    [request.id],
-    [`project:${DEV_PROJECT_ID}`],
-  );
-  // The served project's moved specs are not a member project's.
-  const moved = member ? [] : parseMoved(approval?.verdict.moved);
+  const [busy, setBusy] = useState(false);
+  const rounds = settings?.reviewRounds ?? 5;
+  const [roundsDraft, setRoundsDraft] = useState(String(rounds));
+  useEffect(() => { setRoundsDraft(String(rounds)); }, [rounds]);
+  if (!settings) return <p className="hint">The approval settings are not available.</p>;
+  const ownSomewhere = settings.approverFrom === 'project' || settings.agentReviewFrom === 'project' || settings.reviewGateFrom === 'project'
+    || settings.reviewRoundsFrom === 'project' || settings.notifyFrom === 'project';
+  const gate = gateOf(settings);
+  const notify = settings.notify !== false;
 
-  const [comment, setComment] = useState('');
-  const [notes, setNotes] = useState<Record<string, string>>({});
-  const [extraId, setExtraId] = useState('');
-  const [lockOpen, setLockOpen] = useState(false);
-
-  const noteIds = [...new Set([...moved.map((s) => s.id), ...Object.keys(notes)])];
-
-  function decideBody(outcome: ReviewStatus) {
-    const pinned: ReviewNote[] = Object.entries(notes)
-      .map(([specId, note]) => ({ specId, note: note.trim() }))
-      .filter((n) => n.note.length > 0);
-    const body: { id: string; outcome: ReviewStatus; comment?: string; notes?: ReviewNote[]; member?: string } = { id: request.id, outcome };
-    if (member) body.member = member;
-    if (comment.trim()) body.comment = comment.trim();
-    if (pinned.length > 0) body.notes = pinned;
-    return body;
+  // The round cap is written when the field is left or Enter is pressed; a value that is not a whole number of at least 1 is
+  // refused here, naming it, as the core refuses it.
+  function commitRounds() {
+    if (busy) return;
+    const text = roundsDraft.trim();
+    if (text === String(rounds)) return;
+    if (!/^\d+$/.test(text) || Number(text) < 1) {
+      toast.bad(`The review round cap is a whole number of rounds, at least 1 (got "${roundsDraft}").`);
+      setRoundsDraft(String(rounds));
+      return;
+    }
+    const n = Number(text);
+    void apply(settingsBody('project', { reviewRounds: n }), `A review series of this project now stops after ${n} round${n === 1 ? '' : 's'} without approving.`);
   }
 
-  async function decide(outcome: ReviewStatus) {
-    await post<DevReviewDecision>('/web/dev/reviews/decide', decideBody(outcome));
-    toast.ok(outcome === 'approved' ? 'Approved' : 'Changes requested');
-    props.onDecided();
-    props.onClose();
+  // Every change is written for this project only, saved at once, and confirmed with a toast. The machine
+  // default stays the CLI's (`wairon approval --machine`), so a click here never changes other projects.
+  async function apply(body: ReturnType<typeof settingsBody>, done: string) {
+    setBusy(true);
+    try {
+      await post<ApprovalSettings>('/web/dev/approval-settings', body);
+      toast.ok(done);
+      reload();
+    } catch (e) {
+      toast.bad(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="settings-cmd approval-settings">
+      <p className="hint">
+        For this project only. A change is saved as soon as you pick it. A member project without its own setting follows its family root.
+      </p>
+      <div className="settings-cmd-row">
+        <div className="settings-cmd-text">
+          <strong>Who approves</strong>
+          <span className="hint">
+            {settings.approver === 'human'
+              ? 'A human approves; the agent then locks.'
+              : 'An agent approves; the lock stays unratified until a human runs it.'}{' '}
+            {originLine(settings.approverFrom, settings.approverRoot)}
+          </span>
+        </div>
+        <SywSegmented
+          aria-label="Who approves"
+          value={settings.approver}
+          options={[{ value: 'human', label: 'Human' }, { value: 'agent', label: 'Agent' }]}
+          onChange={(v) => {
+            if (busy || v === settings.approver) return;
+            void apply(settingsBody('project', toggled(settings, 'approver')), `${v === 'agent' ? 'An agent' : 'A human'} now approves this project.`);
+          }}
+        />
+      </div>
+      <div className="settings-cmd-row">
+        <div className="settings-cmd-text">
+          <strong>Agent review</strong>
+          <span className="hint">
+            {settings.agentReview ? 'An agent review (the sdd-review skill, in a fresh context) comes before the lock.' : 'No agent review is required before the lock.'}{' '}
+            {originLine(settings.agentReviewFrom, settings.agentReviewRoot)}
+          </span>
+        </div>
+        <SywSegmented
+          aria-label="Agent review"
+          value={settings.agentReview ? 'on' : 'off'}
+          options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]}
+          onChange={(v) => {
+            if (busy || (v === 'on') === settings.agentReview) return;
+            void apply(settingsBody('project', toggled(settings, 'agentReview')), `Agent review is now ${v} for this project.`);
+          }}
+        />
+      </div>
+      <div className="settings-cmd-row">
+        <div className="settings-cmd-text">
+          <strong>Review gate</strong>
+          <span className="hint">
+            Open agent-review findings at {gate} or above block approval; lower ones are shown but do not.{' '}
+            {originLine(settings.reviewGateFrom ?? 'default', settings.reviewGateRoot)}
+          </span>
+        </div>
+        <SywSegmented
+          aria-label="Review gate"
+          value={gate}
+          options={REVIEW_GATES.map((g) => ({ value: g, label: g[0].toUpperCase() + g.slice(1) }))}
+          onChange={(v) => {
+            if (busy || v === gate) return;
+            void apply(settingsBody('project', { reviewGate: v as FindingSeverity }), `Findings at ${v} or above now block approval of this project.`);
+          }}
+        />
+      </div>
+      <div className="settings-cmd-row">
+        <div className="settings-cmd-text">
+          <strong>Review round cap</strong>
+          <span className="hint">
+            A review series that runs {rounds} round{rounds === 1 ? '' : 's'} without approving stops, and the agent brings its ledger to you.{' '}
+            {originLine(settings.reviewRoundsFrom ?? 'default', settings.reviewRoundsRoot)}
+          </span>
+        </div>
+        <input
+          className="syw-input review-rounds-input"
+          type="number"
+          min={1}
+          step={1}
+          aria-label="Review round cap"
+          value={roundsDraft}
+          disabled={busy}
+          onChange={(e) => setRoundsDraft(e.target.value)}
+          onBlur={commitRounds}
+          onKeyDown={(e) => { if (e.key === 'Enter') commitRounds(); }}
+        />
+      </div>
+      <div className="settings-cmd-row">
+        <div className="settings-cmd-text">
+          <strong>Desktop notification</strong>
+          <span className="hint">
+            {notify
+              ? 'An agent waiting for your approval shows one desktop notification, linking this page.'
+              : 'An agent waiting for your approval shows no desktop notification.'}{' '}
+            {originLine(settings.notifyFrom ?? 'default', settings.notifyRoot)}
+          </span>
+        </div>
+        <SywSegmented
+          aria-label="Desktop notification"
+          value={notify ? 'on' : 'off'}
+          options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]}
+          onChange={(v) => {
+            if (busy || (v === 'on') === notify) return;
+            void apply(settingsBody('project', { notify: v === 'on' }), `Desktop notifications are now ${v} for this project.`);
+          }}
+        />
+      </div>
+      {ownSomewhere ? (
+        <div className="settings-cmd-row">
+          <div className="settings-cmd-text">
+            <span className="hint">Drop this project's own settings to follow its family root, or this machine's default.</span>
+          </div>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => apply(settingsBody('project', {}, true), "This project's own approval settings were cleared.")}>
+            Clear own settings
+          </Button>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+/** Where a setting in force came from, as one sentence. */
+function originLine(from: ApprovalSettings['approverFrom'], root?: string): string {
+  if (from === 'family') return `Follows the family project at ${root ?? 'an enclosing folder'}.`;
+  if (from === 'project') return 'Set for this project.';
+  return `From ${levelLabel(from)}.`;
+}
+
+/**
+ * The header's approval indicator (who approves, agent review). The settings live in one place, the header
+ * settings panel: a click opens it focused on the approval section.
+ */
+export function ApprovalToggles() {
+  const { settings, settingsOpen, setSettingsOpen } = useCockpit();
+  if (!settings) return null;
+  return (
+    <button
+      type="button"
+      className={`syw-button syw-button--ghost btn-sm approval-toggles ${settingsOpen ? 'is-open' : ''}`}
+      aria-haspopup="true"
+      aria-expanded={settingsOpen}
+      onClick={() => setSettingsOpen(true, true)}
+      data-tip={`Approval: ${settings.approver} approves (from ${levelLabel(settings.approverFrom)}); agent review ${settings.agentReview ? 'on' : 'off'} (from ${levelLabel(settings.agentReviewFrom)}); review gate ${gateOf(settings)}. Click to change.`}
+    >
+      <span>{settings.approver} approves</span>
+      <span className="dim"> · review {settings.agentReview ? 'on' : 'off'}</span>
+    </button>
+  );
+}
+
+// ── Review screen ────────────────────────────────────────────────────────────
+
+/** An agent review's report as cards (shared with the hosted review page): findings, then the claims verified and not verified. */
+export function ReviewFindings(props: {
+  r: DesignReview;
+  resolve?: (f: { ref: string; spec?: string }) => SpecRef | null;
+  onJump?: (t: SpecRef) => void;
+  gate?: FindingSeverity;
+  rule?: RuleFindings;
+}) {
+  return <ReviewReportCards r={props.r} resolve={props.resolve} onJump={props.onJump} gate={props.gate} rule={props.rule} />;
+}
+
+/**
+ * The dev page's ruling calls on the agent review of the design as it stands, for the served project or a
+ * direct member project; reload reads the review again (the page's state and, for a member, its own read).
+ */
+export function useDevFindingRuling(review: DevReviewState | undefined, member?: string, reloadMember?: () => unknown): RuleFindings | undefined {
+  const { reload } = useCockpit();
+  return useFindingRuling({
+    path: '/web/dev/review/rule',
+    review: review?.readiness.agentReview,
+    scope: member ? { member } : undefined,
+    reload: () => Promise.all([reload(), reloadMember?.()]),
+  });
+}
+
+function AgentReviewSection(props: { review: DevReviewState; resolve: (f: { ref: string; spec?: string }) => SpecRef | null; onJump: (t: SpecRef) => void; rule?: RuleFindings }) {
+  const shown = shownAgentReview(props.review);
+  return (
+    <section className="stack-sm review-section">
+      <h4>Agent reviewer's report</h4>
+      {!shown ? (
+        <p className="hint">{agentReviewLine(props.review)}</p>
+      ) : (
+        <>
+          {!shown.current && (
+            <p className="hint">This report is of an earlier version of the design; the design changed since, so a new review is owed.</p>
+          )}
+          <ReviewFindings
+            r={shown.review}
+            resolve={props.resolve}
+            onJump={props.onJump}
+            gate={shown.current ? gateOf(props.review.readiness.settings) : undefined}
+            rule={shown.current ? props.rule : undefined}
+          />
+        </>
+      )}
+    </section>
+  );
+}
+
+/** The review screen's header: what changed, the agent review's state, the findings, and how much the reader has seen. */
+function ReviewSummary(props: { review: DevReviewState; changed: number; seen: number; validator?: Findings }) {
+  const shown = shownAgentReview(props.review);
+  const r = shown?.review;
+  const gate = gateOf(props.review.readiness.settings);
+  const series = props.review.readiness.series;
+  return (
+    <section className="review-summary" aria-label="Review summary">
+      <div className="review-stat">
+        <span className="review-stat-label">Changed</span>
+        <strong className="review-stat-value">{props.changed} spec{props.changed === 1 ? '' : 's'}</strong>
+        <span className="hint">{baselineLine(props.review)}</span>
+      </div>
+      <div className="review-stat">
+        <span className="review-stat-label">Agent review</span>
+        {r ? (
+          <>
+            <span className="review-stat-value">
+              <Badge tone={r.verdict === 'approved' ? 'ok' : 'warn'}>{r.verdict === 'approved' ? 'approved' : 'changes requested'}</Badge>
+              {!shown!.current && <Badge tone="neutral">earlier version</Badge>}
+            </span>
+            <span className="hint">
+              {r.reviewer.name || r.reviewer.id}, {new Date(r.at).toLocaleString()}
+            </span>
+            {r.round !== undefined && (
+              <span className="hint">
+                Round {r.round}{series ? ` of ${series.cap}` : ''}{r.kind ? `, a ${r.kind} round` : ''}
+              </span>
+            )}
+          </>
+        ) : (
+          <span className="hint">{agentReviewLine(props.review)}</span>
+        )}
+      </div>
+      <div className="review-stat">
+        <span className="review-stat-label">Findings</span>
+        <span className="review-stat-value">
+          <SeverityCounts findings={r?.report?.findings} gate={gate} />
+          {props.validator && (
+            <>
+              <Badge tone={props.validator.errors.length ? 'bad' : 'ok'}>{props.validator.errors.length} errors</Badge>
+              <Badge tone={props.validator.warnings.length ? 'warn' : 'ok'}>{props.validator.warnings.length} warnings</Badge>
+            </>
+          )}
+        </span>
+      </div>
+      {props.changed > 0 && (
+        <div className="review-stat">
+          <span className="review-stat-label">Seen by you</span>
+          <SeenMeter seen={props.seen} total={props.changed} />
+        </div>
+      )}
+    </section>
+  );
+}
+
+/**
+ * The review series' notices in the review screen: a sweep round owed after an approving delta round, and, when the
+ * series stopped converging while the agent review asks for changes, a banner saying why, that the decision is the
+ * human's, and the ledger folded under its count.
+ */
+function SeriesNotices(props: { review: DevReviewState }) {
+  const readiness = props.review.readiness;
+  const series = readiness.series;
+  if (!series) return null;
+  const latest = readiness.lastAgentReview ?? readiness.agentReview;
+  const stopped = series.stopped !== undefined && latest != null && latest.verdict !== 'approved';
+  return (
+    <>
+      {!stopped && series.next === 'sweep' && (
+        <p className="review-sweep" role="status">
+          The agent review approves from a delta round: a sweep round, reading the whole change cold once more, is owed before the lock.
+        </p>
+      )}
+      {stopped && (
+        <section className="review-stopped" role="alert" aria-label="Review series stopped">
+          <strong>The review series stopped converging: {series.stopped}.</strong>
+          <span>
+            The agent starts no other reviewer. The decision is yours: more rounds (raise the review round cap), fixing chosen findings,
+            ignoring the rest and approving, or checking chosen findings by hand.
+          </span>
+          {series.ledger.length > 0 && (
+            <details className="review-fold">
+              <summary>Ledger <span className="review-count">{series.ledger.length}</span></summary>
+              <ul className="ledger-list">
+                {series.ledger.map((entry) => (
+                  <li key={entry.id} className="ledger-entry">
+                    <span className="series-id">{entry.id}</span>
+                    <Badge tone={entry.status === 'open' ? 'warn' : 'neutral'}>{entry.status}</Badge>
+                    <span className="hint">{entry.severity}{entry.security ? ', security' : ''}</span>
+                    <code className="review-ref">{entry.ref}</code>
+                    <span className="hint">
+                      {entry.firstRound === entry.lastRound ? `round ${entry.firstRound}` : `rounds ${entry.firstRound}–${entry.lastRound}`}
+                    </span>
+                    <span>{entry.text}</span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </section>
+      )}
+    </>
+  );
+}
+
+/** This viewer's browser storage, or null where it is blocked (a private window, blocked site data). */
+function viewerStore(): MarkStore | null {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The viewer's seen marks on the changed specs: one storage entry per spec, keyed by project, path and the
+ * spec's current digest, so a mark clears when that spec changes again. Kept in memory too, so marks still
+ * work for this view when storage is blocked.
+ */
+function useSeenMarks(project: string, review: DevReviewState | undefined, moved: MovedSpec[]) {
+  const store = useMemo(viewerStore, []);
+  const keys = useMemo(() => new Map(moved.map((m) => [m.path, seenKey(project, m.path, specDigest(review, m, serverDigestOf(review, m.path)))])), [project, review, moved]);
+  const [local, setLocal] = useState<Record<string, boolean>>({});
+  const isSeen = (path: string): boolean => {
+    const k = keys.get(path);
+    if (!k) return false;
+    return k in local ? local[k] : readSeen(store, k);
+  };
+  const setSeen = (path: string, seen: boolean) => {
+    const k = keys.get(path);
+    if (!k) return;
+    writeSeen(store, k, seen);
+    setLocal((cur) => ({ ...cur, [k]: seen }));
+  };
+  const count = moved.filter((m) => isSeen(m.path)).length;
+  return { isSeen, setSeen, count };
+}
+
+/** The changed specs as cards, by subsystem then component. */
+function WhatChanged(props: {
+  review: DevReviewState;
+  moved: MovedSpec[];
+  nodes: ScopeNode[];
+  isSeen: (path: string) => boolean;
+  setSeen: (path: string, seen: boolean) => void;
+  onShow: (t: { route: string; focus?: string }) => void;
+  onOpen: (kind: string, id: string) => void;
+}) {
+  const groups = groupChanges(props.moved, props.nodes, props.review);
+  const card = (e: ChangeEntry) => {
+    const target = entryTarget(e, props.nodes);
+    const kind = movedKind(e.spec);
+    const hasFields = e.spec.mark === '~';
+    return (
+      <ChangeCard
+        key={e.spec.path}
+        entry={e}
+        seen={props.isSeen(e.spec.path)}
+        onSeen={(v) => props.setSeen(e.spec.path, v)}
+        onShow={target ? () => props.onShow(target) : undefined}
+        onOpen={e.spec.mark !== '-' && kind ? () => props.onOpen(kind, e.spec.id) : undefined}
+        changes={hasFields ? () => <FieldChanges review={props.review} spec={e.spec} /> : undefined}
+      />
+    );
+  };
+  return (
+    <div className="review-groups">
+      {groups.map((g) => (
+        <section key={g.subsystem || '(other)'} className="review-group">
+          <h5 className="review-group-head">
+            <span>{g.subsystem || 'Not placed in a subsystem'}</span>
+            <span className="review-count">{g.count}</span>
+          </h5>
+          {g.own.length > 0 && <div className="review-cards">{g.own.map(card)}</div>}
+          {g.components.map((c) => (
+            <div key={c.component} className="review-component">
+              <div className="review-component-head">
+                <span className="review-component-name">{c.component}</span>
+                {g.subsystem && <CopyRef text={refComponent(g.subsystem, c.component)} />}
+              </div>
+              <div className="review-cards">{c.entries.map(card)}</div>
+            </div>
+          ))}
+        </section>
+      ))}
+    </div>
+  );
+}
+
+/** Shown when an agent approves: what the human does instead of Approve, with the prompt to hand to a reviewer session. */
+function AgentApprovesBox(props: { projectId: string }) {
+  const [intent, setIntent] = useState('');
+  const prompt = reviewPrompt(props.projectId, intent);
+  return (
+    <section className="stack-sm agent-approves">
+      <p>
+        <strong>Under these settings an agent approves, not you.</strong> Ask the author agent to hand the design to a reviewer, or paste this prompt into a
+        fresh session in this project:
+      </p>
+      <label className="stack-sm">
+        <span className="hint">Intent of this change</span>
+        <input className="syw-input" type="text" value={intent} placeholder="One or two sentences" onChange={(e) => setIntent(e.target.value)} />
+      </label>
+      <pre className="cmd-output">{prompt}</pre>
+      <div>
+        <CopyRef text={prompt} label="Copy prompt" />
+      </div>
+    </section>
+  );
+}
+
+function ReviewScreen(props: { onClose: () => void; initialMember?: string }) {
+  const toast = useToast();
+  const { approval, review: servedReview, nodes: cockpitNodes, reload, setSettingsOpen } = useCockpit();
+  // The review screen shows the served project, or switches to one of its member projects.
+  const [member, setMember] = useState<string | undefined>(props.initialMember);
+  const memberReview = useAsync<DevReviewState | null>(
+    () => (member ? get<DevReviewState>(`/web/dev/review${reviewQuery(member)}`).catch(() => null) : Promise.resolve(null)),
+    [member],
+    [`project:${DEV_PROJECT_ID}`, 'reviews'],
+  );
+  const review = member ? memberReview.data ?? undefined : servedReview;
+  const memberChoices = reviewableMembers(approval);
+  const nav = useNavigate();
+  const [lockOpen, setLockOpen] = useState(false);
+  // The member an Approve was served for in this dialog (null: the served project), before the review read shows it.
+  const [approvedHere, setApprovedHere] = useState<{ member?: string } | null>(null);
+  const findings = useAsync<Findings>(
+    async () => devFindings(),
+    [],
+    [`project:${DEV_PROJECT_ID}`],
+  );
+  // The spec tree places the changed specs and resolves the reviewer's references. The cockpit holds it while
+  // something moved; otherwise (a report on an unchanged design) the screen reads it itself.
+  const ownGraph = useAsync<{ nodes: ScopeNode[] }>(
+    async () => (cockpitNodes.length > 0 ? { nodes: [] } : get<{ nodes: ScopeNode[] }>(`/web/graph?tier=project&projectId=${DEV_PROJECT_ID}&level=4`).catch(() => ({ nodes: [] }))),
+    [cockpitNodes.length > 0],
+  );
+  const nodes = cockpitNodes.length > 0 ? cockpitNodes : ownGraph.data?.nodes ?? [];
+  const moved = useMemo(() => parseMoved(reviewMoved(review)), [review]);
+  const seenProject = `${approval?.projectName ?? DEV_PROJECT_ID}${member ? `/${member}` : ''}`;
+  const seen = useSeenMarks(seenProject, review, moved);
+  const servedApproval = approvedHere !== null && approvedHere.member === member;
+  const approved = designApproved(review) || servedApproval;
+  const canApprove = offersApprove(review) && !servedApproval;
+  // A member project's specs are not on this project's canvas: Show in canvas is the served project's only.
+  const goCanvas = member
+    ? undefined
+    : (t: { route: string; focus?: string }) => {
+        props.onClose();
+        nav(canvasPath(DEV_PROJECT_ID, t));
+      };
+  const resolve = (f: { ref: string; spec?: string }) => findingTarget(f, nodes);
+  const rule = useDevFindingRuling(review, member, member ? memberReview.reload : undefined);
+  // Open findings at or above the gate in the agent review of the design as it stands block Approve.
+  const blocking = blockingCount(review);
+  const blockLine = approveBlockLine(review);
+  const jump = (t: SpecRef) => {
+    const target = canvasTarget(t.kind, t.id, nodes);
+    if (target && goCanvas) goCanvas(target);
+    else {
+      props.onClose();
+      nav(specRoute(t.kind, t.id));
+    }
+  };
+
+  async function approve() {
+    const recorded = await post<DesignReview>('/web/dev/review/approve', approveBody(member));
+    // The Approve response itself says the approval is recorded: the screen shows it now, and the review
+    // read that follows (which also tells what the lock still needs) refreshes in the background.
+    if (recorded.verdict === 'approved') setApprovedHere({ member });
+    toast.ok(member ? `Approved ${member}` : 'Approved');
+    // Once the review read lands it is the truth again (a design edited since shows Approve once more).
+    void Promise.all([reload(), memberReview.reload()]).finally(() => setApprovedHere(null));
   }
 
   return (
     <>
       <Modal
         wide
-        title={isLock ? 'Lock request' : 'Review request'}
+        title="Review the design"
         onClose={props.onClose}
         footer={
-          <>
-            <AsyncButton variant="danger" action={() => decide('changes_requested')} onError={toast.bad}>
-              Request changes
-            </AsyncButton>
-            {isLock ? (
-              <Button variant="primary" onClick={() => setLockOpen(true)}>
-                {request.subsystem ? `Lock ${request.subsystem}` : 'Lock'}
-              </Button>
-            ) : (
-              <AsyncButton variant="primary" action={() => decide('approved')} onError={toast.bad}>
+          <div className="review-footer">
+            <Button onClick={props.onClose}>Close</Button>
+            {moved.length > 0 && <SeenMeter seen={seen.count} total={moved.length} />}
+            <span className="review-footer-status">
+              {approved && <span className="hint">{review && designApproved(review) ? 'Approved - the agent locks it.' : 'Approved.'}</span>}
+              {!approved && review && !canApprove && <span className="hint">{missingLine(review)}</span>}
+              {!approved && canApprove && blockLine && <span className={blocking > 0 ? 'hint review-blocked' : 'hint'}>{blockLine}</span>}
+            </span>
+            {canApprove && (
+              <AsyncButton variant="primary" action={approve} onError={toast.bad} disabled={blocking > 0}>
                 Approve
               </AsyncButton>
             )}
-          </>
+            {review && (
+              <Button
+                variant={approved ? 'primary' : undefined}
+                title="Lock the design yourself, in one step (what wairon lock does)"
+                onClick={() => setLockOpen(true)}
+              >
+                Lock it yourself
+              </Button>
+            )}
+          </div>
         }
       >
-        <div className="stack-lg">
-          <section className="stack-sm">
-            <h4>The agent's note</h4>
-            {otherBranchLine(request.branch, approval?.branch) && (
-              <p className="hint" role="alert">
-                {otherBranchLine(request.branch, approval?.branch)}
-              </p>
-            )}
-            {member && (
-              <p>
-                <MemberChip alias={member} />
-              </p>
-            )}
-            <p className="review-note">{request.note}</p>
-            <p className="hint">
-              Requested {new Date(request.requestedAt).toLocaleString()}
-              {request.subsystem ? ` · subsystem ${request.subsystem}` : ''}
-            </p>
-          </section>
-
-          <section className="stack-sm">
-            <h4>Changed since the last lock</h4>
-            {moved.length === 0 ? (
-              <p className="hint">
-                {member ? `Made inside member project ${member}: see its changes at its own folder.` : 'No spec has changed since the last lock.'}
-              </p>
-            ) : (
-              <>
-                <pre className="cmd-output">{moved.map((m) => `${m.mark} ${m.path}`).join('\n')}</pre>
-                {noteIds.map((id) => (
-                  <Field key={id} label={`Note on ${id}`}>
-                    <textarea
-                      className="syw-textarea"
-                      rows={2}
-                      value={notes[id] ?? ''}
-                      onChange={(e) => setNotes((n) => ({ ...n, [id]: e.target.value }))}
-                    />
-                  </Field>
-                ))}
-              </>
-            )}
-            <div className="list-line">
-              <input
-                className="syw-input"
-                placeholder="Pin a note to another spec id"
-                value={extraId}
-                onChange={(e) => setExtraId(e.target.value)}
+        <div className="stack-lg review-screen">
+          {memberChoices.length > 0 && (
+            <section className="stack-sm">
+              <h4>Project</h4>
+              <Select
+                value={member ?? ''}
+                onChange={(v) => setMember(v === '' ? undefined : v)}
+                options={[{ value: '', label: 'This project' }, ...memberChoices.map((m) => ({ value: m, label: `Member: ${m}` }))]}
               />
-              <Button
-                size="sm"
-                disabled={!extraId.trim()}
-                onClick={() => {
-                  const id = extraId.trim();
-                  setNotes((n) => (id in n ? n : { ...n, [id]: '' }));
-                  setExtraId('');
-                }}
-              >
-                Add note
-              </Button>
-            </div>
-          </section>
-
-          <section className="stack-sm">
+            </section>
+          )}
+          {!review ? (
+            <p className="hint">The review state is not available.</p>
+          ) : (
+            <>
+              <ReviewSummary review={review} changed={moved.length} seen={seen.count} validator={findings.data} />
+              <SeriesNotices review={review} />
+              {agentApproves(review) && <AgentApprovesBox projectId={member ?? approval?.projectName ?? 'this project'} />}
+              <section className="stack-sm review-section">
+                <h4>What changed</h4>
+                {moved.length === 0 ? (
+                  <p className="hint">No spec has changed.</p>
+                ) : (
+                  <WhatChanged
+                    review={review}
+                    moved={moved}
+                    nodes={nodes}
+                    isSeen={seen.isSeen}
+                    setSeen={seen.setSeen}
+                    onShow={(t) => goCanvas?.(t)}
+                    onOpen={(kind, id) => {
+                      props.onClose();
+                      nav(specRoute(kind, id));
+                    }}
+                  />
+                )}
+                {review.readiness.missing.length > 0 && (
+                  <p className="hint">Before the agent can lock: {review.readiness.missing.join(' ')}</p>
+                )}
+              </section>
+              <AgentReviewSection review={review} resolve={resolve} onJump={jump} rule={rule} />
+              <section className="stack-sm review-section">
+                <h4>Approval settings</h4>
+                <p className="hint">
+                  {review.readiness.settings.approver} approves; agent review {review.readiness.settings.agentReview ? 'on' : 'off'}; findings at{' '}
+                  {gateOf(review.readiness.settings)} or above block approval; a review series stops after{' '}
+                  {review.readiness.settings.reviewRounds ?? 5} rounds without approving.{' '}
+                  {member ? `These are ${member}'s own settings.` : (
+                  <button
+                    type="button"
+                    className="syw-button syw-button--ghost btn-sm"
+                    onClick={() => {
+                      props.onClose();
+                      setSettingsOpen(true, true);
+                    }}
+                  >
+                    Change in settings
+                  </button>
+                  )}
+                </p>
+              </section>
+            </>
+          )}
+          <section className="stack-sm review-section">
             <h4>Current findings</h4>
             <FindingsList state={findings} />
           </section>
-
-          <Field label="Comment">
-            <textarea className="syw-textarea" rows={3} value={comment} onChange={(e) => setComment(e.target.value)} />
-          </Field>
+          {approval && isUnratified(approval) && <p className="hint">The lock on record was taken by an agent and is unratified.</p>}
         </div>
       </Modal>
       {lockOpen && (
         <LockModal
-          fixedSubsystem={request.subsystem}
-          fixedMember={member}
-          run={async () => {
-            // The decision runs the CLI's own lock first; a failed lock leaves the request pending.
-            const res = await post<DevReviewDecision>('/web/dev/reviews/decide', decideBody('locked'));
-            props.onDecided();
-            return res.lock ?? { command: 'lock', ok: res.request.status === 'locked', output: [] };
+          initialMember={member}
+          run={async (m) => {
+            const res = await post<DevCommandResult>('/web/dev/commands', lockBody(m));
+            await Promise.all([reload(), memberReview.reload()]);
+            return res;
           }}
           onLocked={() => {
             toast.ok('Locked');
@@ -741,11 +1527,14 @@ function CommandRunner(props: { id: 'generate' | 'doctor'; label: string; explai
 
 /** The header cog: opens the settings panel (appearance; Generate and Doctor --fix in dev mode). */
 export function SettingsCog() {
-  const [open, setOpen] = useState(false);
+  const { settingsOpen: open, settingsFocusApproval, setSettingsOpen } = useCockpit();
+  const setOpen = (v: boolean | ((o: boolean) => boolean)) => setSettingsOpen(typeof v === 'function' ? v(open) : v);
+  const approvalRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  // Fetched once the panel opens: nothing to read while it is closed.
+  // Read when the page loads and again on each opening, so the panel renders its sections at once
+  // instead of showing only Appearance until the read lands.
   const status = useAsync<DevStatus | null>(
-    () => (open ? get<DevStatus>('/web/dev/status').catch(() => null) : Promise.resolve(null)),
+    () => get<DevStatus>('/web/dev/status').catch(() => null),
     [open],
   );
   const dev = !!status.data?.devMode;
@@ -753,13 +1542,22 @@ export function SettingsCog() {
 
   const rootRef = useRef<HTMLDivElement>(null);
 
+  // Opened from the header's approval chip: bring the approval section into view and focus it once it renders
+  // (it renders after the dev status loads).
+  useEffect(() => {
+    if (!open || !settingsFocusApproval || !dev || !approvalRef.current) return;
+    approvalRef.current.scrollIntoView?.({ block: 'nearest' });
+    approvalRef.current.focus({ preventScroll: true });
+  }, [open, settingsFocusApproval, dev]);
+
   // Closes on an outside press (captured, so the canvas cannot swallow it), on Escape, from the close
-  // button, and from the cog (a toggle). The theme flyout is portaled to <body>: a press in it is inside.
+  // button, and from the cog (a toggle). The theme flyout is portaled to <body>: a press in it is inside,
+  // and so is the header's approval chip, which opens this panel.
   useEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => {
       const t = e.target as Element | null;
-      if (rootRef.current?.contains(t) || t?.closest?.('.tmenu-panel')) return;
+      if (rootRef.current?.contains(t) || t?.closest?.('.tmenu-panel') || t?.closest?.('.approval-toggles')) return;
       setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
@@ -807,8 +1605,22 @@ export function SettingsCog() {
           </div>
           <div className="settings-pop-body">
             <ThemeSections />
+            {dev && (
+              <div ref={approvalRef} tabIndex={-1} className="approval-focus" aria-label="Approval settings">
+                <ApprovalSettingsPanel />
+              </div>
+            )}
             {dev && SETTINGS_COMMANDS.map((c) => <CommandRunner key={c.id} {...c} busy={busy} setBusy={setBusy} />)}
           </div>
+          {status.data?.version && (
+            <div
+              className="settings-pop-foot"
+              data-tip="The wairon version this dev server runs. A server started before an install keeps its old version: restart wairon dev to pick up the new one."
+              tabIndex={0}
+            >
+              wairon {status.data.version}
+            </div>
+          )}
         </div>
       )}
     </div>

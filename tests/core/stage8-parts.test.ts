@@ -1,5 +1,4 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-import { v5it } from '../helpers/v5-reading.js';
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -9,18 +8,18 @@ import { setProjectRoot } from '../../src/utils/fs.js';
 import { writeSpecFile } from '../../src/core/spec-files.js';
 import { invalidateSpecCache, listProjectRoots, saveComponentSpec, loadComponentSpec, PartReadOnly } from '../../src/core/specs.js';
 import { projectFamilyGraph } from '../../src/core/project-family.js';
-import { validateProject, validateAsComplete, validateFamily, computeGateStateId, type ValidationIssue, type ValidationResult } from '../../src/core/validation.js';
-import { computeOwnStateId } from '../../src/core/statehash.js';
+import { validateProject, validateAsComplete, validateFamily, computeApprovalId, type ValidationIssue, type ValidationResult } from '../../src/core/validation.js';
+import { computeOwnDesignStateId as computeOwnStateId } from '../../src/core/statehash.js';
 import { captureApprovedSpecs } from '../../src/core/approval.js';
 import { readLockRecord } from '../../src/core/lockfile.js';
 import { pinExternals } from '../../src/core/surfaces.js';
 import { runLock } from '../../src/commands/lock.js';
 import { projectConfigRepositoryAt } from '../../src/config/project-config.js';
-import { plan } from '../../src/migrations/chaining-migration.js';
-import { apply } from '../helpers/chaining-transaction.js';
-import { buildReferenceFamily, buildContractFamily } from '../helpers/reference-family.js';
+import { buildReferenceFamily } from '../helpers/reference-family.js';
+import { excerpt } from '../../src/core/part-context.js';
 import {
   ComponentSpecSchema,
+  InterfaceSpecSchema,
   SubsystemSpecSchema,
   SystemSpecSchema,
 } from '../../src/models/index.js';
@@ -194,7 +193,7 @@ describe('stage 8 — kind from content, and parts read into their parent', () =
     expect(loadComponentSpec('appointment-planner')?.dependsOn).toEqual(['patient-registry']);
   });
 
-  v5it('reads a member whose content declares an id, holds an L0 or carries a lock as a project, exactly as before', () => {
+  it('reads a member whose content declares an id, holds an L0 or carries a lock as a project, exactly as before', () => {
     const f = buildReferenceFamily();
     cleanups.push(() => f.cleanup());
     bind(f.top);
@@ -232,10 +231,10 @@ describe('property: part-is-the-parents-subsystem', () => {
     const contained = clinic('contained');
     const a = gateAt(inline);
     const aOwn = computeOwnStateId();
-    const aGate = computeGateStateId();
+    const aGate = computeApprovalId();
     const b = gateAt(contained);
     const bOwn = computeOwnStateId();
-    const bGate = computeGateStateId();
+    const bGate = computeApprovalId();
     expect(verdictOf(b)).toEqual(verdictOf(a));
     // The ordinary subsystem rules judged the dependency across the part's folder.
     expect(a.issues.some((i) => i.specId === 'appointment-planner')).toBe(true);
@@ -249,11 +248,11 @@ describe('property: part-is-the-parents-subsystem', () => {
     for (const storage of ['inline', 'contained'] as const) {
       const root = clinic(storage);
       bind(root);
-      const captured = computeGateStateId();
+      const captured = computeApprovalId();
       const record = await runLock({ yes: true }, validateAsComplete({}), captured);
       states.push(`${record!.stateId.algorithm}:${record!.stateId.digest}`);
       if (storage === 'contained') {
-        expect(record!.members).toEqual({ scheduling: { as: 'part', contentDigest: expect.stringMatching(/^sha256:/), state: 'approved' } });
+        expect((record as unknown as { members?: unknown }).members).toBeUndefined();
         expect(Object.keys(record!.specs!).filter((k) => k.startsWith('members/')).sort()).toEqual([
           'members/scheduling/.wai/specs/scheduling/.index.yaml',
           'members/scheduling/.wai/specs/scheduling/appointment-planner/.index.yaml',
@@ -277,7 +276,7 @@ describe('property: storage-is-orthogonal', () => {
         verdict: verdictOf(result),
         keys: Object.keys(captureApprovedSpecs(root)).sort(),
         own: computeOwnStateId(),
-        gate: computeGateStateId(),
+        gate: computeApprovalId(),
         digest: listProjectRoots()[0].parts[0].contentDigest,
       };
     });
@@ -300,8 +299,9 @@ describe('property: storage-is-orthogonal', () => {
     const config = projectConfigRepositoryAt(root).load()!;
     const commit = String(config.members!.scheduling).split('#')[1];
     expect(part.commit).toBe(commit);
-    const record = await runLock({ yes: true }, validateAsComplete({}), computeGateStateId());
-    expect(record!.members!.scheduling).toEqual({ as: 'part', contentDigest: part.contentDigest, commit, state: 'approved' });
+    const record = await runLock({ yes: true }, validateAsComplete({}), computeApprovalId());
+    expect((record as unknown as { members?: unknown }).members).toBeUndefined();
+    expect(Object.keys(record!.specs).some((k) => k.startsWith('members/scheduling/'))).toBe(true);
   });
 });
 
@@ -452,45 +452,72 @@ describe('property: part-alone-judges-against-pin', () => {
     expect(alone).toContain('CROSS_SUBSYSTEM_PRIVATE_ACCESS');
     expect(alone).toEqual(fromParent.filter((code) => code !== 'UNUSED_COMPONENT'));
   });
+
+  it('resolves a cross-project reference of the part alone through the registered resolver', () => {
+    const root = clinic('sibling');
+    const part = path.join(path.dirname(root), 'scheduling');
+    // A foreign surface snapshot under the part's own .wai/surfaces/, and a dependsOn that reaches it.
+    fs.mkdirSync(path.join(part, '.wai', 'surfaces'), { recursive: true });
+    fs.writeFileSync(path.join(part, '.wai', 'surfaces', 'acme.yaml'), [
+      'projectName: acme', 'origin: authored', "generatedAt: '2026-09-01T00:00:00Z'", 'interfaces:',
+      '  - id: billing', '    name: Billing', '    audience: instance', '    type: Custom', '    component: billing',
+      '    methods:', '      - name: charge', '        description: Charge', "        signature: 'charge(): void'", '        returns: void',
+      'types: []', '',
+    ].join('\n'));
+    writeSpecFile(specs(part, 'scheduling', 'appointment-planner', '.index.yaml'), ComponentSpecSchema.parse({
+      id: 'appointment-planner', name: 'appointment-planner', description: 'Plans appointments for registered patients', subsystem: 'scheduling',
+      componentType: 'Orchestrator', owns: [], dependsOn: ['patient-registry', 'acme::billing'], status: 'complete', createdAt: STAMP, updatedAt: STAMP,
+    }));
+    bind(part);
+    pinExternals();
+    const issues = gateAt(part).issues;
+    expect(issues.some((i) => i.code === 'PART_JUDGED_ALONE')).toBe(true);
+    // Unresolved for want of a resolver, it would be EXTERNAL_UNDECLARED: the foreign snapshot answers it.
+    expect(issues.filter((i) => i.message.includes('acme::billing')).map((i) => i.code)).not.toContain('EXTERNAL_UNDECLARED');
+  });
 });
 
-describe('property: existing-members-unchanged', () => {
-  /** A family's verdict at its top. */
-  function familyVerdict(top: string): string[] {
-    bind(top);
-    return validateFamily({}).issues
-      .map((i) => `${i.severity} ${i.code} @${i.specId ?? '-'}`).sort();
+describe('a part contract implementing an abstraction of its parent', () => {
+  /** The sibling clinic, with an abstraction only a part contract's implements entry names. */
+  function withAbstraction(): { root: string; part: string } {
+    const root = clinic('sibling');
+    const part = path.join(path.dirname(root), 'scheduling');
+    writeSpecFile(specs(root, 'frontdesk', 'patient-source', '.index.yaml'), ComponentSpecSchema.parse({
+      id: 'patient-source', name: 'patient-source', description: 'Where patients come from', subsystem: 'frontdesk',
+      componentType: 'Orchestrator', abstract: true, owns: [], dependsOn: [], status: 'complete', createdAt: STAMP, updatedAt: STAMP,
+    }));
+    writeSpecFile(specs(root, 'frontdesk', 'patient-source', '.interface.yaml'), InterfaceSpecSchema.parse({
+      id: 'ipatient-source', name: 'ipatient-source', description: 'The source contract', component: 'patient-source',
+      methods: [{ name: 'next', description: 'The next patient', signature: 'next(): void', returns: 'void' }], status: 'complete', createdAt: STAMP, updatedAt: STAMP,
+    }));
+    writeSpecFile(specs(part, 'scheduling', 'appointment-planner', '.interface.yaml'), InterfaceSpecSchema.parse({
+      id: 'iappointment-planner', name: 'iappointment-planner', description: 'The planner contract', component: 'appointment-planner', implements: ['patient-source'],
+      methods: [{ name: 'next', description: 'The next patient', signature: 'next(): void', returns: 'void' }], status: 'complete', createdAt: STAMP, updatedAt: STAMP,
+    }));
+    return { root, part };
   }
 
-  v5it('the reference family and a stage-7-style family validate identically before and after the path → source rewrite', () => {
-    for (const build of [buildReferenceFamily, buildContractFamily]) {
-      const f = build();
-      cleanups.push(() => f.cleanup());
-      const configFile = path.join(f.top, '.wai', 'project.yaml');
-      const original = familyVerdict(f.top);
-      // Every member written in the pre-stage-8 long form.
-      const config = yaml.load(fs.readFileSync(configFile, 'utf8')) as { members: Record<string, unknown> };
-      const longForm = Object.fromEntries(Object.entries(config.members).map(([alias, value]) => [alias, { path: value, description: `The ${alias} member` }]));
-      fs.writeFileSync(configFile, yaml.dump({ ...config, members: longForm }));
-      bind(f.top);
-      expect(familyVerdict(f.top)).toEqual(original);
-      expect(projectFamilyGraph().problems.filter((p) => p.kind === 'kind-mismatch' || p.kind === 'part-unavailable')).toEqual([]);
-      // doctor --fix: the one stage-8 step.
-      bind(f.top);
-      const planned = plan();
-      expect(planned.projects.find((p) => p.project === '')?.locations.sort()).toEqual(Object.keys(longForm).sort());
-      apply(planned);
-      const after = yaml.load(fs.readFileSync(configFile, 'utf8')) as { members: Record<string, Record<string, unknown>> };
-      for (const alias of Object.keys(longForm)) {
-        expect(after.members[alias]).toEqual({ source: longForm[alias].path, description: `The ${alias} member` });
-      }
-      // The same family never written in the long form, migrated by the same
-      // doctor run: the stage-8 step changed nothing a verdict reads.
-      const twin = build();
-      cleanups.push(() => twin.cleanup());
-      bind(twin.top);
-      apply(plan());
-      expect(familyVerdict(f.top)).toEqual(familyVerdict(twin.top));
-    }
-  }, 60_000); // ~10 full family validations: heavy under a loaded full-suite run
+  it('carries the abstraction into the excerpt the part is judged against, and judges the entry alone as the parent does', () => {
+    const { root, part } = withAbstraction();
+    bind(part);
+    pinExternals();
+    const read = excerpt();
+    expect(read.specs.some((s) => (s as { id?: string }).id === 'patient-source')).toBe(true);
+    const alone = gateAt(part).issues.filter((i) => i.specId === 'iappointment-planner').map((i) => i.code).sort();
+    const fromParent = gateAt(root).issues.filter((i) => i.specId === 'iappointment-planner').map((i) => i.code).sort();
+    expect(alone.filter((c) => c === 'IMPLEMENTS_NOT_ABSTRACT' || c === 'EXTERNAL_CHECK_UNAVAILABLE')).toEqual([]);
+    expect(alone).toEqual(fromParent.filter((code) => code !== 'UNUSED_COMPONENT'));
+  });
+
+  it('a part of a project that is itself a member of a hub: the excerpt reads the parent bound at its own root, where keys are bare, so the abstraction is still carried', () => {
+    const { root, part } = withAbstraction();
+    const hub = path.dirname(root);
+    projectYaml(hub, { id: 'hub', name: 'Hub', members: { clinic: 'clinic' } });
+    writeSpecFile(specs(hub, '.index.yaml'), SystemSpecSchema.parse({
+      schemaVersion: '1.0.0', name: 'Hub', vision: 'A hub of clinics', boundaries: [], globalRequirements: [], createdAt: STAMP, updatedAt: STAMP,
+    }));
+    bind(part);
+    pinExternals();
+    expect(excerpt().specs.some((s) => (s as { id?: string }).id === 'patient-source')).toBe(true);
+  });
 });

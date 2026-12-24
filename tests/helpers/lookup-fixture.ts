@@ -5,7 +5,7 @@ import { setProjectRoot } from '../../src/utils/fs.js';
 import { saveSystemSpec, saveSpec, invalidateSpecCache } from '../../src/core/specs.js';
 import { captureApprovedSpecs } from '../../src/core/approval.js';
 import { writeLockRecord, type LockRecord } from '../../src/core/lockfile.js';
-import { computeGateStateId } from '../../src/core/validation.js';
+import { computeApprovalId } from '../../src/core/validation.js';
 import { WAIRON_MAJOR } from '../../src/config/defaults.js';
 
 const now = '2026-10-25T10:00:00.000Z';
@@ -25,7 +25,7 @@ const SOURCES: Record<string, string> = {
   'tests/ledger.test.ts': "import { record } from '../src/ledger.js';\n\nrecord('x');\n",
 };
 
-interface FixtureMethod { name: string; calls?: [string, string] }
+interface FixtureMethod { name: string; calls?: [string, string]; step?: string }
 interface FixtureComponent { id: string; subsystem: string; dependsOn?: string[]; methods: FixtureMethod[]; sourcePath?: string }
 
 const COMPONENTS: FixtureComponent[] = [
@@ -77,7 +77,7 @@ export function lookupProject(): {
         name: m.name,
         narrative: [m.calls
           ? { stepNumber: 1, description: `Record through ${m.calls[0]}`, type: 'call', targetComponent: m.calls[0], targetMethod: m.calls[1] }
-          : { stepNumber: 1, description: `Do ${m.name}`, type: 'local' }],
+          : { stepNumber: 1, description: m.step ?? `Do ${m.name}`, type: 'local' }],
       })),
     } as never);
     invalidateSpecCache();
@@ -90,9 +90,9 @@ export function lookupProject(): {
       setProjectRoot(root);
       invalidateSpecCache();
       const record: LockRecord = {
-        stateId: computeGateStateId(), lockedAt: now, lockedBy: { id: 'tester <t@example.com>', source: 'git' },
+        stateId: computeApprovalId(), lockedAt: now, lockedBy: { id: 'tester <t@example.com>', source: 'git' },
         validatorVersion: 'test', validationResult: { valid: true, errors: 0, warnings: 0 }, status: 'ready',
-        specs: captureApprovedSpecs(), specsReading: 'design', format: 3,
+        specs: captureApprovedSpecs(), specsReading: 'design', format: 4, parts: {},
       };
       writeLockRecord(record);
     },

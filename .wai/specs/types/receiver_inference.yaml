@@ -1,0 +1,21 @@
+kind: value-object
+id: receiver_inference
+name: ReceiverInference
+description: >-
+  How a Rust receiver's type was settled by a `Type::f(…)` initializer rather than by a constructor
+  the language names (`new`, `default`, a struct literal). Kept only where f is declared in Type's
+  own impl to return Self or Type.
+subsystem: sdd_validator
+fields:
+  - name: fn
+    type: string
+    description: The function of Type the initializer calls
+    optional: false
+  - name: unwrap
+    type: bool
+    description: True when the call is followed by `?`, so f returns a Result or Option of Type
+    optional: false
+methods: []
+sourcePath: src/models/code-model.ts
+createdAt: '2026-12-06T10:59:33.942Z'
+updatedAt: '2026-12-06T10:59:34.467Z'

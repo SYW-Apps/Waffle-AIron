@@ -1,12 +1,17 @@
 import {
   aliasTargetOf,
+  codeLanguageOf,
   fieldTypesOf,
   implementationSourceFiles,
   importBindingOf,
   isPattern,
   localTypesOf,
   memberTypesOf,
+  methodCodeNames,
+  siblingIndex,
+  type SiblingIndex,
   methodSourceFile,
+  nameKey,
   pathKey,
   resolveImport,
   returnTypeOf,
@@ -15,7 +20,12 @@ import {
   type CodeModel,
   type ComponentSpec,
   type ImplementationSpec,
+  type InterfaceSpec,
+  type MethodImplementation,
+  type MemberSignatureFact,
+  type ParameterFact,
   type SourceFileFacts,
+  type TypeShapeFact,
 } from '../../models/index.js';
 import type {
   CodeIndex,
@@ -60,7 +70,7 @@ function appendUnique<T>(map: Map<string, T[]>, key: string, value: T, same?: (a
 /**
  * code_index — the run's source-code model keyed for lookup: each analyzed
  * path's facts and its three anchor tiers, built once and read by every
- * conformance rule (and the narrative detail dial) instead of once per rule.
+ * conformance rule (and the open-complexity rule) instead of once per rule.
  */
 export function buildCodeIndex(model: CodeModel): CodeIndex {
   // The repository's own packages: a specifier naming one resolves like a
@@ -808,6 +818,40 @@ export function buildImplementationMethods(ctx: RuleContext): ResolvedMethod[] {
   return out;
 }
 
+/**
+ * The implementation methods a signature rule judges: every method an
+ * implementation lists, and, for an abstraction's implementation, every
+ * contract method it does not list as well. An abstraction's L4 carries code
+ * linkage only and its methods are realized by declaration, so it may list
+ * none of them (contract-symmetry); its declaration is still compared with
+ * each, under the method's own name, from the implementation's file.
+ */
+export function signatureMethods(ctx: RuleContext): ResolvedMethod[] {
+  const listed = ctx.implementationMethods();
+  const out = [...listed];
+  const seen = new Set(listed.map(m => `${m.implementation.id}#${m.method.name}`));
+  for (const impl of ctx.implementations) {
+    const contract = ctx.interfaceMap.get(impl.contract);
+    if (!contract) continue;
+    const component = ctx.componentMap.get(contract.component);
+    if (!component || component.abstract !== true) continue;
+    if (ctx.isInChainedSubproject(component.subsystem)) continue;
+    const draftContext = ctx.isImplementationDraft(impl);
+    for (const contractMethod of contract.methods) {
+      if (seen.has(`${impl.id}#${contractMethod.name}`)) continue;
+      const method = { name: contractMethod.name, narrative: [] } as MethodImplementation;
+      out.push({
+        implementation: impl,
+        method,
+        component,
+        ...(impl.sourcePath !== undefined ? { sourceFile: impl.sourcePath } : {}),
+        draftContext,
+      });
+    }
+  }
+  return out;
+}
+
 /** The three reaches a ref that resolved in this tree (and stayed a tree edge) can have. */
 type EdgeReachResolved = 'internal' | 'shared' | 'cross-subsystem';
 
@@ -843,4 +887,321 @@ function offTreeEdge(ctx: RuleContext, from: ComponentSpec, ref: string, fromDra
     return { ...base, reach, surface, resolution };
   }
   return { ...base, reach: 'cross-project', resolution };
+}
+
+// ---------------------------------------------------------------------------
+// An abstraction's implements chain (rule_context.abstractionsOf / implementersOf).
+// ---------------------------------------------------------------------------
+
+/**
+ * Whether an `implements` entry is local to the project that writes it. A bare
+ * id always is. A qualified one is only when it is the key the loader bound a
+ * contained project's own component to: the same project as the contract's.
+ * Every other qualified entry is another project's `alias::name` extension point.
+ */
+export function isLocalEntry(
+  components: ReadonlyMap<string, ComponentSpec>,
+  projectOf: (specId: string) => string,
+  specId: string,
+  entry: string,
+): boolean {
+  return !entry.includes('::') || (components.has(entry) && projectOf(entry) === projectOf(specId));
+}
+
+/**
+ * The two chain queries of rule_context, read from the contracts' `implements`
+ * entries on first ask and kept. A path stops at a component already visited,
+ * so a cyclic design answers instead of looping.
+ */
+export function implementsChain(
+  components: ReadonlyMap<string, ComponentSpec>,
+  interfaces: readonly InterfaceSpec[],
+  projectOf: (specId: string) => string,
+): { abstractionsOf(componentId: string): string[]; implementersOf(abstractionId: string): string[] } {
+  let edges: { up: Map<string, Set<string>>; down: Map<string, Set<string>> } | undefined;
+  const link = (map: Map<string, Set<string>>, from: string, to: string): void => {
+    map.set(from, (map.get(from) ?? new Set<string>()).add(to));
+  };
+  const read = (): NonNullable<typeof edges> => {
+    if (edges) return edges;
+    const up = new Map<string, Set<string>>();
+    const down = new Map<string, Set<string>>();
+    for (const intf of interfaces) {
+      for (const entry of intf.implements ?? []) {
+        if (!isLocalEntry(components, projectOf, intf.id, entry)) {
+          link(up, intf.component, entry); // an extension point is answered and never walked past
+        } else if (components.get(entry)?.abstract === true) {
+          link(up, intf.component, entry);
+          if (components.has(intf.component)) link(down, entry, intf.component);
+        }
+      }
+    }
+    edges = { up, down };
+    return edges;
+  };
+  const closure = (next: Map<string, Set<string>>, from: string, walks: (id: string) => boolean): string[] => {
+    const found = new Set<string>();
+    const queue = [from];
+    for (let i = 0; i < queue.length; i++) {
+      for (const id of next.get(queue[i]) ?? []) {
+        if (found.has(id)) continue;
+        found.add(id);
+        if (walks(id)) queue.push(id);
+      }
+    }
+    return [...found];
+  };
+  const isAbstract = (id: string): boolean => components.get(id)?.abstract === true;
+  const above = new Map<string, string[]>();
+  const below = new Map<string, string[]>();
+  return {
+    abstractionsOf(componentId) {
+      if (!above.has(componentId)) above.set(componentId, closure(read().up, componentId, isAbstract));
+      return above.get(componentId)!;
+    },
+    implementersOf(abstractionId) {
+      if (!below.has(abstractionId)) below.set(abstractionId, closure(read().down, abstractionId, isAbstract));
+      return below.get(abstractionId)!;
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// An abstraction's declaration, as the code conformance rules read it.
+//
+// An abstraction (a component marked abstract) has no body: its methods are
+// the members of the interface, trait, Protocol or abstract class its file
+// declares. That declaration is compared with its contract where a body would
+// be (param-conformance, async-conformance, the return annotation), and is
+// promised surface of its file (export-conformance). All three read the shape
+// the same way, here.
+// ---------------------------------------------------------------------------
+
+/** The class name a component id is written as in code: notice-sender → NoticeSender. */
+function componentCodeName(componentId: string): string {
+  const local = componentId.slice(componentId.lastIndexOf('::') + 1);
+  return local.split(/[_\-]/).filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join('');
+}
+
+const holdsOwn = (record: object | undefined, name: string): boolean => !!record && Object.prototype.hasOwnProperty.call(record, name);
+
+/**
+ * The shapes of a file a data-model or realization check may judge. A Python
+ * Protocol is read for its signatures only (its shape carries them, which no
+ * declarative class's does): it is no record of fields, so the type checks and
+ * the realization's table-only reading see the file as they did before.
+ */
+export function judgedShapes(facts: SourceFileFacts): Record<string, TypeShapeFact> {
+  const shapes = facts.typeShapes ?? {};
+  if (facts.language !== 'python') return shapes;
+  return Object.fromEntries(Object.entries(shapes).filter(([, shape]) => shape.signatures === undefined));
+}
+
+/**
+ * Whether a shape is a DECLARATION, as the reader that read it says
+ * (type_shape_fact.declaration): an interface, a trait, a Protocol, a type
+ * literal, or an abstract class, whatever constructor, helpers or default
+ * bodies the class also holds. A concrete class is behaviour, and declares
+ * nothing a caller holds.
+ */
+function isDeclaration(shape: TypeShapeFact): boolean {
+  return shape.declaration === true;
+}
+
+/**
+ * The shapes of a file that declare a member: those whose signatures hold it by
+ * its own name (never an Object.prototype name it does not declare). Where the
+ * file declares several that hold it, the one named as the component's code name
+ * is the abstraction's own; where none is, every one stays a candidate, and
+ * what a caller judges is only what they all say.
+ */
+function holdingShapes(facts: SourceFileFacts, member: string, component: Pick<ComponentSpec, 'id'>, byMethods = false): [string, TypeShapeFact][] {
+  const shapes = facts.typeShapes ?? {};
+  const holding = Object.entries(shapes).filter(([, shape]) => (holdsOwn(shape.signatures, member) || (byMethods && shape.methods.includes(member))) && isDeclaration(shape));
+  if (holding.length <= 1) return holding;
+  const wanted = nameKey(componentCodeName(component.id));
+  const named = holding.filter(([name]) => nameKey(name) === wanted);
+  return named.length > 0 ? named : holding;
+}
+
+/** What an abstraction's method says in its declaration, one entry per signature (per overload, per candidate shape). */
+export interface DeclaredReading {
+  /** Each signature's parameters. */
+  params: ParameterFact[][];
+  /** Each signature's return annotation as written, null where it states none. */
+  returns: (string | null)[];
+  /** How many of the signatures complete later. */
+  completing: number;
+}
+
+/**
+ * The signatures a file's declaration states for an abstraction's method: the
+ * member of the shape it declares under the method's code name. Undefined where
+ * the file was read by no reader that records member signatures (below exact
+ * grade, a language without one), or declares no such member: nothing is then
+ * compared, and nothing guessed from a name.
+ */
+export function declaredReading(facts: SourceFileFacts, symbol: string, component: Pick<ComponentSpec, 'id'>): DeclaredReading | undefined {
+  const signatures: MemberSignatureFact[] = holdingShapes(facts, symbol, component)
+    .flatMap(([, shape]) => (shape.signatures as Record<string, MemberSignatureFact[]>)[symbol]);
+  if (signatures.length === 0) return undefined;
+  return {
+    params: signatures.map(s => s.params),
+    returns: signatures.map(s => s.returns ?? null),
+    completing: signatures.filter(s => s.completesLater).length,
+  };
+}
+
+/**
+ * The names of the shapes a file declares that realize an abstraction: for each
+ * of its methods (by code name), the interface, trait, Protocol or class holding
+ * it, selected as declaredReading selects. What export-conformance promises.
+ */
+export function declaringShapeNames(facts: SourceFileFacts, symbols: Iterable<string>, component: Pick<ComponentSpec, 'id'>): Set<string> {
+  const names = new Set<string>();
+  for (const symbol of symbols) for (const [name] of holdingShapes(facts, symbol, component, true)) names.add(name);
+  return names;
+}
+
+// ---------------------------------------------------------------------------
+// A contract method's names in one file's code: naming_rule_config.
+// methodCodeNames in the language the code model read that file as (else its
+// extension's, else the fallback — the subsystem's targetLanguage). Every
+// conformance lookup of a contract or type method asks here, so add_parcel in
+// a Rust file and AddParcel in a C# file are the contract's addParcel.
+// ---------------------------------------------------------------------------
+
+/**
+ * The names a method may carry in `file`, the rendered one first, its
+ * siblings (the stored names and declared symbols of its contract's or type's
+ * other methods, siblingsIn) deciding clashes.
+ */
+export function codeNamesAt(code: CodeIndex | undefined, file: string | undefined, name: string, symbol?: string, fallbackLanguage?: string, siblings?: ReadonlySet<string>): string[] {
+  return methodCodeNames(name, symbol, codeLanguageOf(code, file, fallbackLanguage), siblings);
+}
+
+/**
+ * The language a file of an implementation is read as when neither the code
+ * model nor the extension names one: the target language of the subsystem its
+ * contract's component sits in — the fallback every code-name lookup passes.
+ */
+export function implementationTargetLanguage(ctx: RuleContext, impl: { contract: string }): string | undefined {
+  const component = ctx.interfaceMap.get(impl.contract)?.component;
+  return ctx.targetLanguageFor(component !== undefined ? ctx.componentMap.get(component)?.subsystem : undefined);
+}
+
+const siblingMemo = new WeakMap<RuleContext, Map<string, SiblingIndex>>();
+
+/**
+ * The siblings naming_rule_config.methodCodeNames is given for one method of
+ * a contract, by the one set rule (siblingIndex): `contract` is the
+ * contract's id (the implementation's `contract`), else the component whose
+ * contract declares the method; `declared` the implementation (its rows and
+ * its sourcePath), else the contract's stored names alone. Only siblings
+ * looked up in the method's own file count, and names render in the language
+ * the lookup reads that file as (the code model's, else the extension's, else
+ * the subsystem's targetLanguage). One index per contract and realization per
+ * run, each method's set computed once.
+ */
+export function siblingsIn(
+  ctx: RuleContext,
+  at: { contract?: string; component?: string },
+  method: string,
+  declared?: { id?: string; sourcePath?: string; methods: readonly { name: string; symbol?: string; sourcePath?: string }[] },
+): ReadonlySet<string> {
+  let perRun = siblingMemo.get(ctx);
+  if (!perRun) siblingMemo.set(ctx, (perRun = new Map()));
+  const contract = at.contract !== undefined
+    ? ctx.interfaceMap.get(at.contract)
+    : (ctx.interfacesByComponent.get(at.component ?? '') ?? []).find((i) => i.methods.some((m) => m.name === method));
+  const memo = declared === undefined || declared.id !== undefined;
+  const key = `${contract?.id ?? at.component ?? ''}|${declared?.id ?? ''}`;
+  let index = memo ? perRun.get(key) : undefined;
+  if (!index) {
+    const code = ctx.codeIndex();
+    const target = ctx.targetLanguageFor(contract ? ctx.componentMap.get(contract.component)?.subsystem : at.component ? ctx.componentMap.get(at.component)?.subsystem : undefined);
+    // One realization at a time: with none named, the contract's stored names alone.
+    index = siblingIndex(contract?.methods, declared?.methods ?? [], {
+      defaultFile: declared?.sourcePath || undefined,
+      languageOf: (file) => codeLanguageOf(code, file ? pathKey(file) : undefined, target),
+    });
+    if (memo) perRun.set(key, index);
+  }
+  return index.of(method);
+}
+
+/** The one of `names` the file holds a function body under, else the first (the rendered one). */
+export function bodyNameAt(code: CodeIndex, file: string, names: readonly string[]): string {
+  const bodies = code.factsAt(file)?.functionBodies;
+  if (bodies) {
+    const held = names.find((n) => Object.prototype.hasOwnProperty.call(bodies, n));
+    if (held !== undefined) return held;
+  }
+  return names[0];
+}
+
+const byCodeNameMemo = new WeakMap<RuleContext, Map<string, ReadonlyMap<string, string>>>();
+
+/**
+ * Every name a component's contract methods answer to in code, mapped to the
+ * contract method's own name: for each method, its name as the contract
+ * writes it and every name naming_rule_config.methodCodeNames gives it in each
+ * realizing implementation's file (a per-method symbol as written and
+ * rendered, else the name rendered in that file's language). Memoized per run.
+ */
+export function contractMethodsByCodeName(ctx: RuleContext, componentId: string): ReadonlyMap<string, string> {
+  let perRun = byCodeNameMemo.get(ctx);
+  if (!perRun) byCodeNameMemo.set(ctx, (perRun = new Map()));
+  const known = perRun.get(componentId);
+  if (known) return known;
+  const out = new Map<string, string>();
+  const code = ctx.codeIndex();
+  const fallback = ctx.targetLanguageFor(ctx.componentMap.get(componentId)?.subsystem);
+  // The stored names first: no method's code name may take another's own name.
+  for (const m of ctx.interfaceMethodsOf(componentId)) if (!out.has(m.name)) out.set(m.name, m.name);
+  for (const contract of ctx.interfacesByComponent.get(componentId) ?? []) {
+    for (const impl of ctx.implementationsByContract.get(contract.id) ?? []) {
+      for (const m of contract.methods) {
+        const entry = impl.methods.find((x) => x.name === m.name);
+        const file = methodSourceFile(entry ?? {}, impl.sourcePath);
+        const siblings = siblingsIn(ctx, { contract: contract.id }, m.name, impl);
+        for (const name of codeNamesAt(code, file ? pathKey(file) : undefined, m.name, entry?.symbol, fallback, siblings)) {
+          if (!out.has(name)) out.set(name, m.name);
+        }
+      }
+    }
+  }
+  perRun.set(componentId, out);
+  return out;
+}
+
+/**
+ * The anchor a method's function is read under in `file`: the first of its
+ * code names (naming_rule_config.methodCodeNames in that file's language) the
+ * file holds a body under, else the rendered one.
+ */
+export function methodAnchorAt(code: CodeIndex, file: string, name: string, symbol?: string, fallbackLanguage?: string, siblings?: ReadonlySet<string>): string {
+  return bodyNameAt(code, file, codeNamesAt(code, file, name, symbol, fallbackLanguage, siblings));
+}
+
+/**
+ * The name a method's signature is read under in a file: the first of its
+ * code names (naming_rule_config.methodCodeNames in that file's language) the
+ * file records a signature for — for an abstraction, its declaration's member
+ * signatures (declaredReading); else a function's parameters — else the
+ * rendered one.
+ */
+export function signatureNameAt(
+  code: CodeIndex,
+  file: string,
+  facts: SourceFileFacts,
+  method: { name: string; symbol?: string },
+  component: Pick<ComponentSpec, 'id' | 'abstract'> | undefined,
+  siblings?: ReadonlySet<string>,
+  fallbackLanguage?: string,
+): string {
+  const names = codeNamesAt(code, file, method.name, method.symbol, fallbackLanguage, siblings);
+  return names.find((n) => (component?.abstract === true
+    ? declaredReading(facts, n, component) !== undefined
+    : facts.functionParams !== undefined && Object.prototype.hasOwnProperty.call(facts.functionParams, n))) ?? names[0];
 }

@@ -220,4 +220,77 @@ describe('HIDDEN_STATE — mutable module state in logic-only files', () => {
       expect(byCode(validateProject(), 'HIDDEN_STATE')).toHaveLength(0);
     } finally { proj.cleanup(); }
   });
+
+  it('flags a const container an Orchestrator\'s function writes, naming it apart from mutable bindings', () => {
+    const proj = createTempProject();
+    proj.component('flow-orch', 'Orchestrator');
+    proj.contract('flow-orch', ['runFlow']);
+    proj.impl('flow-orch', `sourcePath: src/orch.ts\nmethods:\n${INTENT('runFlow')}`);
+    proj.source('src/orch.ts', [
+      'const issued = new Set<string>();',
+      'export function runFlow(id: string): void { issued.add(id); }',
+    ].join('\n'));
+    proj.activate();
+    try {
+      const found = byCode(validateProject(), 'HIDDEN_STATE');
+      expect(found).toHaveLength(1);
+      expect(found[0].severity).toBe('warning');
+      expect(found[0].message).toContain('const container(s) "issued"');
+      expect(found[0].message).not.toContain('mutable binding(s)');
+    } finally { proj.cleanup(); }
+  });
+
+  it('names a mutable binding and a mutated container in one finding', () => {
+    const proj = createTempProject();
+    proj.component('flow-orch', 'Orchestrator');
+    proj.contract('flow-orch', ['runFlow']);
+    proj.impl('flow-orch', `sourcePath: src/orch.ts\nmethods:\n${INTENT('runFlow')}`);
+    proj.source('src/orch.ts', [
+      'let last = "";',
+      'const issued = new Set<string>();',
+      'export function runFlow(id: string): void { issued.add(id); last = id; }',
+    ].join('\n'));
+    proj.activate();
+    try {
+      const found = byCode(validateProject(), 'HIDDEN_STATE');
+      expect(found).toHaveLength(1);
+      expect(found[0].message).toContain('mutable binding(s) "last"');
+      expect(found[0].message).toContain('const container(s) "issued"');
+    } finally { proj.cleanup(); }
+  });
+
+  it('stays silent for a const container filled only while the module loads', () => {
+    const proj = createTempProject();
+    proj.component('flow-orch', 'Orchestrator');
+    proj.contract('flow-orch', ['runFlow']);
+    proj.impl('flow-orch', `sourcePath: src/orch.ts\nmethods:\n${INTENT('runFlow')}`);
+    proj.source('src/orch.ts', [
+      'const table = new Map<string, number>();',
+      'table.set("a", 1);',
+      'export function runFlow(k: string): number | undefined { return table.get(k); }',
+    ].join('\n'));
+    proj.activate();
+    try {
+      expect(byCode(validateProject(), 'HIDDEN_STATE')).toHaveLength(0);
+    } finally { proj.cleanup(); }
+  });
+
+  it('exempts a mutated const container in a file also mapped to a Store', () => {
+    const proj = createTempProject();
+    proj.component('flow-orch', 'Orchestrator', 'dependsOn: [rec-store]');
+    proj.component('rec-store', 'Store', 'durability: ram-projection');
+    proj.contract('flow-orch', ['runFlow']);
+    proj.contract('rec-store', ['put']);
+    proj.impl('flow-orch', `sourcePath: src/shared.ts\nmethods:\n${INTENT('runFlow')}`);
+    proj.impl('rec-store', `sourcePath: src/shared.ts\nmethods:\n${INTENT('put')}`);
+    proj.source('src/shared.ts', [
+      'const held = new Map<string, string>();',
+      'export function put(k: string, v: string): void { held.set(k, v); }',
+      'export function runFlow(k: string): void { put(k, "x"); }',
+    ].join('\n'));
+    proj.activate();
+    try {
+      expect(byCode(validateProject(), 'HIDDEN_STATE')).toHaveLength(0);
+    } finally { proj.cleanup(); }
+  });
 });

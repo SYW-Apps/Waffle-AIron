@@ -1,8 +1,10 @@
 import { projectConfigRepository } from '../config/project-config.js';
-import type { ProjectConfig } from '../models/project.js';
+import type { ProjectConfig, PracticeSelection } from '../models/project.js';
 import type { Domain } from '../models/domain.js';
 import * as projector from './domain_projector.js';
 import * as curator from './domain_curator.js';
+import * as cloneOrchestrator from './clone.js';
+import type { CloneReport, CloneRequest } from './clone-plan.js';
 import {
   interfaceCanonicalTypes,
   typeCanonicalTypes,
@@ -17,9 +19,10 @@ import { resolveTree, type SignatureResolution } from './signature-sources.js';
 // ---------------------------------------------------------------------------
 // What these Portals publish — and nothing else.
 //
-// This one file realizes seven capability portals (N:1): spec_tree_portal,
+// This one file realizes eight capability portals (N:1): spec_tree_portal,
 // spec_store_portal, spec_maintenance_portal, approval_portal,
-// project_config_portal, extension_portal and agent_context_portal. Every
+// project_config_portal, extension_portal, agent_context_portal and
+// stage_portal. Every
 // runtime name below is declared on one of their contracts, or is the shared
 // rule vocabulary, or is one of the reported exceptions named where it is
 // exported.
@@ -49,7 +52,7 @@ export * from './rules/index.js';
 // and sdd_host all read through these Portals and none of them may import
 // ../core/specs.js.
 //
-// spec_tree_portal: every read of the tree (loadSystemSpec … specPathsInScope).
+// spec_tree_portal: every read of the tree (loadSystemSpec … snapshotSpecFiles).
 // spec_store_portal: the raw, UNGATED writes — saveSpec, deleteSpec,
 // updateSpec and moveMethods — published to
 // the authoring seam alone, which gates every authored write before it lands
@@ -89,8 +92,6 @@ export {
   updateSpec,
   moveMethods,
   dryRunSerializeSpecs,
-  specPathsInScope,
-  consumedContractInputs,
   buildProjectGraph,
   resolveChainingParent,
   resolveSubprojectForNamespace,
@@ -121,15 +122,10 @@ export {
   // spec_tree_portal typeSpellingFacts: what the scan's type canonicalisation
   // recorded — a passthrough read of the spec repository (spec_loader).
   typeSpellingFacts,
-  // spec_tree_portal retiredReachFacts: the retired reachability forms the
-  // scan met in the v5 reading — a passthrough read of the spec repository.
-  retiredReachFacts,
   // spec_tree_portal lockTree / unlockTree: the bound tree's
-  // cross-process write lock, taken around every spec-write tool; and
-  // readPinnedSpec: an external's spec read from its pinned snapshot.
+  // cross-process write lock, taken around every spec-write tool.
   lockTree,
   unlockTree,
-  readPinnedSpec,
   // readProjectSystem: the L0 an `alias::name` id names, or why none answers.
   readProjectSystem,
   // spec_tree_portal inspectLock: the bound tree's write lock as its file
@@ -137,6 +133,14 @@ export {
   inspectLock,
 } from './specs.js';
 export type { LockStatus, SpecIndex, SpecScanOptions, LegacySpecFile, PinnedSpecRead, ProjectSystemRead } from './specs.js';
+// reference_reader: readPinnedSpec (an external's spec read from its pin) and
+// extensionPointMethods (the method names an `alias::name` extension point
+// declares), both resolved through the one reference resolver.
+export { readPinnedSpec, extensionPointMethods } from './reference-reader.js';
+import { practiceSelection as corePracticeSelection } from './practice-selection.js';
+import { digestsOf } from './approval.js';
+import { stageRecorder } from './stage-recorder.js';
+import type { PromotionRequest, StagePromotion, StageRecord, StageVersion, StageVersionBundle } from '../models/stages.js';
 export type { TreeLockState } from './spec-files.js';
 export type { SignatureFacts, SignatureResolution, SignatureSourceFact, StaleSignatureText } from './signature-sources.js';
 
@@ -160,8 +164,17 @@ export function resolveSignatures(
 }
 
 // spec_tree_portal resolveExternals: the bound project's declared externals,
-// each bound to its producer — a dispatch to the external-producers workflow.
+// each bound to its producer (a staged one at the version `versions` hands
+// in) — a dispatch to the external-producers workflow, `offline` and
+// `versions` passed through.
 export { resolveDeclared as resolveExternals } from './external-producers.js';
+// spec_tree_portal stagedSources: where each staged external's producer keeps
+// its stages, for the stage gate — a dispatch to the external-producers workflow.
+export { stagedSources } from './external-producers.js';
+// spec_tree_portal memberSource: where a `../`, git or contained project member
+// keeps its stages, for the promotion gate — a dispatch to the
+// external-producers workflow, the alias, the stage and `offline` passed through.
+export { memberSource } from './external-producers.js';
 
 // spec_tree_portal resolveExternalCandidate / listExternalConsumers: one
 // declaration not yet written bound as the written one will be, and the family
@@ -192,23 +205,12 @@ export {
   moveMember,
   externalizeSubsystem,
   internalizeMember,
-  // spec_maintenance_portal findChainingSubprojectsMissingConfig /
-  // backfillChainedSubprojectConfigs: what `wairon doctor` reports and repairs.
-  findChainingSubprojectsMissingConfig,
-  backfillChainedSubprojectConfigs,
-  // spec_maintenance_portal moveMountToMembers / normalizeReferences: the
-  // chaining migration's member move and reference normalization.
-  moveMountToMembers,
-  normalizeReferences,
   // spec_maintenance_portal rewriteReferences: the family migrations'
   // reference write, at parsed positions (stage 6).
   rewriteReferences,
   // project_config_portal declareMember: an existing project declared as a
   // member under the containment guard (member attach / adopt).
   declareMember,
-  // spec_maintenance_portal updateMember (stage 8): an existing member's
-  // declaration changed — doctor --fix's `path` → `source` rewrite.
-  updateMember,
   // spec_maintenance_portal promoteMember / demoteMember / advanceMember
   // (stage 8): a part made a project in place and back, and a git member's
   // pinned commit moved.
@@ -218,21 +220,17 @@ export {
 } from './provision.js';
 export type { InternalizeResult, PromoteResult } from './provision.js';
 export type { MemberCreation, MemberAdvance } from './provision.js';
+// spec_maintenance_portal describeMember: a member's description set or cleared.
+export { describeMember } from './member-description.js';
+export type { MemberDescriptionChange } from './member-description.js';
 
 // The tree's content identity (approval_portal computeStateId — the snapshot
-// and archive stamps) and the bound project's OWN content identity
-// (approval_portal computeOwnStateId — the content half of the gate identity a
-// lock records; a member's specs are never part of it).
-export { computeStateId, computeOwnStateId } from './statehash.js';
+// and archive stamps).
+export { computeStateId } from './statehash.js';
 // approval_portal computeOwnDesignId — the bound project's OWN design identity
-// (code linkage and timestamps out): the content half of the gate identity
-// from lock format 3 on. computeOwnStateId above stays as the content reading
-// a format-2 lock was taken in.
+// (code linkage, readiness and timestamps out): the design half of the
+// approval identity.
 export { computeOwnDesignStateId as computeOwnDesignId } from './statehash.js';
-// approval_portal computeOwnDesignIdAsRecorded — the own design identity in the
-// earlier design reading (status still in the view), statuses put back as
-// approved: how a lock taken in that reading is judged as it was taken.
-export { computeOwnDesignStateIdAsRecorded as computeOwnDesignIdAsRecorded } from './statehash.js';
 export type { StateId } from './statehash.js';
 
 // The lock record itself (approval_portal readLockRecord / writeLockRecord).
@@ -242,7 +240,7 @@ export type { StateId } from './statehash.js';
 // itself); the read is the store's own function, which the orchestrator binds
 // and hands through.
 export { readLockRecord, writeLockRecord } from './specs.js';
-export type { LockRecord, MemberPin } from './lockfile.js';
+export type { LockRecord, LockUpgrade } from './lockfile.js';
 
 // The rendered architecture diagram (spec_tree_portal renderDiagram) — one string
 // for `wairon diagram`, which is the only thing that command needs from the
@@ -373,11 +371,19 @@ export type { GenerateOptions, GenerateSummary } from '../exporters/generate.js'
 // Spec-tree transfer (spec_tree_portal exportSpecTree / spec_maintenance_portal importSpecTree) — pure 1:1
 // forwards to the tree transfer orchestrator, stated explicitly for the same
 // anchored conformance check.
-export { exportSpecTree, importSpecTree } from './treetransfer.js';
+export { exportSpecTree, importSpecTree } from './tree-transfer-orchestrator.js';
 // The demo project's example tree (spec_maintenance_portal seedDemoTree) — a 1:1
 // forward to the demo orchestrator.
 export { seedDemoTree } from './demo-seed.js';
 export type { TreeExportResult, TreeImportOptions, TreeImportResult } from './treetransfer.js';
+
+// spec_maintenance_portal cloneProject: a new project made from the bound
+// project's design in another folder, or under dryRun its plan alone — a 1:1
+// forward to the project clone orchestrator.
+export function cloneProject(destination: string, request: CloneRequest): CloneReport {
+  return cloneOrchestrator.copyInto(destination, request);
+}
+export type { CloneRequest, CloneReport, ClonePlan, CloneDepth } from './clone-plan.js';
 
 // The agent topology (agent_context_portal resolveDomains / addDomain / removeDomain) —
 // 1:1 forwards to the two Orchestrators above the topology Repository, which is
@@ -418,6 +424,9 @@ export function removeDomain(id: string): void {
 // conformance check.
 export { renameComponent, renameMethod, renameType, renameField, renameParam } from './provision.js';
 export type { FieldRename, ParamRename } from './provision.js';
+// spec_maintenance_portal deriveParams — structured params from prose signatures, a 1:1 forward to the core orchestrator.
+export { deriveParams } from './param-derivation.js';
+export type { ParamDerivation, ParamDerivationReport, DerivedParam } from './param-derivation.js';
 export type { ComponentRename, MethodRename, TypeRename } from './provision.js';
 // spec_maintenance_portal renameSpecId (a contract or an implementation renamed
 // on its own); spec_store_portal moveSpec (a component or a type moved to
@@ -428,10 +437,12 @@ export type { SpecIdRename, SpecMove } from './provision.js';
 // spec_tree_portal crossProjectWriteRefusal: the project boundary every
 // authored write asks before it writes — a 1:1 forward to the core orchestrator.
 export { crossProjectWriteRefusal } from './specs.js';
-export { retireSpecialists, retireGateways } from './stereotype-migration.js';
-export type { SpecialistRetirement, SpecialistRetype, GatewayRetirement, GatewayMerge } from './stereotype-migration.js';
-export { repairForeignStepFields } from './narrative-repair.js';
-export type { ForeignFieldRepair } from './narrative-repair.js';
+export { repairForeignStepFields, retireNarrativeDetail } from './narrative-repair.js';
+export type { ForeignFieldRepair, DetailRetirement } from './narrative-repair.js';
+// spec_maintenance_portal foldWriteRegistries: the 7.0 fold of each write-path
+// Registry into its Store — a 1:1 forward to the core orchestrator.
+export { foldWriteRegistries } from './registry-fold.js';
+export type { RegistryFold, FoldedRegistry } from './registry-fold.js';
 // spec_maintenance_portal repairSignatures: the doctor's one-time regeneration
 // of stored signature texts into their stored form — a 1:1 forward to the core
 // orchestrator.
@@ -442,12 +453,11 @@ export type { SignatureTextRepair } from './signature-repair.js';
 // the number positions whose name says so and the positions only an author can
 // settle listed — a 1:1 forward to the core orchestrator.
 export { repairTypeSpellings } from './type-spelling-repair.js';
-// spec_maintenance_portal migrateReachability: the doctor's migration onto the
-// reachability model (transports, listener mounts into entries and routers,
-// retired invokedBy kinds, authored export types, retired allows) — a 1:1
-// forward to reachability_migration.migrate.
-export { migrate as migrateReachability } from './reachability-migration.js';
-export type { ReachabilityMigrationPlan, ReachRewrite } from './reachability-migration.js';
+// spec_maintenance_portal relocateAllows: the doctor's move of a component's
+// UNUSED_METHOD allows onto its contracts' methods, and its retarget of recoded
+// allows — a 1:1 forward to the core orchestrator.
+export { relocateAllows } from './allow-relocation.js';
+export type { AllowRelocation } from './allow-relocation.js';
 
 // The approval (approval_portal captureApprovedSpecs … approvalVerdict) — the
 // per-spec digests a lock RECORDS instead of writing statuses into the tree.
@@ -478,15 +488,82 @@ export {
   // private copy of it, which is how sdd_get_status came to say nothing at all
   // about a tree that had drifted from its approval.
   approvalVerdict,
-  // approval_portal reexpress — a format-2 record carried into the design
-  // reading when its own identity, recomputed, proves the design unchanged; a
-  // read, the caller writes the answer through writeLockRecord.
-  reexpress,
-  // approval_portal approvedStatuses — each own spec's status as a
-  // design-reading record approved it, for recomputing an earlier-reading lock.
-  approvedStatuses,
 } from './approval.js';
 export type { ApprovalDiff, ApprovalVerdict } from './approval.js';
+
+/**
+ * approval_portal.designDigestsOf — the design digest of each spec text handed
+ * in, by approval key, as a lock records them: forwarded 1:1 to the approval
+ * comparison. What the stage gate compares a commit's lock record with.
+ */
+export function designDigestsOf(files: Record<string, string>): Record<string, string> {
+  return digestsOf(files);
+}
+
+// Stage portal (stage_portal): a git-less project's released versions. Each
+// verb forwards 1:1 to the Stage Recorder, which routes every write through
+// the stage store.
+
+/** stage_portal.promote — promote to a stage, or revert it. */
+export function promote(request: PromotionRequest, dryRun: boolean): StagePromotion {
+  const promotion = stageRecorder.promote(request, dryRun);
+  return promotion;
+}
+
+/** stage_portal.prune — remove versions a stage does not hold now. */
+export function prune(stage: string, numbers: number[]): number[] {
+  const removed = stageRecorder.prune(stage, numbers);
+  return removed;
+}
+
+/** stage_portal.exportVersion — write one version to a file and answer it. */
+export function exportVersion(stage: string, number: number, file: string): StageVersionBundle {
+  return stageRecorder.exportVersion(stage, number, file);
+}
+
+/** stage_portal.importVersion — put an exported version back into its stage's folder. */
+export function importVersion(file: string): StageVersion {
+  const version = stageRecorder.importVersion(file);
+  return version;
+}
+
+/** stage_portal.holding — what a stage holds now and held before. */
+export function holding(stage: string): StageRecord | null {
+  const record = stageRecorder.holding(stage);
+  return record;
+}
+
+/** stage_portal.versions — a stage folder's versions. */
+export function versions(stage: string): StageVersion[] {
+  const listed = stageRecorder.versions(stage);
+  return listed;
+}
+
+/** stage_portal.packVersion — one version as the bytes of a StageVersionBundle file. */
+export function packVersion(stage: string, number: number): Uint8Array {
+  return stageRecorder.packVersion(stage, number);
+}
+
+/** stage_portal.unpackVersion — put a version back from the bytes of a StageVersionBundle file. */
+export function unpackVersion(bundle: Uint8Array): StageVersion {
+  const version = stageRecorder.unpackVersion(bundle);
+  return version;
+}
+
+/** stage_portal.restore — put a stage's record back as it was before a promotion moved it (a failed family promotion's undo). */
+export function restore(stage: string, previous: StageRecord | null): void {
+  stageRecorder.restore(stage, previous);
+}
+
+/** stage_portal.held — the stages above dev that hold a version now. */
+export function held(): string[] {
+  const stages = stageRecorder.held();
+  return stages;
+}
+// approval_portal diffOrigin: the bound clone's origin diff. Republished by
+// IDENTITY: the Portal method and origin_comparison.diff are the same function.
+export { diff as diffOrigin } from './origin-diff.js';
+export type { OriginReport, OriginDiff, SpecEntry } from '../models/clone-origin.js';
 // Who to record as the approver on a machine with no wairon account — resolved
 // through the portal like everything else sdd_cli reaches in sdd_core.
 export { localApprover } from './approver.js';
@@ -499,6 +576,15 @@ export { localApprover } from './approver.js';
 /** The bound project's configuration, or null when it has none. */
 export function loadProjectConfig(): ProjectConfig | null {
   return projectConfigRepository.load();
+}
+
+/**
+ * The bound project's practice selection with the entries its family passes
+ * down (practices.family), for the composers of practice guidance. Null when
+ * the project has no configuration.
+ */
+export function practiceSelection(): PracticeSelection | null {
+  return corePracticeSelection();
 }
 
 /** Whether the bound project has a configuration file. */
@@ -527,7 +613,7 @@ export {
   recordProfileSelection,
   setExecutionTier,
   // project_config_portal setId / declareExternal: the deliberate identity and
-  // dependency declarations `doctor --fix`'s chaining migration writes. The
+  // dependency declarations. The
   // portal's setId IS the orchestrator's setProjectId, by identity.
   setProjectId as setId,
   declareExternal,
@@ -544,6 +630,17 @@ export {
   removeExternal,
   removeMember,
 } from './specs.js';
+
+// The catalogue of external systems (project_config_portal readCatalogue /
+// setExternalSystem / removeExternalSystem, spec_maintenance_portal
+// retireTechnologies) — forwards to the catalogue workflows, republished by
+// identity.
+export {
+  read as readCatalogue,
+  setExternalSystem,
+  removeExternalSystem,
+  retireTechnologies,
+} from './external-catalogue.js';
 
 // The project_config type's own behaviour, for callers deriving from a loaded configuration.
 export { declaredPackNames, declaredProfileIds } from '../models/project.js';
@@ -644,17 +741,41 @@ export type { SyncResult } from './context.js';
 // that cannot see that fact has to recognise the prose instead. `wairon status`
 // did not, so it exited 0 over a tree that would not parse.
 export { getStatusReport } from './status.js';
+// approval_portal.hostedRoutes: the hosted wording of the local ways to approve, rule, review and lock.
+export { hostedRoutes } from './hosted-routes.js';
 export type { StatusDecor, StatusOptions, StatusReport } from './status.js';
 
-// approval_portal requestReview … withdrawDevServer — the review handshake between an agent and the human.
+// approval_portal approvalSettings … withdrawDevServer — the approval settings and the reviews of the design.
 export {
-  requestReview,
-  reviewStatus,
-  pendingReviews,
-  decideReview,
-  withdrawReview,
+  approvalSettings,
+  configureApproval,
+  approveDesign,
+  recordAgentReview,
+  lockReadiness,
+  changedSinceReview,
+  allowCensus,
   announceDevServer,
   withdrawDevServer,
-  reviewBranchConflict,
+  // review_baseline_diff.fieldLines: the value's own formatting travels with the type, as diffSize does.
+  fieldLines,
+  // design_review.summary and review_report.fromInput: the types' own methods travel with them.
+  summarizeReview,
+  // lock_readiness.stoppedOnChanges: the type's own method travels with it.
+  seriesStoppedOnChanges,
+  reviewReportFromInput,
+  // review_finding.blocks, review_report.blocking and design_review.judged: the types' own methods.
+  findingBlocks,
+  blockingFindings,
+  judgeReview,
+  // review_series.ledger, .next and .stopped.
+  seriesLedger,
+  seriesNext,
+  seriesStopped,
+  // approval_portal.ruleFindings: a human's rulings on findings of the agent review.
+  ruleFindings,
 } from './reviews.js';
-export type { ReviewStatus, ReviewNote, ReviewDecision, ReviewRequest, ReviewReceipt, ReviewBranchConflict } from './reviews.js';
+export type {
+  ApprovalApprover, ApprovalSettings, ApprovalSettingsFile, ApprovalSettingsLevel, ApprovalSettingsOverride,
+  ReviewVerdict, DesignReview, ReviewSummary, FindingOrigin, FindingSeverity, FindingRuling, FindingRulingRequest, ReviewFinding, CheckedClaim, UncheckedClaim, ReviewReport, LockReadiness, ReviewBaselineDiff, AllowCensus,
+  ReviewRoundKind, LedgerStatus, LedgerEntry, ReviewRound, ReviewSeries, SeriesState,
+} from './reviews.js';

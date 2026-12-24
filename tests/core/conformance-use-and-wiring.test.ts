@@ -148,7 +148,7 @@ describe('a file the run does not analyze is judged by where its uses land', () 
 
 /** The planner as a module function behind a port the orchestrator declares for itself, wired (or not) by a composition root. */
 function wiredTree(root: string | undefined): FixtureTree {
-  const tree = plannerTree({ stated: true, narrated: true });
+  const tree = plannerTree({ narrated: true });
   tree.files!['src/dispatch/route-planner.ts'] = [
     'export function pickRoute(parcelId: string): string {',
     '  return `route-${parcelId}`;',

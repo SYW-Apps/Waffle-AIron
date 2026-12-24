@@ -2,9 +2,10 @@ kind: value-object
 id: tree_root_source
 name: TreeRootSource
 description: >-
-  One spec-tree root to pack: where it sits relative to the project root, and the absolute directory
-  holding its `.wai/`. The caller (which knows how to walk chained subprojects) resolves these; the
-  archive layer only reads what it is handed, so root discovery and archiving stay separable.
+  One spec-tree root to pack: where it sits relative to the project root, the absolute directory
+  holding its `.wai/`, and whether it is a part rather than a project root. The caller (which knows
+  how to walk chained subprojects and contained parts) resolves these; the archive layer only reads
+  what it is handed, so root discovery and archiving stay separable.
 fields:
   - name: relativePath
     type: string
@@ -16,8 +17,15 @@ fields:
     type: string
     description: Absolute path of this root's .wai/ directory, the directory whose contents are packed
     optional: false
+  - name: part
+    type: bool
+    description: >-
+      True for a contained part's root: its .wai holds the declaring project's own subsystems, not a
+      project of its own (no L0, no id, no lock). Recorded in the envelope's parts so an import
+      knows what it restores. Omitted or false: a project root ('.' or a contained project member)
+    optional: true
 methods: []
 componentClass: tree_codec
 sourcePath: sdk/src/types.ts
 createdAt: '2026-08-12T17:18:13.890Z'
-updatedAt: '2026-10-07T06:28:21.957Z'
+updatedAt: '2026-12-12T01:21:11.820Z'

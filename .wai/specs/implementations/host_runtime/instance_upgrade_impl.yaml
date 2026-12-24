@@ -1,0 +1,313 @@
+id: instance_upgrade_impl
+name: Data Dir Upgrade Implementation
+description: >-
+  src/server/upgrade.ts. The trees are upgraded before the member records are registered, because a
+  tree declares its members only once they are in `members`.
+contract: iinstance_upgrade
+sourcePath: src/server/upgrade.ts
+methods:
+  - name: run
+    narrative:
+      - stepNumber: 1
+        description: Read the major that wrote the data directory
+        type: call
+        targetComponent: instance_version_store
+        targetMethod: read
+      - stepNumber: 2
+        description: >-
+          The running major is this build's; a data directory with no version recorded is read as 5,
+          the oldest major this release upgrades
+        type: local
+      - stepNumber: 3
+        description: Written by a newer major?
+        type: branch
+        condition: the recorded major is above the running one
+        onFalseStep: 5
+      - stepNumber: 4
+        description: 'Refuse to start: a newer wairon wrote this data directory — install it'
+        type: throw
+        error: StartRefused
+      - stepNumber: 5
+        label: window
+        description: Older than the oldest step kept?
+        type: branch
+        condition: the recorded major is below 5
+        onFalseStep: 7
+      - stepNumber: 6
+        description: >-
+          Refuse to start: install the last release of the next major first, start it once, then
+          this one
+        type: throw
+        error: StartRefused
+      - stepNumber: 7
+        label: older
+        description: Is the data directory older than the running major?
+        type: branch
+        condition: the recorded major is below the running one
+        onFalseStep: 11
+      - stepNumber: 8
+        description: Copy it whole first
+        type: call
+        targetComponent: instance_backup_adapter
+        targetMethod: copy
+      - stepNumber: 9
+        description: Run the permission-model step with apply; a failure stops the start, naming the backup
+        type: call
+        targetComponent: permission_model_migration
+        targetMethod: run
+      - stepNumber: 10
+        description: >-
+          Rewrite the retired values the data directory stores, with apply; a failure stops the
+          start, naming the backup
+        type: call
+        targetComponent: retired_value_migration
+        targetMethod: run
+      - stepNumber: 11
+        label: devServer
+        description: >-
+          Is this the local development server? It serves the developer's own checkout, whose
+          upgrade is the developer's to run with its report and the approval it may carry, so it
+          never upgrades a tree: it starts on one an older major wrote and leaves it as it is, and
+          the web page reads `behind` and offers the upgrade
+        type: branch
+        condition: the host is the local development server
+        onFalseStep: 14
+      - stepNumber: 12
+        description: >-
+          Read the served trees an older major wrote, upgrading none, for the report (behind): the
+          start prints them, naming the upgrade command as that tree's project runs wairon (`npx
+          wairon upgrade` when it declares @wairon/cli, the command the dev page's button runs), and
+          the web page offers the upgrade
+        type: call
+        targetComponent: instance_upgrade
+        targetMethod: behind
+      - stepNumber: 13
+        description: Go on with the member records
+        type: jump
+        toStep: 17
+      - stepNumber: 14
+        label: trees
+        description: >-
+          Bring every hosted tree an older major wrote to the running major — run even on a current
+          data directory, so a tree restored or imported from an older major is upgraded too
+        type: call
+        targetComponent: instance_upgrade
+        targetMethod: upgradeTrees
+      - stepNumber: 15
+        description: Was any tree refused or failed, in a host that is not the local development server?
+        type: branch
+        condition: a hosted tree was not upgraded and the host is not in development mode
+        onFalseStep: 17
+      - stepNumber: 16
+        description: >-
+          Stop the start, naming each project and why, and the backup when one was taken; each tree
+          already upgraded stays upgraded, its family committed whole. A development-mode host never
+          reaches this step: its failed trees stay in the report, which the start prints, and the
+          web UI shows what did not load
+        type: throw
+        error: StartAborted
+      - stepNumber: 17
+        label: members
+        description: Was the data directory older?
+        type: branch
+        condition: the recorded major is below the running one
+        onFalseStep: 22
+      - stepNumber: 18
+        description: Register the member records the upgraded trees declare, all or nothing
+        type: call
+        targetComponent: member_registration
+        targetMethod: upgrade
+      - stepNumber: 19
+        description: Was it applied?
+        type: branch
+        condition: the member upgrade was blocked or did not commit
+        onFalseStep: 21
+      - stepNumber: 20
+        description: Stop the start, naming why and the backup
+        type: throw
+        error: StartAborted
+      - stepNumber: 21
+        label: stamp
+        description: Record the running major
+        type: call
+        targetComponent: instance_version_store
+        targetMethod: write
+      - stepNumber: 22
+        label: done
+        description: Answer the report
+        type: return
+        outcome: DataDirUpgradeReport
+  - name: upgradeTrees
+    sourcePath: src/server/upgrade.ts
+    narrative:
+      - stepNumber: 1
+        description: Read every hosted project record
+        type: call
+        targetComponent: project_repository
+        targetMethod: list
+      - stepNumber: 2
+        description: For every record with a root, family tops before their members, each root once
+        type: loop
+        loopKind: forEach
+        over: the records with a root
+        endStep: 15
+      - stepNumber: 3
+        description: Is it a part retired into its parent?
+        type: call
+        targetComponent: project_repository
+        targetMethod: isRetiredPart
+      - stepNumber: 4
+        description: Ask whether the root holds a project.yaml, a root with none holding no tree yet
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 5
+        description: >-
+          A retired part holds no tree of its own (its parent's upgrade covers its folder), and a
+          root with no project.yaml holds no tree yet: neither is upgraded
+        type: branch
+        condition: the record is a retired part, or its root holds no project.yaml
+        onFalseStep: 7
+      - stepNumber: 6
+        description: Skip it
+        type: jump
+        toStep: 15
+      - stepNumber: 7
+        label: stand
+        description: Read where its tree stands (a member its top already upgraded reads current)
+        type: call
+        targetComponent: host_upgrade_adapter
+        targetMethod: standing
+      - stepNumber: 8
+        description: Is it older?
+        type: branch
+        condition: the tree is older
+        onFalseStep: 15
+      - stepNumber: 9
+        description: Plan its family's upgrade with the record's root bound
+        type: call
+        targetComponent: host_upgrade_adapter
+        targetMethod: plan
+      - stepNumber: 10
+        description: Apply it all or nothing (a refused plan answers its refusal and writes nothing)
+        type: call
+        targetComponent: host_upgrade_adapter
+        targetMethod: apply
+      - stepNumber: 11
+        description: Did it commit?
+        type: branch
+        condition: the upgrade committed
+        onFalseStep: 14
+      - stepNumber: 12
+        description: >-
+          Audit it as migration.upgrade under the operator, with the projects stamped and the
+          projects that owe a re-lock
+        type: call
+        targetComponent: audit_repository
+        targetMethod: append
+      - stepNumber: 13
+        description: Upgraded
+        type: jump
+        toStep: 15
+      - stepNumber: 14
+        label: failed
+        description: Record the refusal or the failure for the project; every file of its family is as before
+        type: local
+      - stepNumber: 15
+        label: next
+        description: On to the next record
+        type: local
+      - stepNumber: 16
+        description: Answer every tree upgraded or refused
+        type: return
+        outcome: list<HostedTreeUpgrade>
+  - name: resetDevDataDir
+    narrative:
+      - stepNumber: 1
+        description: 'Refuse unless the host is in development mode: a hosted data directory is never reset'
+        type: branch
+        condition: the host configuration is not in development mode
+        onTrueStep: 2
+        onFalseStep: 3
+      - stepNumber: 2
+        description: 'Refuse: only the local development server''s disposable data directory may be reset'
+        type: throw
+        error: Error
+      - stepNumber: 3
+        description: >-
+          Read the major that wrote the data directory; none recorded reads as unversioned, and a
+          version file that does not parse reads as not current
+        type: call
+        targetComponent: instance_version_store
+        targetMethod: read
+      - stepNumber: 4
+        description: Is the data directory at the running major?
+        type: branch
+        condition: a major is recorded and equals the running major
+        onTrueStep: 8
+        onFalseStep: 5
+      - stepNumber: 5
+        description: >-
+          Delete the data directory and its old backups: it is disposable, so it is never backed up
+          and never migrated
+        type: call
+        targetComponent: instance_backup_adapter
+        targetMethod: discard
+      - stepNumber: 6
+        description: >-
+          Stamp the fresh directory with the running major: it is current from its first byte, so a
+          registration written before the server's own bootstrap never reads as an unversioned
+          directory awaiting migration
+        type: call
+        targetComponent: instance_version_store
+        targetMethod: write
+      - stepNumber: 7
+        description: The start begins fresh
+        type: return
+        outcome: discarded
+      - stepNumber: 8
+        description: Leave it as it is
+        type: return
+        outcome: current
+  - name: behind
+    narrative:
+      - stepNumber: 1
+        description: Read every served project record
+        type: call
+        targetComponent: project_repository
+        targetMethod: list
+      - stepNumber: 2
+        description: For each served root
+        type: loop
+        loopKind: forEach
+        over: >-
+          each record's root once, skipping a retired part and a root with no project.yaml, as
+          upgradeTrees does
+        endStep: 6
+      - stepNumber: 3
+        description: Is it a part retired into its parent? (skipped, as upgradeTrees skips it)
+        type: call
+        targetComponent: project_repository
+        targetMethod: isRetiredPart
+      - stepNumber: 4
+        description: Ask whether the root holds a project.yaml, a root with none holding no tree to stand
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 5
+        description: Read where its tree stands
+        type: call
+        targetComponent: host_upgrade_adapter
+        targetMethod: standing
+      - stepNumber: 6
+        description: Keep it with the major that wrote it when an older major did
+        type: local
+      - stepNumber: 7
+        description: Answer the trees kept
+        type: return
+        outcome: list<TreeBehind>
+previousIds:
+  - data_dir_upgrade_impl
+status: draft
+createdAt: '2026-10-18T14:29:29.842Z'
+updatedAt: '2026-12-07T18:27:35.317Z'

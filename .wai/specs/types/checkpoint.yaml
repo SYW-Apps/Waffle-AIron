@@ -1,0 +1,70 @@
+kind: value-object
+id: checkpoint
+name: Checkpoint
+description: >-
+  A named copy of dev's design to reset to (checkpoint.yaml in its folder of the checkpoint store,
+  beside one design archive per project it holds): for a family root, its own design and every
+  project member's of its family at every depth, so one reset brings the family back together. Each
+  archive is the tree export of that project as it stood (its specs, catalogue, project.yaml, lock
+  record, inputs.lock.yaml and pinned snapshots, and its contained parts; machine-local state
+  never). Unkept checkpoints are capped (history.checkpoints); a kept one stays until removed.
+subsystem: sdd_core
+fields:
+  - name: name
+    type: string
+    description: >-
+      Its name, unique in the store: lowercase letters, digits, '.', '_' and '-', starting with a
+      letter or digit, ending with neither '.' nor a space, at most 64 characters (so never '@',
+      which names a released version); never a subcommand word of `wairon checkpoint` (list,
+      remove), and never a Windows device name (con, prn, aux, nul, com1-com9, lpt1-lpt9, with or
+      without an extension, in any case), since it names a folder
+    optional: false
+  - name: kept
+    type: bool
+    description: 'Taken with keep: it stays until removed and never counts toward the cap'
+    optional: false
+  - name: takenAt
+    type: datetime
+    description: When it was taken
+    optional: false
+  - name: takenBy
+    type: string
+    description: >-
+      Who took it: the git author, else user@host; on a hosting server the label of the
+      authenticated subject's approver identity (PrincipalSubject.approver, then
+      ApproverIdentity.label: `<display name> (<user id>) [authenticated]`, or `<user id>
+      [authenticated]` when it has no display name), the same line a hosted lock and a ruling show
+    optional: false
+  - name: via
+    type: string
+    description: The agent that took it, when one did
+    optional: true
+  - name: projects
+    type: list<CheckpointProject>
+    description: >-
+      Every project it holds, its own first, then the family's project members in walk order (a
+      parent before its members)
+    optional: false
+  - name: hiddenProjects
+    type: int
+    description: >-
+      In a hosted answer only, never stored: how many member entries were left out of projects
+      because the caller may not read their record; absent when none was
+    optional: true
+methods:
+  - name: holds
+    signature: 'holds(digests: map<string, string>): bool'
+    params:
+      - name: digests
+        type: map<string, string>
+        description: >-
+          Each project of the family by its project id, with the digest of its design set as it
+          stands
+    returns: bool
+    description: >-
+      Whether this checkpoint holds the family's design exactly as it stands: it records one project
+      for each project id given and no other, each with the digest given. What decides whether a
+      reset would lose changes no checkpoint holds
+sourcePath: src/models/history.ts
+createdAt: '2026-12-19T23:51:29.835Z'
+updatedAt: '2026-12-21T19:12:29.817Z'

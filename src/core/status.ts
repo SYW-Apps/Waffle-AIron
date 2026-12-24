@@ -33,10 +33,11 @@ import {
   scanAllSpecs,
   findOrphanedSpecFiles,
 } from './specs.js';
-import { implementationSourceFiles, statesCalls, type SubsystemSpec } from '../models/specs.js';
+import { implementationSourceFiles, statesCalls, type GroupSpec, type SubsystemSpec } from '../models/specs.js';
+import { holdsOf } from '../models/specs.js';
 import { pathExists, fromProjectRoot } from '../utils/fs.js';
 import { readYamlFile } from '../utils/yaml.js';
-import { describeGateParts, type ProjectApproval } from '../models/lock.js';
+import { describeApprovalParts, type ProjectApproval } from '../models/lock.js';
 
 /**
  * The completeness report, and whether it could be produced at all. Two parts
@@ -80,34 +81,25 @@ export interface StatusOptions {
   /** How many member levels to follow: absent, all the way down; 0, the bound project alone; n, that many levels. */
   memberDepth?: number;
   /**
-   * The pin tree to print, computed by the validator at each project's own
+   * The approvals to print, computed by the validator at each project's own
    * root (validator_portal.familyApprovals) and handed in — core cannot compute
-   * a gate identity itself. When given, each [Project] line carries its
-   * member's approval state and how its parent pinned it, and the report ends
-   * with the root's own state. Absent: no approval states.
+   * an approval identity itself. When given, each [Project] line carries its
+   * member's own approval state, and the report ends with the root's own state
+   * and what its build inputs owe. Absent: no approval states.
    */
   approvals?: ProjectApproval[];
 }
 
-/** One approval as a status tag: its state, an upgrade note, and its pin. */
+/** One approval as a status tag: its state, and for a drifted one the parts that moved. */
 function approvalTag(entry: ProjectApproval | undefined): string {
   if (!entry) return '';
   const words = APPROVAL_WORDS[entry.state];
-  const state = entry.release
-    ? (entry.release.carried
-      ? `${words}, re-validated under ${entry.release.to}`
-      : entry.release.reason ? `${words}: re-lock once at its own root` : `${words}: the new release finds ${entry.release.count ?? 0} issue(s)`)
-    : entry.upgraded ? `${words}, re-lock once` : words;
-  // A member the parent recorded unapproved reads as that, never as `pinned`, which claimed an approval the parent never copied.
-  if (entry.pinned === 'matches' && entry.state === 'never') return ` [${state} · recorded unapproved]`;
-  return entry.pinned ? ` [${state} · ${PIN_WORDS[entry.pinned]}]` : ` [${state}]`;
+  const moved = entry.state === 'drifted' && entry.partsMoved && entry.partsMoved.length > 0 ? `: ${describeApprovalParts(entry.partsMoved)} moved` : '';
+  return ` [${words}${moved}]`;
 }
 
 /** An approval state in words: `never` alone read like a template with a word missing. */
 const APPROVAL_WORDS: Record<ProjectApproval['state'], string> = { approved: 'approved', drifted: 'drifted', never: 'never approved' };
-
-/** How a parent's lock pinned a member, in words. */
-const PIN_WORDS: Record<NonNullable<ProjectApproval['pinned']>, string> = { matches: 'pinned', moved: 'pin moved', unpinned: 'not pinned' };
 
 /** The root's own state as the report's closing sentence. */
 const OWN_APPROVAL_WORDS: Record<ProjectApproval['state'], string> = {
@@ -115,25 +107,6 @@ const OWN_APPROVAL_WORDS: Record<ProjectApproval['state'], string> = {
   drifted: 'drifted — its approval no longer covers this tree (`wairon lock` re-approves)',
   never: 'never approved (`wairon lock` approves the design)',
 };
-
-/**
- * The root's own state when what moved is a direct member's pin and not its own
- * design: "drifted" alone read as if this project's design changed, beside a
- * verdict that says no own spec did. Names the member(s) and the fix; null
- * when the own design (or nothing named) moved, so the plain words stand.
- */
-function pinMovedWords(own: ProjectApproval, approvals: ProjectApproval[]): string | null {
-  if (own.state !== 'drifted' || own.upgraded || own.owed !== undefined) return null;
-  const inputs = own.inputsMoved;
-  if (!inputs || !inputs.includes('members') || inputs.includes('design')) return null;
-  const moved = approvals.filter((a) => a.parent === '' && a.as !== 'part' && a.pinned === 'moved').map((a) => a.alias ?? a.key);
-  if (moved.length === 0) return null;
-  const others = inputs.filter((p) => p !== 'members');
-  const also = others.length > 0 ? `; ${describeGateParts(others)} moved too` : '';
-  return moved.length === 1
-    ? `not covered by its approval: none of its own specs changed, but member ${moved[0]} was re-approved at its own root since, and this approval still pins its earlier approval${also} (\`wairon lock\` here pins the new one)`
-    : `not covered by its approval: none of its own specs changed, but members ${moved.join(', ')} were re-approved at their own roots since, and this approval still pins their earlier approvals${also} (\`wairon lock\` here pins the new ones)`;
-}
 
 /**
  * How a caller wants the report marked up, named by what each part MEANS
@@ -202,10 +175,16 @@ function fillDecor(decor?: StatusDecor): FilledDecor {
   };
 }
 
-/** How a member's storage reads in the report: contained, its sibling folder, git and its short commit, or hosted. */
-function storageOf(storage: string, directory: string | undefined, commit: string | undefined): string {
+/** The folder `directory`, as a path relative to `from` with forward slashes (`../..`, `../ship`). */
+function pathFrom(from: string, directory: string): string {
+  const relative = path.relative(from, directory).replace(/\\/g, '/');
+  return relative === '' ? '.' : relative.startsWith('.') ? relative : `./${relative}`;
+}
+
+/** How a member's storage reads in the report: contained, the path to its folder, git and its short commit, or hosted. */
+function storageOf(storage: string, directory: string | undefined, commit: string | undefined, from?: string): string {
   if (storage === 'git') return `git ${commit ? commit.slice(0, 7) : ''}`.trim();
-  if (storage === 'path') return directory ? `../${path.basename(directory)}` : 'sibling';
+  if (storage === 'path') return directory ? pathFrom(from ?? fromProjectRoot('.'), directory) : 'sibling';
   if (storage === 'hosted') return 'hosted';
   return 'contained';
 }
@@ -213,7 +192,7 @@ function storageOf(storage: string, directory: string | undefined, commit: strin
 /** A part's pin of its parent, as its own lock records it: the excerpt's short digest, or never pinned. */
 function parentPinState(parent: string): string {
   try {
-    const lock = readYamlFile(fromProjectRoot('.wai', 'externals.lock.yaml')) as { parent?: { project?: string; digest?: string } } | null;
+    const lock = readYamlFile(fromProjectRoot('.wai', 'inputs.lock.yaml')) as { parent?: { project?: string; digest?: string } } | null;
     const entry = lock?.parent;
     if (entry?.project === parent && entry.digest) return `(pinned ${entry.digest.replace(/^sha256:/, '').slice(0, 12)}; \`wairon validate\` here judges this part against the pin)`;
   } catch { /* an unreadable lock reads as never pinned */ }
@@ -342,6 +321,10 @@ function buildStatusReport(options: StatusOptions, decor?: StatusDecor): Omit<St
       if (sourceFiles.length > 0 && sourceFiles.every(f => sourceExists(impl.id, f))) {
         score += 20;
       }
+    } else if (intf && comp.abstract === true) {
+      // An abstraction needs no implementation of its own: its implementers
+      // realize it, so it scores as implemented, its source files not counted.
+      score += 50;
     }
 
     const isDraft =
@@ -362,8 +345,38 @@ function buildStatusReport(options: StatusOptions, decor?: StatusDecor): Omit<St
   // nested groups under their parent with the subtree's total. Shown when the tree has groups,
   // or holds no component at all (a tree of types alone shows what it holds instead of nothing).
   const ownTypes = loadTypeSpecs().filter((t) => !t.id.includes('::'));
-  const ownGroups = loadGroupSpecs().filter((g) => !g.id.includes('::'));
+  const allOwnGroups = loadGroupSpecs().filter((g) => !g.id.includes('::'));
+  // Types are counted per type group; the groups of components and subsystems list those members below.
+  const ownGroups = allOwnGroups.filter((g) => holdsOf(g) === 'types');
   const showTypeCounts = ownGroups.length > 0 || components.length === 0;
+  /**
+   * Members listed under their groups (step 15): the groups holding them as lines with their counts, nested groups
+   * indented under their parent, each group's members beneath it, the members in no group on their own. A group is a
+   * namespace and changes no score. `trailing` is true when something else follows this list at the same level.
+   */
+  const renderGroupedMembers = <T extends { id: string; group?: string }>(
+    groups: GroupSpec[], members: T[], noun: string, indent: string, trailing: boolean,
+    renderMember: (member: T, indent: string, last: boolean) => void,
+  ): void => {
+    const known = new Set(groups.map((g) => g.id));
+    const grouped = (m: T): boolean => m.group !== undefined && known.has(m.group);
+    const subtree = (g: GroupSpec): number => members.filter((m) => grouped(m) && groupChain(groups.find((x) => x.id === m.group)!, groups).includes(g.id)).length;
+    const byId = (a: GroupSpec, b: GroupSpec): number => (a.id < b.id ? -1 : 1);
+    const walk = (g: GroupSpec, ind: string, last: boolean): void => {
+      const kids = groups.filter((c) => c.parent === g.id && subtree(c) > 0).sort(byId);
+      const own = members.filter((m) => m.group === g.id);
+      const total = subtree(g);
+      const count = kids.length > 0 ? `${own.length} here, ${total} in all` : `${own.length}`;
+      output += `${mark.structure(ind + (last ? '└── ' : '├── '))}${mark.layer('type', `[Group] ${g.id}`)} (${count} ${noun}${total === 1 ? '' : 's'})
+`;
+      const inner = ind + (last ? '    ' : '│   ');
+      const items = [...kids.map((k) => (l: boolean) => walk(k, inner, l)), ...own.map((m) => (l: boolean) => renderMember(m, inner, l))];
+      items.forEach((item, i) => item(i === items.length - 1));
+    };
+    const roots = groups.filter((g) => (g.parent === undefined || !known.has(g.parent)) && subtree(g) > 0).sort(byId);
+    const items = [...roots.map((g) => (l: boolean) => walk(g, indent, l)), ...members.filter((m) => !grouped(m)).map((m) => (l: boolean) => renderMember(m, indent, l))];
+    items.forEach((item, i) => item(i === items.length - 1 && !trailing));
+  };
   /** The type-count lines of one home (a subsystem id, '' for the shared types), already indented; empty when it holds none or the counts are not shown. */
   const typeCountLines = (home: string, indent: string): string[] => {
     const types = ownTypes.filter((t) => (t.subsystem ?? '') === home);
@@ -425,9 +438,8 @@ function buildStatusReport(options: StatusOptions, decor?: StatusDecor): Omit<St
   let statedMethods = 0;
   let openMethods = 0;
   for (const impl of implementations) {
-    const component = components.find((c) => c.id === interfaces.find((i) => i.id === impl.contract)?.component);
     for (const method of impl.methods) {
-      if (statesCalls(method, impl, component)) statedMethods++;
+      if (statesCalls(method)) statedMethods++;
       else openMethods++;
     }
   }
@@ -462,9 +474,7 @@ function buildStatusReport(options: StatusOptions, decor?: StatusDecor): Omit<St
 
     const subComps = components.filter(c => c.subsystem === sub.id);
     const typeLines = typeCountLines(sub.id, subIndent);
-    for (let j = 0; j < subComps.length; j++) {
-      const comp = subComps[j];
-      const isLastComp = j === subComps.length - 1 && typeLines.length === 0;
+    const renderComponent = (comp: (typeof subComps)[number], subIndent: string, isLastComp: boolean): void => {
       const compPrefix = isLastComp ? '└── ' : '├── ';
       const compIndent = isLastComp ? '    ' : '│   ';
 
@@ -511,9 +521,13 @@ function buildStatusReport(options: StatusOptions, decor?: StatusDecor): Omit<St
           output += `${mark.structure(methodIndent + methodPrefix)}${methodLine}\n`;
         }
       } else {
-        output += `${mark.structure(subIndent + compIndent + '└── ')}${mark.missing('Implementation: Missing (-30%)')}\n`;
+        output += comp.abstract === true
+          ? `${mark.structure(subIndent + compIndent + '└── ')}${mark.structure('Implementation: none of its own — an abstraction, realized by its implementers')}\n`
+          : `${mark.structure(subIndent + compIndent + '└── ')}${mark.missing('Implementation: Missing (-30%)')}\n`;
       }
-    }
+    };
+    const componentGroups = allOwnGroups.filter((g) => holdsOf(g) === 'components' && g.subsystem === sub.id);
+    renderGroupedMembers(componentGroups, subComps, 'component', subIndent, typeLines.length > 0, renderComponent);
     for (const line of typeLines) output += `${line}\n`;
   };
 
@@ -527,33 +541,41 @@ function buildStatusReport(options: StatusOptions, decor?: StatusDecor): Omit<St
     const unread = options.subsystem ? [] : (node?.parts ?? []).filter((p) => p.availability === 'unavailable');
     const referenced = options.subsystem ? [] : (node?.externals ?? []).filter((e) => e.role === 'member');
     const extra = unread.length + referenced.length;
-    const total = ownSubs.length + members.length + extra;
-    ownSubs.forEach((sub, i) => {
+    // Step 15: the project's own subsystems list under their groups (the system's groups are the bound project's).
+    const subsystemGroups = ns === '' ? allOwnGroups.filter((g) => holdsOf(g) === 'subsystems') : [];
+    const knownSubGroups = new Set(subsystemGroups.map((g) => g.id));
+    const subGroupRoots = subsystemGroups.filter((g) => (g.parent === undefined || !knownSubGroups.has(g.parent))
+      && ownSubs.some((s) => s.group !== undefined && knownSubGroups.has(s.group) && groupChain(subsystemGroups.find((x) => x.id === s.group)!, subsystemGroups).includes(g.id)));
+    const ownCount = subGroupRoots.length > 0 ? ownSubs.filter((s) => s.group === undefined || !knownSubGroups.has(s.group)).length + subGroupRoots.length : ownSubs.length;
+    const total = ownCount + members.length + extra;
+    const subLabel = (sub: SubsystemSpec): string =>
       // Under a member a subsystem is labelled by its local name: its key
       // stays honest (`billing::billing`), the display does not repeat it.
-      const label = ns !== '' && sub.id.startsWith(`${ns}::`) ? sub.id.slice(ns.length + 2) : sub.id;
-      renderSubsystem(sub, label, indent, i === total - 1);
-    });
+      ns !== '' && sub.id.startsWith(`${ns}::`) ? sub.id.slice(ns.length + 2) : sub.id;
+    if (subGroupRoots.length > 0) {
+      renderGroupedMembers(subsystemGroups, ownSubs, 'subsystem', indent, members.length + extra > 0, (sub, ind, last) => renderSubsystem(sub, subLabel(sub), ind, last));
+    } else {
+      ownSubs.forEach((sub, i) => renderSubsystem(sub, subLabel(sub), indent, i === total - 1));
+    }
     members.forEach((member, j) => {
-      const isLast = ownSubs.length + j === total - 1;
-      const form = member.mountForm === 'mount' ? mark.draft(' [mount form]') : '';
+      const isLast = ownCount + j === total - 1;
       // A member in a `../` sibling checkout is composed like a contained one; its label says where it is stored.
       const top = family.nodes.find((n) => n.namespace === '')?.directory;
-      const sibling = top !== undefined && path.relative(top, member.directory).startsWith('..') ? ` · ${storageOf('path', member.directory, undefined)}` : '';
+      const sibling = top !== undefined && path.relative(top, member.directory).startsWith('..') ? ` · ${storageOf('path', member.directory, undefined, top)}` : '';
       const label = `[Project] ${member.mountAlias ?? member.namespace} (${member.id ?? 'no id'})${sibling}`;
       // Step 9: the member's approval state and pin — read, never recomputed.
       const approval = approvalTag(options.approvals?.find((a) => a.key === member.namespace));
-      output += `${mark.structure(indent + (isLast ? '└── ' : '├── '))}${mark.layer('project', label)}${form}${approval}\n`;
+      output += `${mark.structure(indent + (isLast ? '└── ' : '├── '))}${mark.layer('project', label)}${approval}\n`;
       renderProject(member.namespace, indent + (isLast ? '    ' : '│   '));
     });
-    const prefix = (k: number): string => mark.structure(indent + (ownSubs.length + members.length + k === total - 1 ? '└── ' : '├── '));
+    const prefix = (k: number): string => mark.structure(indent + (ownCount + members.length + k === total - 1 ? '└── ' : '├── '));
     unread.forEach((part, k) => {
       output += `${prefix(k)}${mark.missing(`[Part] ${part.alias} (unavailable: ${part.reason ?? 'it cannot be read'})`)}\n`;
     });
     referenced.forEach((e, k) => {
       const key = ns === '' ? e.alias : `${ns}::${e.alias}`;
       const approval = approvalTag(options.approvals?.find((a) => a.key === key));
-      output += `${prefix(unread.length + k)}${mark.layer('project', `[Project] ${e.alias} · ${storageOf(e.sourceKind, e.directory, e.commit)}`)}${e.problem ? mark.missing(` (unavailable: ${e.problem})`) : ''}${approval}\n`;
+      output += `${prefix(unread.length + k)}${mark.layer('project', `[Project] ${e.alias} · ${storageOf(e.sourceKind, e.directory, e.commit, node?.directory)}`)}${e.problem ? mark.missing(` (unavailable: ${e.problem})`) : ''}${approval}\n`;
     });
   };
   renderProject('', '');
@@ -588,16 +610,11 @@ function buildStatusReport(options: StatusOptions, decor?: StatusDecor): Omit<St
   if (own && nothingDesigned) {
     output += `${mark.layer('system', 'Approval:')} nothing approvable yet — the tree holds the L0 and nothing below it\n`;
   } else if (own) {
-    const release = own.release
-      ? (own.release.carried
-        ? ` (approved under wairon ${own.release.from}, re-validated under ${own.release.to}: still approved)`
-        : own.release.reason
-          ? ` (${own.release.reason})`
-          : ` (approved under wairon ${own.release.from}; the new release finds ${own.release.count ?? 0} issue(s) in the approved design)`)
-      : '';
-    const ignored = own.partsIgnored !== undefined ? ` (notice: the record's gate parts are ignored — ${own.partsIgnored}; \`wairon lock\` rewrites them)` : '';
-    const stamp = own.stampProblem !== undefined ? ` (notice: ${own.stampProblem}; \`wairon lock\` replaces the stamp)` : '';
-    output += `${mark.layer('system', 'Approval:')} this project is ${pinMovedWords(own, options.approvals ?? []) ?? OWN_APPROVAL_WORDS[own.state]}${release}${own.upgraded ? ' (locked under an earlier gate identity — re-lock once)' : ''}${ignored}${stamp}\n`;
+    const moved = own.state === 'drifted' && own.partsMoved && own.partsMoved.length > 0 ? ` (${describeApprovalParts(own.partsMoved)} moved)` : '';
+    const ignored = own.partsIgnored !== undefined ? ` (notice: the record's parts are ignored — ${own.partsIgnored}; \`wairon lock\` rewrites them)` : '';
+    output += `${mark.layer('system', 'Approval:')} this project is ${OWN_APPROVAL_WORDS[own.state]}${moved}${ignored}\n`;
+    // What the build inputs owe beside the approval: one line per debt, never a change of the approval.
+    for (const debt of own.inputs) output += `${mark.layer('system', 'Inputs:')} ${debt.sentence}\n`;
   }
 
   // Step 10: answer the report as text, not failed, so a terminal, an MCP

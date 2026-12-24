@@ -62,6 +62,18 @@ methods:
         type: call
         targetComponent: mcp_orchestrator
         targetMethod: validateTree
+      - stepNumber: 3
+        description: >-
+          Build the answer: validation_page.of over the run's result, every finding of the run (the
+          banner's notices first among the notices) and a finding_page_request of the tool's codes,
+          severity, spec, limit, cursor and all; a refused request (all beside limit or cursor, a
+          limit out of range, a cursor that does not fit these filters or this run) answers the
+          tool's error naming why and to ask again without the cursor
+        type: local
+      - stepNumber: 4
+        description: Answer the ValidationPage, the text block the same JSON as the structured content
+        type: return
+        outcome: validation page
     symbol: sdd_validate_tree
   - name: getStatus
     narrative:
@@ -363,7 +375,7 @@ methods:
           workflow
         type: call
         targetComponent: mcp_externals_orchestrator
-        targetMethod: updateUse
+        targetMethod: update
     symbol: sdd_update_external
   - name: renameField
     narrative:
@@ -445,14 +457,6 @@ methods:
         targetComponent: mcp_orchestrator
         targetMethod: usePractices
     symbol: sdd_use_practices
-  - name: requestReview
-    narrative:
-      - stepNumber: 1
-        description: Dispatch the tool call to the review request workflow
-        type: call
-        targetComponent: mcp_orchestrator
-        targetMethod: requestReview
-    symbol: sdd_request_review
   - name: awaitReview
     narrative:
       - stepNumber: 1
@@ -485,6 +489,96 @@ methods:
         targetComponent: mcp_configuration_orchestrator
         targetMethod: reviseProject
     symbol: sdd_configure_project
+  - name: updateMember
+    narrative:
+      - stepNumber: 1
+        description: Dispatch to the member description workflow
+        type: call
+        targetComponent: mcp_configuration_orchestrator
+        targetMethod: reviseMember
+    symbol: sdd_update_member
+  - name: deriveParams
+    narrative:
+      - stepNumber: 1
+        description: Dispatch to the deriveParams workflow
+        type: call
+        targetComponent: mcp_orchestrator
+        targetMethod: deriveParams
+    symbol: sdd_derive_params
+  - name: setExternalSystem
+    narrative:
+      - stepNumber: 1
+        description: Dispatch to the setExternalSystem workflow
+        type: call
+        targetComponent: mcp_orchestrator
+        targetMethod: setExternalSystem
+    symbol: sdd_set_external_system
+  - name: removeExternalSystem
+    narrative:
+      - stepNumber: 1
+        description: Dispatch to the removeExternalSystem workflow
+        type: call
+        targetComponent: mcp_orchestrator
+        targetMethod: removeExternalSystem
+    symbol: sdd_remove_external_system
+  - name: review
+    narrative:
+      - stepNumber: 1
+        description: Dispatch the tool call to the agent review workflow
+        type: call
+        targetComponent: mcp_orchestrator
+        targetMethod: review
+    symbol: sdd_review
+  - name: lock
+    narrative:
+      - stepNumber: 1
+        description: Dispatch the tool call to the agent lock workflow
+        type: call
+        targetComponent: mcp_orchestrator
+        targetMethod: lock
+    symbol: sdd_lock
+  - name: diffOrigin
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Dispatch to the origin diff workflow; answer its report as text and structured content, a
+          refusal as an error
+        type: call
+        targetComponent: mcp_orchestrator
+        targetMethod: diffOrigin
+    symbol: sdd_origin_diff
+  - name: promoteStage
+    narrative:
+      - stepNumber: 1
+        description: Dispatch the tool call to the agent promotion workflow
+        type: call
+        targetComponent: mcp_orchestrator
+        targetMethod: promoteStage
+    symbol: sdd_promote_stage
+  - name: stageVersions
+    narrative:
+      - stepNumber: 1
+        description: Dispatch the tool call to the stage versions read
+        type: call
+        targetComponent: mcp_orchestrator
+        targetMethod: stageVersions
+    symbol: sdd_stage_versions
+  - name: checkpoint
+    narrative:
+      - stepNumber: 1
+        description: Dispatch the tool call to the agent checkpoint workflow
+        type: call
+        targetComponent: mcp_orchestrator
+        targetMethod: checkpoint
+    symbol: sdd_checkpoint
+  - name: resetDev
+    narrative:
+      - stepNumber: 1
+        description: Dispatch the tool call to the agent reset workflow
+        type: call
+        targetComponent: mcp_orchestrator
+        targetMethod: resetDev
+    symbol: sdd_reset_dev
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-11-14T16:11:12.238Z'
+updatedAt: '2026-12-20T00:02:04.809Z'

@@ -1,0 +1,2203 @@
+id: iweb_portal
+name: Web Portal Interface
+description: >-
+  Browser-facing HTTP contract for the unified web UI. Serves the client app shell/static assets at
+  the root and the thin session/SSO/context/graph endpoints under /web. Session-cookie
+  authenticated; the served app reuses every existing scoped endpoint with the session as its
+  credential, so no per-page server endpoints exist here. Each route forwards to the web
+  orchestrator.
+component: web_portal
+methods:
+  - name: serveApp
+    description: >-
+      Serve the unified web UI client application shell and its bundled static assets for the
+      requested path (single-page app entry). No orchestrator call; the app then drives every
+      feature by calling existing endpoints with the session cookie. The shell's login screen is
+      DYNAMIC: it fetches GET /web/login-options and renders the username/password form only when
+      the built-in admin login is configured plus one "Sign in with <displayName>" button per
+      ENABLED identity provider (no free-text provider input), hiding the SSO section when no
+      provider is enabled and showing a clear "No sign-in method is configured" message when neither
+      method exists.
+    signature: 'serveApp(pathname: string): string'
+    returns: string
+    params:
+      - name: pathname
+        type: string
+        description: The request path the app shell or one of its static assets is served for
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /
+  - name: startSignIn
+    description: >-
+      Begin a browser SSO sign-in, forwarding to the web orchestrator, and hand back the provider
+      authorization URL for the browser to follow. `silent` is the web app's re-sign-in after its
+      session ended (any request answered 401): the provider answers without showing a page, and the
+      callback returns the user signed in, or — when the provider has no live session either
+      (login_required) — to the login screen. The app keeps the page it was on, and the fact that it
+      tried silently, in the tab's own storage, so it returns there afterwards and never loops.
+    signature: 'startSignIn(providerId: string, redirectUri: string, silent?: bool): async string'
+    returns: async string
+    params:
+      - name: providerId
+        type: string
+      - name: redirectUri
+        type: string
+      - name: silent
+        type: bool
+        description: Ask the provider to answer without showing a page (prompt=none)
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/sso/start
+  - name: completeSignIn
+    description: >-
+      Handle the SSO provider callback, forwarding to the web orchestrator to create the session,
+      then set the session cookie and return the new session id. A callback carrying the provider's
+      error instead of a code (login_required after a silent start, access_denied) creates no
+      session and returns the browser to the login screen with the reason, never an error page.
+    signature: 'completeSignIn(state: string, code: string, expectedNonce: string): async string'
+    returns: async string
+    params:
+      - name: state
+        type: string
+      - name: code
+        type: string
+      - name: expectedNonce
+        type: string
+        description: >-
+          The sign-in nonce the browser's pre-auth cookie carried, which the identity token must
+          echo — the login-CSRF check. Null when the cookie is absent, which fails the sign-in.
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/sso/callback
+  - name: signOut
+    description: >-
+      End the current browser session, forwarding to the web orchestrator, and clear the session
+      cookie.
+    signature: 'signOut(sessionId: string): void'
+    returns: void
+    params:
+      - name: sessionId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/logout
+  - name: getContext
+    description: >-
+      Return the session-principal context (subject, grants, capability flags) by forwarding to the
+      web orchestrator's getCurrentContext, for the client to render role-appropriately.
+    signature: 'getContext(sessionId: string): WebContext'
+    returns: WebContext
+    params:
+      - name: sessionId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/context
+  - name: getGraph
+    description: >-
+      Return the live level-of-detail graph for the requested tier/project/level by forwarding to
+      the web orchestrator's getGraph.
+    signature: 'getGraph(sessionId: string, tier: string, projectId: string, level: int): async WebGraphModel'
+    returns: async WebGraphModel
+    params:
+      - name: sessionId
+        type: string
+      - name: tier
+        type: string
+      - name: projectId
+        type: string
+        description: >-
+          The project whose graph is drawn; empty for the landscape tier, which spans projects
+          rather than showing one
+        optional: false
+      - name: level
+        type: int
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/graph
+  - name: signOutEverywhere
+    description: >-
+      Sign the caller out of ALL their browser sessions (all devices/tabs). Forwards to the web
+      orchestrator; clears the current session cookie too.
+    signature: 'signOutEverywhere(sessionId: string): void'
+    returns: void
+    params:
+      - name: sessionId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/logout-all
+  - name: devLogin
+    description: >-
+      Establish the local-developer session for the single-project dev server (DEV MODE ONLY):
+      forward to the web orchestrator to mint or reuse it, set the session cookie, and return. The
+      dev HTTP layer invokes this transparently on a cookieless request so the REUSED client shows
+      no login screen. The route is mounted only under devMode, so it is absent in the hosted UI.
+    signature: 'devLogin(): void'
+    returns: void
+    params: []
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/dev-login
+  - name: serveProjectCanvas
+    description: >-
+      Serve one authorized project's interactive architecture canvas as HTML to the browser — the
+      web UI shell embeds it per selected project (an iframe over this route), reusing the SAME
+      canvas engine as the static export. Forwards to the web orchestrator's getProjectCanvas;
+      session-cookie authenticated, so cross-project access is Forbidden.
+    signature: 'serveProjectCanvas(sessionId: string, projectId: string): string'
+    returns: string
+    params:
+      - name: sessionId
+        type: string
+      - name: projectId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/canvas
+  - name: adminListUsers
+    description: >-
+      List hosted users in the caller's scope, including grant holders with no user record (flagged
+      noRecord, no status), which the users view renders as such; forwards the session to
+      web_admin_orchestrator.listUsers.
+    signature: 'adminListUsers(sessionId: string, project?: string): list<HostedUserRecord>'
+    returns: list<HostedUserRecord>
+    params:
+      - name: sessionId
+        type: string
+      - name: project
+        type: string
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/admin/users
+  - name: adminUpsertUser
+    description: Create or update a hosted user; forwards to web_admin_orchestrator.upsertUser.
+    signature: 'adminUpsertUser(sessionId: string, record: HostedUserRecord): HostedUserRecord'
+    returns: HostedUserRecord
+    params:
+      - name: sessionId
+        type: string
+      - name: record
+        type: HostedUserRecord
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/admin/users
+  - name: adminSetUserStatus
+    description: Set a hosted user's lifecycle status; forwards to web_admin_orchestrator.setUserStatus.
+    signature: 'adminSetUserStatus(sessionId: string, userId: string, status: string): HostedUserRecord'
+    returns: HostedUserRecord
+    params:
+      - name: sessionId
+        type: string
+      - name: userId
+        type: string
+      - name: status
+        type: string
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/admin/users/status
+  - name: adminListProviders
+    description: >-
+      List identity-provider (SSO) configurations, each with its setupProblem when it has one so the
+      admin view can warn on it; forwards to web_admin_orchestrator.listIdentityProviders.
+    signature: 'adminListProviders(sessionId: string): list<IdentityProviderListing>'
+    returns: list<IdentityProviderListing>
+    params:
+      - name: sessionId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/admin/providers
+  - name: adminUpsertProvider
+    description: >-
+      Create or update an identity-provider (SSO) configuration and answer the stored config with
+      any setup warnings; forwards to web_admin_orchestrator.upsertIdentityProvider.
+    signature: >-
+      adminUpsertProvider(sessionId: string, config: IdentityProviderConfig):
+      IdentityProviderSaveResult
+    returns: IdentityProviderSaveResult
+    params:
+      - name: sessionId
+        type: string
+      - name: config
+        type: IdentityProviderConfig
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/admin/providers
+  - name: adminRemoveProvider
+    description: >-
+      Remove an identity-provider configuration by id; forwards to
+      web_admin_orchestrator.removeIdentityProvider.
+    signature: 'adminRemoveProvider(sessionId: string, id: string): void'
+    returns: void
+    params:
+      - name: sessionId
+        type: string
+      - name: id
+        type: string
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/admin/providers/remove
+  - name: adminListOrgUnits
+    description: List organization units; forwards to web_admin_orchestrator.listOrganizationUnits.
+    signature: 'adminListOrgUnits(sessionId: string): list<OrganizationUnitRecord>'
+    returns: list<OrganizationUnitRecord>
+    params:
+      - name: sessionId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/admin/org/units
+  - name: adminUpsertOrgUnit
+    description: >-
+      Create or update an organization unit; forwards to
+      web_admin_orchestrator.upsertOrganizationUnit.
+    signature: 'adminUpsertOrgUnit(sessionId: string, record: OrganizationUnitRecord): OrganizationUnitRecord'
+    returns: OrganizationUnitRecord
+    params:
+      - name: sessionId
+        type: string
+      - name: record
+        type: OrganizationUnitRecord
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/admin/org/units
+  - name: adminPlaceProject
+    description: Place a project into an organization unit; forwards to web_admin_orchestrator.placeProject.
+    signature: 'adminPlaceProject(sessionId: string, projectId: string, unitId: string): void'
+    returns: void
+    params:
+      - name: sessionId
+        type: string
+      - name: projectId
+        type: string
+      - name: unitId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/admin/org/placements
+  - name: mintAgentToken
+    description: >-
+      Mint a single-project MCP token for an AI agent; forwards to
+      web_admin_orchestrator.mintProjectToken. User self-service, session-authorized.
+    signature: 'mintAgentToken(sessionId: string, projectId: string, write: bool): string'
+    returns: string
+    params:
+      - name: sessionId
+        type: string
+      - name: projectId
+        type: string
+      - name: write
+        type: bool
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/tokens
+  - name: revokeAgentToken
+    description: Revoke an MCP token by id; forwards to web_admin_orchestrator.revokeProjectToken.
+    signature: 'revokeAgentToken(sessionId: string, tokenId: string): void'
+    returns: void
+    params:
+      - name: sessionId
+        type: string
+      - name: tokenId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/tokens/revoke
+  - name: listAgentTokens
+    description: List the caller's own MCP tokens; forwards to web_admin_orchestrator.listMyTokens.
+    signature: 'listAgentTokens(sessionId: string): list<OwnTokenSummary>'
+    returns: list<OwnTokenSummary>
+    params:
+      - name: sessionId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/tokens
+  - name: projectList
+    description: >-
+      List the projects the caller can manage; forwards to web_project_orchestrator.list. Since
+      stage 7 member records are listed like any project, each carrying parentProjectId: the SPA
+      draws a member's crumb to its parent (named only when the parent is itself in the list, a
+      neutral crumb otherwise) and lists under each project the members the list holds whose
+      parentProjectId names it. Nothing the caller cannot read is listed or named.
+    signature: 'projectList(sessionId: string): list<HostedProjectRecord>'
+    returns: list<HostedProjectRecord>
+    params:
+      - name: sessionId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/projects
+  - name: projectCreate
+    description: >-
+      Create a hosted project from { id, unitId, profileSelection? } — the REQUIRED owner unit plus
+      an optional profile selection; forwards to web_project_orchestrator.create, which routes
+      through the policy-aware initialization. Answers the created record with the impact of every
+      pack and of the governing-profile step the instance policy applied; the SPA shows them after
+      creation, since the policy's packs are not the user's choice to confirm.
+    signature: >-
+      projectCreate(sessionId: string, id: string, unitId: string, profileSelection?:
+      ProjectProfileSelection): GovernedProjectCreation
+    returns: GovernedProjectCreation
+    params:
+      - name: sessionId
+        type: string
+      - name: id
+        type: string
+      - name: unitId
+        type: string
+        description: REQUIRED target organization unit that owns the new project.
+      - name: profileSelection
+        type: ProjectProfileSelection
+        description: >-
+          Optional profile selection recorded into the project's config; a policy with
+          requireProfileSelection rejects a create without one.
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/projects
+  - name: projectLock
+    description: >-
+      Lock a project for the signed-in principal; forwards to web_project_orchestrator.lock, which
+      makes the MCP lock tool's decision. CLIENT CONTRACT: Lock is an action, never a request: while
+      the design is not approved the answer is refused, naming each missing piece (an approver
+      approves the design on the project's review page; an agent review when the settings ask for
+      one), and the page shows it beside the review; ready, it answers a completed outcome carrying
+      the lock record. There is no pending-approval outcome and no approval request for a lock.
+    signature: 'projectLock(sessionId: string, projectId: string): ProjectActionOutcome'
+    returns: ProjectActionOutcome
+    params:
+      - name: sessionId
+        type: string
+      - name: projectId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/projects/lock
+  - name: projectDestroy
+    description: Destroy a project; forwards to web_project_orchestrator.destroy.
+    signature: 'projectDestroy(sessionId: string, id: string): void'
+    returns: void
+    params:
+      - name: sessionId
+        type: string
+      - name: id
+        type: string
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/projects/destroy
+  - name: loginWithPassword
+    description: >-
+      Sign the built-in super-admin in with a username + password posted as JSON ({user, password});
+      forwards to the web orchestrator's signInWithPassword and sets the session cookie exactly like
+      the SSO callback (Secure follows the effective requireTls). It ESTABLISHES a session — no
+      prior cookie exists to ride — so it is intentionally NOT in the cookie-mutation CSRF set; like
+      every /web route it is gated on exposure.webUiEnabled. An invalid credential (or disabled
+      password login, or an active throttle lockout) answers 401 with no distinguishing detail.
+    signature: 'loginWithPassword(user: string, password: string): string'
+    returns: string
+    params:
+      - name: user
+        type: string
+      - name: password
+        type: string
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/login
+  - name: adminListSecretRefs
+    description: >-
+      List the configured secret ref names (never values); forwards to
+      web_admin_orchestrator.listSecretRefs. For the IdP form's clientSecretRef picker.
+    signature: 'adminListSecretRefs(sessionId: string): list<string>'
+    returns: list<string>
+    params:
+      - name: sessionId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/admin/secrets
+  - name: getLoginOptions
+    description: >-
+      Serve the pre-auth login options from the web session orchestrator's getLoginOptions.
+      UNAUTHENTICATED — a pre-auth read that requires no session and rides no CSRF gate (it is a
+      GET) — and gated with every /web route on exposure.webUiEnabled (404 when the web UI is off).
+      The payload carries only the password-login flag and, per enabled provider, { id, displayName,
+      available, unavailableReason? } (a provider not set up yet is unavailable, with a reason);
+      never secrets, clientIds, or endpoint config.
+    signature: 'getLoginOptions(): WebLoginOptions'
+    returns: WebLoginOptions
+    params: []
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/login-options
+  - name: adminRemoveUnit
+    description: >-
+      Remove an organization unit with a disposition (migrate/alternative/absorb/cascade); forwards
+      to web_admin_orchestrator.removeUnit.
+    signature: 'adminRemoveUnit(sessionId: string, unitId: string, disposition: UnitDisposition): void'
+    returns: void
+    params:
+      - name: sessionId
+        type: string
+      - name: unitId
+        type: string
+      - name: disposition
+        type: UnitDisposition
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/admin/org/units/remove
+  - name: adminListRoles
+    description: List permission roles; forwards to web_admin_orchestrator.listRoles.
+    signature: 'adminListRoles(sessionId: string): list<Role>'
+    returns: list<Role>
+    params:
+      - name: sessionId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/admin/roles
+  - name: adminCreateRole
+    description: Create a permission role; forwards to web_admin_orchestrator.createRole.
+    signature: 'adminCreateRole(sessionId: string, role: Role): Role'
+    returns: Role
+    params:
+      - name: sessionId
+        type: string
+      - name: role
+        type: Role
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/admin/roles
+  - name: adminUpdateRole
+    description: Update a permission role; forwards to web_admin_orchestrator.updateRole.
+    signature: 'adminUpdateRole(sessionId: string, role: Role): Role'
+    returns: Role
+    params:
+      - name: sessionId
+        type: string
+      - name: role
+        type: Role
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/admin/roles/update
+  - name: adminDeleteRole
+    description: Delete a permission role; forwards to web_admin_orchestrator.deleteRole.
+    signature: 'adminDeleteRole(sessionId: string, roleId: string): void'
+    returns: void
+    params:
+      - name: sessionId
+        type: string
+      - name: roleId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/admin/roles/remove
+  - name: adminListAssignments
+    description: >-
+      List permission assignments filtered by scope/subject; forwards to
+      web_admin_orchestrator.listAssignments. A subsystem scope is one more scope kind (`subsystem`,
+      scope id `<projectId>/<subsystemId>`): the /admin/permissions grid offers each project's
+      subsystems in its scope picker and shows a subsystem rule as `Subsystem · <project> ›
+      <subsystem>`, set and cleared through the same set and remove endpoints; a rule whose
+      subsystem its project no longer declares is kept and shown labelled "subsystem not found".
+    signature: >-
+      adminListAssignments(sessionId: string, scopeKind?: ScopeKind, scopeId?: string, subjectKind?:
+      AssignmentSubjectKind, subjectId?: string): list<PermissionAssignment>
+    returns: list<PermissionAssignment>
+    params:
+      - name: sessionId
+        type: string
+      - name: scopeKind
+        type: ScopeKind
+        optional: true
+      - name: scopeId
+        type: string
+        optional: true
+      - name: subjectKind
+        type: AssignmentSubjectKind
+        optional: true
+      - name: subjectId
+        type: string
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/admin/permissions
+  - name: adminSetAssignment
+    description: Upsert a permission assignment; forwards to web_admin_orchestrator.setAssignment.
+    signature: 'adminSetAssignment(sessionId: string, assignment: PermissionAssignment): PermissionAssignment'
+    returns: PermissionAssignment
+    params:
+      - name: sessionId
+        type: string
+      - name: assignment
+        type: PermissionAssignment
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/admin/permissions
+  - name: adminRemoveAssignment
+    description: Remove a permission assignment; forwards to web_admin_orchestrator.removeAssignment.
+    signature: 'adminRemoveAssignment(sessionId: string, assignmentId: string): void'
+    returns: void
+    params:
+      - name: sessionId
+        type: string
+      - name: assignmentId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/admin/permissions/remove
+  - name: adminBindRole
+    description: Bind a role to a user at a scope; forwards to web_admin_orchestrator.bindRole.
+    signature: >-
+      adminBindRole(sessionId: string, userId: string, roleId: string, scopeKind?: ScopeKind,
+      scopeId?: string): HostedUserRecord
+    returns: HostedUserRecord
+    params:
+      - name: sessionId
+        type: string
+      - name: userId
+        type: string
+      - name: roleId
+        type: string
+      - name: scopeKind
+        type: ScopeKind
+        optional: true
+      - name: scopeId
+        type: string
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/admin/roles/bind
+  - name: adminUnbindRole
+    description: Unbind a role from a user at a scope; forwards to web_admin_orchestrator.unbindRole.
+    signature: >-
+      adminUnbindRole(sessionId: string, userId: string, roleId: string, scopeKind?: ScopeKind,
+      scopeId?: string): HostedUserRecord
+    returns: HostedUserRecord
+    params:
+      - name: sessionId
+        type: string
+      - name: userId
+        type: string
+      - name: roleId
+        type: string
+      - name: scopeKind
+        type: ScopeKind
+        optional: true
+      - name: scopeId
+        type: string
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/admin/roles/unbind
+  - name: adminListGlobalPacks
+    description: List server-global packs; forwards to project_ops_orchestrator.listGlobalPacks.
+    signature: 'adminListGlobalPacks(sessionId: string): list<PackDescriptor>'
+    returns: list<PackDescriptor>
+    params:
+      - name: sessionId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/admin/packs
+  - name: adminInstallGlobalPack
+    description: >-
+      Install a declarative pack server-wide; forwards to
+      project_ops_orchestrator.installGlobalPack.
+    signature: 'adminInstallGlobalPack(sessionId: string, name: string, content: string): PackDescriptor'
+    returns: PackDescriptor
+    params:
+      - name: sessionId
+        type: string
+      - name: name
+        type: string
+      - name: content
+        type: string
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/admin/packs
+  - name: adminRemoveGlobalPack
+    description: Remove a server-global pack; forwards to project_ops_orchestrator.removeGlobalPack.
+    signature: 'adminRemoveGlobalPack(sessionId: string, name: string): void'
+    returns: void
+    params:
+      - name: sessionId
+        type: string
+      - name: name
+        type: string
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/admin/packs/remove
+  - name: projectPacksList
+    description: List one project's registered packs; forwards to project_ops_orchestrator.listProjectPacks.
+    signature: 'projectPacksList(sessionId: string, project: string): list<PackDescriptor>'
+    returns: list<PackDescriptor>
+    params:
+      - name: sessionId
+        type: string
+      - name: project
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/projects/packs
+  - name: projectPackInstall
+    description: >-
+      Install a declarative pack into a project; forwards to
+      project_ops_orchestrator.installProjectPack. The SPA's confirm step (the project packs view,
+      web/src/views/ProjectOps.tsx — the SPA's views are not spec'd as View components, so the
+      behaviour is stated on the routes it drives): before calling this route it calls
+      projectPackImpact with the same name and content, shows the report — the pack's doctrine
+      changes against wairon's defaults grouped by profile, the profiles that would govern, and the
+      introduced, resolved and regraded findings with both totals — and calls this route only when
+      the user confirms; cancelling writes nothing. This route itself stays a plain write, so a
+      non-SPA client that skips the preview is an unattended write.
+    signature: >-
+      projectPackInstall(sessionId: string, project: string, name: string, content: string):
+      PackDescriptor
+    returns: PackDescriptor
+    params:
+      - name: sessionId
+        type: string
+      - name: project
+        type: string
+      - name: name
+        type: string
+      - name: content
+        type: string
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/projects/packs
+  - name: projectPackRemove
+    description: >-
+      Remove one of a project's registered packs; forwards to
+      project_ops_orchestrator.removeProjectPack. The SPA's confirm step calls
+      projectPackRemovalImpact first, shows what the pack accounts for now (its doctrine and the
+      findings that change once it no longer applies) and removes only on confirmation; cancelling
+      writes nothing.
+    signature: 'projectPackRemove(sessionId: string, project: string, name: string): void'
+    returns: void
+    params:
+      - name: sessionId
+        type: string
+      - name: project
+        type: string
+      - name: name
+        type: string
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/projects/packs/remove
+  - name: adminGetPackPolicy
+    description: Read the instance pack/profile policy; forwards to project_ops_orchestrator.getPackPolicy.
+    signature: 'adminGetPackPolicy(sessionId: string): InstancePackPolicy'
+    returns: InstancePackPolicy
+    params:
+      - name: sessionId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/admin/policy
+  - name: adminSetPackPolicy
+    description: Replace the instance pack/profile policy; forwards to project_ops_orchestrator.setPackPolicy.
+    signature: 'adminSetPackPolicy(sessionId: string, policy: InstancePackPolicy): InstancePackPolicy'
+    returns: InstancePackPolicy
+    params:
+      - name: sessionId
+        type: string
+      - name: policy
+        type: InstancePackPolicy
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/admin/policy
+  - name: projectPolicyEvaluate
+    description: >-
+      Evaluate one project's pack/profile compliance; forwards to
+      project_ops_orchestrator.evaluateProjectPolicy.
+    signature: 'projectPolicyEvaluate(sessionId: string, projectId: string): PolicyEvaluationResult'
+    returns: PolicyEvaluationResult
+    params:
+      - name: sessionId
+        type: string
+      - name: projectId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/projects/policy
+  - name: projectPolicyReconcile
+    description: >-
+      Reconcile one project against the instance pack policy; forwards to
+      project_ops_orchestrator.reconcileProjectPolicy. A policy write the user triggers but does not
+      choose the packs of: the SPA shows projectPolicyEvaluate's `impacts` (what reconcile would
+      apply) beside the button, and after the call shows the result's `impacts` — what it applied.
+    signature: 'projectPolicyReconcile(sessionId: string, projectId: string): PolicyEvaluationResult'
+    returns: PolicyEvaluationResult
+    params:
+      - name: sessionId
+        type: string
+      - name: projectId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/projects/policy/reconcile
+  - name: projectProducersList
+    description: >-
+      List one project's configured producer targets; forwards to
+      project_ops_orchestrator.listProducers.
+    signature: 'projectProducersList(sessionId: string, project: string): list<ProducerConfig>'
+    returns: list<ProducerConfig>
+    params:
+      - name: sessionId
+        type: string
+      - name: project
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/projects/producers
+  - name: projectProducerConfigure
+    description: >-
+      Configure a producer target (Notion/Miro) for a project; forwards to
+      project_ops_orchestrator.configureProducer.
+    signature: >-
+      projectProducerConfigure(sessionId: string, project: string, target: string, parentPageId:
+      string): void
+    returns: void
+    params:
+      - name: sessionId
+        type: string
+      - name: project
+        type: string
+      - name: target
+        type: string
+      - name: parentPageId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/projects/producers
+  - name: projectProducerRemove
+    description: Remove a project's producer target; forwards to project_ops_orchestrator.removeProducer.
+    signature: 'projectProducerRemove(sessionId: string, project: string, target: string): void'
+    returns: void
+    params:
+      - name: sessionId
+        type: string
+      - name: project
+        type: string
+      - name: target
+        type: string
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/projects/producers/remove
+  - name: projectProducerRun
+    description: Run a configured producer projection; forwards to project_ops_orchestrator.produceProducer.
+    signature: 'projectProducerRun(sessionId: string, project: string, target: string): async void'
+    returns: async void
+    params:
+      - name: sessionId
+        type: string
+      - name: project
+        type: string
+      - name: target
+        type: string
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/projects/producers/run
+  - name: projectGitStatus
+    description: Read a project's git-backing status; forwards to project_ops_orchestrator.getGitBinding.
+    signature: 'projectGitStatus(sessionId: string, project: string): GitBackingStatus'
+    returns: GitBackingStatus
+    params:
+      - name: sessionId
+        type: string
+      - name: project
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/projects/git
+  - name: projectGitBind
+    description: >-
+      Bind a project to its REAL repository (wairon commits only .wai/); forwards to
+      project_ops_orchestrator.enableGit.
+    signature: >-
+      projectGitBind(sessionId: string, project: string, remote: string, branch: string, pat?:
+      string): HostedProjectRecord
+    returns: HostedProjectRecord
+    params:
+      - name: sessionId
+        type: string
+      - name: project
+        type: string
+      - name: remote
+        type: string
+      - name: branch
+        type: string
+      - name: pat
+        type: string
+        description: >-
+          A personal access token for the remote, when reaching it needs one. Stored as a secret,
+          never kept on the binding.
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/projects/git
+  - name: projectGitUnbind
+    description: Disconnect a project's repository binding; forwards to project_ops_orchestrator.disableGit.
+    signature: 'projectGitUnbind(sessionId: string, project: string): void'
+    returns: void
+    params:
+      - name: sessionId
+        type: string
+      - name: project
+        type: string
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/projects/git/disconnect
+  - name: projectGitSync
+    description: Sync the default branch into the working branch; forwards to project_ops_orchestrator.syncGit.
+    signature: 'projectGitSync(sessionId: string, project: string): void'
+    returns: void
+    params:
+      - name: sessionId
+        type: string
+      - name: project
+        type: string
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/projects/git/sync
+  - name: projectGitCommit
+    description: >-
+      Publish a deliberate .wai/-scoped commit+push (optional subsystem subpath + message); forwards
+      to project_ops_orchestrator.commitProject.
+    signature: >-
+      projectGitCommit(sessionId: string, project: string, subsystem?: string, message?: string):
+      GitPublish
+    returns: GitPublish
+    params:
+      - name: sessionId
+        type: string
+      - name: project
+        type: string
+      - name: subsystem
+        type: string
+        optional: true
+      - name: message
+        type: string
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/projects/git/commit
+  - name: projectGitSyncConfig
+    description: >-
+      Set a project's periodic-sync cadence (interval + skip-if-clean); forwards to
+      project_ops_orchestrator.configureGitSync.
+    signature: >-
+      projectGitSyncConfig(sessionId: string, project: string, periodicSyncMinutes?: int,
+      skipIfClean?: bool): void
+    returns: void
+    params:
+      - name: sessionId
+        type: string
+      - name: project
+        type: string
+      - name: periodicSyncMinutes
+        type: int
+        optional: true
+      - name: skipIfClean
+        type: bool
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/projects/git/sync-config
+  - name: adminAuditQuery
+    description: >-
+      The scope-filtered, paginated, redacted audit viewer; forwards to
+      project_ops_orchestrator.queryAuditEvents (filters from query params).
+    signature: 'adminAuditQuery(sessionId: string, query: AuditQuery): list<AuditEvent>'
+    returns: list<AuditEvent>
+    params:
+      - name: sessionId
+        type: string
+      - name: query
+        type: AuditQuery
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/admin/audit
+  - name: adminAuditCount
+    description: >-
+      The scoped audit-event count for pagination; forwards to
+      project_ops_orchestrator.countAuditEvents.
+    signature: 'adminAuditCount(sessionId: string, query: AuditQuery): int'
+    returns: int
+    params:
+      - name: sessionId
+        type: string
+      - name: query
+        type: AuditQuery
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/admin/audit/count
+  - name: adminGetExposure
+    description: Read the instance exposure policy; forwards to project_ops_orchestrator.getExposurePolicy.
+    signature: 'adminGetExposure(sessionId: string): HostExposurePolicy'
+    returns: HostExposurePolicy
+    params:
+      - name: sessionId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/admin/exposure
+  - name: adminSetExposure
+    description: Replace the instance exposure policy; forwards to project_ops_orchestrator.setExposurePolicy.
+    signature: 'adminSetExposure(sessionId: string, policy: HostExposurePolicy): HostExposurePolicy'
+    returns: HostExposurePolicy
+    params:
+      - name: sessionId
+        type: string
+      - name: policy
+        type: HostExposurePolicy
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/admin/exposure
+  - name: adminListGitBacking
+    description: >-
+      List the container-level backup bindings in the caller's admin reach; forwards to
+      project_ops_orchestrator.listBackingBindings.
+    signature: 'adminListGitBacking(sessionId: string): list<GitBackingBinding>'
+    returns: list<GitBackingBinding>
+    params:
+      - name: sessionId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/admin/git-backing
+  - name: adminBindGitBacking
+    description: >-
+      Bind a unit container repo or the instance-structure backup repo; forwards to
+      project_ops_orchestrator.bindBackingScope.
+    signature: >-
+      adminBindGitBacking(sessionId: string, binding: GitBackingBinding, pat?: string):
+      GitBackingBinding
+    returns: GitBackingBinding
+    params:
+      - name: sessionId
+        type: string
+      - name: binding
+        type: GitBackingBinding
+      - name: pat
+        type: string
+        description: >-
+          A personal access token for the backing remote, when reaching it needs one. Stored as a
+          secret, never kept on the binding.
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/admin/git-backing
+  - name: adminUnbindGitBacking
+    description: >-
+      Remove a container-level backup binding; forwards to
+      project_ops_orchestrator.unbindBackingScope.
+    signature: 'adminUnbindGitBacking(sessionId: string, bindingId: string): void'
+    returns: void
+    params:
+      - name: sessionId
+        type: string
+      - name: bindingId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/admin/git-backing/remove
+  - name: adminSyncGitBacking
+    description: Run a container-level backup sync now; forwards to project_ops_orchestrator.syncBackingScope.
+    signature: 'adminSyncGitBacking(sessionId: string, bindingId: string): bool'
+    returns: bool
+    params:
+      - name: sessionId
+        type: string
+      - name: bindingId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/admin/git-backing/sync
+  - name: adminCreateShareLink
+    description: >-
+      Create a share link (mint the token once); forwards the session to
+      share_admin_orchestrator.createShareLink, which enforces share:create on the target scope.
+    signature: 'adminCreateShareLink(sessionId: string, input: ShareLinkInput): ShareLinkCreated'
+    returns: ShareLinkCreated
+    params:
+      - name: sessionId
+        type: string
+      - name: input
+        type: ShareLinkInput
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/admin/share
+  - name: adminListShareLinks
+    description: List a project's share links; forwards to share_admin_orchestrator.listShareLinks.
+    signature: 'adminListShareLinks(sessionId: string, projectId: string): list<ShareLink>'
+    returns: list<ShareLink>
+    params:
+      - name: sessionId
+        type: string
+      - name: projectId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/admin/share
+  - name: adminRefreshShareSnapshot
+    description: Re-capture a link's immutable snapshot; forwards to share_admin_orchestrator.refreshSnapshot.
+    signature: 'adminRefreshShareSnapshot(sessionId: string, linkId: string): ShareLink'
+    returns: ShareLink
+    params:
+      - name: sessionId
+        type: string
+      - name: linkId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/admin/share/refresh
+  - name: adminUpdateShareLink
+    description: >-
+      Update a link's mutable settings (enabled / expiry / download permissions / embedding
+      allowlist); forwards to share_admin_orchestrator.updateShareLink.
+    signature: 'adminUpdateShareLink(sessionId: string, linkId: string, changes: ShareLinkUpdate): ShareLink'
+    returns: ShareLink
+    params:
+      - name: sessionId
+        type: string
+      - name: linkId
+        type: string
+      - name: changes
+        type: ShareLinkUpdate
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/admin/share/update
+  - name: adminRemoveShareLink
+    description: Revoke a share link; forwards to share_admin_orchestrator.removeShareLink.
+    signature: 'adminRemoveShareLink(sessionId: string, linkId: string): void'
+    returns: void
+    params:
+      - name: sessionId
+        type: string
+      - name: linkId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/admin/share/remove
+  - name: adminGetShareAccessLog
+    description: Read a link's access log; forwards to share_admin_orchestrator.getShareAccessLog.
+    signature: 'adminGetShareAccessLog(sessionId: string, linkId: string, limit: int): list<ShareAccessEntry>'
+    returns: list<ShareAccessEntry>
+    params:
+      - name: sessionId
+        type: string
+      - name: linkId
+        type: string
+      - name: limit
+        type: int
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/admin/share/access
+  - name: adminInstallGlobalPackArchive
+    description: >-
+      Install a declarative pack server-wide from an uploaded .wpack archive (raw application/zip
+      body; pack name derived from the envelope, or overridden via the X-Wairon-Pack-Name header).
+      Forwards to project_ops_orchestrator.installGlobalPackArchive. The ZIP-primary counterpart of
+      adminInstallGlobalPack.
+    signature: >-
+      adminInstallGlobalPackArchive(sessionId: string, archive: bytes, name?: string):
+      PackDescriptor
+    returns: PackDescriptor
+    params:
+      - name: sessionId
+        type: string
+      - name: archive
+        type: bytes
+      - name: name
+        type: string
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/admin/packs/upload
+  - name: projectPackInstallArchive
+    description: >-
+      Install a declarative pack into a project from an uploaded .wpack archive (raw application/zip
+      body). Forwards to project_ops_orchestrator.installProjectPackArchive. The ZIP-primary
+      counterpart of projectPackInstall. No impact preview exists for an archive upload yet: the
+      SPA's confirm step says so plainly ("impact not available for an archive; install its YAML or
+      adopt it from the catalog to preview") and asks before calling this route.
+    signature: >-
+      projectPackInstallArchive(sessionId: string, project: string, archive: bytes, name?: string):
+      PackDescriptor
+    returns: PackDescriptor
+    params:
+      - name: sessionId
+        type: string
+      - name: project
+        type: string
+      - name: archive
+        type: bytes
+      - name: name
+        type: string
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/projects/packs/upload
+  - name: availableProfilesList
+    description: >-
+      List the profiles available for selection (built-in + server-global pack profiles, each tagged
+      with its source); forwards to project_ops_orchestrator.listAvailableProfiles.
+    signature: 'availableProfilesList(sessionId: string): list<AvailableProfile>'
+    returns: list<AvailableProfile>
+    params:
+      - name: sessionId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/admin/profiles
+  - name: projectPacksAdoptable
+    description: >-
+      List the server-global packs a project may adopt (the instance catalog with contents);
+      forwards to project_ops_orchestrator.listAdoptableProjectPacks.
+    signature: 'projectPacksAdoptable(sessionId: string, project: string): list<PackDescriptor>'
+    returns: list<PackDescriptor>
+    params:
+      - name: sessionId
+        type: string
+      - name: project
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/projects/packs/adoptable
+  - name: projectPackAdopt
+    description: >-
+      Adopt a server-global pack into a project by name (no archive upload); forwards to
+      project_ops_orchestrator.adoptProjectPack. The catalog counterpart of
+      projectPackInstall/projectPackInstallArchive. The SPA's confirm step calls projectPackImpact
+      with the name and no content first, shows the report and adopts only on confirmation;
+      cancelling writes nothing.
+    signature: 'projectPackAdopt(sessionId: string, project: string, name: string): PackDescriptor'
+    returns: PackDescriptor
+    params:
+      - name: sessionId
+        type: string
+      - name: project
+        type: string
+      - name: name
+        type: string
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/projects/packs/adopt
+  - name: webGetProjectConfig
+    description: >-
+      Read a project's architectural config — its projectType (project-level architectural profile)
+      and lock status; forwards to project_ops_orchestrator.getProjectConfig with the session as the
+      credential.
+    signature: 'webGetProjectConfig(sessionId: string, projectId: string): ProjectConfigView'
+    returns: ProjectConfigView
+    params:
+      - name: sessionId
+        type: string
+      - name: projectId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/projects/config
+  - name: webSetProjectConfig
+    description: >-
+      Set a project's projectType (project-level architectural profile); forwards to
+      project_ops_orchestrator.setProjectType with the session as the credential.
+    signature: >-
+      webSetProjectConfig(sessionId: string, projectId: string, projectType: string):
+      ProjectConfigView
+    returns: ProjectConfigView
+    params:
+      - name: sessionId
+        type: string
+      - name: projectId
+        type: string
+      - name: projectType
+        type: string
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/projects/config
+  - name: projectProfilesList
+    description: >-
+      List the architectural profiles selectable FOR ONE PROJECT — built-ins plus the profiles
+      contributed by the project's own registered packs (installed) plus those contributed by the
+      server-global packs (adoptable on selection, vendored by the write path); forwards to
+      project_ops_orchestrator.listProjectProfiles with the session as the credential. The
+      project-type picker reads this instead of the instance-wide /web/admin/profiles catalog, which
+      cannot see a project's own packs and cannot say which profiles still need adopting.
+    signature: 'projectProfilesList(sessionId: string, project: string): list<AvailableProfile>'
+    returns: list<AvailableProfile>
+    params:
+      - name: sessionId
+        type: string
+      - name: project
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/projects/profiles
+  - name: projectTreeExport
+    description: >-
+      Download the scoped project's whole spec tree as a .waitree archive (the migration counterpart
+      of the canvas download): reads projectId from the query, forwards to
+      project_ops_orchestrator.exportProjectTree with the session as the credential, and answers
+      application/zip with a download disposition naming the project. Requires project:read over the
+      project upstream.
+    signature: >-
+      projectTreeExport(sessionId: string, project: string, includeDerived?: bool, allowPartial?:
+      bool): TreeExportResult
+    returns: TreeExportResult
+    params:
+      - name: sessionId
+        type: string
+      - name: project
+        type: string
+      - name: includeDerived
+        type: bool
+        optional: true
+      - name: allowPartial
+        type: bool
+        description: >-
+          Pack whatever CAN be packed when a chained subproject cannot be, and list the mounts left
+          out in the result, instead of refusing the whole export.
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/projects/tree/export
+  - name: projectTreeImport
+    description: >-
+      Replace the scoped project's spec tree from an uploaded .waitree archive carried as a raw
+      application/zip body (the same raw-body route shape as the pack upload). Forwards to
+      project_ops_orchestrator.importProjectTree with the session as the credential; requires
+      project:admin over the project upstream, refuses executable entries, and reports where the
+      replaced tree was backed up. A failed import answers an error whose JSON body is { code:
+      COMMIT_FAILED, cause, leftovers }, the CommitFailure's cause and its leftovers list; every
+      other failure answers as before. Every path the answer names is stated relative to the
+      project's root, so no client learns the instance's folder layout.
+    signature: >-
+      projectTreeImport(sessionId: string, project: string, archive: bytes, replaceExisting?: bool):
+      result<TreeImportResult, commit_failure>
+    returns: result<TreeImportResult, commit_failure>
+    params:
+      - name: sessionId
+        type: string
+      - name: project
+        type: string
+      - name: archive
+        type: bytes
+      - name: replaceExisting
+        type: bool
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/projects/tree/import
+  - name: adminSetSecret
+    description: >-
+      Set or replace one integration secret by key on behalf of the signed-in instance admin,
+      forwarding to the web instance admin orchestrator. The value is write-only: the matching GET
+      lists key names and never values.
+    signature: 'adminSetSecret(sessionId: string, key: string, value: string): void'
+    returns: void
+    params:
+      - name: sessionId
+        type: string
+      - name: key
+        type: string
+      - name: value
+        type: string
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/admin/secrets
+  - name: adminGetLandscape
+    description: >-
+      The org-unit, project and relation graph for the signed-in admin, forwarding to the landscape
+      orchestrator (landscape:read).
+    signature: 'adminGetLandscape(sessionId: string): LandscapeGraphModel'
+    returns: LandscapeGraphModel
+    params:
+      - name: sessionId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/admin/landscape
+  - name: adminGetHealth
+    description: The instance health report, forwarding to the operations orchestrator (operations:read).
+    signature: 'adminGetHealth(sessionId: string): InstanceHealthReport'
+    returns: InstanceHealthReport
+    params:
+      - name: sessionId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/admin/health
+  - name: adminGetUsage
+    description: The resource usage snapshots, forwarding to the operations orchestrator (operations:read).
+    signature: 'adminGetUsage(sessionId: string): list<ResourceUsageSnapshot>'
+    returns: list<ResourceUsageSnapshot>
+    params:
+      - name: sessionId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/admin/usage
+  - name: adminListApprovals
+    description: >-
+      The approval requests pending in the caller's scope, forwarding to the project lifecycle
+      orchestrator (approval:decide).
+    signature: 'adminListApprovals(sessionId: string): list<ApprovalRequest>'
+    returns: list<ApprovalRequest>
+    params:
+      - name: sessionId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/admin/approvals
+  - name: adminDecideApproval
+    description: >-
+      Decide a pending approval request, forwarding to the project lifecycle orchestrator. The
+      decider is always the session's own principal, never a value the request supplies, and
+      self-approval is refused where the decision is made. The router decodes the decision strictly
+      (requestId, approved as a boolean, reason as text) and refuses a body that does not carry them
+      with a 400 before anything is decided; the request stays pending.
+    signature: 'adminDecideApproval(sessionId: string, decision: ApprovalDecision): ApprovalRequest'
+    returns: ApprovalRequest
+    params:
+      - name: sessionId
+        type: string
+      - name: decision
+        type: ApprovalDecision
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/admin/approvals/decide
+  - name: serveProjectCanvasModel
+    description: >-
+      Serve one authorized project's canvas model as JSON — the data the web app's in-React canvas
+      mounts directly. Forwards to the web graph orchestrator's getProjectCanvasModel;
+      session-cookie authenticated, so cross-project access is Forbidden. For a project with members
+      it is the family canvas: each member is a project node, carrying the member's record id only
+      when the caller may read that record, and the app hands the engine an open-project hook so
+      exactly those nodes open the member's own project page (a member the caller may not read is
+      drawn unlinked). Each consumption edge carries its relation's health, read within the caller's
+      reach; unavailable is never shown as ok. The model is PARTIAL-TOLERANT: a tree that fails to
+      load or validate in part still answers 200 with whatever loaded and every finding, including
+      those that name no spec. CLIENT CONTRACT: the app mounts whatever arrives, never an error page
+      in place of a drawable graph; shows the engine's Findings panel with every finding, each
+      clickable to focus its node; and on the local development server (getDevStatus reports
+      devMode) mounts the engine with its issues overlay ON by default, a reader's own toggle
+      winning.
+    signature: 'serveProjectCanvasModel(sessionId: string, projectId: string): async CanvasModel'
+    returns: async CanvasModel
+    params:
+      - name: sessionId
+        type: string
+      - name: projectId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/canvas-model
+  - name: serveProjectOpenApi
+    description: >-
+      Serve one authorized project's API explorer as HTML — its only public API directly, the index
+      of them when it publishes several, or the one the `spec` query names. Forwards to the web
+      graph orchestrator's getProjectOpenApi; session-cookie authenticated, so cross-project access
+      is Forbidden.
+    signature: 'serveProjectOpenApi(sessionId: string, projectId: string, portalId?: string): string'
+    returns: string
+    params:
+      - name: sessionId
+        type: string
+      - name: projectId
+        type: string
+      - name: portalId
+        type: string
+        description: The public portal whose API to show, from the `spec` query
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/openapi
+  - name: projectPackImpact
+    description: >-
+      Measure, writing nothing, what installing (content given) or adopting (content omitted) a
+      declarative pack would change on a project; forwards to
+      project_ops_orchestrator.previewProjectPack. The web UI shows it before projectPackInstall /
+      projectPackAdopt and asks to apply.
+    signature: >-
+      projectPackImpact(sessionId: string, project: string, name: string, content?: string):
+      PackImpact
+    returns: PackImpact
+    params:
+      - name: sessionId
+        type: string
+      - name: project
+        type: string
+      - name: name
+        type: string
+      - name: content
+        type: string
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/projects/packs/impact
+    guarantees:
+      - idempotent
+  - name: projectPackRemovalImpact
+    description: >-
+      Measure, writing nothing, what removing one of a project's registered packs would change;
+      forwards to project_ops_orchestrator.previewProjectPackRemoval. The web UI shows it before
+      projectPackRemove and asks to remove.
+    signature: 'projectPackRemovalImpact(sessionId: string, project: string, name: string): PackImpact'
+    returns: PackImpact
+    params:
+      - name: sessionId
+        type: string
+      - name: project
+        type: string
+      - name: name
+        type: string
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/projects/packs/removal-impact
+    guarantees:
+      - idempotent
+  - name: projectExternalsStatus
+    description: >-
+      Serve one authorized project's relation health as JSON: its externals status, one entry per
+      external (the pin compared with the live producer at signature level; unavailable is never a
+      pass). Forwards to the web graph orchestrator's getProjectExternals; session-cookie
+      authenticated, so cross-project access is Forbidden. Its reach is the caller's listed projects
+      — the web project orchestrator's scoped list, which holds every project the caller may read,
+      write or administer, not only read: the family above the project is read when the family root
+      is in that list, and a source.hosted producer when its record is. The SPA renders it on the
+      project page's Relations tab, one row per external with its health and reason — the same word
+      the canvas's edges carry.
+    signature: 'projectExternalsStatus(sessionId: string, projectId: string): list<ExternalStatus>'
+    returns: list<ExternalStatus>
+    params:
+      - name: sessionId
+        type: string
+      - name: projectId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/projects/externals
+  - name: adminExplainPermission
+    description: >-
+      Explain one user's effective permission for a capability at a unit, project or subsystem scope
+      — the value, its source and the rung that decided it ("why can or can't they"); forwards to
+      web_admin_orchestrator.explainPermission. Shown on the /admin/permissions grid as a check
+      beside the grant form, not a new screen.
+    signature: >-
+      adminExplainPermission(sessionId: string, userId: string, capability: string, scopeKind:
+      ScopeKind, scopeId?: string): EffectivePermission
+    returns: EffectivePermission
+    params:
+      - name: sessionId
+        type: string
+      - name: userId
+        type: string
+      - name: capability
+        type: string
+      - name: scopeKind
+        type: ScopeKind
+      - name: scopeId
+        type: string
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/admin/permissions/explain
+  - name: projectNetwork
+    description: >-
+      Serve one authorized project's network view as JSON: its declared networks, the workloads
+      inside them, the gateways and the allowed flows per workload pair, derived from the design.
+      Forwards to the web graph orchestrator's getProjectNetwork; session-cookie authenticated, so
+      cross-project access is Forbidden, with the same reach as the Relations tab. The canvas draws
+      it as its network view.
+    signature: 'projectNetwork(sessionId: string, projectId: string): NetworkViewModel'
+    returns: NetworkViewModel
+    params:
+      - name: sessionId
+        type: string
+      - name: projectId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/projects/network
+    guarantees:
+      - idempotent
+  - name: getDevStatus
+    description: >-
+      Local development server only: what did not load of the served project's family (unreadable or
+      invalid members, each with its reason), for the web app's startup banner. Forwards to
+      web_project_orchestrator.devStatus. The route is mounted only under devMode, like the dev
+      login, and is absent from the hosted UI. CLIENT CONTRACT: when the answer holds problems the
+      app shows a banner above the project - one line per problem naming the member and its reason -
+      that stays until the problem is fixed on disk and the status is read again (on focus and on
+      every realtime change nudge); a failed read of this status shows no banner and never blocks
+      the app.
+    signature: 'getDevStatus(sessionId: string): DevStatus'
+    returns: DevStatus
+    params:
+      - name: sessionId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/dev/status
+  - name: runDevCommand
+    description: >-
+      Local development server only: run a human command the CLI handed the server — `lock`,
+      `generate` or `doctor` (with --fix) — and answer what it printed
+      (dev_cockpit_orchestrator.run). Mounted only under devMode. CLIENT CONTRACT: the dev page
+      offers these in a Commands panel, each with a one-line explanation of what it does, and shows
+      the output when it finishes.
+    signature: 'runDevCommand(sessionId: string, command: string, member?: string): async DevCommandResult'
+    returns: async DevCommandResult
+    params:
+      - name: sessionId
+        type: string
+      - name: command
+        type: string
+      - name: member
+        type: string
+        description: 'With lock only: the alias of a direct member project to lock at its own root'
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/dev/commands
+  - name: getDevApproval
+    description: >-
+      Local development server only: the served project's approval state
+      (dev_cockpit_orchestrator.approval). Mounted only under devMode. CLIENT CONTRACT: the whole
+      dev page is the cockpit, with no separate commands tab. A floating action bar shows on every
+      view while there is something to approve: a design that moved since the last lock and is not
+      approved yet (read on start and on every `project:<id>` and `reviews` nudge). It offers Review
+      (getDevReview) and Approve; once approved, it says the agent locks it, and still offers Lock
+      for the human who locks it themselves. Every Lock opens a confirmation modal: what moved since
+      the last lock and the current warnings; Confirm runs the lock (runDevCommand) and the modal
+      shows it running and then its output, success or failure. An approval no human stands behind
+      (an agent's) is marked unratified, with Lock to ratify it. The header cog opens the settings
+      panel: appearance, the approval settings, plus Generate and Doctor --fix with what each does,
+      each showing its output.
+    signature: 'getDevApproval(sessionId: string): dev_approval'
+    returns: dev_approval
+    params:
+      - name: sessionId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/dev/approval
+  - name: runDevFamilyCommand
+    description: >-
+      Local development server only: run one family command from the dev page's family panel
+      (externals pin or live status, network declare or undeclare, or a member command), previewed
+      with its report or applied, and answer what it printed (dev_cockpit_orchestrator.family).
+      Mounted only under devMode. CLIENT CONTRACT: the dev page's family panel lists the members,
+      the externals with their relation health and the network state; each row offers its actions,
+      and each action opens a form that says in plain words what it does, then Preview (the report)
+      and Apply. An action without a report (member move, network undeclare) asks for confirmation
+      instead. When the externals channel nudges, the panel re-reads relation health and names an
+      external that drifted or broke, offering its pin.
+    signature: 'runDevFamilyCommand(sessionId: string, command: dev_family_command): async DevCommandResult'
+    returns: async DevCommandResult
+    params:
+      - name: sessionId
+        type: string
+      - name: command
+        type: dev_family_command
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/dev/family
+  - name: projectMembers
+    description: >-
+      Serve the members one authorized project declares as JSON, one row per member (a part with its
+      subsystems, a member project, each with its storage), read without validating. Forwards to the
+      web graph orchestrator's getProjectMembers; session-cookie authenticated, so cross-project
+      access is Forbidden. The family panel lists members from it, on the dev page's Family tab and
+      the hosted Relations tab alike.
+    signature: 'projectMembers(sessionId: string, projectId: string): list<family_member>'
+    returns: list<family_member>
+    params:
+      - name: sessionId
+        type: string
+      - name: projectId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/projects/members
+  - name: getDevUpgrade
+    description: >-
+      Local development server only: whether the served checkout was written by an older wairon
+      major (dev_cockpit_orchestrator.upgradeNeed); an empty answer when it was not. Mounted only
+      under devMode. CLIENT CONTRACT: when it names trees, the page shows nothing else — a popup it
+      does not let the developer close names each tree and the major that wrote it, warns when the
+      checkout has uncommitted changes, shows the terminal command to copy, and offers Show plan and
+      Upgrade; after a successful upgrade the page reloads.
+    signature: 'getDevUpgrade(sessionId: string): DevUpgradeNeed?'
+    returns: DevUpgradeNeed?
+    params:
+      - name: sessionId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/dev/upgrade
+  - name: runDevUpgrade
+    description: >-
+      Local development server only: run `wairon upgrade` at the served root
+      (dev_cockpit_orchestrator.upgrade) — its plan with report, otherwise applied — and answer what
+      it printed. Mounted only under devMode.
+    signature: 'runDevUpgrade(sessionId: string, report: bool): async DevCommandResult'
+    returns: async DevCommandResult
+    params:
+      - name: sessionId
+        type: string
+      - name: report
+        type: bool
+        description: Answer the plan only, writing nothing
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/dev/upgrade
+  - name: openDevSource
+    description: >-
+      Local development server only: open one source file of the served project in the developer's
+      editor (dev_cockpit_orchestrator.openSource). Mounted only under devMode. CLIENT CONTRACT: the
+      canvas details panel lists a component's source files (`sources`) with an Open in editor
+      button only when the page is served by the development server; a hosted page, a shared page
+      and a downloaded file show none. When the answer is not opened, the page shows its reason in a
+      short note.
+    signature: 'openDevSource(sessionId: string, file: string, line?: int): async DevOpenResult'
+    returns: async DevOpenResult
+    params:
+      - name: sessionId
+        type: string
+      - name: file
+        type: string
+        description: The project-relative file
+      - name: line
+        type: int
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/dev/open
+  - name: getDevReview
+    description: >-
+      Local development server only: what the human reviewing the design is shown
+      (dev_cockpit_orchestrator.review). Mounted only under devMode. CLIENT CONTRACT: the app reads
+      this on start and on every `reviews` realtime nudge (a review recorded anywhere, a ruling, or
+      the tree changing). The review screen shows a summary bar (the specs changed, the agent
+      review's findings counted by severity with the security count, the review gate, and with agent
+      review on the review round against the cap and its kind), lists the specs changed since the
+      last approval (each with its current design digest, which keys the viewer's own 'seen' mark),
+      marks the components they touch on the canvas, shows the approval settings, the agent review's
+      verdict derived against the gate and its report when there is one (each finding numbered by
+      its stored position, from 1, in stored order, which already puts security findings first and
+      then sorts by severity; with its series id, severity, security tag, reference, new or
+      recurrence, and, when ignored, who ignored it, when and why, an ignored finding keeping its
+      number; open findings selectable to ignore one at a time or together, ignored ones offering
+      Undo, each ruling sent with the review's recorded time; the checked claims with their evidence
+      and the unchecked claims, folded under their counts; the components whose code was and was not
+      examined), a notice when a sweep round is owed, and, when the review series stopped
+      converging, a banner saying why, that the decision is the human's, and the series ledger (each
+      finding with its id, its first and latest round, its status, severity and reference), folded
+      under its count; and one Approve button while the design as it stands is not approved,
+      disabled while open findings at or above the gate block it; every node, edge, method and step
+      offers a copy button giving its reference (`<subsystem>/<component>`, `<from> -> <to>
+      (dependsOn)`, `<implementation>.<method> step <n> -> <component>.<method>`) to paste into the
+      agent conversation.
+    signature: 'getDevReview(sessionId: string, member?: string): dev_review_state'
+    returns: dev_review_state
+    params:
+      - name: sessionId
+        type: string
+      - name: member
+        type: string
+        description: The alias of a direct member project
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/dev/review
+  - name: approveDevDesign
+    description: >-
+      Local development server only: the human's Approve (dev_cockpit_orchestrator.approve), refused
+      while open findings of the agent review at or above the review gate block it. Mounted only
+      under devMode.
+    signature: 'approveDevDesign(sessionId: string, member?: string): DesignReview'
+    returns: DesignReview
+    params:
+      - name: sessionId
+        type: string
+      - name: member
+        type: string
+        description: The alias of a direct member project
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/dev/review/approve
+  - name: getDevApprovalSettings
+    description: >-
+      Local development server only: the approval settings in force
+      (dev_cockpit_orchestrator.settings). Mounted only under devMode. CLIENT CONTRACT: two toggles
+      in the page header — who approves (human | agent) and agent review (on | off) — each showing
+      the level it came from, with a choice between this project and this machine.
+    signature: 'getDevApprovalSettings(sessionId: string): ApprovalSettings'
+    returns: ApprovalSettings
+    params:
+      - name: sessionId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/dev/approval-settings
+  - name: setDevApprovalSettings
+    description: >-
+      Local development server only: change the approval settings, the review gate and the review
+      round cap among them (dev_cockpit_orchestrator.configure). Mounted only under devMode.
+    signature: >-
+      setDevApprovalSettings(sessionId: string, level: ApprovalSettingsLevel, change:
+      ApprovalSettingsOverride, reset?: bool): ApprovalSettings
+    returns: ApprovalSettings
+    params:
+      - name: sessionId
+        type: string
+      - name: level
+        type: ApprovalSettingsLevel
+        description: project or machine
+      - name: change
+        type: ApprovalSettingsOverride
+        description: The fields to set
+      - name: reset
+        type: bool
+        description: Drop the level's override first
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/dev/approval-settings
+  - name: getProjectReview
+    description: >-
+      What the human reviewing a project's design is shown, as the dev page shows it: forwards to
+      web_project_orchestrator.review (project:read over the project). CLIENT CONTRACT: the review
+      page reads this on open and after every approve or ruling; it lists the specs changed since
+      the last approval (each with its current design digest, keying the viewer's 'seen' mark),
+      marks the components they touch on the canvas, shows the approval settings and where each came
+      from (project, instance or default; the review gate among them), the agent review's verdict
+      derived against the gate and its report when there is one (as the dev page shows it: findings
+      numbered by stored position, ignored ones keeping their numbers, with Ignore and Undo offered
+      only to a caller who may approve: approval:decide over the project, each ruling sent with the
+      review's recorded time), what is still missing for the lock, each blocking finding named, and
+      one Approve button while the design as it stands is not approved and the caller may approve
+      it, disabled while open findings at or above the gate block it; every node, edge, method and
+      step offers a copy button giving its reference to paste into the agent conversation. The page
+      offers Lock only once the design is approved.
+    signature: 'getProjectReview(sessionId: string, projectId: string): DevReviewState'
+    returns: DevReviewState
+    params:
+      - name: sessionId
+        type: string
+      - name: projectId
+        type: string
+        description: The hosted project record id
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/projects/review
+  - name: approveProjectDesign
+    description: >-
+      The human's Approve of a project's design as it stands: forwards to
+      web_project_orchestrator.approve (approval:decide over the project's own record). Nothing is
+      validated or locked here.
+    signature: 'approveProjectDesign(sessionId: string, projectId: string): DesignReview'
+    returns: DesignReview
+    params:
+      - name: sessionId
+        type: string
+      - name: projectId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/projects/review/approve
+  - name: getProjectApprovalSettings
+    description: >-
+      The approval settings in force for a project: forwards to
+      web_project_orchestrator.approvalSettings (project:read). CLIENT CONTRACT: two toggles in the
+      review page header - who approves (human | agent) and agent review (on | off) - each showing
+      the level it came from (project, instance or default), editable by a project administrator for
+      this project only; a field an enforced instance default states is shown read-only. A hosted
+      instance has no machine or personal level.
+    signature: 'getProjectApprovalSettings(sessionId: string, projectId: string): ApprovalSettings'
+    returns: ApprovalSettings
+    params:
+      - name: sessionId
+        type: string
+      - name: projectId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/projects/approval-settings
+  - name: setProjectApprovalSettings
+    description: >-
+      Change a project's own approval settings: forwards to
+      web_project_orchestrator.configureApprovalSettings (project:admin over the project).
+    signature: >-
+      setProjectApprovalSettings(sessionId: string, projectId: string, change:
+      ApprovalSettingsOverride, reset?: bool): ApprovalSettings
+    returns: ApprovalSettings
+    params:
+      - name: sessionId
+        type: string
+      - name: projectId
+        type: string
+      - name: change
+        type: ApprovalSettingsOverride
+        description: The fields to set
+      - name: reset
+        type: bool
+        description: Drop the project's override first
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/projects/approval-settings
+  - name: adminGetApprovalDefault
+    description: >-
+      Read the instance approval default; forwards to project_ops_orchestrator.getApprovalDefault
+      (instance-level project:admin). CLIENT CONTRACT: the admin screen shows who approves, whether
+      an agent review is required and whether the default is enforced over projects' own settings.
+    signature: 'adminGetApprovalDefault(sessionId: string): HostedApprovalDefault'
+    returns: HostedApprovalDefault
+    params:
+      - name: sessionId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/admin/approval-default
+  - name: adminSetApprovalDefault
+    description: >-
+      Change the instance approval default; forwards to project_ops_orchestrator.setApprovalDefault
+      (instance-level project:admin).
+    signature: >-
+      adminSetApprovalDefault(sessionId: string, change: HostedApprovalDefault, reset?: bool):
+      HostedApprovalDefault
+    returns: HostedApprovalDefault
+    params:
+      - name: sessionId
+        type: string
+      - name: change
+        type: HostedApprovalDefault
+        description: The fields to set
+      - name: reset
+        type: bool
+        description: Drop the stored default first
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/admin/approval-default
+  - name: getDevOrigin
+    description: >-
+      Local development server only: the served project's origin diff for the dev page's Origin tab
+      (dev_cockpit_orchestrator.origin), shown when the dev status carries clonedFrom: the source
+      and its reach, the lists, the review list and, with fields, each moved spec's field changes.
+      Mounted only under devMode.
+    signature: 'getDevOrigin(sessionId: string, fields?: bool): origin_report'
+    returns: origin_report
+    params:
+      - name: sessionId
+        type: string
+      - name: fields
+        type: bool
+        description: Add the field view (?fields=1)
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/dev/origin
+    effect: read
+  - name: ruleDevFindings
+    description: >-
+      Local development server only: ignore findings of the agent review of the design as it stands,
+      with a reason, or with undo restore them (dev_cockpit_orchestrator.ruleFindings). Mounted only
+      under devMode.
+    signature: >-
+      ruleDevFindings(sessionId: string, reviewedAt: string, rulings: list<FindingRulingRequest>,
+      undo?: bool, member?: string): DesignReview
+    returns: DesignReview
+    params:
+      - name: sessionId
+        type: string
+      - name: reviewedAt
+        type: string
+        description: The recorded time of the agent review the page showed
+      - name: rulings
+        type: list<FindingRulingRequest>
+        description: The findings to rule on, by position, each with its reason
+      - name: undo
+        type: bool
+        description: Restore the findings named instead of ignoring them
+        optional: true
+      - name: member
+        type: string
+        description: The alias of a direct member project
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/dev/review/rule
+  - name: ruleProjectFindings
+    description: >-
+      Ignore findings of a project's agent review of the design as it stands, with a reason, or with
+      undo restore them: forwards to web_project_orchestrator.ruleFindings (approval:decide over the
+      project's own record). The review page offers Ignore only to a caller who may approve.
+    signature: >-
+      ruleProjectFindings(sessionId: string, projectId: string, reviewedAt: string, rulings:
+      list<FindingRulingRequest>, undo?: bool): DesignReview
+    returns: DesignReview
+    params:
+      - name: sessionId
+        type: string
+      - name: projectId
+        type: string
+        description: The hosted project record id
+      - name: reviewedAt
+        type: string
+        description: The recorded time of the agent review the page showed
+      - name: rulings
+        type: list<FindingRulingRequest>
+        description: The findings to rule on, by position, each with its reason
+      - name: undo
+        type: bool
+        description: Restore the findings named instead of ignoring them
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/projects/review/rule
+  - name: getDevFindings
+    description: >-
+      Local development server only: the served project's findings as the lock judges them
+      (dev_cockpit_orchestrator.findings), computed on the validation thread. Mounted only under
+      devMode. CLIENT CONTRACT: the review screen's summary counts and the lock dialog's list read
+      this instead of calling sdd_validate_tree, so an Approve clicked while findings are computed
+      is never queued behind them.
+    signature: 'getDevFindings(sessionId: string): async ValidationResult'
+    returns: async ValidationResult
+    params:
+      - name: sessionId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/dev/findings
+    effect: read
+  - name: getInbox
+    description: >-
+      The caller's review notices (review_notice_orchestrator.inbox): the designs waiting for them.
+      CLIENT CONTRACT: the hosted app shows a bell in its top bar with the count, read on start, on
+      focus and once a minute while open; its list names each project, what waits (an approval, or a
+      stopped review series with why), when and by whose agent, opens the project's review page on
+      click, and dismisses an entry.
+    signature: 'getInbox(sessionId: string): list<ReviewNotice>'
+    returns: list<ReviewNotice>
+    params:
+      - name: sessionId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/inbox
+    effect: read
+  - name: dismissInboxEntry
+    description: >-
+      Take one notice out of the caller's inbox (review_notice_orchestrator.dismiss). A web
+      mutation: it takes the same cross-site request check as every other state-changing /web route.
+    signature: 'dismissInboxEntry(sessionId: string, noticeId: string): void'
+    returns: void
+    params:
+      - name: sessionId
+        type: string
+      - name: noticeId
+        type: string
+        description: The notice's id
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/inbox/dismiss
+    effect: write
+  - name: openReviewLink
+    description: >-
+      Where a review link leads (review_notice_orchestrator.openLink): a sign-in is required (the
+      app's `/r/<token>` route signs in first and comes back), then project:read. CLIENT CONTRACT:
+      the app opens the project's review page, saying when the design moved since the notice; an
+      unknown or expired link says so.
+    signature: 'openReviewLink(sessionId: string, token: string): ReviewLinkTarget'
+    returns: ReviewLinkTarget
+    params:
+      - name: sessionId
+        type: string
+      - name: token
+        type: string
+        description: The link's token
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/review-links/{token}
+    effect: read
+  - name: getReviewNoticeChannels
+    description: >-
+      The review notice settings of the instance (no projectId: project:admin at instance scope) or
+      of a project (project:admin over it) (review_notice_orchestrator.channels). CLIENT CONTRACT:
+      the instance admin settings show the public URL and the instance webhook (scheme and host)
+      with whether it is signed; a project's settings show its recipients (the default named when
+      none are set) and whether it posts to its own webhook or the instance's, the webhook itself
+      (scheme and host) shown and editable only to a caller holding project:admin at instance scope.
+      A webhook whose signing secret is missing (webhookSecretMissing) is shown with a warning that
+      its deliveries are refused until a secret is set again or signing is turned off.
+    signature: 'getReviewNoticeChannels(sessionId: string, projectId?: string): NoticeChannelView'
+    returns: NoticeChannelView
+    params:
+      - name: sessionId
+        type: string
+      - name: projectId
+        type: string
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/review-notice-channels
+    effect: read
+  - name: setReviewNoticeChannels
+    description: >-
+      Change the review notice settings of the instance or a project
+      (review_notice_orchestrator.configureChannels). The webhook secret field is write-only: the
+      page never shows it, only whether one is set. A web mutation: it takes the same cross-site
+      request check as every other state-changing /web route.
+    signature: >-
+      setReviewNoticeChannels(sessionId: string, change: NoticeChannelChange, projectId?: string):
+      NoticeChannelView
+    returns: NoticeChannelView
+    params:
+      - name: sessionId
+        type: string
+      - name: change
+        type: NoticeChannelChange
+      - name: projectId
+        type: string
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/review-notice-channels
+    effect: write
+status: complete
+createdAt: '2026-07-11T11:33:26.673Z'
+updatedAt: '2026-12-22T00:13:11.923Z'

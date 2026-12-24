@@ -30,6 +30,8 @@ export {
   // redacted public-surface snapshot.
   resolveProjectExports,
   loadInterfaceSpecs,
+  loadImplementationSpecs,
+  loadComponentSpecs,
   // Level-of-detail project-tier graph for the web UI.
   buildProjectGraph,
   // Whole-spec-tree transfer (.waitree).
@@ -57,16 +59,55 @@ export {
   // A member's path resolved within the root that declares it — the hosted
   // member-resolution seam. The adapter names it for what it answers.
   assertContainedProjectPath as resolveContainedProjectPath,
-  // The dev cockpit's review requests: the served project's pending requests, one request
-  // brought up to date, and the human's decision.
-  pendingReviews,
-  reviewStatus,
-  decideReview,
+  // The dev cockpit's approval: the settings in force, the human's approval, whether an agent
+  // may lock, and what changed since a human last looked.
+  approvalSettings,
+  configureApproval,
+  approveDesign,
+  recordAgentReview,
+  lockReadiness,
+  // host_core_adapter.hostedRoutes: the hosted wording of the readiness and the lock refusal.
+  hostedRoutes,
+  changedSinceReview,
+  // approval_portal.ruleFindings: a human's rulings on findings of the agent review (the hosted
+  // project page names the principal and the hosted settings; the local dev page neither).
+  ruleFindings,
+  // design_review.summary and review_report.fromInput: the hosted sdd_review reads the report and answers the summary.
+  summarizeReview,
+  // lock_readiness.stoppedOnChanges: whether a wait ended on a stopped review series.
+  seriesStoppedOnChanges,
+  reviewReportFromInput,
+  // review_report.blocking: which findings of the hosted sdd_review's answer block under the gate.
+  blockingFindings,
   // The dev page's approval state: the bound project's lock record, and what that lock says
   // about the tree as it stands.
   approvalRecord,
   approvalVerdict,
+  // A hosted clone (spec_maintenance_portal cloneProject): the bound source copied into a new
+  // record's folder with the hosted records, so it records no server path.
+  cloneProject,
+  // The bound clone's origin diff (approval_portal diffOrigin): the hosted sdd_origin_diff and the
+  // dev page's Origin tab.
+  diffOrigin,
+  // The bound project's tree write lock (spec_tree_portal): the hosted lock, promotion and prune
+  // hold it so they run one at a time with each other and with spec writes.
+  lockTree,
+  unlockTree,
+  // stage_portal.prune: remove versions a stage of the bound project does not hold now.
+  prune as pruneStage,
+  // stage_portal.packVersion / unpackVersion: one version of a stage of the bound project as a
+  // bundle's bytes, and put back from them (the hosted stage export and import).
+  packVersion,
+  unpackVersion,
 } from '../../core/index.js';
+export {
+  // dev_history_portal: the bound project's checkpoints, taken, listed and removed in its record's
+  // checkpoint store, and its dev (its family's with it) reset to a checkpoint or a released version.
+  takeCheckpoint,
+  checkpoints as listCheckpoints,
+  removeCheckpoint,
+  reset as resetDev,
+} from '../../core/dev-history-portal.js';
 
 /** ihost_core_adapter.familyMembers — the bound project's declared members; no validation runs. */
 export function familyMembers(): FamilyMember[] {

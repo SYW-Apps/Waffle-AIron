@@ -1,18 +1,18 @@
-import * as path from 'path';
 import { files } from '../io/index.js';
 import { aiDir } from '../utils/fs.js';
 import { parseYaml, serializeYaml } from '../utils/yaml.js';
-import type { ReviewRequest } from './reviews.js';
+import type { ApprovalApprover } from './approval-settings.js';
+import type { DesignReview, ReviewSeries } from './reviews.js';
 
 // ---------------------------------------------------------------------------
 // Review Store (sdd_core)
 //
-// The local review handshake between an agent and the human, held in the bound
-// project's .wai/.local/ folder (kept out of git by .wai/.gitignore): one YAML
-// file per review request under reviews/, and the address a running
-// `wairon dev` server announces in dev-server.json. Read from disk on every
-// call, so a request written by one process (the MCP server) is seen at once by
-// another (the dev server).
+// The latest reviews of the bound project's design, held per checkout in its
+// .wai/.local/ folder (kept out of git by .wai/.gitignore): the latest human
+// approval (reviews/human.yaml), the latest agent review (reviews/agent.yaml),
+// and the address a running `wairon dev` server announces in dev-server.json.
+// Read from disk on every call, so a review written by one process (the MCP
+// server) is seen at once by another (the dev server).
 // ---------------------------------------------------------------------------
 
 const IGNORE_LINE = '.local/';
@@ -21,8 +21,27 @@ function localDir(...segments: string[]): string {
   return aiDir('.local', ...segments);
 }
 
-function requestFile(id: string): string {
-  return localDir('reviews', `${id.replace(/[^A-Za-z0-9._-]/g, '_')}.yaml`);
+function reviewFile(by: ApprovalApprover): string {
+  return localDir('reviews', by === 'agent' ? 'agent.yaml' : 'human.yaml');
+}
+
+function seriesFile(): string {
+  return localDir('reviews', 'series.yaml');
+}
+
+/** Parse the stored series; null when it is not one (a series read as none starts again at round 1). */
+function parseSeries(text: string): ReviewSeries | null {
+  try {
+    const v = parseYaml(text) as ReviewSeries | null;
+    if (!v || typeof v !== 'object' || !Array.isArray(v.rounds)) return null;
+    if (v.baseline !== undefined && typeof v.baseline !== 'string') return null;
+    const ok = v.rounds.every((r) => r && typeof r === 'object' && typeof r.round === 'number'
+      && (r.kind === 'full' || r.kind === 'delta' || r.kind === 'sweep') && typeof r.stateId === 'string'
+      && typeof r.at === 'string' && typeof r.blocking === 'number' && Array.isArray(r.findings));
+    return ok ? v : null;
+  } catch {
+    return null;
+  }
 }
 
 function announcementFile(): string {
@@ -38,11 +57,29 @@ function readOrNull(file: string): string | null {
   }
 }
 
-/** Parse one stored request; null when it is not one. */
-function parseRequest(text: string): ReviewRequest | null {
+/** Parse one stored review; null when it is not one. */
+function parseReview(text: string): DesignReview | null {
   try {
-    const value = parseYaml(text) as ReviewRequest | null;
-    return value && typeof value === 'object' && typeof value.id === 'string' && typeof value.status === 'string' ? value : null;
+    const v = parseYaml(text) as DesignReview | null;
+    const ok = v && typeof v === 'object' && typeof v.stateId === 'string' && v.specs && typeof v.specs === 'object'
+      && (v.by === 'human' || v.by === 'agent') && typeof v.verdict === 'string' && v.reviewer && typeof v.reviewer.id === 'string';
+    if (!ok) return null;
+    // A review written before the report existed carried string findings: read it without them.
+    const { findings: _old, ...rest } = v as DesignReview & { findings?: unknown };
+    const review = rest as DesignReview;
+    // A ruling stored as plain text before FindingRuling existed reads as one whose reason is that
+    // text, by unknown, at the time of the review that holds it.
+    if (review.report && Array.isArray(review.report.findings)) {
+      review.report = {
+        ...review.report,
+        findings: review.report.findings.map((finding) => {
+          const held = (finding as { ruling?: unknown }).ruling;
+          if (typeof held !== 'string') return finding;
+          return { ...finding, ruling: { by: 'unknown', at: review.at, ...(held.length > 0 ? { reason: held } : {}) } };
+        }),
+      };
+    }
+    return review;
   } catch {
     return null;
   }
@@ -59,36 +96,50 @@ function isAlive(pid: number): boolean {
 }
 
 export class ReviewStore {
-  /** Write one request to .wai/.local/reviews/<id>.yaml, with the .wai/.gitignore line that keeps .local/ out of git. */
-  save(request: ReviewRequest): void {
+  /** Keep one review as the latest of its kind, with the .wai/.gitignore line that keeps .local/ out of git. */
+  save(review: DesignReview): void {
     files.ensureDir(localDir('reviews'));
     this.ignoreLocal();
-    files.writeText(requestFile(request.id), serializeYaml(request));
+    files.writeText(reviewFile(review.by), serializeYaml(review));
   }
 
-  /** One request by id, or null. */
-  load(id: string): ReviewRequest | null {
-    const text = readOrNull(requestFile(id));
-    return text === null ? null : parseRequest(text);
+  /** The latest review of one kind, or null (absent, unreadable or unparsable). */
+  latest(by: ApprovalApprover): DesignReview | null {
+    const text = readOrNull(reviewFile(by));
+    return text === null ? null : parseReview(text);
   }
 
-  /** Every request, newest first; an unreadable file is skipped. */
-  list(): ReviewRequest[] {
-    const dir = localDir('reviews');
-    let names: string[];
-    try {
-      names = files.list(dir);
-    } catch {
-      return [];
-    }
-    const found: ReviewRequest[] = [];
-    for (const name of names) {
-      if (!name.endsWith('.yaml')) continue;
-      const text = readOrNull(path.join(dir, name));
-      const request = text === null ? null : parseRequest(text);
-      if (request) found.push(request);
-    }
-    return found.sort((a, b) => (a.requestedAt < b.requestedAt ? 1 : a.requestedAt > b.requestedAt ? -1 : 0));
+  /**
+   * Replace the latest agent review with this one only while the stored agent review is still the
+   * one it replaces (the same stateId and recorded time); false, writing nothing, otherwise.
+   */
+  swap(review: DesignReview, stateId: string, at: string): boolean {
+    // Step 1: agent.yaml as it is stored now; absent, unreadable or unparsable is none.
+    const text = readOrNull(reviewFile('agent'));
+    const held = text === null ? null : parseReview(text);
+    // Steps 2-3: no longer the expected review: answer false, writing nothing.
+    if (!held || held.stateId !== stateId || held.at !== at) return false;
+    // Step 4: write the review over the one just read.
+    files.writeText(reviewFile('agent'), serializeYaml(review));
+    // Step 5.
+    return true;
+  }
+
+  /** The review series as kept, or null (absent, unreadable or unparsable). */
+  series(): ReviewSeries | null {
+    // Step 1.
+    const text = readOrNull(seriesFile());
+    // Step 2.
+    return text === null ? null : parseSeries(text);
+  }
+
+  /** Keep the review series, replacing the one kept. */
+  saveSeries(series: ReviewSeries): void {
+    // Steps 1-2.
+    files.ensureDir(localDir('reviews'));
+    this.ignoreLocal();
+    // Step 3.
+    files.writeText(seriesFile(), serializeYaml(series));
   }
 
   /** Record where the dev server serves this project. */
@@ -129,7 +180,7 @@ export class ReviewStore {
     const held = readOrNull(file);
     if (held !== null && held.split(/\r?\n/).some((l) => l.trim() === IGNORE_LINE)) return;
     const body = held === null
-      ? `# Machine-local state (review requests, the dev server's address): never committed.\n${IGNORE_LINE}\n`
+      ? `# Machine-local state (reviews, the dev server's address): never committed.\n${IGNORE_LINE}\n`
       : `${held}${held === '' || held.endsWith('\n') ? '' : '\n'}${IGNORE_LINE}\n`;
     files.writeText(file, body);
   }

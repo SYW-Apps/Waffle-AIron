@@ -48,10 +48,10 @@ fields:
   - name: maxUnnarratedComplexity
     type: int
     description: >-
-      The cyclomatic complexity above which a method specified below full detail is reported
-      (UNNARRATED_COMPLEXITY); 8 when unset.
+      The cyclomatic complexity above which an open method (no narrative steps, no declared calls)
+      is reported (UNNARRATED_COMPLEXITY); 8 when unset.
     optional: true
 methods: []
 sourcePath: src/models/project.ts
 createdAt: '2026-07-06T20:47:08.558Z'
-updatedAt: '2026-10-04T10:19:59.160Z'
+updatedAt: '2026-12-07T07:06:26.448Z'

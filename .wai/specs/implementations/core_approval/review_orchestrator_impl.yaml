@@ -1,0 +1,671 @@
+id: review_orchestrator_impl
+name: Review Orchestrator Implementation
+description: >-
+  src/core/reviews.ts: the approval settings and the reviews over the settings store, the review
+  store and the approval arithmetic.
+contract: ireview_orchestrator
+sourcePath: src/core/reviews.ts
+methods:
+  - name: announceDevServer
+    narrative:
+      - stepNumber: 1
+        description: Record the announcement in the review store
+        type: call
+        targetComponent: review_store
+        targetMethod: announceDevServer
+  - name: withdrawDevServer
+    narrative:
+      - stepNumber: 1
+        description: Remove the announcement when it is this process's
+        type: call
+        targetComponent: review_store
+        targetMethod: withdrawDevServer
+  - name: settings
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Resolve the project root: the one given, else the bound project's, as an absolute path
+          with POSIX separators (the key the settings file holds projects under)
+        type: local
+      - stepNumber: 2
+        description: Read this machine's settings file
+        type: call
+        targetComponent: approval_settings_store
+        targetMethod: load
+      - stepNumber: 3
+        description: >-
+          Take each field the project's own override states (level project, naming this project's
+          root); the project's root is the current root
+        type: local
+      - stepNumber: 4
+        description: While a field is still unstated, walk up the family
+        type: loop
+        condition: a field is still unstated
+        loopKind: while
+        endStep: 7
+      - stepNumber: 5
+        description: Find the project that declares the current root as its member
+        type: call
+        targetComponent: spec_loader
+        targetMethod: findChainingParent
+      - stepNumber: 6
+        description: Was an enclosing project found?
+        type: branch
+        condition: a parent declares the current root as a member
+        onFalseStep: 8
+      - stepNumber: 7
+        description: >-
+          Take each still-unstated field the parent's override states (level family, naming the
+          parent's root); the parent's root becomes the current root
+        type: local
+      - stepNumber: 8
+        label: fallback
+        description: >-
+          Take each field still unstated from the machine default, else the built-in default
+          (approver human, agent review off, review gate error, review round cap 5, desktop
+          notification on), recording the level each came from
+        type: local
+      - stepNumber: 9
+        description: Return the settings in force
+        type: return
+        outcome: the settings
+  - name: configure
+    narrative:
+      - stepNumber: 1
+        description: Is the level the built-in default?
+        type: branch
+        condition: the level is default
+        onFalseStep: 3
+      - stepNumber: 2
+        description: 'Refuse: the built-in default is not a setting; change the machine default or the project''s'
+        type: throw
+        error: the default level cannot be changed
+      - stepNumber: 3
+        description: Does the change set the review gate to note?
+        type: branch
+        condition: the change states reviewGate note
+        onFalseStep: 5
+      - stepNumber: 4
+        description: >-
+          Refuse: a gate of note would block approval on wording; the gate is warning, error or
+          critical
+        type: throw
+        error: the review gate is warning, error or critical
+      - stepNumber: 5
+        description: Does the change set the review round cap below 1?
+        type: branch
+        condition: the change states reviewRounds below 1
+        onFalseStep: 7
+      - stepNumber: 6
+        description: 'Refuse: the review round cap is a whole number of rounds, at least 1'
+        type: throw
+        error: the review round cap is at least 1
+      - stepNumber: 7
+        description: Resolve the project root as settings resolves it
+        type: local
+      - stepNumber: 8
+        description: Read this machine's settings file
+        type: call
+        targetComponent: approval_settings_store
+        targetMethod: load
+      - stepNumber: 9
+        description: >-
+          At the level (the project's entry, or the machine default): drop the override first when
+          reset is asked, then set each field the change states; an override left with no field is
+          removed
+        type: local
+      - stepNumber: 10
+        description: Write the settings file
+        type: call
+        targetComponent: approval_settings_store
+        targetMethod: save
+      - stepNumber: 11
+        description: Read the settings now in force for the project
+        type: call
+        targetComponent: review_orchestrator
+        targetMethod: settings
+      - stepNumber: 12
+        description: Return them
+        type: return
+        outcome: the settings
+  - name: approve
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Take the settings the caller passes (a hosted instance's), else read this machine's
+          settings in force
+        type: call
+        targetComponent: review_orchestrator
+        targetMethod: settings
+      - stepNumber: 2
+        description: Do the settings ask for an agent review?
+        type: branch
+        condition: agent review is off
+        onTrueStep: 6
+        onFalseStep: 3
+      - stepNumber: 3
+        description: Read the latest agent review
+        type: call
+        targetComponent: review_store
+        targetMethod: latest
+      - stepNumber: 4
+        description: >-
+          Does the agent review of exactly this identity block approval: judged against the
+          settings' review gate (DesignReview.judged), does it ask for changes? None of this
+          identity (none recorded yet, or one of an earlier design) does not block here: readiness
+          names what is owed
+        type: branch
+        condition: >-
+          the latest agent review names this identity and its derived verdict under the review gate
+          is changes
+        onFalseStep: 6
+      - stepNumber: 5
+        description: >-
+          Refuse (REVIEW_FINDINGS_OPEN), recording nothing: name each blocking finding
+          (ReviewReport.blocking: its 1-based number, severity, security tag, reference and text)
+          and the two ways out: fix it and start a new reviewer, or ignore it (`wairon review ignore
+          <n> --review <the review's recorded time>`, or the review page)
+        type: throw
+        error: REVIEW_FINDINGS_OPEN
+      - stepNumber: 6
+        label: capture
+        description: Digest every own spec file of the tree as it stands, as the lock record keys them
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: captureApprovedSpecs
+      - stepNumber: 7
+        description: >-
+          Take the reviewer the caller names (a hosted principal), else resolve this machine's
+          approver identity (git user, else the OS user)
+        type: call
+        targetComponent: local_approver
+        targetMethod: resolve
+      - stepNumber: 8
+        description: >-
+          Keep the approval as the latest human review: the identity given, those digests, by human,
+          that approver, verdict approved, and the time
+        type: call
+        targetComponent: review_store
+        targetMethod: save
+      - stepNumber: 9
+        description: Return it
+        type: return
+        outcome: the approval
+  - name: recordAgentReview
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Take the settings the caller passes (a hosted instance's), else read this machine's
+          settings in force
+        type: call
+        targetComponent: review_orchestrator
+        targetMethod: settings
+      - stepNumber: 2
+        description: Do the settings ask for an agent review?
+        type: branch
+        condition: agent review is off
+        onFalseStep: 4
+      - stepNumber: 3
+        description: >-
+          Refuse (AGENT_REVIEW_NOT_ENABLED), naming the settings and where they came from, and that
+          only the human turns agent review on (`wairon approval --agent-review on`, or the dev
+          page)
+        type: throw
+        error: AGENT_REVIEW_NOT_ENABLED
+      - stepNumber: 4
+        description: Does the report name no claim as checked and none as unchecked?
+        type: branch
+        condition: the report's checked and unchecked lists are both empty
+        onFalseStep: 6
+      - stepNumber: 5
+        description: >-
+          Refuse (REVIEW_UNACCOUNTED): list what was checked, each with its evidence, and what was
+          not, so no claim of the change reads as checked by silence
+        type: throw
+        error: REVIEW_UNACCOUNTED
+      - stepNumber: 6
+        description: Read the previous agent review, whose rulings the core carries onto unchanged findings
+        type: call
+        targetComponent: review_store
+        targetMethod: latest
+      - stepNumber: 7
+        description: Does a finding of the report carry a ruling? A reviewer never sends one
+        type: branch
+        condition: any finding of the report carries a ruling
+        onFalseStep: 9
+      - stepNumber: 8
+        description: >-
+          Refuse (REVIEW_RULING_SENT), storing nothing: name each such finding (its reference and
+          text) and the field (ruling), and that a reviewer never sends a ruling: only the human
+          rules (`wairon review ignore`, or the review page), and the core keeps the ruling of a
+          finding repeated unchanged
+        type: throw
+        error: REVIEW_RULING_SENT
+      - stepNumber: 9
+        description: Read the review series kept
+        type: call
+        targetComponent: review_store
+        targetMethod: series
+      - stepNumber: 10
+        description: Read the lock record, whose certified identity is the series' baseline
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: approvalRecord
+      - stepNumber: 11
+        description: >-
+          Take the series this round joins: the kept one while its baseline is the identity the lock
+          record certifies now (none when there is no lock record); else a new, empty series with
+          that baseline. Number the round after the series' last (1 in a new series), and take its
+          kind from the series (ReviewSeries.next), approved being the previous agent review's
+          verdict judged now against the settings' review gate (DesignReview.judged); a new series'
+          first round is full
+        type: local
+      - stepNumber: 12
+        description: >-
+          Does a finding name a series id the series' ledger does not hold, or one another finding
+          of the report names too?
+        type: branch
+        condition: a finding's id is not in the series' ledger, or two findings name the same id
+        onFalseStep: 14
+      - stepNumber: 13
+        description: >-
+          Refuse (REVIEW_FINDING_ID), storing nothing: name each such finding (its reference, text
+          and id) and that a reviewer sends only the id of a ledger finding it continues, once, as
+          sdd_get_status lists the ledger
+        type: throw
+        error: REVIEW_FINDING_ID
+      - stepNumber: 14
+        description: >-
+          Carry the human's rulings: for each finding of the report, in the order given, copy the
+          ruling of the first not yet carried finding of the previous agent review that holds one
+          and is identical in ref, spec, text, severity and security (by, at and reason kept, via
+          set to `carried`), so each earlier ruling is carried at most once; then sort the findings:
+          security findings first, then by severity, highest first (a finding without one as error),
+          keeping the given order otherwise (a stable sort), so the stored position is the number
+          every display shows; then give each finding its series id: the id it was sent with; else,
+          sent without one, the id of the first not yet taken finding of the series' latest round
+          identical to it in ref, spec, text, severity and security (a finding repeated word for
+          word continues its ledger entry, as its ruling does); else `R<round>.<n>`, n its 1-based
+          stored position
+        type: local
+      - stepNumber: 15
+        description: Digest every own spec file of the tree as it stands
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: captureApprovedSpecs
+      - stepNumber: 16
+        description: >-
+          Append the round to the series: its number, kind, the identity, the reviewer's label, the
+          review's time, how many of its findings block under the settings' review gate
+          (ReviewReport.blocking), and its findings as stored
+        type: local
+      - stepNumber: 17
+        description: >-
+          Keep the series first, replacing the one kept (a new series replaces the old one whole). A
+          failure here raises it and stores no review: the previous agent review stays the latest,
+          and the round can be recorded again
+        type: call
+        targetComponent: review_store
+        targetMethod: saveSeries
+      - stepNumber: 18
+        description: >-
+          Keep the review as the latest agent review, unconditionally replacing the one before it:
+          the identity given, those digests, by agent, the reviewer's label with source agent, the
+          session, the round and its kind, the report (rulings carried, findings sorted, each with
+          its series id) and the time, with the verdict judged against the settings' review gate now
+          (DesignReview.judged) written beside them for a reader of the file; no read trusts it for
+          a review with a report: every read derives it again. A failure here raises it after the
+          series kept the round: the series then holds a round no stored review names, which the
+          next round numbers past; its findings read settled in the ledger unless the next round
+          continues them, and their ids stay valid to send
+        type: call
+        targetComponent: review_store
+        targetMethod: save
+      - stepNumber: 19
+        description: >-
+          Return the review judged against the settings' review gate (DesignReview.judged): approved
+          when no open finding is at or above the gate, else changes; it names its round, its kind
+          and each finding's series id
+        type: return
+        outcome: the review
+  - name: readiness
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Take the settings the caller passes (a hosted instance's), else read this machine's
+          settings in force
+        type: call
+        targetComponent: review_orchestrator
+        targetMethod: settings
+      - stepNumber: 2
+        description: Read the latest human approval
+        type: call
+        targetComponent: review_store
+        targetMethod: latest
+      - stepNumber: 3
+        description: Read the latest agent review
+        type: call
+        targetComponent: review_store
+        targetMethod: latest
+      - stepNumber: 4
+        description: >-
+          Read the lock record, whose signature is a human approval when a human locked exactly this
+          identity
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: approvalRecord
+      - stepNumber: 5
+        description: Read the review series kept
+        type: call
+        targetComponent: review_store
+        targetMethod: series
+      - stepNumber: 6
+        description: >-
+          Keep each only when it names the identity given, noting when the agent review was recorded
+          by the session asking (a subagent's review: reported beside its report, still counted),
+          and judge each agent review kept, and the latest whatever identity it names, against the
+          settings' review gate (DesignReview.judged), so its verdict follows the gate and the
+          rulings now in force. A lock record of exactly this identity locked by a human (not an
+          agent's unratified lock) stands as the human approval when no review of it is kept: the
+          lock is the human's signature, so a project locked before reviews existed, or on another
+          machine, needs no fresh approval for a design that has not moved
+        type: local
+      - stepNumber: 7
+        description: >-
+          With agent review on, does the series as it stands hold a round? It stands only while its
+          baseline is the identity the lock record certifies now (none when there is no lock
+          record); a series begun before the lock record moved counts as empty: the next round
+          starts a new one
+        type: branch
+        condition: agent review is on and the series as it stands holds a round
+        onFalseStep: 9
+      - stepNumber: 8
+        description: >-
+          Compare the tree as it stands with the spec digests the latest agent review kept: the
+          specs added, changed and removed since the series' latest round
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: diffAgainstSpecs
+      - stepNumber: 9
+        description: >-
+          With agent review on, build the series state: its rounds, the cap (the settings'
+          reviewRounds), why it stopped (ReviewSeries.stopped against the cap, on the blocking
+          counts its rounds recorded), the round owed (ReviewSeries.next, approved being the latest
+          agent review's verdict judged at step 6), left out when the series stopped (a stop wins
+          over a sweep) or when the agent review of this identity approves and counts (full or
+          sweep, or naming no round), the specs changed since its latest round by approval key, each
+          prefixed `+ `, `~ ` or `- ` (none without a round), and its ledger (ReviewSeries.ledger on
+          the latest agent review); with agent review off, none
+        type: local
+      - stepNumber: 10
+        description: >-
+          Look up the dev server announced for this project, so a missing human approval, and a
+          notification of it, can point at the page that takes it
+        type: call
+        targetComponent: review_store
+        targetMethod: devServer
+      - stepNumber: 11
+        description: >-
+          Name what is missing: under approver human, a human approval of this identity (a human
+          approval of an earlier identity says the design moved since it and asks for a new one,
+          through `wairon review approve` or the dev page, its URL named when one runs); with agent
+          review on, an approving agent review of this identity that counts: its round was full or
+          sweep, or it names no round (recorded before series existed, read as full), or the series
+          stopped (a stop waives the sweep). None of this identity: when the latest agent review is
+          of an earlier identity, say so, naming its reviewer, its time and its verdict, and that
+          the design changed since, so a new review is owed; only when no agent review was ever
+          recorded say that no agent has reviewed it; either way, name the kind of round owed (the
+          series state's next: full, delta reading the ledger and the specs changed since the latest
+          round, or sweep reading the whole change cold), and tell the agent to start the reviewer
+          itself without asking the human (the settings are the human's request for one): a subagent
+          handed only the sdd-review skill (`wairon-skill://sdd-review` when its skill list lacks
+          it), or, where the AI tool has no subagents, a fresh session in this project. One of this
+          identity whose derived verdict is changes: one sentence per blocking finding
+          (ReviewReport.blocking under the gate in force, in stored order, which puts security
+          findings first), each with its 1-based number, series id, severity, security tag,
+          reference and text, and the two ways to resolve it: fix it and start a new reviewer, or a
+          human ignores it (`wairon review ignore <n> --review <the review's recorded time>
+          [--reason <text>]`, or the review page); one recorded before reports existed carries no
+          findings any more, so say that its findings were not kept and that the reviewer's own
+          answer names them, or a new review lists them again. One of this identity that approves
+          from a delta round while the series has not stopped: a sweep round is owed, a reviewer
+          reading the whole change cold. When the series stopped converging and the latest agent
+          review does not approve, say why (the series state's stopped), and that the agent does not
+          start another reviewer: it brings the ledger to the human, who decides how to go on (more
+          rounds, fixing chosen findings, ignoring the rest and approving, or checking chosen
+          findings by hand); once the human ignored the rest, the stop stands (it is judged on the
+          counts the rounds recorded), so the sweep stays waived and the lock may run
+        type: local
+      - stepNumber: 12
+        description: >-
+          Return ready when nothing is missing, with the settings, the reviews kept, the latest
+          agent review whatever identity it names (so a reader sees the last verdict even after the
+          design moved), the series state with agent review on, the missing sentences, the dev
+          page's URL when one runs, and, when the lock record certifies exactly this identity, when
+          and by whom it was locked (marked as an agent's lock not yet ratified by a human when an
+          agent took it)
+        type: return
+        outcome: the readiness
+  - name: changedSinceReview
+    narrative:
+      - stepNumber: 1
+        description: Read the latest human approval
+        type: call
+        targetComponent: review_store
+        targetMethod: latest
+      - stepNumber: 2
+        description: Read the lock record
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: approvalRecord
+      - stepNumber: 3
+        description: Neither an approval nor a lock?
+        type: branch
+        condition: there is no human approval and no lock record
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Answer no baseline and no diff
+        type: return
+        outcome: no baseline
+      - stepNumber: 5
+        description: Take the newer of the two as the baseline, by its time
+        type: local
+      - stepNumber: 6
+        description: Is the lock the baseline?
+        type: branch
+        condition: the lock record is the newer
+        onFalseStep: 10
+      - stepNumber: 7
+        description: Compare the tree with the lock record
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: diffAgainstApproval
+      - stepNumber: 8
+        description: Read which fields of each changed spec moved since the lock, against the record's digests
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: fieldChanges
+      - stepNumber: 9
+        description: >-
+          Answer the lock as the baseline with the diff and the field changes, and the release that
+          took the lock (the record's validatorVersion) as approvedWith
+        type: return
+        outcome: changed since the lock
+      - stepNumber: 10
+        description: Compare the tree with the approval's digests
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: diffAgainstSpecs
+      - stepNumber: 11
+        description: Read which fields of each changed spec moved since the approval, against its digests
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: fieldChanges
+      - stepNumber: 12
+        description: Answer the approval as the baseline with the diff and the field changes
+        type: return
+        outcome: changed since the approval
+  - name: allowCensus
+    narrative:
+      - stepNumber: 1
+        description: Read the subsystems
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadSubsystemSpecs
+      - stepNumber: 2
+        description: Read the components
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadComponentSpecs
+      - stepNumber: 3
+        description: Read the contracts
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadInterfaceSpecs
+      - stepNumber: 4
+        description: Read the implementations
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadImplementationSpecs
+      - stepNumber: 5
+        description: Read the types
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadTypeSpecs
+      - stepNumber: 6
+        description: >-
+          Keep the bound project's own specs (an id naming another project, alias::name, is that
+          project's to count) and count each lint.allow they hold by whether it carries evidence
+        type: local
+      - stepNumber: 7
+        description: Answer the two counts
+        type: return
+        outcome: census
+  - name: ruleFindings
+    sourcePath: src/core/reviews.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Take the settings the caller passes (a hosted instance's), else read this machine's
+          settings in force
+        type: call
+        targetComponent: review_orchestrator
+        targetMethod: settings
+      - stepNumber: 2
+        description: Read the latest agent review
+        type: call
+        targetComponent: review_store
+        targetMethod: latest
+      - stepNumber: 3
+        description: Is there none?
+        type: branch
+        condition: no agent review is stored
+        onFalseStep: 5
+      - stepNumber: 4
+        description: 'Refuse (RULING_REVIEW_MISSING), writing nothing: there is no finding to rule on'
+        type: throw
+        error: RULING_REVIEW_MISSING
+      - stepNumber: 5
+        description: >-
+          Is it not the review the human ruled on: of another identity, or recorded at another time
+          than reviewedAt?
+        type: branch
+        condition: >-
+          the stored agent review's identity is not the identity given, or its recorded time is not
+          reviewedAt
+        onFalseStep: 7
+      - stepNumber: 6
+        description: >-
+          Refuse (RULING_REVIEW_STALE), writing nothing: of another identity, the design moved since
+          that review (naming its reviewer and time), so a new review is owed and a ruling on the
+          old one would decide nothing; recorded at another time, a newer review replaced the one
+          shown, so the numbers named may mean other findings: read the review again and rule on it
+        type: throw
+        error: RULING_REVIEW_STALE
+      - stepNumber: 7
+        description: >-
+          Does a ruling name a position the report's findings list does not hold (none when the
+          review has no report)? Positions are the stored order, the numbers every display shows
+        type: branch
+        condition: a requested index is below 0 or not below the number of findings
+        onFalseStep: 9
+      - stepNumber: 8
+        description: >-
+          Refuse (RULING_FINDING_UNKNOWN), writing nothing, naming each unknown position (as the
+          1-based number shown) and how many findings the review holds
+        type: throw
+        error: RULING_FINDING_UNKNOWN
+      - stepNumber: 9
+        description: Is it an undo?
+        type: branch
+        condition: undo is asked
+        onTrueStep: 13
+        onFalseStep: 10
+      - stepNumber: 10
+        description: >-
+          Take the ruler the caller names (a hosted principal), else resolve this machine's approver
+          identity (git user, else the OS user)
+        type: call
+        targetComponent: local_approver
+        targetMethod: resolve
+      - stepNumber: 11
+        description: >-
+          Set the ruling of each finding named: by the ruler's label (ApproverIdentity.label), at
+          now, with the reason given and no via, replacing a ruling it already had
+        type: local
+      - stepNumber: 12
+        description: Continue to keep the review
+        type: jump
+        toStep: 14
+      - stepNumber: 13
+        label: clear
+        description: Clear the ruling of each finding named; one without a ruling is left as it is
+        type: local
+      - stepNumber: 14
+        label: keep
+        description: >-
+          Keep the review with only its findings' rulings changed (its identity, digests, reviewer,
+          session and time stay as they were), but only while the stored agent review is still the
+          one recorded at reviewedAt for this identity: a compare-and-save, so a review recorded
+          since the read above is never overwritten
+        type: call
+        targetComponent: review_store
+        targetMethod: swap
+      - stepNumber: 15
+        description: Was it replaced meanwhile?
+        type: branch
+        condition: the swap answered false
+        onFalseStep: 17
+      - stepNumber: 16
+        description: >-
+          Refuse (RULING_REVIEW_STALE), nothing written: a newer agent review replaced the one ruled
+          on; read the review again and rule on it
+        type: throw
+        error: RULING_REVIEW_STALE
+      - stepNumber: 17
+        description: >-
+          Return it judged against the settings' review gate (DesignReview.judged), so the caller
+          sees at once whether it still blocks
+        type: return
+        outcome: the review as now stored
+  - name: hostedRoutes
+    sourcePath: src/core/hosted-routes.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Rewrite each local way the core's sentences name, as the core writes it, to its hosted
+          form: a never-approved or drifted project is approved or re-approved on the project's
+          review page (or locked by an approver, sdd_host_lock_project); a missing or outdated human
+          approval is given on the review page, or by an approver who locks it themselves; an
+          agent's unratified lock is ratified by a human approver's lock; a blocking finding is
+          ignored on the review page; a stopped series' ledger is read in sdd_get_status or on the
+          review page; agent review is turned on by someone holding project:admin, in the approval
+          settings on the review page (or by an instance administrator for the instance default)
+        type: local
+      - stepNumber: 2
+        description: Answer the rewritten text
+        type: return
+        outcome: the text in its hosted form
+status: complete
+createdAt: '2026-11-07T02:38:00.333Z'
+updatedAt: '2026-12-24T01:29:26.631Z'

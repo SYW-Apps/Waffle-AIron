@@ -6,7 +6,10 @@ description: >-
 component: migration_surfaces_adapter
 methods:
   - name: pinExternals
-    description: 'Forward to surface_portal.pinExternals: pin the named externals of the bound project.'
+    description: >-
+      Forward to surface_portal.pinExternals: pin the named externals of the bound project. A
+      migration names only git or hosted externals owed a pin (unpinned, or used beyond the pin); a
+      path external is read live and never pinned.
     signature: 'pinExternals(aliases?: list<string>): list<ExternalPin>'
     returns: list<ExternalPin>
     params:
@@ -31,7 +34,9 @@ methods:
         type: string
         description: The producer id from now on
   - name: unpin
-    description: 'Forward to pin_maintenance_portal.unpin: remove a pin.'
+    description: >-
+      Forward to pin_maintenance_portal.unpin: remove a pin — a git or hosted external's, or a
+      leftover one of a path producer or member an earlier release took.
     signature: 'unpin(alias: string): bool'
     returns: bool
     params:
@@ -43,23 +48,6 @@ methods:
     signature: 'listExternals(): list<ExternalListing>'
     returns: list<ExternalListing>
     params: []
-  - name: listFamilyPins
-    description: >-
-      Forward to pin_maintenance_portal.listFamilyPins: the stage-1 family pins the bound root still
-      holds.
-    signature: 'listFamilyPins(): list<FamilyPin>'
-    returns: list<FamilyPin>
-    params: []
-  - name: removeSnapshot
-    description: >-
-      Forward to surface_portal.removeSnapshot: remove one stored snapshot of the bound root by its
-      key; false when there was none.
-    signature: 'removeSnapshot(projectName: string): bool'
-    returns: bool
-    params:
-      - name: projectName
-        type: string
-        description: The snapshot's storage key
   - name: getExternalsStatus
     description: >-
       Forward to surface_portal.getExternalsStatus: each declared external of the bound project
@@ -83,4 +71,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-09-30T20:31:55.432Z'
-updatedAt: '2026-10-16T18:56:09.295Z'
+updatedAt: '2026-11-21T16:18:01.926Z'

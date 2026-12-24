@@ -1,0 +1,16 @@
+kind: group
+id: core_agents
+name: Agent topology and domains
+description: >-
+  The agents a design implies and the domains they own: resolving the topology, its stored
+  configuration, domains, and each agent's work profile and budget.
+holds: components
+intent: >-
+  The agent topology is derived from the design and decides who implements what; resolving it, its
+  domains and its budgets is the model behind every brief, apart from the files written for tools.
+responsibility: >-
+  Deriving and holding the agent topology: resolving agents from the spec tree, the topology store
+  and repository, detecting and curating domains, and each agent's execution profile and budget.
+subsystem: sdd_core
+createdAt: '2026-12-22T01:36:29.260Z'
+updatedAt: '2026-12-22T01:36:29.607Z'

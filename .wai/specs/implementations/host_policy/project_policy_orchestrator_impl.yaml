@@ -1,0 +1,1193 @@
+id: project_policy_orchestrator_impl
+name: Project Policy Orchestrator Implementation
+description: >-
+  Profile-aware project initialization and cloning and pack/profile policy enforcement.
+  Credential-bearing methods authenticate the caller and resolve their permissions through the
+  authorization seam; four pre-authorized entries (executeApprovedInit, evaluateInitRequest,
+  executeApprovedClone, evaluateCloneRequest) perform no authentication because the
+  project-lifecycle chain has already authorized them and are never portal-exposed. A null active
+  policy resolves to the documented permissive default (empty pack lists, requireProfileSelection
+  false, enforcementMode 'warn'). The project configuration — pack registrations, projectType and
+  the recorded profile selection — is read and written only through the core adapter: the pack store
+  vendors pack files and returns what to register, and this orchestrator registers it. Audit appends
+  are best-effort and never fail the primary action.
+contract: iproject_policy_orchestrator
+sourcePath: src/server/policy.ts
+injectedParams:
+  - cfg
+methods:
+  - name: initializeProjectWithProfile
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential (bootstrap or user-bound token)
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: >-
+          Resolve the caller's project:create permission over the request's required owner unit
+          through the authorization seam
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: >-
+          If the effective value is not yes, deny (an approval-valued caller must use the
+          execute-primary project-lifecycle path)
+        type: branch
+        condition: the effective value is not yes
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Reject the initialization
+        type: throw
+        error: Forbidden — creating a project requires project:create authority over the target unit
+      - stepNumber: 5
+        description: >-
+          Run the shared profile-aware initialization body, attributed to the authenticated caller:
+          validate the request against the active pack policy, create and place the hosted project,
+          apply and register the instance's required/default declarative packs, record the resolved
+          profile selection, apply it as the new project's governing projectType, and audit the
+          initialization
+        type: call
+        targetComponent: project_policy_orchestrator
+        targetMethod: createGovernedProject
+      - stepNumber: 6
+        description: >-
+          Return the GovernedProjectCreation: the created record with the impacts of every applied
+          pack and of the governing-profile step
+        type: return
+        outcome: GovernedProjectCreation
+  - name: executeApprovedInit
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Run the shared profile-aware initialization body with no caller attributed — this entry
+          performs no authentication, the project-lifecycle chain having already enforced
+          permission-based authorization upstream: validate the request against the active pack
+          policy, create and place the hosted project, apply and register the instance's
+          required/default declarative packs, record the resolved profile selection, apply it as the
+          new project's governing projectType, and audit the initialization
+        type: call
+        targetComponent: project_policy_orchestrator
+        targetMethod: createGovernedProject
+      - stepNumber: 2
+        description: >-
+          Return the GovernedProjectCreation: the created record with the impacts of every applied
+          pack and of the governing-profile step
+        type: return
+        outcome: GovernedProjectCreation
+  - name: evaluateInitRequest
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the active instance pack/profile policy (or null when none has ever been configured);
+          this entry performs no authentication — the caller authenticated upstream
+        type: call
+        targetComponent: policy_repository
+        targetMethod: getPackPolicy
+      - stepNumber: 2
+        description: >-
+          When no policy has been configured (null), substitute the documented permissive default
+          (empty pack lists, requireProfileSelection false, enforcementMode 'warn') as the effective
+          policy
+        type: local
+      - stepNumber: 3
+        description: >-
+          Evaluate the ProjectInitRequest against the effective policy: flag a missing required
+          profile selection (when requireProfileSelection is set and the request omits it),
+          requested blocked packs, and profile ids not permitted by allowedProfileIds; build a
+          PolicyEvaluationResult with the compliance flag, missing/blocked lists, an empty
+          unresolvedPacks list (request-time evaluation does not probe instance-side pack
+          availability), and human-readable messages. No side effects.
+        type: local
+      - stepNumber: 4
+        description: >-
+          Resolve the policy's required/default pack name set (requiredGlobalPacks then
+          defaultProjectPacks) to their declarative content via the pack store — what the init would
+          apply; a name it cannot resolve is left out here (the executed init reports it)
+        type: call
+        targetComponent: pack_store
+        targetMethod: executeApprovedResolveGlobalPacks
+      - stepNumber: 5
+        description: For each resolved required/default pack
+        type: loop
+        loopKind: forEach
+        over: the resolution's resolved packs (canonical name + content)
+        endStep: 6
+      - stepNumber: 6
+        label: doctrine-pack
+        description: >-
+          For each resolved pack, parse its declarative content into a manifest and state what it
+          changes against wairon's defaults — the doctrine half alone: the project does not exist
+          yet, so there is nothing to validate and no finding diff
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: measurePackDoctrine
+      - stepNumber: 7
+        description: >-
+          Return the policy evaluation result with `doctrine` — each pack's changes against wairon's
+          defaults, and deliberately no finding diff
+        type: return
+        outcome: policy evaluation result
+  - name: evaluateProjectPolicy
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: >-
+          Resolve the caller's project:write permission over the target project (an instance-admin
+          bypasses to yes)
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: If the caller's project:write is not yes, deny
+        type: branch
+        condition: the effective project:write value is not yes
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Reject the evaluation
+        type: throw
+        error: Forbidden — evaluating a project's policy requires project:write over the project
+      - stepNumber: 5
+        description: >-
+          Resolve and bind the target project's isolated root within the principal's authorized set
+          (rejects cross-project access)
+        type: call
+        targetComponent: project_repository
+        targetMethod: resolveRoot
+      - stepNumber: 6
+        description: Read the active instance pack/profile policy (or null when none has ever been configured)
+        type: call
+        targetComponent: policy_repository
+        targetMethod: getPackPolicy
+      - stepNumber: 7
+        description: >-
+          When no policy has been configured (null), substitute the documented permissive default as
+          the effective policy
+        type: local
+      - stepNumber: 8
+        description: >-
+          Load the project's configuration through the core adapter: its registered packs, its
+          governing projectType (defaulting to 'backend' when omitted) and its recorded
+          profileSelection — so the evaluation can report profile REALITY alongside pack compliance
+          instead of treating a recorded-but-never-applied selection as satisfied.
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: loadProjectConfig
+      - stepNumber: 9
+        description: >-
+          List the packs the loaded configuration registers via the pre-authorized entry (the
+          caller's project:write was already resolved)
+        type: call
+        targetComponent: pack_store
+        targetMethod: executeApprovedListProjectPacks
+      - stepNumber: 10
+        description: >-
+          Resolve the policy's required/default pack name set (requiredGlobalPacks then
+          defaultProjectPacks) via the pack store, to obtain each resolvable pack's canonical name
+          and the names the instance cannot resolve at all.
+        type: call
+        targetComponent: pack_store
+        targetMethod: executeApprovedResolveGlobalPacks
+      - stepNumber: 11
+        description: >-
+          For each resolved required/default pack not yet installed in the project — what a
+          reconcile would apply
+        type: loop
+        loopKind: forEach
+        over: the resolved packs not already installed (canonical name + content)
+        endStep: 12
+      - stepNumber: 12
+        label: measure-pack
+        description: >-
+          Measure what applying the pack would change on the project, writing nothing: its path
+          reference as the candidate, with the resolved declarative content supplied as the
+          manifest, each pack measured alone against the configuration as it stands
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: measurePackImpact
+      - stepNumber: 13
+        description: >-
+          Evaluate the project's active packs and recorded profile selection against the effective
+          policy USING THE RESOLUTION: compute missingPackNames (resolved required/default packs
+          whose canonical name is absent from the project's installed packs), unresolvedPacks (the
+          resolution's unresolved names — required/default packs with no server-global pack in
+          either tier), blocked packs present, missing required profile ids, governingProfileId (the
+          projectType the validator actually enforces), unappliedProfileIds (recorded selection ids
+          that are not governing), impacts (what applying each missing pack would change, measured
+          above), and human-readable messages. No side effects.
+        type: local
+      - stepNumber: 14
+        description: Return the policy evaluation result
+        type: return
+        outcome: policy evaluation result
+  - name: reconcileProjectPolicy
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: >-
+          Resolve the caller's project:write permission over the target project (an instance-admin
+          bypasses to yes)
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: If the caller's project:write is not yes, deny
+        type: branch
+        condition: the effective project:write value is not yes
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Reject the reconciliation
+        type: throw
+        error: Forbidden — reconciling a project's policy requires project:write over the project
+      - stepNumber: 5
+        description: >-
+          Resolve and bind the target project's isolated root within the principal's authorized set
+          (rejects cross-project access)
+        type: call
+        targetComponent: project_repository
+        targetMethod: resolveRoot
+      - stepNumber: 6
+        description: Read the active instance pack/profile policy (or null when none has ever been configured)
+        type: call
+        targetComponent: policy_repository
+        targetMethod: getPackPolicy
+      - stepNumber: 7
+        description: >-
+          When no policy has been configured (null), substitute the documented permissive default as
+          the effective policy
+        type: local
+      - stepNumber: 8
+        description: >-
+          Load the project's configuration through the core adapter: its registered packs, its
+          governing projectType and its recorded profileSelection.
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: loadProjectConfig
+      - stepNumber: 9
+        description: >-
+          List the packs the loaded configuration registers via the pre-authorized entry (the
+          caller's project:write was already resolved)
+        type: call
+        targetComponent: pack_store
+        targetMethod: executeApprovedListProjectPacks
+      - stepNumber: 10
+        description: >-
+          Assemble the policy's required/default declarative pack name set (requiredGlobalPacks then
+          defaultProjectPacks).
+        type: local
+      - stepNumber: 11
+        description: >-
+          Resolve the assembled required/default pack name set via the pack store — across both
+          server-global tiers and both file- and directory-form packs — yielding the resolved packs
+          (canonical name + content) and the unresolved names the instance cannot satisfy.
+        type: call
+        targetComponent: pack_store
+        targetMethod: executeApprovedResolveGlobalPacks
+      - stepNumber: 12
+        description: >-
+          If any resolved required/default pack is not yet installed in the project, apply the
+          resolvable missing packs — regardless of enforcementMode, since this explicit
+          reconciliation applies only the instance policy's own required/default packs; otherwise
+          skip the pack application and go straight to judging the governing profile (which is
+          repaired independently of whether any pack was missing).
+        type: branch
+        condition: any resolved required/default pack is not yet installed in the project
+        onFalseStep: 18
+      - stepNumber: 13
+        description: >-
+          Select the resolved packs whose canonical name is not already installed in the project;
+          their declarative content is already carried in the resolution.
+        type: local
+      - stepNumber: 14
+        description: For each resolved pack to apply
+        type: loop
+        loopKind: forEach
+        over: the resolved packs not already installed (canonical name + content)
+        endStep: 17
+      - stepNumber: 15
+        description: >-
+          Before the write, measure what applying this pack changes on the project: its path
+          reference as the candidate with the resolved declarative content supplied as the manifest,
+          against the configuration as it stands (after the packs this loop already applied). A
+          reconcile is unattended, so the impact is not shown first; it is carried in the result
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: measurePackImpact
+      - stepNumber: 16
+        description: >-
+          Vendor each resolved pack into the project by its canonical name via the pre-authorized
+          entry, yielding its descriptor, whose ref is the path reference to register.
+        type: call
+        targetComponent: pack_store
+        targetMethod: executeApprovedInstallProjectPack
+      - stepNumber: 17
+        description: >-
+          Register that path reference in the project's configuration through the core adapter
+          (appended only when absent).
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: registerPackRef
+      - stepNumber: 18
+        description: >-
+          Reload the configuration so the catalog and the profile judgement below see any packs just
+          registered.
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: loadProjectConfig
+      - stepNumber: 19
+        description: >-
+          List the profiles selectable for this project given the reloaded configuration (built-ins,
+          its own registered packs, the server-global tiers) so the governing profile can be judged:
+          whether the recorded projectType still resolves, and which candidates could repair it.
+        type: call
+        targetComponent: pack_store
+        targetMethod: executeApprovedListProjectProfiles
+      - stepNumber: 20
+        description: >-
+          Repair the governing profile, but only when it is broken or non-compliant: the policy
+          requires profiles and none of the required ids governs, or the recorded projectType
+          resolves to no loaded profile. A repair vendors the first resolvable candidate's
+          contributing pack, registers its reference, writes the id as projectType and folds it into
+          the recorded selection; a deliberate, resolvable, policy-compliant projectType is reported
+          and left untouched
+        type: call
+        targetComponent: project_policy_orchestrator
+        targetMethod: repairGoverningProfile
+      - stepNumber: 21
+        description: >-
+          Reload the configuration as reconciliation left it — every registration written above —
+          for the post-reconciliation report.
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: loadProjectConfig
+      - stepNumber: 22
+        description: >-
+          Re-list the packs the reloaded configuration registers via the pre-authorized entry, for
+          the post-reconciliation report.
+        type: call
+        targetComponent: pack_store
+        targetMethod: executeApprovedListProjectPacks
+      - stepNumber: 23
+        description: >-
+          Build the PolicyEvaluationResult reflecting post-reconciliation state: remaining
+          missingPackNames (against the re-listed packs), unresolvedPacks (the resolution's
+          unresolved names), blocked packs present, missing required profile ids, governingProfileId
+          (the projectType now in force), unappliedProfileIds (recorded selection ids that are not
+          governing), impacts (what each applied pack changed, measured before its write), and
+          human-readable messages that state each pack applied and its headline changes.
+        type: local
+      - stepNumber: 24
+        description: >-
+          Append the redacted policy.reconcile audit event best-effort (noting the packs applied,
+          any profile repair written to the governing projectType, and any required/default packs
+          the instance could not resolve)
+        type: call
+        targetComponent: project_policy_orchestrator
+        targetMethod: appendAuditBestEffort
+      - stepNumber: 25
+        description: Return the policy evaluation result
+        type: return
+        outcome: policy evaluation result
+  - name: getPackPolicy
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Authenticate the caller credential — any authenticated principal may read the policy so
+          agents can see what initialization requires
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: Read the active instance pack/profile policy (or null when none has ever been configured)
+        type: call
+        targetComponent: policy_repository
+        targetMethod: getPackPolicy
+      - stepNumber: 3
+        description: >-
+          If no policy has ever been configured (the repository returned null), substitute the
+          documented permissive default; otherwise return the stored policy
+        type: branch
+        condition: no policy has ever been configured (the repository returned null)
+        onFalseStep: 5
+      - stepNumber: 4
+        description: >-
+          Substitute the documented permissive default policy (empty
+          requiredGlobalPacks/defaultProjectPacks, requireProfileSelection false, enforcementMode
+          'warn')
+        type: local
+      - stepNumber: 5
+        description: Return the active instance pack/profile policy
+        type: return
+        outcome: the active instance pack/profile policy
+  - name: setPackPolicy
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: >-
+          Resolve the caller's project:admin permission at instance scope (the pack policy governs
+          every project's initialization)
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: If the effective value is not yes, deny
+        type: branch
+        condition: the effective project:admin value is not yes
+        onTrueStep: 4
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Reject the policy administration
+        type: throw
+        error: Forbidden — policy administration requires instance-level project:admin
+      - stepNumber: 5
+        label: modecheck
+        description: >-
+          If the supplied policy's enforcementMode is not one of the closed set {warn, block,
+          auto_reconcile}, reject the administration.
+        type: branch
+        condition: the supplied enforcementMode is not a recognized mode (warn, block, auto_reconcile)
+        onTrueStep: 6
+        onFalseStep: 7
+      - stepNumber: 6
+        label: badmode
+        description: Reject the policy administration — unknown enforcementMode.
+        type: throw
+        error: invalid enforcementMode — must be one of warn, block, auto_reconcile
+      - stepNumber: 7
+        label: stampupdatedby
+        description: >-
+          Stamp updatedBy on the supplied policy from the authenticated caller's principal subject
+          (the registry stamps updatedAt)
+        type: local
+      - stepNumber: 8
+        description: Persist the replacement active pack/profile policy wholesale through the repository
+        type: call
+        targetComponent: policy_repository
+        targetMethod: putPackPolicy
+      - stepNumber: 9
+        description: Append a redacted audit event without letting a failure fail the policy change
+        type: try
+        endStep: 11
+        catches:
+          - error: audit append failure
+            step: 12
+      - stepNumber: 10
+        description: >-
+          Append the redacted policy.set audit event at security level under the active retention
+          policy
+        type: call
+        targetComponent: audit_repository
+        targetMethod: append
+      - stepNumber: 11
+        description: On a successful append, continue to the return and skip the audit-failure handler
+        type: jump
+        toStep: 13
+      - stepNumber: 12
+        description: Record the audit append failure as a server diagnostic and continue
+        type: local
+      - stepNumber: 13
+        description: Return the stored policy
+        type: return
+        outcome: the stored policy
+  - name: getProjectConfig
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: >-
+          Resolve the caller's project:read permission over the target project (an instance-admin
+          bypasses to yes)
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: If the caller's project:read is not yes, deny
+        type: branch
+        condition: the effective project:read value is not yes
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Reject the read
+        type: throw
+        error: Forbidden — reading a project's configuration requires project:read over the project
+      - stepNumber: 5
+        description: >-
+          Resolve and bind the target project's isolated root within the principal's authorized set
+          (rejects cross-project access)
+        type: call
+        targetComponent: project_repository
+        targetMethod: resolveRoot
+      - stepNumber: 6
+        description: >-
+          Load the project's configuration through the core adapter and take its projectType (the
+          project-level architectural profile, substituting the default 'backend' when the config
+          omits it), its recorded profileSelection (the profile ids selected for the project) and
+          its clonedFrom, when it is a clone
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: loadProjectConfig
+      - stepNumber: 7
+        description: >-
+          List the profiles selectable for this project given the loaded configuration — built-ins,
+          the profiles contributed by the packs it registers, and those contributed by the
+          server-global packs — so the recorded projectType can be classified rather than echoed
+          back unexamined.
+        type: call
+        targetComponent: pack_store
+        targetMethod: executeApprovedListProjectProfiles
+      - stepNumber: 8
+        description: >-
+          Classify the recorded projectType against that catalog: profileSource is 'builtin' for a
+          built-in profile or a project kind and otherwise the contributing pack's name, and
+          profileResolvable is false when the value matches neither a project kind nor any catalog
+          entry installed in this project — which means the profile's doctrine is NOT being applied
+          even though a name is recorded. This read reports that honestly and never repairs it.
+        type: local
+      - stepNumber: 9
+        description: >-
+          Compute the approval identity as it stands now through the validator adapter: the own
+          design and the own policy
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: computeApprovalId
+      - stepNumber: 10
+        description: >-
+          Resolve the lock VERDICT through the shared authority, passing the approval identity just
+          computed, rather than testing whether a record merely exists: a stale record freezes
+          nothing, so reporting it as locked claimed a freeze that did not hold. Reported as locked
+          plus a distinct stale flag, so a UI can prompt for the re-lock. A release change never
+          makes it stale: the release is not part of the approval
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: readLockState
+      - stepNumber: 11
+        description: >-
+          Read the project's L1 subsystem specs to collect the subsystems declaring their own
+          profile, which the project-level profile does not govern.
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: loadSubsystemSpecs
+      - stepNumber: 12
+        description: >-
+          Assemble the ProjectConfigView from the resolved projectType, the locked flag (true when
+          the verdict is locked, with a stale flag when it is stale), the classified profileSource
+          and profileResolvable, the recorded selection ids that are not the governing one
+          (unappliedProfileIds), the overriding subsystem ids, and clonedFrom when the project is a
+          clone.
+        type: local
+      - stepNumber: 13
+        description: Return the project configuration view
+        type: return
+        outcome: the project configuration view
+  - name: setProjectType
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: >-
+          Resolve the caller's project:write permission over the target project (an instance-admin
+          bypasses to yes)
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: If the caller's project:write is not yes, deny
+        type: branch
+        condition: the effective project:write value is not yes
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Reject the change
+        type: throw
+        error: Forbidden — changing a project's configuration requires project:write over the project
+      - stepNumber: 5
+        description: >-
+          Resolve and bind the target project's isolated root within the principal's authorized set
+          (rejects cross-project access)
+        type: call
+        targetComponent: project_repository
+        targetMethod: resolveRoot
+      - stepNumber: 6
+        description: >-
+          Load the project's configuration through the core adapter: its registered packs, which let
+          the ensure step tell an installed contributing pack from an adoptable one, and its
+          recorded profileSelection, which the fold below extends.
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: loadProjectConfig
+      - stepNumber: 7
+        description: >-
+          Make the requested projectType able to actually GOVERN the project before anything is
+          written: a built-in profile or project kind, and a profile contributed by a pack the
+          loaded configuration already registers, pass through unchanged; a profile contributed only
+          by a server-global pack has that pack vendored into the project and reported as
+          adoptedPackName with its vendored path reference adoptedPackRef. The step yields the
+          applied profile id, its source, and any adopted pack name and reference. An id no tier
+          contributes throws here, so a profile that would silently disable the whole doctrine is
+          never written.
+        type: call
+        targetComponent: pack_store
+        targetMethod: executeApprovedEnsureProfileInstalled
+      - stepNumber: 8
+        description: >-
+          Before the configuration write, measure what it changes on the project: the candidate
+          carries the requested projectType and, when the ensure step vendored a contributing pack,
+          its adoptedPackRef as the entry (no entry otherwise — a projectType-only change).
+          setProjectType is an unattended policy write, so the impact is not shown first; it is
+          carried in the returned view
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: measurePackImpact
+      - stepNumber: 9
+        description: >-
+          When the application carries an adoptedPackRef, register it; otherwise go straight to
+          writing the projectType
+        type: branch
+        condition: >-
+          the profile application carries an adoptedPackRef (the ensure step vendored a contributing
+          pack)
+        onFalseStep: 11
+      - stepNumber: 10
+        description: >-
+          Register the application's adoptedPackRef — the adopted pack's vendored path reference, as
+          the pack store reported it — in the project's configuration through the core adapter, so
+          the profile resolves at validation time.
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: registerPackRef
+      - stepNumber: 11
+        description: >-
+          Write the ensured profile id as the project's projectType through the core adapter, which
+          preserves every other config key, so validation resolves the project-level architectural
+          profile through it.
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: setProjectType
+      - stepNumber: 12
+        description: >-
+          Fold the applied profile id to the FRONT of the recorded profileSelection taken from the
+          loaded configuration, keeping the other recorded ids as the unapplied remainder and
+          stamping selectedBy from the authenticated caller with selectedAt, so the recorded
+          selection and the governing reality agree instead of drifting apart.
+        type: local
+      - stepNumber: 13
+        description: >-
+          Record the folded profileSelection in the project's configuration through the core
+          adapter.
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: recordProfileSelection
+      - stepNumber: 14
+        description: >-
+          Compute the approval identity as it stands now through the validator adapter: the own
+          design and the own policy
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: computeApprovalId
+      - stepNumber: 15
+        description: >-
+          Resolve the lock VERDICT through the shared authority, passing the approval identity just
+          computed (locked only when a record exists AND its identity equals that one).
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: readLockState
+      - stepNumber: 16
+        description: >-
+          Read the project's L1 subsystem specs to collect the subsystems declaring a profile of
+          their own, which takes precedence over the project-level profile for their components.
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: loadSubsystemSpecs
+      - stepNumber: 17
+        description: >-
+          Assemble the updated ProjectConfigView — the same fields getProjectConfig returns,
+          clonedFrom included when the project is a clone — from the configuration as now written
+        type: local
+      - stepNumber: 18
+        description: Return the updated project configuration view
+        type: return
+        outcome: the updated project configuration view
+  - name: createGovernedProject
+    narrative:
+      - stepNumber: 1
+        description: Read the active instance pack/profile policy (or null when none has ever been configured)
+        type: call
+        targetComponent: policy_repository
+        targetMethod: getPackPolicy
+      - stepNumber: 2
+        description: >-
+          When no policy has been configured (null), substitute the documented permissive default
+          (empty requiredGlobalPacks/defaultProjectPacks, requireProfileSelection false,
+          enforcementMode 'warn') as the effective policy
+        type: local
+      - stepNumber: 3
+        description: >-
+          Evaluate the request against the effective policy: detect a missing required profile
+          selection, requested blocked packs, and unknown profile ids, collecting any violations
+        type: local
+      - stepNumber: 4
+        description: >-
+          If the effective policy enforces (enforcementMode 'block') and the evaluation found
+          violations, reject
+        type: branch
+        condition: >-
+          the effective policy enforces (enforcementMode 'block') and the evaluation found
+          violations
+        onFalseStep: 6
+      - stepNumber: 5
+        description: Reject the non-compliant initialization
+        type: throw
+        error: policy violation — project initialization rejected under the active pack policy
+      - stepNumber: 6
+        description: >-
+          Create the hosted project via the admin plane's pre-authorized create entry, passing the
+          request's required ownerUnitId so the project is placed at creation
+        type: call
+        targetComponent: admin_orchestrator
+        targetMethod: executeApprovedCreate
+      - stepNumber: 7
+        description: Bind the created project's isolated root for pack application
+        type: local
+      - stepNumber: 8
+        description: >-
+          When the request names a display name or a description, write the display name (the
+          project id when it names none) as the configuration's `name`, and the description as
+          `description`, into the new project's .wai/project.yaml
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: describeProject
+      - stepNumber: 9
+        description: >-
+          Resolve the policy's required/default declarative pack name set (requiredGlobalPacks then
+          defaultProjectPacks) to their content via the pack store — across both server-global tiers
+          and both file- and directory-form packs — yielding the resolved packs (canonical name +
+          content) and any names the instance cannot resolve.
+        type: call
+        targetComponent: pack_store
+        targetMethod: executeApprovedResolveGlobalPacks
+      - stepNumber: 10
+        description: For each RESOLVED required/default declarative pack
+        type: loop
+        loopKind: forEach
+        over: the resolution's resolved packs (each carrying canonical name + content)
+        endStep: 13
+      - stepNumber: 11
+        description: >-
+          Before the write, measure what applying this pack changes on the new project: its path
+          reference as the candidate with the resolved declarative content supplied as the manifest
+          (the new project has a configuration and at most a bootstrap L0, so the doctrine half
+          carries the substance). Init is an unattended policy write: nothing is shown first
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: measurePackImpact
+      - stepNumber: 12
+        description: >-
+          Vendor each resolved declarative pack into the new project by its canonical name via the
+          pre-authorized entry, yielding its descriptor, whose ref is the path reference to
+          register.
+        type: call
+        targetComponent: pack_store
+        targetMethod: executeApprovedInstallProjectPack
+      - stepNumber: 13
+        description: >-
+          Register that path reference in the new project's configuration through the core adapter
+          (appended only when absent).
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: registerPackRef
+      - stepNumber: 14
+        description: >-
+          Record the resolved ProjectProfileSelection (the request's selected profile ids plus the
+          policy's required profile ids and required/default pack names, stamped selectedBy from the
+          caller and selectedAt) in the new project's configuration through the core adapter
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: recordProfileSelection
+      - stepNumber: 15
+        description: >-
+          Load the new project's configuration as now written — the packs just registered and the
+          recorded selection — for the catalog and the ensure step below.
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: loadProjectConfig
+      - stepNumber: 16
+        description: >-
+          List the profiles selectable for the new project given the loaded configuration —
+          built-ins, the packs just registered in it, and the server-global tiers — so the recorded
+          selection can be applied by inspection rather than exception-driven probing.
+        type: call
+        targetComponent: pack_store
+        targetMethod: executeApprovedListProjectProfiles
+      - stepNumber: 17
+        description: >-
+          Choose the profile to apply: the FIRST recorded selection id that is a known project kind
+          or appears in the catalog. projectType takes exactly one profile, so any remaining ids
+          stay recorded as the unapplied remainder — they belong on individual subsystems.
+        type: local
+      - stepNumber: 18
+        description: >-
+          When no recorded id qualifies (an empty selection, or none the instance can resolve),
+          leave the default projectType in place and carry the reason into the audit rather than
+          failing the initialization.
+        type: branch
+        condition: a qualifying profile id was chosen
+        onFalseStep: 24
+      - stepNumber: 19
+        description: >-
+          Make the chosen profile resolvable for the new project given the loaded configuration,
+          vendoring its contributing pack into the project (reported as adoptedPackName with its
+          vendored path reference adoptedPackRef) when it comes only from the server-global tiers.
+        type: call
+        targetComponent: pack_store
+        targetMethod: executeApprovedEnsureProfileInstalled
+      - stepNumber: 20
+        description: >-
+          Measure the governing-profile step separately from the pack loop, before its writes: the
+          chosen profile as the candidate's projectType and, when the ensure step vendored a
+          contributing pack, its adoptedPackRef as the entry (no entry otherwise — a
+          projectType-only change). It becomes the result's profileImpact
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: measurePackImpact
+      - stepNumber: 21
+        description: >-
+          When the application carries an adoptedPackRef, register it; otherwise go straight to
+          writing the projectType
+        type: branch
+        condition: >-
+          the profile application carries an adoptedPackRef (the ensure step vendored a contributing
+          pack)
+        onFalseStep: 23
+      - stepNumber: 22
+        description: >-
+          Register the application's adoptedPackRef — the adopted pack's vendored path reference, as
+          the pack store reported it — in the new project's configuration through the core adapter,
+          so the profile resolves at validation time.
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: registerPackRef
+      - stepNumber: 23
+        description: >-
+          Write the applied profile id as the new project's projectType through the core adapter, so
+          the recorded selection actually governs validation from the project's first day.
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: setProjectType
+      - stepNumber: 24
+        description: >-
+          Append the redacted project.init.policy audit event best-effort (noting the applied
+          governing profile, any unapplied selection remainder, any required/default packs the
+          instance could not resolve, each applied pack's impact and the governing-profile impact —
+          kept beside the returned result, so the audit trail states what the unattended init
+          applied too)
+        type: call
+        targetComponent: project_policy_orchestrator
+        targetMethod: appendAuditBestEffort
+      - stepNumber: 25
+        description: >-
+          Return the GovernedProjectCreation: the created hosted project record (the persisted
+          record, unchanged), the impact of every pack the loop applied, and the governing-profile
+          impact when a profile was applied
+        type: return
+        outcome: GovernedProjectCreation
+    symbol: performInit
+  - name: appendAuditBestEffort
+    narrative:
+      - stepNumber: 1
+        description: Attempt the append — a failure must never escape into the caller's primary action
+        type: try
+        endStep: 2
+        catches:
+          - error: audit append failure
+            step: 4
+      - stepNumber: 2
+        description: Append the redacted audit event under the active retention policy
+        type: call
+        targetComponent: audit_repository
+        targetMethod: append
+      - stepNumber: 3
+        description: On a successful append, skip the failure handler
+        type: jump
+        toStep: 5
+      - stepNumber: 4
+        description: Record the append failure as a server diagnostic and continue
+        type: local
+      - stepNumber: 5
+        description: Return — the append was attempted best-effort
+        type: return
+        outcome: void
+    symbol: tryAppendAudit
+  - name: repairGoverningProfile
+    narrative:
+      - stepNumber: 1
+        description: >-
+          From the loaded configuration take the governing projectType (defaulting to 'backend' when
+          omitted) and the recorded profileSelection, then choose a repair target: none when the
+          projectType resolves and — where the policy requires profiles — is one of the required
+          ids; otherwise the first candidate the catalog can satisfy, taking the policy's required
+          ids before the recorded selection ids. A deliberate, resolvable, policy-compliant
+          projectType is left untouched.
+        type: local
+      - stepNumber: 2
+        description: >-
+          When no repair target was chosen, leave the governing profile exactly as it is and go
+          straight to the post-reconciliation report.
+        type: branch
+        condition: a repair target was chosen
+        onFalseStep: 9
+      - stepNumber: 3
+        description: >-
+          Make the repair target resolvable for the project given the loaded configuration,
+          vendoring its contributing pack into the project (reported as adoptedPackName with its
+          vendored path reference adoptedPackRef) when the profile comes only from the server-global
+          tiers.
+        type: call
+        targetComponent: pack_store
+        targetMethod: executeApprovedEnsureProfileInstalled
+      - stepNumber: 4
+        description: >-
+          When the application carries an adoptedPackRef, register it; otherwise go straight to
+          writing the projectType
+        type: branch
+        condition: >-
+          the profile application carries an adoptedPackRef (the ensure step vendored a contributing
+          pack)
+        onFalseStep: 6
+      - stepNumber: 5
+        description: >-
+          Register the application's adoptedPackRef — the adopted pack's vendored path reference, as
+          the pack store reported it — in the project's configuration through the core adapter, so
+          the repaired profile resolves at validation time.
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: registerPackRef
+      - stepNumber: 6
+        description: >-
+          Write the ensured profile id as the project's projectType through the core adapter, which
+          preserves every other config key, so the instance policy's profile requirement is actually
+          in force rather than merely recorded.
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: setProjectType
+      - stepNumber: 7
+        description: >-
+          Fold the repaired profile id into the recorded profileSelection taken from the loaded
+          configuration (front position, keeping the other recorded ids, stamped from the
+          reconciling caller) so the record agrees with the governing reality — exactly as an
+          explicit profile write does. Without this, compliance (which reads the recorded selection)
+          keeps reporting the policy's required profile as unselected even though it now governs,
+          and reconciliation could never converge: the operator would be told to reconcile a project
+          that reconciliation just fixed.
+        type: local
+      - stepNumber: 8
+        description: >-
+          Record the folded profileSelection in the project's configuration through the core
+          adapter.
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: recordProfileSelection
+      - stepNumber: 9
+        description: >-
+          Return what the repair left in force: the governing projectType, the one that governed
+          before, the repaired id when one was written, and the recorded selection ids
+        type: return
+        outcome: ProfileRepair
+  - name: executeApprovedClone
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Evaluate the clone against the active pack policy again — it may have changed while a
+          request waited — through the one clone rule (evaluateCloneRequest), which also refuses a
+          source deleted since the request
+        type: call
+        targetComponent: project_policy_orchestrator
+        targetMethod: evaluateCloneRequest
+      - stepNumber: 2
+        description: Does an enforcing policy (block) find a violation?
+        type: branch
+        condition: the evaluation's mode is block and it is non-compliant
+        onTrueStep: 3
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Reject the non-compliant clone
+        type: throw
+        error: policy violation — project clone rejected under the active pack policy
+      - stepNumber: 4
+        description: 'The source record''s root, unscoped: the caller authorized project:read over it'
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 5
+        description: >-
+          The source's hosted family: each member record whose parent is the source, whatever its
+          status (a disabled member is still the member the source declares), by its memberPath, for
+          the clone's hosted records (a directly declared left-out project member is declared by its
+          record)
+        type: call
+        targetComponent: project_repository
+        targetMethod: family
+      - stepNumber: 6
+        description: >-
+          Reserve the new record: its empty isolated root, placed in the request's owner unit, no
+          spec tree
+        type: call
+        targetComponent: admin_orchestrator
+        targetMethod: executeApprovedAllocate
+      - stepNumber: 7
+        description: Clone into the reserved root; any failure removes the record
+        type: try
+        endStep: 10
+        catches:
+          - error: the clone's failure
+            step: 11
+      - stepNumber: 8
+        description: >-
+          Bind the source's root under a binding whose hosted record lookup answers no record, so
+          the clone reads no other root: a part reached by a `../` or git location is refused
+        type: local
+      - stepNumber: 9
+        description: >-
+          Clone the source into the reserved root with the request's id, depth and language and the
+          hosted records (the source's record id and its member records), so the origin record names
+          `hosted:<source id>`, a directly declared left-out project member is declared `hosted:<its
+          record id>` (one nested in it goes with it) and any location the clone would rewrite as a
+          path refuses it; linkage dropped (no codeFindingCodes are passed: hosted projects hold no
+          code), never dryRun. The clone is never locked
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: cloneProject
+      - stepNumber: 10
+        description: 'Cloned: continue past the failure handler'
+        type: jump
+        toStep: 13
+      - stepNumber: 11
+        description: >-
+          Release the reserved record: its owner placement, its record and its folder. The release
+          never raises; the parts it answers as left behind are logged as a server diagnostic, and
+          the clone's failure is what step 12 raises
+        type: call
+        targetComponent: admin_orchestrator
+        targetMethod: executeApprovedRelease
+      - stepNumber: 12
+        description: Raise the clone's failure, never a cleanup failure
+        type: throw
+        error: the clone's failure
+      - stepNumber: 13
+        description: 'The clone''s configuration as committed, read at its root: the packs it registers'
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: loadProjectConfig
+      - stepNumber: 14
+        description: >-
+          Resolve the required packs the evaluation found the source lacking (its missingPackNames)
+          to their declarative content via the pack store, yielding the resolved packs and any names
+          the instance cannot resolve, which are kept for the result and the audit, never silently
+          skipped; the defaultProjectPacks are a new project's defaults and are not applied to a
+          clone
+        type: call
+        targetComponent: pack_store
+        targetMethod: executeApprovedResolveGlobalPacks
+      - stepNumber: 15
+        description: For each resolved required pack the clone does not already register
+        type: loop
+        loopKind: forEach
+        over: the resolved required packs the clone's configuration does not register
+        endStep: 18
+      - stepNumber: 16
+        description: Before the write, measure what applying this pack changes on the clone
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: measurePackImpact
+      - stepNumber: 17
+        description: Vendor the pack into the clone by its canonical name via the pre-authorized entry
+        type: call
+        targetComponent: pack_store
+        targetMethod: executeApprovedInstallProjectPack
+      - stepNumber: 18
+        description: Register its path reference in the clone's configuration (appended only when absent)
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: registerPackRef
+      - stepNumber: 19
+        description: >-
+          Append the redacted project.cloned audit event best-effort: the new id, the source id, the
+          depth and the language, each installed pack's compact impact and the required packs the
+          instance could not resolve
+        type: call
+        targetComponent: project_policy_orchestrator
+        targetMethod: appendAuditBestEffort
+      - stepNumber: 20
+        description: >-
+          Return the HostedCloneResult: the new record's id, the source id, the clone plan applied,
+          the installed packs' impacts and the unresolved required packs; no server path
+        type: return
+        outcome: HostedCloneResult
+  - name: evaluateCloneRequest
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the active instance pack/profile policy (or null when none has ever been configured);
+          this entry performs no authentication
+        type: call
+        targetComponent: policy_repository
+        targetMethod: getPackPolicy
+      - stepNumber: 2
+        description: >-
+          When no policy has been configured (null), substitute the documented permissive default
+          (empty pack lists, enforcementMode 'warn') as the effective policy
+        type: local
+      - stepNumber: 3
+        description: 'The source record''s root, unscoped: the caller authorized project:read over it'
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 4
+        description: Is the source gone (deleted after the request was made)?
+        type: branch
+        condition: no record is registered under the source id
+        onTrueStep: 5
+        onFalseStep: 6
+      - stepNumber: 5
+        description: 'Refuse: the source project no longer exists'
+        type: throw
+        error: unknown source project
+      - stepNumber: 6
+        description: >-
+          The source's configuration, read at its root under a binding whose hosted record lookup
+          answers no record: the packs it registers
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: loadProjectConfig
+      - stepNumber: 7
+        description: >-
+          Evaluate the source's packs against the effective policy: each pack the policy blocks is a
+          violation (blockedPackNames); a required pack the source lacks is not one, since the clone
+          installs it, and is listed in missingPackNames for that install; build the
+          PolicyEvaluationResult with compliant true exactly when no pack is blocked (a lacking
+          required pack never makes it false), the mode, both lists and human-readable messages (a
+          warn-mode finding among them), every other list empty. No side effects
+        type: local
+      - stepNumber: 8
+        description: Return the policy evaluation result
+        type: return
+        outcome: policy evaluation result
+status: complete
+createdAt: '2026-07-09T20:50:11.443Z'
+updatedAt: '2026-12-14T07:42:05.004Z'

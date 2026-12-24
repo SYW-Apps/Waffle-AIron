@@ -3,8 +3,9 @@ id: project_change
 name: ProjectChange
 description: >-
   One change to the bound project's own settings in .wai/project.yaml (sdd_configure_project): every
-  field it states is written, every field it leaves out is kept. Members, externals, network,
-  practices and rules have their own tools.
+  field it states is written, every field it leaves out is kept. Members, externals, network and
+  rules have their own tools; a practice is selected for the whole project here, and for a session
+  with sdd_use_practices.
 fields:
   - name: name
     type: string
@@ -42,7 +43,30 @@ fields:
     type: CompositionConfig
     description: The composition policy, replacing the stored one
     optional: true
+  - name: usePractices
+    type: list<string>
+    description: >-
+      Practice entries to add to practices.use (the whole project), each written once and appended
+      after the entries already there; an entry already present is kept where it is. A `!<id>` entry
+      drops an inherited practice as everywhere in the selection
+    optional: true
+  - name: stages
+    type: list<StageDeclaration>
+    description: >-
+      The stage ladder, replacing the stored one (an empty list removes it, leaving dev alone).
+      Judged before it is written (ProjectConfig.ladderProblems): a reorder, a missing or moved dev,
+      a duplicate, or a stage without a branch in a git repository is refused. Outside the approval:
+      no re-lock.
+    optional: true
+  - name: history
+    type: HistorySettings
+    description: >-
+      Dev's history settings, each field stated replacing the stored one and each left out kept.
+      logEntries and checkpoints are at least 1. On a hosting server only checkpoints may be stated:
+      log and logEntries are refused there, since a hosted project's history is the instance audit,
+      which follows the instance's audit policy. Outside the approval: no re-lock.
+    optional: true
 methods: []
 sourcePath: src/models/project.ts
 createdAt: '2026-11-14T16:08:59.781Z'
-updatedAt: '2026-11-14T16:13:07.898Z'
+updatedAt: '2026-12-19T23:52:30.213Z'

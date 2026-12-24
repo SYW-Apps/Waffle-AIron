@@ -1,0 +1,39 @@
+kind: value-object
+id: external_reach
+name: ExternalReach
+description: >-
+  One entry of an implementation's `reaches`, read: the catalogue entry it names and, written
+  `<id>@<version>`, the version. The declaration is the manifest line: an architecture decision,
+  judged before any narrative exists and never derived from steps.
+fields:
+  - name: system
+    type: string
+    description: The catalogue entry's id
+    optional: false
+  - name: version
+    type: string
+    description: The version label after `@`; absent when the reach names none
+    optional: true
+methods:
+  - name: read
+    signature: 'read(text: string): external_reach'
+    params:
+      - name: text
+        type: string
+        description: The reach as the implementation writes it (`postnl@v5`, `sqlite`)
+    returns: external_reach
+    description: >-
+      Read one written reach: the text before the first `@` is the entry id, the text after it the
+      version label, both trimmed; a text with no `@` names no version. Pure; never fails — an empty
+      id or version is reported by the rule that resolves it.
+    symbol: readReach
+  - name: text
+    signature: 'text(): string'
+    params: []
+    returns: string
+    description: 'The reach written back: `<system>@<version>`, or the id alone when it names no version.'
+    symbol: reachText
+sourcePath: src/models/external-systems.ts
+symbol: ExternalReach
+createdAt: '2026-12-02T17:33:11.578Z'
+updatedAt: '2026-12-02T17:33:12.221Z'

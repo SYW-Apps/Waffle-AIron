@@ -1,0 +1,717 @@
+id: dev_cockpit_orchestrator_impl
+name: Dev Cockpit Orchestrator Implementation
+description: >-
+  src/server/dev-commands.ts: the dev page's review, approval settings and commands, over the core
+  adapter and the commands the CLI handed the server in its configuration.
+contract: idev_cockpit_orchestrator
+sourcePath: src/server/dev-commands.ts
+injectedParams:
+  - cfg
+methods:
+  - name: run
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Refuse outside the local development server, a command it was not handed, or while another
+          command runs
+        type: branch
+        condition: >-
+          the server has no dev commands, the command is not lock, generate or doctor, or a command
+          is already running
+        onFalseStep: 3
+      - stepNumber: 2
+        description: Refuse, naming the reason
+        type: throw
+        error: the command cannot run
+      - stepNumber: 3
+        description: Authenticate the session
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateSession
+      - stepNumber: 4
+        description: Is a member project named?
+        type: branch
+        condition: a member alias is named
+        onFalseStep: 9
+      - stepNumber: 5
+        description: Name the direct member projects
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: familyApprovals
+      - stepNumber: 6
+        description: Is it a lock of one of them?
+        type: branch
+        condition: >-
+          the command is not lock, or the alias names no direct member project (a part is approved
+          with the served project)
+        onFalseStep: 8
+      - stepNumber: 7
+        description: 'Refuse: only a direct member project''s lock runs at another root'
+        type: throw
+        error: only a direct member project can be locked from here
+      - stepNumber: 8
+        label: memberRoot
+        description: >-
+          Resolve the member's folder from the served project's member declarations: the lock runs
+          there, as `wairon lock` in that folder would
+        type: local
+      - stepNumber: 9
+        label: runIt
+        description: >-
+          Run the command the CLI handed over, at the member's folder when one is named, capturing
+          every line it prints with colour codes removed
+        type: local
+      - stepNumber: 10
+        description: Answer whether it succeeded and its output
+        type: return
+        outcome: the command's result
+  - name: approval
+    narrative:
+      - stepNumber: 1
+        description: Refuse outside the local development server
+        type: branch
+        condition: the server is not the local development server
+        onFalseStep: 3
+      - stepNumber: 2
+        description: 'Refuse: the approval state is a local development server''s'
+        type: throw
+        error: not the local development server
+      - stepNumber: 3
+        description: Authenticate the session
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateSession
+      - stepNumber: 4
+        description: Resolve the served project's root, which the approval is read under
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 5
+        description: Read the lock record, for who locked and when
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: approvalRecord
+      - stepNumber: 6
+        description: 'Read what the lock says about the tree now: drifted and the moved specs'
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: approvalVerdict
+      - stepNumber: 7
+        description: Read the branch the served checkout has now
+        type: call
+        targetComponent: git_head_adapter
+        targetMethod: head
+      - stepNumber: 8
+        description: Read the served project's system spec, for the name the page heads itself with
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: loadSystemSpec
+      - stepNumber: 9
+        description: >-
+          Read each direct member project's own approval at its own root, so the page can offer its
+          lock and name the reason a member is drifted
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: familyApprovals
+      - stepNumber: 10
+        description: >-
+          Answer the approval state with the branch, the project's name, whether a human stands
+          behind the approval on record, and its member projects' own approvals
+        type: return
+        outcome: the approval state
+  - name: family
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Refuse outside the local development server, without the commands the CLI hands it, or
+          while another command runs
+        type: branch
+        condition: the server has no dev commands or a command is already running
+        onFalseStep: 3
+      - stepNumber: 2
+        description: Refuse, naming the reason
+        type: throw
+        error: the command cannot run
+      - stepNumber: 3
+        description: Authenticate the session
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateSession
+      - stepNumber: 4
+        description: >-
+          Check the command against its action's shape: the number of positional arguments, the
+          options the action takes, and that no argument or option value starts with `-`
+        type: local
+      - stepNumber: 5
+        description: Is the command malformed?
+        type: branch
+        condition: the check found a problem
+        onFalseStep: 7
+      - stepNumber: 6
+        description: Refuse, naming the problem
+        type: throw
+        error: the family command is malformed
+      - stepNumber: 7
+        description: >-
+          Run the family command the CLI handed over (one at a time, shared with run), capturing
+          every line it prints with colour codes removed; a thrown error is a failed result
+        type: local
+      - stepNumber: 8
+        description: Answer whether it succeeded and its output
+        type: return
+        outcome: the command's result
+  - name: producers
+    narrative:
+      - stepNumber: 1
+        description: Read the served project's configuration (bound to the root)
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: loadProjectConfig
+      - stepNumber: 2
+        description: No configuration, or one that cannot be read?
+        type: branch
+        condition: there is no configuration
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Answer none
+        type: return
+        outcome: no producers
+      - stepNumber: 4
+        description: >-
+          Collect every member whose location is a folder, resolved against the root, as a member
+          producer
+        type: local
+      - stepNumber: 5
+        description: >-
+          Collect every external whose source is a folder, resolved against the root, as an external
+          producer; git and hosted sources are skipped
+        type: local
+      - stepNumber: 6
+        description: Keep only producers whose .wai/ folder exists
+        type: local
+      - stepNumber: 7
+        description: Answer them
+        type: return
+        outcome: the producers
+  - name: upgradeNeed
+    narrative:
+      - stepNumber: 1
+        description: Refuse outside the local development server
+        type: branch
+        condition: the host is not the local development server
+        onFalseStep: 3
+      - stepNumber: 2
+        description: Refuse
+        type: throw
+        error: not the local development server
+      - stepNumber: 3
+        description: Authenticate the session
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateSession
+      - stepNumber: 4
+        description: Read the served project's registered root
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 5
+        description: Read the served trees an older major wrote
+        type: call
+        targetComponent: instance_upgrade
+        targetMethod: behind
+      - stepNumber: 6
+        description: Every served tree on the running major?
+        type: branch
+        condition: no tree is behind
+        onFalseStep: 8
+      - stepNumber: 7
+        description: 'Answer none: the page shows no popup'
+        type: return
+        outcome: none
+      - stepNumber: 8
+        description: >-
+          Ask git whether the served checkout has uncommitted changes (`git status --porcelain -- .`
+          at the served root, no shell), so the popup warns that the rewrite would land in the same
+          diff; git missing, no checkout or any failure reads as none
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 9
+        description: >-
+          Answer the trees, the running major, the uncommitted flag and the terminal command
+          (`upgrade` after the invocation the starting CLI handed the server, as this install spells
+          it at the served root)
+        type: return
+        outcome: DevUpgradeNeed
+  - name: upgrade
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Refuse outside the local development server, without the handed commands, or while another
+          command runs
+        type: branch
+        condition: >-
+          the host is not the local development server, it was handed no commands, or a command is
+          running
+        onFalseStep: 3
+      - stepNumber: 2
+        description: Refuse, naming the reason
+        type: throw
+        error: the command cannot run
+      - stepNumber: 3
+        description: Authenticate the session
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateSession
+      - stepNumber: 4
+        description: Read the served project's registered root
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 5
+        description: Read the served trees an older major wrote
+        type: call
+        targetComponent: instance_upgrade
+        targetMethod: behind
+      - stepNumber: 6
+        description: Nothing to upgrade?
+        type: branch
+        condition: no tree is behind
+        onFalseStep: 8
+      - stepNumber: 7
+        description: 'Refuse: there is nothing to upgrade'
+        type: throw
+        error: every served tree is on the running major
+      - stepNumber: 8
+        description: >-
+          Run the upgrade the CLI handed over at the served root, one command at a time: the report
+          when asked, otherwise applied unattended (the page's button is the confirmation),
+          capturing every line it prints with colour codes removed; a thrown error is a failed
+          result
+        type: local
+      - stepNumber: 9
+        description: Was it applied and did it succeed?
+        type: branch
+        condition: it was not a report and it succeeded
+        onFalseStep: 11
+      - stepNumber: 10
+        description: >-
+          Register the served family again from the upgraded declarations (idempotent), so the page
+          reloads onto the upgraded tree without a restart
+        type: call
+        targetComponent: local_dev_registration
+        targetMethod: register
+      - stepNumber: 11
+        description: Answer whether it succeeded and its output
+        type: return
+        outcome: the command's result
+  - name: openSource
+    narrative:
+      - stepNumber: 1
+        description: Refuse outside the local development server
+        type: branch
+        condition: the host is not the local development server
+        onFalseStep: 3
+      - stepNumber: 2
+        description: Refuse
+        type: throw
+        error: not the local development server
+      - stepNumber: 3
+        description: Authenticate the session
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateSession
+      - stepNumber: 4
+        description: Read the served project's registered root
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 5
+        description: >-
+          Resolve the file against the served root: refused when it is absolute, escapes the root
+          once resolved (symbolic links followed), or is not a file on disk
+        type: local
+      - stepNumber: 6
+        description: Refused?
+        type: branch
+        condition: the file was refused
+        onFalseStep: 8
+      - stepNumber: 7
+        description: Answer opened false with the reason
+        type: return
+        outcome: not opened
+      - stepNumber: 8
+        description: >-
+          Choose the editor: the command WAIRON_EDITOR names (its words split, the file and line
+          appended as `<file>:<line>`), else `code -g <file>:<line>`; the file passed as one
+          argument, never through a shell
+        type: local
+      - stepNumber: 9
+        description: >-
+          Start the editor and leave it running, waiting until it started or was refused (the
+          command is not found)
+        type: call
+        targetComponent: process_adapter
+        targetMethod: startChecked
+      - stepNumber: 10
+        description: >-
+          Answer opened true with the editor, or opened false with the reason naming WAIRON_EDITOR
+          when no editor could be started
+        type: return
+        outcome: DevOpenResult
+  - name: review
+    narrative:
+      - stepNumber: 1
+        description: Refuse outside the local development server
+        type: branch
+        condition: the server is not the local development server
+        onFalseStep: 3
+      - stepNumber: 2
+        description: 'Refuse: the review is a local development server''s'
+        type: throw
+        error: not the local development server
+      - stepNumber: 3
+        description: Authenticate the session
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateSession
+      - stepNumber: 4
+        description: Resolve the served project's root
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 5
+        description: Is a member project named?
+        type: branch
+        condition: a member alias is named
+        onFalseStep: 10
+      - stepNumber: 6
+        description: Name the direct member projects
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: familyApprovals
+      - stepNumber: 7
+        description: Does the alias name one of them?
+        type: branch
+        condition: the alias names no direct member project
+        onFalseStep: 9
+      - stepNumber: 8
+        description: Refuse an alias that names no direct member project
+        type: throw
+        error: no member project of that alias
+      - stepNumber: 9
+        description: >-
+          Bind the member's root, its folder from the served project's member declarations: its
+          review is read there
+        type: local
+      - stepNumber: 10
+        label: read
+        description: Compute the approval identity of the design as it stands at the bound root
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: computeApprovalId
+      - stepNumber: 11
+        description: Read what changed since the human last approved or locked
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: changedSinceReview
+      - stepNumber: 12
+        description: >-
+          Digest every own spec file of the tree as it stands at the bound root, as an approval keys
+          them, so each added or changed spec carries its current design digest
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: captureApprovedSpecs
+      - stepNumber: 13
+        description: >-
+          Read the lock readiness of that identity, with the settings and the reviews (the agent
+          review's verdict derived against the review gate)
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: lockReadiness
+      - stepNumber: 14
+        description: Read the component specs, to map a changed component file to its component
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: loadComponentSpecs
+      - stepNumber: 15
+        description: >-
+          Read the implementation specs, to map a changed contract or implementation file to the
+          component it belongs to
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: loadImplementationSpecs
+      - stepNumber: 16
+        description: >-
+          Map each changed or added spec path to the component it belongs to (the component's own
+          file, its contract's, its implementation's), in the nested and the flat layout alike, for
+          the canvas to mark
+        type: local
+      - stepNumber: 17
+        description: >-
+          Answer the review state, with the digest of each added or changed spec (keyed as the diff
+          names it), tagged with the member's alias when one was named
+        type: return
+        outcome: the review state
+  - name: approve
+    narrative:
+      - stepNumber: 1
+        description: Refuse outside the local development server
+        type: branch
+        condition: the server is not the local development server
+        onFalseStep: 3
+      - stepNumber: 2
+        description: 'Refuse: approving is a local development server''s'
+        type: throw
+        error: not the local development server
+      - stepNumber: 3
+        description: Authenticate the session
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateSession
+      - stepNumber: 4
+        description: Resolve the served project's root
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 5
+        description: Is a member project named?
+        type: branch
+        condition: a member alias is named
+        onFalseStep: 10
+      - stepNumber: 6
+        description: Name the direct member projects
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: familyApprovals
+      - stepNumber: 7
+        description: Does the alias name one of them?
+        type: branch
+        condition: the alias names no direct member project
+        onFalseStep: 9
+      - stepNumber: 8
+        description: Refuse an alias that names no direct member project
+        type: throw
+        error: no member project of that alias
+      - stepNumber: 9
+        description: 'Bind the member''s root: it is approved there'
+        type: local
+      - stepNumber: 10
+        label: approveIt
+        description: Compute the approval identity of the design as it stands at the bound root
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: computeApprovalId
+      - stepNumber: 11
+        description: >-
+          Record the human's approval of that identity (refused, naming each blocking finding, while
+          agent review is on and the agent review of this identity names an open finding at or above
+          the review gate)
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: approveDesign
+      - stepNumber: 12
+        description: Answer the approval
+        type: return
+        outcome: the approval
+  - name: settings
+    narrative:
+      - stepNumber: 1
+        description: Refuse outside the local development server
+        type: branch
+        condition: the server is not the local development server
+        onFalseStep: 3
+      - stepNumber: 2
+        description: 'Refuse: the settings are a local development server''s'
+        type: throw
+        error: not the local development server
+      - stepNumber: 3
+        description: Authenticate the session
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateSession
+      - stepNumber: 4
+        description: Resolve the served project's root
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 5
+        description: Read the settings in force for it
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: approvalSettings
+      - stepNumber: 6
+        description: Answer them
+        type: return
+        outcome: the settings
+  - name: configure
+    narrative:
+      - stepNumber: 1
+        description: Refuse outside the local development server
+        type: branch
+        condition: the server is not the local development server
+        onFalseStep: 3
+      - stepNumber: 2
+        description: 'Refuse: the settings are a local development server''s'
+        type: throw
+        error: not the local development server
+      - stepNumber: 3
+        description: Authenticate the session
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateSession
+      - stepNumber: 4
+        description: Resolve the served project's root
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 5
+        description: Change the settings at the level asked for
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: configureApproval
+      - stepNumber: 6
+        description: Answer the settings now in force
+        type: return
+        outcome: the settings
+  - name: origin
+    narrative:
+      - stepNumber: 1
+        description: Refuse outside the local development server
+        type: branch
+        condition: the server is not the local development server
+        onTrueStep: 2
+        onFalseStep: 3
+      - stepNumber: 2
+        description: 'Refuse: the origin tab is a local development server''s'
+        type: throw
+        error: not the local development server
+      - stepNumber: 3
+        description: Authenticate the session
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateSession
+      - stepNumber: 4
+        description: Resolve the served project's root
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 5
+        description: >-
+          Bind that root outside any hosted binding (no hosted record lookup), and read the origin
+          diff there, with the field view when asked
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: diffOrigin
+      - stepNumber: 6
+        description: Answer the report
+        type: return
+        outcome: the origin report
+  - name: ruleFindings
+    narrative:
+      - stepNumber: 1
+        description: Refuse outside the local development server
+        type: branch
+        condition: the server is not the local development server
+        onFalseStep: 3
+      - stepNumber: 2
+        description: 'Refuse: ruling on findings is a local development server''s'
+        type: throw
+        error: not the local development server
+      - stepNumber: 3
+        description: Authenticate the session
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateSession
+      - stepNumber: 4
+        description: Resolve the served project's root
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 5
+        description: Is a member project named?
+        type: branch
+        condition: a member alias is named
+        onFalseStep: 10
+      - stepNumber: 6
+        description: Name the direct member projects
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: familyApprovals
+      - stepNumber: 7
+        description: Does the alias name one of them?
+        type: branch
+        condition: the alias names no direct member project
+        onFalseStep: 9
+      - stepNumber: 8
+        description: Refuse an alias that names no direct member project
+        type: throw
+        error: no member project of that alias
+      - stepNumber: 9
+        description: 'Bind the member''s root: its agent review is ruled on there'
+        type: local
+      - stepNumber: 10
+        label: ruleThem
+        description: Compute the approval identity of the design as it stands at the bound root
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: computeApprovalId
+      - stepNumber: 11
+        description: >-
+          Rule on the findings of the agent review of that identity recorded at reviewedAt (the one
+          the page showed), with the rulings and undo as given, the ruler this machine's approver
+          and the settings this machine's (refused, writing nothing, with no agent review, one of an
+          earlier design or one a newer review replaced, or a position it does not hold)
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: ruleFindings
+      - stepNumber: 12
+        description: Answer the review as now stored
+        type: return
+        outcome: the review
+  - name: findings
+    narrative:
+      - stepNumber: 1
+        description: Refuse outside the local development server
+        type: branch
+        condition: the server is not the local development server
+        onFalseStep: 3
+      - stepNumber: 2
+        description: 'Refuse: the findings read is a local development server''s'
+        type: throw
+        error: not the local development server
+      - stepNumber: 3
+        description: Authenticate the session
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateSession
+      - stepNumber: 4
+        description: Resolve the served project's root and bind it for the call that follows
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 5
+        description: >-
+          Run the as-complete gate off the serving thread, so other requests (an Approve) keep being
+          answered while it runs
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: validateAsCompleteAsync
+      - stepNumber: 6
+        description: Answer its findings
+        type: return
+        outcome: the validation result
+lint:
+  allow:
+    - code: HIDDEN_STATE
+      reason: >-
+        The one-command-at-a-time guard: a process-local in-flight flag set and cleared around one
+        command run, never read after it ends, and meaningless across processes. No domain state:
+        nothing to store, list or recover.
+      evidence:
+        - >-
+          src/server/dev-commands.ts:128 `let running = false`; set true at :146 and :444, reset at
+          :153 and :452, and tested at :143, :311, :429, :484 to refuse a second command.
+status: complete
+createdAt: '2026-11-07T02:41:56.569Z'
+updatedAt: '2026-12-21T19:05:05.220Z'

@@ -1,0 +1,138 @@
+id: iweb_session_store
+name: Web Session Store Interface
+description: >-
+  Private store contract for browser sessions. The store owns state only; callers should use
+  web_session_repository unless they are the owned registry or index.
+component: web_session_store
+methods:
+  - name: load
+    description: >-
+      Read web-sessions.json fresh (no in-memory copy). A missing file yields an empty set; an
+      unreadable file or structurally invalid JSON fails with a storage error naming the path.
+    signature: 'load(): list<WebSession>'
+    returns: list<WebSession>
+    params: []
+  - name: update
+    description: >-
+      Read the browser-session set fresh and persist what the change makes of it, holding the file's
+      write lock (file_write_lock) across both, so a writer in another process that reads and writes
+      the same file in between is never lost (a sign-in is not erased by another process's touch or
+      prune); a change that throws writes nothing; a file that exists but cannot be read or parsed
+      throws. Answers the set written.
+    signature: 'update(change: (sessions: WebSession[]) => WebSession[]): WebSession[]'
+    returns: list<WebSession>
+    effect: write
+  - name: create
+    description: >-
+      Persist a new browser session (stamping id/createdAt/expiresAt as needed) and return the
+      stored session.
+    signature: 'create(session: WebSession): WebSession'
+    returns: WebSession
+    params:
+      - name: session
+        type: WebSession
+    guarantees:
+      - atomic
+    effect: write
+    previousNames:
+      - iweb_session_registry.create
+  - name: touch
+    description: >-
+      Update one session's lastSeenAt activity timestamp, preserving all other fields; a missing id
+      is a no-op.
+    signature: 'touch(id: string, lastSeenAt: string): void'
+    returns: void
+    params:
+      - name: id
+        type: string
+      - name: lastSeenAt
+        type: string
+    guarantees:
+      - atomic
+    effect: write
+    previousNames:
+      - iweb_session_registry.touch
+  - name: remove
+    description: Remove one session by id (sign-out); a missing id is a no-op.
+    signature: 'remove(id: string): void'
+    returns: void
+    params:
+      - name: id
+        type: string
+    guarantees:
+      - atomic
+    effect: write
+    previousNames:
+      - iweb_session_registry.remove
+  - name: pruneExpired
+    description: >-
+      Delete every session whose expiresAt is at or before the supplied instant and return the
+      number removed.
+    signature: 'pruneExpired(now: string): int'
+    returns: int
+    params:
+      - name: now
+        type: string
+    guarantees:
+      - atomic
+    effect: write
+    previousNames:
+      - iweb_session_registry.pruneExpired
+  - name: removeAllForSubject
+    description: >-
+      Remove every session belonging to the given user id and return the number removed; used for
+      correlated revocation when a user is deactivated so no live browser session outlives the
+      deactivation. A user with no sessions is a no-op returning zero.
+    signature: 'removeAllForSubject(userId: string): int'
+    returns: int
+    params:
+      - name: userId
+        type: string
+    guarantees:
+      - atomic
+    effect: write
+    previousNames:
+      - iweb_session_registry.removeAllForSubject
+  - name: renew
+    description: >-
+      Record one successful renewal on a session: its renewAt, its refresh token when the renewal
+      rotated it, and its refreshed subject, persisting the complete set durably then refreshing the
+      owned store. A session gone meanwhile (signed out) is left gone.
+    signature: 'renew(id: string, renewal: SessionRenewal): void'
+    returns: void
+    params:
+      - name: id
+        type: string
+        description: The session id
+      - name: renewal
+        type: SessionRenewal
+        description: What the renewal changes
+    guarantees:
+      - atomic
+    effect: write
+    previousNames:
+      - iweb_session_registry.renew
+lint:
+  allow:
+    - code: UNUSED_METHOD
+      at: load
+      reason: >-
+        The read-through store's hydration is called by the repository FACADE, not by a member:
+        every exported facade function in src/server/websessions.ts constructs the store, calls
+        load(), and only then forwards to the registry or index. A Repository facade narrative is
+        held to a single call step (FACADE_FORWARDING), so that hydration call has nowhere to live
+        in the model and load has no modelled caller. Modelling the hydration as a facade method of
+        its own that forwards to the read-back (or letting the facade doctrine carry a
+        hydrate-then-forward pair) is the decision owed; declaring a call from the registry or index
+        would be declaring one the code does not make.
+      evidence:
+        - >-
+          sdd_find_references web_session_store.load: 0 design refs; only syntactic code imports
+          (web-session.ts, auth.ts, identity.ts)
+        - >-
+          code: src/server/websessions.ts:296, :303 (getWebSessionById, listWebSessionsBySubject)
+          and :315 (listDueWebSessions) do new WebSessionStore(dataDir); store.load(); return new
+          WebSessionIndex(store)... - facade calls load() then forwards
+status: complete
+createdAt: '2026-07-11T11:32:40.618Z'
+updatedAt: '2026-12-23T21:50:09.693Z'

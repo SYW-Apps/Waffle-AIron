@@ -1,0 +1,582 @@
+id: iproject_lifecycle_orchestrator
+name: Project Lifecycle Orchestrator Interface
+description: >-
+  Project lifecycle contract over MCP, CLI, or UI: initialization (execute-primary: every method
+  authenticates the caller credential and resolves the caller's permission - yes executes the action
+  directly, approval creates a pending ApprovalRequest, the security exception, no raises Forbidden;
+  approved requests auto-execute on decision) and the lock, which is an ACTION and never an approval
+  request: a design is approved on its review page (reviewProject, approveDesign, recordAgentReview,
+  ruleFindings, readiness) under the approval settings hosted for the project, and the lock carries
+  out that approval when it is ready.
+component: project_lifecycle_orchestrator
+methods:
+  - name: initializeProject
+    description: >-
+      Execute-primary project initialization. Authenticate the caller, validate the
+      ProjectInitRequest structurally, evaluate it against the active instance pack policy
+      (enforce-mode violations reject immediately; warn-mode findings ride the summary), then
+      resolve the caller's project:create permission over the required owner unit: yes -> initialize
+      the project directly via the policy orchestrator's pre-authorized executeApprovedInit and
+      return a completed ProjectActionOutcome; approval -> create a pending project:init
+      ApprovalRequest and return a pending-approval outcome; no -> Forbidden.
+    signature: 'initializeProject(credential: string, request: ProjectInitRequest): ProjectActionOutcome'
+    returns: ProjectActionOutcome
+    params:
+      - name: credential
+        type: string
+      - name: request
+        type: ProjectInitRequest
+    guarantees:
+      - atomic
+  - name: lockProject
+    description: >-
+      Project lock - an action that carries out an approval, never a request for one. Authenticate
+      the caller; they need approval:decide over the project's OWN record, or project:write at the
+      project rung (a subsystem's yes never reaches a whole-tree action: when the caller is a writer
+      only, a subsystem rule denying them write on any subsystem of the project refuses the lock,
+      naming each subsystem and the rung that decided it). The tree is validated the way the lock
+      would validate it (hosted_lock.assertApprovable): validation errors refuse, naming the error
+      count and each code; warnings do not block. `agent` is the label of the agent whose MCP call
+      runs the lock (the data plane's sdd_lock passes it); a human's lock from the CLI or the web
+      page passes none. A human holding approval:decide approves as they lock, as a local `wairon
+      lock` does: the design as it stands is locked with them as approver, and no review is
+      required. Every other lock (an agent's, or a writer's without approval:decide) requires the
+      approval the project's hosted settings ask for (hosted_lock.requireApproval, the caller's
+      token or session id as the session): not approved refuses with an error naming each missing
+      piece, executing nothing; approved locks through the pre-authorized hosted_lock.execute,
+      expecting the identity it was approved for, as approver the human who approved on the review
+      page under approver human, or the agent's own label with source agent under approver agent,
+      recording the agent's label as lockedVia when an agent ran it. Audits, and answers a completed
+      ProjectActionOutcome carrying the lock record. A member is a record of its own, so locking a
+      member is locking its record.
+    signature: 'lockProject(credential: string, projectId: string, agent?: string): ProjectActionOutcome'
+    returns: ProjectActionOutcome
+    params:
+      - name: credential
+        type: string
+      - name: projectId
+        type: string
+      - name: agent
+        type: string
+        description: >-
+          The label of the agent whose MCP call runs the lock; none for a human's lock from the CLI
+          or the web page
+        optional: true
+    guarantees:
+      - atomic
+  - name: getApprovalStatus
+    description: >-
+      Authenticate the caller, lazily expire overdue pending requests, then return one approval
+      request visible only to its original requester (matching subject or requesting token id) or to
+      a caller whose resolved approval:decide permission over the request's project is yes; never
+      exposes unrelated requests.
+    signature: 'getApprovalStatus(credential: string, requestId: string): ApprovalRequest'
+    returns: ApprovalRequest
+    params:
+      - name: credential
+        type: string
+      - name: requestId
+        type: string
+  - name: listPendingRequests
+    description: >-
+      Authenticate the caller, gather the permission world, expire overdue pending requests, then
+      list pending approval requests the caller may decide: an instance-admin sees all; otherwise a
+      request is included only when the caller's resolved approval:decide permission over the
+      request's project is yes. Optionally narrowed to one project.
+    signature: 'listPendingRequests(credential: string, projectId?: string): list<ApprovalRequest>'
+    returns: list<ApprovalRequest>
+    params:
+      - name: credential
+        type: string
+      - name: projectId
+        type: string
+        optional: true
+  - name: decideRequest
+    description: >-
+      Authenticate the caller and resolve their approval:decide permission over the decided
+      request's project (must be yes; a project:init or project:clone request carries no projectId,
+      so only an instance admin decides it); reject self-approval (decidedBy MUST differ from
+      requestedBy - a yes-permission caller executes directly and never enters the approval path, so
+      this guard cannot deadlock); record the approve/deny decision, which is refused for a request
+      no longer pending (a withdrawn one included); then AUTO-EXECUTE an approved request
+      immediately through the pre-authorized entrypoint of its kind (project:init ->
+      executeApprovedInit, project:clone -> executeApprovedClone) and mark it completed. Audit at
+      security level. Any failure at execution leaves the approval approved, not completed
+      (retryable via executeApprovedRequest).
+    signature: 'decideRequest(credential: string, decision: ApprovalDecision): ApprovalRequest'
+    returns: ApprovalRequest
+    params:
+      - name: credential
+        type: string
+      - name: decision
+        type: ApprovalDecision
+    guarantees:
+      - atomic
+  - name: executeApprovedRequest
+    description: >-
+      Authenticate the caller credential, authorize the original requester or an instance-admin,
+      require the request to be approved and unexpired, then dispatch by kind: project:init to the
+      policy orchestrator's pre-authorized executeApprovedInit (which enforces pack policy,
+      provisions the project via the admin plane, applies required/default packs, and records the
+      profile selection), project:clone to its pre-authorized executeApprovedClone; mark the
+      approval completed, and audit the execution at security level. Rejects pending, denied,
+      expired, completed, cancelled, or unauthorized requests, and any other kind (a lock is no
+      request: it is an action).
+    signature: 'executeApprovedRequest(credential: string, requestId: string): string'
+    returns: string
+    params:
+      - name: credential
+        type: string
+      - name: requestId
+        type: string
+  - name: awaitApproval
+    description: >-
+      Long-poll for a decision so an MCP agent can wait then continue: authenticate the caller (only
+      the original requester may await), then block server-side re-reading the request until it
+      leaves pending status (approved/denied/completed/expired) or the timeout elapses, and return
+      the request in its current state. Pairs with decideRequest's auto-execute so an approved
+      request returns already completed.
+    signature: >-
+      awaitApproval(credential: string, requestId: string, timeoutSeconds: int): async
+      ApprovalRequest
+    returns: async ApprovalRequest
+    params:
+      - name: credential
+        type: string
+      - name: requestId
+        type: string
+      - name: timeoutSeconds
+        type: int
+  - name: withdrawRequest
+    description: >-
+      The requester withdraws their own PENDING approval request. Authenticate the caller, lazily
+      expire overdue pending requests, and require the caller to be the request's original requester
+      (matching subject or requesting token id) - anyone else is refused, an approver included,
+      whose path is decideRequest. The withdrawal is one atomic write in the approval repository
+      that moves the request to cancelled only if it is still pending at that moment: one already
+      decided, completed, expired or cancelled is refused naming its status, and a decision racing
+      the withdrawal either lands first (the withdrawal is refused) or is refused as not pending.
+      The cancelled request carries an executionSummary stating it was withdrawn by the requester
+      and the optional reason; nothing is executed. A later decideRequest on it is refused, and
+      getApprovalStatus shows it as cancelled with that summary. Audit at security level.
+    signature: 'withdrawRequest(credential: string, requestId: string, reason?: string): ApprovalRequest'
+    returns: ApprovalRequest
+    params:
+      - name: credential
+        type: string
+      - name: requestId
+        type: string
+      - name: reason
+        type: string
+        description: Why the requester withdraws it, recorded on the cancelled request
+        optional: true
+    guarantees:
+      - atomic
+  - name: reviewProject
+    description: >-
+      What the human reviewing a hosted project's design is shown, as the dev page shows it locally:
+      authenticate the caller and require project:read over the project; compute the approval
+      identity, read what changed since a human last approved or locked with each added or changed
+      spec's current design digest, read the lock readiness of that identity under the project's
+      hosted approval settings (the agent review's verdict derived against its review gate), and map
+      each changed or added spec path to the component it belongs to for the canvas to mark (as
+      dev_cockpit_orchestrator.review does). A read; not audited.
+    signature: 'reviewProject(credential: string, projectId: string): DevReviewState'
+    returns: DevReviewState
+    params:
+      - name: credential
+        type: string
+      - name: projectId
+        type: string
+        description: The hosted record id (a member is its own record)
+    effect: read
+  - name: approveDesign
+    description: >-
+      The human's Approve of a hosted design as it stands: approving is deciding, so authenticate
+      the caller and require approval:decide over the project's OWN record (never project:write);
+      read the project's hosted approval settings, capture the approval identity and record it as
+      approved through the core review under those settings, naming the caller's authenticated
+      subject as the reviewer with source hosted (refused, naming each blocking finding, while agent
+      review is on and the agent review of this identity names an open finding at or above the
+      project's review gate). Nothing is validated or locked here: the lock does that, and refuses a
+      design that moved after this approval. Audited at security level.
+    signature: 'approveDesign(credential: string, projectId: string): DesignReview'
+    returns: DesignReview
+    params:
+      - name: credential
+        type: string
+      - name: projectId
+        type: string
+    guarantees:
+      - atomic
+    effect: write
+  - name: recordAgentReview
+    description: >-
+      Record an agent reviewer's report on the hosted design as it stands (what sdd_review does on
+      the data plane): authenticate the caller and require project:write over the project; read the
+      project's hosted approval settings and refuse with AGENT_REVIEW_NOT_ENABLED when they ask for
+      no agent review; capture the approval identity and record the report, the reviewer's label and
+      the session through the core review under those settings, which refuses a finding that carries
+      a ruling (REVIEW_RULING_SENT: a reviewer never sends one), carries the human's rulings from
+      the previous review onto findings repeated unchanged, stores the findings in display order,
+      derives the verdict from them against the project's review gate (the reviewer gives none) and
+      refuses a report naming no claim as checked and none as unchecked. Answers the review with the
+      gate it was judged against, so the answer can mark the blocking findings. Audited.
+    signature: >-
+      recordAgentReview(credential: string, projectId: string, report: ReviewReport, reviewerLabel:
+      string, session: string): RecordedReview
+    returns: RecordedReview
+    params:
+      - name: credential
+        type: string
+      - name: projectId
+        type: string
+      - name: report
+        type: ReviewReport
+        description: The review's findings, what it checked and what it left unchecked
+      - name: reviewerLabel
+        type: string
+        description: >-
+          The reviewing agent's own label; empty, the caller's token (agent token <id>, or agent
+          when the caller holds no token)
+      - name: session
+        type: string
+        description: >-
+          The id of the session recording it; empty, the caller's token id (unknown session when the
+          caller holds no token)
+    effect: write
+    findings: []
+  - name: readiness
+    description: >-
+      Whether the lock may run for the hosted design as it stands, and what is missing: authenticate
+      the caller and require project:read over the project; capture the approval identity and read
+      the lock readiness of it under the project's hosted approval settings, the session (when
+      given) reported against a review it recorded. With timeoutSeconds it waits, re-reading until
+      the design is ready, its review series stops while the latest agent review asks for changes
+      (the human decides then), or the time elapses (what sdd_await_review does on the data plane);
+      without, one read. A read, with one deliberate exception: while it waits, once the human holds
+      the next step, it raises one review notice (an inbox entry for the recipients, an audit event,
+      and a post to the project's or instance's webhook), at most once per call and once per
+      project, identity and kind across calls. A reader may cause it on purpose: the agent waiting
+      with a read-only key is exactly who the notice is for, and it reaches only the people the
+      project's settings or permissions name. A notice that fails never fails the wait.
+    signature: >-
+      readiness(credential: string, projectId: string, session?: string, timeoutSeconds?: int):
+      async LockReadiness
+    returns: async LockReadiness
+    params:
+      - name: credential
+        type: string
+      - name: projectId
+        type: string
+      - name: session
+        type: string
+        description: The session asking to lock, so a review it recorded itself is reported as such
+        optional: true
+      - name: timeoutSeconds
+        type: int
+        description: >-
+          How long to wait for the design to become ready, in seconds, at most 300 (a longer one is
+          cut to 300); none reads once
+        optional: true
+    effect: read
+  - name: cloneProject
+    description: >-
+      sdd_host_clone_project: make a new hosted project from a hosted project's design,
+      execute-primary like initializeProject. The caller is authenticated; the request is validated
+      (id grammar, owner unit named) and an id already in use is refused; the caller needs
+      project:read over the source, and an unknown and an unreadable source get the same refusal, so
+      it never says whether a record exists. The source's packs are then evaluated against the
+      active pack policy (project_policy_orchestrator.evaluateCloneRequest): under an enforcing
+      policy (block) a non-compliant clone is refused before it runs or files a request; warn-mode
+      findings go into a pending request's summary, so its decider sees them, as an init request
+      carries its own. project:create over the owner unit decides: yes clones now
+      (project_policy_orchestrator.executeApprovedClone) and completes with the clone result, which
+      names any required pack the instance could not resolve; no raises Forbidden; approval files a
+      pending project:clone request carrying the request and, like an init's, no projectId, so only
+      an instance admin decides it: that admin's approval is the authority the later execution runs
+      on, the requester's read over the source having been checked when the request was filed.
+      Audited like an init.
+    signature: 'cloneProject(credential: string, request: project_clone_request): ProjectActionOutcome'
+    returns: ProjectActionOutcome
+    params:
+      - name: credential
+        type: string
+      - name: request
+        type: project_clone_request
+    effect: write
+  - name: promoteStage
+    description: >-
+      Promote a hosted project's stage, or revert it, or answer its dry run. Authenticate the
+      caller; they need stage:promote, resolved yes, over the project's own record and over every
+      member record of its family subtree, at every depth, since a family root's promotion moves its
+      whole family with it (`approval` refuses as `no` does: a promotion is an action that runs no
+      approval request). The family is authorized first (authorizeFamily), before anything of it is
+      read or locked: a member record promoted alone is refused (a contained member promotes only
+      with its root), naming its parent only when the caller may promote or read the parent's
+      record, and a family holding a git-source or `../` member is refused (a hosting server neither
+      reads nor moves one). Every name in the refusal and in the outcome follows one rule: a member
+      is named (its alias, which is its parent's configuration, its project id and what happened to
+      it) when it is a direct member or the caller may promote or read its parent's record
+      (stage:promote or project:read over the record HostedStageMember.parentRecordId names,
+      resolved yes), and is otherwise counted ("and N member projects you cannot read"). A member
+      the caller may not promote refuses the promotion, executing nothing, named or counted by that
+      rule. An outcome is produced only after stage:promote resolved yes over every authorized
+      record, so every authorized member's parent is promotable and the outcome names it. Member
+      entries exist only for declarations: an entry for a declared member outside the authorized set
+      (the gate's answer that the family differs from what was authorized) is counted, never named;
+      every other entry stays named. A project id outside the authorized set that no declaration
+      stands for (authorized but no longer in the family, or recorded but no longer a member) is
+      never an entry and appears in the refusal text only as a count, never named. Who promotes is
+      classified by the call, as the lock's is: `agent` is the label of the agent whose MCP call
+      runs it (the data plane's sdd_promote_stage passes it, an attached `wairon promote --via`
+      among them), and that call always counts as an agent; a call with no agent label
+      (sdd_host_promote_stage: the human CLI's attached `wairon promote`, a CI job) counts as the
+      human approver only when the caller also holds approval:decide over the project, and otherwise
+      as an agent under its token's label. Under the project's hosted approval settings naming a
+      human approver, dev's lock must be ratified and an agent's promotion answers its dry run only.
+      The promotion runs through hosted_promotion.promote with the caller's authenticated subject as
+      promoter and the members just authorized. Each consumer the impacts read, the project's and
+      every member's, that the caller may not read (project:read over its record) is counted, never
+      named. A written promotion appends a security-level audit event naming the promoter, the agent
+      label, the stage, the version and any override reason, and each member that moved with its
+      record and version, best-effort.
+    signature: >-
+      promoteStage(credential: string, projectId: string, stage: string, version?: int, dryRun?:
+      bool, reason?: string, agent?: string): PromotionOutcome
+    returns: PromotionOutcome
+    params:
+      - name: credential
+        type: string
+      - name: projectId
+        type: string
+      - name: stage
+        type: string
+        description: The target stage
+      - name: version
+        type: int
+        description: 'A revert: the number of a version the stage held before'
+        optional: true
+      - name: dryRun
+        type: bool
+        description: Answer the promotion and its impact, writing nothing
+        optional: true
+      - name: reason
+        type: string
+        description: The override reason, kept with the promotion, to promote past the consumers it breaks
+        optional: true
+      - name: agent
+        type: string
+        description: The label of the agent whose MCP call runs the promotion; none for the human's tool
+        optional: true
+    effect: write
+  - name: stageVersions
+    description: >-
+      Authenticate the caller, require project:read over the project, and answer every stage of its
+      ladder with the version its stage store holds and all its versions
+      (hosted_promotion.versions).
+    signature: 'stageVersions(credential: string, projectId: string): list<StageHolding>'
+    returns: list<StageHolding>
+    params:
+      - name: credential
+        type: string
+      - name: projectId
+        type: string
+    effect: read
+  - name: pruneStage
+    description: >-
+      Authenticate the caller, require stage:promote over the project's own record (resolved yes),
+      and remove versions a stage does not hold now (hosted_promotion.prune); a held version
+      refuses. Appends a security-level audit event naming the caller, the stage and the numbers
+      removed, best-effort.
+    signature: >-
+      pruneStage(credential: string, projectId: string, stage: string, numbers: list<int>):
+      list<int>
+    returns: list<int>
+    params:
+      - name: credential
+        type: string
+      - name: projectId
+        type: string
+      - name: stage
+        type: string
+        description: The stage whose folder is pruned
+      - name: numbers
+        type: list<int>
+        description: The version numbers to remove
+    effect: write
+  - name: importStageVersion
+    description: >-
+      Authenticate the caller, require stage:promote over the project's own record (resolved yes;
+      `approval` refuses: an import runs no approval request), and put a stage version bundle the
+      call carries back into the project's stage store, held by no stage
+      (hosted_promotion.unpackVersion), so a promotion with that version puts it back into its
+      stage. Appends a security-level audit event naming the caller, the stage and the number,
+      best-effort.
+    signature: 'importStageVersion(credential: string, projectId: string, bundle: bytes): StageVersion'
+    returns: StageVersion
+    params:
+      - name: credential
+        type: string
+      - name: projectId
+        type: string
+      - name: bundle
+        type: bytes
+        description: The bundle file's bytes, decoded from the call's bundleBase64
+    effect: write
+  - name: authorizeFamily
+    description: >-
+      The family authorization of every hosted action a family root takes for its whole family (a
+      promotion, a checkpoint, a reset), run once the action's permission over the project resolved
+      yes and before anything of the family is read or locked. A member record acted on alone
+      refuses: a contained member moves only with its root; the refusal names its parent record only
+      when the caller may act on or read it (the permission or project:read over the parent's record
+      resolves yes), and otherwise says only that it is a member record (act on the root of its
+      family). Then the project members the action covers, at every depth of its family subtree
+      (hosted_promotion.members, which itself refuses a family holding a git-source or `../`
+      member), each needing the permission over its own record: a member the caller lacks it over
+      refuses, executing nothing, named by its alias when it has no parentRecordId or the caller may
+      act on or read the record parentRecordId names, and otherwise counted ("and N member projects
+      you cannot read"); acting on the project acts on its whole family subtree with it. Answers the
+      members, every one authorized. Writes nothing.
+    signature: >-
+      authorizeFamily(principal: Principal, projectId: string, permission: string):
+      list<HostedStageMember>
+    returns: list<HostedStageMember>
+    params:
+      - name: principal
+        type: Principal
+        description: The authenticated caller
+      - name: projectId
+        type: string
+        description: The hosted record acted on
+      - name: permission
+        type: string
+        description: >-
+          The permission each member needs: stage:promote for a promotion, project:read for a
+          checkpoint (it copies each member's design), project:write for a reset (it replaces each
+          member's design)
+    effect: read
+  - name: checkpoint
+    description: >-
+      sdd_checkpoint on a hosted project. Authenticate the caller, then by action: list needs
+      project:read over the project's own record and reads its checkpoints
+      (hosted_dev_history.checkpoints); remove needs project:write over it and removes one
+      (hosted_dev_history.remove); take needs project:write over it and project:read over every
+      member record of its family subtree (authorizeFamily with project:read, a member record taking
+      one alone refused), and takes it (hosted_dev_history.take). Why read and not write over the
+      members: a checkpoint writes only the project's own checkpoint store, outside every tree, and
+      only reads each member's design (a copy the caller may read anyway); nothing of a member
+      changes. The reset that would later write a member's design from that checkpoint needs
+      project:write over every member then. `approval` refuses as `no` does: a checkpoint runs no
+      approval request. Who takes or removes it is the caller's authenticated subject, and the via
+      is the agent label the call names, else the caller's token label when it calls with an API
+      key; a web session names neither, so no via is recorded. Every checkpoint the answer carries
+      leaves out each member entry the caller may not read, counted in its hiddenProjects. A take or
+      a remove that wrote appends a best-effort audit event (checkpoint.taken naming the checkpoint
+      and the names the cap dropped; checkpoint.removed naming it), which follows the instance's
+      audit policy, never a project setting. Answers the CheckpointAnswer.
+    signature: >-
+      checkpoint(credential: string, projectId: string, action: CheckpointAction, name?: string,
+      keep?: bool, agent?: string): CheckpointAnswer
+    returns: CheckpointAnswer
+    params:
+      - name: credential
+        type: string
+      - name: projectId
+        type: string
+      - name: action
+        type: CheckpointAction
+        description: take, list or remove
+      - name: name
+        type: string
+        description: 'take: the name (absent, the default); remove: required'
+        optional: true
+      - name: keep
+        type: bool
+        description: 'take: keep it until removed'
+        optional: true
+      - name: agent
+        type: string
+        description: The agent label the call names
+        optional: true
+    effect: write
+  - name: resetDev
+    description: >-
+      sdd_reset_dev on a hosted project. Authenticate the caller; they need project:write over the
+      project's own record and over every member record of its family subtree, at every depth, since
+      a family root's reset replaces each member's dev with it (authorizeFamily with project:write,
+      a member record reset alone refused). `approval` refuses as `no` does: a reset runs no
+      approval request, and none is owed after it, since it restores an approved state with its lock
+      record as it was recorded (the approver it names stays the one who approved it). Resets
+      through hosted_dev_history.reset, with the caller's authenticated subject as who resets and as
+      via the agent label the call names, else the caller's token label when it calls with an API
+      key; a web session names neither, so no via is recorded. A dry run is never refused for dev
+      holding changes no checkpoint holds: its discarded says the reset would drop them. A reset
+      that wrote appends a best-effort security-level audit event (dev.reset: the caller, the via
+      when there is one, the source, whether changes no checkpoint held were discarded, and each
+      member reset with it by alias and record), which follows the instance's audit policy. Answers
+      the ResetOutcome.
+    signature: >-
+      resetDev(credential: string, projectId: string, source: string, discard?: bool, dryRun?: bool,
+      agent?: string): ResetOutcome
+    returns: ResetOutcome
+    params:
+      - name: credential
+        type: string
+      - name: projectId
+        type: string
+      - name: source
+        type: string
+        description: A checkpoint's name, or <stage>@<number>
+      - name: discard
+        type: bool
+        description: Reset even when dev holds changes no checkpoint holds
+        optional: true
+      - name: dryRun
+        type: bool
+        description: Answer the reset and write nothing
+        optional: true
+      - name: agent
+        type: string
+        description: The agent label the call names
+        optional: true
+    effect: write
+  - name: ruleFindings
+    description: >-
+      A human's rulings on findings of the agent review of a hosted design as it stands (the review
+      page's Ignore and Undo): ruling is deciding, so authenticate the caller and require
+      approval:decide over the project's OWN record (never project:write: an agent reviewer acting
+      for a writer must not ignore its own findings); read the project's hosted approval settings,
+      capture the approval identity and set or (with undo) clear the rulings through the core
+      review, naming the caller's authenticated subject as the ruler with source hosted (refused,
+      writing nothing, with no agent review, one of an earlier design, or a position it does not
+      hold). Audited at security level. Answers the review as now stored, its verdict derived
+      against the project's review gate.
+    signature: >-
+      ruleFindings(credential: string, projectId: string, reviewedAt: string, rulings:
+      list<FindingRulingRequest>, undo?: bool): DesignReview
+    returns: DesignReview
+    params:
+      - name: credential
+        type: string
+      - name: projectId
+        type: string
+      - name: reviewedAt
+        type: string
+        description: >-
+          The recorded time of the agent review the human was shown and rules on; a newer review is
+          refused (RULING_REVIEW_STALE)
+      - name: rulings
+        type: list<FindingRulingRequest>
+        description: The findings to rule on, by position, each with its reason
+      - name: undo
+        type: bool
+        description: Restore the findings named instead of ignoring them
+        optional: true
+    guarantees:
+      - atomic
+    effect: write
+status: complete
+createdAt: '2026-07-16T00:08:59.412Z'
+updatedAt: '2026-12-24T01:56:42.293Z'

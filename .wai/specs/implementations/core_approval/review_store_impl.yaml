@@ -1,0 +1,133 @@
+id: review_store_impl
+name: Review Store Implementation
+description: >-
+  src/core/review-store.ts: the latest human and agent reviews, the review series and the dev server
+  announcement as YAML/JSON files under the bound project's .wai/.local/.
+contract: ireview_store
+sourcePath: src/core/review-store.ts
+methods:
+  - name: save
+    narrative:
+      - stepNumber: 1
+        description: Make sure .wai/.local/reviews/ exists
+        type: call
+        targetComponent: files_adapter
+        targetMethod: ensureDir
+      - stepNumber: 2
+        description: >-
+          Make sure .wai/.gitignore keeps .local/ out of git, adding the line when it is missing and
+          keeping every other line
+        type: local
+      - stepNumber: 3
+        description: Write the review as human.yaml or agent.yaml, by its kind, replacing the one before it
+        type: call
+        targetComponent: files_adapter
+        targetMethod: writeText
+  - name: latest
+    narrative:
+      - stepNumber: 1
+        description: Read human.yaml or agent.yaml, by the kind asked; a missing or unreadable file is none
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 2
+        description: Return the parsed review, or none when it does not parse as one
+        type: return
+        outcome: the review or none
+  - name: announceDevServer
+    narrative:
+      - stepNumber: 1
+        description: Make sure .wai/.local/ exists
+        type: call
+        targetComponent: files_adapter
+        targetMethod: ensureDir
+      - stepNumber: 2
+        description: Write dev-server.json with the URL, the process id and the time
+        type: call
+        targetComponent: files_adapter
+        targetMethod: writeText
+  - name: withdrawDevServer
+    narrative:
+      - stepNumber: 1
+        description: Read dev-server.json
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 2
+        description: >-
+          Remove it only when it names this process, so a second dev server's announcement survives
+          the first one stopping
+        type: call
+        targetComponent: files_adapter
+        targetMethod: removeFileIfPresent
+  - name: devServer
+    narrative:
+      - stepNumber: 1
+        description: Read dev-server.json; absent or unreadable is none
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 2
+        description: >-
+          Return its URL only while the process it names is alive (a signal-0 probe), so a crashed
+          server is never reported as running
+        type: return
+        outcome: the URL or none
+  - name: swap
+    narrative:
+      - stepNumber: 1
+        description: Read agent.yaml as it is stored now (absent, unreadable or unparsable reads as none)
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 2
+        description: Is it still the expected review?
+        type: branch
+        condition: no agent review is stored, or its stateId or its at differs from the ones expected
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Answer false, writing nothing
+        type: return
+        outcome: not swapped
+      - stepNumber: 4
+        description: Write the review as agent.yaml, replacing the one just read
+        type: call
+        targetComponent: files_adapter
+        targetMethod: writeText
+      - stepNumber: 5
+        description: Answer true
+        type: return
+        outcome: swapped
+  - name: series
+    narrative:
+      - stepNumber: 1
+        description: Read series.yaml; a missing or unreadable file is none
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 2
+        description: >-
+          Return the parsed series, or none when it does not parse as one (a rounds list whose every
+          round names its number, kind, identity, time and findings)
+        type: return
+        outcome: the series or none
+  - name: saveSeries
+    narrative:
+      - stepNumber: 1
+        description: Make sure .wai/.local/reviews/ exists
+        type: call
+        targetComponent: files_adapter
+        targetMethod: ensureDir
+      - stepNumber: 2
+        description: >-
+          Make sure .wai/.gitignore keeps .local/ out of git, adding the line when it is missing and
+          keeping every other line
+        type: local
+      - stepNumber: 3
+        description: Write the series as series.yaml, replacing the one before it
+        type: call
+        targetComponent: files_adapter
+        targetMethod: writeText
+status: complete
+createdAt: '2026-11-07T02:37:07.880Z'
+updatedAt: '2026-12-21T21:19:32.289Z'

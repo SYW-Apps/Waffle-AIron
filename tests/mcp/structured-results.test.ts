@@ -137,10 +137,13 @@ describe('the tools answer with data, and still with the same sentence', () => {
       replacedExisting: false,
       status: 'design',
       notices: [],
+      warnings: [],
       // A component holds no type positions, so nothing was respelled.
       respellings: [],
       // A new spec changed no stored method, so it invalidated no test.
       testsToRevisit: [],
+      // A real write touching no abstraction is not rehearsed: its findings were not checked.
+      findingsChecked: false,
     });
   }, 60_000);
 
@@ -180,7 +183,7 @@ describe('the tools answer with data, and still with the same sentence', () => {
       subsystem: 'shop', componentType: 'Orchestrator', dependencyClass: 'pure',
     });
     // Pinned, not described: this is what a client with no structured support reads.
-    expect(textOf(result)).toBe('Successfully added L2 Component Spec "Pricing" (pricing, Orchestrator).');
+    expect(textOf(result)).toMatch(/^Successfully added L2 Component Spec "Pricing" \(pricing, Orchestrator\)\.\n\nFINDINGS not checked: .*sdd_validate_tree/);
     expect(result.content).toHaveLength(1);
     expect(result.content[0].type).toBe('text');
   }, 60_000);
@@ -193,9 +196,11 @@ describe('the tools answer with data, and still with the same sentence', () => {
     const notices = result.structuredContent.notices as string[];
     // The prose block is composed FROM the same list the structure carries, so
     // the two can never disagree about what the write reported.
-    expect(textOf(result)).toBe(
+    const text = textOf(result);
+    expect(text.startsWith(
       `Successfully re-authored L2 Component Spec "Pricing" (pricing, Orchestrator).\n\nNOTICE:\n- ${notices.join('\n- ')}`,
-    );
+    )).toBe(true);
+    expect(text).toContain('FINDINGS not checked');
   }, 60_000);
 
   // -------------------------------------------------------------------------
@@ -248,6 +253,18 @@ describe('the tools answer with data, and still with the same sentence', () => {
   // -------------------------------------------------------------------------
   // A read: the spec, and the two derived markers kept apart from it
   // -------------------------------------------------------------------------
+
+  it('a deletion with no test roots says tests were not searched, and how to search them', async () => {
+    await call('sdd_define_interface', {
+      id: 'icheckout', name: 'CheckoutContract', description: 'Runs a checkout', component: 'checkout',
+      methods: [{ name: 'place', description: 'places an order', params: [], returns: 'void' }],
+    });
+    const deletion = await call('sdd_delete_spec', { kind: 'interface', id: 'icheckout', dryRun: true });
+    expect(deletion.structuredContent.testsSearched).toBe(false);
+    expect(textOf(deletion)).toContain('TESTS NOT SEARCHED');
+    expect(textOf(deletion)).toContain('declares no test roots (rules.conformance.testRoots in .wai/project.yaml)');
+    expect(textOf(deletion)).toContain('sdd_update_rules (add: {"conformance.testRoots": ["tests"]})');
+  }, 60_000);
 
   it('sdd_get_spec answers with the spec under its own key', async () => {
     const result = await call('sdd_get_spec', { kind: 'component', id: 'checkout' });

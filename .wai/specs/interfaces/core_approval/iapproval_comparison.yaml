@@ -1,0 +1,203 @@
+id: iapproval_comparison
+name: Approval Comparison Interface
+description: >-
+  The approval's arithmetic over a spec tree: what the tree digests to now, what the record says it
+  digested to when it was approved, and the difference. Every read defaults to the bound project
+  root, so a caller that has one tree passes nothing. Nothing here throws on an unapproved project —
+  a tree with no record answers null, because "never approved" and "approved and drifted" are
+  different answers and a caller has to tell them apart.
+component: approval_comparison
+methods:
+  - name: captureApprovedSpecs
+    description: >-
+      Build the per-spec digest map to write into an approval record, for the tree as it stands:
+      each spec parsed and projected to its design view — an implementation, type, component,
+      subsystem or contract through its type's designView, every other kind with its timestamps
+      dropped — canonicalized and digested, so code linkage (sourcePath, symbol, exportedVia,
+      simPath, injectedParams, conformance tiers, external links), readiness, whitespace and a no-op
+      re-save never move a digest. A contract's implements is read in one canonical form (a
+      one-entry list as its plain string, an empty list as absent), so an approval recorded over the
+      string form survives a re-save that writes the list. Keyed by the project's own spec files'
+      path from its root, and each part's under `members/<alias>/<path inside the part>`. A part
+      fetched from git is digested from the cache at its pinned commit. Every capture is an approval
+      about to be recorded (a lock, a human's approval, an agent's review), so it also keeps each
+      spec's design view under its digest (approved_view_store), for the field-level diff, and
+      prunes the views no baseline names any more: neither this capture, the lock record nor the
+      latest human approval.
+    signature: 'captureApprovedSpecs(root?: string): map<string, string>'
+    returns: map<string, string>
+    params:
+      - name: root
+        type: string
+        description: The project root being approved; the bound project when omitted
+        optional: true
+    effect: write
+  - name: diffAgainstApproval
+    description: >-
+      What differs between the tree as it stands and the approval on record, compared as design
+      digests (the one reading a format-4 record carries). Which specs were added, which changed,
+      which were removed, and which are untouched — and which only MOVED: an added path and a
+      removed one carrying the same digest are one spec whose storage moved with its content
+      unchanged (a part's folder relocating it), named in `moved` and counted among the untouched.
+      Which moved AND changed, paired by kind and id from the approved view kept here or the lock
+      commit's copy. Which changed specs no one edited (their file is the lock commit's copy byte
+      for byte, so only this build's reading moved their digest), and, when the lock commit cannot
+      be read here, why (historyGap). Null when the project has no record at all — never approved is
+      not the same as approved and drifted.
+    signature: 'diffAgainstApproval(root?: string): ApprovalDiff?'
+    returns: ApprovalDiff?
+    params:
+      - name: root
+        type: string
+        description: The project root to compare; the bound project when omitted
+        optional: true
+    guarantees:
+      - idempotent
+  - name: approvalRecord
+    description: The approval record this project carries, or null when it has none.
+    signature: 'approvalRecord(root?: string): LockRecord?'
+    returns: LockRecord?
+    params:
+      - name: root
+        type: string
+        description: The project root; the bound project when omitted
+        optional: true
+    guarantees:
+      - idempotent
+  - name: settledSpecPaths
+    description: >-
+      The spec paths the approval on record covers, as a set for membership tests. Null when there
+      is no record.
+    signature: 'settledSpecPaths(root?: string): set<string>?'
+    returns: set<string>?
+    params:
+      - name: root
+        type: string
+        description: The project root; the bound project when omitted
+        optional: true
+    guarantees:
+      - idempotent
+  - name: verdict
+    description: >-
+      What the lock says about the tree as it stands, as a line to show plus whether it is drift.
+      Silent for a project that was never approved. Takes the approvals the caller obtained from the
+      validator (validator_portal.familyApprovals), because the approval identity and the inputs are
+      judged there: the root's own entry decides drift and names what moved (the specs, else the
+      policy parts in partsMoved, else the owed project id), and lists what its build inputs owe
+      (ProjectApproval.inputs) as a separate line that is never drift; each direct member that is
+      drifted or never approved is named as the member's to lock, never as this project's drift.
+      Without approvals it reports the own-spec diff alone. Published rather than kept private
+      because every presenter needs the same answer — the terminal, the MCP status tool, the dev
+      page — and two renderings of "has this drifted" that can disagree is precisely the thing a
+      lock exists to prevent.
+    signature: 'verdict(approvals?: list<ProjectApproval>): ApprovalVerdict'
+    returns: ApprovalVerdict
+    params:
+      - name: approvals
+        type: list<ProjectApproval>
+        description: >-
+          The pin tree from validator_portal.familyApprovals: the root's own entry and its members'.
+          Omitted: no member or upgrade note.
+        optional: true
+    guarantees:
+      - idempotent
+  - name: diffAgainstSpecs
+    description: >-
+      What differs between the tree as it stands and a given per-spec digest map (a review's),
+      compared exactly as diffAgainstApproval compares against the record: added, changed, removed,
+      untouched, the specs that only moved and those that moved and changed, with the historyGap.
+      rereadOnly stays empty: the lock commit holds the locked copies, not the reviewed ones.
+    signature: 'diffAgainstSpecs(approved: map<string, string>, root?: string): ApprovalDiff'
+    returns: ApprovalDiff
+    params:
+      - name: approved
+        type: map<string, string>
+        description: The digests to compare against, keyed as captureApprovedSpecs keys them
+      - name: root
+        type: string
+        description: The project root to compare; the bound project when omitted
+        optional: true
+    guarantees:
+      - idempotent
+  - name: fieldChanges
+    description: >-
+      Which fields of each changed spec differ from its approved state, for a reviewer: for every
+      spec whose design digest differs from the given one and whose approved design view can be
+      found, the changes between that view and the spec's design view now, addressed by dotted paths
+      with names and step numbers as sdd_update_spec reports a write's changes (lists matched by
+      identity, a narrative by step), each before and after value carried whole so the reviewer
+      reads the complete old and new text. The approved view is the one this checkout keeps, else
+      the spec's file as the commit that last wrote .wai/lock.json holds it, accepted only when its
+      design digest equals the approved one (then kept here too), so a reviewer in another clone
+      sees field changes as well. A changed spec whose approved view is found neither way (moved
+      since, git missing, the lock never committed) is absent, so its caller shows that spec's
+      change at spec level only. Added and removed specs are absent too: the whole spec is the
+      change.
+    signature: 'fieldChanges(approved: map<string, string>, root?: string): map<string, list<SpecChange>>'
+    returns: map<string, list<SpecChange>>
+    params:
+      - name: approved
+        type: map<string, string>
+        description: The approved digests, keyed as captureApprovedSpecs keys them
+      - name: root
+        type: string
+        description: The project root to compare; the bound project when omitted
+        optional: true
+    guarantees:
+      - idempotent
+    effect: read
+  - name: designDigests
+    description: >-
+      The project's own spec files as they stand, each by its approval key with its kind, its id and
+      its design digest: the keys and digests captureApprovedSpecs would record, read without
+      capturing anything (no view kept, none pruned). A clone records them on both sides of the
+      copy, and the origin diff compares with them.
+    signature: 'designDigests(root?: string): map<string, spec_digest>'
+    returns: map<string, spec_digest>
+    params:
+      - name: root
+        type: string
+        description: The project root to read; the bound project when omitted
+        optional: true
+    guarantees:
+      - idempotent
+    effect: read
+  - name: designViews
+    description: >-
+      The design view of each named spec as it stands, by approval key, in the kept form the field
+      diff compares: the view a digest is computed from. A key the project does not hold, or whose
+      file does not parse, is absent.
+    signature: 'designViews(keys: list<string>, root?: string): map<string, any>'
+    returns: map<string, any>
+    params:
+      - name: keys
+        type: list<string>
+        description: The approval keys to read
+      - name: root
+        type: string
+        description: The project root to read; the bound project when omitted
+        optional: true
+    guarantees:
+      - idempotent
+    effect: read
+  - name: digestsOf
+    description: >-
+      The design digest of each spec text handed in, by its approval key: the arithmetic
+      captureApprovedSpecs applies to the files on disk (each text parsed and projected to its
+      design view, canonical form, sha256), applied to texts the caller read elsewhere, such as a
+      commit's objects. A text that does not parse is absent from the answer, which the caller reads
+      as a spec that does not hold. Reads no file.
+    signature: 'digestsOf(files: map<string, string>): map<string, string>'
+    returns: map<string, string>
+    params:
+      - name: files
+        type: map<string, string>
+        description: >-
+          Each own spec file's text, by its approval key (its path relative to the project root, a
+          part's under members/<alias>/)
+    guarantees:
+      - idempotent
+    effect: none
+status: complete
+createdAt: '2026-09-20T15:19:05.602Z'
+updatedAt: '2026-12-18T10:37:53.903Z'

@@ -28,7 +28,7 @@ fields:
     optional: true
   - name: specId
     type: string
-    description: The interface or type holding the position, once collected over a spec
+    description: The interface, type or component holding the position, once collected over a spec
     optional: true
   - name: kind
     type: TypedSpecKind
@@ -71,4 +71,4 @@ methods:
     symbol: typeProblemEnumProposal
 sourcePath: src/models/type-grammar.ts
 createdAt: '2026-10-03T22:02:56.994Z'
-updatedAt: '2026-10-05T06:47:34.626Z'
+updatedAt: '2026-12-15T02:04:16.152Z'

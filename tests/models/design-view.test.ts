@@ -1,5 +1,4 @@
 import { describe, it, expect } from 'vitest';
-import { v5it } from '../helpers/v5-reading.js';
 import type { z } from 'zod';
 import {
   ComponentSpecSchema,
@@ -15,6 +14,8 @@ import {
   componentDesignView,
   implementationDesignView,
   typeDesignView,
+  LintAllowSchema,
+  lintAllowDesignView,
 } from '../../src/models/index.js';
 
 // ---------------------------------------------------------------------------
@@ -34,6 +35,7 @@ const SCHEMAS: Array<[keyof typeof DESIGN_VIEW_FIELDS, z.AnyZodObject]> = [
   ['component', ComponentSpecSchema],
   ['subsystem', SubsystemSpecSchema],
   ['interface', InterfaceSpecSchema],
+  ['lintAllow', LintAllowSchema],
 ];
 
 describe('the design view classifies every schema field', () => {
@@ -55,7 +57,7 @@ describe('the projections drop exactly the linkage', () => {
     const impl = {
       id: 'x_impl', name: 'X', description: 'd', contract: 'ix', status: 'complete',
       sourcePath: 'src/x.ts', simPath: 'tests/sim/x.ts', router: 'handleX', injectedParams: ['config'], conformance: 'anchored',
-      technologies: ['postgres'], detail: 'full', previousIds: ['old_impl'], lint: { allow: [] }, ext: { 'a:b': 1 },
+      reaches: ['postgres'], previousIds: ['old_impl'], lint: { allow: [] }, ext: { 'a:b': 1 },
       methods: [{
         name: 'run', narrative: [{ stepNumber: 1, description: 'go', type: 'local' }], intent: 'i',
         sourcePath: 'src/run.ts', symbol: 'runIt', exportedVia: 'xRule', conformance: 'off', ext: { 'a:c': 2 },
@@ -64,7 +66,7 @@ describe('the projections drop exactly the linkage', () => {
     };
     expect(implementationDesignView(impl)).toEqual({
       id: 'x_impl', name: 'X', description: 'd', contract: 'ix',
-      technologies: ['postgres'], detail: 'full', previousIds: ['old_impl'], lint: { allow: [] }, ext: { 'a:b': 1 },
+      reaches: ['postgres'], previousIds: ['old_impl'], lint: { allow: [] }, ext: { 'a:b': 1 },
       methods: [{ name: 'run', narrative: [{ stepNumber: 1, description: 'go', type: 'local' }], intent: 'i', ext: { 'a:c': 2 } }],
     });
     // Pure: the spec itself is untouched.
@@ -84,27 +86,40 @@ describe('the projections drop exactly the linkage', () => {
     });
   });
 
-  v5it('a component loses each mount\'s via and its externalLinks, keeping portal and prefixes', () => {
-    const component = {
-      id: 'web', name: 'Web', description: 'd', subsystem: 's', componentType: 'Portal', owns: [], dependsOn: [],
-      transport: 'HTTP', invokedBy: { kind: 'entry', caller: 'Browsers', scope: 'outside' },
-      mounts: [{ portal: 'api', prefixes: ['/api'], via: 'apiRouter' }],
-      externalLinks: [{ type: 'implementation', url: 'https://example.com' }],
-      createdAt: now, updatedAt: now,
-    };
-    expect(componentDesignView(component)).toEqual({
-      id: 'web', name: 'Web', description: 'd', subsystem: 's', componentType: 'Portal', owns: [], dependsOn: [],
-      transport: 'HTTP', invokedBy: { kind: 'entry', caller: 'Browsers', scope: 'outside' },
-      mounts: [{ portal: 'api', prefixes: ['/api'] }],
-    });
-  });
-
   it('readiness leaves every view: a status never reaches the approval', () => {
     const status = { status: 'draft', createdAt: now, updatedAt: now };
     expect(implementationDesignView({ id: 'i', methods: [], ...status })).toEqual({ id: 'i', methods: [] });
     expect(componentDesignView({ id: 'c', componentType: 'Store', ...status })).toEqual({ id: 'c', componentType: 'Store' });
     expect(subsystemDesignView({ id: 's', parentSystem: 'x', ...status })).toEqual({ id: 's', parentSystem: 'x' });
     expect(interfaceDesignView({ id: 'ii', component: 'c', methods: [], ...status })).toEqual({ id: 'ii', component: 'c', methods: [] });
+  });
+
+  it('a sourced method is read as authored: what its source supplies never reaches the approval, its effect does', () => {
+    const sourced = { name: 'load', description: 'd', signatureFrom: 'geo::tile-source.load', effect: 'read' };
+    const resolved = { ...sourced, params: [{ name: 'key', type: 'geo::tile_key' }], returns: 'string', signature: 'load(key: geo::tile_key): string' };
+    const own = { name: 'own', description: 'o', params: [{ name: 'x', type: 'string' }], returns: 'void', signature: 'own(x: string): void' };
+    // Loaded (source filled in) and stored (as written) read the same.
+    expect(interfaceDesignView({ id: 'ii', component: 'c', methods: [resolved, own] })).toEqual({ id: 'ii', component: 'c', methods: [sourced, own] });
+    expect(interfaceDesignView({ id: 'ii', component: 'c', methods: [sourced, own] })).toEqual({ id: 'ii', component: 'c', methods: [sourced, own] });
+    // A producer's signature change moves nothing here; the method's own effect does.
+    const moved = { ...resolved, returns: 'bytes' };
+    expect(interfaceDesignView({ id: 'ii', methods: [moved] })).toEqual(interfaceDesignView({ id: 'ii', methods: [resolved] }));
+    expect(interfaceDesignView({ id: 'ii', methods: [{ ...resolved, effect: 'io' }] })).not.toEqual(interfaceDesignView({ id: 'ii', methods: [resolved] }));
+  });
+
+  it('an allow\'s evidence never reaches the approval; what it covers and why do', () => {
+    const allow = { code: 'UNUSED_METHOD', at: 'load', reason: 'called by the CLI', evidence: ['src/cli.ts:12 calls load'] };
+    const bare = { code: 'UNUSED_METHOD', at: 'load', reason: 'called by the CLI' };
+    expect(lintAllowDesignView(allow)).toEqual(bare);
+    const views = [implementationDesignView, typeDesignView, componentDesignView, subsystemDesignView, interfaceDesignView] as const;
+    for (const view of views) {
+      const measured = view({ id: 'x', lint: { allow: [allow] } } as Record<string, unknown>);
+      expect(measured).toEqual(view({ id: 'x', lint: { allow: [bare] } } as Record<string, unknown>));
+      expect(measured).toEqual(view({ id: 'x', lint: { allow: [{ ...allow, evidence: ['re-measured'] }] } } as Record<string, unknown>));
+      expect(measured).not.toEqual(view({ id: 'x', lint: { allow: [{ ...allow, reason: 'other' }] } } as Record<string, unknown>));
+    }
+    // The spec itself keeps its evidence.
+    expect(allow.evidence).toEqual(['src/cli.ts:12 calls load']);
   });
 
   it('reads a malformed stored spec without throwing (absent or non-array methods pass through)', () => {

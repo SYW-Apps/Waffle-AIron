@@ -1,0 +1,70 @@
+kind: value-object
+id: promotion_outcome
+name: PromotionOutcome
+description: >-
+  What the promotion gate did with one PromotionRun: the promotion the stage store made or would
+  make, the consumer impact of the released key, what happened to each project member below a family
+  root, at every depth (moved with it, left as it is, verified, or refusing), and why nothing was
+  written when nothing was.
+subsystem: sdd_core
+fields:
+  - name: stage
+    type: string
+    description: The target stage
+    optional: false
+  - name: promotion
+    type: StagePromotion
+    description: >-
+      The stage store's answer: the version the stage holds or would hold, the one it replaces,
+      whether it already held the key, whether it wrote; absent when a gate refused before the store
+      was asked
+    optional: true
+  - name: impact
+    type: StageImpact
+    description: >-
+      The consumer impact of the released key at the stage, with its note; absent when the promotion
+      was refused before it, or the stage already held the key
+    optional: true
+  - name: refusal
+    type: string
+    description: >-
+      Why the promotion was refused, with the fix: dev's design not releasable (not approved,
+      changed since, not ratified under a human approver, an input debt), a path external reading
+      dev live, a contained member promoted without its root, a git-source or `../` member or part
+      on a hosting server, the store's refusal, the root's family refused as a whole
+      (FamilyJudgement.refusal: members unreadable, the family changed since the version, or,
+      hosted, not the family authorized), which may refuse with no refusing member entry, a member
+      refusing (each named in members), broken consumers no override covers (the root's or a
+      member's), or a failed write whose moved stage records were restored. On a hosted request (the
+      run names its authorized members) the gate builds it by the hosted naming rule: a project id
+      no declaration stands for is counted, never named, and a refusing entry for a declared member
+      outside the authorized members is left out of the text and counted; the project lifecycle then
+      only takes such entries out of members and redacts unreadable consumers, never rewriting the
+      rest
+    optional: true
+  - name: answeredOnly
+    type: string
+    description: >-
+      Why only the dry run was answered although it was not refused: asked for, or the approval
+      setting makes an agent's promotion a dry run (a human promotes)
+    optional: true
+  - name: members
+    type: list<MemberPromotion>
+    description: >-
+      Every project member below a family root, at every depth in walk order (a parent before its
+      members), each with what the promotion did or would do with it (parts are their project's own
+      and absent); absent for a project with no project member, or when the promotion was refused
+      before its members were judged
+    optional: true
+  - name: notes
+    type: list<string>
+    description: >-
+      What the promotion reports without refusing: when the stage already holds the root's key, each
+      project member whose stage does not hold the release key the held version records for it (it
+      promoted alone since, ahead of its root, or its stage could not be read), named with the fix
+      to release them together; absent when there is none
+    optional: true
+methods: []
+sourcePath: src/models/stages.ts
+createdAt: '2026-12-19T02:43:16.409Z'
+updatedAt: '2026-12-19T21:37:29.145Z'

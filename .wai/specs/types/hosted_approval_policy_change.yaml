@@ -1,0 +1,17 @@
+kind: signature
+id: hosted_approval_policy_change
+name: HostedApprovalPolicyChange
+description: >-
+  What a write of the approval policy makes of the policy read fresh under the write lock: the
+  replacement. A change that throws writes nothing.
+subsystem: sdd_host
+fields: []
+methods: []
+sourcePath: src/server/approval-policy.ts
+params:
+  - name: policy
+    type: HostedApprovalPolicy?
+    description: The policy as stored, none when the file is absent
+returns: HostedApprovalPolicy
+createdAt: '2026-12-03T20:06:02.743Z'
+updatedAt: '2026-12-03T20:06:03.396Z'

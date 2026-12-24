@@ -45,65 +45,70 @@ methods:
   - name: plan
     narrative:
       - stepNumber: 1
-        description: >-
-          List the family under the root with the oldest kept step's reader, which reads every form
-          a kept major writes
+        description: Read the release this build is, whose major the plan upgrades to
         type: call
-        targetComponent: v5_to_v6_tree_step
-        targetMethod: familyRoots
+        targetComponent: installed_release_adapter
+        targetMethod: version
       - stepNumber: 2
+        description: >-
+          List the family under the root with the kept step's reader (the core reads wairon 6 spec
+          forms, which wairon 7 kept)
+        type: call
+        targetComponent: v6_to_v7_tree_step
+        targetMethod: familyRoots
+      - stepNumber: 3
         description: For each root of the family
         type: loop
         loopKind: forEach
         over: the family roots
-        endStep: 4
-      - stepNumber: 3
+        endStep: 5
+      - stepNumber: 4
         label: sorted
         description: Tell a project (its root holds a project.yaml) from a part (it holds none)
         type: call
         targetComponent: project_stamp_adapter
         targetMethod: holdsConfig
-      - stepNumber: 4
+      - stepNumber: 5
         label: stood
         description: When it is a project, read where it stands
         type: call
         targetComponent: upgrade_orchestrator
         targetMethod: standing
-      - stepNumber: 5
+      - stepNumber: 6
         description: Is a project newer than the running major, or out of the window?
         type: branch
         condition: a standing is newer or out_of_window
-        onFalseStep: 7
-      - stepNumber: 6
+        onFalseStep: 8
+      - stepNumber: 7
         description: >-
           Answer the plan refused, naming the project and the release to install; nothing is
           rehearsed
         type: return
         outcome: refused plan
-      - stepNumber: 7
-        description: >-
-          List the roots that still hold a wairon 5 form: an earlier release could commit an upgrade
-          without finishing it
-        type: call
-        targetComponent: v5_to_v6_tree_step
-        targetMethod: unfinished
       - stepNumber: 8
+        description: >-
+          List the roots that still hold a wairon 6 lock form: an earlier run could commit an
+          upgrade without finishing it
+        type: call
+        targetComponent: v6_to_v7_tree_step
+        targetMethod: unfinished
+      - stepNumber: 9
         description: >-
           A project of those standing current is an unfinished upgrade: it stands older again, at
           the step's major, marked unfinished; a part holding one marks the family top so, since a
           part finishes with the family
         type: local
-      - stepNumber: 9
+      - stepNumber: 10
         label: any
         description: Is any project older?
         type: branch
         condition: no standing is older
-        onFalseStep: 11
-      - stepNumber: 10
+        onFalseStep: 12
+      - stepNumber: 11
         description: 'Answer the plan with no steps: the family is current, its parts with it'
         type: return
         outcome: empty plan
-      - stepNumber: 11
+      - stepNumber: 12
         label: rehearse
         description: >-
           Rehearse the family: a private copy of every root's .wai and legacy .wairon folders. A
@@ -112,56 +117,60 @@ methods:
         type: call
         targetComponent: upgrade_migration_adapter
         targetMethod: rehearse
-      - stepNumber: 12
+      - stepNumber: 13
         description: Run the steps on the copy; a step's refusal ends the region
         type: try
-        endStep: 17
+        endStep: 19
         catches:
           - error: StepRefused
-            step: 24
-      - stepNumber: 13
+            step: 30
+      - stepNumber: 14
+        description: >-
+          Resolve, for each older root, the chain of steps from the major it was written at to the
+          running major
+        type: call
+        targetComponent: upgrade_chain
+        targetMethod: between
+      - stepNumber: 15
         description: >-
           For each kept step the oldest root runs, oldest first, and within it each older root that
           runs it, the top first
         type: loop
         loopKind: forEach
         over: the steps, then the roots running each
-        endStep: 16
-      - stepNumber: 14
+        endStep: 18
+      - stepNumber: 16
         description: >-
-          Plan the v5 to v6 step for the root, bound on the root's rehearsal copy in the v5 reading:
-          the one binding under which the core reads the forms a step's major wrote (everywhere else
-          such a form is refused)
+          Plan the v6 to v7 step for the root, bound on the root's rehearsal copy; a tree still in
+          wairon 5 forms is refused here, naming `npx wairon@6 upgrade`
         type: call
-        targetComponent: v5_to_v6_tree_step
+        targetComponent: v6_to_v7_tree_step
         targetMethod: plan
-      - stepNumber: 15
+      - stepNumber: 17
         description: Write it onto the rehearsal copy
         type: call
-        targetComponent: v5_to_v6_tree_step
+        targetComponent: v6_to_v7_tree_step
         targetMethod: write
-      - stepNumber: 16
+      - stepNumber: 18
         label: recorded
         description: Record the step plan under the root's live path
         type: local
-      - stepNumber: 17
+      - stepNumber: 19
         label: written
         description: Every step is on the copy; restore the caller's binding
         type: local
-      - stepNumber: 18
+      - stepNumber: 20
         description: For each older root
         type: loop
         loopKind: forEach
         over: the older roots
-        endStep: 20
-      - stepNumber: 19
-        description: >-
-          Does its rehearsal copy hold a project.yaml? A step may have written one (the
-          configuration a v5 chained subproject lacked); a part holds none
+        endStep: 22
+      - stepNumber: 21
+        description: Does its rehearsal copy hold a project.yaml? A part holds none
         type: call
         targetComponent: project_stamp_adapter
         targetMethod: holdsConfig
-      - stepNumber: 20
+      - stepNumber: 22
         label: stamped
         description: >-
           When it does, stamp the copy with the running major, so the commit carries the stamps with
@@ -169,27 +178,58 @@ methods:
         type: call
         targetComponent: project_stamp_adapter
         targetMethod: write
-      - stepNumber: 21
+      - stepNumber: 23
+        label: foretell
+        description: >-
+          Read the rules the validator runs, to tell those that judge code (the rehearsal copy holds
+          none, so they cannot judge it) from those that judge the design
+        type: call
+        targetComponent: upgrade_core_adapter
+        targetMethod: listRules
+      - stepNumber: 24
+        description: >-
+          For each older root whose rehearsal copy holds a project.yaml (a part is judged with its
+          project)
+        type: loop
+        loopKind: forEach
+        over: the older project roots
+        endStep: 26
+      - stepNumber: 25
+        description: >-
+          Validate its rehearsal copy, bound as its root, with the running major's rules: the tree
+          exactly as the commit would leave it, stamps included
+        type: call
+        targetComponent: upgrade_core_adapter
+        targetMethod: validateProject
+      - stepNumber: 26
+        description: >-
+          Keep the errors and warnings a design rule reports (a code-judging rule's set aside), and
+          the notices naming a lint.allow of a code the new major retired (the allow can go), each
+          in one line with the copy's folder read as the project's live root, under that live root;
+          a project with none is left out. The errors and warnings are what `wairon validate --ci`
+          fails on once the plan is applied, so the plan says it before anything is written
+        type: local
+      - stepNumber: 27
         description: 'Diff the copy against the live family: the plan''s file changes'
         type: call
         targetComponent: upgrade_migration_adapter
         targetMethod: diff
-      - stepNumber: 22
+      - stepNumber: 28
         description: Take the user-facing summary of the step the plan runs
         type: call
-        targetComponent: v5_to_v6_tree_step
+        targetComponent: v6_to_v7_tree_step
         targetMethod: whatChanged
-      - stepNumber: 23
+      - stepNumber: 29
         description: Answer the plan
         type: return
         outcome: UpgradePlan
-      - stepNumber: 24
+      - stepNumber: 30
         label: refused
         description: Restore the caller's binding and drop the rehearsal
         type: call
         targetComponent: upgrade_migration_adapter
         targetMethod: drop
-      - stepNumber: 25
+      - stepNumber: 31
         description: Answer the plan refused, naming the root, the step and why; nothing is written
         type: return
         outcome: refused plan
@@ -272,6 +312,23 @@ methods:
         description: Answer them
         type: return
         outcome: list<ReleaseNote>
+lint:
+  allow:
+    - code: EXCESSIVE_NARRATIVE_STEPS
+      at: plan
+      reason: >-
+        plan is one rehearsal workflow: stand each root, copy the family, run every kept step on the
+        copy (a step's refusal drops the copy), stamp it, foretell the new major's findings on that
+        same copy, diff it, and answer. The foretelling must judge the copy the steps and stamps
+        just wrote, and the diff the answer carries is taken of that same copy after it, so moving
+        the foretelling behind another call would only split one copy-bound workflow in two.
+      evidence:
+        - >-
+          plan narrative: 31 steps; rehearse at step 12, try over the kept steps at 13-19 (catch
+          StepRefused at 30 drops the copy), stamps at 20-22
+        - >-
+          foretelling at 23-26 (listRules, then validateProject on each older project's copy) sits
+          between the stamps and the diff at 27; the answer at 29
 status: draft
 createdAt: '2026-10-18T14:14:37.637Z'
-updatedAt: '2026-10-20T18:41:47.922Z'
+updatedAt: '2026-12-11T12:05:54.079Z'

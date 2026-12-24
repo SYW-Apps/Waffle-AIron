@@ -345,10 +345,10 @@ select.syw-select:not([multiple]):not([size]) {
 .dev-bar .dev-tabs { flex: 0 0 auto; }
 .dev-nav-select { display: none; flex: 0 0 auto; }
 .dev-nav-select .syw-select { width: auto; min-width: 0; }
-/* When the bar cannot hold the tab strip (logo + badge + name + tabs + branch/status/cog
-   measure ~720px), the tabs fold into a compact select and the name keeps shrinking. */
+/* When the bar cannot hold the tab strip (logo + badge + name + tabs + review/branch/status/cog
+   measure ~800px), the tabs fold into a compact select and the name keeps shrinking. */
 .dev-bar { container-type: inline-size; }
-@container (max-width: 720px) {
+@container (max-width: 800px) {
   .dev-bar .dev-tabs { display: none; }
   .dev-bar .dev-nav-select { display: inline-flex; }
   .dev-project { max-width: 18ch; }
@@ -430,6 +430,15 @@ select.syw-select:not([multiple]):not([size]) {
   border-bottom: 1px solid var(--border);
 }
 .settings-pop-body { overflow-y: auto; }
+/* The panel's foot: a compact line with the running server's version, centered, outside the scrolling body. */
+.settings-pop-foot {
+  padding: 4px 10px;
+  border-top: 1px solid var(--border);
+  text-align: center;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ink-dim);
+}
 .settings-pop-body > .hmenu-section:last-child { border-bottom: none; }
 /* A dev command (Generate, Doctor --fix): title + one-line explanation on the left, the action aligned right. */
 .settings-cmd { padding: 10px 14px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
@@ -590,6 +599,7 @@ select.syw-select:not([multiple]):not([size]) {
 }
 .toast-stack:not(:popover-open) { display: none; }
 .syw-alert.toast { box-shadow: var(--shadow); font-weight: 600; }
+.toast .toast-action { margin-left: auto; flex: 0 0 auto; }
 
 /* ── Canvas view ─────────────────────────────────────────────────────────── */
 .canvas-view { display: flex; flex-direction: column; height: 100%; position: relative; }
@@ -599,7 +609,7 @@ select.syw-select:not([multiple]):not([size]) {
 /* Shadow-root host for the in-React classic canvas engine (web/src/canvas). */
 .canvas-host { flex: 1; min-height: 0; width: 100%; display: flex; }
 /* The canvas drawn while the gate runs on: its findings are stale or not there yet. */
-.canvas-findings-state { position: absolute; left: 16px; bottom: 16px; z-index: 5; padding: 6px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel); color: var(--ink-dim); font-size: 12.5px; pointer-events: none; box-shadow: var(--shadow); }
+.canvas-findings-state { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 6; max-width: calc(100% - 32px); padding: 6px 12px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--panel); color: var(--ink); font-size: 12.5px; text-align: center; pointer-events: none; box-shadow: var(--shadow); }
 /* The canvas's network view (NetworkView.tsx): trust boundaries, gateways, workloads. */
 .net-view { display: flex; flex-direction: column; height: 100%; overflow: auto; }
 .net-picture { padding: 16px; }
@@ -643,6 +653,24 @@ select.syw-select:not([multiple]):not([size]) {
 }
 .stack { display: flex; flex-direction: column; gap: 8px; }
 .or { text-align: center; color: var(--ink-dim); font-size: 12px; }
+
+/* ── Review notice inbox (topbar bell) ───────────────────────────────────── */
+.inbox-trigger { position: relative; }
+.inbox-bell { font-size: 15px; line-height: 1; }
+.inbox-count {
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 700; background: var(--warn); color: var(--bg, #fff);
+}
+.syw-popover.hmenu-pop.inbox-pop { width: 360px; max-height: 70vh; overflow: auto; }
+.inbox-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.inbox-item { display: flex; gap: 6px; align-items: flex-start; }
+.inbox-open {
+  flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px; text-align: left;
+  background: none; border: 0; padding: 6px; border-radius: 8px; color: var(--ink); cursor: pointer; font: inherit;
+}
+.inbox-open:hover, .inbox-open:focus-visible { background: var(--hover); }
+.inbox-head { display: flex; gap: 8px; align-items: center; }
 
 /* ── Realtime connection status pill (topbar) ────────────────────────────── */
 .rt-status {
@@ -913,6 +941,18 @@ button.change-item:hover { background: var(--hover); }
 .change-item.is-removed { color: var(--ink-dim); cursor: default; }
 .change-item.is-removed .change-name { text-decoration: line-through; }
 .change-folder { font-size: 11px; }
+.change-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.field-changes { flex-basis: 100%; margin: 0 0 4px 18px; padding: 0; list-style: none; font-size: 12px; }
+.field-change { display: block; overflow-wrap: anywhere; }
+.field-path, .field-value { font-family: var(--mono, monospace); font-size: 11px; }
+.field-value pre { margin: 2px 0; max-height: 160px; overflow: auto; }
+.approval-focus { outline: none; }
+.change-row .change-item { flex: 1; min-width: 0; }
+.copy-ref { font-size: 11px; opacity: .75; }
+.copy-ref:hover { opacity: 1; }
+.approval-toggles { font-size: 12px; white-space: nowrap; }
+.approval-toggles .dim { color: var(--ink-dim); }
+.approval-settings .syw-select { min-width: 120px; }
 .change-mark, .tree-change { font-family: ui-monospace, "SF Mono", "Cascadia Code", Menlo, monospace; font-weight: 600; }
 .mark-chg { color: var(--accent); }
 .mark-add { color: var(--ok, #2e9e5b); }
@@ -920,11 +960,116 @@ button.change-item:hover { background: var(--hover); }
 .tree-change { margin-left: auto; padding-left: 6px; font-size: 12px; }
 .tree-filter { display: flex; align-items: center; gap: 6px; padding: 2px 6px 6px; font-size: 12px; color: var(--ink-dim); cursor: pointer; }
 .change-member { display: flex; align-items: center; gap: 8px; padding: 2px 6px; font-size: 12.5px; }
+/* Member projects to review: one button, a menu of them when there are several. */
+.member-review-wrap { position: relative; flex: none; }
+.member-review-pop {
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 395; width: min(380px, calc(100vw - 60px));
+  max-height: 50vh; overflow: auto; padding: 8px 6px; display: flex; flex-direction: column; gap: 2px;
+}
+.member-review-pop.opens-up { top: auto; bottom: calc(100% + 10px); }
 .change-member .dim { margin-right: auto; }
 .approval-banner-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .approval-banner-text { font-weight: 600; }
-.lock-inplace { position: absolute; top: 10px; right: 12px; z-index: 20; }
-.lock-inplace:empty { display: none; }
+
+/* Review screen: word diffs, collapsible change groups, agent-approves box. */
+.diff-del, .diff-add { border-radius: 2px; padding: 0 1px; text-decoration: none; }
+.diff-del { text-decoration: line-through; color: var(--bad, #d6455d); background: color-mix(in srgb, var(--bad, #d6455d) 14%, transparent); }
+.diff-add { color: var(--ok, #2e9e5b); background: color-mix(in srgb, var(--ok, #2e9e5b) 14%, transparent); }
+.field-diff > summary { cursor: pointer; white-space: pre-wrap; overflow-wrap: anywhere; }
+.field-diff pre, .field-value pre { white-space: pre-wrap; }
+details.change-group > summary.change-group-head { cursor: pointer; padding: 2px 0; }
+.agent-approves { padding: 10px 12px; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: var(--radius-sm); background: var(--panel-soft); }
+
+/* Review screen: summary, change cards, report cards (views/ReviewCards.tsx), seen meter, footer. */
+.review-summary {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1px;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--border); overflow: hidden;
+}
+.review-stat { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 10px 12px; background: var(--panel); }
+.review-stat-label { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-dim); }
+.review-stat-value { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 15px; }
+.review-stat .hint { overflow-wrap: anywhere; }
+.review-section + .review-section { padding-top: 16px; border-top: 1px solid var(--border-soft); }
+.review-groups { display: flex; flex-direction: column; gap: 16px; }
+.review-group { display: flex; flex-direction: column; gap: 10px; }
+.review-group-head {
+  display: flex; align-items: center; gap: 8px; margin: 0; padding-bottom: 6px; border-bottom: 1px solid var(--border-soft);
+  font-size: 13px; font-weight: 700; overflow-wrap: anywhere;
+}
+.review-component { display: flex; flex-direction: column; gap: 6px; padding-left: 10px; border-left: 2px solid var(--border-soft); }
+.review-component-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; font-weight: 600; }
+.review-component-name { overflow-wrap: anywhere; }
+.review-count {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 18px; padding: 0 6px;
+  border-radius: 999px; background: var(--panel-soft); color: var(--ink-dim); font-size: 11px; font-weight: 700;
+}
+.review-cards { display: flex; flex-direction: column; gap: 8px; }
+.review-card {
+  display: flex; flex-direction: column; min-width: 0;
+  border: 1px solid var(--border); border-left: 3px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--panel);
+}
+.review-card > * + * { border-top: 1px solid var(--border-soft); }
+.review-card-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 8px 10px; min-width: 0; }
+.review-card-body { padding: 8px 10px; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+.review-card-body.hint { font-size: 12.5px; }
+.review-card-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px 10px; min-width: 0; }
+.review-card-foot .hint { overflow-wrap: anywhere; min-width: 0; }
+.review-ref { font-size: 12px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; min-width: 0; }
+.review-card.tone-warn { border-left-color: var(--warn); }
+.review-card.tone-bad { border-left-color: var(--bad); }
+.review-card.tone-ok { border-left-color: var(--ok); }
+.review-card.tone-neutral { border-left-color: var(--border-strong); }
+.review-card.is-ruled { opacity: .62; }
+.review-card.is-ruled:hover, .review-card.is-ruled:focus-within { opacity: .9; }
+.review-card.is-blocking { box-shadow: inset 3px 0 0 var(--bad); }
+.finding-number { font-size: 12px; font-weight: 700; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+.sev-chip { text-transform: lowercase; font-weight: 700; }
+.sev-chip.sev-critical { color: var(--on-accent, #fff); background: var(--bad); border-color: var(--bad); }
+.sev-chip.sev-note { color: var(--ink-dim); }
+.severity-counts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.findings-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; border: 1px dashed var(--border); border-radius: var(--radius-sm); }
+.findings-bulk-all { gap: 6px; margin: 0; font-size: 12.5px; font-weight: 600; }
+.ruling-buttons { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.ruling-reason { width: 200px; max-width: 100%; min-height: 28px; font-size: 12.5px; }
+.review-blocked { color: var(--bad); font-weight: 600; }
+/* Review series: the stop banner and the sweep notice (in the review screen, never floating), and the folded ledger. */
+.review-stopped { padding: 10px 12px; border: 1px solid var(--border); border-left: 3px solid var(--bad); border-radius: var(--radius-sm); background: var(--panel-soft); display: flex; flex-direction: column; gap: 8px; overflow-wrap: anywhere; }
+.review-sweep { padding: 8px 12px; border: 1px solid var(--border); border-left: 3px solid var(--warn); border-radius: var(--radius-sm); background: var(--panel-soft); font-size: 13px; overflow-wrap: anywhere; }
+.ledger-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
+.ledger-entry { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; overflow-wrap: anywhere; }
+.series-id { font-family: ui-monospace, "SF Mono", "Cascadia Code", Menlo, monospace; font-size: 11.5px; font-weight: 700; color: var(--ink-dim); }
+.review-rounds-input { width: 72px; flex: none; }
+.change-card { border-left-color: var(--warn); }
+.change-card.is-removed { border-left-color: var(--bad); }
+.change-card.is-removed .change-id { text-decoration: line-through; color: var(--ink-dim); }
+.change-card.is-seen { border-left-color: var(--ok); background: color-mix(in srgb, var(--ok) 4%, var(--panel)); }
+.change-card-diff { padding: 8px 10px; }
+.change-card-diff .field-changes { margin: 0; }
+.review-check { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; min-height: 28px; margin: -4px 0 -4px -4px; cursor: pointer; }
+.review-check > input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.review-report { display: flex; flex-direction: column; gap: 10px; }
+.review-fold > summary { cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 32px; font-weight: 600; font-size: 13px; }
+.review-fold[open] > summary { margin-bottom: 8px; }
+.review-jump { color: var(--accent); }
+.seen-meter { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink-dim); white-space: nowrap; }
+.seen-meter-bar { position: relative; width: 64px; height: 6px; border-radius: 999px; background: var(--panel-soft); border: 1px solid var(--border-soft); overflow: hidden; }
+.seen-meter-bar > span { position: absolute; inset: 0 auto 0 0; background: var(--ok); }
+.review-footer { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; width: 100%; }
+.review-footer-status { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+
+/* Phone width: one column, 16px gutters, 40px tap targets. */
+@media (max-width: 720px) {
+  .syw-dialog.dialog-wide { width: calc(100vw - 32px); max-width: calc(100vw - 32px); }
+  .review-screen .syw-button, .review-footer .syw-button { min-height: 40px; }
+  .review-check { min-width: 40px; min-height: 40px; }
+  .review-fold > summary { min-height: 40px; }
+  .review-summary { grid-template-columns: 1fr; }
+  .review-component { padding-left: 8px; }
+  .review-footer > .syw-button { flex: 1 1 auto; }
+  .findings-bulk .syw-button, .ruling-buttons .syw-button { min-height: 40px; }
+  .ruling-reason { flex: 1 1 100%; width: 100%; min-height: 40px; }
+  .findings-bulk-all { min-height: 40px; }
+}
 
 /* Theme builder library list (views/ThemeBuilder.tsx). */
 .theme-list { display: flex; flex-direction: column; gap: 4px; }

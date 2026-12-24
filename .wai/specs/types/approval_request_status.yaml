@@ -19,7 +19,8 @@ values:
     description: Approved and executed
   - name: cancelled
     description: >-
-      Approved, but its execution refused because the request no longer describes what would be done
-      (a project:lock whose gate state moved); the requester asks again
+      A pending request its requester withdrew, its executionSummary stating so; or one the instance
+      upgrade closed because its kind is retired (a project:lock request: a lock is an action, never
+      a request)
 createdAt: '2026-10-04T23:18:27.626Z'
-updatedAt: '2026-10-04T23:18:28.071Z'
+updatedAt: '2026-12-03T20:13:24.610Z'

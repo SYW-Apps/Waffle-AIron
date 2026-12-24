@@ -3,22 +3,28 @@ import { existingProjectRoot } from './projects.js';
 import { runWithProjectRoot } from '../utils/fs.js';
 import * as hostCore from './adapters/core.js';
 import { ForbiddenError, UnauthenticatedError } from './errors.js';
-import type { ReviewNote, ReviewRequest, ReviewStatus } from '../core/reviews.js';
 import type { ApprovalVerdict } from '../core/approval.js';
-import { describeApprover, type ProjectApproval } from '../models/lock.js';
-import { familyApprovals } from './adapters/validator.js';
+import type { ApprovalSettings, ApprovalSettingsLevel, ApprovalSettingsOverride, DesignReview, LockReadiness, OriginReport, ReviewBaselineDiff } from '../core/index.js';
+import type { FindingRulingRequest } from '../core/reviews.js';
+import { describeApprover, lockRatified, type ProjectApproval } from '../models/lock.js';
+import { familyApprovals, computeApprovalId, validateAsCompleteAsync } from './adapters/validator.js';
+import type { ValidationResult } from '../core/validation.js';
 import type { HostConfig } from './types.js';
-import { gitHead } from '../io/index.js';
+import { gitHead, processes } from '../io/index.js';
+import * as instanceUpgrade from './upgrade.js';
+import { registerLocalDevProject } from './local-dev-registration.js';
+import { WAIRON_MAJOR } from '../config/defaults.js';
+import type { TreeBehind } from './types.js';
 import * as path from 'path';
 import * as fs from 'fs';
 import { declaredExternals, declaredMembers } from '../models/project.js';
 import type { DevProducer } from './dev-watcher.js';
 
 // ---------------------------------------------------------------------------
-// dev_cockpit_orchestrator (sdd_host) — the dev page's reviews and commands.
+// dev_cockpit_orchestrator (sdd_host) — the dev page's review, approval settings and commands.
 //
-// Only the local development server has them. The review requests an agent made
-// are read and decided through the core adapter, bound to the served project;
+// Only the local development server has them. The human's review and approval
+// are read and recorded through the core adapter, bound to the served project;
 // the human's commands (lock, generate, doctor --fix) are the ones the starting
 // CLI handed the server in its configuration, so the page runs exactly what the
 // terminal runs. One command runs at a time.
@@ -34,8 +40,8 @@ export interface DevCommandResult {
   output: string[];
 }
 
-/** One human command the CLI that started the dev server hands it to run on the page's behalf; `subsystem` is the one subsystem a lock re-approves, ignored by the others; `root` is the project folder to run at (the served project's when absent). */
-export type DevCommand = (subsystem?: string | null, root?: string) => Promise<DevCommandResult>;
+/** One human command the CLI that started the dev server hands it to run on the page's behalf; `root` is the project folder to run at (the served project's when absent). */
+export type DevCommand = (root?: string) => Promise<DevCommandResult>;
 
 /** The human commands `wairon dev` hands its server: the CLI's own lock, generate and doctor --fix. */
 export interface DevCommands {
@@ -44,22 +50,49 @@ export interface DevCommands {
   doctor: DevCommand;
   /** The family panel's commands: one checked family command, run through the CLI's own command parser. */
   family: DevFamilyRunner;
+  /** The upgrade of the served checkout: `wairon upgrade` at the served root. */
+  upgrade: DevUpgradeCommand;
+  /** How the CLI that started the server is invoked at the served root (`wairon`, or the node command of a local build). */
+  invocation: string;
 }
 
-/** A pending review request for the dev page, tagged with the member project it was made in (absent for the served project's own). */
-export interface DevReview {
-  /** The request. */
-  request: ReviewRequest;
-  /** The alias of the direct member project the request was made in; absent for the served project's own. */
-  member?: string;
+/** `wairon upgrade` at the served root as the CLI that started the dev server runs it: with `report`, the plan and nothing written; otherwise applied unattended, the page's button being the confirmation. */
+export type DevUpgradeCommand = (report: boolean) => Promise<DevCommandResult>;
+
+/** What the dev page shows when the served checkout was written by an older wairon major. */
+export interface DevUpgradeNeed {
+  /** Each served tree an older major wrote. */
+  trees: TreeBehind[];
+  /** This wairon's major. */
+  runningMajor: number;
+  /** Whether the served checkout has uncommitted changes. */
+  uncommitted: boolean;
+  /** The terminal command that runs the same upgrade at the served root. */
+  command: string;
 }
 
-/** What the dev page gets back when the human decides a review request: the request as it now stands and, for a lock, what the lock printed. */
-export interface DevReviewDecision {
-  /** The request after the decision (still pending when the lock failed). */
-  request: ReviewRequest;
-  /** The lock's result, when the decision was to lock. */
-  lock?: DevCommandResult;
+/** The answer to opening a source file in the developer's editor. */
+export interface DevOpenResult {
+  /** Whether the editor was started on the file. */
+  opened: boolean;
+  /** The editor command used. */
+  editor?: string;
+  /** Why it was not opened. */
+  reason?: string;
+}
+
+/** What the dev page shows a human reviewing one project's design (dev_review_state). */
+export interface DevReviewState {
+  /** The alias of the direct member project this state is for; absent for the served project. */
+  member: string | null;
+  /** The baseline and the specs added, changed and removed since it. */
+  changed: ReviewBaselineDiff;
+  /** The ids of the components whose own spec, contract or implementation is among the changed or added specs, for the canvas to mark. */
+  changedComponents: string[];
+  /** The settings in force, the human approval and agent review of the design as it stands, and what the lock still needs. */
+  readiness: LockReadiness;
+  /** For each spec added or changed since the baseline, keyed as the diff names it (a moved-and-changed spec by its path now), its current design digest; empty when there is no baseline. */
+  specDigests: Record<string, string>;
 }
 
 /** The served project's approval state for the dev page: whether it carries a lock, who locked it when, and what the lock says about the tree now. */
@@ -78,6 +111,8 @@ export interface DevApproval {
   projectName?: string;
   /** The direct member projects' approvals, each judged at its own root; absent when they cannot be read. */
   members?: ProjectApproval[];
+  /** Whether a human stands behind the approval on record (false when an agent approved it; true when there is none). */
+  ratified: boolean;
 }
 
 /** The id of the one project the development server serves. */
@@ -107,14 +142,14 @@ function servedRoot(cfg: HostConfig, sessionId: string): string {
 }
 
 /** Run one handed command (never overlapping another), turning a thrown error into a failed result. */
-async function runHanded(cfg: HostConfig, name: string, subsystem?: string | null, root?: string): Promise<DevCommandResult> {
+async function runHanded(cfg: HostConfig, name: string, root?: string): Promise<DevCommandResult> {
   const handed = cfg.devCommands;
   if (cfg.devMode !== true || !handed || !COMMAND_NAMES.has(name) || running) {
     throw new Error('the command cannot run');
   }
   running = true;
   try {
-    const result = await (handed as unknown as Record<string, DevCommand>)[name](subsystem ?? undefined, root);
+    const result = await (handed as unknown as Record<string, DevCommand>)[name](root);
     return { command: name, ok: result.ok, output: plain(result.output) };
   } catch (e) {
     return { command: name, ok: false, output: plain([e instanceof Error ? e.message : String(e)]) };
@@ -156,72 +191,160 @@ function memberRootOf(root: string, alias: string): string {
   return folder;
 }
 
-/** dev_cockpit_orchestrator.reviews — the pending review requests of the served project and of its direct member projects. */
-export function reviews(cfg: HostConfig, sessionId: string): DevReview[] {
-  // Steps 1-4: refused outside the local development server; the session authenticated; the served root.
-  const root = servedRoot(cfg, sessionId);
-  // Step 5: the served project's own, first.
-  const out: DevReview[] = runWithProjectRoot(root, () => hostCore.pendingReviews()).map((request) => ({ request }));
-  // Step 6: the direct member projects; one that cannot be read is skipped.
-  let members: ProjectApproval[];
-  try {
-    members = directMembers(root);
-  } catch {
-    return out;
+/**
+ * The components a set of changed spec paths (as the lock record keys them) belongs to: a component's own
+ * file, its contract's, its implementation's. Both layouts are read: a component's folder holding
+ * `.index.yaml`, `.interface.yaml` and `.implementation.yaml`, and the flat `components/<id>.yaml`,
+ * `interfaces/<id>.yaml`, `implementations/<id>.yaml`.
+ */
+function componentsOf(paths: readonly string[]): string[] {
+  const components = new Set(hostCore.loadComponentSpecs().map((c) => c.id));
+  const contractOwner = new Map(hostCore.loadInterfaceSpecs().map((i) => [i.id, i.component] as const));
+  const implOwner = new Map(hostCore.loadImplementationSpecs().map((i) => [i.id, contractOwner.get(i.contract)] as const));
+  const out = new Set<string>();
+  for (const p of paths) {
+    const segments = p.split('/');
+    const file = segments[segments.length - 1];
+    const stem = file.replace(/.ya?ml$/, '');
+    const folder = segments[segments.length - 2] ?? '';
+    const inTypes = segments.includes('types');
+    if (file.startsWith('.') && !inTypes && components.has(folder)) out.add(folder);
+    else if (folder === 'components' && components.has(stem)) out.add(stem);
+    else if (folder === 'interfaces' && contractOwner.has(stem)) out.add(contractOwner.get(stem) as string);
+    else if (folder === 'implementations' && implOwner.get(stem)) out.add(implOwner.get(stem) as string);
   }
-  // Steps 7-9: each member's requests, read at its own root, tagged with its alias.
-  for (const m of members) {
-    try {
-      const alias = m.alias as string;
-      const folder = memberFolder(root, alias);
-      if (!folder || !fs.existsSync(path.join(folder, '.wai'))) continue;
-      for (const request of runWithProjectRoot(folder, () => hostCore.pendingReviews())) out.push({ request, member: alias });
-    } catch {
-      continue;
-    }
+  return [...out].sort();
+}
+
+/** The spec paths a diff names as added or changed (a moved-and-changed spec by its path now). */
+function changedPaths(diff: NonNullable<ReviewBaselineDiff['diff']>): string[] {
+  return [...diff.added, ...diff.changed, ...diff.movedAndChanged.map((e) => (e.split(' -> ')[1] ?? e).replace(/ \(group .*\)$/, ''))];
+}
+
+/** The current design digest of each named spec path, keyed by that path (a path no longer on disk is left out). */
+function digestsOf(paths: readonly string[], current: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const p of paths) {
+    if (current[p] !== undefined) out[p] = current[p];
   }
-  // Step 10.
   return out;
 }
 
+/** The root a review or approval is read at: the served project's, or a named direct member project's at its own folder. */
+function reviewRoot(root: string, member?: string): string {
+  // Steps 5-9: a member alias names a direct member project, whose folder the review is read at.
+  return member !== undefined && member !== '' ? memberRootOf(root, member) : root;
+}
+
+/** dev_cockpit_orchestrator.review — what the reviewing human is shown for the served project's design, or a direct member project's at its own root. */
+export function review(cfg: HostConfig, sessionId: string, member?: string): DevReviewState {
+  // Steps 1-4: refused outside the local development server; the session authenticated; the served root.
+  const served = servedRoot(cfg, sessionId);
+  // Steps 5-9.
+  const root = reviewRoot(served, member);
+  return runWithProjectRoot(root, () => {
+    // Step 10: the identity of the design as it stands.
+    const id = computeApprovalId();
+    const stateId = `${id.algorithm}:${id.digest}`;
+    // Step 11: what changed since the human last looked.
+    const changed = hostCore.changedSinceReview();
+    // Step 12: the current design digest of every own spec, as an approval keys them.
+    const paths = changed.diff ? changedPaths(changed.diff) : [];
+    const specDigests = changed.diff ? digestsOf(paths, hostCore.captureApprovedSpecs(root)) : {};
+    // Step 13: whether the lock may run (the agent review's verdict derived against the gate).
+    const readiness = hostCore.lockReadiness(stateId);
+    // Steps 14-16: the components those changes touch.
+    const changedComponents = changed.diff ? componentsOf(paths) : [];
+    // Step 17.
+    return { member: member !== undefined && member !== '' ? member : null, changed, changedComponents, readiness, specDigests };
+  });
+}
+
+/** dev_cockpit_orchestrator.approve — the human's Approve: record their approval of the design as it stands, so the agent can lock it. */
+export function approve(cfg: HostConfig, sessionId: string, member?: string): DesignReview {
+  // Steps 1-4.
+  const served = servedRoot(cfg, sessionId);
+  // Steps 5-9.
+  const root = reviewRoot(served, member);
+  return runWithProjectRoot(root, () => {
+    // Steps 10-12: the identity as it stands, and the approval recorded for it.
+    const id = computeApprovalId();
+    return hostCore.approveDesign(`${id.algorithm}:${id.digest}`);
+  });
+}
+
 /**
- * dev_cockpit_orchestrator.decide — the human's answer to a pending request. `locked` runs the
- * CLI's lock first (of the request's subsystem when it names one) and records the request locked
- * only when the lock succeeded; a failed lock leaves the request pending and answers the lock's output.
- * A request made in a direct member project (`member`) is read, decided and locked at that project's root.
+ * dev_cockpit_orchestrator.ruleFindings — the page's Ignore, Ignore selected and Undo: rule on findings of
+ * the agent review of the design as it stands (a direct member project's at its own root when one is named),
+ * the one recorded at reviewedAt, ignoring each named with its reason or, with undo, restoring them. The
+ * ruler is this machine's approver and the settings this machine's. Refused outside the local development
+ * server, and as the core refuses (no agent review, one of an earlier design or one a newer review replaced,
+ * a position it does not hold). Answers the review as now stored.
  */
-export async function decide(
+export function ruleFindings(
   cfg: HostConfig,
   sessionId: string,
-  id: string,
-  outcome: ReviewStatus,
-  comment?: string,
-  notes?: ReviewNote[],
+  reviewedAt: string,
+  rulings: FindingRulingRequest[],
+  undo?: boolean,
   member?: string,
-): Promise<DevReviewDecision> {
-  // Steps 1-2.
-  if (cfg.devCommands === undefined) throw new ForbiddenError('not the local development server');
-  // Steps 3-4.
+): DesignReview {
+  // Steps 1-4: refused outside the local development server; the session authenticated; the served root.
   const served = servedRoot(cfg, sessionId);
-  // Steps 5-9: the root the request lives at.
-  const root = member !== undefined && member !== '' ? memberRootOf(served, member) : served;
-  // Step 10: the request brought up to date, for its kind and subsystem.
-  const request = runWithProjectRoot(root, () => hostCore.reviewStatus(id));
-  let lock: DevCommandResult | undefined;
-  // Step 11.
-  if (outcome === 'locked') {
-    // Only a lock request is answered by a lock; refused before anything runs.
-    if (request.kind !== 'lock') throw new Error(`request ${id} asks for a review, not a lock`);
-    // Step 12: the CLI's lock at the bound root, of the request's subsystem when it names one.
-    lock = await runHanded(cfg, 'lock', request.subsystem, root);
-    // Steps 13-14: a failed lock leaves the request pending.
-    if (!lock.ok) return { request, lock };
-  }
-  // Step 15: record the decision with the comment and the notes (a lock request the lock already
-  // answered keeps the lock's approver and time and gains them).
-  const decided = runWithProjectRoot(root, () => hostCore.decideReview(id, outcome, comment, notes));
-  // Step 16.
-  return lock ? { request: decided, lock } : { request: decided };
+  // Steps 5-9.
+  const root = reviewRoot(served, member);
+  return runWithProjectRoot(root, () => {
+    // Step 10: the identity of the design as it stands.
+    const id = computeApprovalId();
+    // Steps 11-12: the rulings on the review the page showed, answered as now stored.
+    return hostCore.ruleFindings(`${id.algorithm}:${id.digest}`, reviewedAt, rulings, undo === true);
+  });
+}
+
+/**
+ * dev_cockpit_orchestrator.origin — the served project's origin diff for the
+ * dev page's Origin tab, read at its root outside any hosted binding, so the
+ * location its origin record names is read as the CLI reads it. The diff's own
+ * refusals (not a clone, no origin record) are raised.
+ */
+export function origin(cfg: HostConfig, sessionId: string, fields?: boolean): OriginReport {
+  // Steps 1-4: refused outside the local development server; the session authenticated; the served root.
+  const root = servedRoot(cfg, sessionId);
+  // Step 5: bound to that root — a web route runs in no hosted request, so no record lookup is carried — and the diff read there.
+  const report = runWithProjectRoot(root, () => hostCore.diffOrigin(undefined, fields === true));
+  // Step 6: the report.
+  return report;
+}
+
+/**
+ * dev_cockpit_orchestrator.findings — the served project's findings as the lock
+ * judges them (the as-complete gate), run on the validation thread so an
+ * Approve sent while they are computed is answered at once. For the review
+ * screen and the lock dialog.
+ */
+export async function findings(cfg: HostConfig, sessionId: string): Promise<ValidationResult> {
+  // Steps 1-4: refused outside the local development server; the session authenticated; the served root.
+  const root = servedRoot(cfg, sessionId);
+  // Steps 5-6: the gate run off the serving thread, its findings answered.
+  return await runWithProjectRoot(root, async () => await validateAsCompleteAsync());
+}
+
+/** dev_cockpit_orchestrator.settings — the approval settings in force for the served project, each with the level it came from. */
+export function settings(cfg: HostConfig, sessionId: string): ApprovalSettings {
+  const root = servedRoot(cfg, sessionId);
+  return runWithProjectRoot(root, () => hostCore.approvalSettings());
+}
+
+/** dev_cockpit_orchestrator.configure — the page's settings toggles: change who approves and whether an agent review comes first, for the project or the machine. */
+export function configure(
+  cfg: HostConfig,
+  sessionId: string,
+  level: ApprovalSettingsLevel,
+  change: ApprovalSettingsOverride,
+  reset?: boolean,
+): ApprovalSettings {
+  const root = servedRoot(cfg, sessionId);
+  return runWithProjectRoot(root, () => hostCore.configureApproval(level, change, reset));
 }
 
 /** dev_cockpit_orchestrator.approval — the served project's approval state, which drives the page's lock bar and lock confirmation. */
@@ -249,8 +372,8 @@ export function approval(cfg: HostConfig, sessionId: string): DevApproval {
     } catch {
       members = undefined;
     }
-    // Step 10.
-    const branchOf = { ...(branch ? { branch } : {}), ...(name ? { projectName: name } : {}), ...(members ? { members } : {}) };
+    // Step 11.
+    const branchOf = { ratified: record ? lockRatified(record) : true, ...(branch ? { branch } : {}), ...(name ? { projectName: name } : {}), ...(members ? { members } : {}) };
     if (!record) return { approved: false, verdict, ...branchOf };
     const state: DevApproval = { approved: true, verdict, ...branchOf };
     if (typeof record.lockedAt === 'string' && record.lockedAt !== '') state.approvedAt = record.lockedAt;
@@ -260,7 +383,7 @@ export function approval(cfg: HostConfig, sessionId: string): DevApproval {
 }
 
 /** dev_cockpit_orchestrator.run — one human command the CLI handed the server, and what it printed. */
-export async function run(cfg: HostConfig, sessionId: string, command: string, subsystem?: string, member?: string): Promise<DevCommandResult> {
+export async function run(cfg: HostConfig, sessionId: string, command: string, member?: string): Promise<DevCommandResult> {
   // Steps 1-2: refused outside the local development server, for a command it was not handed, or while one runs.
   if (cfg.devMode !== true || !cfg.devCommands || !COMMAND_NAMES.has(command) || running) {
     throw new Error('the command cannot run');
@@ -278,7 +401,7 @@ export async function run(cfg: HostConfig, sessionId: string, command: string, s
     memberRoot = memberRootOf(served, member);
   }
   // Steps 9-10.
-  return runHanded(cfg, command, subsystem, memberRoot);
+  return runHanded(cfg, command, memberRoot);
 }
 
 // ── The family panel's commands ──────────────────────────────────────────────
@@ -405,6 +528,99 @@ export async function family(cfg: HostConfig, sessionId: string, command: DevFam
   } finally {
     running = false;
   }
+}
+
+/** The terminal command that upgrades the served tree, as the CLI that started the server spells itself. */
+function upgradeCommandLine(cfg: HostConfig): string {
+  const invocation = cfg.devCommands?.invocation?.trim();
+  return `${invocation ? invocation : 'wairon'} upgrade`;
+}
+
+/** dev_cockpit_orchestrator.upgradeNeed — the served trees an older major wrote, or null when every one is current. */
+export function upgradeNeed(cfg: HostConfig, sessionId: string): DevUpgradeNeed | null {
+  // Steps 1-4: refused outside the local development server; the session authenticated; the served root.
+  const root = servedRoot(cfg, sessionId);
+  // Steps 5-7.
+  const trees = instanceUpgrade.behind(cfg);
+  if (trees.length === 0) return null;
+  // Step 8: uncommitted changes at the served root; any failure reads as none.
+  let uncommitted = false;
+  try {
+    uncommitted = processes.run('git', ['status', '--porcelain', '--', '.'], { cwd: root, timeout: 10000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim() !== '';
+  } catch {
+    uncommitted = false;
+  }
+  // Step 9.
+  return { trees, runningMajor: WAIRON_MAJOR, uncommitted, command: upgradeCommandLine(cfg) };
+}
+
+/** dev_cockpit_orchestrator.upgrade — the CLI's upgrade at the served root: the report, or applied; the family is registered again after an applied success. */
+export async function upgrade(cfg: HostConfig, sessionId: string, report: boolean): Promise<DevCommandResult> {
+  // Steps 1-2: refused outside the local development server, without the handed commands, or while one runs.
+  const handed = cfg.devCommands;
+  if (cfg.devMode !== true || !handed || running) throw new Error('the command cannot run');
+  // Steps 3-4: the session authenticated; the served root.
+  const root = servedRoot(cfg, sessionId);
+  // Steps 5-7.
+  if (instanceUpgrade.behind(cfg).length === 0) throw new Error('every served tree is on the running major');
+  // Step 8: one at a time, shared with run; a thrown error is a failed result.
+  running = true;
+  let result: DevCommandResult;
+  try {
+    const got = await handed.upgrade(report === true);
+    result = { command: 'upgrade', ok: got.ok, output: plain(got.output) };
+  } catch (e) {
+    result = { command: 'upgrade', ok: false, output: plain([e instanceof Error ? e.message : String(e)]) };
+  } finally {
+    running = false;
+  }
+  // Steps 9-10: the served family registered again from the upgraded declarations (idempotent).
+  if (report !== true && result.ok) {
+    try {
+      registerLocalDevProject(cfg, DEV_PROJECT_ID, root);
+    } catch (e) {
+      result = { ...result, output: [...result.output, `the served project could not be registered again: ${e instanceof Error ? e.message : String(e)}`] };
+    }
+  }
+  // Step 11.
+  return result;
+}
+
+/** The editor command and its leading arguments: WAIRON_EDITOR split on whitespace, else VS Code's `code -g` (`code.cmd` on Windows, which cannot be started without a shell by its bare name). */
+export function editorCommand(env: NodeJS.ProcessEnv, platform: string): string[] {
+  const named = (env.WAIRON_EDITOR ?? '').trim();
+  if (named !== '') return named.split(/\s+/);
+  return [platform === 'win32' ? 'code.cmd' : 'code', '-g'];
+}
+
+/** dev_cockpit_orchestrator.openSource — open a project file in the developer's editor at a line. */
+export async function openSource(cfg: HostConfig, sessionId: string, file: string, line?: number): Promise<DevOpenResult> {
+  // Steps 1-4: refused outside the local development server; the session authenticated; the served root.
+  const root = servedRoot(cfg, sessionId);
+  // Step 5: the file against the served root; refused when absolute, escaping (links followed) or not a file.
+  if (typeof file !== 'string' || file.trim() === '' || path.isAbsolute(file) || path.win32.isAbsolute(file) || file.includes('\0')) {
+    return { opened: false, reason: 'the file must be a path inside the served project' };
+  }
+  let real: string;
+  try {
+    const realRoot = fs.realpathSync(root);
+    real = fs.realpathSync(path.resolve(root, file));
+    const rel = path.relative(realRoot, real);
+    if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) {
+      return { opened: false, reason: 'the file is outside the served project' };
+    }
+    if (!fs.statSync(real).isFile()) return { opened: false, reason: 'the file is not a file on disk' };
+  } catch {
+    return { opened: false, reason: 'the file is not on disk' };
+  }
+  // Step 6: the editor and its argument.
+  const [command, ...lead] = editorCommand(process.env, process.platform);
+  const where = Number.isInteger(line) && (line as number) > 0 ? `${real}:${line}` : real;
+  // Step 7: started detached, no shell; a program that is not there reads as no editor.
+  const failure = await processes.startChecked(command, [...lead, where]);
+  if (failure !== null) return { opened: false, reason: 'no editor was found: set WAIRON_EDITOR to your editor command' };
+  // Step 8.
+  return { opened: true, editor: [command, ...lead].join(' ') };
 }
 
 /** dev_cockpit_orchestrator.producers — the projects on disk the served project reads: its members, and its externals declared by path. */

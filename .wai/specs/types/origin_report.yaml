@@ -1,0 +1,56 @@
+kind: value-object
+id: origin_report
+name: OriginReport
+description: >-
+  The origin diff of a clone as a caller is answered with: where it came from, the source folder
+  that was read or why it could not be, the diff, the implementations still listed for review, and,
+  when asked, the field view.
+fields:
+  - name: clonedFrom
+    type: cloned_from
+    description: The project.yaml's clonedFrom
+    optional: false
+  - name: source
+    type: string
+    description: >-
+      Where the diff looked for the source: for a path location read outside a hosted request, the
+      folder, absolute; inside a hosted request, a path location exactly as written, never resolved,
+      so no server folder is named; for a `hosted:<id>` location, the location itself
+    optional: false
+  - name: sourceUnreached
+    type: string?
+    description: >-
+      Why the source was not read: the location resolved to no folder (a path with no folder there;
+      a `hosted:` location outside a hosted request; a record the request's lookup does not answer,
+      unknown and unreadable alike; a path inside a hosted request, which is never read), the folder
+      holds no project, or, for the location the record names, it holds a project whose id is not
+      the one clonedFrom names. None when the source was read. A reason never names a server folder:
+      inside a hosted request it names the location as written
+    optional: false
+  - name: diff
+    type: origin_diff
+    description: The spec lists
+    optional: false
+  - name: toReview
+    type: map<string, list<string>>
+    description: >-
+      The implementations the clone listed for review, with the libraries each reaches, carried from
+      the record
+    optional: false
+  - name: fields
+    type: map<string, list<spec_change>>?
+    description: >-
+      Asked for only: for each spec in divergedHere, movedAtSource or both that both sides hold now,
+      the field changes from the source's design view to the clone's, by approval key; a spec
+      without changes is absent
+    optional: false
+  - name: sourceProject
+    type: string?
+    description: >-
+      The id the read source's project carries now when it is not the one clonedFrom names: read
+      only from a folder the caller named explicitly (the source was renamed); none otherwise
+    optional: false
+methods: []
+sourcePath: src/models/clone-origin.ts
+createdAt: '2026-12-13T22:17:04.642Z'
+updatedAt: '2026-12-14T07:24:12.199Z'

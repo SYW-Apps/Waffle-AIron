@@ -24,7 +24,13 @@ fields:
     type: bool
     description: Hide the console window on Windows
     optional: true
+  - name: input
+    type: string
+    description: >-
+      UTF-8 text written to the program's standard input (a batch of object names for git cat-file
+      --batch)
+    optional: true
 methods: []
 sourcePath: src/io/process.ts
 createdAt: '2026-10-31T23:14:48.618Z'
-updatedAt: '2026-10-31T23:14:49.838Z'
+updatedAt: '2026-12-18T16:17:28.545Z'

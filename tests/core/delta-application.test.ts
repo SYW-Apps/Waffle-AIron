@@ -192,6 +192,23 @@ describe('delta application', () => {
     expect(steps()[0].catches).toEqual([{ error: 'Conflict', step: 4 }, { error: 'Timeout', step: 4 }]);
   });
 
+  it("upserts a call step's catches by error and retargets one by label", () => {
+    proj = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-delta-call-catch-'));
+    seedTree(proj);
+    saveNarrative([
+      { stepNumber: 1, description: 'save it', type: 'call', targetComponent: 'x', targetMethod: 'y', catches: [{ error: 'Conflict', step: 2 }] },
+      { stepNumber: 2, description: 'done', type: 'return', outcome: 'ok' },
+      { stepNumber: 3, label: 'retry', description: 'handle it', type: 'local' },
+    ]);
+
+    updateSpec('implementation', 'flow_impl', {
+      methods: [{ name: 'run', narrative: [{ stepNumber: 1, catches: [{ error: 'Conflict', label: 'retry' }, { error: 'Timeout', step: 3 }] }] }],
+    });
+
+    expect(steps()[0].type).toBe('call');
+    expect(steps()[0].catches).toEqual([{ error: 'Conflict', step: 3 }, { error: 'Timeout', step: 3 }]);
+  });
+
   // -- A6: step delete guards -----------------------------------------------
 
   it('refuses to delete a region header while its body is still there, and takes the dissolved header', () => {

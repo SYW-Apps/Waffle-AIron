@@ -1,0 +1,82 @@
+kind: value-object
+id: staged_source
+name: StagedSource
+description: >-
+  Where a project keeps its stages, as the core finds it for the stage gate to judge: a staged
+  external's producer, or a `../` or git project member of a family. With git, the local repository
+  holding the stage branches with their history (the cache's mirror of a git source, the sibling's
+  own repository for a path one) and the project's folder in it; without git, its ladder and the
+  record its stage store holds for the stage. A problem in place of both when it cannot be read.
+subsystem: sdd_core
+fields:
+  - name: alias
+    type: string
+    description: The external's alias in the consumer, or the member's alias in its parent.
+    optional: false
+  - name: stage
+    type: string
+    description: The stage the declaration names (never dev).
+    optional: false
+  - name: repository
+    type: string
+    description: 'With git: the local repository holding the producer''s stage branches with their history.'
+    optional: true
+  - name: mirror
+    type: bool
+    description: >-
+      With git: true for the cache's mirror of a git source, whose branches are its own refs; false
+      for a sibling's repository, read as origin/<branch> (else its local branch only when nothing
+      was fetched: see fetched).
+    optional: true
+  - name: dir
+    type: string
+    description: 'With git: the producer''s folder inside the repository, relative; empty at its root.'
+    optional: true
+  - name: ladder
+    type: list<StageDeclaration>
+    description: >-
+      The producer's ladder as its default configuration declares it: a sibling's project.yaml as
+      checked out (with or without git). Absent for a git source, whose ladder the gate reads at the
+      mirror's default branch.
+    optional: true
+  - name: record
+    type: StageRecord
+    description: >-
+      Without git: what the producer's stage store holds for the stage, absent when it holds nothing
+      there yet.
+    optional: true
+  - name: problem
+    type: string
+    description: >-
+      Why the stages cannot be read: unresolved, a mirror not fetched while offline ("not compared
+      offline — `wairon externals status` fetches it"), a remote that cannot be reached, a `../`
+      member whose folder is not present beside its parent's checkout, or whose stage branch could
+      not be fetched ("could not read <alias>'s stage branch": offline, or no origin).
+    optional: true
+  - name: inParentRepository
+    type: bool
+    description: >-
+      For a contained or `../` family member: true when it travels with its parent's commits: its
+      folder lies in its parent's own git repository (the same repository root), or its parent is a
+      git source read from the fetch cache at its pinned commit (decided from where the parent is
+      read, never from repositoryRoot). It then has no stage branches of its own (no repository,
+      ladder or record is answered) and is treated exactly as a contained member of that parent:
+      verified at the checked commit with a parent verified there, or travelling with a parent
+      verified on its own branches. What the promotion gate classifies such a member by, never
+      assumed from its storage; a contained member in a nested repository of its own (a submodule)
+      is answered a problem instead
+    optional: true
+  - name: fetched
+    type: bool
+    description: >-
+      With git, a sibling's repository: true when the core just fetched its stage branches from
+      origin (a `../` member's own repository, memberSource), so its branches are read as
+      origin/<branch> only, never as a local branch: after the fetch origin/<branch> exists exactly
+      when origin has the branch (fetchBranch prunes a stale one), and a branch origin lacks is not
+      cut yet. Absent for a source read in place with nothing fetched (a path producer), whose local
+      branch is read when it has no origin/<branch>
+    optional: true
+methods: []
+sourcePath: src/models/stages.ts
+createdAt: '2026-12-18T22:14:59.144Z'
+updatedAt: '2026-12-19T21:39:57.132Z'

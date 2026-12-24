@@ -79,7 +79,7 @@ describe('PORTAL_AUTH_UNMET — cross-call auth conformance', () => {
       : { stepNumber: 1, description: 'reach the external authed portal', type: 'call', targetComponent: 'ext-portal', targetMethod: 'fetch', ...(stepAuth ? { auth: stepAuth } : {}) };
     saveImplementationSpec({
       id: 'caller_impl', name: 'CallerImpl', description: 'd', contract: 'icaller',
-      methods: [{ name: 'run', detail: 'calls-only', narrative: [step] }],
+      methods: [{ name: 'run', narrative: [step] }],
       createdAt: now, updatedAt: now,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any);
@@ -106,7 +106,7 @@ describe('PORTAL_AUTH_UNMET — cross-call auth conformance', () => {
     saveImplementationSpec({
       id: 'gateway_impl', name: 'GatewayImpl', description: 'd', contract: 'igateway',
       methods: [{
-        name: 'route', detail: 'calls-only',
+        name: 'route',
         narrative: sources.map((src, i) => ({ stepNumber: i + 1, description: `forward to svc${i}`, type: 'call', targetComponent: `svc${i}-portal`, targetMethod: 'op', ...(src ? { auth: { from: src } } : {}) })),
       }],
       createdAt: now, updatedAt: now,

@@ -170,6 +170,17 @@ describe('validation memo: memory entries and the result file', () => {
     expect(memo.get(root, 'owner:k', 't9', 'c9')).toBeDefined();
   });
 
+  it('does not answer from an entry written by another build of the same release', async () => {
+    const memo = await import('../../src/core/validation-memo.js');
+    memo.filePut(root, entry(1));
+    expect(memo.fileGet(root, 'owner:k', 't1', 'c1')).toBeDefined();
+    const file = path.join(cacheDir, 'validation-results', fs.readdirSync(path.join(cacheDir, 'validation-results'))[0]);
+    const rows = JSON.parse(fs.readFileSync(file, 'utf8')) as { release: string }[];
+    rows[0].release = rows[0].release.split('|')[0] + '|1|1';
+    fs.writeFileSync(file, JSON.stringify(rows));
+    expect(memo.fileGet(root, 'owner:k', 't1', 'c1')).toBeUndefined();
+  });
+
   it('answers a fresh process from the result file, and a corrupt file is a miss', async () => {
     const first = runWithProjectRoot(root, () => validateProject({ projectType: 'backend' }));
     expect(names(first, 'ghostaaa')).toBe(true);

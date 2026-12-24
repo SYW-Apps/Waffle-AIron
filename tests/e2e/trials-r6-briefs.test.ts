@@ -63,8 +63,8 @@ function payments(): FixtureTree {
       },
     ],
     implementations: [
-      { id: 'payment_store_impl', contract: 'ipayment_store', sourcePath: 'services/payments/src/persistence/payment-store.ts', methods: [{ name: 'put', detail: 'intent', intent: 'Writes the payment row.' }, { name: 'get', detail: 'intent', intent: 'Reads the payment row, none when absent.' }] },
-      { id: 'refund_workflow_impl', contract: 'irefund_workflow', sourcePath: 'services/payments/src/refunds/refund-workflow.ts', methods: [{ name: 'refund', detail: 'intent', intent: 'Reads the payment and refunds it.', calls: ['payment_store.get'] }] },
+      { id: 'payment_store_impl', contract: 'ipayment_store', sourcePath: 'services/payments/src/persistence/payment-store.ts', methods: [{ name: 'put', intent: 'Writes the payment row.' }, { name: 'get', intent: 'Reads the payment row, none when absent.' }] },
+      { id: 'refund_workflow_impl', contract: 'irefund_workflow', sourcePath: 'services/payments/src/refunds/refund-workflow.ts', methods: [{ name: 'refund', intent: 'Reads the payment and refunds it.', calls: ['payment_store.get'] }] },
     ],
     types: [
       { id: 'payment', kind: 'entity', subsystem: 'payments', name: 'Payment', description: 'One payment taken.', sourcePath: 'services/payments/src/domain/payment.ts', fields: [{ name: 'id', type: 'payment_id' }, { name: 'cents', type: 'int' }] },
@@ -123,7 +123,7 @@ function legPlanner(n: number, binding: string): string {
     }],
     implementations: [{
       id: 'leg_planner_impl', contract: 'ileg_planner', sourcePath: 'src/leg-planner.ts', bindings: ['src/geo-binding.ts'],
-      methods: [{ name: 'legLength', detail: 'intent', intent: 'Looks both stops up and measures the great-circle distance between them.' }],
+      methods: [{ name: 'legLength', intent: 'Looks both stops up and measures the great-circle distance between them.' }],
     }],
     files: {
       'src/geo-binding.ts': binding,
@@ -148,12 +148,10 @@ const binding = (verb: string, latField: string): string => [
   '',
 ].join('\n');
 
-describe('r6 (lib-and-app R6-21): a binding module is compared with the pin', () => {
-  it('rename in the producer → re-pin → the consumer\'s binding is BINDING_DRIFT naming the rename to follow; following it is clean', async () => {
+describe('r6 (lib-and-app R6-21): a binding module is compared with the producer', () => {
+  it('rename in the producer (read live, no pin) → the consumer\'s binding is BINDING_DRIFT naming the rename to follow; following it is clean', async () => {
     const geo = sb.materialize('geo1', geoKit());
     const rp = legPlanner(1, binding('haversine', 'lat'));
-    const pinned = await sb.run(['externals', 'pin'], rp);
-    expect(pinned.code, transcript(pinned)).toBe(0);
     const before = await sb.run(['validate'], rp);
     expect(countCode(before.all, 'BINDING_DRIFT'), transcript(before)).toBe(0);
     expect(countCode(before.all, 'BINDING_UNREAD'), transcript(before)).toBe(0);
@@ -163,8 +161,6 @@ describe('r6 (lib-and-app R6-21): a binding module is compared with the pin', ()
     expect(verb.code, transcript(verb)).toBe(0);
     const field = await sb.run(['type', 'rename-field', 'coordinate', 'lat', 'latitude'], geo);
     expect(field.code, transcript(field)).toBe(0);
-    const repin = await sb.run(['externals', 'pin', 'geo'], rp);
-    expect(repin.code, transcript(repin)).toBe(0);
 
     const after = await sb.run(['validate'], rp);
     expect(countCode(after.all, 'BINDING_DRIFT'), transcript(after)).toBe(2);
@@ -179,16 +175,14 @@ describe('r6 (lib-and-app R6-21): a binding module is compared with the pin', ()
     expect(countCode(followed.all, 'BINDING_DRIFT'), transcript(followed)).toBe(0);
   });
 
-  it('control — a binding matching the pin draws nothing; a binding not written yet is a notice, never a failure', async () => {
+  it('control — a binding matching the producer draws nothing; a binding not written yet is a notice, never a failure', async () => {
     sb.materialize('geo2', geoKit());
     const rp = legPlanner(2, binding('haversine', 'lat'));
-    expect((await sb.run(['externals', 'pin'], rp)).code).toBe(0);
     const clean = await sb.run(['validate'], rp);
     expect(countCode(clean.all, 'BINDING_DRIFT'), transcript(clean)).toBe(0);
 
     sb.materialize('geo3', geoKit());
     const planned = legPlanner(3, binding('haversine', 'lat'));
-    expect((await sb.run(['externals', 'pin'], planned)).code).toBe(0);
     const fs = await import('fs');
     fs.rmSync(`${planned}/src/geo-binding.ts`);
     const r = await sb.run(['validate'], planned);

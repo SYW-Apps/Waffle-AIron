@@ -1,7 +1,8 @@
 import { files } from '../io/index.js';
 import * as path from 'path';
 import * as crypto from 'crypto';
-import type { WebSession } from './types.js';
+import type { SessionRenewal, WebSession } from './types.js';
+import { isSessionIdleExpired } from './types.js';
 
 // ---------------------------------------------------------------------------
 // Web Session Repository (sdd_host)
@@ -11,7 +12,7 @@ import type { WebSession } from './types.js';
 //   - WebSessionStore    : authoritative in-memory holder of the session set,
 //                          loaded from disk (missing file -> empty; corrupt ->
 //                          storage error naming the path).
-//   - WebSessionRegistry : the write path — create (mint a reserved-prefix id,
+//   - WebSessionRegistry : the store's writes (the write path folded into the store in 7.0) — create (mint a reserved-prefix id,
 //                          stamp createdAt/lastSeenAt), touch (activity), remove
 //                          (sign-out / correlated revocation), pruneExpired.
 //                          Persists the complete set durably then refreshes the
@@ -21,7 +22,7 @@ import type { WebSession } from './types.js';
 //                          expiry (authentication rejects expired sessions
 //                          on resolution).
 //   - facade             : the exported dataDir-first functions; pure 1:1
-//                          forwarding (writes -> registry, reads -> index).
+//                          forwarding (writes -> store, reads -> index).
 //
 // The session id carries a RESERVED PREFIX (WEB_SESSION_PREFIX) and is itself a
 // first-class credential: authentication recognizes it by that prefix and
@@ -94,7 +95,7 @@ class WebSessionStore {
   }
 
   /** Swap the in-memory set to a complete replacement in one assignment. Only
-   *  called by the registry after durable persistence has succeeded, so index
+   *  called by the store after durable persistence has succeeded, so index
    *  reads always observe a consistent set. */
   /**
    * iweb_session_store.update — under web-sessions.json's write lock, read the
@@ -121,7 +122,7 @@ class WebSessionStore {
   }
 }
 
-// ── registry: write path ─────────────────────────────────────────────────────
+// ── store writes (write path, folded into the store in 7.0) ─────────────────────────────────────────────────────
 
 class WebSessionRegistry {
   constructor(private readonly store: WebSessionStore) {}
@@ -185,18 +186,40 @@ class WebSessionRegistry {
 
   /**
    * Remove every session whose expiresAt is at or before the supplied instant,
-   * persist and swap the reduced set, and return the number removed. A no-op
-   * returns zero without rewriting unchanged state.
+   * or that is idle-expired at it (7 days after its lastSeenAt, else createdAt,
+   * for an SSO session; 12 hours for a password session; never for the
+   * local-developer session), persist and swap the reduced set, and return the
+   * number removed. A no-op returns zero without rewriting unchanged state.
    */
   pruneExpired(now: string): number {
     const nowMs = Date.parse(now);
     let removed = 0;
     this.store.update((sessions) => {
-      const next = sessions.filter((s) => Date.parse(s.expiresAt) > nowMs);
+      const next = sessions.filter((s) => Date.parse(s.expiresAt) > nowMs && !isSessionIdleExpired(s, nowMs));
       removed = sessions.length - next.length;
       return removed > 0 ? next : sessions;
     });
     return removed;
+  }
+
+  /**
+   * Record one successful renewal on a session: set its renewAt and subject, and
+   * its providerRefreshToken when the renewal carries one, preserving every other
+   * field. A session gone meanwhile (signed out) is left gone.
+   */
+  renew(id: string, renewal: SessionRenewal): void {
+    this.store.update((sessions) => {
+      const idx = sessions.findIndex((s) => s.id === id);
+      if (idx === -1) return sessions;
+      const next = [...sessions];
+      next[idx] = {
+        ...sessions[idx],
+        renewAt: renewal.renewAt,
+        subject: renewal.subject,
+        ...(renewal.providerRefreshToken ? { providerRefreshToken: renewal.providerRefreshToken } : {}),
+      };
+      return next;
+    });
   }
 }
 
@@ -216,13 +239,29 @@ class WebSessionIndex {
   listBySubject(userId: string): WebSession[] {
     return this.store.all().filter((s) => s.subject.userId === userId);
   }
+
+  /** Every SSO session (one with a providerId) whose renewAt is at or before
+   *  `before` and which is neither expired nor idle-expired at it. */
+  listDue(before: string): WebSession[] {
+    const beforeMs = Date.parse(before);
+    return this.store
+      .all()
+      .filter(
+        (s) =>
+          !!s.providerId &&
+          !!s.renewAt &&
+          Date.parse(s.renewAt) <= beforeMs &&
+          Date.parse(s.expiresAt) > beforeMs &&
+          !isSessionIdleExpired(s, beforeMs),
+      );
+  }
 }
 
 // ── repository facade (1:1 forwarding) ────────────────────────────────────────
 //
 // Pure 1:1 forwarding. Each call materializes the authoritative set from disk
 // (mirroring the rest of the server's read-fresh-per-call storage style), wires
-// the store/registry/index over it, and forwards. Writes go to the registry,
+// the store/index over it, and forwards. Writes go to the store,
 // reads to the index.
 
 /** Persist a new browser session (minting a reserved-prefix id) through the facade (atomic). */
@@ -240,7 +279,7 @@ export function removeWebSession(dataDir: string, id: string): void {
   new WebSessionRegistry(new WebSessionStore(dataDir)).remove(id);
 }
 
-/** Delete sessions at or past their expiresAt; returns the count removed (atomic). */
+/** Delete sessions at or past their expiresAt or idle-expired; returns the count removed (atomic). */
 export function pruneExpiredWebSessions(dataDir: string, now: string): number {
   return new WebSessionRegistry(new WebSessionStore(dataDir)).pruneExpired(now);
 }
@@ -263,4 +302,16 @@ export function listWebSessionsBySubject(dataDir: string, userId: string): WebSe
   const store = new WebSessionStore(dataDir);
   store.load();
   return new WebSessionIndex(store).listBySubject(userId);
+}
+
+/** Record one successful provider renewal on a session through the facade (atomic). */
+export function renewWebSession(dataDir: string, id: string, renewal: SessionRenewal): void {
+  new WebSessionRegistry(new WebSessionStore(dataDir)).renew(id, renewal);
+}
+
+/** Return every SSO session due for renewal by the given time. */
+export function listDueWebSessions(dataDir: string, before: string): WebSession[] {
+  const store = new WebSessionStore(dataDir);
+  store.load();
+  return new WebSessionIndex(store).listDue(before);
 }

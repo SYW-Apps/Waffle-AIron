@@ -8,7 +8,7 @@
  *    asks for, and it is reported. Legal is the doctrine rules' own verdict on
  *    the edge the caller would need, so a forwarder doctrine REQUIRES is never
  *    reported: a Portal never depends on an Adapter, a Portal never calls a
- *    write-effect facade method, and one caller that cannot make the call is
+ *    write-effect facade method, a Portal reading a facade takes the read shortcut, and one caller that cannot make the call is
  *    enough. A deliberate seam is kept with a reasoned lint.allow.
  */
 import { defineRuleFixture, type FixtureSpecInput } from '../harness.js';
@@ -115,6 +115,28 @@ function repositoryTree(targetMethod: string, lookupExtra: Record<string, unknow
   };
 }
 
+/** A delay-alert workflow asking the lookup orchestrator, which forwards the read to the repository. */
+function workflowCallerTree() {
+  return {
+    system: SYSTEM,
+    subsystems: [TRACKING_SUB],
+    components: [
+      { id: 'delay-alert-orchestrator', componentType: 'Orchestrator', description: 'Raises an alert when a shipment runs late.', dependsOn: ['shipment-lookup-orchestrator'] },
+      lookupOrchestrator(['shipment-repository']),
+      ...SHIPMENT_DATA,
+    ],
+    interfaces: [
+      { id: 'idelay_alert', component: 'delay-alert-orchestrator', methods: [{ name: 'checkDelay', description: 'Check one shipment against its schedule.' }] },
+      LOOKUP_CONTRACT,
+      SHIPMENT_REPOSITORY_CONTRACT,
+    ],
+    implementations: [
+      { id: 'delay_alert_impl', contract: 'idelay_alert', methods: [handsOff('checkDelay', 'shipment-lookup-orchestrator', 'trackShipment')] },
+      lookupImpl('shipment-repository', 'findShipment'),
+    ],
+  };
+}
+
 export default [
   defineRuleFixture({
     code: 'REMOVABLE_FORWARDER',
@@ -122,7 +144,15 @@ export default [
     anchoredTo: 'shipment-lookup-orchestrator',
     expectFire: true,
     scenario:
-      'The tracking portal asks a shipment lookup orchestrator for a shipment, and the orchestrator only passes the read on to the shipment repository, which the portal may read directly.',
+      'The delay-alert workflow asks a shipment lookup orchestrator for a shipment, and the orchestrator only passes the read on to the shipment repository, which the workflow may read directly.',
+    tree: workflowCallerTree(),
+  }),
+  defineRuleFixture({
+    code: 'REMOVABLE_FORWARDER',
+    expectFire: false,
+    reason: 'A Portal reading a Repository directly is the read shortcut, so the orchestrator between the tracking portal and the shipment data is the recommended core layer: it is required, not removable.',
+    scenario:
+      'The tracking portal asks a shipment lookup orchestrator for a shipment, and the orchestrator only passes the read on to the shipment repository.',
     tree: repositoryTree('findShipment'),
   }),
   defineRuleFixture({
@@ -215,4 +245,31 @@ export default [
       ],
     },
   }),
+  // PORTAL_READ_SHORTCUT: a Portal reading the shipment repository directly.
+  defineRuleFixture({
+    code: 'PORTAL_READ_SHORTCUT',
+    severity: 'warning',
+    anchoredTo: 'tracking-portal',
+    expectFire: true,
+    scenario: 'The tracking portal reads shipments straight from the shipment repository, with no orchestrator between them and no reason given.',
+    tree: directReadTree(),
+  }),
+  defineRuleFixture({
+    code: 'PORTAL_READ_SHORTCUT',
+    expectFire: false,
+    reason: 'The team says why the portal reads its data directly, in a lint.allow covering the verb: a small system may take the read shortcut, never silently.',
+    scenario: 'The tracking portal reads shipments straight from the shipment repository, and the team records why.',
+    tree: directReadTree({ lint: { allow: [{ code: 'PORTAL_READ_SHORTCUT', at: 'tracking-portal', covers: ['trackShipment'], reason: 'A two-table tracking service: the portal answers a lookup as the repository holds it, and a read orchestrator would only pass it on.' }] } }),
+  }),
 ];
+
+/** The tracking portal reading the shipment repository directly. */
+function directReadTree(portalExtra: Record<string, unknown> = {}) {
+  return {
+    system: SYSTEM,
+    subsystems: [TRACKING_SUB],
+    components: [{ ...TRACKING_PORTAL, dependsOn: ['shipment-repository'], ...portalExtra }, ...SHIPMENT_DATA],
+    interfaces: [TRACKING_PORTAL_CONTRACT, SHIPMENT_REPOSITORY_CONTRACT],
+    implementations: [{ id: 'tracking_portal_impl', contract: 'itracking_portal', methods: [handsOff('trackShipment', 'shipment-repository', 'findShipment')] }],
+  };
+}

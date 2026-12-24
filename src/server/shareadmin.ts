@@ -4,7 +4,8 @@ import { authorize } from './authorization.js';
 import { hashToken } from './credentials.js';
 import { appendAuditEvent, effectiveAuditPolicy } from './audit.js';
 import { UnauthenticatedError, ForbiddenError } from './errors.js';
-import { captureSnapshot, putSnapshot } from './sharesnapshots.js';
+import { putSnapshot } from './sharesnapshots.js';
+import { captureSnapshot } from './sharesnapshotcapture.js';
 import { createLink, updateLink, removeLink, getLink, listProjectLinks } from './sharelinks.js';
 import { listLinkAccess } from './shareaccesslog.js';
 import type {

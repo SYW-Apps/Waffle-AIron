@@ -10,11 +10,15 @@ export interface ExportModel {
     subsystem: string;
     componentType: string;
     transport?: string;
+    abstract?: boolean;
     public: boolean;
     owner?: string;
     owns: string[];
   }[];
-  edges: { from: string; to: string; cross: boolean }[];
+  /** Closed group nodes the exported view draws, each standing for the members it hides. */
+  groups?: { id: string; name: string; holds: string; members?: number }[];
+  /** An end flagged as a group names a closed group node, onto which edges to the members it hides fold. */
+  edges: { from: string; to: string; cross: boolean; kind?: string; fromGroup?: boolean; toGroup?: boolean }[];
 }
 type LayoutResult = any;
 
@@ -70,22 +74,34 @@ export function buildDrawioXml(model: ExportModel, L: LayoutResult): string {
     const parentId = nestInPattern ? 'comp_' + owner!.id : 'sub_' + comp.subsystem;
     const parentBox = nestInPattern ? L.boxes[owner!.id] : L.subs[comp.subsystem];
     const colors = COLORS[stereo(comp.componentType)];
-    const label = comp.name + '\n«' + comp.componentType + (comp.transport ? '/' + comp.transport : '') + '»';
+    const label = comp.name + '\n«' + (comp.abstract ? 'abstract ' : '') + comp.componentType + (comp.transport ? '/' + comp.transport : '') + '»';
     const style = isPattern
       ? 'rounded=1;fillColor=' + colors.fill + ';strokeColor=' + colors.stroke + ';dashed=1;verticalAlign=top;fontStyle=1;container=1;collapsible=1;whiteSpace=wrap;'
       : 'rounded=1;fillColor=' + colors.fill + ';strokeColor=' + colors.stroke + ';whiteSpace=wrap;fontSize=11;' + (comp.public ? 'strokeWidth=3;' : '');
     vertex('comp_' + comp.id, parentId, label, style, box, parentBox);
   });
 
+  (model.groups || []).forEach(function (g) {
+    const box = L.groups && L.groups[g.id];
+    if (!box) return;
+    vertex('grp_' + g.id, '1', g.name + '\n' + (g.members !== undefined ? g.members + ' ' : '') + g.holds,
+      'rounded=1;shape=ext;double=1;fillColor=#ffffff;strokeColor=#6a737d;fontStyle=1;whiteSpace=wrap;fontSize=11;', box);
+  });
+
+  function endBox(id: string, isGroup?: boolean): { x: number; y: number; w: number; h: number } | undefined {
+    return isGroup ? (L.groups ? L.groups[id] : undefined) : L.boxes[id];
+  }
   let edgeN = 0;
   model.edges.forEach(function (edge) {
-    if (!L.boxes[edge.from] || !L.boxes[edge.to]) return;
-    const style = edge.cross
+    if (!endBox(edge.from, edge.fromGroup) || !endBox(edge.to, edge.toGroup)) return;
+    const style = edge.kind === 'implements'
+      ? 'edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#8d97a5;dashed=1;endArrow=block;endFill=0;'
+      : edge.cross
       ? 'edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#c26767;strokeWidth=2;endArrow=block;endFill=1;'
       : 'edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#8d97a5;endArrow=block;endFill=1;';
     cells.push(
       '        <mxCell id="edge_' + (edgeN++) + '" style="' + esc(style) + '" edge="1" parent="1" ' +
-      'source="' + esc('comp_' + edge.from) + '" target="' + esc('comp_' + edge.to) + '">' +
+      'source="' + esc((edge.fromGroup ? 'grp_' : 'comp_') + edge.from) + '" target="' + esc((edge.toGroup ? 'grp_' : 'comp_') + edge.to) + '">' +
       '<mxGeometry relative="1" as="geometry"/></mxCell>',
     );
   });
@@ -184,14 +200,29 @@ export function buildExcalidrawScene(model: ExportModel, L: LayoutResult): strin
     rect.strokeStyle = (isPattern || stereo(comp.componentType) === 'pattern') ? 'dashed' : 'solid';
     elements.push(rect);
     rectById[comp.id] = rect;
-    const label = comp.name + '\n«' + comp.componentType + (comp.transport ? '/' + comp.transport : '') + '»';
+    const label = comp.name + '\n«' + (comp.abstract ? 'abstract ' : '') + comp.componentType + (comp.transport ? '/' + comp.transport : '') + '»';
     elements.push(boundLabel(rect, label, 11, isPattern ? 'top' : 'middle'));
+  });
+
+  (model.groups || []).forEach(function (g) {
+    const box = L.groups && L.groups[g.id];
+    if (!box) return;
+    const outer = base('grp-' + g.id, 'rectangle', box);
+    outer.backgroundColor = '#ffffff';
+    outer.strokeColor = '#6a737d';
+    const inner = base('grp-' + g.id + '-inner', 'rectangle', { x: box.x + 4, y: box.y + 4, w: box.w - 8, h: box.h - 8 });
+    inner.strokeColor = '#6a737d';
+    elements.push(outer);
+    elements.push(inner);
+    rectById['group:' + g.id] = outer;
+    elements.push(boundLabel(outer, g.name + '\n' + (g.members !== undefined ? g.members + ' ' : '') + g.holds, 11, 'middle'));
   });
 
   let edgeN = 0;
   model.edges.forEach(function (edge) {
-    const a = L.boxes[edge.from], b = L.boxes[edge.to];
-    const src = rectById[edge.from], tgt = rectById[edge.to];
+    const a = edge.fromGroup ? (L.groups ? L.groups[edge.from] : undefined) : L.boxes[edge.from];
+    const b = edge.toGroup ? (L.groups ? L.groups[edge.to] : undefined) : L.boxes[edge.to];
+    const src = rectById[(edge.fromGroup ? 'group:' : '') + edge.from], tgt = rectById[(edge.toGroup ? 'group:' : '') + edge.to];
     if (!a || !b || !src || !tgt) return;
     const leftToRight = b.x >= a.x + a.w;
     const start = leftToRight ? { x: a.x + a.w, y: a.y + a.h / 2 } : { x: a.x, y: a.y + a.h / 2 };
@@ -206,7 +237,8 @@ export function buildExcalidrawScene(model: ExportModel, L: LayoutResult): strin
     arrow.startBinding = { elementId: src.id, focus: 0, gap: 4 };
     arrow.endBinding = { elementId: tgt.id, focus: 0, gap: 4 };
     arrow.startArrowhead = null;
-    arrow.endArrowhead = 'arrow';
+    arrow.endArrowhead = edge.kind === 'implements' ? 'triangle_outline' : 'arrow';
+    if (edge.kind === 'implements') arrow.strokeStyle = 'dashed';
     src.boundElements.push({ id: id, type: 'arrow' });
     tgt.boundElements.push({ id: id, type: 'arrow' });
     elements.push(arrow);

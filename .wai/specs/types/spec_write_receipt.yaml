@@ -29,13 +29,15 @@ fields:
     optional: false
   - name: status
     type: SpecStatus
-    description: The lifecycle status written. Absent for the L0 and for a type, neither of which carries one.
+    description: The lifecycle status written. Absent for the L0, which carries none
     optional: true
   - name: notices
     type: list<string>
     description: >-
       The notice lines the text answer lists, one per entry: what was carried forward, what a
-      restatement removed, what an omission cleared, and every gate warning the write raised.
+      restatement removed, what an omission cleared, and each notice-severity finding the write's
+      gate raised, as `<CODE> (notice): <message>`. Never a warning: those are in `warnings`, so a
+      reader never has to tell the two apart by reading the line.
     optional: false
   - name: testsToRevisit
     type: list<TestsToRevisit>
@@ -65,7 +67,39 @@ fields:
       dropped, as `<implementation>.<method>` (on a dry run, would remove). Absent when the
       restatement dropped no contract method.
     optional: true
+  - name: callersToReview
+    type: list<callers_to_review>
+    description: >-
+      As a change report's: for each contract method whose signature this re-authoring changed (or,
+      on a dry run, would change), the callers to review, design and code. Information only, never a
+      finding or a gate. Absent for a new spec and when no signature changed or nothing calls it.
+    optional: true
+  - name: findings
+    type: list<string>
+    description: >-
+      The design findings the write brings, read off a rehearsal on a copy of the tree with the full
+      design rule set: each error and warning the result reports that the tree does not report now
+      (an IMPLEMENTS_MISMATCH on an implementer, an abstraction left unimplemented, an entry
+      declared on a non-Portal), as `<severity> <CODE> [spec] message`. Information only: such a
+      write is never refused for them. Rehearsed on every dry run and on every write that touches an
+      abstraction; absent when findingsChecked is false; empty when the rehearsal found none
+    optional: true
+  - name: findingsChecked
+    type: bool
+    description: >-
+      Whether this receipt judged the findings the write brings. True when a rehearsal ran (every
+      dry run, and a write touching an abstraction) and `findings` is the complete delta. False when
+      none ran or the rehearsal failed: the receipt then says the findings were not checked and
+      names sdd_validate_tree, never an empty list that reads as none
+    optional: false
+  - name: warnings
+    type: list<string>
+    description: >-
+      Each warning-severity finding the write's gate raised, one per entry, as `<CODE>: <message>`.
+      A warning fails `wairon validate --ci` and a notice never does, so the two are separate lists
+      rather than labelled lines in one. Empty when the gate raised none.
+    optional: false
 methods: []
 sourcePath: src/core/authoring.ts
 createdAt: '2026-09-19T07:48:15.465Z'
-updatedAt: '2026-10-09T00:25:03.411Z'
+updatedAt: '2026-12-23T07:26:23.817Z'

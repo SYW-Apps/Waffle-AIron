@@ -25,6 +25,13 @@ lint:
         The admin token is read from the environment (WAIRON_ADMIN_TOKEN) by the server's start and
         the host commands; no modelled configuration or contract carries it, so no spec can
         reference the type. It exists for the one rule both apply (problem).
+      evidence:
+        - >-
+          grep WAIRON_ADMIN_TOKEN src: read at src/commands/host.ts:250 (process.env) and referenced
+          in src/server/admin.ts:178 and src/server/auth.ts:24.
+        - >-
+          grep -rn admin_token .wai/specs outside types/: 0 hits; only
+          .wai/specs/types/admin_token.yaml names it.
 holds: string
 createdAt: '2026-10-27T18:11:17.368Z'
-updatedAt: '2026-10-27T18:12:14.875Z'
+updatedAt: '2026-12-11T12:02:07.451Z'

@@ -1,0 +1,476 @@
+id: tree_transfer_orchestrator_impl
+name: Tree Transfer Orchestrator Implementation
+description: >-
+  src/core/treetransfer.ts — the spec-tree transfer workflows. Export gathers roots and provenance
+  then hands off to the archive adapter; import is stage then commit: staging inspects before
+  touching disk and extracts into a staging directory, committing swaps it into place with a backup.
+  The two halves are callable on their own for a caller (a clone) that changes the staged copy
+  before it lands.
+contract: itree_transfer_orchestrator
+sourcePath: src/core/tree-transfer-orchestrator.ts
+methods:
+  - name: exportSpecTree
+    sourcePath: src/core/tree-transfer-orchestrator.ts
+    narrative:
+      - stepNumber: 1
+        description: Load the bound project's L0 system spec — its name is the exported tree's identity.
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadSystemSpec
+      - stepNumber: 2
+        description: Is there no system spec at the bound root?
+        type: branch
+        condition: loadSystemSpec returned null
+        onTrueStep: 3
+        onFalseStep: 4
+      - stepNumber: 3
+        description: >-
+          Refuse rather than produce an archive of nothing, which would look like a successful
+          export.
+        type: throw
+        error: no spec tree to export at this project root
+      - stepNumber: 4
+        description: >-
+          Inspect every chained subproject root beneath this project — the roots to pack, the
+          contained parts to pack with them, and the mounts that cannot be (escaping, missing,
+          cyclic, too deep).
+        type: call
+        targetComponent: spec_loader
+        targetMethod: inspectChainedRoots
+      - stepNumber: 5
+        description: >-
+          Assemble the root set — the top project at '.' first, then each chained root, then each
+          contained part marked part, every entry paired with the absolute .wai directory it names —
+          and count any project root without a .wai as skipped (no-spec-tree). When a mount is
+          skipped and allowPartial is not set, refuse, naming each skipped mount and why, rather
+          than pack an archive that looks complete: a project's parts are its own subsystems, so
+          leaving one out would lose design.
+        type: local
+      - stepNumber: 6
+        description: >-
+          Digest the tree's content into a StateId, stamped into the envelope as provenance for
+          reconciling a lock at the far end.
+        type: call
+        targetComponent: state_hash
+        targetMethod: compute
+        assertsGuarantees:
+          - idempotent
+      - stepNumber: 7
+        description: Pack the roots into .waitree archive bytes.
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: buildTreeArchive
+      - stepNumber: 8
+        description: >-
+          Assemble the TreeExportResult from the build result plus the packed roots, the parts among
+          them and the state id.
+        type: local
+      - stepNumber: 9
+        description: Return the archive and its provenance.
+        type: return
+        outcome: success
+  - name: importSpecTree
+    sourcePath: src/core/tree-transfer-orchestrator.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Stage the archive: inspect it, refuse an incompatible archive or — judged per root — a
+          root whose destination holds authored design the caller did not ask to replace, extract it
+          into a staging directory, and leave its approval records out when dropApprovals is set. A
+          refusal or a failed extraction leaves the destination's trees untouched.
+        type: call
+        targetComponent: tree_transfer_orchestrator
+        targetMethod: stageSpecTree
+      - stepNumber: 2
+        description: >-
+          A failed commit (already undone by the commit itself, which drops the cached spec index on
+          failure too) leaves the staged copy to discard
+        type: try
+        endStep: 3
+        catches:
+          - error: any commit failure
+            step: 5
+      - stepNumber: 3
+        description: >-
+          Commit the staged tree, all or nothing within the process: every root's existing tree set
+          aside into one backup, the staged roots moved in, every move undone when one fails; then
+          drop the cached spec index.
+        type: call
+        targetComponent: tree_transfer_orchestrator
+        targetMethod: commitStagedSpecTree
+      - stepNumber: 4
+        description: Return what was written and where the backup went.
+        type: return
+        outcome: success
+      - stepNumber: 5
+        label: discardStaged
+        description: >-
+          Discard the staged tree, best effort (it never raises), so a failed import leaves neither
+          a changed destination nor litter
+        type: call
+        targetComponent: tree_transfer_orchestrator
+        targetMethod: discardStagedSpecTree
+      - stepNumber: 6
+        description: >-
+          Re-raise the CommitFailure with its cause unchanged, adding the staging directory to its
+          leftovers list (data) when the discard could not remove it
+        type: throw
+        error: the CommitFailure
+  - name: stageSpecTree
+    sourcePath: src/core/staged-tree.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read what the archive declares BEFORE anything touches disk — envelope, roots, size,
+          compatibility.
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: inspectTreeArchive
+      - stepNumber: 2
+        description: Is the archive incompatible with this wairon?
+        type: branch
+        condition: the inspected info reports incompatible
+        onTrueStep: 3
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Refuse an archive this wairon cannot faithfully read.
+        type: throw
+        error: incompatible .waitree archive (format or minimum wairon version)
+      - stepNumber: 4
+        description: >-
+          Resolve the destination project root: the caller's destDir, else the currently bound
+          project root.
+        type: local
+      - stepNumber: 5
+        description: >-
+          For each root the archive carries .wai files for (the inspected info's rootsWithFiles,
+          read in step 1 before anything is extracted): the decision is per root, because an archive
+          restores roots below the destination root (chained members, contained parts) whose folders
+          may already hold a tree. A root the manifest lists with none (its .wai held only
+          machine-local or derived files) takes no part here, exactly as the commit skips it, so it
+          never makes the stage a replacement or a refusal
+        type: loop
+        loopKind: forEach
+        over: info.rootsWithFiles
+        endStep: 7
+      - stepNumber: 6
+        description: >-
+          Does this root's destination hold a spec tree? Any that does makes the stage a
+          replacement, and the commit moves that root's tree aside into the backup
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: hasSpecTree
+      - stepNumber: 7
+        description: >-
+          Does this root's destination hold AUTHORED design? A freshly provisioned project carries
+          only an empty L0 spec, which is not a design worth refusing over
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: hasAuthoredSpecs
+      - stepNumber: 8
+        description: Does any root's destination hold authored design the caller did not ask to replace?
+        type: branch
+        condition: >-
+          authored design is present at any root's destination and options.replaceExisting is not
+          set
+        onTrueStep: 9
+        onFalseStep: 10
+      - stepNumber: 9
+        description: >-
+          Refuse to overwrite an existing design silently, naming each root whose destination holds
+          one — replacing a spec tree is always an explicit choice, and a clone never makes it
+        type: throw
+        error: >-
+          the destination already holds an authored spec tree at these roots; pass replaceExisting
+          to move them aside and import over them
+      - stepNumber: 10
+        label: stage
+        description: Allocate a staging directory inside the destination.
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: createStagingDir
+      - stepNumber: 11
+        description: >-
+          Extract, drop approvals and adopt the asked project id under the stage's own cleanup: a
+          rejected, corrupt, or oversized archive, or a failure leaving the approval records out or
+          writing the id, fails HERE and removes the staging directory, leaving the destination
+          untouched.
+        type: try
+        endStep: 14
+        catches:
+          - error: >-
+              any failure extracting, dropping approvals or adopting the project id (a refused
+              archive without configuration included)
+            step: 17
+      - stepNumber: 12
+        description: Extract the archive into the staging directory.
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: extractTreeArchive
+      - stepNumber: 13
+        description: >-
+          When the caller asked for dropApprovals (it may not approve the destination, or it is a
+          clone), leave the staged roots' approval records (lock.json) out before anything moves, so
+          no approval is carried in.
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: dropStagedApprovals
+      - stepNumber: 14
+        description: >-
+          When the caller asked for a projectId (every hosted import asks for its record's id), give
+          the staged top root that id: when its effective id (declared, else defaulted from its
+          name) differs, the id is written and the root's approval record left out, since it
+          approved the design under the other id; the adoption's renamedFrom becomes the stage's,
+          and when it answers approvalRemoved the top root joins the roots whose approval was left
+          out
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: adoptStagedProjectId
+      - stepNumber: 15
+        description: >-
+          Assemble the StagedSpecTree: the staging directory, the destination, the project name,
+          roots, parts and state id from the envelope, the file count, whether any taking-part
+          root's destination already holds a tree (replacing, judged over the same roots the commit
+          moves), the roots whose approval records were left out, and the id step 14 replaced
+          (renamedFrom). A part root is staged and later restored at its relative path inside the
+          destination's own root, exactly where a local part sits: on a hosted import that is inside
+          the bound project's isolated root, like every other root.
+        type: local
+      - stepNumber: 16
+        description: Return the staged tree.
+        type: return
+        outcome: staged
+      - stepNumber: 17
+        label: cleanupAndRethrow
+        description: >-
+          Discard the staging directory, best effort (the adapter never raises), so a failed stage
+          leaves neither a half-written tree nor litter
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: discardStagingDir
+      - stepNumber: 18
+        description: >-
+          Re-raise the original failure, never a cleanup failure, naming the staging directory when
+          it could not be removed
+        type: throw
+        error: the original failure
+  - name: commitStagedSpecTree
+    sourcePath: src/core/staged-tree.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          A failed commit still drops the cached spec index: its undo may have moved trees even when
+          it could not finish
+        type: try
+        endStep: 2
+        catches:
+          - error: any commit failure
+            step: 7
+      - stepNumber: 2
+        description: >-
+          Swap the staged tree into place, all or nothing within the process: every root whose
+          destination holds a tree has it set aside into one timestamped backup, then each staged
+          root is moved in; a failed move undoes what was done before it is raised
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: commitStagedTree
+      - stepNumber: 3
+        description: >-
+          Remove the now-empty staging directory (best effort); the discard answers whether it is
+          gone
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: discardStagingDir
+      - stepNumber: 4
+        description: >-
+          Drop the spec repository's cached index — this tree arrived as a directory swap, bypassing
+          every save path the cache observes.
+        type: call
+        targetComponent: spec_loader
+        targetMethod: invalidateCache
+      - stepNumber: 5
+        description: >-
+          Assemble the TreeImportResult: destination, project name, the roots the commit moved in
+          (the staged roots that hold a staged .wai; one without is left out, as the commit left it
+          alone), parts, file count and state id from the staged tree, whether a tree was replaced,
+          the backup path when one was taken, the roots whose approval records were left out when
+          any were, and the staging directory when the discard could not remove it, so a successful
+          import never leaves one behind unnamed.
+        type: local
+      - stepNumber: 6
+        description: >-
+          Return what was written and where the backup went, with the stage's approvalsDropped and
+          renamedFrom carried.
+        type: return
+        outcome: success
+      - stepNumber: 7
+        label: invalidateAfterFailure
+        description: >-
+          Drop the spec repository's cached index, since the failed commit's undo moved trees on
+          disk
+        type: call
+        targetComponent: spec_loader
+        targetMethod: invalidateCache
+      - stepNumber: 8
+        description: >-
+          Re-raise the commit's CommitFailure unchanged — its cause and its leftovers list pass
+          through as they are
+        type: throw
+        error: the CommitFailure, unchanged
+  - name: discardStagedSpecTree
+    sourcePath: src/core/staged-tree.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Remove the staging directory and everything under it; the adapter never raises and answers
+          whether it is gone. Every tree at the destination is as it was before the stage; a
+          destination folder the stage itself created is left, empty — a caller that created it (a
+          clone) removes it
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: discardStagingDir
+      - stepNumber: 2
+        description: Answer whether the staging directory is gone
+        type: return
+        outcome: discarded or left behind
+  - name: addStagedPart
+    sourcePath: src/core/staged-tree.ts
+    narrative:
+      - stepNumber: 1
+        description: Resolve relativePath inside the staging directory; refuse one that escapes it, naming it
+        type: local
+      - stepNumber: 2
+        description: >-
+          Does the part's destination folder (relativePath under the staged tree's destination) hold
+          authored design? The same per-root refusal the stage makes
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: hasAuthoredSpecs
+      - stepNumber: 3
+        description: Is it occupied by a design?
+        type: branch
+        condition: the destination folder of the part holds authored design
+        onTrueStep: 4
+        onFalseStep: 5
+      - stepNumber: 4
+        description: 'Refuse, naming the path: nothing is copied and no design is ever replaced'
+        type: throw
+        error: the destination already holds an authored spec tree where the part would land
+      - stepNumber: 5
+        description: >-
+          Pack the folder's .wai as one root at relativePath with the export's own file selection —
+          machine-local state (.local/, the spec write lock, transactions/) and derived outputs
+          (generated/, docs/) left out — so exactly what an export would carry is copied; a folder
+          holding no .wai is refused here (no spec-tree files)
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: buildTreeArchive
+      - stepNumber: 6
+        description: >-
+          Extract it into the staging directory, where it lands at relativePath; the source folder
+          is only read
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: extractTreeArchive
+      - stepNumber: 7
+        description: Leave its approval record (a lock.json) out, as for every staged root of a clone
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: dropStagedApprovals
+      - stepNumber: 8
+        description: >-
+          Drop the build inputs the part kept as a non-contained part — its inputs.lock.yaml parent
+          pin and its externals/ parent excerpt — since a contained part keeps none
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: dropStagedPartInputs
+      - stepNumber: 9
+        description: >-
+          Answer the staged tree with relativePath added to its roots and its parts and the
+          extracted files counted
+        type: return
+        outcome: staged
+  - name: commitStagedDesign
+    sourcePath: src/core/staged-tree.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          A failed swap still drops the cached spec index: its undo may have moved files even when
+          it could not finish
+        type: try
+        endStep: 2
+        catches:
+          - error: any commit failure
+            step: 6
+      - stepNumber: 2
+        description: >-
+          Swap the design set of the staged own root ('.') and of each staged part into place, all
+          or nothing within the process; a chained project root the staged copy carries is not
+          named, so it never moves
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: commitStagedDesign
+      - stepNumber: 3
+        description: >-
+          Remove the staging directory with what is left in it (best effort); the discard answers
+          whether it is gone
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: discardStagingDir
+      - stepNumber: 4
+        description: >-
+          Drop the spec repository's cached index: the design arrived by moves, bypassing every save
+          path the cache observes
+        type: call
+        targetComponent: spec_loader
+        targetMethod: invalidateCache
+      - stepNumber: 5
+        description: >-
+          Answer the TreeImportResult: destination, project name, the roots swapped ('.' and the
+          parts), the backup path, and the staging directory when the discard could not remove it
+        type: return
+        outcome: success
+      - stepNumber: 6
+        label: invalidateAfterFailure
+        description: Drop the spec repository's cached index, since the failed swap's undo moved files on disk
+        type: call
+        targetComponent: spec_loader
+        targetMethod: invalidateCache
+      - stepNumber: 7
+        description: Re-raise the CommitFailure unchanged
+        type: throw
+        error: the CommitFailure, unchanged
+  - name: restoreStagedDesign
+    sourcePath: src/core/staged-tree.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Put the set-aside design set of '.' and each part back from the committed backup, best
+          effort
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: restoreDesign
+      - stepNumber: 2
+        description: 'Drop the spec repository''s cached index: files moved on disk'
+        type: call
+        targetComponent: spec_loader
+        targetMethod: invalidateCache
+      - stepNumber: 3
+        description: Answer every path that could not be put back
+        type: return
+        outcome: leftovers
+  - name: designDigest
+    sourcePath: src/core/staged-tree.ts
+    narrative:
+      - stepNumber: 1
+        description: Digest the bound root's design set (its own and its contained parts')
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: designDigest
+      - stepNumber: 2
+        description: Answer it
+        type: return
+        outcome: digest
+status: complete
+createdAt: '2026-08-12T17:26:02.381Z'
+updatedAt: '2026-12-19T23:54:22.980Z'

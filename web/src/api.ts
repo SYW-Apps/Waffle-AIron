@@ -32,7 +32,7 @@ function send(path: string, init: RequestInit): Promise<Response> {
  * /web/dev-login route (404 on a hosted instance) to re-establish the session, and
  * is sent once more when it did. A hosted 401 is returned unchanged.
  */
-async function request(path: string, init: RequestInit = {}): Promise<Response> {
+async function requestOnce(path: string, init: RequestInit = {}): Promise<Response> {
   const res = await send(path, init);
   const method = (init.method ?? 'GET').toUpperCase();
   if (res.status !== 401 || method === 'GET' || method === 'HEAD') return res;
@@ -44,6 +44,30 @@ async function request(path: string, init: RequestInit = {}): Promise<Response> 
   }
   if (renewed.status === 404) return res;
   return send(path, init);
+}
+
+/** Requests whose 401 is their own answer (a wrong password, no session to end),
+ *  not a session that ended. */
+const OWN_401 = /^\/web\/(login|login-options|logout|sso\/|dev-login)/;
+
+let unauthorizedHandler: (() => void) | undefined;
+
+/**
+ * Register what happens when ANY request is answered 401 — the session ended, not
+ * only on first load. The session provider flips the app to signed-out (and starts
+ * a silent re-sign-in for an SSO user). Returns the function that unregisters it.
+ */
+export function onUnauthorized(handler: () => void): () => void {
+  unauthorizedHandler = handler;
+  return () => {
+    if (unauthorizedHandler === handler) unauthorizedHandler = undefined;
+  };
+}
+
+async function request(path: string, init: RequestInit = {}): Promise<Response> {
+  const res = await requestOnce(path, init);
+  if (res.status === 401 && !OWN_401.test(path)) unauthorizedHandler?.();
+  return res;
 }
 
 /** GET → parsed JSON. Throws ApiError(status) on a non-2xx, preferring the
@@ -221,9 +245,17 @@ async function parse<T>(res: Response, path: string): Promise<T> {
     const t = await res.text();
     const j = t ? JSON.parse(t) : null;
     if (j && typeof j.error === 'string') message = j.error;
+    else if (j && j.code === 'COMMIT_FAILED') message = commitFailedMessage(j);
     else if (t) message = t;
   } catch {
     /* keep the default */
   }
   throw new ApiError(message, res.status);
+}
+
+/** A failed tree import's { code: COMMIT_FAILED, cause, leftovers } body, as one message naming what was left. */
+function commitFailedMessage(j: { cause?: unknown; leftovers?: unknown }): string {
+  const leftovers = Array.isArray(j.leftovers) ? j.leftovers.map(String) : [];
+  const head = `The import failed and was undone: ${String(j.cause ?? 'unknown cause')}`;
+  return leftovers.length > 0 ? `${head}. Not undone: ${leftovers.join(', ')}` : head;
 }

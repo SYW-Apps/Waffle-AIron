@@ -26,7 +26,7 @@ export interface LayoutModel {
     owns: string[];
     dependsOn: string[];
   }[];
-  edges: { from: string; to: string; cross: boolean }[];
+  edges: { from: string; to: string; cross: boolean; kind?: string }[];
 }
 
 export interface LayoutResult {
@@ -34,6 +34,8 @@ export interface LayoutResult {
   boxes: Record<string, LayoutBox>;
   /** Absolute boxes for every subsystem container. */
   subs: Record<string, LayoutBox & { collapsed: boolean }>;
+  /** Absolute boxes for every closed group node a view draws; absent when it draws none. */
+  groups?: Record<string, LayoutBox>;
 }
 
 export function computeLayout(model: LayoutModel, collapsed: Record<string, boolean>): LayoutResult {
@@ -55,7 +57,7 @@ export function computeLayout(model: LayoutModel, collapsed: Record<string, bool
   function subsystemOrder(): string[] {
     const deps: Record<string, Record<string, number>> = Object.create(null);
     model.edges.forEach(function (e) {
-      if (!e.cross) return;
+      if (!e.cross || e.kind === 'implements') return; // a realization never orders subsystems
       const from = compById[e.from], to = compById[e.to];
       if (!from || !to) return;
       (deps[from.subsystem] = deps[from.subsystem] || Object.create(null))[to.subsystem] = 1;

@@ -43,6 +43,11 @@ function createTempProject() {
   return {
     tempDir,
     writeSpec,
+    /** One catalogue entry, `<id>.yaml` in the project's default catalogue folder. */
+    catalogue: (id: string) => {
+      fs.mkdirSync(path.join(waiDir, 'catalogue'), { recursive: true });
+      fs.writeFileSync(path.join(waiDir, 'catalogue', `${id}.yaml`), `id: ${id}\nname: ${id}\nkind: api\n`);
+    },
     component: (id: string, type: string, extra = '') =>
       writeSpec('component', id, `schemaVersion: 1.0.0\nid: ${id}\nname: ${id}\ndescription: d\nsubsystem: sub-a\ncomponentType: ${type}\n${extra}`),
     wire: (compId: string, file: string, extraImpl = '') => {
@@ -155,17 +160,18 @@ describe('integration conformance — subsystem adoption + wiring proof', () => 
     } finally { proj.cleanup(); }
   });
 
-  it('reach is transitive through the component module, and technology-boundary deps stay exempt', () => {
+  it('reach is transitive through the component module, and deps that reach an external system stay exempt', () => {
     const proj = createTempProject();
     proj.component('orch-a', 'Orchestrator', 'dependsOn: [orch-b, mail-adapter]');
     proj.component('orch-b', 'Orchestrator', 'dependencyClass: pure');
     proj.component('mail-adapter', 'Adapter');
     proj.wire('orch-a', 'src/a.ts', 'simPath: tests/integration/a.sim.ts\n');
     proj.wire('orch-b', 'src/b.ts');
-    proj.wire('mail-adapter', 'src/mail.ts', 'technologies: [sendgrid]\n');
+    proj.catalogue('sendgrid');
+    proj.wire('mail-adapter', 'src/mail.ts', 'reaches: [sendgrid]\n');
     // The sim imports only the component; the component imports its dep —
     // transitive reach over the analyzed set covers orch-b. The mail adapter
-    // is a declared technology boundary: a contract-faithful fake is fine.
+    // reaches an external system: a contract-faithful fake is fine.
     proj.source('src/a.ts', body('orcha', "import { runorchb } from './b.js';\nrunorchb();\n"));
     proj.source('src/b.ts', body('orchb'));
     proj.source('src/mail.ts', body('mailadapter'));
@@ -175,6 +181,32 @@ describe('integration conformance — subsystem adoption + wiring proof', () => 
       expect(simIssues(validateProject())).toHaveLength(0);
     } finally { proj.cleanup(); }
   });
+
+  for (const kind of ['runtime', 'api'] as const) {
+    it(`a dependency reaching only a ${kind} entry is ${kind === 'runtime' ? 'NOT' : ''} exempt`.replace('  ', ' '), () => {
+      const proj = createTempProject();
+      proj.component('orch-a', 'Orchestrator', 'dependsOn: [orch-b]');
+      proj.component('orch-b', 'Orchestrator', 'dependencyClass: pure');
+      proj.wire('orch-a', 'src/a.ts', 'simPath: tests/integration/a.sim.ts\n');
+      fs.mkdirSync(path.join(proj.tempDir, '.wai', 'catalogue'), { recursive: true });
+      fs.writeFileSync(path.join(proj.tempDir, '.wai', 'catalogue', 'tokio.yaml'), `id: tokio\nname: tokio\nkind: ${kind}\n`);
+      // orch-b reaches tokio: a runtime entry documents the stack, it is no external system a fake may stand in for.
+      proj.wire('orch-b', 'src/b.ts', 'reaches: [tokio]\n');
+      proj.source('src/a.ts', body('orcha'));
+      proj.source('src/b.ts', body('orchb'));
+      proj.source('tests/integration/a.sim.ts', "import { runorcha } from '../../src/a.js';\nrunorcha();\n");
+      proj.activate();
+      try {
+        const found = simIssues(validateProject()).filter(i => i.code === 'UNWIRED_INTEGRATION_SIM');
+        if (kind === 'runtime') {
+          expect(found).toHaveLength(1);
+          expect(found[0].message).toContain('"orch-b"');
+        } else {
+          expect(found).toEqual([]);
+        }
+      } finally { proj.cleanup(); }
+    });
+  }
 
   // A narrated orchestrator with a labeled error path, wired to a real dep —
   // the §4.5 path-coverage fixture (orch-a validates via orch-b, then throws

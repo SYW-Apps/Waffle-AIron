@@ -1,0 +1,32 @@
+kind: enum
+id: reference_source
+name: ReferenceSource
+description: >-
+  Where the reference resolver found the producer's export, in the one order it reads them: each
+  value is one step, and the first step that holds the alias (or, for a bare name, the import's
+  supplier) answers.
+subsystem: sdd_core
+fields: []
+methods: []
+sourcePath: src/models/references.ts
+values:
+  - name: own
+    description: 'The bound project''s own id (`<ownId>::name`): its own L0 export table'
+  - name: live
+    description: >-
+      A producer the scan read: a contained or `../` member, or a path external, judged against its
+      live L0 table
+  - name: pinned
+    description: >-
+      A pinned producer: a git or hosted member or external, judged against its pinned snapshot,
+      which counts only with its lock entry in .wai/inputs.lock.yaml
+  - name: excerpt
+    description: 'A part opened alone: its parent''s pinned excerpt'
+  - name: foreign
+    description: >-
+      A foreign surface snapshot under .wai/surfaces/ (wairon surface import), read as an implicit
+      external whose alias is its provider; only for a name no declared alias or import supplies
+  - name: none
+    description: 'No step held it: the answer''s binding says why (unresolved, unpinned, outside)'
+createdAt: '2026-12-17T21:29:15.682Z'
+updatedAt: '2026-12-17T21:29:16.281Z'

@@ -1,0 +1,11 @@
+schemaVersion: 1.0.0
+id: slot_rules_impl
+name: Slot Rules Implementation
+description: Pure slot arithmetic.
+contract: islot_rules
+sourcePath: src/dispatch/slots.ts
+methods:
+  - name: slotFor
+    intent: Answers the afternoon slot of the dispatch day, or the next day's morning slot when the day is the day of the given instant and that instant is past the 15:00 cut-off in the carrier's time zone.
+createdAt: '2026-12-15T10:00:00Z'
+updatedAt: '2026-12-15T10:00:00Z'

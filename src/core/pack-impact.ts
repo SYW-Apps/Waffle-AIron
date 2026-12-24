@@ -5,7 +5,9 @@ import { loadProjectConfig, loadExtensionsFor, packManifest, loadSubsystemSpecs 
 // rule_repository: wairon's own rule set, registered alone.
 import { registerBuiltinRules, knownIssueCodes } from './rules/repository.js';
 // spec_validator: the owner's gate, and the builtin profiles and project kinds.
-import { validateProject, builtinProfileIds, builtinProjectKinds, type ProjectVerdict, type ValidationResult } from './validation.js';
+import type { ProjectVerdict, ValidationResult } from './validation.js';
+import { validateProject } from './validation-memo.js';
+import { builtinProfileIds, builtinProjectKinds } from './spec-validator.js';
 import type { ExtensionPack } from './extensions.js';
 import {
   effectiveProjectId,
@@ -37,8 +39,8 @@ import {
 // (rules, projectType, pack selections and the extensions loaded for it), so
 // the report's finding changes equal what validation reports after the write
 // (impact-matches-apply). It judges nothing: a pack that loosens wairon's
-// checks is reported as changing them, never as a finding. The rule registry
-// it re-registers is the per-run registration every validation performs.
+// checks is reported as changing them, never as a finding. The rule store
+// it re-registers into is the per-run registration every validation performs.
 // ---------------------------------------------------------------------------
 
 /** The authorable building blocks and patterns: every component type but the retired ones. */
@@ -53,7 +55,7 @@ function authorableStereotypes(): string[] {
  * the default design depth.
  */
 function defaultsBaseline(): DoctrineBaseline {
-  // Register the builtin rules alone, so the registry holds wairon's own rule set.
+  // Register the builtin rules alone, so the rule store holds wairon's own rule set.
   registerBuiltinRules();
   // Every builtin code with its default severity.
   const ruleDefaults: Record<string, string> = {};
@@ -64,7 +66,7 @@ function defaultsBaseline(): DoctrineBaseline {
     projectKinds: builtinProjectKinds(),
     stereotypes: authorableStereotypes(),
     guarantees: [...SEMANTIC_GUARANTEES],
-    designDepth: 'narratives',
+    designDepth: 'implementations',
   };
 }
 

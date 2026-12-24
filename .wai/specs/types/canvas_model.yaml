@@ -42,7 +42,15 @@ fields:
     optional: false
   - name: components
     type: list<any>
-    description: Each component with what the canvas shows about it, including the findings marked on it.
+    description: >-
+      Each component with what the canvas shows about it, including the findings marked on it, an
+      abstract marker (`abstract`) on an abstraction, drawn as a node mark and no change of grouping
+      or layout, its external links, and its source files (`sources`: each file its implementations
+      name, project-relative, with the contract methods realized there and `sharedWith`, the other
+      components of the project whose implementations name the same file, a pattern's own members
+      left out) — which the canvas offers to open in the developer's editor only on the local
+      development server, naming the components it shares each file with, and which a shared
+      snapshot leaves out.
     optional: false
   - name: edges
     type: list<any>
@@ -51,9 +59,13 @@ fields:
       tagged with its `kind`, the strongest form the specs state it in: `depends` (a `dependsOn`
       entry, or ownership), `calls` (a narrative call or register step naming the target, with no
       `dependsOn` beside it), `uses` (the source uses a type, field or return the target project
-      owns: one project reading another's content), or `declared` (the bound project or a member
-      declares the target as an external or a member, with no use the specs name). One edge per
-      source-target pair and kind, the strongest kind kept when a pair is stated several ways. A
+      owns: one project reading another's content), `declared` (the bound project or a member
+      declares the target as an external or a member, with no use the specs name), or `implements`
+      (the source component's contract names the target abstraction in its `implements`: one edge
+      per implemented abstraction, from the implementer to the abstraction, drawn like a UML
+      realization, a dashed line with a hollow head; it is a relation of the design, never a
+      dependency, and an implements edge is never folded into or replaced by another kind). One edge
+      per source-target pair and kind, the strongest kind kept when a pair is stated several ways. A
       dependency on a referenced project's public name, or on a declared external's, lands on that
       project's node (a consumption edge, stage 8). A consumption edge — one whose source and target
       lie in different projects of the family, or that lands on a referenced or external project
@@ -115,7 +127,16 @@ fields:
       or pending (no gate answered yet). Absent reads as current: a build that ran the gate itself,
       as the static export does
     optional: true
+  - name: groups
+    type: list<any>
+    description: >-
+      The groups that hold subsystems or components (spec_canvas build step 7), parents before
+      children: each with its id, name, holds, home subsystem (a components group), parent, chain,
+      intent and responsibility. The canvas draws each as one node on the view that holds it and
+      opens it into a view of its members (build step 11). Groups that hold types are typeGroups.
+      Absent when the tree has none.
+    optional: true
 methods: []
 sourcePath: src/core/canvas.ts
 createdAt: '2026-09-20T16:41:02.457Z'
-updatedAt: '2026-11-13T16:01:20.922Z'
+updatedAt: '2026-12-08T22:40:46.583Z'

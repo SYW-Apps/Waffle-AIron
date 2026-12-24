@@ -1,5 +1,4 @@
 import * as path from 'path';
-import type { ChainingMigrationPlan } from './chaining-migration.js';
 import type { InternalizeDestination } from '../models/project.js';
 import type { ReferenceEdit } from '../models/project-family.js';
 
@@ -11,7 +10,7 @@ import type { ReferenceEdit } from '../models/project-family.js';
 // ---------------------------------------------------------------------------
 
 /** The family migrations a request can ask for. */
-export type MigrationVerb = 'attach' | 'rename' | 'rename-alias' | 'detach' | 'adopt' | 'internalize' | 'externalize' | 'promote' | 'demote' | 'chaining';
+export type MigrationVerb = 'attach' | 'rename' | 'rename-alias' | 'detach' | 'adopt' | 'internalize' | 'externalize' | 'promote' | 'demote';
 
 /** migration_request — one family migration as a person or an agent asks for it. */
 export interface MigrationRequest {
@@ -73,7 +72,7 @@ export interface PlannedEdit {
   /** One line naming the edit as the report prints it. */
   detail: string;
   reference?: ReferenceEdit;
-  /** The write that realizes it (a membership, identity or boundary verb); absent for a chaining edit. */
+  /** The write that realizes it (a membership, identity or boundary verb). */
   write?: PlannedWrite;
 }
 
@@ -85,7 +84,7 @@ export interface PlannedEdit {
 export interface PlannedWrite {
   /** The owner's live root directory, absolute. */
   root: string;
-  /** setId | declareMember | removeMember | declareExternal | repointExternal | removeExternal | renameAlias | renameId | importNames | rewriteReferences | internalizeMember | externalizeSubsystem | pinExternals | renamePin | unpin */
+  /** setId | declareMember | removeMember | declareExternal | repointExternal | removeExternal | renameAlias | renameId | importNames | rewriteReferences | internalizeMember | externalizeSubsystem | pinExternals | renamePin | unpin | dropLockMember | rekeyLockMember (a lock record's `members` evidence: a detach's entry dropped, a project rename's re-keyed) */
   call: string;
   /** Its arguments, in order. */
   args: unknown[];
@@ -93,6 +92,15 @@ export interface PlannedWrite {
 
 /** migration_refusal — one reason a family migration will not apply. */
 export interface MigrationRefusal {
+  /**
+   * not-a-member | not-an-external | not-a-project | … | audience-too-narrow |
+   * stages-held (a demote or an internalize would end the boundary of a member
+   * whose stages above dev hold versions, each named: a stage record holding
+   * one, or a stage branch, fetched from origin, carrying its lock record) |
+   * stages-unread (the member's stages are git branches and fetching them
+   * failed, naming the stage branch: the boundary is kept) | transaction-pending |
+   * <verb>-refused.
+   */
   code: string;
   project: string;
   detail: string;
@@ -214,7 +222,6 @@ export interface MigrationPlan {
   relock: string[];
   notes: string[];
   rehearsal?: Rehearsal;
-  chaining?: ChainingMigrationPlan;
 }
 
 /** family_migration_report — the answer of applying a family migration. */

@@ -1,0 +1,428 @@
+id: ivalidator_portal
+name: Validator Portal Interface
+description: Inbound Portal contract for validator subsystem.
+component: validator_portal
+methods:
+  - name: validateProject
+    description: >-
+      The owner's gate: validate the bound project from its own files alone — its specs,
+      configuration, code, lock, externals lock and pins, and the export tables of the members it
+      contains — and answer with every finding. The same verdict from every root, with or without
+      its family on disk; a finding about a cross-project reference carries its structured
+      resolution. Passing nothing validates the project on its own configuration.
+    signature: 'validateProject(options?: ValidationOptions, projectType?: string): ValidationResult'
+    returns: ValidationResult
+    params:
+      - name: options
+        type: ValidationOptions
+        description: >-
+          What this run may vary; a bare RulesConfig is accepted here too, for callers that only
+          override severities
+        optional: true
+      - name: projectType
+        type: string
+        description: >-
+          The project type whose doctrine applies, when it is not carried on the options; defaults
+          to backend
+        optional: true
+  - name: validateRegistry
+    description: Validates registry
+    signature: 'validateRegistry(registry: Registry, rules: RulesConfig): ValidationResult'
+    returns: ValidationResult
+  - name: validateProjectConfig
+    description: Validates project config
+    signature: 'validateProjectConfig(config: ProjectConfig): ValidationResult'
+    returns: ValidationResult
+  - name: validateAsComplete
+    description: >-
+      The owner's gate at full strictness: every spec is judged as though complete, so the
+      completeness rules that relax while a spec is draft apply as errors. This is the gate behind
+      `wairon lock`, and it is `validateProject` with `treatAllAsComplete` set — named separately
+      because a gate that a caller can accidentally run in the relaxed mode is not a gate. It judges
+      the bound project alone: a member's own findings are its own lock's, never its parent's (stage
+      4, confirmed); the parent's gate identity still hashes member content until stage 5 (see
+      computeGateStateId).
+    signature: 'validateAsComplete(options?: ValidationOptions): ValidationResult'
+    returns: ValidationResult
+    params:
+      - name: options
+        type: ValidationOptions
+        description: >-
+          What this run may vary; `treatAllAsComplete` is set by this method and not the caller's to
+          unset
+        optional: true
+  - name: listRules
+    description: >-
+      List the active conformance rule set (built-ins plus loaded pack rules) for `wairon rules
+      list`.
+    signature: 'listRules(): list<SddRule>'
+    returns: list<SddRule>
+    params: []
+  - name: validateComponentCandidate
+    description: >-
+      Judge one component before it is written: run the spec-scoped rules against it and return the
+      verdict split by severity. The write-boundary half of the rule set, with the same rules, codes
+      and messages as validate, for the verdicts that need no tree. sdd_authoring's gated workflow
+      calls it through its own client adapter before any component spec reaches disk — on a create
+      directly, and on an update as the hook injected into the delta write — and refuses the write
+      when the verdict holds an error.
+    signature: >-
+      validateComponentCandidate(candidate: ComponentSpec, opts?: CandidateOptions):
+      CandidateVerdict
+    returns: CandidateVerdict
+    params:
+      - name: candidate
+        type: ComponentSpec
+        description: The component about to be written
+      - name: opts
+        type: CandidateOptions
+        description: Rules config, project type and loaded packs
+        optional: true
+  - name: computeApprovalId
+    description: >-
+      Forward to spec_validator.computeApprovalId: the approval identity a lock records and every
+      staleness check compares — the project's own DESIGN identity (code linkage and readiness out)
+      together with its policy (type, design rule tuning, composition, network, pack selections),
+      with its parts. Nothing the project consumes is in it.
+    signature: 'computeApprovalId(): StateId'
+    returns: StateId
+    params: []
+    previousNames:
+      - ivalidator_portal.computeGateStateId
+  - name: findTestsReferencing
+    description: >-
+      Published: the tests that encode a given set of methods, so a write that changes or deletes
+      one can say which tests it just invalidated.
+    signature: >-
+      findTestsReferencing(methods: list<MethodImplementation>, projectRoot: string, testRoots:
+      list<string>, siblingNames?: map<string, set<string>>): list<TestsToRevisit>
+    returns: list<TestsToRevisit>
+    params:
+      - name: methods
+        type: list<MethodImplementation>
+        description: The methods to look for
+      - name: projectRoot
+        type: string
+        description: The root the test roots are resolved within
+      - name: testRoots
+        type: list<string>
+        description: Project-relative test directories; empty answers empty
+      - name: siblingNames
+        type: map<string, set<string>>
+        description: >-
+          Keyed by a method's stored contract name: each method's sibling set, as
+          naming_rule_config.methodCodeNames siblingNames states it. When methods given in one call
+          share a stored name across several contracts or types, the key holds the intersection of
+          their sibling sets, so no owner's sibling drops another owner's name. Omitted when the
+          caller holds no contract
+        optional: true
+    guarantees:
+      - idempotent
+  - name: builtinProfileIds
+    description: >-
+      Published read: the ids of wairon's built-in architectural profiles, the built-in half of what
+      a projectType may name.
+    signature: 'builtinProfileIds(): list<string>'
+    returns: list<string>
+    params: []
+  - name: builtinProjectKinds
+    description: >-
+      Published read: the ids of wairon's built-in composite project kinds — projectType values that
+      are not architectural profiles.
+    signature: 'builtinProjectKinds(): list<string>'
+    returns: list<string>
+    params: []
+  - name: validateFamily
+    description: >-
+      The family run: every selected project's own gate verbatim under its project key, the
+      composition of each project's externals against their live producers, and the family checks.
+      `wairon validate` at a project that declares members, and `--family` anywhere, call this; the
+      owner's gate is validateProject.
+    signature: 'validateFamily(options: ValidationOptions): ValidationResult'
+    returns: ValidationResult
+    params:
+      - name: options
+        type: ValidationOptions
+        description: >-
+          The run's switches; `family` makes the walk up explicit, `memberDepth` bounds the member
+          levels
+  - name: measurePackImpact
+    description: >-
+      What one pack write would change on the bound project, measured before it happens: the pack's
+      doctrine against wairon's defaults, the profiles of it that would govern, and the owner's-gate
+      findings that differ between the current and the candidate configuration. The report every
+      pack-selecting surface shows before it writes (`wairon pack use`/`add`, an install that moves
+      a floating selection, the MCP and hosted pack tools) and `wairon pack impact` shows on demand.
+      Writes nothing.
+    signature: 'measurePackImpact(candidate: PackCandidate): PackImpact'
+    returns: PackImpact
+    params:
+      - name: candidate
+        type: PackCandidate
+        description: The pack write to measure
+    guarantees:
+      - idempotent
+  - name: measurePackDoctrine
+    description: >-
+      What one pack changes against wairon's defaults, with no project to validate — the doctrine
+      half alone (an init request evaluated before the project exists). Writes nothing.
+    signature: 'measurePackDoctrine(manifest: ExtensionPack): PackDoctrine'
+    returns: PackDoctrine
+    params:
+      - name: manifest
+        type: ExtensionPack
+        description: The parsed pack manifest
+    guarantees:
+      - idempotent
+  - name: familyApprovals
+    description: >-
+      Forward to family_validator.approvals: the bound project's approvals — its own approval state
+      and inputs, and each member's within `depth` levels, each computed at that member's own root.
+      The one source the lock workflow (depth 1: enforce requireApprovedMembers through the inputs),
+      `wairon status`, `wairon lock-check` and sdd_get_status read, so they cannot disagree. Writes
+      nothing. Hosted callers must gate on reach themselves before asking about a family.
+    signature: 'familyApprovals(depth?: int): list<ProjectApproval>'
+    returns: list<ProjectApproval>
+    params:
+      - name: depth
+        type: int
+        description: 'Member levels to include: 1 = direct members, omitted = every level'
+        optional: true
+    guarantees:
+      - idempotent
+  - name: familyRelations
+    description: >-
+      Forward to family_validator.relations: the bound family's relation health — each project
+      member's externals status read at its own root, stamped with when, a project that could not be
+      opened answered with its reason — what the canvas colours its consumption edges from. Writes
+      nothing. Callers grant the reach first (a hosted request keeps its credential's).
+    signature: 'familyRelations(): list<ProjectRelations>'
+    returns: list<ProjectRelations>
+    params: []
+    guarantees:
+      - idempotent
+  - name: adviseExternals
+    description: >-
+      Published: the advisory live comparison of the bound project's externals the run did not
+      compose (family_validator.advise) — EXTERNAL_LIVE_INCOMPATIBLE, EXTERNAL_DRIFTED,
+      EXTERNAL_LIVE_UNCOMPARED, every one marked advisory. Plain `validate`, `status` and their MCP
+      twins append it beside the gate's own findings; it never decides `valid` or `--ci`.
+    signatureFrom: family_validator.advise
+  - name: reachModel
+    description: >-
+      Forward to family_validator.reachModel: what reaches each Portal verb of the bound project
+      (or, at a project that declares members, of its family), and from where. It is the one input
+      of every derived networking output (the flow matrix, policies, diagrams, the observed-flow
+      check, a flow's explanation), so those outputs and the validator's network verdicts read the
+      same facts. Writes nothing. Callers grant the reach first (a hosted request keeps its
+      credential's).
+    signature: 'reachModel(options: ValidationOptions): ReachModel'
+    returns: ReachModel
+    params:
+      - name: options
+        type: ValidationOptions
+        description: 'The selection: member depth and reach'
+    guarantees:
+      - idempotent
+    effect: read
+  - name: unpinnedExternals
+    description: >-
+      The bound project's declared hosted and git externals (and referenced git or hosted project
+      members) holding no pin, each with its problem: never pinned (no lock entry), or a lock entry
+      whose snapshot file is missing or unreadable; a path producer is read live and never listed.
+      An input debt, never an approval refusal: `wairon lock` pins these before it approves. Reads
+      the bound root's own files; writes nothing.
+    signature: 'unpinnedExternals(): list<PinnedExternal>'
+    returns: list<PinnedExternal>
+    params: []
+    effect: read
+  - name: unrecordedExternalUses
+    description: >-
+      The uses of each pinned external of the bound project that its pin does not record ("used now,
+      but not in the lock"), keyed by alias, each `<name>` or `<name>.<method>`, counted offline
+      from its own pins and references. An input debt: `wairon lock` re-pins these aliases before it
+      approves. Writes nothing.
+    signature: 'unrecordedExternalUses(): map<string, list<string>>'
+    returns: map<string, list<string>>
+    params: []
+    effect: read
+  - name: implementsProblem
+    description: >-
+      What `validate` would say of a contract declaring `implements: <ref>`, without writing it: an
+      undeclared alias, a name the producer does not export, or one exported for calling rather than
+      with role implement — one sentence prefixed with its code, or null. What sdd_update_spec
+      reports on a write (a dry run included) that sets `implements`. Writes nothing.
+    signature: 'implementsProblem(ref: string): string?'
+    returns: string?
+    params:
+      - name: ref
+        type: string
+        description: The `alias::name` the contract would implement
+    effect: read
+  - name: introducedFindings
+    description: >-
+      Judge one component or contract about to be written in its tree: the doctrine edges and route
+      collisions the write itself introduces, split by severity. sdd_authoring's gated workflow
+      calls it through its own client adapter on a create and on a delta, and refuses the write when
+      the verdict holds an error.
+    signature: >-
+      introducedFindings(kind: WritableSpecKind, candidate: ComponentSpec | InterfaceSpec, opts?:
+      CandidateOptions, others?: list<ComponentSpec>): CandidateVerdict
+    returns: CandidateVerdict
+    params:
+      - name: kind
+        type: WritableSpecKind
+        description: The kind of spec written
+      - name: candidate
+        type: ComponentSpec | InterfaceSpec
+        description: The spec about to be written, merged and carried
+      - name: opts
+        type: CandidateOptions
+        description: Rules config, project type and loaded packs
+        optional: true
+      - name: others
+        type: list<ComponentSpec>
+        description: The other components the same write changes
+        optional: true
+  - name: searchSpecs
+    description: >-
+      Find design elements from whatever the caller holds, forwarded to spec_search. Read-only. Its
+      params are stated here, the boundary contract, so a client adapter takes its signature from
+      this verb in one hop.
+    signature: 'searchSpecs(query: string, limit?: int): LookupSearchResult'
+    returns: LookupSearchResult
+    params:
+      - name: query
+        type: string
+        description: >-
+          An id or part of one, a name, owner.member, an endpoint, a project-relative file path or a
+          code symbol
+      - name: limit
+        type: int
+        description: The most matches to answer; 10 when omitted
+        optional: true
+  - name: findReferences
+    description: >-
+      Everything that refers to one element, graded by evidence, forwarded to reference_finder.
+      Read-only. Its params are stated here, the boundary contract, so a client adapter takes its
+      signature from this verb in one hop.
+    signature: 'findReferences(target: string, includeText?: bool): LookupReferencesResult'
+    returns: LookupReferencesResult
+    params:
+      - name: target
+        type: string
+        description: A spec id, owner.member, portal.verb or a project-relative file path
+      - name: includeText
+        type: bool
+        description: Include text mentions; true when omitted
+        optional: true
+  - name: adviseNetwork
+    description: >-
+      Published: the family root's network findings on a member validated on its own
+      (family_validator.adviseNetwork), every one marked advisory. Plain `validate` and
+      `sdd_validate_tree` append it beside a member's owner-gate findings when the run was not a
+      family run; it never decides `valid` or `--ci`.
+    signatureFrom: family_validator.adviseNetwork
+    effect: read
+  - name: validateProjectAsync
+    description: >-
+      The owner's gate for the bound project, run off the caller's thread: a serving process keeps
+      answering requests while a cold run takes its time. Answered by the validation memo on the
+      validation thread.
+    signature: 'validateProjectAsync(options?: ValidationOptions): async ValidationResult'
+    returns: async ValidationResult
+    params:
+      - name: options
+        type: ValidationOptions
+        optional: true
+  - name: validateAsCompleteAsync
+    description: The as-complete gate for the bound project, run off the caller's thread.
+    signature: 'validateAsCompleteAsync(options?: ValidationOptions): async ValidationResult'
+    returns: async ValidationResult
+    params:
+      - name: options
+        type: ValidationOptions
+        optional: true
+  - name: warm
+    description: >-
+      Start both gates for the bound project in the background, with the options the page will ask
+      them with, so the first page that needs them finds them remembered. Failures are ignored: the
+      page asks again.
+    signature: 'warm(options?: ValidationOptions): void'
+    returns: void
+    params:
+      - name: options
+        type: ValidationOptions
+        optional: true
+  - name: stopBackground
+    description: Stop the validation thread when it runs, for a serving process that shuts down.
+    signature: 'stopBackground(): async void'
+    returns: async void
+    params: []
+  - name: resolvedPacks
+    description: >-
+      Forward to spec_validator.resolvedPacks: the bound project's selected packs as they resolve
+      now, what `wairon lock` and `wairon pack sync` record in the inputs lock. Pure 1:1 forward.
+    signatureFrom: spec_validator.resolvedPacks
+    effect: read
+  - name: stageCheck
+    description: >-
+      Forward to promotion_gate.check: `wairon stage check <stage>`, the CI gate on a stage branch.
+      Its params are stated here, the boundary contract.
+    signature: 'stageCheck(stage: string, by: ApprovalApprover, search?: list<string>): StageCheck'
+    returns: StageCheck
+    params:
+      - name: stage
+        type: string
+        description: The stage whose branch the checked commit is (or is merged into)
+      - name: by
+        type: ApprovalApprover
+        description: '--by human|agent, default human'
+      - name: search
+        type: list<string>
+        description: '--search: folders holding consumer checkouts'
+        optional: true
+    effect: io
+  - name: stageVersions
+    description: >-
+      Forward to stage_gate.versions: every stage with what it holds now and, with full, all its
+      versions recomputed (`wairon stage versions`, sdd_stage_versions); without, only the held
+      version per stage (status).
+    signature: 'stageVersions(full: bool): list<StageHolding>'
+    returns: list<StageHolding>
+    params:
+      - name: full
+        type: bool
+        description: Every version recomputed (true), or only the version each stage holds (false, status)
+    effect: io
+  - name: stageProducerVersions
+    description: >-
+      Published: forward to stage_gate.producerVersions — the version each staged external's
+      producer holds at its stage now, which a caller hands to the surface portal's pin and status
+      (they cannot judge a release themselves). `wairon externals pin` and `status`, `wairon lock`
+      and the MCP externals tools ask it first.
+    signature: 'stageProducerVersions(offline?: bool): list<ProducerStageVersion>'
+    returns: list<ProducerStageVersion>
+    params:
+      - name: offline
+        type: bool
+        description: Read no producer over the network
+        optional: true
+    effect: io
+  - name: stagePromote
+    description: >-
+      Forward to promotion_gate.promote: one gated promotion into a stage store, for the CLI's
+      git-less `wairon promote` and the hosted promotion alike. Its params are stated here, the
+      boundary contract.
+    signature: 'stagePromote(run: PromotionRun): PromotionOutcome'
+    returns: PromotionOutcome
+    params:
+      - name: run
+        type: PromotionRun
+        description: >-
+          The request, whether only the dry run is wanted, the approval setting in force and the
+          folders to search
+    effect: write
+status: complete
+createdAt: '2026-06-19T12:00:00Z'
+updatedAt: '2026-12-19T02:45:20.483Z'

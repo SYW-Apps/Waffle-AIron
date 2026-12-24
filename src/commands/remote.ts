@@ -1,11 +1,11 @@
 import { files } from '../io/index.js';
 import * as path from 'path';
-import chalk from 'chalk';
 import { logger } from '../utils/logger.js';
-import { WaironError } from '../utils/errors.js';
-import { assertProjectInitialized } from '../config/paths.js';
-import { getProjectRoot } from '../utils/fs.js';
-import { exportSpecTree, importSpecTree } from './adapters/core.js';
+import { exportSpecTree, importSpecTree, loadProjectConfig } from './adapters/core.js';
+import { effectiveProjectId } from '../models/project.js';
+import { getProjectRoot, runWithProjectRoot } from '../utils/fs.js';
+import { CommitFailure } from '../core/commit-failure.js';
+import type { TreeImportResult } from '../core/treetransfer.js';
 import { detectHostedMcpSource } from './mcp.js';
 import {
   readBinding,
@@ -24,6 +24,15 @@ import {
   validateRemoteTree,
   getRemoteStatus,
   lockRemoteProject,
+  promoteRemoteStage,
+  remoteStageVersions,
+  pruneRemoteStage,
+  exportRemoteStage,
+  importRemoteStage,
+  takeRemoteCheckpoint,
+  remoteCheckpoints,
+  removeRemoteCheckpoint,
+  resetRemoteDev,
   initializeRemoteProject,
   type RemoteTarget,
 } from './adapters/remote.js';
@@ -72,8 +81,12 @@ export interface RemoteTransferOutcome {
   destDir?: string;
   /** Mounts the export left out — present only when allowPartial let a partial export through. */
   skipped?: { mount: string; projectPath: string; reason: string }[];
-  /** Push only: roots whose approval record the instance left out, because the caller may not approve there. */
+  /** Roots whose approval record was left out: on push because the caller may not approve there or the hosted record's id replaced the top root's; on pull the top root's, when the hosted copy's id was replaced by the local one. */
   approvalsDropped?: string[];
+  /** The id the moved tree answered to before the destination's own id replaced it (push: the local id the hosted record's id replaced; pull: the hosted id the local id replaced). */
+  renamedFrom?: string;
+  /** The staging directory the destination's import could not remove after it succeeded: a local folder on pull, a project-relative folder of the hosted project on push; absent when it was removed. */
+  stagingLeftBehind?: string;
 }
 
 // ── remote_orchestrator: the two migration workflows ────────────────────────
@@ -95,8 +108,16 @@ export async function pushTree(
     logger.info(`Hosted project initialization: ${outcome}`);
     createdProject = true;
   }
-  // Step 6 (send): import the archive into the hosted project.
-  const imported = await importRemoteTree(target, exported.archive, options.replaceExisting === true);
+  // Step 6 (send): import the archive into the hosted project; a failed import
+  // comes back as the instance's CommitFailure.
+  let imported: TreeImportResult;
+  try {
+    imported = await importRemoteTree(target, exported.archive, options.replaceExisting === true);
+  } catch (failure) {
+    // Steps 9-10 (pushFailed): print its cause and leftovers (on the instance), re-raise unchanged.
+    if (failure instanceof CommitFailure) reportCommitFailure(failure, 'on the instance');
+    throw failure;
+  }
   // Steps 7–8: assemble and return what moved.
   const result: RemoteTransferOutcome = {
     direction: 'push',
@@ -111,6 +132,8 @@ export async function pushTree(
   if (archivePath) result.archivePath = archivePath;
   if (exported.skipped.length > 0) result.skipped = exported.skipped;
   if (imported.approvalsDropped && imported.approvalsDropped.length > 0) result.approvalsDropped = imported.approvalsDropped;
+  if (imported.renamedFrom) result.renamedFrom = imported.renamedFrom;
+  if (imported.stagingLeftBehind) result.stagingLeftBehind = imported.stagingLeftBehind;
   return result;
 }
 
@@ -124,13 +147,31 @@ export async function pullTree(
   const exported = await exportRemoteTree(target, options.allowPartial);
   // Steps 2–3: optionally write the archive to a file as well.
   const archivePath = writeArchiveIfAsked(exported.archive, options.archivePath, exported.suggestedFileName);
-  // Step 4 (land): import it locally. The executable-entry guard is deliberately
+  // Step 4: the destination root's own configuration: a project already there keeps its effective id.
+  const destRoot = options.destDir ?? getProjectRoot();
+  // A configuration that fails to load is no project to keep an id from: a forced pull can still repair it.
+  let localConfig: ReturnType<typeof loadProjectConfig> = null;
+  try {
+    localConfig = runWithProjectRoot(destRoot, () => loadProjectConfig());
+  } catch {
+    localConfig = null;
+  }
+  const localId = localConfig ? effectiveProjectId(localConfig) : null;
+  // Step 5 (land): import it locally. The executable-entry guard is deliberately
   // NOT set — this is the trusted-filesystem tier, the same one `wairon packs
   // add` installs code packs through.
-  const imported = importSpecTree(exported.archive, {
-    replaceExisting: options.replaceExisting === true,
-    ...(options.destDir ? { destDir: options.destDir } : {}),
-  });
+  let imported: TreeImportResult;
+  try {
+    imported = importSpecTree(exported.archive, {
+      replaceExisting: options.replaceExisting === true,
+      ...(options.destDir ? { destDir: options.destDir } : {}),
+      ...(localId ? { projectId: localId } : {}),
+    });
+  } catch (failure) {
+    // Steps 7-8 (pullFailed): print its cause and leftovers, re-raise unchanged.
+    if (failure instanceof CommitFailure) reportCommitFailure(failure, 'in the local root');
+    throw failure;
+  }
   // Steps 5–6: assemble and return what moved.
   const result: RemoteTransferOutcome = {
     direction: 'pull',
@@ -144,7 +185,22 @@ export async function pullTree(
   if (imported.backupPath) result.backupPath = imported.backupPath;
   if (archivePath) result.archivePath = archivePath;
   if (exported.skipped.length > 0) result.skipped = exported.skipped;
+  if (imported.renamedFrom) result.renamedFrom = imported.renamedFrom;
+  if (imported.approvalsDropped && imported.approvalsDropped.length > 0) result.approvalsDropped = imported.approvalsDropped;
+  if (imported.stagingLeftBehind) result.stagingLeftBehind = imported.stagingLeftBehind;
   return result;
+}
+
+/** Print a failed import's cause and each path its undo left behind (where), so the operator sees what remains. */
+function reportCommitFailure(failure: CommitFailure, where: string): void {
+  const cause = failure.cause instanceof Error ? failure.cause.message : String(failure.cause);
+  logger.error(`The import failed and was undone: ${cause}`);
+  if (failure.leftovers.length === 0) {
+    logger.error(`Nothing was left behind ${where}.`);
+    return;
+  }
+  logger.error(`Not undone ${where}:`);
+  for (const leftover of failure.leftovers) logger.error(`  ${leftover}`);
 }
 
 // ── remote_orchestrator: attachment ─────────────────────────────────────────
@@ -286,6 +342,73 @@ export async function lockAttached(target: RemoteTarget): Promise<string> {
   return lockRemoteProject(target);
 }
 
+/** remote_orchestrator.promoteAttached — promote the ATTACHED project's stage on the instance, as the agent when one runs it. */
+export async function promoteAttached(
+  target: RemoteTarget,
+  stage: string,
+  version?: number,
+  dryRun?: boolean,
+  reason?: string,
+  agent?: string,
+): Promise<string> {
+  // Step 1: forward to the remote adapter; a refusal surfaces as the adapter's error.
+  return promoteRemoteStage(target, stage, version, dryRun, reason, agent);
+}
+
+/** remote_orchestrator.stageVersionsAttached — the ATTACHED project's stages with their versions. */
+export async function stageVersionsAttached(target: RemoteTarget): Promise<string> {
+  // Step 1: forward to the remote adapter.
+  return remoteStageVersions(target);
+}
+
+/** remote_orchestrator.pruneAttached — prune versions of a stage of the ATTACHED project. */
+export async function pruneAttached(target: RemoteTarget, stage: string, numbers: number[]): Promise<string> {
+  // Step 1: forward to the remote adapter; a refusal surfaces as the adapter's error.
+  return pruneRemoteStage(target, stage, numbers);
+}
+
+/** remote_orchestrator.exportAttached — write one version of a stage of the ATTACHED project to a file, as `wairon stage export` writes it locally. */
+export async function exportAttached(target: RemoteTarget, stage: string, number: number, file: string): Promise<void> {
+  // Step 1: export on the instance, inline; a refusal rises.
+  const bundle = await exportRemoteStage(target, stage, number);
+  // Step 2: write the bundle file's text.
+  files.writeText(file, bundle);
+}
+
+/** remote_orchestrator.importAttached — put a version exported to a file back into the ATTACHED project's stage store; the instance's record of it. */
+export async function importAttached(target: RemoteTarget, file: string): Promise<string> {
+  // Step 1: read the exported file.
+  const bundle = files.readText(file);
+  // Step 2: import it on the instance; a refusal rises.
+  const imported = await importRemoteStage(target, bundle);
+  // Step 3: the instance's record of the version.
+  return imported;
+}
+
+/** remote_orchestrator.checkpointAttached — take a checkpoint of the ATTACHED project's dev on the instance. */
+export async function checkpointAttached(target: RemoteTarget, name: string | undefined = undefined, keep: boolean, agent?: string): Promise<string> {
+  // Step 1: forward to the remote adapter; a refusal surfaces as the adapter's error.
+  return takeRemoteCheckpoint(target, name, keep, agent);
+}
+
+/** remote_orchestrator.checkpointsAttached — the ATTACHED project's checkpoints, newest first. */
+export async function checkpointsAttached(target: RemoteTarget): Promise<string> {
+  // Step 1: forward to the remote adapter.
+  return remoteCheckpoints(target);
+}
+
+/** remote_orchestrator.removeCheckpointAttached — remove a checkpoint of the ATTACHED project. */
+export async function removeCheckpointAttached(target: RemoteTarget, name: string, agent?: string): Promise<string> {
+  // Step 1: forward to the remote adapter; a refusal surfaces as the adapter's error.
+  return removeRemoteCheckpoint(target, name, agent);
+}
+
+/** remote_orchestrator.resetAttached — reset the ATTACHED project's dev on the instance. */
+export async function resetAttached(target: RemoteTarget, source: string, discard: boolean, dryRun: boolean, agent?: string): Promise<string> {
+  // Step 1: forward to the remote adapter; a refusal surfaces as the adapter's error.
+  return resetRemoteDev(target, source, discard, dryRun, agent);
+}
+
 // ── `wairon remote <action>` ────────────────────────────────────────────────
 
 export interface RemoteCommandOptions {
@@ -300,169 +423,7 @@ export interface RemoteCommandOptions {
   dir?: string;
 }
 
-export async function runRemote(action: string, options: RemoteCommandOptions = {}): Promise<void> {
-  const root = getProjectRoot();
-
-  // `status` and `detach` must work on an unresolvable checkout — that IS the
-  // question they answer — so they run before the target is demanded.
-  if (action === 'status') {
-    // Step 11–12: describe what this checkout addresses and where that came from.
-    reportAttachment(root);
-    return;
-  }
-  if (action === 'detach') {
-    // Step 9–10: return the checkout to purely local operation.
-    detach(root);
-    logger.success('Detached — wairon commands now run against this checkout\'s own .wai tree.');
-    return;
-  }
-
-  // Step 1: resolve the instance, project and credential: explicit flags, then
-  // the environment, then the recorded binding, then the agent's MCP config.
-  const target = requireTarget(root, options);
-
-  // Step 2: route on the action.
-  switch (action) {
-    case 'attach': {
-      // Step 7–8: record the binding after proving it resolves.
-      const binding = await attach(root, target);
-      logger.success(`Attached to ${binding.projectId} on ${binding.url}.`);
-      logger.info('validate, status and lock now run against the hosted tree; `wairon remote pull` brings it local.');
-      return;
-    }
-    case 'push': {
-      // A push sends THIS checkout's tree, so it must be a wairon project.
-      assertProjectInitialized();
-      const transfer: RemoteTransferOptions = {
-        replaceExisting: options.force === true,
-        includeDerived: options.includeDerived === true,
-        allowPartial: options.allowPartial === true,
-      };
-      if (options.unit) transfer.createUnitId = options.unit;
-      if (options.archive) transfer.archivePath = options.archive;
-      // Step 3: migrate the local tree up.
-      report(await pushTree(target, transfer));
-      return;
-    }
-    case 'pull': {
-      const transfer: RemoteTransferOptions = {
-        replaceExisting: options.force === true,
-        allowPartial: options.allowPartial === true,
-      };
-      if (options.archive) transfer.archivePath = options.archive;
-      if (options.dir) transfer.destDir = path.resolve(options.dir);
-      // Step 5: migrate the hosted tree down.
-      report(await pullTree(target, transfer));
-      return;
-    }
-    default:
-      // Step 13: reject an unknown action, naming the supported ones.
-      throw new WaironError(
-        `Unknown remote action "${action}" (supported: push, pull, attach, detach, status).`,
-      );
-  }
-}
-
-/** `wairon login <url>` — store a credential for an instance on this machine. */
-export async function runLogin(url: string, options: RemoteCommandOptions = {}): Promise<void> {
-  // Step 1: take the token from --token or the environment, and normalize the URL.
-  const instance = url.trim().replace(/\/+$/, '');
-  if (!/^https?:\/\//i.test(instance)) {
-    throw new WaironError(`The instance must be an http(s) URL (got "${url}").`);
-  }
-  const token = (options.token ?? process.env['WAIRON_REMOTE_TOKEN'] ?? '').trim();
-  if (!token) {
-    throw new WaironError(
-      'Pass the token with --token (or WAIRON_REMOTE_TOKEN). Mint one in the hosted web UI under Tokens.',
-    );
-  }
-  // Step 2: verify it against the instance before storing, when a project was
-  // named to probe with — a stored credential that does not work turns every
-  // later failure into a permission mystery.
-  const probe = (options.project ?? process.env['WAIRON_REMOTE_PROJECT'] ?? '').trim();
-  await storeCredential(instance, token, probe || undefined);
-  // Step 3: confirm, without echoing the credential.
-  logger.success(`Stored a credential for ${instance}${probe ? ` (verified against "${probe}")` : ''}.`);
-  if (!probe) {
-    logger.info('Not verified — pass --project <id> to check the credential works before you rely on it.');
-  }
-  logger.info(`Next: \`wairon remote attach --url ${instance} --project <id>\` to bind this checkout.`);
-}
-
-/** `wairon logout [url]` — forget a stored credential, or list what is stored. */
-export async function runLogout(url?: string): Promise<void> {
-  // Step 1: was an instance named?
-  if (url && url.trim()) {
-    const instance = url.trim().replace(/\/+$/, '');
-    // Step 2: forget it locally.
-    forgetCredential(instance);
-    // Step 3: say plainly what this did NOT do.
-    logger.success(`Forgot the stored credential for ${instance}.`);
-    logger.warn('This is local only — the token is NOT revoked. Revoke it in the hosted web UI under Tokens.');
-    return;
-  }
-  // Step 4: list the instances this machine holds a credential for.
-  const stored = listStoredInstances();
-  if (!stored.length) {
-    logger.info('No stored credentials.');
-    return;
-  }
-  logger.info('Stored credentials for:');
-  for (const instance of stored) logger.info(`  ${chalk.cyan(instance)}`);
-}
-
 // --- helpers ---------------------------------------------------------------
-
-/** Resolve the target, or refuse with guidance naming exactly what is missing. */
-function requireTarget(root: string, options: RemoteCommandOptions): RemoteTarget {
-  const target = resolveTarget(root, options);
-  if (target) {
-    if (!/^https?:\/\//i.test(target.url)) {
-      throw new WaironError(`The instance must be an http(s) URL (got "${target.url}").`);
-    }
-    return target;
-  }
-  // Name what is actually absent rather than a generic failure: the three
-  // inputs come from four possible places, and "which one" is the whole
-  // question a developer has at this moment.
-  const url = (options.url ?? process.env['WAIRON_REMOTE_URL'] ?? '').trim();
-  const projectId = (options.project ?? process.env['WAIRON_REMOTE_PROJECT'] ?? '').trim();
-  const token = (options.token ?? process.env['WAIRON_REMOTE_TOKEN'] ?? '').trim();
-  const missing: string[] = [];
-  if (!url) missing.push('--url (or WAIRON_REMOTE_URL)');
-  if (!projectId) missing.push('--project (or WAIRON_REMOTE_PROJECT)');
-  if (!token) missing.push('--token (or WAIRON_REMOTE_TOKEN, or `wairon login <url>`)');
-  throw new WaironError(
-    `Missing ${missing.join(', ')}. This checkout is not attached and nothing was resolvable from ` +
-      'the agent\'s MCP configuration — pass the flags, or run `wairon remote attach` once.',
-  );
-}
-
-/** Print what this checkout addresses and where that answer came from. */
-function reportAttachment(root: string): void {
-  const binding = describeAttachment(root);
-  if (!binding) {
-    logger.info('Not attached — wairon commands run against this checkout\'s own .wai tree.');
-    const stored = listStoredInstances();
-    if (stored.length) logger.info(`Credentials stored for: ${stored.map((u) => chalk.cyan(u)).join(', ')}`);
-    return;
-  }
-  const via = binding.source === 'mcp-config'
-    ? "derived from the agent's MCP configuration (not an explicit attach)"
-    : 'explicitly attached';
-  logger.success(`Attached to ${chalk.cyan(binding.projectId)} on ${chalk.cyan(binding.url)} — ${via}.`);
-  if (binding.attachedAt) logger.info(`Attached at ${binding.attachedAt}`);
-  logger.info(
-    readCredential(binding.url)
-      ? 'A credential is stored for this instance.'
-      : `No stored credential for this instance — run \`wairon login ${binding.url}\`.`,
-  );
-}
-
-/** The TOP project id of a possibly subproject-qualified selector. */
-function topProjectId(selector: string): string {
-  return selector.split('::')[0];
-}
 
 /** Write the archive when the caller asked for a file copy; returns where. */
 function writeArchiveIfAsked(
@@ -479,41 +440,4 @@ function writeArchiveIfAsked(
   files.ensureDir(path.dirname(target));
   files.writeBytes(target, Buffer.from(archive));
   return target;
-}
-
-/** Step 8 (report): print what moved — a replaced tree must always name the
- *  backup it can be undone from. */
-function report(outcome: RemoteTransferOutcome): void {
-  const where =
-    outcome.direction === 'push'
-      ? `${outcome.url} → ${outcome.projectId}`
-      : `${outcome.projectId} → ${outcome.destDir ?? getProjectRoot()}`;
-  logger.success(
-    `${outcome.direction === 'push' ? 'Pushed' : 'Pulled'} "${outcome.projectName}": ` +
-      `${outcome.fileCount} file(s) across ${outcome.roots.length} root(s) — ${where}`,
-  );
-  if (outcome.roots.length > 1) {
-    logger.info(`Roots: ${outcome.roots.map((r) => chalk.cyan(r)).join(', ')}`);
-  }
-  if (outcome.createdProject) {
-    logger.info(`Created the hosted project "${topProjectId(outcome.projectId)}".`);
-  }
-  if (outcome.archivePath) {
-    logger.info(`Archive written to ${chalk.cyan(outcome.archivePath)}`);
-  }
-  if (outcome.backupPath) {
-    logger.info(`The replaced tree was backed up to ${chalk.cyan(outcome.backupPath)} — restore it by moving it back.`);
-  }
-  if (outcome.approvalsDropped && outcome.approvalsDropped.length > 0) {
-    logger.warn(
-      `The approval was not carried over (${outcome.approvalsDropped.join(', ')}): approving the hosted project `
-        + 'needs approval:decide there. Someone who holds it locks the project on the instance.',
-    );
-  }
-  if (outcome.skipped && outcome.skipped.length > 0) {
-    logger.warn(
-      `Skipped ${outcome.skipped.length} mount(s) — allowPartial let this through: ` +
-        outcome.skipped.map((s) => `${s.mount} (${s.reason})`).join(', '),
-    );
-  }
 }

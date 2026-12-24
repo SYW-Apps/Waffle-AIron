@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   PRIMITIVE_TYPES,
   canonicalTypeText,
+  holdsOpenValue,
   interfaceCanonicalTypes,
   isTypeVocabulary,
   parseTypeExpression,
@@ -188,8 +189,15 @@ describe('a named scalar holds one primitive (the holds position)', () => {
     expect(problemOf('number', 'holds')).toBe('TYPE_NOT_NEUTRAL');
   });
 
-  it.each(['any', 'void', 'Invoice', 'string?', 'list<string>', 'map<string, int>', 'Invoice | Refund'])('%s is not a holdable primitive', (text) => {
+  it.each(['void', 'Invoice', 'string?', 'list<string>', 'map<string, int>', 'Invoice | Refund'])('%s is not a holdable primitive', (text) => {
     expect(problemOf(text, 'holds')).toBe('TYPE_POSITION_INVALID');
+  });
+
+  it('any is held by an open value (its wire.format is the wire-formats rule\'s to demand)', () => {
+    expect(parseTypePosition('any', 'holds')).toMatchObject({ canonical: 'any', problem: null });
+    expect(holdsOpenValue('any')).toBe(true);
+    expect(holdsOpenValue('string')).toBe(false);
+    expect(holdsOpenValue(undefined)).toBe(false);
   });
 });
 
@@ -327,6 +335,85 @@ describe('result<T, E> and the unit type ()', () => {
   });
 });
 
+describe('tuples, unit and slices in both languages', () => {
+  it('reads a Rust tuple as the tuple finding', () => {
+    for (const text of ['(String, u32)', '(A, B,)', '(A, (B, C))']) {
+      const parse = parseTypeExpression(text, 'param');
+      expect(parse.problem?.code).toBe('TYPE_FORM_UNSUPPORTED');
+      expect(parse.problem?.detail).toContain('a tuple is not in the grammar');
+      expect(parse.problem?.replacement).toBe('a named value-object');
+    }
+  });
+  it('reads () as void and a plain parenthesised type as that type', () => {
+    expect(parseTypeExpression('()', 'returns').canonical).toBe('void');
+    expect(parseTypeExpression('(Invoice)', 'param').canonical).toBe('Invoice');
+  });
+  it('reads a one-element bracket as a slice and advises list<T>', () => {
+    const parse = parseTypeExpression('[u8]', 'param');
+    expect(parse.problem?.code).toBe('TYPE_FORM_UNSUPPORTED');
+    expect(parse.problem?.replacement).toBe('list<u8>');
+    expect(parse.problem?.detail).toContain('slice');
+    expect(parseTypeExpression('[Vec<Invoice>]', 'param').problem?.replacement).toBe('list<Vec<Invoice>>');
+  });
+  it('keeps [A, B] as the tuple finding', () => {
+    const parse = parseTypeExpression('[A, B]', 'param');
+    expect(parse.problem?.code).toBe('TYPE_FORM_UNSUPPORTED');
+    expect(parse.problem?.replacement).toBe('a named value-object');
+  });
+});
+
+describe('round messages: trailing note, tuple, bare generic', () => {
+  it('shows the canonical spelling around a non-neutral name in a trailing-note message', () => {
+    const detail = parseTypeExpression('Result<Uuid, E> (NotFound)', 'returns').problem?.detail ?? '';
+    expect(detail).toContain('`result<Uuid, E>`');
+    expect(detail).not.toContain('`Result<Uuid, E>`');
+    expect(detail).toContain('Uuid');
+  });
+  it('names each legacy builtin of a tuple with its replacement', () => {
+    const rep = parseTypeExpression('(Uuid, String)', 'param').problem?.replacement ?? '';
+    expect(rep).toContain('a named value-object');
+    expect(rep).toContain('Uuid (write a named value-object holding a string');
+    expect(parseTypeExpression('(Arc<Invoice>, string)', 'param').problem?.replacement).toContain('Arc (write `Invoice`');
+    expect(parseTypeExpression('(Invoice, string)', 'param').problem?.replacement).toBe('a named value-object');
+  });
+  it('advises the canonical form for a bare generic', () => {
+    expect(parseTypeExpression('Promise', 'returns').problem?.replacement).toBe('async T');
+    expect(parseTypeExpression('Option', 'param').problem?.replacement).toBe('T?');
+    expect(parseTypeExpression('Optional', 'param').problem?.replacement).toBe('T?');
+    expect(parseTypeExpression('Array', 'param').problem?.replacement).toBe('list<...>');
+    expect(parseTypeExpression('Map', 'param').problem?.replacement).toBe('map<...>');
+  });
+});
+
+describe('a valid type followed by a note (TYPE_EXPRESSION_INVALID message)', () => {
+  const detailOf = (text: string): string => {
+    const parse = parseTypeExpression(text, 'returns');
+    expect(parse.problem?.code).toBe('TYPE_EXPRESSION_INVALID');
+    return parse.problem?.detail ?? '';
+  };
+  it('detects a parenthetical note, an em dash inside it included', () => {
+    const d = detailOf("string (the user's id — never empty)");
+    expect(d).toContain('the type is `string`');
+    expect(d).toContain('move the note into the description');
+  });
+  it('prints the prefix canonically', () => {
+    expect(detailOf('u64 — seconds since epoch')).toContain('the type is `int`');
+    expect(detailOf('Invoice - the invoice')).toContain('the type is `Invoice`');
+    expect(detailOf('Vec<u8>; raw')).toContain('the type is `list<int>`');
+  });
+  it('adds the not-neutral replacement for the prefix', () => {
+    const d = detailOf('Arc<Session>; shared');
+    expect(d).toContain('`Arc<Session>`');
+    expect(d).toContain('`Session`');
+    expect(d).toContain('move the note into the description');
+    expect(detailOf('char — a letter')).toContain('write string');
+  });
+  it('keeps the old message when the remainder starts with a word or the prefix does not parse', () => {
+    expect(detailOf('u64 seconds')).not.toContain('is followed by a note');
+    expect(detailOf('Some{…} | None')).not.toContain('is followed by a note');
+  });
+});
+
 describe('texts that do not parse (TYPE_EXPRESSION_INVALID)', () => {
   it.each([
     '',
@@ -391,11 +478,14 @@ describe('namedRefs and isMany', () => {
     expect(typeIsMany(parseTypeExpression(text, 'returns').expression!)).toBe(many);
   });
 
-  it('writtenTypeRefs keeps the references of an unsupported form, and a text that does not parse names nothing', () => {
+  it('writtenTypeRefs keeps the references of an unsupported form, and a text that does not parse falls back to the lenient scan', () => {
     expect(writtenTypeRefs('PackSelection | string', 'param')).toEqual(['PackSelection']);
     expect(writtenTypeRefs('(e: ChangeEvent) => Ack', 'field')).toEqual(['ChangeEvent', 'Ack']);
     expect(writtenTypeRefs('{ a: Invoice }', 'field')).toEqual(['Invoice']);
-    expect(writtenTypeRefs('Invoice — trailing prose', 'field')).toEqual([]);
+    expect(writtenTypeRefs('Invoice — trailing prose', 'field')).toEqual(['Invoice']);
+    expect(writtenTypeRefs('Invoice (the note)', 'field')).toEqual(['Invoice']);
+    expect(writtenTypeRefs('(Invoice, Receipt)', 'field')).toEqual(['Invoice', 'Receipt']);
+    expect(writtenTypeRefs('Invoice @ Receipt', 'field')).toEqual(['Invoice', 'Receipt']);
     expect(writtenTypeRefs('Invoice[] | null', 'field')).toEqual(['Invoice']);
   });
 

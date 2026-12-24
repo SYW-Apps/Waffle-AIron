@@ -1,0 +1,91 @@
+id: spec_search_impl
+name: Spec Search Implementation
+description: >-
+  Matches the query against the spec index first, the code model second, so a declared link always
+  outranks a guess.
+contract: ispec_search
+sourcePath: src/core/lookup/spec-search.ts
+simPath: tests/core/lookup/spec-search.sim.test.ts
+methods:
+  - name: find
+    narrative:
+      - stepNumber: 1
+        description: Read the spec index of the bound project and the members in its reach
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: scanAllSpecs
+      - stepNumber: 2
+        description: >-
+          Read the family, for each member's alias, form (part or project) and whether it is in
+          reach
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: projectFamily
+      - stepNumber: 3
+        description: >-
+          Read the query's form: an endpoint (an HTTP verb and path, a CLI command, a JSON-RPC
+          method or tool name), owner.member, a path (a separator or a source extension), or a name.
+          A form is a hint for ranking, never a filter
+        type: local
+      - stepNumber: 4
+        description: >-
+          Match the spec index: ids and names of every spec, method and field, type and group, and
+          each Portal verb's endpoint. A whole id or name is evidence id; a part of one is text. A
+          method also matches by the names it may carry in code (naming_rule_config.methodCodeNames
+          over its implementations' files' languages, else the subsystem's targetLanguage, its
+          contract's sibling set (naming_rule_config.methodCodeNames siblingNames)), so a search for
+          add_parcel or AddParcel finds the method stored as addParcel, at evidence declared. Each
+          implementation's and method's sourcePath and symbol, and each type's, matched by the
+          query's path or symbol, is evidence declared
+        type: local
+      - stepNumber: 5
+        description: >-
+          Match the design's prose a whole id or name did not already match: every spec's
+          description and intent, each method's and field's description, each implementation
+          method's intent and each narrative step's description, compared without regard to case
+          after Unicode NFC normalization of both sides and on word boundaries (a word ending where
+          a letter or digit meets a character that is neither; a case change is no boundary), the
+          query's words in order as one phrase (a query `timeout` finds `request timeout`, never
+          `timeouts`). Only a query with at least 3 letters or digits is matched against prose, so
+          `a` or `to` never floods the answer. A match is evidence text on the element whose prose
+          holds it (a step's match on its method, its matchedOn naming the step, as `prose step 7`),
+          so a search for a setting name, a header or a message text finds where the design writes
+          it
+        type: local
+      - stepNumber: 6
+        description: Take the code model, current for the files on disk
+        type: call
+        targetComponent: code_model_loader
+        targetMethod: current
+      - stepNumber: 7
+        description: >-
+          Match the code model's declarations and walked files a spec did not already claim: a
+          declaration whose name is the query, resolved to the spec whose sourcePath holds it, is
+          evidence resolved; a walked file or a declaration no spec claims is a file match at
+          evidence syntactic. Mark every match whose sourcePath the model classifies missing as
+          planned
+        type: local
+      - stepNumber: 8
+        description: Read what changed since the lock
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: diffAgainstApproval
+      - stepNumber: 9
+        description: >-
+          Give each match its approval (approved, changed, added, unlocked when no lock is held,
+          not-applicable for a file or another project's element), its place and the component whose
+          brief covers it. Rank by evidence; within evidence text, a match on part of an id or name
+          ranks above a prose match, so a fragment that names a component is never pushed out of
+          view by every method whose prose uses the word; then by the narrowest place. Count all,
+          keep the limit (10 when omitted). Write the snapshot: the fingerprint, the weakest grade
+          read (none when nothing was walked), the build time, what was searched (the tree with its
+          prose, the members in reach, the source roots) and what was not (members out of reach, git
+          members not checked out, files outside the roots, prose outside the repository)
+        type: local
+      - stepNumber: 10
+        description: Answer the ranked matches
+        type: return
+        outcome: matches
+status: complete
+createdAt: '2026-10-25T19:16:04.553Z'
+updatedAt: '2026-12-13T13:31:19.191Z'

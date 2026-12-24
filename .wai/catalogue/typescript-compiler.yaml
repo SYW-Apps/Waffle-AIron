@@ -1,0 +1,6 @@
+id: typescript-compiler
+name: TypeScript compiler API
+kind: library
+docs: https://github.com/microsoft/TypeScript/wiki/Using-the-Compiler-API
+packages:
+  - typescript

@@ -2,7 +2,7 @@ import { files } from '../io/index.js';
 import * as path from 'path';
 import * as YAML from 'yaml';
 import { z } from 'zod';
-import { getProjectRoot, legacyFolderAt, readsV5Forms } from '../utils/fs.js';
+import { getProjectRoot } from '../utils/fs.js';
 import { WAIRON_MAJOR } from './defaults.js';
 import { parseYaml, readYamlFile, writeYamlFile } from '../utils/yaml.js';
 import { readFileOrNull, writeFile } from '../utils/fs.js';
@@ -10,6 +10,10 @@ import { ProjectNotInitializedError, WaironError } from '../utils/errors.js';
 import { rekeyAnchor, type CarriedRekey, type IdentityRename } from '../models/identity-rename.js';
 import {
   ProjectConfigSchema,
+  parseProjectConfigDocument,
+  readableConfigDocument,
+  withoutInheritedFamily,
+  specsDirIn,
   PROJECT_ID_RE,
   EXTERNAL_ALIAS_RE,
   aliasGrammarProblem,
@@ -44,6 +48,7 @@ import {
 } from '../models/project.js';
 import { identifierProblem } from '../models/identifiers.js';
 import { ownGet } from '../utils/own.js';
+import { cloneRegistryOver, cloneRepositoryOver, type CloneRepository } from './project-clone-config.js';
 
 // ---------------------------------------------------------------------------
 // Project configuration Repository (sdd_core project_config_repository)
@@ -52,9 +57,9 @@ import { ownGet } from '../utils/own.js';
 // state takes. This one module realizes the facade and its four owned members
 // (N:1 sourcePath):
 //
-//   project_config_repository   the only way in: reads → index, writes → registry
+//   project_config_repository   the only way in: reads → index, writes → store
 //   project_config_index        the read path, projected from the store
-//   project_config_registry     one intent-level write per method, via the store
+//   project_config_store        also the intent-level writes, one per method (the write path folded into it in 7.0)
 //   project_config_store        read-through holding; round-trips unknown keys
 //   project_config_fs_adapter   raw YAML in and out, nothing else
 //
@@ -67,8 +72,8 @@ import { ownGet } from '../utils/own.js';
 /** One `extensions.packs` entry: a legacy path reference, or a by-name selection. */
 type PackEntry = string | PackSelection;
 
-/** The facade — iproject_config_repository. */
-export interface ProjectConfigRepository {
+/** The facade — iproject_config_repository (recordClone is declared beside its realization). */
+export interface ProjectConfigRepository extends CloneRepository {
   load(): ProjectConfig | null;
   exists(): boolean;
   declaresGlobalPacks(): boolean;
@@ -100,12 +105,13 @@ export interface ProjectConfigRepository {
   renameAlias(from: string, to: string): boolean;
   repointExternal(alias: string, project: string | null, source: ExternalSource | null): boolean;
   removeExternal(alias: string): boolean;
+  overwrite(config: ProjectConfig): void;
 }
 
 /** iproject_config_index — the read half of the facade. */
 type ProjectConfigIndex = Pick<ProjectConfigRepository, 'load' | 'exists' | 'declaresGlobalPacks' | 'specsDir'>;
 
-/** iproject_config_registry — the write half of the facade. */
+/** project_config_store's writes (the write path folded into it in 7.0) — the write half of the facade. */
 type ProjectConfigRegistry = Omit<ProjectConfigRepository, keyof ProjectConfigIndex>;
 
 // ── project_config_fs_adapter ───────────────────────────────────────────────
@@ -123,12 +129,11 @@ export interface ProjectConfigFsAdapter {
 }
 
 /**
- * A project's `.wai` directory — or, in the v5 reading only, the `.wairon/` wairon 5
- * kept it in. The same rule as loader.ts's aiDirAt, restated here so this module
+ * A project's `.wai` directory. The same rule as loader.ts's aiDirAt, restated here so this module
  * never imports the loader — the loader resolves its specs folder through it.
  */
 function waiDirAt(root: string): string {
-  return legacyFolderAt(root) ?? path.join(root, '.wai');
+  return path.join(root, '.wai');
 }
 
 /** The fs adapter for an explicit project root. Exported only as a test seam. */
@@ -169,7 +174,7 @@ export function projectConfigFsAdapterAt(rootDir: string): ProjectConfigFsAdapte
 // ── project_config_store ────────────────────────────────────────────────────
 
 /** iproject_config_store. */
-interface ProjectConfigStore {
+export interface ProjectConfigStore {
   read(): ProjectConfig | null;
   write(config: ProjectConfig): void;
   exists(): boolean;
@@ -202,15 +207,17 @@ function storeOver(adapter: ProjectConfigFsAdapter, root: string): ProjectConfig
       return parseConfig(adapter.readDocument(), root);
     },
     write(config) {
-      const checked = ProjectConfigSchema.safeParse(config);
+      // practices.family is inherited at load and never written.
+      const stored = withoutInheritedFamily(config);
+      const checked = ProjectConfigSchema.safeParse(stored);
       if (!checked.success) {
         throw new WaironError(`Refusing to write an invalid .wai/project.yaml at ${root}: ${checked.error.message}`);
       }
       // A part's configuration is its schema version and partOf alone (stage 8).
       const onDisk = currentDocument();
-      const document = config.partOf !== undefined
-        ? { schemaVersion: config.schemaVersion, partOf: config.partOf }
-        : withoutDefaultedMaterialization(config, onDisk);
+      const document = stored.partOf !== undefined
+        ? { schemaVersion: stored.schemaVersion, partOf: stored.partOf }
+        : withoutCarriedDefaults(stored, onDisk);
       adapter.writeDocument(overlayKnownFields(ProjectConfigSchema, document, onDisk));
     },
     exists() {
@@ -430,7 +437,7 @@ function rewriteScalarsInText(text: string, edits: ScalarEdit[], root: string): 
 
 // ── the comment-preserving document write (F82) ─────────────────────────────
 //
-// Every registry save used to re-serialize a plain object, which dropped every
+// Every configuration save used to re-serialize a plain object, which dropped every
 // comment in the file — the debt register's carried-group notes among them.
 // The write is now an edit: the file is parsed with the `yaml` package (v2)
 // into its node tree, whose nodes carry their comments and the exact source
@@ -758,36 +765,51 @@ function editDocumentText(text: string, document: PlainValue, root: string): str
 
 /** Parse the document against the schema, defaults applied, with the loader's error on failure. */
 /** The stand-in timestamp a part's configuration (which records none) is read with. */
-const PART_EPOCH = '1970-01-01T00:00:00.000Z';
 
 /**
- * A non-contained part's configuration (stage 8) holds its partOf and nothing
- * a project declares — no name, no timestamps. It is read with an empty name
- * (so it answers to no id) and stand-in timestamps, which are never written:
- * the store writes a part's configuration as its partOf alone.
+ * The configuration a save writes over a document on disk: a field the document
+ * never states, whose value is only what reading the document filled in (the
+ * schema default, such as `projectType: backend` or `packs: []`), is left
+ * unstated rather than written down as a choice nobody made. A field the
+ * document states is written as the caller has it, and a field the caller set
+ * to anything other than what the document reads as is written. A new document,
+ * a part's, or one that does not read, is written whole.
  */
-function asReadable(document: ProjectConfigDocument | null): ProjectConfigDocument | null {
-  if (!isPlainObject(document) || document.partOf === undefined) return document;
-  return { name: '', createdAt: PART_EPOCH, updatedAt: PART_EPOCH, ...document };
+function withoutCarriedDefaults(config: ProjectConfig, onDisk: ProjectConfigDocument | null): ProjectConfig {
+  // A part's document reads with stand-in name and timestamps, and a write that
+  // keeps it a part is its schema version and partOf alone. A write that takes
+  // its partOf away (a promote, or a part a clone carries in as contained) leaves
+  // what reading it filled in unstated as any other write does: a contained
+  // part stating the schema defaults (rules, targets) would read as declaring
+  // project fields.
+  if (!isPlainObject(onDisk)) return config;
+  const read = ProjectConfigSchema.safeParse(readableConfigDocument(onDisk));
+  if (!read.success) return config;
+  const stated = withoutDefaultsAt(config as Record<string, unknown>, onDisk, read.data) as ProjectConfig;
+  // The stand-ins a part's document reads with are stated once it is no part: it must still read.
+  if (onDisk.partOf === undefined) return stated;
+  return { ...stated, name: config.name, createdAt: config.createdAt, updatedAt: config.updatedAt };
 }
 
-/**
- * The configuration a save writes, for a document on disk that never states
- * rules.materializeAgentFiles: a false there is only the schema default, so it
- * is left unstated rather than written down as a choice nobody made. A true,
- * and any value on a new or stating document, is written.
- */
-function withoutDefaultedMaterialization(config: ProjectConfig, onDisk: ProjectConfigDocument | null): ProjectConfig {
-  if (!isPlainObject(onDisk) || config.rules?.materializeAgentFiles !== false) return config;
-  const stated = isPlainObject(onDisk.rules) && hasOwn(onDisk.rules, 'materializeAgentFiles');
-  if (stated) return config;
-  const { materializeAgentFiles: _defaulted, ...rules } = config.rules;
-  return { ...config, rules } as ProjectConfig;
+/** One object level of withoutCarriedDefaults: `stated` is the document's level, `read` what it reads as. */
+function withoutDefaultsAt(typed: Record<string, unknown>, stated: unknown, read: unknown): Record<string, unknown> {
+  const document = isPlainObject(stated) ? stated : {};
+  const reading = isPlainObject(read) ? read : {};
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(typed)) {
+    if (value === undefined) continue;
+    const there = hasOwn(document, key);
+    if (!there && sameValue(value as PlainValue, reading[key] as PlainValue)) continue;
+    out[key] = isPlainObject(value) && (there ? isPlainObject(document[key]) : isPlainObject(reading[key]))
+      ? withoutDefaultsAt(value, there ? document[key] : undefined, reading[key])
+      : value;
+  }
+  return out;
 }
 
 function parseConfig(document: ProjectConfigDocument | null, root: string): ProjectConfig {
   try {
-    return ProjectConfigSchema.parse(asReadable(document));
+    return parseProjectConfigDocument(document);
   } catch (e: unknown) {
     throw new WaironError(
       `Invalid .wai/project.yaml: ${e instanceof Error ? e.message : String(e)}\n(project root: ${root})`,
@@ -884,7 +906,7 @@ function overlayLevel(
   return out;
 }
 
-// ── project_config_registry ─────────────────────────────────────────────────
+// ── project_config_store ─────────────────────────────────────────────────
 
 /**
  * What an absent `extensions.useGlobalPacks` means: the schema's own default, read
@@ -1159,7 +1181,7 @@ function carriedFindings(findings: CarriedFinding[] | undefined, carryable: stri
 /** A debt kind the schema knows, or the refusal naming it. */
 function debtKind(kind: unknown, root: string): CarriedDebt['kind'] {
   const checked = CarriedDebtKindSchema.safeParse(kind);
-  if (!checked.success) throw new WaironError(`Refusing the kind ${JSON.stringify(kind)} at ${root}: a reason group is drift, undecided or unreadable.`);
+  if (!checked.success) throw new WaironError(`Refusing the kind ${JSON.stringify(kind)} at ${root}: a reason group is drift, undecided, owed or unreadable.`);
   return checked.data;
 }
 
@@ -1245,6 +1267,24 @@ function reviseProjectSettings(config: ProjectConfig, change: ProjectChange, roo
   if (change.useGlobalPacks !== undefined) next = { ...next, extensions: { ...next.extensions, packs: packsOf(next), useGlobalPacks: change.useGlobalPacks } };
   if (change.targets !== undefined) next.targets = change.targets;
   if (change.composition !== undefined) next.composition = change.composition;
+  if (change.stages !== undefined) {
+    // An empty ladder removes the key: the project has only dev again.
+    if (change.stages.length === 0) delete next.stages;
+    else next.stages = change.stages.map((stage) => ({ ...stage }));
+  }
+  if (change.history !== undefined) {
+    // Each field stated replaces the stored one; the section is created when absent and the fields left out are kept.
+    const history = { ...(next.history ?? {}) };
+    if (change.history.log !== undefined) history.log = change.history.log;
+    if (change.history.logEntries !== undefined) history.logEntries = change.history.logEntries;
+    if (change.history.checkpoints !== undefined) history.checkpoints = change.history.checkpoints;
+    next.history = history;
+  }
+  if (change.usePractices !== undefined) {
+    const use = [...(next.practices?.use ?? [])];
+    for (const entry of change.usePractices) if (!use.includes(entry)) use.push(entry);
+    next.practices = { ...next.practices, use };
+  }
   const checked = ProjectConfigSchema.safeParse(next);
   if (!checked.success) {
     const issue = checked.error.issues[0];
@@ -1274,8 +1314,17 @@ function registryOver(store: ProjectConfigStore, root: string): ProjectConfigReg
   // A save never writes a defaulted id: an id is set only by a deliberate writer
   // (init, provisioning, doctor), which knows what the project should answer to.
   const save = (config: ProjectConfig): void => store.write(config);
+  // The clone's one write lives in its own module (src/config/project-clone-config.ts).
+  const cloneRegistry = cloneRegistryOver(store, root);
 
   return {
+    recordClone(change) { return cloneRegistry.recordClone(change); },
+    // The whole configuration as given, replacing the stored one: the reset's staged copy
+    // written as dev's configuration with its source's policy. The store refuses, naming
+    // the field, a configuration the schema rejects, and then writes nothing.
+    overwrite(config) {
+      store.write(config);
+    },
     create(config) {
       if (store.exists()) {
         throw new WaironError(`A project configuration already exists at ${root}; creating one never overwrites it.`);
@@ -1615,7 +1664,7 @@ function heldBinding(existing: unknown, declaration: { use?: unknown }): unknown
 /**
  * A member's value as it is written (stage 8): the shorthand — its source alone
  * — when it carries nothing else, else the long form with `source`. The
- * deprecated `path` key is never written: the v5 reading reads it as the source.
+ * deprecated `path` key is never written.
  */
 function memberValue(declaration: MemberDeclaration): string | MemberDeclaration {
   const source = memberLocationOf(declaration) ?? '';
@@ -1632,17 +1681,17 @@ function memberValue(declaration: MemberDeclaration): string | MemberDeclaration
 }
 
 /**
- * A member's declaration with changes merged in (stage 8): in the v5 reading a
- * deprecated `path` becomes `source`; every field the changes name is set, an empty `as`
+ * A member's declaration with changes merged in (stage 8): every field the changes name is set, an empty `as`
  * or `use` drops it, and every other field is kept.
  */
 function mergedMember(held: MemberDeclaration, changes: MemberDeclaration): MemberDeclaration {
   const merged: MemberDeclaration = { ...held, path: undefined, source: memberLocationOf(held) };
   for (const [field, value] of Object.entries(changes) as [keyof MemberDeclaration, unknown][]) {
     if (value === undefined) continue;
-    (merged as Record<string, unknown>)[field === 'path' && readsV5Forms() ? 'source' : field] = value;
+    (merged as Record<string, unknown>)[field] = value;
   }
   if (merged.as === '') delete merged.as;
+  if (merged.description === '') delete merged.description;
   if (Array.isArray(merged.use) && merged.use.length === 0) delete merged.use;
   return merged;
 }
@@ -1733,15 +1782,16 @@ function indexOver(store: ProjectConfigStore, root: string): ProjectConfigIndex 
     },
     specsDir() {
       // Read through the store's readField (the raw document, before schema parsing),
-      // so a configuration that fails the schema still locates its specs. Never throws:
-      // an unreadable document falls back like a missing one.
+      // so a configuration that fails the schema still locates its specs, and resolved
+      // by the project model's one resolution (specsDirIn, shared with the spec file
+      // store). Never throws: an unreadable document falls back like a missing one.
+      let document: unknown = null;
       try {
-        const declared = store.readField('paths.specsDir');
-        if (declared) return path.resolve(root, declared as string);
+        document = { paths: store.readField('paths') };
       } catch {
         // fall back below
       }
-      return path.join(waiDirAt(root), 'specs');
+      return specsDirIn(document, root);
     },
   };
 }
@@ -1757,6 +1807,7 @@ export function projectConfigRepositoryOver(adapter: ProjectConfigFsAdapter, roo
   const store = storeOver(adapter, root);
   const index = indexOver(store, root);
   const registry = registryOver(store, root);
+  const cloneRepository = cloneRepositoryOver(registry);
   return {
     load() { return index.load(); },
     exists() { return index.exists(); },
@@ -1789,6 +1840,8 @@ export function projectConfigRepositoryOver(adapter: ProjectConfigFsAdapter, roo
     renameAlias(from, to) { return registry.renameAlias(from, to); },
     repointExternal(alias, project, source) { return registry.repointExternal(alias, project, source); },
     removeExternal(alias) { return registry.removeExternal(alias); },
+    overwrite(config) { registry.overwrite(config); },
+    recordClone(change) { return cloneRepository.recordClone(change); },
   };
 }
 
@@ -1840,4 +1893,6 @@ export const projectConfigRepository: ProjectConfigRepository = {
   renameAlias(from, to) { return bound().renameAlias(from, to); },
   repointExternal(alias, project, source) { return bound().repointExternal(alias, project, source); },
   removeExternal(alias) { return bound().removeExternal(alias); },
+  overwrite(config) { bound().overwrite(config); },
+  recordClone(change) { return bound().recordClone(change); },
 };

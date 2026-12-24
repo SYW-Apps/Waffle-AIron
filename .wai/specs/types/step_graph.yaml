@@ -25,7 +25,9 @@ methods:
   - name: successorsOf
     signature: 'successorsOf(stepNumber: number): number[]'
     returns: list<int>
-    description: The distinct existing step numbers flow can continue at from this step
+    description: >-
+      The distinct existing step numbers flow can continue at from this step: a call step that
+      catches continues after itself and at each of its handler steps
 sourcePath: src/models/step-graph.ts
 createdAt: '2026-09-14T06:03:35.169Z'
-updatedAt: '2026-10-04T10:29:19.802Z'
+updatedAt: '2026-12-05T15:35:40.082Z'

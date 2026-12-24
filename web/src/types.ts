@@ -9,7 +9,8 @@ export type Capability =
   | 'project:write'
   | 'project:admin'
   | 'approval:decide'
-  | 'share:create';
+  | 'share:create'
+  | 'stage:promote';
 export type PermissionValue = 'yes' | 'approval' | 'no' | 'inherit';
 /** A subsystem scope (`<projectId>/<subsystemId>`) carries only project:write, as yes or no (or inherit). */
 export type ScopeKind = 'instance' | 'unit' | 'project' | 'subsystem';
@@ -21,6 +22,7 @@ export const CAPABILITIES: Capability[] = [
   'project:admin',
   'approval:decide',
   'share:create',
+  'stage:promote',
 ];
 
 export const PERMISSION_VALUES: PermissionValue[] = ['inherit', 'yes', 'approval', 'no'];
@@ -451,8 +453,44 @@ export function subjectLabel(s: { displayName?: string; email?: string; userId?:
   return id.length > 24 ? id.slice(0, 10) + '…' + id.slice(-6) : id || 'unknown';
 }
 
-export function userLabel(u: HostedUserRecord): string {
-  return subjectLabel({ displayName: u.displayName, email: u.email, userId: u.subject?.userId ?? u.id });
+/** Issuers that mean the instance itself rather than an SSO provider (an SSO subject's issuer is its provider id). */
+const BUILT_IN_ISSUERS = new Set(['', 'local', 'bootstrap']);
+
+/** The provider's display name for a subject issuer; built-in issuers read as "Built-in". */
+export function issuerLabel(issuer: string | undefined, providerNames?: Record<string, string>): string {
+  const i = issuer ?? '';
+  if (providerNames && providerNames[i]) return providerNames[i];
+  if (BUILT_IN_ISSUERS.has(i.toLowerCase())) return 'Built-in';
+  return i;
+}
+
+/** True for an API key / service principal (no human behind it). */
+export function isApiKeyPrincipal(u: HostedUserRecord): boolean {
+  const id = u.subject?.userId ?? u.id;
+  return /^svc-/i.test(id) || /^svc-/i.test(u.id) || (u.subject?.kind ?? 'human') === 'service';
+}
+
+/** Short id for an API key row: "svc-key-11fa…". */
+function shortId(id: string): string {
+  return id.length > 16 ? id.slice(0, 12) + '…' : id;
+}
+
+/** Readable label for a user: name, else email, else "Unnamed <provider> user" (API keys: "API key svc-key-11fa…"). */
+export function userLabel(u: HostedUserRecord, providerNames?: Record<string, string>): string {
+  if (u.displayName && u.displayName.trim()) return u.displayName;
+  if (u.email && u.email.trim()) return u.email;
+  if (u.subject?.displayName && u.subject.displayName.trim()) return u.subject.displayName;
+  if (u.subject?.email && u.subject.email.trim()) return u.subject.email;
+  const id = u.subject?.userId ?? u.id;
+  if (isApiKeyPrincipal(u)) return `API key ${shortId(id)}`;
+  const provider = issuerLabel(u.subject?.issuer, providerNames);
+  return provider === 'Built-in' || !provider ? 'Unnamed user' : `Unnamed ${provider} user`;
+}
+
+/** Picker option text: the same label as the list, plus the email when a name is shown. */
+export function userOptionLabel(u: HostedUserRecord, providerNames?: Record<string, string>): string {
+  const label = userLabel(u, providerNames);
+  return u.displayName?.trim() && u.email?.trim() ? `${label} (${u.email})` : label;
 }
 
 /** One thing that kept part of the dev project's family from loading (GET /web/dev/status). */
@@ -469,39 +507,200 @@ export interface DevStartProblem {
 export interface DevStatus {
   devMode: boolean;
   problems: DevStartProblem[];
+  /** The wairon version the dev server process runs (the one it started with). */
+  version?: string;
+  /** Present when the served project is a clone: where it came from (the Origin tab shows then). */
+  clonedFrom?: ClonedFrom;
+  /** True when the wairon build this dev server was started from has changed on disk since (rebuilt or reinstalled). */
+  staleBuild?: boolean;
 }
 
-// ── Dev cockpit (`wairon dev`): review requests and page-run commands ─────────
+// ── Dev cockpit (`wairon dev`): approval, review and page-run commands ───────
 
-export type ReviewStatus = 'pending' | 'locked' | 'approved' | 'changes_requested' | 'superseded' | 'withdrawn';
+/** Who approves a design before an agent may lock it. */
+export type ApprovalApprover = 'human' | 'agent';
+/** The level an approval setting was taken from, narrowest first. */
+export type ApprovalSettingsLevel = 'project' | 'family' | 'instance' | 'machine' | 'default';
 
-/** A reviewer's note pinned to one spec. */
-export interface ReviewNote {
-  specId: string;
-  note: string;
+/** The approval settings in force for the served project, each with the level it came from. */
+export interface ApprovalSettings {
+  approver: ApprovalApprover;
+  approverFrom: ApprovalSettingsLevel;
+  agentReview: boolean;
+  agentReviewFrom: ApprovalSettingsLevel;
+  /** The project root whose override supplied `approver` (project or family level). */
+  approverRoot?: string;
+  /** The project root whose override supplied `agentReview` (project or family level). */
+  agentReviewRoot?: string;
+  /** The lowest severity whose open findings in the agent review block approval (warning, error or critical); error by default. */
+  reviewGate: FindingSeverity;
+  /** The level `reviewGate` was taken from. */
+  reviewGateFrom: ApprovalSettingsLevel;
+  /** The project root whose override supplied `reviewGate` (project or family level). */
+  reviewGateRoot?: string;
+  /** The review round cap: how many rounds a review series runs without approving before it stops (at least 1; 5 by default). */
+  reviewRounds?: number;
+  /** The level `reviewRounds` was taken from. */
+  reviewRoundsFrom?: ApprovalSettingsLevel;
+  /** The project root whose override supplied `reviewRounds` (project or family level). */
+  reviewRoundsRoot?: string;
+  /** Whether an agent waiting for the human's approval shows a desktop notification; local only, on by default. */
+  notify?: boolean;
+  /** The level `notify` was taken from. */
+  notifyFrom?: ApprovalSettingsLevel;
+  /** The project root whose override supplied `notify` (project or family level). */
+  notifyRoot?: string;
 }
 
-/** How the human answered a review request. */
-export interface ReviewDecision {
-  comment?: string;
-  notes: ReviewNote[];
-  decidedAt: string;
-  decidedBy: string;
+/** The approval settings one level states: a field left out takes the next wider level's value. */
+export interface ApprovalSettingsOverride {
+  approver?: ApprovalApprover;
+  agentReview?: boolean;
+  /** The lowest severity whose open findings block approval: warning, error or critical (note is refused). */
+  reviewGate?: FindingSeverity;
+  /** The review round cap, at least 1. */
+  reviewRounds?: number;
+  /** Whether an agent waiting for the human's approval shows a desktop notification (local only). */
+  notify?: boolean;
 }
 
-/** An agent's request that the human review the design (`review`) or approve it with a lock (`lock`). */
-export interface ReviewRequest {
+/** One review of the design as it stands: a human's approval, or an agent reviewer's verdict. */
+export interface DesignReview {
+  stateId: string;
+  by: ApprovalApprover;
+  reviewer: { id: string; name?: string; source: string };
+  session?: string;
+  verdict: 'approved' | 'changes';
+  report?: ReviewReport;
+  at: string;
+  /** For an agent review: its round in the review series. */
+  round?: number;
+  /** For an agent review: what its round was asked to read. */
+  kind?: ReviewRoundKind;
+}
+
+/** What one round of a review series reads: the whole change, what moved since the round before, or the whole change once more. */
+export type ReviewRoundKind = 'full' | 'delta' | 'sweep';
+
+/** One finding of a review series as the ledger carries it across rounds. */
+export interface LedgerEntry {
+  /** `R<round>.<n>`. */
   id: string;
-  kind: 'review' | 'lock' | string;
-  subsystem?: string;
-  note: string;
-  designId: string;
-  requestedAt: string;
-  status: ReviewStatus;
-  decision?: ReviewDecision;
-  /** The branch the checkout had when the request was made. */
-  branch?: string;
-  commit?: string;
+  firstRound: number;
+  lastRound: number;
+  ref: string;
+  spec?: string;
+  text: string;
+  severity: FindingSeverity;
+  security?: boolean;
+  status: 'open' | 'ignored' | 'settled';
+}
+
+/** The review series since the last lock, as the readiness carries it. */
+export interface SeriesState {
+  rounds: number;
+  cap: number;
+  /** The round owed; absent when none is. */
+  next?: ReviewRoundKind;
+  changedSinceRound: string[];
+  /** Why the series stopped converging; absent while it converges. */
+  stopped?: string;
+  ledger: LedgerEntry[];
+}
+
+/** How much an agent reviewer's finding weighs, lowest first; a finding stored without one reads as error. */
+export type FindingSeverity = 'note' | 'warning' | 'error' | 'critical';
+
+/** A human's ruling that ignores one finding: who, when, why when they said, and `carried` when the core carried it from the previous review. */
+export interface FindingRuling {
+  by: string;
+  at: string;
+  reason?: string;
+  via?: string;
+}
+
+/** One finding a human asks to ignore (or, with undo, to restore), by its 0-based stored position. */
+export interface FindingRulingRequest {
+  index: number;
+  reason?: string;
+}
+
+/** A claim an agent reviewer found wrong, with its weight; `ruling` is present while a human ignores it. */
+export interface ReviewFinding {
+  ref: string;
+  /** The id of the one spec the finding is about, when it is about a single spec. */
+  spec?: string;
+  text: string;
+  severity?: FindingSeverity;
+  /** True when the finding concerns security, whatever its severity. */
+  security?: boolean;
+  origin: 'new' | 'recurrence';
+  ruling?: FindingRuling;
+  /** Its id in the review series (`R<round>.<n>`); absent on a finding stored before series existed. */
+  id?: string;
+}
+
+/** What an agent review found and covered: known false, known true, known unchecked, and the code read. */
+export interface ReviewReport {
+  findings: ReviewFinding[];
+  checked: { ref: string; claim: string; evidence: string }[];
+  unchecked: { ref: string; claim: string; reason?: string }[];
+  codeExamined?: string[];
+  codeNotExamined?: string[];
+}
+
+/** Whether an agent may lock the design as it stands under the settings in force, and what is still missing. */
+export interface LockReadiness {
+  ready: boolean;
+  stateId: string;
+  settings: ApprovalSettings;
+  /** The human approval of this design, when there is one. */
+  approval: DesignReview | null;
+  /** The latest agent review of this design, approving or not, when there is one. */
+  agentReview: DesignReview | null;
+  /** The latest agent review of any version of the design (an earlier one when the design changed since), when there is one. */
+  lastAgentReview?: DesignReview | null;
+  missing: string[];
+  /** With agent review on: the review series since the last lock. */
+  series?: SeriesState;
+}
+
+/** The specs added, changed and removed since a baseline. */
+export interface ReviewApprovalDiff {
+  added: string[];
+  changed: string[];
+  removed: string[];
+  unchangedPaths: string[];
+  moved: string[];
+}
+
+/** What changed since a human last looked at the design. */
+export interface ReviewBaselineDiff {
+  /** `<time> by <who>` of the baseline; absent when there is none. */
+  since: string | null;
+  baseline: 'approval' | 'lock' | null;
+  diff: ReviewApprovalDiff | null;
+  /** The field-level changes of each changed spec, by spec key; null/absent when the server cannot say. */
+  fields?: Record<string, SpecChange[]> | null;
+}
+
+/** One field-level change inside a spec. */
+export interface SpecChange {
+  path: string;
+  change: 'set' | 'added' | 'removed' | 'cleared' | 'renumbered' | 'relocated' | 'reordered';
+  before?: unknown;
+  after?: unknown;
+}
+
+/** What GET /web/dev/review answers: what the reviewing human is shown. */
+export interface DevReviewState {
+  member: string | null;
+  changed: ReviewBaselineDiff;
+  /** The components whose own spec, contract or implementation changed or was added, for the canvas and tree to mark. */
+  changedComponents: string[];
+  readiness: LockReadiness;
+  /** For each spec added or changed since the baseline, by the path the diff names it under: its current design digest (keys the per-viewer seen marks). */
+  specDigests?: Record<string, string>;
 }
 
 /** A direct member project's approval state (mirrors the server's ProjectApproval). */
@@ -517,13 +716,10 @@ export interface MemberApproval {
   approvable?: boolean;
   /** Why the approval on record does not cover it, when drifted. */
   owed?: string;
-  pinned?: 'matches' | 'moved' | 'unpinned';
-}
-
-/** One entry of GET /web/dev/reviews: the request, and the member project it was made in (its alias), when not the served one. */
-export interface DevReview {
-  request: ReviewRequest;
-  member?: string;
+  /** On a drifted entry: the parts of its approval identity that moved (design, rules, composition, network, selections). */
+  partsMoved?: string[];
+  /** What its build inputs owe beside the approval. */
+  inputs?: { kind: string; subject: string; sentence: string }[];
 }
 
 /** What a human command run from the dev page printed. */
@@ -533,8 +729,197 @@ export interface DevCommandResult {
   output: string[];
 }
 
-/** The answer to deciding a review request; the request stays pending when its lock failed. */
-export interface DevReviewDecision {
-  request: ReviewRequest;
-  lock?: DevCommandResult;
+// ── Project clone: origin ────────────────────────────────────────────────────
+
+/** Where a clone came from. */
+export interface ClonedFrom {
+  project: string;
+  stateId: string;
+  at: string;
+}
+
+/** One spec the clone's depth left out. */
+export interface DroppedSpec {
+  key: string;
+  kind: string;
+  id: string;
+}
+
+/** How a clone and its source have moved apart since the clone. */
+export interface OriginDiff {
+  divergedHere: string[];
+  movedAtSource: string[];
+  removedAtSource: string[];
+  both: string[];
+  addedHere: string[];
+  removedHere: string[];
+  addedAtSource: string[];
+  droppedByDepth: DroppedSpec[];
+  unchanged: number;
+}
+
+/** What `sdd_origin_diff` (hosted) and GET /web/dev/origin (dev) answer. */
+export interface OriginReport {
+  clonedFrom: ClonedFrom;
+  source: string;
+  sourceUnreached?: string;
+  sourceProject?: string;
+  diff: OriginDiff;
+  toReview: Record<string, string[]>;
+  fields?: Record<string, SpecChange[]>;
+}
+
+/** The answer of `sdd_host_clone_project`. */
+export interface CloneOutcome {
+  status: 'completed' | 'pending-approval';
+  action: string;
+  summary: string;
+  approval?: unknown;
+  clone?: {
+    projectId: string;
+    sourceProjectId: string;
+    plan?: { implementationsToReview?: Record<string, string[]> } & Record<string, unknown>;
+    packImpacts?: unknown[];
+    unresolvedPacks?: string[];
+  };
+}
+
+// ── Stages and dev history (hosted) ──────────────────────────────────────────
+
+/** What a version releases: the approval identity and the inputs digest (a family root's members too). */
+export interface ReleaseKey {
+  stateId: string;
+  inputs: string;
+  members?: Record<string, string>;
+}
+
+/** One version of a stage as `sdd_stage_versions` lists it (hosted: its number as a string). */
+export interface ReleasedVersion {
+  version: string;
+  key: ReleaseKey;
+  at?: string;
+  by?: string;
+  passes: boolean;
+  problems: string[];
+}
+
+/** One stage of the ladder with what it holds and its versions, newest first. */
+export interface StageHolding {
+  stage: string;
+  branch?: string;
+  holds?: string;
+  versions: ReleasedVersion[];
+  problems: string[];
+}
+
+/** One consumer a promotion's released surface was judged against. */
+export interface StageConsumerImpact {
+  project: string;
+  alias: string;
+  audience: string;
+  broken: string[];
+  alsoPinsAt?: string;
+}
+
+/** The consumer impact of a promotion. */
+export interface StageImpact {
+  lookedFor: boolean;
+  searched: string[];
+  broken: string[];
+  overridden: boolean;
+  overrideReason?: string;
+  note: string;
+  consumers: StageConsumerImpact[];
+  /** On a hosted answer: how many consumers were left out of consumers (the caller may not read them); absent when none was. */
+  hiddenConsumers?: number;
+  /** On a hosted answer: how many broken consumers were left out of broken; the consumers that break are broken plus these. */
+  hiddenBroken?: number;
+}
+
+/** One stage version record (the parts the panel reads). */
+export interface StageVersionRecord {
+  number: number;
+  stage: string;
+  from: string;
+  promotedAt: string;
+  promotedBy: string;
+  via?: string;
+  overrideReason?: string;
+}
+
+/** What the stage store did or would do. */
+export interface StagePromotion {
+  stage: string;
+  version?: StageVersionRecord;
+  replaces?: number;
+  wrote: boolean;
+  held?: boolean;
+  refusal?: string;
+}
+
+/** One project member a family root's promotion moves, leaves or refuses on. */
+export interface MemberPromotion {
+  alias: string;
+  projectId?: string;
+  promotion?: StagePromotion;
+  impact?: StageImpact;
+  verified?: boolean;
+  refusal?: string;
+  parent?: string;
+}
+
+/** What `sdd_host_promote_stage` answers. */
+export interface PromotionOutcome {
+  stage: string;
+  promotion?: StagePromotion;
+  impact?: StageImpact;
+  refusal?: string;
+  answeredOnly?: string;
+  members?: MemberPromotion[];
+  notes?: string[];
+}
+
+/** One project's design as a checkpoint holds it. */
+export interface CheckpointProject {
+  projectId: string;
+  alias?: string;
+  designDigest: string;
+  archive: string;
+}
+
+/** A named copy of dev's design to reset to. */
+export interface Checkpoint {
+  name: string;
+  kept: boolean;
+  takenAt: string;
+  takenBy: string;
+  via?: string;
+  projects: CheckpointProject[];
+  /** How many member entries were left out of projects because the caller may not read them; absent when none was. */
+  hiddenProjects?: number;
+}
+
+/** What `sdd_checkpoint` answers. */
+export interface CheckpointAnswer {
+  action: 'take' | 'list' | 'remove';
+  taken?: { checkpoint: Checkpoint; dropped: string[] };
+  checkpoints?: Checkpoint[];
+  removed?: Checkpoint;
+}
+
+/** One project of a reset. */
+export interface ProjectReset {
+  projectId: string;
+  alias?: string;
+  from: string;
+  key?: string;
+}
+
+/** What `sdd_reset_dev` answers. */
+export interface ResetOutcome {
+  source: string;
+  projects: ProjectReset[];
+  /** A written reset: whether it dropped changes no checkpoint held; a dry run: whether a real reset would. */
+  discarded: boolean;
+  wrote: boolean;
 }

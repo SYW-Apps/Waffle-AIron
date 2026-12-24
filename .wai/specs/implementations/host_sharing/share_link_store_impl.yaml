@@ -1,0 +1,51 @@
+id: share_link_store_impl
+name: Share Link Store Implementation
+description: >-
+  Read-through file I/O over the share-link collection at <dataDir>/share-links.json: load parses
+  the file fresh; update holds the file's write lock across a fresh read and the atomic replacement.
+contract: ishare_link_store
+sourcePath: src/server/sharelinks.ts
+methods:
+  - name: load
+    narrative: []
+    intent: >-
+      Read share-links.json under the data dir fresh and return the parsed ShareLink array. A
+      missing file yields an empty set; a malformed file fails with a storage error naming the path
+      so the fault is diagnosable rather than silently swallowed.
+  - name: rewrite
+    narrative: []
+    intent: >-
+      Under share-links.json's write lock (file_write_lock.run), read the set fresh - absent is
+      empty, a file that exists but cannot be read or parsed throws and nothing is written - apply
+      the change, replace the file via write-temp-then-rename (a crashed or partial write leaves the
+      prior file intact) and release the lock, also when the change throws. Answers the set written.
+    calls:
+      - file_write_lock.run
+      - files_adapter.ensureDir
+    symbol: updateLinks
+  - name: create
+    narrative: []
+    intent: >-
+      In one store update: stamp a fresh id + createdAt on the record (persisting its tokenHash
+      only, never a raw token) and append it to the collection read under the lock; return the
+      stored record.
+    calls:
+      - share_link_store.rewrite
+  - name: update
+    narrative: []
+    intent: >-
+      In one store update: replace the record matching the given id in the collection read under the
+      lock in place (preserving id/createdAt/tokenHash); return the updated record. A missing id is
+      a not-found error.
+    calls:
+      - share_link_store.rewrite
+  - name: remove
+    narrative: []
+    intent: >-
+      In one store update: drop the record with the given id from the collection read under the
+      lock; an absent id is a silent no-op.
+    calls:
+      - share_link_store.rewrite
+status: complete
+createdAt: '2026-07-18T09:25:58.805Z'
+updatedAt: '2026-12-23T20:47:04.559Z'

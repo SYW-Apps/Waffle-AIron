@@ -1,0 +1,37 @@
+id: iweb_session_index
+name: Web Session Index Interface
+description: >-
+  Private read-path contract for browser sessions, supporting lookup by session id and listing all
+  sessions for a user subject.
+component: web_session_index
+methods:
+  - name: getById
+    description: Return one browser session by id or null when absent.
+    signature: 'getById(id: string): WebSession?'
+    returns: WebSession?
+    params:
+      - name: id
+        type: string
+  - name: listBySubject
+    description: >-
+      Return every browser session belonging to the given Wairon user id (subject.userId), for
+      correlated revocation and account views.
+    signature: 'listBySubject(userId: string): list<WebSession>'
+    returns: list<WebSession>
+    params:
+      - name: userId
+        type: string
+  - name: listDue
+    description: >-
+      Every SSO session (one with a providerId) whose renewAt is at or before the given time and
+      which is neither expired nor idle-expired at it: the sessions the renewal timer must take to
+      the provider now.
+    signature: 'listDue(before: string): list<WebSession>'
+    returns: list<WebSession>
+    params:
+      - name: before
+        type: string
+        description: ISO-8601 time; sessions due by then are listed
+status: complete
+createdAt: '2026-07-11T11:32:49.617Z'
+updatedAt: '2026-11-29T23:34:41.011Z'

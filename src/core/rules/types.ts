@@ -19,21 +19,24 @@ import {
   CallSiteFact,
   PinnedExternal,
   ReferenceResolution,
+  PortalAuth,
 } from '../../models/index.js';
 import type { ProfileDef, LanguagePackDef, LoadedPattern, LoadedAssertion } from '../extensions.js';
 import type { VariantDef } from '../variants.js';
+import type { SkillTemplate } from '../skill-slots.js';
 import type { CarriedDebtKind, DeclaredMember, NetworkDeclaration, PackRequirement, PackSelection, PracticeSelection, ProjectIdentity } from '../../models/project.js';
-import type { RetiredReachFact } from '../../models/specs.js';
 import type { PackSelectionFailure } from '../extensions.js';
 import type { ValidationIssue } from '../validation.js';
 import type { ExportUsage, ResolvedExportTable } from '../../models/exports.js';
 import type { ProjectFamily } from '../../models/project-family.js';
+import type { CatalogueRead, ExternalSystem } from '../../models/external-systems.js';
 import type { TypeRefResolution } from '../../models/type-references.js';
 import type { SignatureFacts } from '../signature-sources.js';
 import type { TypeSpellingFacts } from '../../models/type-grammar.js';
+import type { ReferenceSources } from '../../models/references.js';
 
 // ---------------------------------------------------------------------------
-// Rule registry contracts
+// Rule contracts
 //
 // Every SDD conformance check is an SddRule: a named, documented unit with the
 // issue codes it can emit and a check(ctx) over the shared RuleContext. The
@@ -61,6 +64,69 @@ export type IssueSeverity = 'error' | 'warning' | 'notice';
  */
 export type Severity = IssueSeverity;
 
+/** One recode transition a code declares: it now reports what `code` reported before wairon version `since`. */
+export interface RuleRecode {
+  /** The code the findings used to be reported under. */
+  code: string;
+  /** The wairon version that moved them. */
+  since: string;
+}
+
+/**
+ * One quantity a rule measures at each finding of one of its codes, which a lint
+ * allow's `while` may name as the proof of a shortcut. A finding carries the values
+ * it measured; an allow covering it stays in force only while each named value is
+ * at or below the limit the allow states. The cap bounds that limit.
+ */
+export interface RuleMeasure {
+  /** The measure's name as a `while` names it, in camelCase. */
+  name: string;
+  /** What is counted, said once so the finding, the allow audit and the rule catalogue read the same meaning. */
+  summary: string;
+  /** The largest limit an allow may state for this measure. */
+  cap: number;
+}
+
+/** One measure of a proven shortcut whose value grew past the limit its allow states (measure_lapse). */
+export interface MeasureLapse {
+  /** The measure, as the allow's `while` names it. */
+  name: string;
+  /** The limit the allow states. */
+  limit: number;
+  /** The value the finding measured, above the limit. */
+  value: number;
+}
+
+/**
+ * lint_allow.conditionProblems — what is wrong with an allow's `while` against the
+ * measures its code declares: an entry naming no declared measure (every entry, when the
+ * code declares none), or a limit below zero or past the measure's cap. Empty when the
+ * allow states no `while` or every entry is valid.
+ */
+export function lintAllowConditionProblems(allow: { while?: Record<string, number> }, measures?: RuleMeasure[]): string[] {
+  const problems: string[] = [];
+  for (const [name, limit] of Object.entries(allow.while ?? {})) {
+    const measure = (measures ?? []).find((m) => m.name === name);
+    if (!measure) problems.push(`"${name}" is not a measure of this code`);
+    else if (!Number.isInteger(limit) || limit < 0 || limit > measure.cap) problems.push(`"${name}" limit ${limit} is outside 0 to ${measure.cap}`);
+  }
+  return problems;
+}
+
+/**
+ * lint_allow.lapsedMeasures — the entries of an allow's `while` whose measured value is
+ * above the stated limit, in the order the allow names them. A measure the finding does
+ * not carry is not a lapse: not taken this run, it holds.
+ */
+export function lintAllowLapsedMeasures(allow: { while?: Record<string, number> }, measured?: Record<string, number>): MeasureLapse[] {
+  const lapsed: MeasureLapse[] = [];
+  for (const [name, limit] of Object.entries(allow.while ?? {})) {
+    const value = measured?.[name];
+    if (value !== undefined && value > limit) lapsed.push({ name, limit, value });
+  }
+  return lapsed;
+}
+
 export interface RuleCode {
   code: string;
   defaultSeverity: Severity;
@@ -82,6 +148,30 @@ export interface RuleCode {
    * them nothing can match it, and every entry written for it reads as stale.
    */
   carryable?: boolean;
+  /**
+   * The codes this code now reports in place of, at the same spec and site.
+   * An allow of an old code is retargeted to this one along a declared
+   * transition only — never between two codes that merely fire at one site.
+   */
+  recodedFrom?: RuleRecode[];
+  /**
+   * Codes whose findings keep THIS code from being judged where they fire: an
+   * allow of this code at such a site is unjudged (a notice), not unused.
+   */
+  unjudgedBy?: string[];
+  /**
+   * This code is judged only from implementation narratives (L5 steps). On a
+   * component, contract or implementation whose component has no
+   * implementation with narrative steps there is nothing to judge, so the
+   * lint-allows audit reports an allow of it there as UNJUDGED_LINT_ALLOW, a
+   * notice to keep, not as unused.
+   */
+  judgedFromNarratives?: boolean;
+  /**
+   * The measures this code's findings carry, which a lint allow's `while` may name
+   * as the proof of a shortcut. A code that declares none takes no `while`.
+   */
+  measures?: RuleMeasure[];
 }
 
 /**
@@ -106,7 +196,7 @@ export interface FindingParts {
  * saw of it — which is how the audit tells a live entry from a stale one.
  */
 export interface CarriedFindingEntry {
-  /** The kind its reason group declared: drift, undecided or unreadable. */
+  /** The kind its reason group declared: drift, undecided, owed or unreadable. */
   kind: CarriedDebtKind;
   /** That group's reason, carried onto the entry so a finding about it can quote it. */
   why: string;
@@ -440,16 +530,21 @@ export interface RuleContext {
   implementations: ImplementationSpec[];
   types: TypeSpec[];
   /**
-   * The loaded type groups (the layout tree types sit in), each with its parent;
-   * read by the type-groups rule. Absent on a candidate run, which judges no layout.
+   * The loaded groups of every kind (types, subsystems, components), each with its holds, parent and reasoning;
+   * read by the groups rule. Absent on a candidate run, which judges no layout.
    */
   groups?: GroupSpec[];
   /**
    * The file each group and each grouped type was read from, by id: what the
-   * type-groups rule compares the folder chain with. Absent with groups.
+   * groups rule compares the folder chain with. Absent with groups.
    */
   groupFiles?: Record<string, string>;
   typeFiles?: Record<string, string>;
+  /** The file each grouped component, its contract, its implementation and each grouped subsystem was read from, by id. Absent with groups. */
+  componentFiles?: Record<string, string>;
+  interfaceFiles?: Record<string, string>;
+  implementationFiles?: Record<string, string>;
+  subsystemFiles?: Record<string, string>;
 
   rules?: RulesConfig;
   projectType: string;
@@ -468,19 +563,30 @@ export interface RuleContext {
   interfacesByComponent: Map<string, InterfaceSpec[]>;
   /**
    * The foreign surface snapshots (exchanged or authored imports in
-   * .wai/surfaces/) the bound root holds, which references into a foreign
-   * provider are checked against. Only the bound root's own: no member's
-   * snapshots are pooled or consulted.
+   * .wai/surfaces/) the bound root holds, taken from referenceSources: the
+   * last step of the one resolver, for a name no declared alias or import
+   * supplies. Only the bound root's own: no member's snapshots are pooled or
+   * consulted.
    */
   surfaceSnapshots: SurfaceSnapshot[];
   /**
-   * The bound project's declared externals with their lock entries and pinned
-   * snapshots, read by the validator from the project's own .wai/externals
-   * files: what a reference into a project outside the scan is judged against.
-   * Never the live producer, never anything above the bound root. Empty on a
-   * candidate run.
+   * The bound project's declared hosted and git externals (and referenced git
+   * or hosted members) with their lock entries and pinned snapshots, taken
+   * from referenceSources: a snapshot counts only with its lock entry, as
+   * reference_resolver.pins decides. What a reference into a project outside
+   * the scan is judged against. Never the live producer, never anything above
+   * the bound root. Empty on a candidate run.
    */
   pinnedExternals: PinnedExternal[];
+  /**
+   * rule_context.referenceSources — everything the bound project may read for
+   * a cross-project reference, gathered once by the validator through the core
+   * adapter: own and live export tables, aliases with their `use` imports and
+   * lock-gated pins, a part's parent excerpt, foreign surface snapshots. Every
+   * reference query of the context answers through the one reference resolver
+   * over these sources. Absent on a candidate run.
+   */
+  referenceSources?: ReferenceSources;
   /**
    * Every binding module the bound project's implementations name
    * (implementation_spec.bindings), read once by the validator through the
@@ -507,9 +613,11 @@ export interface RuleContext {
   projectIdentity?: ProjectIdentity;
   /**
    * The bound root's declared members (project_config.declaredMembers), read
-   * by the validator from its configuration — so the member-declarations rule
-   * names a deprecated long-form `path` without I/O (stage 8). Absent when the
-   * root has no readable configuration, and on a candidate run.
+   * by the validator from its configuration (stage 8) — so the external-reaches
+   * rule (step 4) counts each member alias of the bound root among the
+   * project's own names without I/O, a member the scan did not follow
+   * included. Absent when the root has no readable configuration, and on a
+   * candidate run.
    */
   declaredMembers?: DeclaredMember[];
   /**
@@ -549,17 +657,17 @@ export interface RuleContext {
   /** The agent roles a practice selection may name: the built-in agent templates. */
   knownRoles: readonly string[];
   /**
+   * The built-in skill templates wairon ships, read by the validator, so
+   * practice-references judges a practice's fills against the slots each one
+   * marks (skill_template.slots) without I/O.
+   */
+  skillTemplates: readonly SkillTemplate[];
+  /**
    * Each scanned project's L0 targetLanguage by project key ('' for the bound
    * root), normalized like targetLanguageFor: what library-calls judges a
    * contained member's native library against. Absent on a candidate run.
    */
   projectLanguages?: Map<string, string>;
-  /**
-   * The retired reachability forms the run's scan met: the loaded specs read
-   * them compatibly, so these facts are the only place the stored form is
-   * still visible. Absent on a candidate run.
-   */
-  retiredReachFacts?: RetiredReachFact[];
   /**
    * What the loader's signature resolution recorded — the sources it met and
    * the stored texts their params contradict. The loaded interfaces and types
@@ -626,34 +734,69 @@ export interface RuleContext {
   /** The key of the project that owns a spec key of the run's scan: '' for the bound project, else the contained member's key. */
   projectOf(specId: string): string;
   /**
+   * rule_context.catalogueOf — the catalogue of external systems of the project
+   * that owns a spec key (projectOf; a part's spec reads its project's), as the
+   * validator read it once per project before the run from that project's
+   * catalogue folder: the entries and the files that did not read. An empty
+   * catalogue for a project with no folder. Pure over what was read.
+   */
+  catalogueOf(specId: string): CatalogueRead;
+  /**
+   * rule_context.externalSystemOf — the entry with this id in the catalogue of
+   * the spec's project (catalogueOf), matched exactly; undefined when that
+   * catalogue holds no such entry. Pure over what was read.
+   */
+  externalSystemOf(specId: string, id: string): ExternalSystem | undefined;
+  /**
    * The declared contract entry a reference that leaves the bound project
-   * lands on: a declared external's pinned snapshot (by alias, or through a
-   * `use` import), else the bound root's own foreign snapshots, matched by
-   * provider — snapshots of several providers that disagree make it
-   * ambiguous. No member's snapshots are consulted.
+   * lands on: the one reference resolver's answer over referenceSources, as a
+   * contract. A declared alias answers through its own source only (its pin,
+   * by public name); a bare name through the imports that may supply it, then
+   * the foreign snapshots, which make it ambiguous when providers disagree on
+   * the contract. A declared but unpinned alias never falls through to a
+   * foreign snapshot. No member's snapshots are consulted.
    */
   resolveSurfaceRef(ref: string, fromSubsystem?: string): SurfaceRefResolution;
   /**
    * The owner's resolution of one reference the scan recorded, decided before
    * any severity from the bound project's own files: null for a reference that
-   * stays inside the bound project (or is written by a contained member).
+   * stays inside the bound project (or is written by a contained member). It
+   * is the one reference resolver's answer over referenceSources, mapped onto
+   * an outcome; an alias holding no pin is unpinned, which no rule reports per
+   * reference (EXTERNAL_UNPINNED names the alias once).
    */
   resolveCrossProject(specId: string, position: string, reference: string): ReferenceResolution | null;
   /**
-   * For a bare name that resolves nowhere: the declared external or member
-   * whose table exports a name with the same nameKey without the project
-   * importing it, and the `use` line that would. Null when none does.
+   * For a bare name that resolves nowhere: the hint of the reference
+   * resolver's unresolved answer over referenceSources, naming the declared
+   * external or member whose source exports a name with the same nameKey
+   * without the project importing it, and the `use` line that would. Null
+   * when none does.
    */
   importHint(name: string): string | null;
   /**
+   * rule_context.importOfName — for a bare name: the `alias::publicName` a declared member or
+   * external supplies for it through a `*` import (its source exports the name, as the
+   * reference resolver reads it over referenceSources), with the `use` line, as
+   * `alias::publicName (<section>.<alias>.use: [*])`; null when no `*` import supplies it.
+   */
+  importOfName(name: string): string | null;
+  /**
    * rule_context.aliasSpelling — for a dotted type reference `<first>.<name>`
    * whose first segment is an alias the bound project declares (not one of its
-   * subsystems) and whose supplier exports the name: the `alias::publicName`
-   * it must be written as. Null otherwise.
+   * subsystems) and whose source exports the name as the reference resolver
+   * reads it over referenceSources: the `alias::publicName` it must be
+   * written as. Null otherwise.
    */
   aliasSpelling(ref: string): string | null;
   /** Every contract method across the component's interfaces (memoized — eight rules ask per binding or per step). */
   interfaceMethodsOf(compId: string): MethodSignature[];
+  /** rule_context.abstractionsOf — every local abstraction and extension point the component implements, through any chain (memoized, cycle-safe). */
+  abstractionsOf(componentId: string): string[];
+  /** rule_context.implementersOf — every component, abstract or concrete, that implements the abstraction through any chain (memoized, cycle-safe). */
+  implementersOf(abstractionId: string): string[];
+  /** rule_context.partFolderOf — the folder (relative to the bound root, as the scan recorded it) of the part holding the spec key; undefined for the bound project's own specs and a member project's. Pure over the scan. */
+  partFolderOf(specId: string): string | undefined;
   /** The run's source-code model keyed for lookup (memoized). */
   codeIndex(): CodeIndex;
   /** Which files realize which components, both ways (memoized). */
@@ -672,6 +815,26 @@ export interface RuleContext {
   complexityConfigFor(subsystemId?: string): ComplexityRuleConfig | undefined;
   /** The documentation rule config in force for a subsystem: the project's, overlaid with its profile pack's when the pack sets one. */
   documentationConfigFor(subsystemId?: string): DocumentationRuleConfig | undefined;
+  /**
+   * rule_context.methodCasingOf — the method casing of the project that owns
+   * the spec: naming_rule_config.methodCasingFor over that project's OWN
+   * contract method names (drafts vote; a method taken from another project's
+   * extension point, an external's pinned contract and a contained member
+   * project's contract do not), under the configured `methods` casing when
+   * set. Read once per project per run and kept. The target language plays no
+   * part.
+   */
+  methodCasingOf(specId: string): string;
+  /**
+   * rule_context.verbSecurityOf — the schemes that secure a verb or
+   * capability, read as the OpenAPI export reads it: a Portal this tree holds
+   * by its pipeline (the auth of each authenticating guard that runs for it,
+   * in pipeline order, else the Portal's own auth, none when it declares
+   * none); another project's Portal by the producer's surface contract entry
+   * the reference resolves to (its verbSecurity for the verb, else the
+   * entry's auth); null for a target that resolves to no Portal.
+   */
+  verbSecurityOf(component: string, method: string, fromSubsystem?: string): PortalAuth[] | null;
   /** The naming rule config in force for a subsystem: the project's, overlaid with its profile pack's when the pack sets one, stereotype patterns merged key by key. */
   namingConfigFor(subsystemId?: string): NamingRuleConfig | undefined;
   /** Whether a type identifier is in the language-agnostic builtin vocabulary, compared ignoring case. */
@@ -691,8 +854,8 @@ export interface RuleContext {
     practices: import('../extensions.js').LoadedPractice[];
     /** Pack-declared semantic guarantee tokens — unioned with SEMANTIC_GUARANTEES by the guarantee-token rule. */
     guarantees: string[];
-    /** Pack-contributed package names per technology name — what technology.packages adds to the built-in table. */
-    technologyPackages: Record<string, string[]>;
+    /** Pack-contributed package names per catalogue entry id — what external_system.packages adds to the built-in table. */
+    externalSystemPackages: Record<string, string[]>;
     /** Declarative rule assertions (closed kinds, pack-instantiated), evaluated by one assertion-* rule per kind. */
     assertions: LoadedAssertion[];
     /**
@@ -742,6 +905,8 @@ export interface RuleContext {
     at?: string;
     /** The units it covers, if any — the finding is silenced only when every unit it reports is listed. */
     covers?: string[];
+    /** The proven shortcut's condition, if the allow states one: measure name to the limit its value must not exceed. */
+    while?: Record<string, number>;
     reason: string;
     used: boolean;
   }[];
@@ -749,6 +914,10 @@ export interface RuleContext {
   knownIssueCodes: Set<string>;
   /** Every code a registered rule names as retired (it reported it once and no longer does), gathered by the validator for the lint-allow audit: an allow of one is RETIRED_LINT_ALLOW_CODE, a notice. */
   retiredIssueCodes: Set<string>;
+  /** Every registered rule's catalogue entry, for the lint-allow audit to read recodedFrom and unjudgedBy. */
+  ruleCodes: RuleCode[];
+  /** The measures each known code declares (rule_code.measures), gathered by the validator with the known issue codes; a code that declares none is absent. */
+  issueCodeMeasures: Map<string, RuleMeasure[]>;
 
   /**
    * What the run's findings of one code said about WHERE they landed on one
@@ -757,6 +926,15 @@ export interface RuleContext {
    * and to say, in the finding, which sites an allow could name instead.
    */
   sitesReported(specId: string, code: string): { sites: string[]; unsited: boolean; errored: boolean };
+
+  /**
+   * The design depth this code needs, when the effective design depth of the
+   * spec's subsystem is shallower and the depth gate therefore skips the code
+   * there (UNUSED_METHOD and UNUSED_COMPONENT need implementations); null when
+   * the code is judged at that depth. The lint-allows audit reads it to tell an
+   * allow the depth does not judge from a stale one (realized in depth-gate.ts).
+   */
+  depthUnjudged(code: string, specId: string): import('../../models/index.js').DesignDepth | null;
 
   /**
    * The severity a finding of this code on this spec would be reported at
@@ -805,6 +983,14 @@ export interface RuleContext {
    * (`component:x`, `subsystem:x`, `interface:x`, `contract-of:<component>`).
    * A finding whose target is a spec that exists but failed to parse is folded
    * into that spec's parse error (foldUnparsedReferences) instead of reported.
+   *
+   * `measured` carries the values the rule took for the measures its code declares
+   * (RuleCode.measures). A matching allow that states a `while` covers the finding
+   * only while each value it names is at or below the allow's limit; one above it
+   * lapses the allow — the finding is reported, its message naming the allow's
+   * reason, the measure, the limit and the value — while a measure the finding does
+   * not carry (not taken this run) holds. An allow whose `while` the lint-allows
+   * audit refuses covers nothing.
    */
   addIssue(
     defaultSeverity: Severity,
@@ -815,6 +1001,7 @@ export interface RuleContext {
     resolution?: ReferenceResolution,
     parts?: FindingParts,
     target?: string,
+    measured?: Record<string, number>,
   ): void;
 }
 

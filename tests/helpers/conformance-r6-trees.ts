@@ -15,7 +15,7 @@ import { WAIRON_MAJOR } from '../../src/config/defaults.js';
 
 const TS = '2026-01-01T00:00:00.000Z';
 const INTENT = 'Performs its one thing against held state; failures surface as thrown errors.';
-const intent = (name: string): Record<string, unknown> => ({ name, detail: 'intent', intent: INTENT });
+const intent = (name: string): Record<string, unknown> => ({ name, intent: INTENT });
 const method = (name: string, effect?: string): Record<string, unknown> => ({
   name,
   description: `${name} does its one thing, carefully and observably`,
@@ -80,7 +80,7 @@ export interface HabitlyOptions {
   archiveCalls?: 'addCheckIn' | 'find';
   /** Leave archive at intent detail — no narrative, no declared calls: nothing says what it does to state. */
   archiveIntent?: boolean;
-  /** Bind the Store's implementation to postgres, making it that technology's home. */
+  /** The Store's implementation reaches postgres (with its catalogue entry), making it that external system's home. */
   postgres?: boolean;
 }
 
@@ -113,7 +113,7 @@ export function habitly(o: HabitlyOptions = {}): FixtureTree {
       { id: 'ihabit_portal', component: 'habit_portal', methods: [method('checkIn', 'write')] },
     ],
     implementations: [
-      { id: 'habit_store_impl', contract: 'ihabit_store', sourcePath: 'src/habit-store.ts', ...(o.postgres ? { technologies: ['postgres'] } : {}), methods: [intent('addCheckIn'), intent('find')] },
+      { id: 'habit_store_impl', contract: 'ihabit_store', sourcePath: 'src/habit-store.ts', ...(o.postgres ? { reaches: ['postgres'] } : {}), methods: [intent('addCheckIn'), intent('find')] },
       {
         id: 'habit_orchestrator_impl', contract: 'ihabit_orchestrator', sourcePath: 'src/habit-orchestrator.ts',
         methods: [
@@ -153,6 +153,7 @@ export function habitly(o: HabitlyOptions = {}): FixtureTree {
       ...(o.store === null ? {} : { 'src/habit-store.ts': o.store ?? STORE_FILE }),
       'src/habit-orchestrator.ts': o.orchestrator ?? (o.archiveCalls ? orchestratorFile().replace('archive(id: string): string { return id; }', `archive(id: string): string { return this.checkins.${o.archiveCalls}(id); }`) : orchestratorFile()),
       'src/habit-portal.ts': o.portal ?? portalFile(),
+      ...(o.postgres ? { '.wai/catalogue/postgres.yaml': 'id: postgres\nname: postgres\nkind: library\n' } : {}),
       ...(o.files ?? {}),
     },
   };
@@ -199,7 +200,7 @@ export function routePlanner(signature: string): FixtureTree {
     }],
     implementations: [{
       id: 'stop_sequencer_impl', contract: 'istop_sequencer', sourcePath: 'src/stop-sequencer.ts',
-      methods: [{ name: 'sequence', detail: 'intent', intent: 'Orders the stops nearest-neighbour first and answers the number of legs; an empty list answers zero.' }],
+      methods: [{ name: 'sequence', intent: 'Orders the stops nearest-neighbour first and answers the number of legs; an empty list answers zero.' }],
     }],
     files: {
       'src/geo.ts': 'export interface Coordinate {\n  lat: number;\n  lon: number;\n}\n',

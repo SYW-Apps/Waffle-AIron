@@ -1,0 +1,469 @@
+id: tree_archive_adapter_impl
+name: Tree Archive Adapter Implementation
+description: >-
+  src/core/treetransfer.ts — the archive + filesystem boundary for spec-tree transfer. The three
+  archive capabilities forward 1:1 to the @wairon/sdk portal; the staging/probe/swap/discard
+  operations are the only directory moves a tree import performs.
+contract: itree_archive_adapter
+sourcePath: src/core/treetransfer.ts
+methods:
+  - name: buildTreeArchive
+    narrative:
+      - stepNumber: 1
+        description: Forward to the SDK portal.
+        type: call
+        targetComponent: sdk_portal
+        targetMethod: buildTreeArchive
+  - name: inspectTreeArchive
+    narrative:
+      - stepNumber: 1
+        description: Forward to the SDK portal.
+        type: call
+        targetComponent: sdk_portal
+        targetMethod: inspectTreeArchive
+  - name: extractTreeArchive
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Forward to the SDK portal, letting the omitted limits fall back to its tree caps profile
+          and passing the caller's executable-entry policy through unchanged.
+        type: call
+        targetComponent: sdk_portal
+        targetMethod: extractTreeArchive
+  - name: hasSpecTree
+    narrative:
+      - stepNumber: 1
+        description: Does the root hold a .wai directory carrying a project config?
+        type: branch
+        condition: the root's .wai directory exists and contains project.yaml
+        onTrueStep: 2
+        onFalseStep: 3
+      - stepNumber: 2
+        description: A spec tree is present.
+        type: return
+        outcome: present
+      - stepNumber: 3
+        description: No spec tree here.
+        type: return
+        outcome: absent
+  - name: createStagingDir
+    narrative:
+      - stepNumber: 1
+        description: Make sure the destination root folder exists
+        type: call
+        targetComponent: files_adapter
+        targetMethod: ensureDir
+      - stepNumber: 2
+        description: >-
+          Derive a uniquely named staging directory INSIDE the destination root and create it empty:
+          on the same filesystem, so the swap is a rename rather than a cross-device copy, and never
+          outside the project's isolated root, which the hosted tenant model requires.
+        type: call
+        targetComponent: files_adapter
+        targetMethod: makeTempDir
+      - stepNumber: 3
+        description: Return the staging directory path.
+        type: return
+        outcome: success
+  - name: discardStagingDir
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Remove the staging directory and everything under it; a failure is caught here and never
+          raised — tidying must never fail an import that already succeeded, nor replace a failure
+          being cleaned up after
+        type: call
+        targetComponent: files_adapter
+        targetMethod: remove
+        catches:
+          - error: any removal failure
+            step: 3
+      - stepNumber: 2
+        description: 'Removed: the directory is gone'
+        type: return
+        outcome: removed
+      - stepNumber: 3
+        label: left
+        description: 'Not removed: answer false, so a caller on a failure path names the directory left behind'
+        type: return
+        outcome: left behind
+  - name: hasAuthoredSpecs
+    narrative:
+      - stepNumber: 1
+        description: Locate the root's specs directory.
+        type: local
+      - stepNumber: 2
+        description: Is there no specs directory at all?
+        type: branch
+        condition: the specs directory does not exist
+        onTrueStep: 3
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Nothing authored.
+        type: return
+        outcome: none
+      - stepNumber: 4
+        description: Scan the specs tree for any spec file other than the L0 system index.
+        type: loop
+        loopKind: forEach
+        over: the spec files under the specs directory
+        endStep: 6
+      - stepNumber: 5
+        description: Is this file something other than the L0 system index?
+        type: branch
+        condition: the file is not the system index
+        onTrueStep: 8
+        onFalseStep: 6
+      - stepNumber: 6
+        label: scanEnd
+        description: This file is the bootstrap index — keep looking.
+        type: local
+      - stepNumber: 7
+        description: Only the bootstrap L0 index — nothing authored.
+        type: return
+        outcome: none
+      - stepNumber: 8
+        label: authored
+        description: Authored design is present.
+        type: return
+        outcome: authored
+  - name: dropStagedApprovals
+    narrative:
+      - stepNumber: 1
+        description: Does the staged root hold a lock.json?
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 2
+        description: For each staged root, remove its .wai/lock.json when present and collect the root
+        type: call
+        targetComponent: files_adapter
+        targetMethod: removeFileIfPresent
+      - stepNumber: 3
+        description: Return the roots whose approval record was removed
+        type: return
+        outcome: the roots
+  - name: dropStagedPartInputs
+    narrative:
+      - stepNumber: 1
+        description: Resolve relativePath inside the staging directory; refuse one that escapes it
+        type: local
+      - stepNumber: 2
+        description: Remove the part's .wai/inputs.lock.yaml when present (its pinned parent excerpt entry)
+        type: call
+        targetComponent: files_adapter
+        targetMethod: removeFileIfPresent
+      - stepNumber: 3
+        description: Remove the part's .wai/externals/ folder when present (the parent excerpt snapshot)
+        type: call
+        targetComponent: files_adapter
+        targetMethod: remove
+      - stepNumber: 4
+        description: Return whether either was removed
+        type: return
+        outcome: removed
+  - name: commitStagedTree
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Derive the timestamped backup directory path INSIDE the destination root, under its
+          .wai-backups/ folder; nothing has moved yet. Start three records: the roots set aside, the
+          roots committed, and every folder this commit creates (.wai-backups/ when new, the
+          backup's <ts>/<relative>/ folders, and each missing parent folder of a staged root's
+          target), in creation order
+        type: local
+      - stepNumber: 2
+        description: Every move below is undone if a later one fails
+        type: try
+        endStep: 11
+        catches:
+          - error: any move failure
+            step: 13
+      - stepNumber: 3
+        description: >-
+          First set aside every existing tree whose root the staged copy holds a .wai for. A root
+          the archive lists with no staged .wai (its .wai held only machine-local or derived files,
+          which no archive carries) has nothing to commit: it is skipped here and below, and its
+          destination is left as it is
+        type: loop
+        loopKind: forEach
+        over: roots with a staged .wai
+        endStep: 6
+      - stepNumber: 4
+        description: >-
+          Does this root's destination hold a .wai (or a legacy .wairon)? The backup decision is per
+          root
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 5
+        description: >-
+          When it does, make the backup folder for this root's project-relative path, recording each
+          folder this creates
+        type: call
+        targetComponent: files_adapter
+        targetMethod: ensureDir
+      - stepNumber: 6
+        description: >-
+          Move the existing tree into the backup, so one backup holds every previous tree in its
+          original shape, and record the root as set aside; nothing is ever deleted without its
+          backup
+        type: call
+        targetComponent: files_adapter
+        targetMethod: rename
+      - stepNumber: 7
+        description: Then move each staged root that holds a staged .wai into place
+        type: loop
+        loopKind: forEach
+        over: roots with a staged .wai
+        endStep: 10
+      - stepNumber: 8
+        description: >-
+          Make sure the target's parent folder exists: the commit checks whether each missing
+          ancestor exists before creating it, so it records only the folders it created itself
+        type: call
+        targetComponent: files_adapter
+        targetMethod: ensureDir
+      - stepNumber: 9
+        description: >-
+          Move the staged root's .wai into position under the destination, and record the root as
+          committed
+        type: call
+        targetComponent: files_adapter
+        targetMethod: rename
+      - stepNumber: 10
+        description: >-
+          When this root was set aside and its backup holds a .wai/stages/ folder, a
+          .wai/.local/history.jsonl or a .wai/.local/checkpoints/ folder, copy each into the .wai
+          now in place: a stage store, a history log and a checkpoint store are the project's own,
+          never a design's, and no archive carries one. A copy, not a move: the backup keeps its
+          own, so an undo that removes the committed root loses no version, entry or checkpoint
+        type: call
+        targetComponent: files_adapter
+        targetMethod: copy
+      - stepNumber: 11
+        description: Every root is in place
+        type: local
+      - stepNumber: 12
+        description: Return the backup directory path, or an empty string when nothing was set aside
+        type: return
+        outcome: committed
+      - stepNumber: 13
+        label: rollback
+        description: >-
+          Undo what was done, every action best effort and never raising: remove each committed
+          root, move each set-aside tree back, remove the recorded folders deepest first, each only
+          when empty; collect what could not be undone
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: undoMoves
+      - stepNumber: 14
+        description: >-
+          Raise a CommitFailure: its cause the ORIGINAL move failure, always, and its leftovers the
+          paths undoMoves answered — each root left in .wai-backups/<ts>/ with that path, each
+          committed root not removed, each folder left behind — as data, named in its message too.
+          With no leftovers the destination is as it was before the commit. A process killed
+          mid-commit is not covered — what was set aside then stays in the backup folder
+        type: throw
+        error: 'CommitFailure { cause: the original move failure, leftovers }'
+  - name: removeCreatedFolders
+    narrative:
+      - stepNumber: 1
+        description: For each folder, deepest first
+        type: loop
+        loopKind: forEach
+        over: folders, deepest first
+        endStep: 4
+      - stepNumber: 2
+        description: >-
+          Remove it only when empty (removeEmptyDir refuses a folder that holds anything); a failure
+          is caught here and never raised
+        type: call
+        targetComponent: files_adapter
+        targetMethod: removeEmptyDir
+        catches:
+          - error: any removal failure
+            step: 4
+      - stepNumber: 3
+        description: 'Removed: go on with the next folder'
+        type: jump
+        toStep: 1
+      - stepNumber: 4
+        label: unremoved
+        description: 'Not removed: add it to the folders answered, and go on with the next'
+        type: local
+      - stepNumber: 5
+        description: Return the folders that could not be removed (empty when all were)
+        type: return
+        outcome: cleaned
+  - name: undoMoves
+    narrative:
+      - stepNumber: 1
+        description: For each root moved into place, newest first
+        type: loop
+        loopKind: forEach
+        over: committedRoots, newest first
+        endStep: 4
+      - stepNumber: 2
+        description: Remove the .wai moved into place for it; a failure is caught and the undo goes on
+        type: call
+        targetComponent: files_adapter
+        targetMethod: remove
+        catches:
+          - error: any removal failure
+            step: 4
+      - stepNumber: 3
+        description: 'Removed: go on with the next root'
+        type: jump
+        toStep: 1
+      - stepNumber: 4
+        label: notRemoved
+        description: 'Not removed: note the root and its path as not undone, and go on'
+        type: local
+      - stepNumber: 5
+        description: For each root set aside
+        type: loop
+        loopKind: forEach
+        over: setAsideRoots
+        endStep: 8
+      - stepNumber: 6
+        description: Move its tree back from the backup into place; a failure is caught and the undo goes on
+        type: call
+        targetComponent: files_adapter
+        targetMethod: rename
+        catches:
+          - error: any move failure
+            step: 8
+      - stepNumber: 7
+        description: 'Moved back: go on with the next root'
+        type: jump
+        toStep: 5
+      - stepNumber: 8
+        label: leftInBackup
+        description: >-
+          Not moved back: note the root as left in the backup, with its path under
+          .wai-backups/<ts>/, and go on
+        type: local
+      - stepNumber: 9
+        description: >-
+          Remove the folders the commit created, deepest first, each only when empty, best effort;
+          it answers those left behind
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: removeCreatedFolders
+      - stepNumber: 10
+        description: >-
+          Answer everything not undone: committed roots not removed, roots left in the backup with
+          their paths, folders left behind (empty when all was undone)
+        type: return
+        outcome: undone
+  - name: adoptStagedProjectId
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Does the staged top root hold a .wai/project.yaml? (probed, so an absent file is the
+          refusal below and never a raw read error)
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 2
+        description: No configuration at the staged top root?
+        type: branch
+        condition: step 1 found no configuration file
+        onFalseStep: 4
+      - stepNumber: 3
+        description: >-
+          Refuse: the archive's top root carries no configuration, so it is no project tree to give
+          the record's id
+        type: throw
+        error: the archive's top root has no .wai/project.yaml
+      - stepNumber: 4
+        description: Read the configuration
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 5
+        description: >-
+          Does the configuration's effective id — its declared id, else the one its name defaults to
+          — differ from projectId? Equal, nothing is written and its approval stands
+        type: branch
+        condition: the configuration's effective id is not projectId
+        onFalseStep: 10
+      - stepNumber: 6
+        description: >-
+          Write the configuration back with projectId as its declared id, every other setting as
+          written and previousIds untouched
+        type: call
+        targetComponent: files_adapter
+        targetMethod: writeText
+      - stepNumber: 7
+        description: Is there an approval record at the top root to remove?
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 8
+        description: >-
+          Remove the top root's .wai/lock.json when step 7 found one: it approved the design under
+          another identity
+        type: call
+        targetComponent: files_adapter
+        targetMethod: removeFileIfPresent
+      - stepNumber: 9
+        description: Return the effective id that was replaced and whether a lock.json was removed
+        type: return
+        outcome: the old id
+      - stepNumber: 10
+        description: 'Nothing written: no id replaced, no approval removed'
+        type: return
+        outcome: nothing
+  - name: commitStagedDesign
+    narrative: []
+    intent: >-
+      Derive one timestamped backup folder under the destination's .wai-backups/ and record every
+      folder created. For each named root, read the live configuration for the items to set aside
+      and the staged configuration for the items to move in (the specs folder; the catalogue folder
+      only where it lies inside .wai, a catalogue outside .wai being shared and never moved); then
+      move each live design item that exists (project.yaml, the specs folder, the catalogue folder
+      inside .wai, lock.json, inputs.lock.yaml, externals/) into the backup at its relative path,
+      recording it as set aside, and move each staged design item that exists into place (its parent
+      folder made when missing and recorded), recording it as committed. Nothing else in .wai is
+      touched, the spec tree's write lock file included. A root not named is never touched. Any move
+      failure undoes what was done, every action best effort (committed items removed, set-aside
+      items moved back, recorded folders removed deepest first, each only when empty), and raises a
+      CommitFailure with the original cause and every path not undone as its leftovers. Answers the
+      backup folder.
+    calls:
+      - files_adapter.exists
+      - files_adapter.readText
+      - files_adapter.ensureDir
+      - files_adapter.rename
+      - files_adapter.remove
+      - files_adapter.removeEmptyDir
+  - name: restoreDesign
+    narrative: []
+    intent: >-
+      For each named root, remove each design item now in place whose set-aside copy the backup
+      holds or that the backup records as absent before, then move each set-aside item back from the
+      backup to its path. Each action catches its own failure and goes on; nothing raises. Answers
+      every path it could not remove or move back.
+    calls:
+      - files_adapter.exists
+      - files_adapter.remove
+      - files_adapter.rename
+  - name: designDigest
+    narrative: []
+    intent: >-
+      Read the root's configuration (and each contained part's) for its specs and catalogue folders
+      and its policy fields; list every file of the design set recursively (the catalogue only where
+      its folder lies inside .wai), each by its project-relative POSIX path, sorted; hash path and
+      bytes of each in order, then the policy fields of each project.yaml in canonical JSON (sorted
+      keys), into one SHA-256 digest answered as sha256:<hex>. Reads only; a missing item
+      contributes nothing.
+    calls:
+      - files_adapter.exists
+      - files_adapter.readText
+      - files_adapter.readBytes
+      - files_adapter.listEntries
+status: complete
+createdAt: '2026-08-12T17:25:38.862Z'
+updatedAt: '2026-12-20T00:24:55.253Z'

@@ -1,0 +1,32 @@
+kind: enum
+id: external_system_kind
+name: ExternalSystemKind
+description: >-
+  What kind of software a catalogue entry is. Every kind is built by someone else: "not built by us"
+  is the only test of an external system, and a kind that would have to be "our code" is the sign
+  the entry is a subsystem or a wairon project instead. Every kind but runtime is a swap seam: the
+  leakage, contract-name and binding checks keep it behind the components that reach it. A runtime
+  entry records the language's working libraries the whole codebase uses and never swaps; it is
+  documented, never policed.
+fields: []
+methods: []
+sourcePath: src/models/external-systems.ts
+values:
+  - name: library
+    description: 'Code linked into the process: a database engine embedded as a library, a crypto crate, an SDK'
+  - name: api
+    description: >-
+      A service reached over the network: a shipping API, a payment provider, a message broker
+      cluster
+  - name: partner
+    description: 'A partner''s system: an outsourced application, a partner''s webhook'
+  - name: tool
+    description: 'A program run as a process: a version-control client, a compiler driven from its command line'
+  - name: runtime
+    description: >-
+      A library the code uses everywhere and never swaps behind a seam: an async runtime,
+      serialization, date and time, logging, a test framework (tokio, serde, async-trait,
+      System.Text.Json). Reached from any component, and never policed by the leakage, contract-name
+      or binding checks; listing it in `reaches` documents the stack
+createdAt: '2026-12-02T17:32:49.770Z'
+updatedAt: '2026-12-12T19:12:23.115Z'

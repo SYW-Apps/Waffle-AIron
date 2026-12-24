@@ -1,0 +1,71 @@
+id: iuser_store
+name: User Store Interface
+description: >-
+  Private store contract for hosted user records. The store owns state only; callers should use
+  user_repository unless they are the owned registry or index.
+component: user_store
+methods:
+  - name: load
+    description: >-
+      Read users.json fresh (no in-memory copy). A missing file yields an empty set; an unreadable
+      file or structurally invalid JSON fails with a storage error naming the path.
+    signature: 'load(): list<HostedUserRecord>'
+    returns: list<HostedUserRecord>
+    params: []
+  - name: update
+    description: >-
+      Read the hosted-user set fresh and persist what the change makes of it, holding the file's
+      write lock (file_write_lock) across both, so a writer in another process that reads and writes
+      the same file in between is never lost; a change that throws writes nothing; a file that
+      exists but cannot be read or parsed throws. Answers the set written.
+    signature: 'update(change: (records: HostedUserRecord[]) => HostedUserRecord[]): HostedUserRecord[]'
+    returns: list<HostedUserRecord>
+    effect: write
+  - name: upsert
+    description: >-
+      Create or update a hosted user record and persist the complete user set atomically for the
+      registry's storage backend.
+    signature: 'upsert(record: HostedUserRecord): HostedUserRecord'
+    returns: HostedUserRecord
+    params:
+      - name: record
+        type: HostedUserRecord
+    guarantees:
+      - atomic
+    effect: write
+    previousNames:
+      - iuser_registry.upsert
+  - name: setStatus
+    description: Set a user's lifecycle status while preserving its identity and grant history fields.
+    signature: 'setStatus(id: string, status: string): HostedUserRecord'
+    returns: HostedUserRecord
+    params:
+      - name: id
+        type: string
+      - name: status
+        type: string
+    guarantees:
+      - atomic
+    effect: write
+    previousNames:
+      - iuser_registry.setStatus
+  - name: remapUnitReferences
+    description: >-
+      Rewrite every user's home unitId and role-binding scopeIds per the remap (a unit rename/move),
+      and clear any home unitId or role-binding scoped to a removedScopeId (a cascade-deleted
+      subtree). Persist durably and refresh the store.
+    signature: 'remapUnitReferences(remap: list<UnitIdRemap>, removedScopeIds: list<string>): void'
+    returns: void
+    params:
+      - name: remap
+        type: list<UnitIdRemap>
+      - name: removedScopeIds
+        type: list<string>
+    guarantees:
+      - atomic
+    effect: write
+    previousNames:
+      - iuser_registry.remapUnitReferences
+status: complete
+createdAt: '2026-07-08T20:16:02.168Z'
+updatedAt: '2026-12-23T21:50:01.671Z'

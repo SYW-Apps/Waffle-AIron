@@ -31,7 +31,8 @@ import { groupPlacementProblem, misplacedGroupFiles, type GroupSpec } from '../.
 
 const now = '2026-01-01T00:00:00.000Z';
 
-const group = (id: string, over: Partial<GroupSpec> = {}): GroupSpec => ({ kind: 'group', id, name: id, createdAt: now, updatedAt: now, ...over });
+const REASON = { intent: 'These members belong apart from the rest because they change together.', responsibility: 'Holds exactly the members that serve that one purpose, and nothing else.' };
+const group = (id: string, over: Partial<GroupSpec> = {}): GroupSpec => ({ kind: 'group', id, name: id, ...REASON, createdAt: now, updatedAt: now, ...over });
 
 function type(id: string, over: Record<string, unknown> = {}): any {
   return { kind: 'value-object', id, name: id, description: 'd', fields: [{ name: 'v', type: 'string', optional: false }], methods: [], createdAt: now, updatedAt: now, ...over };
@@ -187,6 +188,18 @@ describe('group tree on disk', () => {
       saveGroupSpec(group('runtime', { parent: 'types' }));
       saveTypeSpec(type('heap', { group: 'runtime' }));
       expect(codes()).toEqual([]);
+    });
+
+    it('warns about a group of any kind that states no reasoning, or states it in under 40 characters', () => {
+      saveGroupSpec(group('plain', { intent: undefined, responsibility: undefined }));
+      saveGroupSpec(group('terse', { intent: 'too short', responsibility: REASON.responsibility }));
+      saveGroupSpec(group('reasoned'));
+      expect(codes()).toEqual(['GROUP_UNREASONED:plain', 'GROUP_UNREASONED:terse']);
+      const issue = validateProject().issues.find((i) => i.code === 'GROUP_UNREASONED' && i.specId === 'terse')!;
+      expect(issue.severity).toBe('warning');
+      expect(issue.message).toContain('intent');
+      expect(issue.message).not.toContain('sufficient responsibility');
+      expect(issue.message).toContain('reconsider the decomposition');
     });
 
     it('reports a type naming an undeclared group', () => {

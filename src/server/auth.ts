@@ -8,9 +8,10 @@ import {
   type ViewGrant,
   UNAUTHENTICATED,
   WEB_SESSION_PREFIX,
+  isSessionIdleExpired,
 } from './types.js';
 import { findByTokenHash, hashToken } from './credentials.js';
-import { getWebSessionById } from './websessions.js';
+import { getWebSessionById, touchWebSession } from './websessions.js';
 import { findUserByRecordOrSubjectId } from './users.js';
 import { getInstanceIdentity } from './instance.js';
 import { resolveSecret } from '../utils/secrets.js';
@@ -19,7 +20,7 @@ import { resolveSecret } from '../utils/secrets.js';
 // Authentication (sdd_host)
 //
 // The single authentication authority. Data-plane bearer tokens verify against
-// the credential registry; the control-plane master credential verifies against
+// the credential store; the control-plane master credential verifies against
 // WAIRON_ADMIN_TOKEN (an env-injected secret) so the admin API can be reached
 // before any project or key exists (the bootstrap chicken-and-egg). Performs no
 // routing — it only produces a Principal.
@@ -234,10 +235,17 @@ function displayProjection(permissionSubject: PermissionSubject, projects: strin
   return { role: 'editor', projects };
 }
 
+/** A session in use moves its lastSeenAt forward at most this often. */
+const SESSION_TOUCH_INTERVAL_MS = 60 * 1000;
+
 /** The single, shared session-resolution path used by BOTH authenticateSession
  *  and the session branch of authenticateCredential, so the two can never diverge.
- *  Look up the browser session by id; reject an absent or expired (expiresAt at or
- *  before now) session as UNAUTHENTICATED. Otherwise assemble the same Principal
+ *  Look up the browser session by id; reject an absent, expired (expiresAt at or
+ *  before now) or idle-expired session (7 days without a request for an SSO
+ *  session, 12 hours for the built-in super-admin's password session, never for
+ *  the local-developer session) as UNAUTHENTICATED. A session in use is kept
+ *  alive: its lastSeenAt moves to now at most once a minute. Never talks to an
+ *  identity provider: the renewal timer does that. Otherwise assemble the same Principal
  *  shape a bearer token yields — the subject and project narrowing straight from
  *  the session, with the permissionSubject resolved LIVE (the session stores no
  *  permissions of its own). The raw session id is a secret credential, so it is
@@ -245,10 +253,17 @@ function displayProjection(permissionSubject: PermissionSubject, projects: strin
 function resolveSessionPrincipal(dataDir: string, sessionId: string): Principal {
   const session = getWebSessionById(dataDir, sessionId);
   if (!session) return UNAUTHENTICATED;
-  if (Date.parse(session.expiresAt) <= Date.now()) return UNAUTHENTICATED;
+  const nowMs = Date.now();
+  if (Date.parse(session.expiresAt) <= nowMs) return UNAUTHENTICATED;
+  if (isSessionIdleExpired(session, nowMs)) return UNAUTHENTICATED;
   const permissionSubject = resolvePermissionSubject(dataDir, session.subject);
   if (!permissionSubject) return UNAUTHENTICATED;
   const { role, projects } = displayProjection(permissionSubject, session.projects);
+  // Keep the session alive while it is used: at most one write a minute.
+  const lastSeen = Date.parse(session.lastSeenAt ?? '');
+  if (!Number.isFinite(lastSeen) || nowMs - lastSeen >= SESSION_TOUCH_INTERVAL_MS) {
+    touchWebSession(dataDir, session.id, new Date(nowMs).toISOString());
+  }
   return {
     tokenId: session.tokenId ?? '',
     role,
@@ -265,6 +280,42 @@ function resolveSessionPrincipal(dataDir: string, sessionId: string): Principal 
  *  owner is no longer active. */
 export function authenticate(dataDir: string, token: string | null): Principal {
   return resolveTokenPrincipal(dataDir, token);
+}
+
+/**
+ * iauthentication.principalOfSubject — resolve a subject recorded earlier (the
+ * one behind a credential that asked for a transfer link) to the Principal it is
+ * NOW, with no credential presented, exactly as a bearer token's owner subject
+ * is resolved. The bootstrap subject and a deactivated user resolve to
+ * UNAUTHENTICATED; a subject with no user record is a service principal.
+ */
+export function principalOfSubject(dataDir: string, subject: PrincipalSubject, keyNarrowing?: string[]): Principal {
+  // Step 1-2: the master credential's authority is never carried by a recorded subject.
+  if (subject.kind === 'bootstrap') return UNAUTHENTICATED;
+  // Step 3: the subject's user record, if any (none for a service principal).
+  const user = findUserByRecordOrSubjectId(dataDir, subject.userId);
+  // Step 4-5: a user record that exists but is not active.
+  if (user && user.status !== 'active') return UNAUTHENTICATED;
+  // Step 6-7: assemble it as a bearer key's principal is assembled.
+  return assembleSubjectPrincipal(dataDir, subject, keyNarrowing);
+}
+
+/** Step 6: the bearer path's live permission-subject resolution, the recorded narrowing, an empty tokenId. */
+function assembleSubjectPrincipal(dataDir: string, subject: PrincipalSubject, keyNarrowing?: string[]): Principal {
+  const permissionSubject = resolvePermissionSubject(dataDir, subject);
+  if (!permissionSubject) return UNAUTHENTICATED;
+  const narrowed = Array.isArray(keyNarrowing) && keyNarrowing.length > 0 && !keyNarrowing.includes('*');
+  const projects = narrowed ? [...keyNarrowing] : ['*'];
+  const principal: Principal = {
+    tokenId: '',
+    role: displayProjection(permissionSubject, projects).role,
+    projects,
+    authenticated: true,
+    subject,
+    permissionSubject,
+  };
+  if (narrowed) principal.keyNarrowing = [...keyNarrowing];
+  return principal;
 }
 
 /** Verify the control-plane master credential to the bootstrap admin Principal

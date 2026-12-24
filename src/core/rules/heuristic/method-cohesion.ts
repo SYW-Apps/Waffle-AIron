@@ -79,8 +79,8 @@ export function isForwardingMethod(narrative: NarrativeStep[]): boolean {
  * The second half is load-bearing. Absence of narrative is not evidence of
  * forwarding — a component nobody has narrated says nothing about itself — so
  * it is judged like any other rather than exempted for free. An unnarrated
- * method BESIDE narrated hand-offs is the detail dial's business, not this
- * test's, which is why the filter comes first.
+ * method BESIDE narrated hand-offs is open, and not this
+ * test's business, which is why the filter comes first.
  *
  * The fan-out rules ask a narrower question and use `isRoutingTable`, which
  * shares this test's hand-off predicate but lets a method that reaches no
@@ -162,7 +162,7 @@ export const methodCohesionRule: SddRule = {
   description:
     'An Orchestrator\'s methods share collaborators; when they split into groups that call no component in common, the component holds more than one responsibility. Reported only where two or more groups each hold two or more methods, so a single specialized method is not a finding — and never on a pure forwarder, whose every narrated method is a single hand-off and whose responsibility therefore lives in what it forwards to.',
   codes: [
-    { code: 'INCOHESIVE_METHODS', defaultSeverity: 'warning', summary: 'Orchestrator\'s methods form two or more groups of two or more that share no called component' },
+    { code: 'INCOHESIVE_METHODS', defaultSeverity: 'warning', judgedFromNarratives: true, summary: 'Orchestrator\'s methods form two or more groups of two or more that share no called component' },
   ],
   check(ctx) {
     // 1. The call picture per Orchestrator: which components each method
@@ -176,8 +176,8 @@ export const methodCohesionRule: SddRule = {
       if (!comp || comp.componentType !== 'Orchestrator') continue;
 
       // A pure forwarder answers for no cohesion of its own. Judged over the
-      // methods that carry an authored narrative — an unnarrated method is the
-      // detail dial's business, not this rule's — so a switchboard whose every
+      // methods that carry an authored narrative — an unnarrated method is open,
+      // and not this rule's business — so a switchboard whose every
       // hand-off is a single call is never accused of holding two
       // responsibilities, and one method of real logic is enough to be judged.
       if (isPureForwarder(impl.methods)) continue;

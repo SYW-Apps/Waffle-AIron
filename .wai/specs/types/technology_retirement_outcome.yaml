@@ -1,0 +1,26 @@
+kind: enum
+id: technology_retirement_outcome
+name: TechnologyRetirementOutcome
+description: What the retirement of wairon 6's `technologies` did with one declared technology.
+fields: []
+methods: []
+sourcePath: src/models/external-systems.ts
+values:
+  - name: moved
+    description: >-
+      Became a reach of a catalogue entry: one written for it, one already holding its id, or (with
+      a shared catalogue folder) one proposed for the catalogue's owner to add
+  - name: own_code
+    description: >-
+      Names one of the project's own subsystems, a member's alias or a declared external's alias:
+      own code is never an external system, so the declaration is dropped and no reach written
+  - name: language
+    description: >-
+      Names a programming language: a language is how the code is written, never something it
+      reaches, so the declaration is dropped
+  - name: platform
+    description: >-
+      Names a platform capability (filesystem, network, process, clock, ...) with no distinctive
+      token: not an external system, so the declaration is dropped
+createdAt: '2026-12-02T17:39:08.941Z'
+updatedAt: '2026-12-02T17:39:09.547Z'

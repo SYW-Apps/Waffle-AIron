@@ -48,6 +48,11 @@ function createTempProject() {
   writeSpec('subsystem', 'sub-a', 'schemaVersion: 1.0.0\nid: sub-a\nname: SubA\ndescription: d\nparentSystem: TestSystem');
   return {
     tempDir,
+    /** One catalogue entry, `<id>.yaml` in the project's default catalogue folder. */
+    catalogue: (id: string, extra = '') => {
+      fs.mkdirSync(path.join(waiDir, 'catalogue'), { recursive: true });
+      fs.writeFileSync(path.join(waiDir, 'catalogue', `${id}.yaml`), `id: ${id}\nname: ${id}\nkind: library\n${extra}`);
+    },
     component: (id: string, type: string, extra = '') =>
       writeSpec('component', id, `schemaVersion: 1.0.0\nid: ${id}\nname: ${id}\ndescription: d\nsubsystem: sub-a\ncomponentType: ${type}\n${extra}`),
     contract: (compId: string, methods: Array<[string, string?]>) =>
@@ -366,26 +371,99 @@ describe('6. nothing a long-lived process remembers outlives what it depends on'
   });
 });
 
-describe('7. a technology package no implementation binds', () => {
-  function storeImporting(technologies: string): void {
+describe('7. an external system package no implementation reaches', () => {
+  function storeImporting(reaches: string): void {
     proj = createTempProject();
+    proj.catalogue('redis');
     proj.component('cache-a', 'Store', 'durability: cache\nlint:\n  allow:\n    - { code: UNOWNED_STORE, reason: one keyed cache }');
     proj.contract('cache-a', [['put', 'write']]);
-    proj.impl('cache-a', `sourcePath: src/cache.ts\n${technologies}methods:\n${intent('put')}`);
+    proj.impl('cache-a', `sourcePath: src/cache.ts\n${reaches}methods:\n${intent('put')}`);
     proj.source('src/cache.ts', "import Redis from 'ioredis';\nexport function put(id: string): string { void Redis; return id; }\n");
     proj.activate();
   }
 
-  it('an `ioredis` import with no technology bound anywhere → TECH_LEAKAGE_IN_CODE naming the missing binding', () => {
+  it('an `ioredis` import with no reach of redis anywhere → EXTERNAL_LEAKAGE_IN_CODE naming the missing reach', () => {
     storeImporting('');
-    const leaks = byCode(validateProject(), 'TECH_LEAKAGE_IN_CODE');
+    const leaks = byCode(validateProject(), 'EXTERNAL_LEAKAGE_IN_CODE');
     expect(leaks).toHaveLength(1);
     expect(leaks[0].message).toContain('"ioredis"');
-    expect(leaks[0].message).toContain('which no implementation binds');
+    expect(leaks[0].message).toContain('which no implementation reaches');
   });
 
-  it('control: the Store binding redis is its home', () => {
-    storeImporting('technologies: [redis]\n');
-    expect(byCode(validateProject(), 'TECH_LEAKAGE_IN_CODE')).toEqual([]);
+  it('control: the Store reaching redis is its home', () => {
+    storeImporting('reaches: [redis]\n');
+    expect(byCode(validateProject(), 'EXTERNAL_LEAKAGE_IN_CODE')).toEqual([]);
+  });
+});
+
+describe('8. a runtime entry\'s packages are policed nowhere in code', () => {
+  /** A catalogue entry of the given kind, written beside the helper's library entries. */
+  function entry(id: string, kind: string, extra = ''): void {
+    const dir = path.join(proj!.tempDir, '.wai', 'catalogue');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, `${id}.yaml`), `id: ${id}\nname: ${id}\nkind: ${kind}\n${extra}`);
+  }
+  /** A Store (reaching `storeReaches`) and an Orchestrator whose file imports `pkg`. */
+  function shape(storeReaches: string, pkg: string): void {
+    proj!.component('cache-a', 'Store', 'durability: cache\nlint:\n  allow:\n    - { code: UNOWNED_STORE, reason: one keyed cache }');
+    proj!.contract('cache-a', [['put', 'write']]);
+    proj!.impl('cache-a', `sourcePath: src/cache.ts\n${storeReaches}methods:\n${intent('put')}`);
+    proj!.source('src/cache.ts', 'export function put(id: string): string { return id; }\n');
+    proj!.component('clock-a', 'Orchestrator', 'dependencyClass: pure');
+    proj!.contract('clock-a', [['stamp']]);
+    proj!.impl('clock-a', `sourcePath: src/clock.ts\nmethods:\n${intent('stamp')}`);
+    proj!.source('src/clock.ts', `import * as lib from '${pkg}';\nexport function stamp(id: string): string { void lib; return id; }\n`);
+    proj!.activate();
+  }
+
+  for (const kind of ['runtime', 'library'] as const) {
+    it(`a file importing a reached ${kind} entry's own package outside its reacher → ${kind === 'runtime' ? 'nothing' : 'EXTERNAL_LEAKAGE_IN_CODE'}`, () => {
+      proj = createTempProject();
+      entry('luxon', kind, 'packages: [luxon]\n');
+      shape('reaches: [luxon]\n', 'luxon');
+      const leaks = byCode(validateProject(), 'EXTERNAL_LEAKAGE_IN_CODE');
+      expect(leaks.map((i) => i.specId)).toEqual(kind === 'runtime' ? [] : ['impl-clock-a']);
+    });
+
+    it(`a file importing the built-in package of an unreached ${kind} entry (sqlite) → ${kind === 'runtime' ? 'nothing' : 'EXTERNAL_LEAKAGE_IN_CODE'}`, () => {
+      proj = createTempProject();
+      entry('sqlite', kind);
+      shape('', 'better-sqlite3');
+      const leaks = byCode(validateProject(), 'EXTERNAL_LEAKAGE_IN_CODE');
+      expect(leaks.map((i) => i.specId)).toEqual(kind === 'runtime' ? [] : ['impl-clock-a']);
+    });
+  }
+
+  it('a reached non-runtime entry claiming the same built-in row keeps its home', () => {
+    proj = createTempProject();
+    entry('sqlite', 'runtime');
+    entry('sqlite3', 'library');
+    shape('reaches: [sqlite3]\n', 'better-sqlite3');
+    const leaks = byCode(validateProject(), 'EXTERNAL_LEAKAGE_IN_CODE');
+    expect(leaks.map((i) => i.specId)).toEqual(['impl-clock-a']);
+    expect(leaks[0].message).toContain('whose home is cache-a');
+  });
+
+  it('callSites counts no call through a runtime entry\'s package', () => {
+    proj = createTempProject();
+    entry('luxon', 'runtime', 'packages: [luxon]\n');
+    proj.catalogue('redis');
+    proj.component('clock-a', 'Orchestrator');
+    proj.contract('clock-a', [['stamp']]);
+    proj.impl('clock-a', `sourcePath: src/clock.ts\nreaches: [redis, luxon]\nmethods:\n${intent('stamp')}`);
+    proj.source('src/clock.ts', [
+      "import Redis from 'ioredis';",
+      "import { DateTime } from 'luxon';",
+      'export function stamp(id: string): string {',
+      '  new Redis().get(id);',
+      '  new DateTime().toISO();',
+      '  new DateTime().toUTC();',
+      '  return id;',
+      '}', '',
+    ].join('\n'));
+    proj.activate();
+    const logic = byCode(validateProject(), 'EXTERNAL_ON_LOGIC_COMPONENT');
+    expect(logic).toHaveLength(1);
+    expect(logic[0].message).toContain('callSites 1');
   });
 });

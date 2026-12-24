@@ -1,0 +1,15 @@
+id: organization_repository
+name: Organization Repository
+description: >-
+  Facade for durable hosted organization hierarchy and project placement state. Hosted workflows
+  depend on this repository instead of the private organization store or index blocks.
+subsystem: sdd_host
+group: host_landscape
+componentType: Repository
+owns:
+  - organization_store
+  - organization_index
+dependsOn: []
+status: complete
+createdAt: '2026-07-08T21:12:14.473Z'
+updatedAt: '2026-12-23T20:53:44.343Z'

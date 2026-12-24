@@ -267,20 +267,6 @@ methods:
         type: call
         targetComponent: extension_portal
         targetMethod: loadProjectExtensions
-  - name: requestReview
-    narrative:
-      - stepNumber: 1
-        description: Forward to the approval portal
-        type: call
-        targetComponent: approval_portal
-        targetMethod: requestReview
-  - name: reviewStatus
-    narrative:
-      - stepNumber: 1
-        description: Forward to the approval portal
-        type: call
-        targetComponent: approval_portal
-        targetMethod: reviewStatus
   - name: reviseRules
     narrative:
       - stepNumber: 1
@@ -302,7 +288,105 @@ methods:
         type: call
         targetComponent: project_config_portal
         targetMethod: reviseProject
+  - name: ensureProjectInitialized
+    narrative:
+      - stepNumber: 1
+        description: Forward to the spec maintenance portal
+        type: call
+        targetComponent: spec_maintenance_portal
+        targetMethod: ensureProjectInitialized
+  - name: loadInterfaceSpecs
+    narrative:
+      - stepNumber: 1
+        description: Forward to the spec tree portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: loadInterfaceSpecs
+  - name: describeMember
+    narrative:
+      - stepNumber: 1
+        description: Forward the description change to the core portal
+        type: call
+        targetComponent: spec_maintenance_portal
+        targetMethod: describeMember
+  - name: deriveParams
+    narrative:
+      - stepNumber: 1
+        description: Forward the derivation, planned or applied, to the core portal
+        type: call
+        targetComponent: spec_maintenance_portal
+        targetMethod: deriveParams
+  - name: setExternalSystem
+    narrative:
+      - stepNumber: 1
+        description: Forward the write to the project config portal
+        type: call
+        targetComponent: project_config_portal
+        targetMethod: setExternalSystem
+  - name: removeExternalSystem
+    narrative:
+      - stepNumber: 1
+        description: Forward the removal to the project config portal
+        type: call
+        targetComponent: project_config_portal
+        targetMethod: removeExternalSystem
+  - name: readCatalogue
+    narrative:
+      - stepNumber: 1
+        description: Forward the read to the project config portal
+        type: call
+        targetComponent: project_config_portal
+        targetMethod: readCatalogue
+  - name: recordAgentReview
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: recordAgentReview
+  - name: lockReadiness
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: lockReadiness
+  - name: changedSinceReview
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: changedSinceReview
+  - name: practiceSelection
+    narrative:
+      - stepNumber: 1
+        description: Forward the practice selection read to the core portal
+        type: call
+        targetComponent: project_config_portal
+        targetMethod: practiceSelection
+  - name: allowCensus
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: allowCensus
+  - name: diffOrigin
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the core portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: diffOrigin
+  - name: hostedRoutes
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: hostedRoutes
 conformance: anchored
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-11-14T16:10:20.625Z'
+updatedAt: '2026-12-24T01:29:38.666Z'

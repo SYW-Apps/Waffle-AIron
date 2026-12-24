@@ -6,7 +6,9 @@
  *    MEMBER_KIND_MISMATCH — what a member's content makes it (an id, an L0 or
  *    a lock: a project; else a part) contradicts what is declared or written
  *    about it; PART_UNAVAILABLE — a part whose files could not be read, so the
- *    project's own subsystems are missing.
+ *    project's own subsystems are missing; MEMBER_DECLARATION_INVALID — a
+ *    member declaration that is itself invalid (its member-refused problem's
+ *    cause is declaration), so the member is not followed.
  *
  * PART_UNPINNED and PART_JUDGED_ALONE are the owner's gate's own findings at a
  * part opened alone (validateProject), not a rule's: no rule declares them, so
@@ -98,6 +100,25 @@ export default [
     expectFire: false,
     reason: 'The part\'s folder is there, so its subsystem is read into the clinic.',
     scenario: 'The clinic declares its scheduling part at services/scheduling, and the folder holds the scheduling subsystem.',
+    tree: clinic({ source: 'services/scheduling', as: 'part' }),
+  }),
+
+  // -------------------------------------------------------------------------
+  // MEMBER_DECLARATION_INVALID
+  // -------------------------------------------------------------------------
+  defineRuleFixture({
+    code: 'MEMBER_DECLARATION_INVALID',
+    severity: 'error',
+    anchoredTo: null,
+    expectFire: true,
+    scenario: 'The clinic declares `scheduling: { source: services/scheduling, as: module }`: a member is a part or a project, so the declaration itself is invalid and the member is not followed.',
+    tree: clinic({ source: 'services/scheduling', as: 'module' }),
+  }),
+  defineRuleFixture({
+    code: 'MEMBER_DECLARATION_INVALID',
+    expectFire: false,
+    reason: 'The declaration names one relative source and asserts `as: part`, which its content agrees with: nothing about the declaration itself is wrong.',
+    scenario: 'The clinic declares `scheduling: { source: services/scheduling, as: part }`, and the folder holds the scheduling subsystem.',
     tree: clinic({ source: 'services/scheduling', as: 'part' }),
   }),
 

@@ -512,10 +512,26 @@ practices:
     reviewer: [security-review]       # a built-in agent role
 ```
 
-Scopes apply in the order project, subsystem, component, role, then the
+Scopes apply in the order family, project, subsystem, component, role, then the
 session. Each one adds to what it inherits, and `!<id>` drops a practice. A role
 is a built-in agent template: `architect`, `domain-owner`, `guardian`,
 `implementer`, `reviewer` or `tester`.
+
+The family scope is inherited, never written. A member project takes the
+project-level `use` entries of every project above it, outermost first, so a
+practice selected once at the family root holds in every member, at any depth.
+Inheritance follows contained members (a path inside the declaring project,
+with or without a leading `./`); a member reached by `../` or by git inherits
+nothing and selects its own. A member's own `use` adds to what it inherits.
+
+A `!<id>` turns the practice off for the project that writes it **and** for
+every member below it. To exclude one member only, write the `!` entry in that
+member's own `project.yaml`, not in its parent's. When the family names a
+practice from a pack a member does not load, the member's `sdd_get_status` names
+it under *Practices in force* as contributing nothing there. Validation never
+reads the family: a member's gate judges its own files only, so the family's
+choice never fails it. On a hosted server the walk up stays within what the
+request may reach, so a credential narrowed to a member inherits nothing.
 
 Where the guidance arrives:
 
@@ -670,6 +686,26 @@ What `ctx.addIssue` gives you for free:
 - The `isDraftContext` flag only downgrades codes in the completeness set —
   for pack codes it is currently informational; pass it anyway.
 
+### An allow keeps matching across recodes and renames
+
+A finding's `at` (the site an allow names) is stable, so a decision taken about a
+site survives the release or the edit that touches it:
+
+- **A declared recode.** When a release moves findings from one code to another, the
+  new code's catalogue entry declares it (`recodedFrom: [{ code, since }]`) and the
+  finding keeps its spec and site. An allow of the old code then reports
+  `UNUSED_LINT_ALLOW` with the advice to retarget it to the new code, keeping its
+  reason, and `wairon doctor --fix` does that retarget in place. Only declared
+  transitions are retargeted, never two codes that merely fire at one site.
+  `wairon rules list` shows each declaration under its code.
+- **Renames and moves.** An allow's `at` is carried across a rename of a component,
+  method, type, spec or field, and across `move_methods`, with the thing it names.
+- **`UNJUDGED_LINT_ALLOW`** (a notice) is reported when an allowed code could not be
+  judged at the allow's site this run, because a finding that blocks it fires there
+  (the code's `unjudgedBy` list): a type position that does not parse cannot be judged
+  neutral, for instance. Keep the allow until that finding is fixed, when the allowed
+  code is judged again; never remove it, and it is not an unused allow.
+
 Resolution: `./relative` and absolute paths resolve against the project
 root; a directory loads its pack entry file; anything else resolves with
 Node module semantics from the project root. A pack that fails to load or
@@ -729,5 +765,5 @@ rules:
 
 Narratives still carry full value: the detail dial (`full | calls-only |
 intent`) describes platform scenarios as well as code, `sourcePath` is
-simply omitted, and L4 `technologies` still fences vendor specifics (e.g.
+simply omitted, and L4 `reaches` (an entry of the catalogue of external systems) still fences vendor specifics (e.g.
 a datastore product) behind their owning Adapter/Store boundaries.

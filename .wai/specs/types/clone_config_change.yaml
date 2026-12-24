@@ -1,0 +1,70 @@
+kind: value-object
+id: clone_config_change
+name: CloneConfigChange
+description: >-
+  The one write that turns a staged copy of the source's project.yaml into the clone's: its own id,
+  where it came from, the depth the clone was cut at, and every location rewritten so it names the
+  same folder from the destination.
+fields:
+  - name: id
+    type: string
+    description: The clone's project id, replacing the source's
+    optional: false
+  - name: clonedFrom
+    type: cloned_from
+    description: Where the clone came from
+    optional: false
+  - name: designDepth
+    type: design_depth?
+    description: >-
+      The rules.designDepth the clone sets: interfaces at depth interfaces when the project's
+      effective depth (rules.designDepth, else the project type's profile depth, else
+      implementations) is deeper than interfaces; none otherwise — a project whose effective depth
+      is components or interfaces keeps it, and at depth implementations the rules stay as they are.
+      Because rules.designDepth outranks a subsystem's profile depth, the plan's subsystemDepths
+      pins any L1 that would otherwise go deeper than it was
+    optional: false
+  - name: dropCarriedDebt
+    type: bool
+    description: >-
+      Empty the conformance debt register (rules.conformance.carried): set when code linkage is
+      dropped, because every carried entry was measured against the source's code
+    optional: false
+  - name: members
+    type: list<clone_relocation>
+    description: >-
+      The members whose location the clone rewrites, each with its new source: a sibling project
+      member, relative to the destination; a directly declared contained project member left out of
+      the copy, pointing at the source's member folder, or at `hosted:<its member record id>` for a
+      hosted clone; a non-contained part brought into the copy, at its contained path `<alias>`. A
+      hosted clone rewrites no member as a path
+    optional: false
+  - name: externals
+    type: list<clone_relocation>
+    description: >-
+      The externals whose relative path source does not land inside a .wai the copy carries (outside
+      its machine-local and derived folders), each rewritten relative to the destination so it still
+      names the source's folder; one that lands inside a carried .wai keeps its path. Producer id,
+      use and pin are kept. Always empty for a hosted clone, which refuses such a rewrite
+    optional: false
+  - name: catalogue
+    type: string?
+    description: >-
+      The rewritten catalogue folder, when the source names a relative one that does not land inside
+      a .wai the copy carries (for example `catalogue` at the project root): rewritten relative to
+      the destination so it still names the source's folder. None leaves the key as it is: absent
+      (the default .wai/catalogue travels with the copy) or inside a carried .wai. Always none for a
+      hosted clone, which refuses such a rewrite
+    optional: false
+  - name: packPaths
+    type: list<clone_relocation>
+    description: >-
+      The legacy path entries of extensions.packs (a string entry read as a relative path, not a
+      module name) that do not land inside a .wai the copy carries (for example `./packs/x`), each
+      rewritten relative to the destination so it still names the source's folder (alias holds the
+      entry as written). Always empty for a hosted clone, which refuses such a rewrite
+    optional: false
+methods: []
+sourcePath: src/core/clone-plan.ts
+createdAt: '2026-12-12T01:12:21.256Z'
+updatedAt: '2026-12-14T07:19:30.190Z'

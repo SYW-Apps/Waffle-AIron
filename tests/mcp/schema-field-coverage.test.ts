@@ -306,6 +306,97 @@ describe('MCP write-tool schema field coverage', () => {
     expect(KINDS.type.updateSpecOnly.holds).toBeUndefined();
   });
 
+  // The service platform's fields are EXPRESSED by their create tools, never
+  // update_spec-only (docs/design/service-platform.md, Implementation notes): a
+  // field missing from a tool's input is stripped by the SDK before the handler
+  // sees it, and a strict item schema refuses it outright.
+  it('the service platform fields are expressed by their create tools, never update_spec-only', () => {
+    const component = toolProps['sdd_add_component'] ?? {};
+    expect(Object.keys(component)).toEqual(expect.arrayContaining(['settings', 'guards', 'errors']));
+    expect(Object.keys(component.settings?.items?.properties ?? {})).toEqual(expect.arrayContaining(['name', 'type', 'default', 'check', 'secret', 'description']));
+    expect(Object.keys(component.guards?.items?.properties ?? {})).toEqual(expect.arrayContaining(['component', 'method', 'auth', 'verbs']));
+    expect(Object.keys(component.errors?.items?.properties ?? {})).toEqual(expect.arrayContaining(['code', 'status', 'description']));
+    expect(Object.keys(component.dispatch?.items?.properties ?? {})).toContain('scopes');
+    for (const field of ['settings', 'guards', 'errors']) expect(KINDS.component.updateSpecOnly[field]).toBeUndefined();
+
+    const method = toolProps['sdd_define_interface']?.methods?.items?.properties ?? {};
+    expect(Object.keys(method)).toEqual(expect.arrayContaining(['scopes', 'deadline']));
+    expect(Object.keys(method.deadline?.properties ?? {})).toEqual(expect.arrayContaining(['policy', 'limit']));
+
+    const type = toolProps['sdd_add_type'] ?? {};
+    expect(Object.keys(type)).toContain('wire');
+    expect(Object.keys(type.wire?.properties ?? {})).toEqual(expect.arrayContaining(['as', 'grammar', 'regex', 'timeZone', 'spellings', 'example']));
+    expect(Object.keys(type.values?.items?.properties ?? {})).toContain('wire');
+
+    const narrative = toolProps['sdd_write_narrative'] ?? {};
+    expect(Object.keys(narrative)).toContain('settingBindings');
+    expect(Object.keys(narrative.methods?.items?.properties ?? {})).toContain('settings');
+    expect(Object.keys(narrative.methods?.items?.properties?.narrative?.items?.properties ?? {})).toContain('settings');
+  });
+
+  it('settings, guards, errors, scopes, deadline, wire and setting bindings survive their create tools', async () => {
+    await call('sdd_add_component', {
+      id: 'cov-gate', name: 'Coverage Gate', description: 'Admits a request by its key',
+      subsystem: 'cov', componentType: 'Orchestrator', variant: 'guard',
+    });
+    const settings = [{ name: 'claimTimeout', type: 'duration', default: '30s', check: 'between 1s and 5m', description: 'How long a claim holds' }];
+    await call('sdd_add_component', {
+      id: 'cov-api', name: 'Coverage API', description: 'The guarded surface',
+      subsystem: 'cov', componentType: 'Portal', transport: 'HTTP', dependsOn: ['cov-gate'],
+      dispatch: [{ capability: 'report.run', component: 'cov-gate', method: 'admit', scopes: ['reports:run'] }],
+      guards: [{ component: 'cov-gate', method: 'admit', auth: { scheme: 'apiKey', in: 'header', name: 'X-API-Key' } }],
+      errors: [{ code: 'KEY_REJECTED', status: 401 }],
+      settings,
+    });
+    const api = await getSpec('component', 'cov-api');
+    expect(api.settings).toEqual(settings);
+    expect(api.guards).toEqual([{ component: 'cov-gate', method: 'admit', auth: { scheme: 'apiKey', in: 'header', name: 'X-API-Key' } }]);
+    expect(api.errors).toEqual([{ code: 'KEY_REJECTED', status: '401' }]);
+    expect(api.dispatch[0].scopes).toEqual(['reports:run']);
+
+    await call('sdd_define_interface', {
+      id: 'icov-api', name: 'ICovApi', description: 'Contract', component: 'cov-api',
+      methods: [{ name: 'getReport', description: 'Reads a report', params: [], returns: 'string', scopes: ['reports:read'], deadline: { policy: 'required', limit: '5s' } }],
+    });
+    const contract = await getSpec('interface', 'icov-api');
+    expect(contract.methods[0].scopes).toEqual(['reports:read']);
+    expect(contract.methods[0].deadline).toEqual({ policy: 'required', limit: '5s' });
+
+    await call('sdd_add_type', {
+      kind: 'value-object', id: 'cov-day', name: 'CovDay', subsystem: 'cov', holds: 'date',
+      wire: { as: 'string', grammar: 'YYYY-MM-DD', timeZone: 'Europe/Amsterdam', example: '2026-12-14' },
+    });
+    expect((await getSpec('type', 'cov-day')).wire).toEqual({ as: 'string', grammar: 'YYYY-MM-DD', timeZone: 'Europe/Amsterdam', example: '2026-12-14' });
+
+    await call('sdd_write_narrative', {
+      id: 'cov_api_impl', name: 'Cov Api Impl', description: 'Impl', contract: 'icov-api',
+      settingBindings: { claimTimeout: 'COV_CLAIM_TIMEOUT' },
+      methods: [{ name: 'getReport', narrative: [{ description: 'Read the report within the claim timeout', type: 'local', settings: ['claimTimeout'] }] }],
+    });
+    const impl = await getSpec('implementation', 'cov_api_impl');
+    expect(impl.settingBindings).toEqual({ claimTimeout: 'COV_CLAIM_TIMEOUT' });
+    expect(impl.methods[0].narrative[0].settings).toEqual(['claimTimeout']);
+  }, 120_000);
+
+  it('the writers refuse a setting not typed by a scalar and a deadline that cannot stand', async () => {
+    const refused = async (name: string, args: Record<string, unknown>): Promise<string> => {
+      const result: any = await client.callTool({ name, arguments: args });
+      expect(result.isError).toBe(true);
+      return result.content?.[0]?.text as string;
+    };
+    expect(await refused('sdd_add_component', {
+      id: 'cov-bad-settings', name: 'Bad', description: 'A component with a list setting',
+      subsystem: 'cov', componentType: 'Adapter', settings: [{ name: 'hosts', type: 'list<string>' }],
+    })).toContain('SETTING_TYPE_NOT_SCALAR');
+    expect(await refused('sdd_define_interface', {
+      id: 'icov-gate', name: 'ICovGate', description: 'Contract', component: 'cov-gate',
+      methods: [{ name: 'admit', description: 'Admits', params: [], returns: 'void', deadline: { policy: 'none', limit: '5s' } }],
+    })).toContain('beside policy none');
+    expect(await refused('sdd_update_spec', {
+      kind: 'interface', id: 'icov-api', delta: { methods: [{ name: 'getReport', deadline: { policy: 'optional', limit: '5 seconds' } }] },
+    })).toContain('no duration literal');
+  }, 120_000);
+
   // A subsystem's publicInterfaces entry is its export table's row: an own item
   // or a re-export (from / typeDef / as). The item schema is hand-copied into
   // both tools that write it, and a field missing there is stripped by the SDK
@@ -461,7 +552,7 @@ describe('MCP write-tool schema field coverage', () => {
   it('re-authoring an implementation carries lint/ext and NAMES the narratives it removed', async () => {
     await call('sdd_write_narrative', {
       id: 'cov_portal_impl', name: 'Cov Portal Impl', description: 'Impl', contract: 'icov-portal',
-      methods: [{ name: 'charge', detail: 'intent', intent: 'Charges the customer; throws on a declined card.' }],
+      methods: [{ name: 'charge', intent: 'Charges the customer; throws on a declined card.' }],
     });
     await call('sdd_update_spec', {
       kind: 'implementation', id: 'cov_portal_impl',
@@ -540,7 +631,7 @@ describe('MCP write-tool schema field coverage', () => {
       sourcePath: 'src/cov/runner.ts',
       methods: [{
         name: 'run', sourcePath: 'src/cov/commands/run.ts',
-        detail: 'intent', intent: 'Runs the coverage command; throws when the command fails.',
+        intent: 'Runs the coverage command; throws when the command fails.',
       }],
     });
 

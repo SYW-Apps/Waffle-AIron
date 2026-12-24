@@ -1,3 +1,4 @@
+import { shippedSkillTemplates } from '../skill-slots.js';
 import {
   SystemSpec,
   SubsystemSpec,
@@ -11,14 +12,10 @@ import {
   ComplexityRuleConfig,
   DocumentationRuleConfig,
   NamingRuleConfig,
-  SurfaceContractEntry,
   SurfaceSnapshot,
   SurfaceRefResolution,
   CodeModel,
   isTypeVocabulary,
-  isProvidedBy,
-  sameContract,
-  typeMatchesRef,
   resolveTypeRef as resolveTypeRefOver,
   isOwnComponentEntry,
   nameKey,
@@ -26,17 +23,18 @@ import {
   type PinnedExternal,
   type ReferenceResolution,
 } from '../../models/index.js';
-import type { ResolvedExportTable } from '../../models/exports.js';
+import type { ExportKind, ResolvedExportTable } from '../../models/exports.js';
+import type { AliasSource, ReferenceAnswer, ReferenceSources } from '../../models/references.js';
 import type { TypeRefResolution } from '../../models/type-references.js';
 import { createHash } from 'crypto';
 import { canonicalize } from '../../utils/canonical-json.js';
-import { readsV5Forms } from '../../utils/fs.js';
 import type { ValidationIssue } from '../validation.js';
 import { emptyExtensions, LoadedExtensions } from '../extensions.js';
 import type { VariantDef } from '../variants.js';
 import type { DeclaredMember, PackRequirement, PackSelection, ProjectIdentity } from '../../models/project.js';
 import { BUILTIN_AGENT_ROLES } from '../../models/practices.js';
-import type { CarriedFindingEntry, FindingParts } from './types.js';
+import type { CarriedFindingEntry, FindingParts, RuleMeasure } from './types.js';
+import { implementsChain } from './read-model.js';
 import {
   ArchProfile,
   BUILTIN_PROFILES,
@@ -52,10 +50,15 @@ import {
   type ResolvedMethod,
   type SpecId,
 } from './types.js';
+import path from 'node:path';
 import { buildCodeIndex, buildDependencyEdges, buildImplementationMethods, buildImportGraph, buildOwnershipIndex, buildRealizationIndex, buildSpecIds } from './read-model.js';
-import { SDD_RULES, retiredIssueCodes } from './repository.js';
+import { SDD_RULES, retiredIssueCodes, knownIssueCodes } from './repository.js';
 import { lintAllowsRule } from './integrity/lint-allows.js';
+import { depthGate } from './depth-gate.js';
+import { lintAllowConditionProblems, lintAllowLapsedMeasures } from './types.js';
 import { emptyCodeModel } from '../source-analysis.js';
+import { methodCasingOf as projectMethodCasingOf } from './method-casing.js';
+import { verbSecurityOf as pipelineVerbSecurityOf } from './request-pipeline.js';
 
 export * from './types.js';
 
@@ -73,61 +76,10 @@ export function composeRuleSequence(extraRules: SddRule[] = []): SddRule[] {
   return [...base, ...extraRules, lintAllowsRule];
 }
 
-// ---------------------------------------------------------------------------
-// Design depth — which layers a project/subsystem COMMITS to designing.
-// EXPECTATION codes (something deeper must exist / be complete) are gated by
-// the effective depth; SOUNDNESS codes (what is authored must be coherent)
-// are deliberately absent from this map and always apply. The gate runs
-// BEFORE severity overrides: a gated code is skipped, period — raising the
-// depth is the way to get it back.
-// ---------------------------------------------------------------------------
-
-type DesignDepth = import('../../models/index.js').DesignDepth;
-
-const DEPTH_RANK: Record<DesignDepth, number> = {
-  components: 2,
-  interfaces: 3,
-  implementations: 4,
-  narratives: 5,
-};
-
-/** Expectation code → the minimum design depth at which it applies. */
-const DEPTH_GATED_CODES: Record<string, DesignDepth> = {
-  // L3 expectations: contract content the design promises at interface depth.
-  MISSING_ENDPOINT: 'interfaces',
-  MISSING_EFFECT_TAG: 'interfaces',
-  UNUSED_TYPE: 'interfaces',
-  // L4 expectations: implementations and their code linkage.
-  MISSING_IMPLEMENTATION_METHOD: 'implementations',
-  MISSING_SOURCE_PATH: 'implementations',
-  MISSING_TYPE_SOURCE_PATH: 'implementations',
-  PORTAL_CALL_UNRESOLVED: 'implementations',
-  CROSS_PROJECT_IMPORT_UNRESOLVED: 'implementations',
-  METHOD_SOURCE_PATH_MISSING: 'implementations',
-  SOURCE_FILE_PLANNED: 'implementations',
-  PORTAL_AUTH_UNMET: 'implementations',
-  MISSING_SOURCE_FILE: 'implementations',
-  SOURCE_PATH_ESCAPES_ROOT: 'implementations',
-  UNREALIZED_METHOD: 'implementations',
-  UNREALIZED_FINDING: 'implementations',
-  CONFORMANCE_ANALYSIS_SKIPPED: 'implementations',
-  CONFORMANCE_DEGRADED: 'implementations',
-  UNDECLARED_DEPENDENCY: 'implementations',
-  UNREALIZED_DEPENDENCY: 'implementations',
-  IMPORT_BYPASSES_PORTAL: 'implementations',
-  MISSING_INTEGRATION_SIM: 'implementations',
-  // L5 expectations: narratives and everything whose fuel is narrative edges
-  // (the reachability walk and the hydration round-trip would drown a
-  // narrative-less tree in findings about flows nobody designed).
-  MISSING_NARRATIVE: 'narratives',
-  INTENT_FLOOR: 'narratives',
-  UNNARRATED_COMPLEXITY: 'narratives',
-  DETAIL_BELOW_STEREOTYPE: 'narratives',
-  UNASSERTED_INVARIANT: 'narratives',
-  MISSING_HYDRATION: 'narratives',
-  UNUSED_COMPONENT: 'narratives',
-  UNUSED_METHOD: 'narratives',
-};
+// Design depth — which layers a project/subsystem COMMITS to designing. The
+// gate and its one table of expectation codes live in depth-gate.ts, shared by
+// addIssue (which skips a gated code) and the lint-allows audit (which reads
+// an allow the gate keeps from being judged as unjudged, not unused).
 
 /** min(severity, warning) on the rank off < notice < warning < error. */
 function atMostWarning(severity: IssueSeverity): IssueSeverity {
@@ -139,7 +91,6 @@ function atMostWarning(severity: IssueSeverity): IssueSeverity {
 // The downgrade is min(default, warning), so a notice is never raised by it.
 const COMPLETENESS_RULES = new Set([
   'MISSING_IMPLEMENTATION_METHOD',
-  'MISSING_NARRATIVE',
   'INTENT_FLOOR',
   'MISSING_ENDPOINT',
   'ENDPOINT_TRANSPORT_MISMATCH',
@@ -249,6 +200,10 @@ export interface BuildContextOptions {
   groups?: GroupSpec[];
   groupFiles?: Record<string, string>;
   typeFiles?: Record<string, string>;
+  componentFiles?: Record<string, string>;
+  interfaceFiles?: Record<string, string>;
+  implementationFiles?: Record<string, string>;
+  subsystemFiles?: Record<string, string>;
   rules?: RulesConfig;
   projectType: string;
   scopeSubsystem?: string;
@@ -266,12 +221,12 @@ export interface BuildContextOptions {
   projectIdentity?: ProjectIdentity;
   /** The bound root's declared members (see RuleContext.declaredMembers); absent when its configuration is unreadable. */
   declaredMembers?: DeclaredMember[];
+  /** Each project's catalogue of external systems, keyed by the project's key ('' for the bound root); absent projects read as empty. */
+  catalogues?: ReadonlyMap<string, import('../../models/external-systems.js').CatalogueRead>;
   /** The bound project's own network declaration (see RuleContext.network); absent when it declares none. */
   network?: import('../../models/project.js').NetworkDeclaration;
   /** The bound project's practice selection (see RuleContext.practiceSelection); absent when it selects none. */
   practiceSelection?: import('../../models/project.js').PracticeSelection;
-  /** The retired reachability forms the scan met (see RuleContext.retiredReachFacts). */
-  retiredReachFacts?: import('../../models/specs.js').RetiredReachFact[];
   /** The resolved export tables (see RuleContext.exportTables); absent when none were gathered. */
   exportTables?: import('../../models/exports.js').ResolvedExportTable[];
   /** The project graph of the run's scan (see RuleContext.projectFamily); absent on a candidate run. */
@@ -284,6 +239,14 @@ export interface BuildContextOptions {
   typeSpellingFacts?: import('../../models/type-grammar.js').TypeSpellingFacts;
   /** The bound project's declared externals with their lock entries and pinned snapshots (see RuleContext.pinnedExternals). */
   pinnedExternals?: PinnedExternal[];
+  /** Everything the bound project may read for a cross-project reference, gathered once (see RuleContext.referenceSources); absent on a candidate run. */
+  referenceSources?: ReferenceSources;
+  /**
+   * The one reference resolver the validator registers (validator_core_adapter.resolveWith),
+   * pure and in-process: every reference query of the context answers through it over
+   * referenceSources. Absent on a candidate run, which then resolves no cross-project reference.
+   */
+  resolveWith?: (ref: string, sources: ReferenceSources, kind?: ExportKind) => ReferenceAnswer;
   /** The binding modules the implementations name, as read (see RuleContext.bindingModules); absent on a candidate run. */
   bindingModules?: import('../binding-modules.js').BindingModule[];
   /** Each live member projected at the approval it is judged against, by alias (see RuleContext.memberApprovedSurfaces). */
@@ -298,6 +261,8 @@ export interface BuildContextOptions {
   retiredIssueCodes?: Set<string>;
   /** Each known code's default severity, gathered by the caller beside knownIssueCodes (see RuleContext.severityOf); a loaded assertion's own severity is added here. */
   issueCodeSeverities?: Map<string, Severity>;
+  /** The measures each known code declares, gathered by the caller beside knownIssueCodes (see RuleContext.issueCodeMeasures); the registered rules' own when omitted. */
+  issueCodeMeasures?: Map<string, RuleMeasure[]>;
   /** Every code a registered rule declares CARRYABLE, gathered by the caller (see RuleContext.carryableIssueCodes). */
   carryableIssueCodes?: Set<string>;
   /** Collector the context's addIssue pushes into. */
@@ -387,8 +352,10 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
       ?? rules?.designDepth
       ?? profileDepth(sub?.profile)
       ?? profileDepth(projectType)
-      ?? 'narratives';
+      ?? 'implementations';
   };
+  // The depth gate: one table, read by addIssue and by the lint-allows audit.
+  const gate = depthGate((specId) => effectiveDesignDepth(specId ? subsystemOfSpec.get(specId) : undefined));
 
   const isComponentDraft = (compId: string): boolean => {
     const comp = componentMap.get(compId);
@@ -454,10 +421,15 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
   const isInChainedSubproject = (subsystemId: string): boolean => memberOf(subsystemId) !== undefined;
   /** rule_context.projectOf — '' for the bound project, else the contained member owning the key. */
   const projectOf = (specId: string): string => memberOf(specId) ?? '';
+  /** rule_context.catalogueOf — the catalogue of the project owning a spec key; empty when none was read. */
+  const catalogueOf = (specId: string): import('../../models/external-systems.js').CatalogueRead =>
+    opts.catalogues?.get(projectOf(specId)) ?? { folder: '', entries: [], problems: [] };
+  /** rule_context.externalSystemOf — the entry of that catalogue with this id, matched exactly. */
+  const externalSystemOf = (specId: string, id: string) => catalogueOf(specId).entries.find((e) => e.id === id);
   /**
    * Whether a finding's spec is one a contained member owns: its owner in the
    * graph, else a key strictly under a member's key. A member's own key names
-   * the bound project's declaration of it (a legacy mount, a member entry),
+   * the bound project's declaration of it (a member entry),
    * which this project's gate judges.
    */
   const ownedByMember = (specId: string): boolean => {
@@ -468,82 +440,87 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
 
   const boundNode = family?.nodes.find((n) => n.namespace === '');
   const ownerId = boundNode?.id ?? '';
+  /** rule_context.partFolderOf — the folder of the bound root's part holding the key, relative to the bound root; undefined when none does. */
+  const partFolderOf = (specId: string): string | undefined => {
+    if (!boundNode) return undefined;
+    const part = boundNode.parts.find((p) => p.directory !== undefined && p.specIds.includes(specId));
+    if (!part?.directory) return undefined;
+    const rel = path.relative(boundNode.directory, part.directory).split(path.sep).join('/');
+    return rel === '' || rel.startsWith('..') || path.isAbsolute(rel) ? undefined : rel;
+  };
   const nodeOf = (key: string | undefined) => (key === undefined ? undefined : family?.nodes.find((n) => n.namespace === key));
   const projectTableOf = (key: string): ResolvedExportTable | undefined =>
     (opts.exportTables ?? []).find((t) => t.level === 'project' && t.owner === key && key !== '');
   const digestOf = (value: unknown): string => `sha256:${createHash('sha256').update(canonicalize(value)).digest('hex')}`;
 
-  /** One import of the bound project: the alias, where it is declared, what it imports and what it is judged against. */
-  interface Supplier {
-    alias: string;
-    section: 'externals' | 'members';
-    star: boolean;
-    names: Set<string>;
-    /** A contained member's live table, or a scanned external's. */
-    table?: ResolvedExportTable;
-    /** A declared external's pin, when its producer is outside the scan. */
-    pin?: PinnedExternal;
-  }
-  const suppliers: Supplier[] = (boundNode?.imports ?? []).map((i) => {
-    const key = boundNode?.aliases.get(i.alias);
-    const table = key !== undefined ? projectTableOf(key) : undefined;
-    const pin = key === undefined ? pinnedExternals.find((p) => p.alias === i.alias) : undefined;
-    return {
-      alias: i.alias, section: i.section, star: i.use.includes('*'),
-      names: new Set(i.use.filter((u) => u !== '*').map(nameKey)),
-      ...(table ? { table } : {}), ...(pin ? { pin } : {}),
-    };
-  });
-  /** Whether a supplier has anything to judge against: a live table, or a readable pin. */
-  const judgeable = (s: Supplier): boolean => s.table !== undefined || s.pin?.snapshot !== undefined;
-  /** The public name a supplier exports under a nameKey, for a component or a type. */
-  const exportedBy = (s: Supplier, key: string, kind: 'component' | 'type'): string | undefined => {
-    if (s.table) return s.table.entries.find((e) => e.kind === kind && nameKey(e.publicName) === key)?.publicName;
-    const snap = s.pin?.snapshot;
-    if (!snap) return undefined;
-    const ids = kind === 'type' ? (snap.exportedTypes ?? []).map((t) => t.id) : snap.interfaces.map((e) => e.id);
-    return ids.find((id) => nameKey(id) === key);
-  };
+  // Every reference query below answers through the one reference resolver the
+  // validator registered (validator_core_adapter.resolveWith), bound to the
+  // reference sources it gathered once: the context resolves nothing itself and
+  // does no I/O. A run that registered none (a candidate run) answers every
+  // query unresolved.
+  const sources = opts.referenceSources;
+  const resolver = opts.resolveWith;
+  /** One reference answered by the registered resolver over the gathered sources. */
+  const answer = (ref: string, kind?: ExportKind): ReferenceAnswer =>
+    sources && resolver ? resolver(ref, sources, kind) : { ref, binding: 'unresolved', source: 'none' };
+  /** An alias of the bound project as the resolver reads it. */
+  const aliasSourceOf = (alias: string | undefined): AliasSource | undefined =>
+    alias === undefined ? undefined : sources?.aliases.find((a) => a.alias === alias);
+  /** The project.yaml section an alias is declared under. */
+  const sectionOf = (alias: string): 'externals' | 'members' =>
+    boundNode?.imports.find((i) => i.alias === alias)?.section ?? (boundNode?.aliases.has(alias) ? 'members' : 'externals');
+  /** Whether an alias's `use` names a bare name explicitly, rather than through `*`. */
+  const importsByName = (alias: string, name: string): boolean =>
+    (aliasSourceOf(alias)?.uses ?? []).some((u) => u !== '*' && nameKey(u) === nameKey(name));
+  /** How each supplying alias imports a bare name: `alias (by name)` or `alias (by *)`. */
+  const viaOf = (aliases: string[], name: string): string =>
+    aliases.map((a) => `${a} (${importsByName(a, name) ? 'by name' : 'by *'})`).join(', ');
 
   /**
-   * A bare name through the bound project's imports: an explicit name beats a
-   * `*`; one supplier resolves, two are ambiguous; a supplier with nothing to
-   * judge against leaves it unavailable; no supplier at all is none.
+   * rule_context.importHint — the hint of the resolver's unresolved answer for
+   * a bare name, carried as it is: the declared alias whose source exports the
+   * name without importing it, and the `use` line that would
+   * (`externals.shared.use: [waffler-error]`). Null when it carries none.
    */
-  const importOf = (name: string, kind: 'component' | 'type'):
-    { outcome: 'resolved' | 'ambiguous' | 'unavailable' | 'none'; supplier?: Supplier; publicName?: string; via: string } => {
-    const key = nameKey(name);
-    const offers = (s: Supplier): boolean => !judgeable(s) || exportedBy(s, key, kind) !== undefined;
-    const explicit = suppliers.filter((s) => s.names.has(key) && offers(s));
-    const pool = explicit.length > 0 ? explicit : suppliers.filter((s) => s.star && offers(s));
-    const known = pool.filter(judgeable);
-    const unknown = pool.filter((s) => !judgeable(s));
-    const via = pool.map((s) => `${s.alias} (${s.names.has(key) ? 'by name' : 'by *'})`).join(', ');
-    if (pool.length === 0) return { outcome: 'none', via };
-    if ((explicit.length > 0 && pool.length > 1) || known.length > 1) return { outcome: 'ambiguous', via };
-    if (unknown.length > 0) return { outcome: 'unavailable', via, supplier: unknown[0] };
-    return { outcome: 'resolved', supplier: known[0], publicName: exportedBy(known[0], key, kind), via };
+  const importHint = (name: string): string | null => {
+    const found = answer(name);
+    return found.binding === 'unresolved' ? found.hint ?? null : null;
   };
 
-  const importHint = (name: string): string | null => {
-    const key = nameKey(name);
-    for (const s of suppliers) {
-      if (s.star || s.names.has(key)) continue;
-      const publicName = exportedBy(s, key, 'type') ?? exportedBy(s, key, 'component');
-      if (publicName) return `${s.section}.${s.alias}.use: [${publicName}]`;
+  /** The `alias::publicName (<section>.<alias>.use: [*])` a `*` import of this alias supplies for a bare name; null when it does not. */
+  const globImport = (alias: string, name: string): string | null => {
+    const source = aliasSourceOf(alias);
+    if (!source?.uses.includes('*') || importsByName(alias, name)) return null;
+    const found = answer(`${alias}::${name}`);
+    if (found.binding !== 'exported' || !found.publicName) return null;
+    return `${alias}::${found.publicName} (${sectionOf(alias)}.${alias}.use: [*])`;
+  };
+
+  /** rule_context.importOfName — the import the resolver binds a bare name through, when a `*` supplies it. */
+  const importOfName = (name: string): string | null => {
+    const found = answer(name);
+    if (found.binding === 'exported' && (found.source === 'live' || found.source === 'pinned') && found.alias) return globImport(found.alias, name);
+    if (found.binding === 'ambiguous' && found.source === 'none') {
+      for (const alias of found.providers ?? []) {
+        const glob = globImport(alias, name);
+        if (glob) return glob;
+      }
     }
     return null;
   };
 
   /** The bound project's own types — the only ones a bare name resolves to locally. */
   const ownTypes = types.filter((t) => memberOf(t.id) === undefined);
-  const aliasOf = (segment: string): Supplier | undefined => suppliers.find((s) => s.alias === segment);
   const authoredTypeRefs = new Set((family?.authoredReferences ?? [])
     .filter((r) => r.position === 'type' && r.binding !== 'local' && memberOf(r.specId) === undefined)
     .map((r) => r.authored));
 
-  /** rule_context.resolveTypeRef — the referrer's subsystem first, over the bound project's own types. */
-  const resolveTypeRef = (ref: string, from?: string): TypeRefResolution => resolveTypeRefOver(ref, from, types);
+  /**
+   * rule_context.resolveTypeRef — the referrer's subsystem first, over the bound project's own types.
+   * Another project's type is never a bare name's candidate: it is reached as alias::name or through
+   * a `use` import, which the import resolution judges.
+   */
+  const resolveTypeRef = (ref: string, from?: string): TypeRefResolution => resolveTypeRefOver(ref, from, ownTypes);
 
   const isTypeResolved = (ref: string, generics: Set<string>, from?: string): boolean => {
     const refLower = ref.toLowerCase();
@@ -552,14 +529,14 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
     // Local first: the bound project's own types, compared by nameKey per segment.
     // An ambiguous match counts as resolved here: the type-ref-scope rule reports it once.
     if (resolveTypeRefOver(ref, from, ownTypes).outcome !== 'none') return true;
-    const [first, ...rest] = ref.split(/::|\./);
+    const [, ...rest] = ref.split(/::|\./);
     if (!rest.length) {
-      // A bare name through the imports; any outcome but none is
-      // project-boundaries' single finding (or no finding at all).
-      return importOf(ref, 'type').outcome !== 'none';
+      // A bare name through the imports, as the resolver binds it; any answer
+      // but unresolved is project-boundaries' single finding (or no finding at
+      // all). A foreign snapshot answers contracts only, never a type.
+      const found = answer(ref, 'type');
+      return found.binding !== 'unresolved' && found.source !== 'foreign';
     }
-    // The project's own id used as a prefix is its own name (a wairon 5 form, read only in the v5 reading).
-    if (readsV5Forms() && ownerId && nameKey(first) === nameKey(ownerId)) return ownTypes.some((spec) => typeMatchesRef(spec, rest.join('::')));
     // A `::` reference the scan recorded as leaving the project is project-boundaries' to judge.
     if (ref.includes('::') && authoredTypeRefs.has(ref)) return true;
     // The dotted form names a subsystem's type: a first segment that is an
@@ -575,51 +552,30 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
     if (segments.length !== 2 || ref.includes('::')) return null;
     const [first, name] = segments;
     if (subsystems.some((s) => nameKey(s.id.split('::').pop()!) === nameKey(first) && memberOf(s.id) === undefined)) return null;
-    const via = aliasOf(first);
-    const publicName = via ? exportedBy(via, nameKey(name), 'type') : undefined;
-    return via && publicName ? `${via.alias}::${publicName}` : null;
+    if (!aliasSourceOf(first)) return null;
+    const found = answer(`${first}::${name}`, 'type');
+    return found.binding === 'exported' && found.publicName ? `${first}::${found.publicName}` : null;
   };
 
-  /** A foreign reference against the bound root's own foreign snapshots, matched by provider. */
-  const foreignSurfaceRef = (ref: string): SurfaceRefResolution => {
-    const segments = ref.split('::').filter(seg => seg && seg !== 'super');
-    const local = segments.pop();
-    if (!local) return { kind: 'unresolved' };
-    const provider = segments.pop();
-    const candidates: { snapshot: SurfaceSnapshot; entry: SurfaceContractEntry }[] = [];
-    for (const snapshot of surfaceSnapshots) {
-      if (provider !== undefined && !isProvidedBy(snapshot, provider)) continue;
-      // An entry is found by its public name alone: a renamed or narrowed
-      // export answers to its name, never to its backing component.
-      const entry = snapshot.interfaces.find(e => e.id === local);
-      if (entry) candidates.push({ snapshot, entry });
-    }
-    if (candidates.length === 0) return { kind: 'unresolved' };
-    const [first] = candidates;
-    if (candidates.every((c) => sameContract(c.entry, first.entry))) return { kind: 'resolved', ...first };
-    return { kind: 'ambiguous', providers: [...new Set(candidates.map((c) => c.snapshot.projectName))] };
+  /**
+   * The reference the resolver is asked, as written; a wairon 5 form (a
+   * leading `::`, `super::` or a member path) is read as the provider and name
+   * it ends in, which is how it names a foreign snapshot.
+   */
+  const asked = (ref: string): string => {
+    const segments = ref.split('::').filter((seg) => seg && seg !== 'super');
+    if (segments.length <= 2 && !ref.startsWith('::') && !ref.startsWith('super::')) return ref;
+    return segments.slice(-2).join('::');
   };
 
-  // The contract entry a reference leaving the bound project lands on: a
-  // declared external's pin (by alias, or through a `use` import), else the
-  // bound root's own foreign snapshots. No member's snapshots are consulted.
+  // rule_context.resolveSurfaceRef — the contract entry a reference leaving the
+  // bound project lands on: the resolver's answer as a contract. A declared but
+  // unpinned alias never falls through to a foreign snapshot.
   const resolveSurfaceRef = (ref: string): SurfaceRefResolution => {
-    const segments = ref.split('::');
-    const pinOf = (s: Supplier | undefined): SurfaceSnapshot | undefined => s?.pin?.snapshot;
-    if (segments.length === 2) {
-      const snapshot = pinOf(aliasOf(segments[0]));
-      if (snapshot) {
-        const entry = snapshot.interfaces.find((e) => e.id === segments[1]);
-        return entry ? { kind: 'resolved', snapshot, entry } : { kind: 'unresolved' };
-      }
-    }
-    if (segments.length === 1) {
-      const imported = importOf(ref, 'component');
-      const snapshot = imported.outcome === 'resolved' ? pinOf(imported.supplier) : undefined;
-      const entry = snapshot?.interfaces.find((e) => e.id === imported.publicName);
-      if (snapshot && entry) return { kind: 'resolved', snapshot, entry };
-    }
-    return foreignSurfaceRef(ref);
+    const found = answer(asked(ref), 'component');
+    if (found.binding === 'exported' && found.entry && found.snapshot) return { kind: 'resolved', snapshot: found.snapshot, entry: found.entry };
+    if (found.binding === 'ambiguous' && found.source === 'foreign') return { kind: 'ambiguous', providers: found.providers ?? [] };
+    return { kind: 'unresolved' };
   };
 
   // Every reference the scan recorded, by spec, position and either its text or its bound key.
@@ -631,9 +587,121 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
     }
   }
 
+  type ResolutionBase = Pick<ReferenceResolution, 'owner' | 'callSite'>;
+  const isDeprecatedForm = (r: AuthoredReference): boolean => r.form === 'leading' || r.form === 'super' || r.form === 'path';
+  /** The digest of the input an answer was judged against: the pin's content digest, or a live table's. */
+  const inputDigestOf = (found: ReferenceAnswer): { inputDigest?: string } => {
+    if (found.source === 'pinned') {
+      const digest = aliasSourceOf(found.alias)?.pin?.entry?.digest;
+      return digest ? { inputDigest: digest } : {};
+    }
+    const table = found.source === 'live' ? aliasSourceOf(found.alias)?.table : undefined;
+    return table ? { inputDigest: digestOf(table.entries) } : {};
+  };
+
+  /** An exported answer as a resolved outcome. */
+  const resolvedFrom = (r: AuthoredReference, found: ReferenceAnswer, base: ResolutionBase): ReferenceResolution => {
+    const canonicalTarget = `${found.producer ?? found.alias}::${found.publicName}`;
+    if (found.source === 'foreign') return { ...base, outcome: 'resolved', canonicalTarget, reason: `"${r.authored}" lands on a foreign surface snapshot` };
+    if (r.form === 'import') {
+      return {
+        ...base, outcome: 'resolved', canonicalTarget, ...inputDigestOf(found), importedVia: viaOf([found.alias!], r.authored),
+        reason: `"${r.authored}" is the public name "${found.publicName}" imported through "${found.alias}"`,
+      };
+    }
+    return {
+      ...base, outcome: 'resolved', canonicalTarget, ...inputDigestOf(found),
+      reason: found.source === 'pinned'
+        ? `"${r.authored}" lands on the public name "${found.publicName}" of the pinned snapshot of "${found.producer}"`
+        : `"${r.authored}" lands on the public name "${found.publicName}" of project "${found.producer}"`,
+    };
+  };
+
+  /** An unexported answer as a missing outcome. */
+  const missingFrom = (r: AuthoredReference, found: ReferenceAnswer, kind: ExportKind, base: ResolutionBase): ReferenceResolution => {
+    const name = r.authored.split('::').pop()!;
+    const digest = inputDigestOf(found);
+    return {
+      ...base, outcome: 'missing', canonicalTarget: `${found.producer ?? found.alias}::${name}`, ...digest,
+      reason: found.source === 'pinned'
+        ? `the pinned snapshot of "${found.producer}" (digest ${digest.inputDigest ?? 'unknown'}) exports no ${kind === 'type' ? 'type' : 'public name'} "${name}"`
+        : `project "${found.producer}" exports no public name for "${r.authored}" in its live L0 table`,
+    };
+  };
+
+  /** An ambiguous answer: two imports supplying one bare name, or foreign snapshots that disagree. */
+  const ambiguousFrom = (r: AuthoredReference, found: ReferenceAnswer, base: ResolutionBase): ReferenceResolution => {
+    const providers = found.providers ?? [];
+    if (found.source === 'foreign') {
+      return { ...base, outcome: 'ambiguous', canonicalTarget: r.authored, reason: `the foreign snapshots of ${providers.map((p) => `"${p}"`).join(', ')} expose "${r.authored}" with different contracts` };
+    }
+    const via = viaOf(providers, r.authored);
+    return { ...base, outcome: 'ambiguous', canonicalTarget: r.authored, importedVia: via, reason: `two imports supply the bare name "${r.authored}": ${via}` };
+  };
+
+  /** An alias holding no pin: never a pass, never reported per reference (EXTERNAL_UNPINNED names the alias once). */
+  const unpinnedFrom = (r: AuthoredReference, found: ReferenceAnswer, base: ResolutionBase): ReferenceResolution => ({
+    ...base, outcome: 'unpinned', canonicalTarget: r.authored,
+    ...(r.form === 'import' && found.alias ? { importedVia: viaOf([found.alias], r.authored) } : {}),
+    reason: found.problem ?? `the external "${found.alias}" holds no pin (run \`wairon externals pin\`)`,
+  });
+
+  /** An alias whose producer the scan did not reach: a member or path producer absent on disk. */
+  const absentFrom = (r: AuthoredReference, found: ReferenceAnswer, base: ResolutionBase): ReferenceResolution => {
+    const alias = found.alias ?? r.authored.split('::')[0];
+    const reason = r.form === 'import'
+      ? `the import through "${alias}" has nothing to be judged against: its producer is absent on disk, so its export table cannot be read`
+      : `the ${sectionOf(alias) === 'members' ? 'member' : 'external'} "${alias}" is absent on disk, so its export table cannot be read`;
+    return { ...base, outcome: 'unavailable', canonicalTarget: r.authored, reason };
+  };
+
+  /** A reference that lands nowhere: a deprecated form naming no alias, or a first segment that is nothing declared. */
+  const nowhereFrom = (r: AuthoredReference, base: ResolutionBase, deprecatedOutcome: 'forbidden' | 'unavailable'): ReferenceResolution => {
+    if (isDeprecatedForm(r)) {
+      return deprecatedOutcome === 'unavailable'
+        ? { ...base, outcome: 'unavailable', canonicalTarget: r.authored, reason: `the deprecated form "${r.authored}" reaches above this project, and no alias of it names its target — run \`wairon upgrade\`` }
+        : {
+          ...base, outcome: 'forbidden', canonicalTarget: r.authored,
+          reason: `"${r.authored}" is a wairon 5 reference form (a leading \`::\`, \`super::\` or member path); wairon 6 reads \`local_id\` and \`alias::name\` — \`wairon upgrade\` rewrites a tree wairon 5 wrote`,
+        };
+    }
+    return {
+      ...base, outcome: 'forbidden', canonicalTarget: r.authored,
+      reason: `the first segment of "${r.authored}" is none of this project's subsystems, aliases or foreign providers${r.form === 'alias' ? ` — declare "${r.authored.split('::')[0]}" as an external (sdd_add_external) or a member to reach it` : ''}`,
+    };
+  };
+
+  /**
+   * A reference the scan left outside or unresolved, answered by the one
+   * resolver over the gathered sources and mapped onto an outcome; null when it
+   * stays inside the bound project or is no cross-project reference at all.
+   */
+  const resolverOutcome = (r: AuthoredReference, base: ResolutionBase, scanUnresolved: boolean): ReferenceResolution | null => {
+    if (r.form === 'import' && scanUnresolved) return null;
+    const kind: ExportKind = r.position === 'type' ? 'type' : 'component';
+    const found = answer(asked(r.authored), kind);
+    switch (found.binding) {
+      case 'exported':
+        return resolvedFrom(r, found, base);
+      case 'unexported':
+        return missingFrom(r, found, kind, base);
+      case 'ambiguous':
+        return ambiguousFrom(r, found, base);
+      case 'unpinned':
+        return unpinnedFrom(r, found, base);
+      case 'outside':
+        return absentFrom(r, found, base);
+      case 'unresolved':
+        // A bare name no import supplies is the unresolved-reference finding's, with its hint.
+        if (r.form === 'import') return null;
+        return nowhereFrom(r, base, scanUnresolved ? 'forbidden' : 'unavailable');
+      default:
+        return null;
+    }
+  };
+
   /** The owner's resolution of one recorded reference, before any severity; null for one that stays inside the project. */
   const resolutionOf = (r: AuthoredReference): ReferenceResolution | null => {
-    const kind: 'component' | 'type' = r.position === 'type' ? 'type' : 'component';
     const base = { owner: ownerId, callSite: `${r.specId} (${r.position})` };
     const producer = nodeOf(r.producer);
     const producerId = producer?.id ?? r.producer ?? '';
@@ -641,7 +709,6 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
       const table = r.producer !== undefined ? projectTableOf(r.producer) : undefined;
       return table ? { inputDigest: digestOf(table.entries) } : {};
     };
-    const unavailable = (reason: string) => ({ ...base, outcome: 'unavailable' as const, canonicalTarget: r.authored, reason });
     switch (r.binding) {
       case 'local':
         return null;
@@ -667,66 +734,11 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
           ...base, outcome: 'ambiguous', canonicalTarget: r.authored, importedVia: r.importedVia,
           reason: `two imports supply the bare name "${r.authored}": ${r.importedVia}`,
         };
-      case 'unresolved': {
-        if (r.form === 'import') return null;
-        const foreign = foreignSurfaceRef(r.authored);
-        if (foreign.kind === 'resolved') {
-          return { ...base, outcome: 'resolved', canonicalTarget: `${foreign.snapshot.projectId ?? foreign.snapshot.projectName}::${foreign.entry.id}`, reason: `"${r.authored}" lands on a foreign surface snapshot` };
-        }
-        if (foreign.kind === 'ambiguous') {
-          return { ...base, outcome: 'ambiguous', canonicalTarget: r.authored, reason: `the foreign snapshots of ${foreign.providers.map((p) => `"${p}"`).join(', ')} expose "${r.authored}" with different contracts` };
-        }
-        if (r.form === 'leading' || r.form === 'super' || r.form === 'path') {
-          return {
-            ...base, outcome: 'forbidden', canonicalTarget: r.authored,
-            reason: `"${r.authored}" is a wairon 5 reference form (a leading \`::\`, \`super::\` or member path); wairon 6 reads \`local_id\` and \`alias::name\` — \`wairon upgrade\` rewrites a tree wairon 5 wrote`,
-          };
-        }
-        return {
-          ...base, outcome: 'forbidden', canonicalTarget: r.authored,
-          reason: `the first segment of "${r.authored}" is none of this project's subsystems, aliases or foreign providers`,
-        };
-      }
-      case 'outside': {
-        if (r.form === 'import') {
-          const imported = importOf(r.authored, kind);
-          if (imported.outcome === 'none') return null;
-          if (imported.outcome === 'ambiguous') return { ...base, outcome: 'ambiguous', canonicalTarget: r.authored, importedVia: imported.via, reason: `two imports supply the bare name "${r.authored}": ${imported.via}` };
-          if (imported.outcome === 'unavailable') return unavailable(`the import through "${imported.supplier!.alias}" has nothing to be judged against: ${imported.supplier!.pin?.problem ?? 'no pin'}`);
-          const s = imported.supplier!;
-          return {
-            ...base, outcome: 'resolved', canonicalTarget: `${s.pin?.project ?? s.alias}::${imported.publicName}`,
-            ...(s.pin?.entry ? { inputDigest: s.pin.entry.digest } : {}), importedVia: imported.via,
-            reason: `"${r.authored}" is the public name "${imported.publicName}" imported through "${s.alias}"`,
-          };
-        }
-        const segments = r.authored.split('::');
-        if (r.form === 'alias' && segments.length === 2) {
-          const [alias, name] = segments;
-          const member = suppliers.find((s) => s.alias === alias && s.section === 'members');
-          // A referenced project member (stage 8) is judged against its pin, as an external is.
-          if (member && !member.table && !member.pin) return unavailable(`the member "${alias}" is absent on disk, so its export table cannot be read`);
-          const pin = pinnedExternals.find((p) => p.alias === alias);
-          if (!pin?.snapshot) return unavailable(pin?.problem ?? `the external "${alias}" was never pinned (run \`wairon externals pin\`)`);
-          const ids = kind === 'type' ? (pin.snapshot.exportedTypes ?? []).map((t) => t.id) : pin.snapshot.interfaces.map((e) => e.id);
-          const found = ids.includes(name);
-          return {
-            ...base, outcome: found ? 'resolved' : 'missing', canonicalTarget: `${pin.project}::${name}`,
-            ...(pin.entry ? { inputDigest: pin.entry.digest } : {}),
-            reason: found
-              ? `"${r.authored}" lands on the public name "${name}" of the pinned snapshot of "${pin.project}"`
-              : `the pinned snapshot of "${pin.project}" (digest ${pin.entry?.digest ?? 'unknown'}) exports no ${kind === 'type' ? 'type' : 'public name'} "${name}"`,
-          };
-        }
-        const foreign = foreignSurfaceRef(r.authored);
-        if (foreign.kind === 'resolved') {
-          return { ...base, outcome: 'resolved', canonicalTarget: `${foreign.snapshot.projectId ?? foreign.snapshot.projectName}::${foreign.entry.id}`, reason: `"${r.authored}" lands on a foreign surface snapshot` };
-        }
-        if (foreign.kind === 'ambiguous') {
-          return { ...base, outcome: 'ambiguous', canonicalTarget: r.authored, reason: `the foreign snapshots of ${foreign.providers.map((p) => `"${p}"`).join(', ')} expose "${r.authored}" with different contracts` };
-        }
-        return unavailable(`the deprecated form "${r.authored}" reaches above this project, and no alias of it names its target — run \`wairon upgrade\``);
-      }
+      case 'unresolved':
+        return resolverOutcome(r, base, true);
+      case 'outside':
+      case 'unpinned':
+        return resolverOutcome(r, base, false);
       default:
         return null;
     }
@@ -754,6 +766,7 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
     contractMethods.set(compId, out);
     return out;
   };
+  const { abstractionsOf, implementersOf } = implementsChain(componentMap, interfaces, projectOf);
 
   /** The pack profile governing a subsystem: its own profile, else the project type (an empty profile is no profile). */
   const profileDefFor = (subsystemId?: string) => {
@@ -850,9 +863,9 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
   // one for it can never match, which the audit reports as stale.
   const lintAllows: RuleContext['lintAllows'] = [];
   const allowLookup = new Map<string, Map<string, RuleContext['lintAllows'][number][]>>();
-  const collectAllows = (specId: string, lint?: { allow: { code: string; at?: string; covers?: string[]; reason: string }[] }): void => {
+  const collectAllows = (specId: string, lint?: { allow: { code: string; at?: string; covers?: string[]; while?: Record<string, number>; reason: string }[] }): void => {
     for (const a of lint?.allow ?? []) {
-      const entry = { specId, code: a.code, at: a.at, covers: a.covers, reason: a.reason, used: false };
+      const entry = { specId, code: a.code, at: a.at, covers: a.covers, ...(a.while ? { while: a.while } : {}), reason: a.reason, used: false };
       lintAllows.push(entry);
       if (!allowLookup.has(specId)) allowLookup.set(specId, new Map());
       const forSpec = allowLookup.get(specId)!;
@@ -916,6 +929,10 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
     }
   }
 
+  // The measures each known code declares: the caller's gathering, else the
+  // registered rules' own.
+  const issueCodeMeasures: Map<string, RuleMeasure[]> = opts.issueCodeMeasures ?? new Map(knownIssueCodes().filter((rc) => rc.measures?.length).map((rc) => [rc.code, rc.measures!]));
+
   const addIssue = (
     defaultSeverity: Severity,
     code: string,
@@ -925,6 +942,7 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
     resolution?: ReferenceResolution,
     parts?: FindingParts,
     target?: string,
+    measured?: Record<string, number>,
   ): void => {
     // A finding on a spec a contained member owns is that member's own gate's,
     // judged under its own configuration — never this project's.
@@ -936,10 +954,7 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
     // Design-depth gate (before severity resolution): expectation codes below
     // the effective depth are skipped entirely — the team declared it does
     // not design that layer, so nothing at that layer can be "missing".
-    const requiredDepth = DEPTH_GATED_CODES[code];
-    if (requiredDepth) {
-      if (DEPTH_RANK[effectiveDesignDepth(owner)] < DEPTH_RANK[requiredDepth]) return;
-    }
+    if (gate.depthUnjudged(code, specId) !== null) return;
     const severity = getRuleSeverity(code, defaultSeverity, isDraftContext, owner);
     if (severity === 'off') return;
     let text = message;
@@ -960,9 +975,20 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
     // decision nobody took, so the finding still fires and says which.
     let allowClaimed = false;
     if (specId) {
+      // An allow whose `while` the lint-allows audit refuses covers nothing, and
+      // is reported there for what it is — it never matches, so it is never
+      // also reported as unused.
       const allow = (allowLookup.get(specId)?.get(code) ?? [])
-        .find(a => (parts ? a.at === parts.at : a.at === undefined));
-      if (allow) {
+        .find(a => (parts ? a.at === parts.at : a.at === undefined)
+          && lintAllowConditionProblems(a, issueCodeMeasures.get(code)).length === 0);
+      const lapsed = allow ? lintAllowLapsedMeasures(allow, measured) : [];
+      if (allow && lapsed.length > 0) {
+        // A proven shortcut whose condition stopped holding: the finding is
+        // reported again, naming what grew.
+        allow.used = true;
+        allowClaimed = true;
+        text = `${text} A lint.allow covered this site as a proven shortcut (${allow.reason}), but its condition no longer holds — ${lapsed.map(l => `${l.name} is ${l.value}, above the allow's limit of ${l.limit}`).join('; ')}. Return to the full shape, or re-decide the shortcut with a reason that is true now.`;
+      } else if (allow) {
         allow.used = true;
         allowClaimed = true;
         const grew = (parts?.covers ?? []).filter(unit => !(allow.covers ?? []).includes(unit));
@@ -1013,6 +1039,7 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
       ...(isDraftContext ? { draftContext: true } : {}),
       ...(resolution ? { resolution } : {}),
       ...(target ? { target } : {}),
+      ...(parts ? { at: parts.at } : {}),
     });
   };
 
@@ -1044,6 +1071,8 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
   const dependencyEdges = (): DependencyEdges => (dependencyEdgesMemo ??= buildDependencyEdges(ctx));
   let specIdsMemo: SpecId[] | undefined;
   const specIds = (): SpecId[] => (specIdsMemo ??= buildSpecIds(ctx));
+  const methodCasingOf = (specId: string): string => projectMethodCasingOf(ctx, specId);
+  const verbSecurityOf = (component: string, method: string, fromSubsystem?: string) => pipelineVerbSecurityOf(ctx, component, method, fromSubsystem);
   let implementationMethodsMemo: ResolvedMethod[] | undefined;
   const implementationMethods = (): ResolvedMethod[] => (implementationMethodsMemo ??= buildImplementationMethods(ctx));
 
@@ -1076,10 +1105,16 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
     isSpecInScope,
     isInChainedSubproject,
     projectOf,
+    catalogueOf,
+    externalSystemOf,
     resolveSurfaceRef,
     resolveCrossProject,
     importHint,
+    importOfName,
     interfaceMethodsOf,
+    abstractionsOf,
+    implementersOf,
+    partFolderOf,
     codeIndex,
     realizationIndex,
     importGraph,
@@ -1090,8 +1125,10 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
     complexityConfigFor,
     documentationConfigFor,
     namingConfigFor,
+    methodCasingOf,
+    verbSecurityOf,
     isBuiltinType,
-    ext: { profiles: extensions.profiles, languages: extensions.languages, patterns: extensions.patterns, practices: extensions.practices ?? [], guarantees: extensions.guarantees, technologyPackages: extensions.technologyPackages ?? {}, assertions: extensions.assertions, packSelections: opts.packSelections ?? [], selectionFailures: extensions.selectionFailures ?? [], packRequirements: opts.packRequirements ?? [] },
+    ext: { profiles: extensions.profiles, languages: extensions.languages, patterns: extensions.patterns, practices: extensions.practices ?? [], guarantees: extensions.guarantees, externalSystemPackages: extensions.externalSystemPackages ?? {}, assertions: extensions.assertions, packSelections: opts.packSelections ?? [], selectionFailures: extensions.selectionFailures ?? [], packRequirements: opts.packRequirements ?? [] },
     variants: opts.variants ?? [],
     surfaceSnapshots,
     ...(opts.projectIdentity ? { projectIdentity: opts.projectIdentity } : {}),
@@ -1099,28 +1136,32 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
     ...(opts.network ? { network: opts.network } : {}),
     ...(opts.practiceSelection ? { practiceSelection: opts.practiceSelection } : {}),
     knownRoles: BUILTIN_AGENT_ROLES,
+    skillTemplates: shippedSkillTemplates(),
     // Each scanned project's L0 language, from the project graph's nodes.
     ...(family
       ? { projectLanguages: new Map(family.nodes.filter((n) => n.targetLanguage).map((n) => [n.namespace, normalizeLanguage(n.targetLanguage!)] as const)) }
       : {}),
-    ...(opts.groups ? { groups: opts.groups, groupFiles: opts.groupFiles ?? {}, typeFiles: opts.typeFiles ?? {} } : {}),
-    ...(opts.retiredReachFacts ? { retiredReachFacts: opts.retiredReachFacts } : {}),
+    ...(opts.groups ? { groups: opts.groups, groupFiles: opts.groupFiles ?? {}, typeFiles: opts.typeFiles ?? {}, componentFiles: opts.componentFiles ?? {}, interfaceFiles: opts.interfaceFiles ?? {}, implementationFiles: opts.implementationFiles ?? {}, subsystemFiles: opts.subsystemFiles ?? {} } : {}),
     ...(opts.exportTables ? { exportTables: opts.exportTables } : {}),
     ...(opts.projectFamily ? { projectFamily: opts.projectFamily } : {}),
     ...(opts.exportUsages ? { exportUsages: opts.exportUsages } : {}),
     ...(opts.signatureFacts ? { signatureFacts: opts.signatureFacts } : {}),
     ...(opts.typeSpellingFacts ? { typeSpellingFacts: opts.typeSpellingFacts } : {}),
     pinnedExternals,
+    ...(sources ? { referenceSources: sources } : {}),
     ...(opts.bindingModules ? { bindingModules: opts.bindingModules } : {}),
     ...(opts.memberApprovedSurfaces ? { memberApprovedSurfaces: opts.memberApprovedSurfaces } : {}),
     codeModel: opts.codeModel ?? emptyCodeModel(),
     roundTripIssues: opts.roundTripIssues,
     lintAllows,
     sitesReported,
+    depthUnjudged: (code, specId) => gate.depthUnjudged(code, specId),
     severityOf,
     defaultSeverityOf: (code) => codeDefaults.get(code),
     knownIssueCodes: opts.knownIssueCodes,
     retiredIssueCodes: opts.retiredIssueCodes ?? retiredIssueCodes(),
+    ruleCodes: knownIssueCodes(),
+    issueCodeMeasures,
     carriedFindings,
     carryableIssueCodes: opts.carryableIssueCodes ?? new Set<string>(),
     addIssue,

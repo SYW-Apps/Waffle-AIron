@@ -1,0 +1,38 @@
+id: promotion_gate
+name: Promotion Gate
+description: >-
+  The gates on a promotion into a stage: the CI gate on a git stage branch (`wairon stage check
+  <stage>`), the one gated promotion into a stage store that every writer of one takes (the CLI's
+  git-less `wairon promote` and the hosted promotion), and the consumer impact step both share: the
+  fast-forward guard over the stage branches, the held tests the stage gate answers, the project's
+  own approval and input debts as lock-check counts them, and the consumers the promoted release
+  would break (in the searched folders, or on a hosted request the hosting server's records), with
+  the override that covers them. A family root's promotion is its whole family's: each project
+  member at every depth is matched by the release key its parent's version records for its project
+  id and moved with it through its own stage store (or, when its stages are git branches of its own
+  repository, a `../` sibling's in a repository other than its parent's or a git source's read
+  through the cache's mirror, verified only), a version recording another family than the project
+  now declares refuses, each promoted project is impact-checked, and every project is written or
+  none; when the stage already holds the root's key, members that drifted from it are reported,
+  never refused. With git, the stage check verifies the family at the checked commit: a member in
+  its parent's repository (contained, or `../` as the core answers) by its ladder, lock and key in
+  the checked tree or travelling with its parent, a `../` or git member of its own repository by its
+  stage on its own branches (fetched first), a hosted member refused as unread. Kept apart from the
+  stage gate, which only judges releases (what a commit holds, what each stage holds, which version
+  a stage holds wherever it is kept), because the family validator needs those judgements while this
+  workflow needs the family validator's approvals and input debts.
+subsystem: sdd_validator
+group: val_gates
+componentType: Orchestrator
+owns: []
+dependsOn:
+  - stage_gate
+  - family_validator
+  - validator_core_adapter
+  - validator_surfaces_adapter
+  - git_head_adapter
+  - git_history_adapter
+  - files_adapter
+status: complete
+createdAt: '2026-12-18T22:21:35.309Z'
+updatedAt: '2026-12-22T01:41:40.550Z'

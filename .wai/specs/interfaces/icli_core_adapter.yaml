@@ -51,8 +51,10 @@ methods:
       core portal. The CLI does NOT set the executable-entry guard: a developer extracting an
       archive from an instance they chose to trust is the trusted-filesystem tier, the same tier
       `wairon packs add` installs code packs through.
-    signature: 'importSpecTree(archive: bytes, options: tree_import_options): TreeImportResult'
-    returns: TreeImportResult
+    signature: >-
+      importSpecTree(archive: bytes, options: tree_import_options): result<TreeImportResult,
+      commit_failure>
+    returns: result<TreeImportResult, commit_failure>
     params:
       - name: archive
         type: bytes
@@ -127,8 +129,7 @@ methods:
   - name: listDirectChainedSubprojects
     description: >-
       Forward to the core portal: the direct members of a project root, one level deep — its
-      `members` entries and, in the v5 reading `wairon upgrade` binds, its legacy L1 mounts — each
-      as its directory, alias and form.
+      `members` entries — each as its directory, alias and form.
     signature: 'listDirectChainedSubprojects(projectRoot: string): list<ChainedSubprojectDir>'
     returns: list<ChainedSubprojectDir>
     params:
@@ -415,9 +416,9 @@ methods:
       - idempotent
   - name: approvalVerdict
     description: >-
-      Forward to approval_portal.approvalVerdict: what the lock says about the tree, given the pin
-      tree the validator computed (members whose pin moved, members drifted or never approved, and
-      the stage-5 upgrade note).
+      Forward to approval_portal.approvalVerdict: what the lock says about the tree, given the
+      approvals the validator computed (each member's own state, drifted or never approved, and the
+      inputs the build owes).
     signature: 'approvalVerdict(approvals?: list<ProjectApproval>): ApprovalVerdict'
     returns: ApprovalVerdict
     params:
@@ -581,13 +582,15 @@ methods:
         description: The method name as it stands
       - name: newName
         type: string
-        description: Its new name, an identifier in the tree's method casing
+        description: Its new name, an identifier in the project's method casing
       - name: pinSymbol
         type: bool
         description: >-
-          Whether an implementation that declares no symbol is pinned to the old name so its
-          function still binds: omitted, it is pinned only when the file realizing the method exists
-          (no code, nothing to keep binding); true always pins, false never does
+          Whether an implementation that declares no symbol is pinned to the old name as the spec
+          stored it, which a lookup accepts as written and rendered in the file's language
+          (naming_rule_config.methodCodeNames), so its function still binds: omitted, it is pinned
+          only when the file realizing the method exists (no code, nothing to keep binding); true
+          always pins, false never does
         optional: true
       - name: dryRun
         type: bool
@@ -631,7 +634,7 @@ methods:
     effect: read
   - name: loadGroupSpecs
     description: >-
-      Forward to spec_tree_portal.loadGroupSpecs: the type group tree, which doctor's
+      Forward to spec_tree_portal.loadGroupSpecs: the group tree, every kind, which doctor's
       group-placement repair reads
     signatureFrom: spec_tree_portal.loadGroupSpecs
     effect: read
@@ -715,8 +718,8 @@ methods:
     params: []
   - name: announceDevServer
     description: >-
-      Forward to the core approval portal: record where this dev server serves the project, so an
-      agent's review request can say where it is shown.
+      Forward to the core approval portal: record where this dev server serves the project, so a
+      missing approval can name the page that gives it.
     signature: 'announceDevServer(url: string, pid: int): void'
     returns: void
     params:
@@ -736,6 +739,140 @@ methods:
         type: int
         description: This process's id
     effect: write
+  - name: relocateAllows
+    description: >-
+      Forward to spec_maintenance_portal.relocateAllows: plan, and with apply write, the move of
+      every allow whose finding a wairon release now reports elsewhere — a component allow of
+      UNUSED_METHOD onto the contract methods the given findings fire at, and a recoded allow
+      retargeted to its declared new code.
+    signatureFrom: spec_maintenance_portal.relocateAllows
+    previousNames:
+      - icli_core_adapter.relocateMethodAllows
+  - name: describeMember
+    description: >-
+      Forward to spec_maintenance_portal.describeMember: set or clear one member's description
+      (`wairon member update --description`).
+    signatureFrom: spec_maintenance_portal.describeMember
+  - name: retireTechnologies
+    description: >-
+      Forward to spec_maintenance_portal.retireTechnologies: plan, and with apply write, the
+      retirement of wairon 6's `technologies` into reaches and catalogue entries.
+    signature: 'retireTechnologies(apply: bool): technology_retirement'
+    returns: technology_retirement
+    params:
+      - name: apply
+        type: bool
+        description: Write the rewrite; false plans without writing
+  - name: approvalSettings
+    description: 'Forward to the core approval portal: the approval settings in force.'
+    signatureFrom: approval_portal.approvalSettings
+    effect: read
+  - name: configureApproval
+    description: >-
+      Forward to the core approval portal: change the approval settings at the project or machine
+      level.
+    signatureFrom: approval_portal.configureApproval
+    effect: write
+  - name: approveDesign
+    description: 'Forward to the core approval portal: record the human''s approval of the design as it stands.'
+    signatureFrom: approval_portal.approveDesign
+    effect: write
+  - name: lockReadiness
+    description: 'Forward to the core approval portal: whether an agent may lock the design as it stands.'
+    signatureFrom: approval_portal.lockReadiness
+    effect: read
+  - name: changedSinceReview
+    description: 'Forward to the core approval portal: what changed since a human last approved or locked.'
+    signatureFrom: approval_portal.changedSinceReview
+    effect: read
+  - name: retireNarrativeDetail
+    description: >-
+      Forward to spec_maintenance_portal.retireNarrativeDetail: plan, and with apply write, the
+      retirement of the narrative `detail` dial and of the `narratives` design depth.
+    signature: 'retireNarrativeDetail(apply: bool): detail_retirement'
+    returns: detail_retirement
+    params:
+      - name: apply
+        type: bool
+        description: Write the rewrite; false plans without writing
+  - name: loadComponentSpecs
+    description: >-
+      Forward to spec_tree_portal.loadComponentSpecs: every component of the bound tree, for
+      doctor's group-placement repair of components
+    signatureFrom: spec_tree_portal.loadComponentSpecs
+  - name: cloneProject
+    description: >-
+      Clone the local project's design into a new project in another folder, or under dryRun answer
+      the plan alone. Forwarded to the core portal.
+    signatureFrom: spec_maintenance_portal.cloneProject
+  - name: diffOrigin
+    description: 'Forward to approval_portal.diffOrigin: the bound clone''s origin diff.'
+    signature: 'diffOrigin(source?: string, fields?: bool): origin_report'
+    returns: origin_report
+    params:
+      - name: source
+        type: string
+        description: >-
+          The source's location to read instead of the one the origin record names: a folder, or
+          `hosted:<id>`
+        optional: true
+      - name: fields
+        type: bool
+        description: Add the field view
+        optional: true
+    guarantees:
+      - idempotent
+    effect: read
+  - name: pruneStage
+    description: 'Forward to stage_portal.prune: remove versions a git-less stage does not hold now.'
+    signatureFrom: stage_portal.prune
+    effect: lifecycle
+  - name: exportStageVersion
+    description: 'Forward to stage_portal.exportVersion: write one git-less version to a file.'
+    signatureFrom: stage_portal.exportVersion
+    effect: io
+  - name: importStageVersion
+    description: 'Forward to stage_portal.importVersion: put an exported version back into its stage''s folder.'
+    signatureFrom: stage_portal.importVersion
+    effect: lifecycle
+  - name: localApprover
+    description: >-
+      Forward to approval_portal.localApprover: who a promotion on this machine is recorded as made
+      by.
+    signatureFrom: approval_portal.localApprover
+    effect: read
+  - name: takeCheckpoint
+    description: 'Forward to dev_history_portal.takeCheckpoint: take a checkpoint of dev''s design.'
+    signatureFrom: dev_history_portal.takeCheckpoint
+    effect: write
+  - name: listCheckpoints
+    description: 'Forward to dev_history_portal.checkpoints: every checkpoint, newest first.'
+    signatureFrom: dev_history_portal.checkpoints
+    effect: read
+  - name: removeCheckpoint
+    description: 'Forward to dev_history_portal.removeCheckpoint: remove one checkpoint.'
+    signatureFrom: dev_history_portal.removeCheckpoint
+    effect: lifecycle
+  - name: resetDev
+    description: 'Forward to dev_history_portal.reset: reset dev to a checkpoint or a released version.'
+    signatureFrom: dev_history_portal.reset
+    effect: write
+  - name: ruleFindings
+    description: >-
+      Forward to the core approval portal: the human's rulings that ignore findings of the agent
+      review, or restore them.
+    signatureFrom: approval_portal.ruleFindings
+    effect: write
+  - name: foldWriteRegistries
+    description: >-
+      Forward to spec_maintenance_portal.foldWriteRegistries: plan, and with apply write, the fold
+      of every write-path Registry into its Store.
+    signature: 'foldWriteRegistries(apply: bool): registry_fold'
+    returns: registry_fold
+    params:
+      - name: apply
+        type: bool
+        description: Write the fold; false plans without writing
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-11-07T02:43:10.304Z'
+updatedAt: '2026-12-23T20:20:41.049Z'

@@ -11,12 +11,15 @@
 // ---------------------------------------------------------------------------
 
 import type { ValidationResult } from '../core/validation.js';
-import type { MemberPin } from '../core/lockfile.js';
+import type { StateId } from '../core/statehash.js';
+import type { ReviewSummary } from '../core/reviews.js';
 import type { MemberKind } from './project.js';
-import { isNewerVersion } from '../utils/version.js';
+import { releaseDigest, type InputsLock } from './specs.js';
+import type { HeldVerdict, ReleaseKey } from './stages.js';
+import { LockRecordUnreadableError } from '../utils/errors.js';
 
 /** How an approver's identity was established. */
-export type ApproverSource = 'git' | 'hosted' | 'os' | 'legacy';
+export type ApproverSource = 'git' | 'hosted' | 'os' | 'legacy' | 'agent';
 
 /**
  * Who approved, and HOW that identity was established — because the two are
@@ -46,15 +49,23 @@ export interface ApproverIdentity {
  */
 export function describeApprover(who: ApproverIdentity): string {
   const label = who.name ? `${who.name} (${who.id})` : who.id;
+  if (who.source === 'agent') return `${label} [agent, self-declared]`;
   return who.source === 'hosted' ? `${label} [authenticated]` : label;
 }
 
+/**
+ * lock_record.ratified — whether a human stands behind an approval: false when
+ * the approver's source is agent (an agent approved under settings that let it).
+ */
+export function lockRatified(record: { lockedBy?: ApproverIdentity }): boolean {
+  return record.lockedBy?.source !== 'agent';
+}
+
 // ---------------------------------------------------------------------------
-// Stage 5 — approval across a family. What a lock records BESIDE its claim
-// (the code analysis) and what a family's pin tree says about each project.
-// Shared vocabulary for the same reason the approver is: the validator
-// produces them, core persists and renders them, and neither may reach into
-// the other's modules for a type.
+// What a lock records BESIDE its claim (the code analysis) and what a
+// project's approval looks like from its own root. Shared vocabulary for the
+// same reason the approver is: the validator produces them, core persists and
+// renders them, and neither may reach into the other's modules for a type.
 // ---------------------------------------------------------------------------
 
 /** Weakest-first order of the analysis grades; `none` when no file was analyzed. */
@@ -62,13 +73,13 @@ export type AnalysisGradeLabel = 'exact' | 'pattern' | 'generic' | 'none';
 
 /**
  * analyzer_identity — which code analyzer produced a set of code-conformance
- * results. Deliberately NOT an input of the gate identity: an analyzer upgrade
- * changes this and never stales a lock.
+ * results. Deliberately NOT an input of the approval identity: an analyzer
+ * upgrade changes this and never stales a lock.
  */
 export interface AnalyzerIdentity {
   /** The wairon version that ran the analysis. */
   validatorVersion: string;
-  /** sha256 (hex) of the code-conformance doctrine (gate_identity.analyzer). */
+  /** sha256 (hex) of the code-conformance doctrine (approval_identity.analyzer). */
   doctrineDigest: string;
   /** The weakest analysis grade applied to any analyzed file, or `none`. */
   grade: AnalysisGradeLabel;
@@ -88,43 +99,39 @@ export interface CodeAnalysis {
   notices: number;
 }
 
-/**
- * spec_digest_reading — which reading of a spec file a lock record's per-spec
- * digests were taken in. `content`: the raw text, line endings normalized —
- * what every record written before format 3 carries (the field absent).
- * `design`: the spec's design view (code linkage and timestamps out) in
- * canonical form, so a sourcePath, a whitespace edit or a no-op re-save never
- * moves it.
- */
-export type SpecDigestReading = 'content' | 'design';
-
-/**
- * lock_reexpression — provenance on a lock record a tool carried into a newer
- * reading after PROVING the design is the one approved (its own earlier
- * identity, recomputed over the tree as it stands, matched), rather than a
- * human re-approving it. Who approved and when stay the human's.
- */
-export interface LockReexpression {
-  /** ISO-8601 time of the re-expression. */
-  at: string;
-  /** The gate algorithm the record carried before. */
-  fromAlgorithm: string;
-  /** The per-spec digest reading the record carried before. */
-  fromReading: SpecDigestReading;
-  /** The command that re-expressed it (e.g. `wairon upgrade`), never a person. */
-  by: string;
-}
-
 /** A project's approval state as seen from its own root. */
 export type ProjectApprovalState = 'approved' | 'drifted' | 'never';
 
-/** How a parent's lock pinned a member. */
-export type PinState = 'matches' | 'moved' | 'unpinned';
+/**
+ * input_debt_kind — what a project's build inputs owe beside an approval that
+ * holds: an external or referenced member with no pin, a use beyond a pin, a
+ * pack whose content no longer matches the inputs lock, a member whose own
+ * lock does not hold (under composition.requireApprovedMembers).
+ */
+export type InputDebtKind = 'unpinned' | 'unrecorded' | 'pack' | 'member';
 
 /**
- * project_approval — one project's approval state, computed at that project's
- * OWN root, so the answer is the same whichever root asked (status-agrees).
- * The family's pin tree is a list of these, the root's own entry first.
+ * input_debt — one thing a project's build inputs owe beside its approval:
+ * what, about which producer, pack or member, and the sentence every surface
+ * quotes. An approval with debts still holds; `wairon lock-check` refuses
+ * until each is cleared by the command its sentence names.
+ */
+export interface InputDebt {
+  kind: InputDebtKind;
+  /** The alias of the external or referenced member, the pack name, or the member key it concerns. */
+  subject: string;
+  /** For `unrecorded`: each use the pin does not hold, `<name>` or `<name>.<method>`. */
+  detail?: string[];
+  /** One sentence a verdict quotes: the cause and the command that clears it. */
+  sentence: string;
+}
+
+/**
+ * project_approval — one project's approval and build-input state, computed at
+ * that project's OWN root, so the answer is the same whichever root asked
+ * (status-agrees). The family's approvals are a list of these, the root's own
+ * entry first. Two separate questions: `state` says whether the approved
+ * design and policy still hold; `inputs` says what the build inputs owe.
  */
 export interface ProjectApproval {
   /** '' for the root the question was asked at, else the member's key. */
@@ -135,179 +142,44 @@ export interface ProjectApproval {
   parent?: string;
   /** The project's effective id, when it has a usable one. */
   projectId?: string;
+  /** Whether its own design and policy moved since its lock. Never moved by a release, a re-pin, a pack's content or a member's lock. */
   state: ProjectApprovalState;
-  /** Its composition subject: its own record's stateId, `<algorithm>:<digest>`. Absent when never. */
-  subject?: string;
-  /** Drifted only because the lock predates the stage-5 gate identity. */
-  upgraded?: boolean;
+  /** part | project. A part's state is its declaring project's, and it carries no inputs of its own. */
+  as?: MemberKind;
   /**
-   * Why the approval on record does not cover the project although its gate
-   * identity may match: its id moved since the approval, or a declared
-   * external was never pinned or is used beyond its pin. Set only on a
-   * drifted entry; status, lock-check and lock read the same entry.
+   * Why the approval on record does not cover the project although its
+   * approval identity matches: its project id moved since the approval. Set
+   * only on a drifted entry.
    */
   owed?: string;
+  /** On a drifted entry: the parts of its approval identity that moved (lock_record.movedParts). */
+  partsMoved?: string[];
+  /**
+   * Set when the record's `parts` do not break down its stateId
+   * (lock_record.partsProblem): why. They are ignored — they name no part —
+   * and every surface says so as a notice.
+   */
+  partsIgnored?: string;
   /**
    * Whether the project's own tree holds anything to approve, judged at its
    * own root by the shared predicate (holdsDesign): false only for an L0 with
    * nothing below it. Absent when the tree could not be read.
    */
   approvable?: boolean;
-  /** How the parent's lock pinned it; absent on the root. */
-  pinned?: PinState;
-  /** part | project (stage 8). A part's state is its declaring project's, and it has no subject of its own. */
-  as?: MemberKind;
-  /** A part's content digest (ScannedPart.contentDigest), recorded by the lock as its MemberPin. */
-  contentDigest?: string;
-  /** The commit a part or a referenced project member was read at, when known — provenance the lock records. */
-  commit?: string;
+  /** What the build inputs owe beside the approval. Empty when they hold. Never makes the state drifted. */
+  inputs: InputDebt[];
   /**
-   * Set when the identity no longer matches ONLY because the wairon release
-   * changed (family_validator.releaseVerdict): carried — approved, re-validated
-   * under this release — or not, drifted for exactly its findings. Never set
-   * together with upgraded.
+   * The id (ReleaseKey.id) of the project's own release key, computed at its
+   * own root: its lock record with the inputs lock beside it
+   * (LockRecord.releaseKey), its own `members` included. What a family root's
+   * lock records for a direct project member. Absent without a lock record,
+   * and on a part's entry.
    */
-  release?: ReleaseVerdict;
-  /** On a drifted entry whose record carries gate parts: the inputs that moved (lock_record.movedGateParts). */
-  inputsMoved?: string[];
-  /**
-   * Set when the record's gateParts do not break down its stateId
-   * (lock_record.partsProblem): why. They are ignored — they name no input
-   * and carry no approval over — and every surface says so as a notice.
-   */
-  partsIgnored?: string;
-  /**
-   * Set when the record's release stamp is missing, no wairon version or
-   * newer than the running release (lock_record.stampProblem) and no release
-   * verdict already names it: every surface reports it as a notice, and
-   * `wairon lock` replaces the stamp. Never decides the state on its own.
-   */
-  stampProblem?: string;
+  releaseKey?: string;
 }
 
-/**
- * release_verdict — an approval whose gate identity moved only because the
- * wairon release's built-in design doctrine did, judged by re-validating the
- * approved design under the current rules instead of by digest.
- */
-export interface ReleaseVerdict {
-  /** The release the approval was taken under (the record's validatorVersion). */
-  from: string;
-  /** The release that re-validated it. */
-  to: string;
-  /** True when the re-validation is clean at the --ci standard: the approval carries over. */
-  carried: boolean;
-  /** How many findings fail the --ci standard; 0 when carried. */
-  count?: number;
-  /** The first few of them, `CODE [spec] message`. */
-  findings?: string[];
-  /**
-   * Set on a verdict that is not carried because the change of the release
-   * cannot be judged by re-validation at all — the record cannot prove the
-   * project's own inputs unchanged — as one sentence naming why. count and
-   * findings are absent then.
-   */
-  reason?: string;
-}
-
-/**
- * release_verdict.staleSentence — the one sentence every surface shows for a
- * verdict that is not carried: its reason when it has one, else the findings
- * the new release reports in the approved design. Pure.
- */
-export function staleReleaseSentence(verdict: ReleaseVerdict): string {
-  if (verdict.reason) return verdict.reason;
-  const findings = verdict.findings ?? [];
-  const more = (verdict.count ?? 0) > findings.length ? '; …' : '';
-  return `It was approved under wairon ${verdict.from}, and the new release (${verdict.to}) finds ${verdict.count ?? 0} issue(s) in the approved design: ${findings.join('; ')}${more}.`;
-}
-
-/** lock_restamp — provenance of a release stamp refreshed by `wairon lock` without a re-approval. */
-export interface LockRestamp {
-  at: string;
-  fromVersion: string;
-  toVersion: string;
-  by: string;
-  /**
-   * The composition subject of the human approval this restamp carried over
-   * (kept through every later restamp): what a parent pins of this project,
-   * so a restamp never reads as a re-approval one level up.
-   */
-  subject?: string;
-}
-
-/** The first wairon release that records gate parts on every lock it writes. */
-export const GATE_PARTS_SINCE = '5.1.1-dev.111';
-
-/** The gate parts every identity carries (`network` only when one is declared). */
-const CORE_GATE_PARTS = ['composition', 'contracts', 'design', 'members', 'packs', 'release', 'rules'];
-
-/**
- * lock_record.approvalSubject — the composition subject this record's
- * APPROVAL stands for: the subject its restamp kept, else its own stateId,
- * `<algorithm>:<digest>`. What a parent's identity and pin read of it. Pure.
- */
-export function approvalSubject(record: { stateId: { algorithm: string; digest: string }; restamped?: { subject?: string } }): string {
-  const kept = record.restamped?.subject;
-  return typeof kept === 'string' && kept !== '' ? kept : `${record.stateId.algorithm}:${record.stateId.digest}`;
-}
-
-/** How a record's release stamp reads against the running release. */
-export type ReleaseStampReading = 'older' | 'same' | 'newer' | 'invalid';
-
-/** A wairon version: X.Y.Z with an optional pre-release suffix. */
-const WAIRON_VERSION_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
-
-/**
- * lock_record.releaseStampAgainst — how a record's validatorVersion compares
- * with the running release: older, same, newer, or invalid when it is absent
- * or no wairon version. Pure.
- */
-export function releaseStampAgainst(record: { validatorVersion?: unknown }, running: string): ReleaseStampReading {
-  const stamp = record.validatorVersion;
-  if (typeof stamp !== 'string' || !WAIRON_VERSION_RE.test(stamp)) return 'invalid';
-  if (stamp === running) return 'same';
-  if (isNewerVersion(running, stamp)) return 'newer';
-  return isNewerVersion(stamp, running) ? 'older' : 'same';
-}
-
-/**
- * lock_record.stampProblem — the clause every surface reports for a release
- * stamp this wairon cannot stand behind (none, no wairon version, or newer
- * than `running`), or null when it is a valid stamp no newer than the running
- * release. The identity decides the approval; the stamp only says which
- * release last verified it, so it is named rather than kept in silence, and
- * `wairon lock` replaces it. Pure.
- */
-export function releaseStampProblem(record: { validatorVersion?: unknown }, running: string): string | null {
-  const reading = releaseStampAgainst(record, running);
-  if (reading === 'older' || reading === 'same') return null;
-  const stamp = record.validatorVersion;
-  if (reading === 'newer') return `its release stamp says wairon ${String(stamp)} took it, a newer release than this one (${running})`;
-  return typeof stamp === 'string' && stamp !== ''
-    ? `its release stamp "${stamp}" is no wairon version`
-    : 'it carries no release stamp';
-}
-
-/**
- * lock_record.carriedNotice — the notice beside an approval an OLDER wairon
- * release recorded while the running release judges the design by the same
- * rules (no release verdict: the release gate part did not move, so nothing
- * was re-validated or restamped). Said once, so a team that just upgraded
- * reads which release took the record and that it still holds. Empty when the
- * stamp is not older than `running`, when the project's own approval is not
- * holding, or when a release verdict or a stamp problem already speaks for
- * the release. Pure.
- */
-export function sameRulesNotice(
-  record: { validatorVersion?: unknown },
-  own: Pick<ProjectApproval, 'state' | 'release' | 'stampProblem'> | undefined,
-  running: string,
-): string {
-  if (!own || own.state !== 'approved' || own.release || own.stampProblem !== undefined) return '';
-  if (releaseStampAgainst(record, running) !== 'older') return '';
-  return ` Notice: approved under wairon ${String(record.validatorVersion)}; this release (${running}) judges the design by the same rules, so the approval carries over as it is.`;
-}
+/** The parts every approval identity has (`network` only when one is declared). */
+const CORE_APPROVAL_PARTS = ['composition', 'design', 'rules', 'selections'];
 
 /**
  * lock_record.missingTreeSentence — the sentence for a record that approved
@@ -323,70 +195,66 @@ export function missingTreeSentence(record: { specs?: Record<string, string>; lo
     + 'Fix: restore it from version control (`git checkout -- .wai/specs`); to retire the design on purpose, delete .wai/lock.json in the same change.';
 }
 
-/** Whether a valid stamp is at or after the first release that records gate parts. */
-export function stampRecordsGateParts(stamp: string): boolean {
-  return stamp === GATE_PARTS_SINCE || isNewerVersion(GATE_PARTS_SINCE, stamp);
-}
-
 /**
- * lock_record.partsProblem — why a record's gateParts do not break down the
- * stateId they sit beside, or null when they do or it carries none: a part
- * every identity has is missing; the stateId IS the current identity while a
- * part differs from the current one; or, under the same algorithm, the
- * stateId differs while no part does. Pure.
+ * lock_record.partsProblem — why a record's parts do not break down the
+ * stateId they sit beside, or null when they do: a part every identity has is
+ * missing; the stateId IS the current identity while a part differs from the
+ * current one; or, under the same algorithm, the stateId differs while no part
+ * does. A record `wairon upgrade` could not carry holds no parts and claims
+ * none. Pure.
  */
 export function gatePartsProblem(
-  record: { stateId: { algorithm: string; digest: string }; gateParts?: Record<string, string> },
+  record: { stateId: { algorithm: string; digest: string }; parts?: Record<string, string> },
   current: { algorithm: string; digest: string; parts?: Record<string, string> },
 ): string | null {
-  const parts = record.gateParts;
-  if (!parts) return null;
-  const missing = CORE_GATE_PARTS.filter((k) => typeof parts[k] !== 'string');
+  const parts = record.parts;
+  // A record that carries no parts names no moved part and claims none (an upgrade that could not carry it).
+  if (!parts || Object.keys(parts).length === 0) return null;
+  const missing = CORE_APPROVAL_PARTS.filter((k) => typeof parts[k] !== 'string');
   if (missing.length > 0) return `they lack the part(s) every identity has: ${missing.join(', ')}`;
   if (!current.parts) return null;
-  const differ = movedGateParts(record, current.parts) ?? [];
+  const differ = movedParts(record, current.parts);
   const sameAlgorithm = record.stateId.algorithm === current.algorithm;
   const same = sameAlgorithm && record.stateId.digest === current.digest;
   if (same && differ.length > 0) return `its stateId is the identity as it stands, yet its part(s) ${differ.join(', ')} differ from that identity's`;
-  if (!same && sameAlgorithm && differ.length === 0) return 'they say no input moved, yet its stateId is not the identity as it stands';
+  if (!same && sameAlgorithm && differ.length === 0) return 'they say no part moved, yet its stateId is not the identity as it stands';
   return null;
 }
 
-/** A record's gateParts when they break down its identity, else undefined (none, or ignored). */
-export function usableGateParts(
-  record: { stateId: { algorithm: string; digest: string }; gateParts?: Record<string, string> },
-  current: { algorithm: string; digest: string; parts?: Record<string, string> },
-): Record<string, string> | undefined {
-  return record.gateParts && gatePartsProblem(record, current) === null ? record.gateParts : undefined;
-}
-
-/** The words every verdict names a gate part by: what moved, said once. */
-export const GATE_PART_WORDS: Record<string, string> = {
+/** The words every verdict names an approval part by: what moved, said once. */
+export const APPROVAL_PART_WORDS: Record<string, string> = {
   design: 'the design itself (its own specs)',
-  release: "this wairon release's built-in design rules",
   rules: "the project's rule tuning or projectType",
-  packs: 'its extension packs (packs, profiles, languages, patterns)',
-  network: 'the network declaration',
   composition: '`composition`',
-  contracts: "a consumed contract's pin",
-  members: "a member's approval",
+  network: 'the network declaration',
+  selections: 'its pack selections',
 };
 
-/** The moved gate parts in words, joined: "the network declaration and `composition`". */
-export function describeGateParts(parts: readonly string[]): string {
-  const words = parts.map((p) => GATE_PART_WORDS[p] ?? p);
+/** The moved parts in words, joined: "the network declaration and `composition`". */
+export function describeApprovalParts(parts: readonly string[]): string {
+  const words = parts.map((p) => APPROVAL_PART_WORDS[p] ?? p);
   return words.length <= 1 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
 }
 
 /**
- * lock_record.movedGateParts — the gate parts that differ between a record's
- * gateParts and `current` (an input present on one side only counts as
- * moved), sorted; null when the record carries no gate parts. Pure.
+ * lock_record.movedParts — the names of the parts that differ between a
+ * record's `parts` and `current` (a part present on one side only counts as
+ * moved), sorted. Pure.
  */
-export function movedGateParts(record: { gateParts?: Record<string, string> }, current: Record<string, string> | undefined): string[] | null {
-  if (!record.gateParts || !current) return null;
-  const keys = new Set([...Object.keys(record.gateParts), ...Object.keys(current)]);
-  return [...keys].filter((k) => record.gateParts![k] !== current[k]).sort();
+export function movedParts(record: { parts?: Record<string, string> }, current: Record<string, string>): string[] {
+  const recorded = record.parts ?? {};
+  const keys = new Set([...Object.keys(recorded), ...Object.keys(current)]);
+  return [...keys].filter((k) => recorded[k] !== current[k]).sort();
+}
+
+/**
+ * What `wairon upgrade` did with an approval from an earlier major: carried it without a review, or could not.
+ * `cmd` is the command the hint names (`npx wairon` for a local install, which only the CLI knows).
+ */
+export function upgradeLine(fromFormat: number | string, carried: boolean, cmd = 'wairon'): string {
+  return carried
+    ? `\`${cmd} upgrade\` carried this approval over from an earlier wairon major (lock format ${fromFormat}) without a review.`
+    : `\`${cmd} upgrade\` could not carry this approval over from an earlier wairon major (lock format ${fromFormat}): it reads stale until the next \`${cmd} lock\`.`;
 }
 
 /**
@@ -400,37 +268,6 @@ export function approvalStamp(record: { lockedAt?: unknown; lockedBy?: ApproverI
   return `${at} by ${who}`;
 }
 
-/**
- * member_pin as a lock records one direct member (stage 8): a PROJECT
- * member's {as: project, project, subject, state, commit when known}, or a
- * PART's {as: part, contentDigest, commit when known, state approved} — a part
- * has no lock of its own, the parent's approval is its approval.
- */
-export function memberPinOf(member: ProjectApproval): MemberPin {
-  if (member.as === 'part') {
-    return {
-      as: 'part',
-      ...(member.contentDigest !== undefined ? { contentDigest: member.contentDigest } : {}),
-      ...(member.commit !== undefined ? { commit: member.commit } : {}),
-      state: 'approved',
-    };
-  }
-  return {
-    as: 'project',
-    ...(member.projectId !== undefined ? { project: member.projectId } : {}),
-    ...(member.subject !== undefined ? { subject: member.subject } : {}),
-    state: member.state,
-    ...(member.commit !== undefined ? { commit: member.commit } : {}),
-  };
-}
-
-/**
- * validation_result.designOnly — this result with every issue whose code is
- * one of analysis.codes removed, `valid` recomputed over what remains, and
- * `analysis` kept: the DESIGN half, which is what a lock gates on and
- * certifies. Pure; a result with no analysis answers itself unchanged. It
- * lives beside CodeAnalysis because the partition is that value's to draw.
- */
 /**
  * Whether a warning is waived from the --ci failure decision because it only
  * reflects a draft: the DRAFT_*_WARNING family always, UNUSED_COMPONENT in
@@ -453,9 +290,353 @@ export function ciBlockingIssues(result: ValidationResult): ValidationResult['is
   return result.issues.filter((i) => i.severity === 'error' || (i.severity === 'warning' && !isCiDraftWaivable(i)));
 }
 
+/**
+ * validation_result.designOnly — this result with every issue whose code is
+ * one of analysis.codes removed, `valid` recomputed over what remains, and
+ * `analysis` kept: the DESIGN half, which is what a lock gates on and
+ * certifies. Pure; a result with no analysis answers itself unchanged. It
+ * lives beside CodeAnalysis because the partition is that value's to draw.
+ */
 export function designOnly(result: ValidationResult): ValidationResult {
   if (!result.analysis) return result;
   const codeCodes = new Set(result.analysis.codes ?? []);
   const issues = result.issues.filter((i) => !codeCodes.has(i.code));
   return { ...result, issues, valid: issues.every((i) => i.severity !== 'error') };
+}
+
+// ---------------------------------------------------------------------------
+// lock_record — the commit-scoped lock record (.wai/lock.json) and its pure
+// methods. The value and what it answers are shared vocabulary: the lock store
+// (src/core/lockfile.ts) persists it, and the stage gate reads records out of
+// git objects and judges them, so neither reaches into the other for them.
+// ---------------------------------------------------------------------------
+
+/**
+ * lock_upgrade — provenance on a lock record `wairon upgrade` rewrote from an
+ * earlier wairon major's format instead of a human re-approving it: who
+ * approved and when stay the human's. Carried (the current identity written)
+ * only when the upgrade proved the approved design and policy unchanged;
+ * otherwise the old identity is kept, so the record reads stale until one
+ * `wairon lock`.
+ */
+export interface LockUpgrade {
+  /** ISO-8601 time the upgrade rewrote the record. */
+  at: string;
+  /** The wairon version that ran the upgrade; absent on a record an earlier build rewrote. */
+  by?: string;
+  /** The record format it was rewritten from (2 or 3 for a wairon 6 record). */
+  fromFormat: number;
+  /** What the upgrade compared: `specs`, and the parts it matched (or, for a record not carried, what did not). */
+  compared: string[];
+  /** Whether the approval was carried: true writes the current identity and its parts. */
+  carried: boolean;
+}
+
+export interface LockRecord {
+  /**
+   * The approval identity this lock certifies (algorithm `sha256+design+policy`),
+   * captured BEFORE the as-complete validation ran and confirmed unchanged
+   * immediately before the record was written.
+   */
+  stateId: StateId;
+  /** ISO-8601 lock timestamp. */
+  lockedAt: string;
+  /** The principal that authorized the lock (never a raw credential). */
+  lockedBy: ApproverIdentity;
+  /** wairon version that took the lock. Informational only: the release is no input of the approval. */
+  validatorVersion: string;
+  /**
+   * The DESIGN half of the as-complete validation captured at lock time
+   * (ValidationResult.designOnly); the code half is counted under `code`.
+   */
+  validationResult: { valid: boolean; errors: number; warnings: number; notices?: number };
+  /** Always 'ready'. The lock IS the human gate; there is no second state. */
+  status: 'ready';
+  /**
+   * THE APPROVAL: spec path (relative to the project root, POSIX separators; a
+   * part's under `members/<alias>/<path inside the part>`) → sha256 of that
+   * spec's design view in canonical form when approved. Sorted on write, so a
+   * re-lock shows one changed line per spec actually re-approved.
+   */
+  specs: Record<string, string>;
+  /** The record format: 4. Any other is refused by the lock store. */
+  format: number;
+  /**
+   * The digest of each half of the certified approval identity (StateId.parts):
+   * design, rules, composition, network (when declared) and selections. Lets a
+   * later check name the part that moved. Empty on a record `wairon upgrade`
+   * could not carry.
+   */
+  parts: Record<string, string>;
+  /** Present when `wairon upgrade` rewrote this record from an earlier wairon major's format. */
+  upgraded?: LockUpgrade;
+  /**
+   * The code-conformance results of the lock-time run with the analyzer that
+   * produced them — BESIDE the approval, never part of what it certifies.
+   */
+  code?: CodeAnalysis;
+  /**
+   * The project's effective id when this lock was taken (a defaulted one
+   * included). Validate reports PROJECT_ID_CHANGED when project.yaml later
+   * resolves to a different id.
+   */
+  projectId?: string;
+  /**
+   * The agent that RAN the lock on the approver's behalf (its own label,
+   * self-declared), when an agent ran it through sdd_lock.
+   */
+  lockedVia?: string;
+  /**
+   * The agent review the lock carried, when the settings required one: its
+   * summary without the report (neither the report nor the per-spec digests is
+   * committed here). A record written before this carried the digests too; it
+   * reads back the same, the extra key ignored.
+   */
+  review?: ReviewSummary;
+  /**
+   * A family root's EVIDENCE beside the approval, never part of it: each
+   * DIRECT PROJECT member's effective project id with the id of its own
+   * release key when the root locked (ProjectApproval.releaseKey). Keyed by
+   * project id, so an alias rename leaves it; a project rename re-keys it and
+   * a detach drops the entry, neither owing a re-lock. Absent on a project
+   * with no keyed project member.
+   */
+  members?: Record<string, string>;
+  /** For git-backed projects: the pushed commit the PR is at. */
+  commitSha?: string;
+  /** For git-backed projects: the compare/PR URL a human opens to merge. */
+  compareUrl?: string;
+}
+
+/**
+ * lock_record.releaseKey — the release key this record and these inputs carry:
+ * the record's stateId (algorithm and digest as one string) and the inputs'
+ * release digest (that of an empty inputs lock when there is none) and, on a
+ * family root, the record's `members` (each direct project member's own
+ * release key id; left out when the record has none), so a root's key changes
+ * when a member's does. Pure.
+ */
+export function releaseKey(record: Pick<LockRecord, 'stateId' | 'members'>, inputs?: InputsLock): ReleaseKey {
+  const members = record.members && Object.keys(record.members).length > 0 ? record.members : undefined;
+  return {
+    stateId: `${record.stateId.algorithm}:${record.stateId.digest}`,
+    inputs: releaseDigest(inputs ?? { externals: {}, packs: {} }),
+    ...(members ? { members: { ...members } } : {}),
+  };
+}
+
+/**
+ * The `members` evidence a family root's lock records from its direct
+ * members' approvals: each PROJECT member's effective project id with its own
+ * release key id. A part, a member with no lock record (no key) or no usable
+ * id is left out; undefined when no member has a key. Pure.
+ */
+export function lockMembers(approvals: readonly ProjectApproval[]): Record<string, string> | undefined {
+  const out: Record<string, string> = {};
+  for (const member of approvals) {
+    if (member.as === 'part' || !member.projectId || !member.releaseKey) continue;
+    out[member.projectId] = member.releaseKey;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/**
+ * Whether two lock-record `members` evidence maps differ (an absent map reads
+ * as empty). Pure.
+ */
+export function membersMoved(a?: Record<string, string>, b?: Record<string, string>): boolean {
+  const x = a ?? {};
+  const y = b ?? {};
+  const keys = new Set([...Object.keys(x), ...Object.keys(y)]);
+  for (const k of keys) if (x[k] !== y[k]) return true;
+  return false;
+}
+
+/** The one part of a lock's `parts` that is not policy: the design, judged spec by spec. */
+const DESIGN_PART = 'design';
+
+/**
+ * lock_record.heldBy — whether this record holds at the commit, judged from
+ * what was read there: every key of `specs` has a digest equal to the
+ * record's or is in `unchanged`, no own spec exists that the record does not
+ * name, and every policy part of `parts` equals the one computed or is in
+ * `policyUnchanged` (the digest-drift allowance: a newer build reading a key
+ * an older one ignored never un-releases a version). A key or part that only
+ * the allowance holds (its digest was computed and differs, its bytes or parsed
+ * fields did not change) is named in `allowed`; each one that fails is named in
+ * `problems`. Carries releaseKey(inputs) and the record's ratification. Pure.
+ */
+export function heldBy(
+  record: LockRecord,
+  commit: string,
+  digests: Readonly<Record<string, string>>,
+  unchanged: ReadonlySet<string>,
+  policy: Readonly<Record<string, string>>,
+  policyUnchanged: ReadonlySet<string>,
+  inputs?: InputsLock,
+): HeldVerdict {
+  const problems: string[] = [];
+  const allowed: string[] = [];
+  const has = (map: Readonly<Record<string, string>>, key: string): boolean => Object.prototype.hasOwnProperty.call(map, key);
+  // Every spec the record approved: equal, allowed by unchanged bytes, changed or removed.
+  for (const [key, approved] of Object.entries(record.specs)) {
+    if (has(digests, key)) {
+      if (digests[key] === approved) continue;
+      if (unchanged.has(key)) allowed.push(key);
+      else problems.push(`the spec ${key} changed since the lock`);
+    } else if (!unchanged.has(key)) {
+      problems.push(`the spec ${key} is gone since the lock`);
+    }
+  }
+  // Every own spec the commit holds that the record does not name.
+  const keys = new Set([...Object.keys(digests), ...unchanged]);
+  for (const key of [...keys].sort()) {
+    if (!has(record.specs, key)) problems.push(`the spec ${key} was added since the lock`);
+  }
+  // Every policy part: the record's, and any the commit now has that the record lacks.
+  for (const [part, approved] of Object.entries(record.parts).filter(([p]) => p !== DESIGN_PART)) {
+    if (has(policy, part)) {
+      if (policy[part] === approved) continue;
+      if (policyUnchanged.has(part)) allowed.push(part);
+      else problems.push(`the policy part ${part} moved since the lock`);
+    } else if (!policyUnchanged.has(part)) {
+      problems.push(`the policy part ${part} cannot be read at the commit`);
+    }
+  }
+  for (const part of Object.keys(policy)) {
+    if (part !== DESIGN_PART && !has(record.parts, part)) problems.push(`the policy part ${part} was added since the lock`);
+  }
+  return { holds: problems.length === 0, commit, key: releaseKey(record, inputs), ratified: lockRatified(record), allowed, problems };
+}
+
+/**
+ * Read a possibly-legacy `lockedBy` as an ApproverIdentity. Older records wrote
+ * a bare string (`local:someone`, `admin:master`); that says nothing about how
+ * the name was established, so it reads back as `legacy` rather than being
+ * guessed into a source it may not have had.
+ */
+export function normalizeApprover(value: unknown): ApproverIdentity {
+  if (value && typeof value === 'object' && typeof (value as ApproverIdentity).id === 'string') {
+    const v = value as ApproverIdentity;
+    const source: ApproverIdentity['source'] =
+      v.source === 'git' || v.source === 'hosted' || v.source === 'os' || v.source === 'agent' ? v.source : 'legacy';
+    return { id: v.id, ...(v.name ? { name: v.name } : {}), source };
+  }
+  return { id: typeof value === 'string' && value ? value : 'unknown', source: 'legacy' };
+}
+
+/**
+ * The lock record format this release reads and writes. A record naming a
+ * later one was written by a newer wairon, and an earlier one by an earlier
+ * wairon major: neither is read as something it is not.
+ */
+export const LOCK_FORMAT_CURRENT = 4;
+
+/** Whether a value is a map of string to string (a record's `specs` or `parts`). */
+function isDigestMap(value: unknown): value is Record<string, string> {
+  return value !== undefined && value !== null && typeof value === 'object' && !Array.isArray(value)
+    && Object.values(value).every((d) => typeof d === 'string');
+}
+
+/**
+ * A lock record's text read as a LockRecord, or the reason it is not one
+ * (LockRecordUnreadableError naming `file`): an editor's BOM is tolerated,
+ * a key named twice in one object, another format than 4, a missing stateId
+ * or a `specs`/`parts` that is no digest map are refused. Shared by the lock
+ * store (the file on disk) and the stage gate (a record read out of git
+ * objects). Pure.
+ */
+export function parseLockRecord(text: string, file: string): LockRecord {
+  const body = text.replace(/^﻿/, '');
+  if (body.trim() === '') throw new LockRecordUnreadableError(file, 'the file is empty');
+  let raw: unknown;
+  try {
+    raw = JSON.parse(body);
+  } catch (e) {
+    throw new LockRecordUnreadableError(file, `it is not valid JSON (${(e as Error).message})`);
+  }
+  // JSON.parse keeps the LAST of two equal keys: which one a reader keeps is
+  // the parser's accident, never the approver's decision — refused by path.
+  const duplicate = firstDuplicateKey(body);
+  if (duplicate !== null) {
+    throw new LockRecordUnreadableError(file, `it names the key "${duplicate}" twice (a conflict resolved by hand leaves this), so which of the two is the record cannot be told`);
+  }
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+    const what = raw === null ? 'null' : Array.isArray(raw) ? 'an array' : `a ${typeof raw}`;
+    throw new LockRecordUnreadableError(file, `it holds ${what}, not a lock record object`);
+  }
+  const record = raw as Partial<LockRecord> & Record<string, unknown>;
+  assertCurrentFormat(record, file);
+  if (!isDigestMap(record.specs)) throw new LockRecordUnreadableError(file, 'its "specs" is not a map of spec path to digest');
+  if (!isDigestMap(record.parts)) throw new LockRecordUnreadableError(file, 'its "parts" is not a map of approval part to digest');
+  if (record.members !== undefined && !isDigestMap(record.members)) throw new LockRecordUnreadableError(file, 'its "members" is not a map of member project id to release key id');
+  return normalizeRecord(record);
+}
+
+/** Refuse a record whose format is not this release's, or that records no approval identity. */
+function assertCurrentFormat(record: Partial<LockRecord> & Record<string, unknown>, file: string): void {
+  if (record.format !== undefined && (typeof record.format !== 'number' || !Number.isInteger(record.format) || record.format < 1)) {
+    throw new LockRecordUnreadableError(file, `its "format" is ${JSON.stringify(record.format)}, not a lock record format`);
+  }
+  if (typeof record.format === 'number' && record.format > LOCK_FORMAT_CURRENT) {
+    throw new LockRecordUnreadableError(file, `it is lock record format ${record.format}, written by a newer wairon (this release reads format ${LOCK_FORMAT_CURRENT}) — upgrade wairon to read it`);
+  }
+  const stateId = record.stateId as Partial<StateId> | undefined;
+  if (!stateId || typeof stateId !== 'object' || typeof stateId.algorithm !== 'string' || typeof stateId.digest !== 'string') {
+    throw new LockRecordUnreadableError(file, 'it records no approval identity ("stateId": {algorithm, digest}), so it is not a lock record');
+  }
+  // An earlier format was written by an earlier wairon major: `wairon upgrade` carries it into this release.
+  if (record.format === undefined || record.format < LOCK_FORMAT_CURRENT) {
+    throw new LockRecordUnreadableError(
+      file,
+      `it is lock record format ${record.format ?? 1}, written by an earlier wairon major (this release reads format ${LOCK_FORMAT_CURRENT})`,
+      'Run `wairon upgrade` to bring the project to this wairon; it carries the approval over without asking for a new one when the approved design and policy are unchanged.',
+    );
+  }
+}
+
+/**
+ * The path (`gateParts.release`) of the first key a JSON text names twice in
+ * one object, or null when none is. The text is valid JSON already (parsed
+ * before this runs), so a scan of strings and brackets is enough.
+ */
+export function firstDuplicateKey(text: string): string | null {
+  type Frame = { keys: Set<string> | null; expectKey: boolean; path: string; lastKey?: string };
+  const stack: Frame[] = [];
+  const pathOf = (frame: Frame | undefined, key: string): string => (frame && frame.path ? `${frame.path}.${key}` : key);
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '"') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== '"') j += text[j] === '\\' ? 2 : 1;
+      const top = stack[stack.length - 1];
+      if (top && top.keys && top.expectKey) {
+        const key = JSON.parse(text.slice(i, j + 1)) as string;
+        if (top.keys.has(key)) return pathOf(top, key);
+        top.keys.add(key);
+        top.lastKey = key;
+        top.expectKey = false;
+      }
+      i = j;
+    } else if (c === '{' || c === '[') {
+      const top = stack[stack.length - 1];
+      const segment = top ? (top.keys ? top.lastKey ?? '' : '[]') : '';
+      const path = top && segment ? pathOf(top, segment) : top?.path ?? '';
+      stack.push({ keys: c === '{' ? new Set<string>() : null, expectKey: c === '{', path });
+    } else if (c === '}' || c === ']') {
+      stack.pop();
+    } else if (c === ',') {
+      const top = stack[stack.length - 1];
+      if (top && top.keys) top.expectKey = true;
+    }
+  }
+  return null;
+}
+
+function normalizeRecord(raw: unknown): LockRecord {
+  const record = raw as LockRecord;
+  // A lockedAt that is no timestamp text is no timestamp: read as absent, so
+  // no verdict prints `approved undefined` or a number as a date.
+  const lockedAt = typeof (record as { lockedAt?: unknown }).lockedAt === 'string' ? record.lockedAt : '';
+  return { ...record, lockedAt, lockedBy: normalizeApprover((record as { lockedBy?: unknown }).lockedBy) };
 }

@@ -1,27 +1,25 @@
-import * as crypto from 'crypto';
+
 import { files } from '../io/index.js';
+import { WAIRON_VERSION } from '../config/defaults.js';
 import * as path from 'path';
-import { getHostedLookup, getProjectRoot, userCacheDir, getRequestParentReach, readsV5Forms, runWithProjectBinding, runWithProjectRoot, type HostedRecordLookup } from '../utils/fs.js';
+import { getHostedLookup, getProjectRoot, getRequestParentReach, runWithProjectBinding, runWithProjectRoot, type HostedRecordLookup } from '../utils/fs.js';
 // spec_validator: the owner's gate every selected project runs, and the gate
 // identity a member's lock is compared with.
-import {
-  validateProject,
-  validateDesign,
-  ownReachModel,
-  computeGateStateId,
-  type ProjectVerdict,
-  type ValidationIssue,
-  type ValidationOptions,
-  type ValidationResult,
+import type {
+  ProjectVerdict,
+  ValidationIssue,
+  ValidationOptions,
+  ValidationResult,
 } from './validation.js';
+import { validateProject } from './validation-memo.js';
+import { ownReachModel, computeApprovalId } from './spec-validator.js';
 // validator_core_adapter and validator_surfaces_adapter: every name this
 // workflow takes from another subsystem lands on the adapter's own module.
 import {
   projectFamily,
   loadProjectConfig,
   readLockRecord,
-  approvalRecord,
-  diffAgainstApproval,
+  readInputsLock,
   loadProjectExtensions,
   packManifest,
   loadSubsystemSpecs,
@@ -32,29 +30,31 @@ import {
   loadTypeSpecs,
   resolveChainingParent,
   resolveProjectExports,
+  resolveReference,
 } from './adapters/validator-core.js';
-import { getExternalsStatus, listPinnedExternals, memberStatuses, unrecordedUses } from './adapters/validator-surfaces.js';
+import type { ReferenceAnswer } from '../models/references.js';
+import type { PinnedExternal } from '../models/specs.js';
+import { getExternalsStatus, listPinnedExternals, lockedPacks, memberStatuses, unrecordedUses } from './adapters/validator-surfaces.js';
+import { packContents } from './rules/approval-identity.js';
 import { dependencyCycles, declaredExternals, declaredMembers, familyNode, keyIn, relationHealth, type AuthoredReference, type ExternalStatus, type ProjectFamily, type ProjectNode, type ProjectRelations } from '../models/index.js';
-import { admits, projectIdentity, rangeProblem, requiredPolicies, type PackRequirement, type PackSelection, type ProjectConfig } from '../models/project.js';
+import { admits, effectiveProjectId, projectIdentity, rangeProblem, requiredPolicies, type PackRequirement, type PackSelection, type ProjectConfig } from '../models/project.js';
 import { packSettings, type PackSettings } from '../models/pack-impact.js';
 import type { LoadedExtensions } from './extensions.js';
 import type { IssueSeverity } from './rules/types.js';
-import type { StateId } from './statehash.js';
-import {
-  approvalSubject, ciBlockingIssues, describeGateParts, designOnly, gatePartsProblem, movedGateParts, releaseStampAgainst, releaseStampProblem, stampRecordsGateParts,
-  usableGateParts, GATE_PARTS_SINCE, type PinState, type ProjectApproval, type ReleaseVerdict,
-} from '../models/lock.js';
-import { WAIRON_VERSION } from '../config/defaults.js';
+import { describeApprovalParts, gatePartsProblem, movedParts, releaseKey, type InputDebt, type ProjectApproval } from '../models/lock.js';
 import type { NetworkDeclaration } from '../models/project.js';
 import type { ReachFinding, ReachModel } from '../models/reach.js';
 // reach_model_projector and network_arbiter: the family's reach model and its
 // network verdicts — pure, over the models each project's own gate projected.
 import { compose as composeReach } from './rules/reach-model-projector.js';
 import { judge as judgeNetwork, familyCodes } from './rules/network-arbiter.js';
-import { ownGet, ownHas } from '../utils/own.js';
+import { ownGet } from '../utils/own.js';
+// stage_gate: the version each staged external's producer holds at its stage, resolved offline before the comparison.
+import { StageGate } from '../validator/stages.js';
+import { releaseKeyId, type ProducerStageVersion } from '../models/stages.js';
 
 /** A project's lock record, as the core adapter reads one. */
-type LockRecord = NonNullable<ReturnType<typeof approvalRecord>>;
+type LockRecord = NonNullable<ReturnType<typeof readLockRecord>>;
 
 // ---------------------------------------------------------------------------
 // family_validator — the family run (stage 4).
@@ -96,6 +96,8 @@ const FAMILY_SEVERITY: Record<string, IssueSeverity> = {
   // The advisory live comparison (advise): printed and counted, never part of a failure decision.
   EXTERNAL_LIVE_INCOMPATIBLE: 'warning',
   EXTERNAL_LIVE_UNCOMPARED: 'notice',
+  // A staged external naming a stage its producer's ladder does not have: the pin is refused, the live comparison cannot run.
+  EXTERNAL_STAGE_UNKNOWN: 'warning',
   MEMBER_NOT_FOUND: 'error',
   PROJECT_ID_COLLISION: 'error',
   PROJECT_DEPENDENCY_CYCLE: 'warning',
@@ -124,6 +126,9 @@ const FAMILY_SEVERITY: Record<string, IssueSeverity> = {
   // site: the project's own gate leaves that judgement to the family run.
   UNUSED_LINT_ALLOW: 'warning',
 };
+
+/** The id the L0 system spec goes by in a finding. */
+const SYSTEM_SPEC_ID = 'system';
 
 /** The ceiling a run may read up to: none (the explicit local walk), or a root and whether the caller narrowed it. */
 type Ceiling = { topRoot: string; narrowed: boolean } | null;
@@ -196,6 +201,14 @@ function depthOf(family: ProjectFamily, node: ProjectNode): number {
   return depth;
 }
 
+/** Whether the node is a path external, or was read below one: a live node of the scan, never a member. */
+function underPathExternal(family: ProjectFamily, node: ProjectNode): boolean {
+  for (let at: ProjectNode | null = node; at; at = at.parent === undefined ? null : familyNode(family, at.parent)) {
+    if (at.pathExternal !== undefined) return true;
+  }
+  return false;
+}
+
 /** One selected project, and the subsystem scope its own gate runs with. */
 interface Selected {
   node: ProjectNode;
@@ -210,7 +223,9 @@ interface Selected {
  */
 function selectProjects(family: ProjectFamily, options: ValidationOptions): Selected[] {
   const limit = options.memberDepth ?? Infinity;
-  const nodes = family.nodes.filter((n) => depthOf(family, n) <= limit);
+  // A path external, and anything read below one, is no member: the owner's own gate judges its
+  // uses of it, and its own findings are its own gate's — never a selection entry here.
+  const nodes = family.nodes.filter((n) => depthOf(family, n) <= limit && !underPathExternal(family, n));
   const scope = options.scopeSubsystem;
   if (!scope) return nodes.map((node) => ({ node }));
   const member = nodes.find((n) => n.namespace !== '' && (scope === n.namespace || scope.startsWith(`${n.namespace}::`)));
@@ -395,6 +410,11 @@ export function run(options: ValidationOptions): ValidationResult {
   issues.splice(0, issues.length, ...paired);
   // Step 11: the family checks over the root's graph, narrowed to the selection.
   issues.push(...within(root, ceiling, () => checkMembers(narrowed(family, selected))));
+  // A project whose own gate reported its use loop (PROJECT_USE_CYCLE) is not told the same loop again.
+  const useLoops = new Set(issues.filter((i) => i.code === 'PROJECT_USE_CYCLE').map((i) => i.project ?? ''));
+  for (let i = issues.length - 1; i >= 0; i--) {
+    if (issues[i].code === 'PROJECT_DEPENDENCY_CYCLE' && useLoops.has(issues[i].project ?? '')) issues.splice(i, 1);
+  }
   // Step 10: the governance checks — each requiring project's requirements against the members below it.
   issues.push(...within(root, ceiling, () => checkPolicies(narrowed(family, selected))));
   // Step 12: the reachability and network checks only the family can make. At
@@ -464,31 +484,65 @@ function staleTail(status: ExternalStatus): string {
     : '';
 }
 
-/** Step 7 of compose: one external's status as findings on the consumer. */
-function judgeExternal(status: ExternalStatus, project: string, config: ProjectConfig | null): ValidationIssue[] {
+/** A hosted, git or staged producer holding no pin: never pinned, or its lock entry's snapshot file missing or unreadable. */
+function holdsNoPin(status: ExternalStatus): boolean {
+  return !status.pinned && (status.sourceKind === 'git' || status.sourceKind === 'hosted' || status.stage !== undefined);
+}
+
+/** A version as a finding names it: its commit (short) or `v<number>`. */
+function versionName(version: string | undefined): string {
+  if (version === undefined) return 'no version';
+  return /^[0-9a-f]{40,64}$/i.test(version) ? version.slice(0, 12) : version;
+}
+
+/**
+ * What a staged external's finding says of its stage: the stage, the version
+ * its pin records, the one its stage holds now and the reason its producer
+ * recorded for promoting that version past incompatible consumers; '' for an
+ * unstaged external.
+ */
+function stageTail(status: ExternalStatus): string {
+  if (status.stage === undefined) return '';
+  const reason = status.overrideReason !== undefined ? ` Its producer promoted that version past incompatible consumers: "${status.overrideReason}".` : '';
+  return ` It pins the stage "${status.stage}": the pin records ${versionName(status.pinnedVersion)}, the stage holds ${versionName(status.liveVersion)} now.${reason}`;
+}
+
+/** EXTERNAL_STAGE_UNKNOWN's sentence for a staged external whose producer's ladder lacks its stage. */
+function stageUnknownMessage(who: string, version: ProducerStageVersion): string {
+  return `${who} pins the stage "${version.stage}", which its producer cannot answer: ${version.problem ?? 'its ladder has no such stage'}. `
+    + 'Name one of the producer\'s stages in its declaration, or none to read its dev design; until then it cannot be pinned or compared.';
+}
+
+/** Step 8 of compose: one external's status as findings on the consumer; a staged one's version beside it. */
+function judgeExternal(status: ExternalStatus, project: string, config: ProjectConfig | null, version?: ProducerStageVersion): ValidationIssue[] {
   const out: (ValidationIssue | null)[] = [];
   const who = `the external "${status.alias}" (project "${status.project}")`;
+  // A staged external whose producer's ladder lacks its stage: one EXTERNAL_STAGE_UNKNOWN, never unavailable.
+  if (version?.unknownStage) {
+    const issue = finding(config, 'EXTERNAL_STAGE_UNKNOWN', stageUnknownMessage(who, version), project, SYSTEM_SPEC_ID);
+    return issue ? [{ ...issue, at: status.alias }] : [];
+  }
   const broken = status.uses.filter(isBroken);
   for (const use of broken) {
     const fix = use.state === 'renamed' || use.detail?.includes('follow the rename') ? 'Follow the rename in the uses' : 'Adapt the uses';
     out.push(finding(config, 'EXTERNAL_INCOMPATIBLE',
-      `${named(project)} uses ${useName(use)} of ${who}, which ${howMoved(use)}. ${fix}, then re-pin (\`wairon externals pin ${status.alias}\`).`,
+      `${named(project)} uses ${useName(use)} of ${who}, which ${howMoved(use)}.${stageTail(status)} ${fix}, then re-pin (\`wairon externals pin ${status.alias}\`).`,
       project));
   }
   if (broken.length === 0 && (status.drifted || (status.staleFacts?.length ?? 0) > 0)) {
+    const moved = status.stage !== undefined
+      ? `The stage "${status.stage}" of ${who} holds ${versionName(status.liveVersion)} now, while ${named(project)} pins ${versionName(status.pinnedVersion)}; nothing ${named(project)} uses changed.`
+      : `The producer of ${who} changed since ${named(project)} pinned it, but nothing ${named(project)} uses changed.`;
     out.push(finding(config, 'EXTERNAL_DRIFTED',
-      `The producer of ${who} changed since ${named(project)} pinned it, but nothing ${named(project)} uses changed.${staleTail(status)} Re-pin when convenient (\`wairon externals pin ${status.alias}\`).`,
+      `${moved}${staleTail(status)} Re-pin when convenient (\`wairon externals pin ${status.alias}\`).`,
       project));
   }
-  // Never pinned at all: one finding for the external, never a warning per use —
-  // a composed gate that cannot tell what the design was judged against fails.
-  const neverPinned = status.pinnedDigest === undefined ? status.uses.filter((u) => u.state === 'unlocked') : [];
-  if (neverPinned.length > 0) {
-    out.push(finding(config, 'EXTERNAL_UNPINNED',
-      `${named(project)} uses ${neverPinned.map(useName).join(', ')} of ${who}, which was never pinned: nothing records what its design is judged against, so a producer change that breaks it cannot be told. Pin it (\`wairon externals pin ${status.alias}\`) — and \`wairon lock\` refuses until it is.`,
-      project));
-  }
-  for (const use of status.uses.filter((u) => u.state === 'unavailable' || (u.state === 'unlocked' && !neverPinned.includes(u)))) {
+  // An external holding no pin (never pinned, or its snapshot file missing or
+  // unreadable) gets no finding here: the owner's gate (project-boundaries)
+  // reports it once as EXTERNAL_UNPINNED, so the composition reports neither a
+  // second one nor its uses as unavailable.
+  if (holdsNoPin(status)) return out.filter((f): f is ValidationIssue => f !== null);
+  for (const use of status.uses.filter((u) => u.state === 'unavailable' || u.state === 'unlocked')) {
     const why = use.detail ?? (use.state === 'unlocked' ? 'used now, but not in the lock' : 'nothing to compare');
     out.push(finding(config, 'EXTERNAL_CHECK_UNAVAILABLE',
       `${named(project)}'s use of ${useName(use)} of ${who} could not be compared with the producer: ${why}. This is never a pass.`,
@@ -506,38 +560,45 @@ function judgeExternal(status: ExternalStatus, project: string, config: ProjectC
  * An external whose producer is out of reach is returned as not selected.
  */
 export function compose(project: string): ExternalComposition {
-  // Step 1: each external compared at signature level with its live producer.
-  const statuses = getExternalsStatus();
-  // Step 2: the bound project's own severity overrides.
+  // Step 1: offline, the version each staged external's producer holds at its stage now.
+  const versions = new StageGate().producerVersions(true);
+  // Step 2: each external compared at signature level with its live producer — a staged one with that version.
+  const statuses = getExternalsStatus(undefined, versions);
+  // Step 3: the bound project's own severity overrides.
   const config = configOrNull();
   const findings: ValidationIssue[] = [];
   const notSelected: string[] = [];
-  // Step 3: each external, in declaration order.
+  // Step 4: each external, in declaration order.
   for (const status of statuses) {
-    // Step 4: is the producer out of reach?
+    // Step 5: is the producer out of reach?
     if (status.outOfReach) {
-      // Steps 5-6: not selected — no finding, the run did not reach it.
+      // Steps 6-7: not selected — no finding, the run did not reach it.
       notSelected.push(status.alias);
       continue;
     }
-    // Steps 7-8: the status as findings.
-    findings.push(...judgeExternal(status, project, config));
+    // Steps 8-9: the status as findings.
+    findings.push(...judgeExternal(status, project, config, versions.find((v) => v.alias === status.alias)));
   }
-  // Step 9.
+  // Step 10.
   return { findings, notSelected };
 }
 
 /**
- * ifamily_validator.unpinned — the bound project's declared externals (and
- * referenced project members) never pinned: no entry in its externals lock,
- * so nothing records what its design is judged against. A part is no
- * producer and is left out. Reads the bound root's own files; writes nothing.
+ * ifamily_validator.unpinned — the bound project's declared externals and
+ * referenced project members with a hosted or git source that hold no pin,
+ * each with its problem: never pinned (no lock entry), or a lock entry whose
+ * snapshot file is missing or unreadable. A path external (`../x`) is read
+ * live and never pinned, and a part is no producer: both are left out. Reads
+ * the bound root's pinned inputs as the one reference resolver decides them;
+ * writes nothing.
  */
-export function unpinned(): string[] {
+export function unpinned(): PinnedExternal[] {
   // Step 1: the parts — no producer, nothing to pin.
   const parts = new Set(projectFamily().nodes.find((n) => n.namespace === '')?.parts.map((p) => p.alias) ?? []);
-  // Steps 2-3: every declared alias without a lock entry.
-  return listPinnedExternals().filter((p) => !parts.has(p.alias) && p.entry === undefined).map((p) => p.alias);
+  // Step 2: the pinned inputs, lock-gated: only hosted and git producers are listed.
+  const pinned = listPinnedExternals();
+  // Step 3: every one holding no pin, with its problem.
+  return pinned.filter((p) => !parts.has(p.alias) && (p.entry === undefined || p.snapshot === undefined));
 }
 
 /**
@@ -552,43 +613,49 @@ export function unrecorded(): Record<string, string[]> {
 
 /**
  * ifamily_validator.implementsProblem — what `validate` would say of a
- * contract declaring `implements: <ref>`, read without writing it: an
- * undeclared alias, a name the producer's table (a member's live one, or the
- * external's pin) does not export, or one exported for calling rather than
- * with role implement — one sentence prefixed with its code; null when it
- * names an extension point or cannot be judged here (no pin yet).
+ * contract declaring `implements: <ref>`, read without writing it, from the
+ * one reference resolver's answer: an undeclared alias, a name the producer
+ * (a member's live table, a pin, a foreign snapshot) does not export, or one
+ * exported for calling rather than with role implement — one sentence
+ * prefixed with its code; null when it names an extension point or cannot be
+ * judged here (a part's alias, or an alias outside or holding no pin).
  */
 export function implementsProblem(ref: string): string | null {
-  // Step 1: alias and public name.
-  const [alias, name] = ref.split('::');
-  if (name === undefined || ref.split('::').length !== 2) return null;
-  // Step 2: the member aliases.
-  const root = projectFamily().nodes.find((n) => n.namespace === '');
-  const memberKey = root?.aliases.get(alias);
-  // Step 3: the pinned externals.
-  const pinned = listPinnedExternals().find((p) => p.alias === alias);
-  let role: string | undefined;
-  let found = false;
-  if (pinned?.snapshot) {
-    const entry = pinned.snapshot.interfaces.find((e) => e.id === name);
-    found = entry !== undefined || (pinned.snapshot.exportedTypes ?? []).some((t) => t.id === name);
-    role = entry ? (entry.role ?? 'call') : undefined;
-  } else if (memberKey !== undefined) {
-    // Step 4: a member's live table.
-    const entry = resolveProjectExports(memberKey || undefined).entries.find((e) => e.publicName === name);
-    found = entry !== undefined;
-    role = entry?.kind === 'component' ? (entry.role ?? 'call') : undefined;
-  } else if (pinned) {
-    // Declared, never pinned: nothing to judge against yet.
-    return null;
-  } else {
-    // Step 5: no member, no external.
-    return `EXTERNAL_UNDECLARED: "${alias}" is none of this project's members or externals — declare the project it means, then write \`${alias}::${name}\`.`;
+  // Step 1: alias and public name; a reference without `::` names no other project.
+  const at = ref.indexOf('::');
+  if (at <= 0) return null;
+  const alias = ref.slice(0, at);
+  const name = ref.slice(at + 2);
+  // Step 2: the one resolver's answer, as a contract.
+  const answer = resolveReference(ref, 'component');
+  // Steps 3-4: decide from the answer.
+  return implementsVerdict(answer, ref, alias, name);
+}
+
+/** implementsProblem step 3: the problem the resolver's answer says, or null. */
+function implementsVerdict(answer: ReferenceAnswer, ref: string, alias: string, name: string): string | null {
+  switch (answer.binding) {
+    case 'unresolved':
+      // A part's alias is the scan's unresolved-reference finding's, with its hint.
+      if (answer.alias !== undefined) return null;
+      return `EXTERNAL_UNDECLARED: "${alias}" is none of this project's members or externals — declare the project it means, then write \`${alias}::${name}\`.`;
+    case 'unexported':
+      return `EXTERNAL_NOT_EXPORTED: "${alias}" exports no public name "${name}" this project may see — implement a name it exports with role implement.`;
+    case 'exported': {
+      const role = exportedRole(answer);
+      if (role === 'implement') return null;
+      return `EXTERNAL_NOT_EXPORTED: "${ref}" is exported for consumers to call (role ${role ?? 'type'}), not as an extension point — \`implements\` names an entry exported with role implement.`;
+    }
+    default:
+      // Outside, unpinned or ambiguous: not judged here (EXTERNAL_UNPINNED is the owner's gate's).
+      return null;
   }
-  if (!found) return `EXTERNAL_NOT_EXPORTED: "${alias}" exports no public name "${name}" this project may see — implement a name it exports with role implement.`;
-  if (role !== 'implement') return `EXTERNAL_NOT_EXPORTED: "${ref}" is exported for consumers to call (role ${role ?? 'type'}), not as an extension point — \`implements\` names an entry exported with role implement.`;
-  // Step 6.
-  return null;
+}
+
+/** The role an exported answer's entry carries: the live export's, else the pinned or foreign contract entry's; undefined for a type. */
+function exportedRole(answer: ReferenceAnswer): string | undefined {
+  if (answer.source === 'live' || answer.source === 'own') return answer.export?.kind === 'component' ? (answer.export.role ?? 'call') : undefined;
+  return answer.entry ? (answer.entry.role ?? 'call') : undefined;
 }
 
 // ---- the advisory live comparison ------------------------------------------
@@ -647,17 +714,24 @@ function uncomparedReason(status: ExternalStatus): string {
   return [...new Set(reasons)].join('; ') || 'the live producer could not be read';
 }
 
-/** An advisory finding at the bound project's severity; null when it turned the code off. */
-function advisory(config: ProjectConfig | null, code: string, message: string): ValidationIssue | null {
-  const issue = finding(config, code, message, '');
+/**
+ * An advisory finding at the bound project's severity; null when it turned the code off. It is about
+ * one external, which the project declares in its project.yaml and no single spec holds, so it sits
+ * on the L0 system spec at the external's alias.
+ */
+function advisoryAt(config: ProjectConfig | null, code: string, message: string, alias: string): ValidationIssue | null {
+  const issue = finding(config, code, message, '', SYSTEM_SPEC_ID);
   if (!issue) return null;
   const { project: _own, ...rest } = issue;
-  return { ...rest, advisory: true };
+  return { ...rest, at: alias, advisory: true };
 }
 
-/** Steps 5-11 for one external: its health as at most one advisory finding. */
-function adviseOn(status: ExternalStatus, family: ProjectFamily, config: ProjectConfig | null): ValidationIssue | null {
+/** Steps 6-12 for one external: its health as at most one advisory finding; a staged one's version beside it. */
+function adviseOn(status: ExternalStatus, family: ProjectFamily, config: ProjectConfig | null, version?: ProducerStageVersion): ValidationIssue | null {
   const who = `the external "${status.alias}" (project "${status.project}")`;
+  const advisory = (code: string, message: string): ValidationIssue | null => advisoryAt(config, code, message, status.alias);
+  // Step 11 (a staged external whose producer's ladder lacks its stage): EXTERNAL_STAGE_UNKNOWN, read from the version, never uncompared.
+  if (version?.unknownStage) return advisory('EXTERNAL_STAGE_UNKNOWN', stageUnknownMessage(who, version));
   switch (relationHealth(status)) {
     case 'incompatible': {
       // Step 6: what moved, who uses it, the fix.
@@ -665,17 +739,29 @@ function adviseOn(status: ExternalStatus, family: ProjectFamily, config: Project
       const users = [...new Set(broken.flatMap((u) => specsUsing(family, status.alias, u.publicName)))].sort();
       const renamed = broken.some((u) => u.state === 'renamed' || u.detail?.includes('follow the rename'));
       const bindings = bindingModulesOf(users);
-      return advisory(config, 'EXTERNAL_LIVE_INCOMPATIBLE',
+      // A path external is read live and never pinned: there is no pin to refresh, only the uses to adapt.
+      if (!status.pinned && (status.sourceKind === 'family' || status.sourceKind === 'path')) {
+        return advisory('EXTERNAL_LIVE_INCOMPATIBLE',
+          `${who} is read live, and its producer no longer fits this project's uses: ${broken.map(movedUse).join('; ')}. `
+          + `Used by ${users.length ? users.map((s) => `"${s}"`).join(', ') : 'this project\'s references'}. `
+          + (bindings.length ? `Binding module(s) declared there: ${bindings.map((b) => `"${b}"`).join(', ')} — follow the move there too. ` : '')
+          + `Adapt the uses${renamed ? ' (follow the rename: edit them to the new name)' : ''}; it is never pinned, so there is nothing to re-pin.`);
+      }
+      return advisory('EXTERNAL_LIVE_INCOMPATIBLE',
         `${who} moved in its live producer since it was pinned: ${broken.map(movedUse).join('; ')}. `
         + `Used by ${users.length ? users.map((s) => `"${s}"`).join(', ') : 'this project\'s references'}. `
         + (bindings.length
           ? `Binding module(s) declared there: ${bindings.map((b) => `"${b}"`).join(', ')} — compared with the pin, not the live producer, so ${bindings.length === 1 ? 'it draws' : 'they draw'} BINDING_DRIFT once the re-pin lands; follow the move there too. `
           : '')
+        + `${stageTail(status).trimStart()}${status.stage !== undefined ? ' ' : ''}`
         + `Adapt the uses${renamed ? ' (follow the rename: edit them to the new name — validate then reports the new name as not in the pin until the re-pin records it)' : ''}, then re-pin with ${repin(status.alias)}. Advisory: the pin still gates.`);
     }
     case 'drifted': {
-      // Step 8: nothing used moved — a used verb whose wire route moved is a break, judged above.
-      return advisory(config, 'EXTERNAL_DRIFTED', `The live producer of ${who} moved since it was pinned, but nothing this project uses changed.${staleTail(status)} Re-pin when convenient (${repin(status.alias)}).`);
+      // Step 9: nothing used moved — a used verb whose wire route moved is a break, judged above. A staged one: its stage holds another version.
+      if (status.stage !== undefined) {
+        return advisory('EXTERNAL_DRIFTED', `The stage "${status.stage}" of ${who} holds ${versionName(status.liveVersion)} now, a newer version than the pin's ${versionName(status.pinnedVersion)}, but nothing this project uses changed.${staleTail(status)} Re-pin when convenient (${repin(status.alias)}).`);
+      }
+      return advisory('EXTERNAL_DRIFTED', `The live producer of ${who} moved since it was pinned, but nothing this project uses changed.${staleTail(status)} Re-pin when convenient (${repin(status.alias)}).`);
     }
     case 'unavailable': {
       // Step 9b: a pinned external used beyond its pin, everything else
@@ -686,14 +772,14 @@ function adviseOn(status: ExternalStatus, family: ProjectFamily, config: Project
         ? status.uses.filter((u) => u.state === 'unlocked')
         : [];
       if (beyond.length > 0 && status.uses.every((u) => u.state !== 'unavailable')) {
-        return advisory(config, 'EXTERNAL_LIVE_UNCOMPARED',
+        return advisory('EXTERNAL_LIVE_UNCOMPARED',
           `${who} is used beyond its pin: ${beyond.map(useName).join(', ')} (used now, but not in the lock). The live producer exports ${beyond.length === 1 ? 'it' : 'them'}, but the pin records nothing ${beyond.length === 1 ? 'it is' : 'they are'} judged against, `
           + `so \`wairon lock\` refuses and \`wairon lock-check\` fails until it is re-pinned: ${repin(status.alias)}, then lock.`);
       }
       // Step 10: never a pass, never a failure of the owner's gate.
       const reason = uncomparedReason(status);
       const how = reason.includes('wairon externals status') ? '' : ' `wairon externals status` compares it live.';
-      return advisory(config, 'EXTERNAL_LIVE_UNCOMPARED',
+      return advisory('EXTERNAL_LIVE_UNCOMPARED',
         `${who} was not compared with its live producer: ${reason}. Only its pin judged it — not a pass of the live producer.${how}`);
     }
     default:
@@ -714,21 +800,23 @@ export function advise(composed?: string[]): ValidationIssue[] {
   const declared = configOrNull();
   if (!declared || (declaredExternals(declared).length === 0 && declaredMembers(declared).length === 0)) return [];
   try {
-    // Step 1: each external compared with its live producer, offline.
-    const statuses = getExternalsStatus(true);
-    // Step 2: the bound project's own severity overrides.
+    // Step 1: offline, the version each staged external's producer holds at its stage now.
+    const versions = new StageGate().producerVersions(true);
+    // Step 2: each external compared with its live producer, offline — a staged one with that version.
+    const statuses = getExternalsStatus(true, versions);
+    // Step 3: the bound project's own severity overrides.
     const config = declared;
-    // Step 3: the bound project's references, to name who uses each moved member.
+    // Step 4: the bound project's references, to name who uses each moved member.
     const family = projectFamily();
     const skip = new Set(composed ?? []);
     const out: ValidationIssue[] = [];
-    // Steps 4-12: each external the run did not compose, in declaration order.
+    // Steps 5-13: each external the run did not compose, in declaration order.
     for (const status of statuses) {
       if (skip.has(status.alias)) continue;
-      const issue = adviseOn(status, family, config);
+      const issue = adviseOn(status, family, config, versions.find((v) => v.alias === status.alias));
       if (issue) out.push(issue);
     }
-    // Step 13.
+    // Step 14.
     return out;
   } catch {
     // An unreadable tree or configuration is the owner's gate's to report;
@@ -787,6 +875,10 @@ function problemFindings(family: ProjectFamily, config: ProjectConfig | null): (
         `${problem.detail[0].toUpperCase()}${problem.detail.slice(1)}. A project id is lower-case letters, digits, "-", "_" and ".", starting and ending with a letter or a digit — declare one in its .wai/project.yaml.`,
         project));
     }
+    // A member-refused problem is ignored here: its real reporter is the loader issue
+    // (PROJECTPATH_ESCAPE, CIRCULAR_SUBPROJECT_REFERENCE) or the member-declarations rule
+    // (MEMBER_DECLARATION_INVALID, or MEMBER_KIND_MISMATCH for a hosted source asserted
+    // `as: part`); it exists so the promotion gate can refuse the family as members unreadable.
   }
   return out;
 }
@@ -827,34 +919,19 @@ function approvalFinding(entry: ProjectApproval, config: ProjectConfig | null): 
       `The member ${named(entry.key)} has never been locked: nobody has approved its design. Lock it at its own root (\`wairon lock\`).`,
       entry.key);
   }
-  if (entry.state === 'drifted' && entry.release && !entry.release.carried) {
-    if (entry.release.reason) {
-      return finding(config, 'MEMBER_DRIFTED',
-        `The member ${named(entry.key)} is not covered by its approval under this release: ${entry.release.reason} (At its own root: \`wairon lock\` there.)`,
-        entry.key);
-    }
+  if (entry.state === 'drifted' && entry.partsMoved && entry.partsMoved.length > 0 && entry.owed === undefined) {
     return finding(config, 'MEMBER_DRIFTED',
-      `The member ${named(entry.key)} was approved under wairon ${entry.release.from}, and this release (${entry.release.to}) finds ${entry.release.count ?? 0} issue(s) in its approved design: ${(entry.release.findings ?? []).join('; ')}. Fix them at its own root, then \`wairon lock\` there.`,
-      entry.key);
-  }
-  if (entry.state === 'drifted' && entry.inputsMoved && entry.inputsMoved.length > 0 && entry.owed === undefined) {
-    return finding(config, 'MEMBER_DRIFTED',
-      `The member ${named(entry.key)} changed since it was approved: ${describeGateParts(entry.inputsMoved)} moved. Re-lock it at its own root (\`wairon lock\`).`,
-      entry.key);
-  }
-  if (entry.state === 'drifted' && entry.upgraded) {
-    return finding(config, 'MEMBER_DRIFTED',
-      `The member ${named(entry.key)} was approved under an earlier gate identity — the gate identity gained inputs in this release (members' composition subjects, \`composition\`; code conformance moved beside the claim), which says nothing about its design. Re-lock it once at its own root (\`wairon lock\`).`,
+      `The member ${named(entry.key)} changed since it was approved: ${describeApprovalParts(entry.partsMoved)} moved. Re-lock it at its own root (\`wairon lock\`).`,
       entry.key);
   }
   if (entry.state === 'drifted' && entry.owed !== undefined) {
     return finding(config, 'MEMBER_DRIFTED',
-      `The member ${named(entry.key)} is not covered by its approval: ${entry.owed}. Its own \`wairon lock-check\` fails until it is cleared at its own root (\`wairon lock\` there${/never pinned|beyond its pin/.test(entry.owed) ? ', after `wairon externals pin`' : ''}).`,
+      `The member ${named(entry.key)} is not covered by its approval: ${entry.owed}. Its own \`wairon lock-check\` fails until it is cleared at its own root (\`wairon lock\` there).`,
       entry.key);
   }
   if (entry.state === 'drifted') {
     return finding(config, 'MEMBER_DRIFTED',
-      `The member ${named(entry.key)} changed since it was approved: its lock no longer matches its own gate identity. Re-lock it at its own root (\`wairon lock\`).`,
+      `The member ${named(entry.key)} changed since it was approved: its lock no longer matches its own design and policy. Re-lock it at its own root (\`wairon lock\`).`,
       entry.key);
   }
   return null;
@@ -945,377 +1022,249 @@ function unreachedReexports(family: ProjectFamily, config: ProjectConfig | null)
   return out;
 }
 
-// ---- the pin tree ----------------------------------------------------------
+// ---- the approvals ---------------------------------------------------------
 //
-// Each project's approval state, computed at that project's OWN root — its
-// lock record against its own gate identity recomputed there — so the answer
-// about a project is the same whichever root asked (status-agrees). Reads each
-// project's own tree once and writes nothing.
+// Each project's approval and input debts, computed at that project's OWN root
+// — its lock record against its own approval identity recomputed there, its
+// inputs against its own inputs lock, and its release key from the two — so
+// the answer about a project is the same whichever root asked (status-agrees).
+// A parent's own approval holds nothing about its members, and reads nothing
+// of theirs but their own records. Reads each project's own tree once and
+// writes nothing.
 
-/** A record's composition subject: what its APPROVAL stands for (lock_record.approvalSubject) — a restamp keeps the approval's. */
-function subjectOf(record: LockRecord): string {
-  return approvalSubject(record);
+/**
+ * Step 7 at the bound root: the id of the project's own release key, from its
+ * lock record with the inputs lock beside it (LockRecord.releaseKey, its own
+ * `members` included). An inputs lock that cannot be read gives no key, so a
+ * root's lock leaves the member unrecorded rather than recording a guess.
+ */
+function ownReleaseKey(record: LockRecord): string | undefined {
+  try {
+    return releaseKeyId(releaseKey(record, readInputsLock() ?? undefined));
+  } catch {
+    return undefined;
+  }
 }
 
-/** Steps 4-7: one loaded project's own state, bound to its own root. */
-function ownApproval(node: ProjectNode, root: string): ProjectApproval {
-  return approvalAt(node, { topRoot: root, narrowed: true });
+/** The bound project's effective id from its own configuration, when it has a usable one. */
+function ownProjectId(): string | undefined {
+  const config = configOrNull();
+  return (config ? effectiveProjectId(config) : null) ?? undefined;
 }
 
-/** Steps 4-7 at one project root, bound within a ceiling. */
-function approvalAt(node: Pick<ProjectNode, 'namespace' | 'mountAlias' | 'parent' | 'id' | 'directory'>, ceiling: Ceiling): ProjectApproval {
+/** Steps 4-10 at one project root, bound within a ceiling; `members` are its direct members' entries, already answered. */
+function approvalAt(
+  node: Pick<ProjectNode, 'namespace' | 'mountAlias' | 'parent' | 'id' | 'directory'>,
+  ceiling: Ceiling,
+  members: ProjectApproval[],
+): ProjectApproval {
   return within(node.directory, ceiling, () => {
-    // Step 5: its own gate identity — its tree, its members' recorded subjects.
-    const current = computeGateStateId();
+    // Step 5: its own approval identity — its design and policy, nothing it consumes.
+    const current = computeApprovalId();
     // Step 6: its own lock record.
     const record = readLockRecord();
+    // Step 10: what its build inputs owe — never part of the state.
+    const inputs = projectInputs(members);
+    // A referenced member's graph node carries no id: its own configuration names it.
+    const projectId = node.id ?? ownProjectId();
     const base: ProjectApproval = {
       key: node.namespace,
       ...(node.mountAlias !== undefined ? { alias: node.mountAlias } : {}),
       ...(node.parent !== undefined ? { parent: node.parent } : {}),
-      ...(node.id !== undefined ? { projectId: node.id } : {}),
+      ...(projectId !== undefined ? { projectId } : {}),
       state: 'never',
       // Judged at its own root by the shared predicate: false only for an L0 with nothing below it.
       approvable: holdsDesign(),
+      inputs,
     };
-    // Step 7: none is never; a matching identity is approved — for a format-2
-    // record, matching the identity recomputed under its own algorithm
-    // (asRecorded) — else drifted, upgraded when only the algorithm marker moved.
+    // Step 8: none is never; a matching identity is approved; otherwise drifted.
     if (!record) return base;
-    const same = (id: StateId | undefined): boolean => !!id && record.stateId.algorithm === id.algorithm && record.stateId.digest === id.digest;
-    const matches = same(current) || same(current.asRecorded);
-    // Step 7: the inputs that moved, named, when the record carries gate parts
-    // that break down its identity; parts that do not are ignored, said once.
-    // A record whose identity still matches but that carries no parts at all
-    // is said too: every record from GATE_PARTS_SINCE on carries them.
-    const partsIgnored = gatePartsProblem(record, current)
-      ?? (matches && record.gateParts === undefined && current.parts
-        ? `the record carries none, though every record wairon ${GATE_PARTS_SINCE} and later writes carries them`
-        : undefined);
-    const parts = usableGateParts(record, current);
-    const moved = matches || !parts ? null : movedGateParts({ gateParts: parts }, current.parts);
-    // Step 8: a change of the release alone is judged by re-validation.
-    const release = matches ? undefined : releaseVerdict(record, current);
-    // Step 7: a stamp this wairon cannot stand behind is named whatever the
-    // identity decided — unless the release verdict already names it.
-    const stampClause = releaseStampProblem(record, WAIRON_VERSION);
-    const stampNamed = release?.reason !== undefined && release.reason.includes(String(record.validatorVersion ?? 'no release stamp'));
-    const stampProblem = stampClause !== null && !stampNamed ? stampClause : undefined;
-    // Steps 9-12: what the approval still owes although its identity may
-    // match — a moved id, an external never pinned or used beyond its pin.
+    // Step 7: its own inputs lock gives, with the record, its release key.
+    const key = ownReleaseKey(record);
+    const matches = record.stateId.algorithm === current.algorithm && record.stateId.digest === current.digest;
+    // The parts that moved, named, when the record's parts break down its
+    // identity; parts that do not are ignored, said once. A record that holds
+    // none (an upgrade that could not carry it) names no part.
+    const partsProblem = gatePartsProblem(record, current);
+    const usable = partsProblem === null && Object.keys(record.parts).length > 0;
+    const moved = matches || !usable ? [] : movedParts(record, current.parts ?? {});
+    // Step 9: what the approval still owes although its identity may match: a moved id.
     const owed = owedBy(record);
-    const covered = (matches || release?.carried === true) && owed === undefined;
     return {
       ...base,
-      state: covered ? 'approved' : 'drifted',
-      subject: subjectOf(record),
-      ...(!matches && !release && record.stateId.algorithm !== current.algorithm ? { upgraded: true } : {}),
-      ...(release ? { release } : {}),
-      ...(moved && moved.length > 0 && !release ? { inputsMoved: moved } : {}),
+      state: matches && owed === undefined ? 'approved' : 'drifted',
+      ...(key !== undefined ? { releaseKey: key } : {}),
+      ...(moved.length > 0 ? { partsMoved: moved } : {}),
       ...(owed !== undefined ? { owed } : {}),
-      ...(partsIgnored !== undefined ? { partsIgnored } : {}),
-      ...(stampProblem !== undefined ? { stampProblem } : {}),
+      ...(partsProblem !== null ? { partsIgnored: partsProblem } : {}),
     };
   });
 }
 
-/** Release verdicts already decided in this process, by root, record identity and current identity. */
-const releaseVerdicts = new Map<string, ReleaseVerdict | null>();
-
-/** Roots whose re-validation is running: a rule asking for the entry again never starts another. */
-const revalidating = new Set<string>();
-
 /**
- * ifamily_validator.releaseVerdict — THE verdict on an approval whose gate
- * identity no longer matches because the wairon release changed. Only a
- * record that PROVES the project's own inputs unchanged — gate parts that
- * break down its identity, every part but `release` as it stands, an older or
- * the same valid stamp — is re-validated under the current rules, in the same
- * command: clean at the --ci standard it carries over (approved, nothing
- * written); otherwise it is stale for exactly the findings the new release
- * reports. A record that cannot prove it (no parts, ignored parts, a newer or
- * invalid stamp) over an unmoved design is stale with one sentence
- * (`reason`). Undefined when what moved is not the release. Bound to the
- * project's own root by the caller.
- */
-export function releaseVerdict(record: LockRecord, current: StateId): ReleaseVerdict | undefined {
-  const root = path.resolve(getProjectRoot());
-  // Step 1: what the record can prove — parts that break down its identity, and its stamp.
-  const problem = gatePartsProblem(record, current);
-  const parts = usableGateParts(record, current);
-  const stamp = releaseStampAgainst(record, WAIRON_VERSION);
-  const from = typeof record.validatorVersion === 'string' && record.validatorVersion !== '' ? record.validatorVersion : 'an unrecorded release';
-  if (parts) {
-    // Steps 2-3: a record with gate parts — only the release's part moved.
-    const moved = movedGateParts({ gateParts: parts }, current.parts) ?? [];
-    if (moved.length !== 1 || moved[0] !== 'release') return undefined;
-    // Steps 4-5: only an older (or the same) valid stamp is a change of the release this one may judge.
-    if (stamp === 'newer' || stamp === 'invalid') return { from, to: WAIRON_VERSION, carried: false, reason: stampReason(record, stamp) };
-  } else {
-    // Steps 6-8: a record that cannot prove its own inputs unchanged — over a
-    // design no own spec file and no member approval of which moved (else the
-    // caller names what did).
-    const diff = diffAgainstApproval();
-    if (!diff || diff.added.length + diff.changed.length + diff.removed.length > 0) return undefined;
-    if (!membersAsPinned(record)) return undefined;
-    // Steps 9-10: stale with the one sentence, never re-validated.
-    return { from, to: WAIRON_VERSION, carried: false, reason: unprovenReason(record, stamp, problem) };
-  }
-  // Steps 11-12: decided once per record and identity — in this process, or
-  // by an earlier command, whose verdict the user cache keeps.
-  const key = `${root}|${record.stateId.digest}|${current.digest}`;
-  if (releaseVerdicts.has(key)) return releaseVerdicts.get(key) ?? undefined;
-  const diskKey = verdictCacheKey(root, record, current);
-  const remembered = readCachedVerdict(root, diskKey);
-  if (remembered !== null) {
-    releaseVerdicts.set(key, remembered);
-    return remembered;
-  }
-  if (revalidating.has(root)) return undefined;
-  revalidating.add(root);
-  try {
-    // Steps 13-14: the approved design re-validated under the current rules.
-    const config = configOrNull();
-    const result = designOnly(validateDesign({ rules: config?.rules, projectType: config?.projectType, memberDepth: 0 }));
-    // Step 15: what would fail `validate --ci`.
-    const blocking = ciBlockingIssues(result);
-    // Steps 16-18.
-    const verdict: ReleaseVerdict = blocking.length === 0
-      ? { from, to: WAIRON_VERSION, carried: true }
-      : {
-        from, to: WAIRON_VERSION, carried: false, count: blocking.length,
-        findings: blocking.slice(0, 5).map((i) => `${i.code}${i.specId ? ` [${i.specId}]` : ''} ${i.message.replace(/\.\s*$/, '')}`),
-      };
-    releaseVerdicts.set(key, verdict);
-    writeCachedVerdict(root, diskKey, verdict);
-    return verdict;
-  } finally {
-    revalidating.delete(root);
-  }
-}
-
-// ---------------------------------------------------------------------------
-// The release verdict kept across commands. Re-validation is a whole owner's
-// gate run (a second code-model build included), and every status, validate
-// and lock-check of an upgraded project asked for it again for as long as the
-// approval carried the older stamp. One small file per project root in
-// wairon's user cache (WAIRON_CACHE_DIR, else the OS user cache) — never in
-// the tree, so nothing to ignore or commit — holds the last verdict with the
-// key it answers: the root, the record's identity, stamp and gate parts, the
-// running release and build, and the current gate identity, which covers the
-// design and every input the verdict reads. Any of them moving misses.
-// ---------------------------------------------------------------------------
-
-/** This build's own stamp — the entry script this process runs, which a rebuild writes anew — so a rebuilt wairon of one version never reads an older build's verdict. */
-const BUILD_STAMP: string = (() => {
-  try {
-    return String(files.stat(process.argv[1] ?? '').mtimeMs);
-  } catch {
-    return 'unknown';
-  }
-})();
-
-/** The key a cached verdict answers. */
-function verdictCacheKey(root: string, record: LockRecord, current: StateId): string {
-  return crypto.createHash('sha256').update(JSON.stringify([
-    root, record.stateId.algorithm, record.stateId.digest, record.validatorVersion ?? null, record.gateParts ?? null,
-    WAIRON_VERSION, BUILD_STAMP, current.algorithm, current.digest,
-  ])).digest('hex');
-}
-
-/** The cache file of one project root. */
-function verdictCacheFile(root: string): string {
-  const base = userCacheDir();
-  const name = crypto.createHash('sha256').update(root.toLowerCase()).digest('hex').slice(0, 32);
-  return path.join(base, 'release-verdicts', `${name}.json`);
-}
-
-/** The verdict an earlier command recorded under exactly this key, or null. Never fails: a missing or unreadable cache is a miss. */
-function readCachedVerdict(root: string, key: string): ReleaseVerdict | null {
-  try {
-    const held = JSON.parse(files.readText(verdictCacheFile(root))) as { key?: unknown; verdict?: ReleaseVerdict };
-    return held.key === key && held.verdict && typeof held.verdict.carried === 'boolean' ? held.verdict : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Record the verdict for the next command. Never fails: a cache that cannot be written only costs a re-validation. */
-function writeCachedVerdict(root: string, key: string, verdict: ReleaseVerdict): void {
-  try {
-    const file = verdictCacheFile(root);
-    files.ensureDir(path.dirname(file));
-    files.writeText(file, JSON.stringify({ key, verdict }));
-  } catch { /* the next command re-validates */ }
-}
-
-/** Step 5: why a newer or invalid release stamp is no change of the release this wairon may judge. */
-function stampReason(record: LockRecord, stamp: 'newer' | 'invalid'): string {
-  if (stamp === 'newer') {
-    return `It was written by a newer wairon (${record.validatorVersion}) than this one (${WAIRON_VERSION}): this release cannot re-judge an approval a newer one took. Run that wairon (or a newer one), or re-lock to approve the design under this one.`;
-  }
-  return typeof record.validatorVersion === 'string' && record.validatorVersion !== ''
-    ? `Its release stamp "${record.validatorVersion}" is no wairon version, so a change of the release cannot be told apart from an edited record — re-lock once to approve the design under this release.`
-    : 'It carries no release stamp, so a change of the release cannot be told apart from an edited record — re-lock once to approve the design under this release.';
-}
-
-/** Step 9: the one sentence for a record that cannot prove the project's own inputs unchanged. */
-function unprovenReason(record: LockRecord, stamp: ReturnType<typeof releaseStampAgainst>, problem: string | null): string {
-  if (problem !== null) {
-    return `Its gate parts do not break down its identity (${problem}), so they are ignored, and whether only the release moved cannot be told — re-lock once to record them; later upgrades then carry over.`;
-  }
-  if (stamp === 'newer' || stamp === 'invalid') return stampReason(record, stamp);
-  const old = record.validatorVersion as string;
-  if (stampRecordsGateParts(old)) {
-    return `Its stamp says wairon ${old} took it, but it carries no gate parts, which every record from wairon ${GATE_PARTS_SINCE} on carries: an earlier wairon took it (the stamp was edited), so the release moved since, and whether the project's own inputs moved too cannot be told — re-lock once to record them; later upgrades then carry over.`;
-  }
-  return `Approved under wairon ${old} before wairon recorded its inputs separately — re-lock once to record them; later upgrades then carry over.`;
-}
-
-/** Whether every direct member's recorded subject is the one the identity reads now (a record from before gate parts). */
-function membersAsPinned(record: LockRecord): boolean {
-  const family = projectFamily();
-  const now = new Map<string, string>();
-  for (const node of family.nodes) {
-    if (node.parent !== '' || node.mountAlias === undefined) continue;
-    const r = approvalRecord(node.directory);
-    now.set(node.mountAlias, r ? subjectOf(r) : 'never');
-  }
-  const recorded = record.members ?? {};
-  const aliases = new Set([...now.keys(), ...Object.keys(recorded)]);
-  for (const alias of aliases) {
-    const pin = ownGet(recorded, alias);
-    if (pin?.as === 'part') continue;
-    if ((pin?.subject ?? 'never') !== (now.get(alias) ?? 'never')) return false;
-  }
-  return true;
-}
-
-/**
- * Steps 8-11 of approvals at the bound root: what the approval on record owes
- * that its gate identity does not cover — the project id moved since it
+ * Step 8 of approvals at the bound root: what the approval on record owes
+ * that its identity does not cover — the project id moved since it
  * (project_config.identity, the resolution the project-identity rule and
- * `lock-check` judge by), a declared external never pinned, or a use its pin
- * does not record — as one sentence; undefined when nothing is owed.
+ * `lock-check` judge by) — as one sentence; undefined when nothing is owed.
  */
 function owedBy(record: LockRecord): string | undefined {
-  const reasons: string[] = [];
   const config = configOrNull();
-  if (config && record.projectId !== undefined) {
-    const identity = projectIdentity(config, record.projectId);
-    const now = identity.id === undefined ? 'no id at all' : identity.id;
-    if (identity.problems.some((p) => p.kind === 'renamed')) reasons.push(`the project was renamed since the approval (${record.projectId} → ${now}), and the approval still names the former id`);
-    else if (identity.problems.some((p) => p.kind === 'changed')) reasons.push(`the project id changed since the approval (${record.projectId} → ${now})`);
-  }
-  const never = unpinned();
-  if (never.length > 0) reasons.push(`declared external(s) never pinned — ${never.map((a) => `"${a}"`).join(', ')}`);
-  for (const [alias, uses] of Object.entries(unrecorded())) {
-    reasons.push(`external "${alias}" is used beyond its pin: ${uses.join(', ')} (used now, but not in the lock)`);
-  }
-  // Step 12: a selected pack that cannot load leaves the doctrine the approval
-  // was judged under unreadable, and the identity digests only what loaded.
-  const unloadable = unloadablePacks();
-  if (unloadable.length > 0) reasons.push(`extension pack(s) selected in .wai/project.yaml cannot load — ${unloadable.join('; ')}`);
-  return reasons.length > 0 ? reasons.join('; ') : undefined;
+  if (!config || record.projectId === undefined) return undefined;
+  const identity = projectIdentity(config, record.projectId);
+  const now = identity.id === undefined ? 'no id at all' : identity.id;
+  if (identity.problems.some((p) => p.kind === 'renamed')) return `the project was renamed since the approval (${record.projectId} → ${now}), and the approval still names the former id`;
+  if (identity.problems.some((p) => p.kind === 'changed')) return `the project id changed since the approval (${record.projectId} → ${now})`;
+  return undefined;
 }
 
-/** Each selected extension pack that cannot load, as the loader says why: a load error or a selection that does not resolve (an error, not a warning). */
-function unloadablePacks(): string[] {
-  let loaded: LoadedExtensions;
-  try {
-    loaded = loadProjectExtensions();
-  } catch {
-    return [];
-  }
-  return [
-    ...loaded.errors,
-    // A selection that resolved with a warning (unpinned, unfetchable origin) still loaded.
-    ...(loaded.selectionFailures ?? []).filter((f) => f.severity === 'error').map((f) => f.message),
-  ];
+/** The names of the packs a configuration selects: each `extensions.packs` entry's name, or a path reference's file stem. */
+function selectedPackNames(config: ProjectConfig | null): string[] {
+  return [...new Set((config?.extensions?.packs ?? []).map((entry) =>
+    (typeof entry === 'string' ? entry.split(/[\\/]/).pop()!.replace(/\.(ya?ml|cjs|js)$/i, '') : entry.name)))];
 }
 
 /**
- * Steps 8-9: how the parent's lock pinned a member — its `members` entry, else
- * (format 1, in the v5 reading only) its `children` entry.
+ * ifamily_validator.inputs — with one project's root bound: what its build
+ * inputs owe beside its approval, from its own committed files, so the answer
+ * is location-independent. A hosted or git external (or referenced member) the
+ * inputs lock holds no entry for is `unpinned`; a use of a pinned one its pin
+ * does not record is `unrecorded`; a selected pack that cannot load, has no
+ * entry in the inputs lock, or whose doctrine digest differs from the recorded
+ * one is `pack`; and, under composition.requireApprovedMembers, each direct
+ * member project whose state is not approved is `member`. A path external is
+ * read live and never owes a pin. Writes nothing.
  */
-function pinOf(parent: LockRecord | null, alias: string, subject: string | undefined): PinState {
-  if (!parent) return 'unpinned';
-  const recorded = parent.members
-    ? (ownHas(parent.members, alias) ? ownGet(parent.members, alias)!.subject ?? 'never' : undefined)
-    : (readsV5Forms() ? ownGet(parent.children, alias) : undefined);
-  if (recorded === undefined) return 'unpinned';
-  return recorded === (subject ?? 'never') ? 'matches' : 'moved';
+export function projectInputs(members: ProjectApproval[]): InputDebt[] {
+  const debts: InputDebt[] = [];
+  // Step 1: the declared hosted and git producers holding no pin, each with its problem.
+  for (const pin of unpinned()) {
+    // A never-pinned alias says so; a lock entry whose snapshot file is gone names the file.
+    const state = pin.entry === undefined ? 'is not pinned' : `holds no pin: ${pin.problem ?? 'its pinned snapshot is missing or unreadable'}`;
+    debts.push({ kind: 'unpinned', subject: pin.alias, sentence: `external "${pin.alias}" ${state} — run \`wairon externals pin ${pin.alias}\`` });
+  }
+  // Step 2: the uses of the pinned producers their pins do not record.
+  for (const [alias, uses] of Object.entries(unrecorded())) {
+    debts.push({
+      kind: 'unrecorded', subject: alias, detail: uses,
+      sentence: `external "${alias}" is used beyond its pin: ${uses.join(', ')} — re-pin it with \`wairon externals pin ${alias}\``,
+    });
+  }
+  // Steps 3-6: the project's configuration, and the packs its selections name as loaded.
+  const config = configOrNull();
+  const selected = selectedPackNames(config);
+  if (selected.length > 0) {
+    let loaded: LoadedExtensions | null = null;
+    try {
+      loaded = loadProjectExtensions();
+    } catch { /* every selection then reads as one that cannot load */ }
+    const digests = loaded ? packContents(loaded) : {};
+    const recorded = lockedPacks();
+    for (const name of selected) {
+      const digest = ownGet(digests, name);
+      if (digest === undefined) {
+        const why = loaded
+          ? [...(loaded.selectionFailures ?? []).filter((f) => f.name === name && f.severity === 'error').map((f) => f.message), ...loaded.errors.filter((e) => e.includes(name))]
+          : [];
+        debts.push({ kind: 'pack', subject: name, sentence: `pack "${name}" cannot load: ${why.length > 0 ? why.join('; ') : 'it did not resolve'}` });
+        continue;
+      }
+      const entry = ownGet(recorded, name);
+      if (entry === undefined) {
+        debts.push({ kind: 'pack', subject: name, sentence: `pack "${name}" is not recorded in the inputs lock — run \`wairon pack sync\`` });
+      } else if (entry.digest !== digest) {
+        debts.push({ kind: 'pack', subject: name, sentence: `pack "${name}" changed since it was recorded — run \`wairon pack sync\`` });
+      }
+    }
+  }
+  // Step 7: under requireApprovedMembers, each direct member whose own lock does not hold.
+  if (config?.composition?.requireApprovedMembers) {
+    for (const member of members) {
+      if (member.as === 'part' || member.state === 'approved') continue;
+      const who = member.alias ?? member.key;
+      debts.push({
+        kind: 'member', subject: who,
+        sentence: `member "${who}" is ${member.state === 'never' ? 'never approved' : 'drifted'} — lock it at its own root`,
+      });
+    }
+  }
+  // Step 8.
+  return debts;
 }
 
 /**
- * ifamily_validator.approvals — the bound project's pin tree: the root's own
+ * ifamily_validator.approvals — the bound project's approvals: the root's own
  * entry first, then each member within `depth` levels (all when omitted), in
- * walk order. A declared member with no project on disk is `never`, with no
- * subject, and nothing is bound for it. The caller must gate on reach itself
- * before it asks about a family.
+ * walk order. A project that sets composition.requireApprovedMembers is judged
+ * from its members' real entries, so the selection reaches one level further
+ * below it than `depth` allows (those entries are not answered). A declared
+ * member with no project on disk is `never`, and nothing is bound for it. The
+ * caller must gate on reach itself before it asks about a family.
  */
 export function projectApprovals(depth?: number): ProjectApproval[] {
   // Step 1: the bound root's project graph.
   const family = projectFamily();
   const root = path.resolve(getProjectRoot());
-  // Step 2: the projects to answer for.
+  const ceiling: Ceiling = { topRoot: root, narrowed: true };
+  // Step 2: the projects to answer for, and the ones judged only for a requiring project's debts.
   const limit = depth ?? Infinity;
-  const selected = family.nodes.filter((n) => depthOf(family, n) <= limit);
-  const directoryOf = new Map(family.nodes.map((n) => [n.namespace, n.directory]));
-  const parentRecord = (key: string): LockRecord | null => {
-    const dir = directoryOf.get(key);
-    return dir === undefined ? null : approvalRecord(dir);
-  };
-  // Steps 3-9: each loaded project at its own root, and its parent's pin.
-  const entries: ProjectApproval[] = selected.map((node) => {
-    const own = ownApproval(node, root);
-    if (node.parent === undefined || node.mountAlias === undefined) return own;
-    return { ...own, pinned: pinOf(parentRecord(node.parent), node.mountAlias, own.subject) };
-  });
-  // A declared member with no project on disk: never, bound to nothing.
+  // A path external (and anything read below it) is a live node judged for validity only: never a member, never answered here.
+  const members = family.nodes.filter((n) => !underPathExternal(family, n));
+  const selected = members.filter((n) => depthOf(family, n) <= limit);
+  const requiring = selected.filter((n) => within(n.directory, ceiling, () => configOrNull()?.composition?.requireApprovedMembers === true));
+  const extra = members.filter((n) => !selected.includes(n) && requiring.some((r) => n.parent === r.namespace));
+  const walk = [...selected, ...extra];
+  // A declared member with no project on disk: never, bound to nothing. Answered for
+  // any project in the walk (a requiring parent counts it a debt), reported within `depth`.
+  const answered: Array<{ entry: ProjectApproval; reported: boolean }> = [];
   for (const problem of family.problems) {
     if (problem.kind !== 'member-absent' || !problem.id) continue;
     const parentKey = problem.projects[0] ?? '';
     const parentNode = family.nodes.find((n) => n.namespace === parentKey);
-    if (!parentNode || depthOf(family, parentNode) + 1 > limit) continue;
-    entries.push({
-      key: parentKey === '' ? problem.id : `${parentKey}::${problem.id}`,
-      alias: problem.id,
-      parent: parentKey,
-      state: 'never',
-      pinned: pinOf(parentRecord(parentKey), problem.id, undefined),
+    if (!parentNode || !walk.includes(parentNode)) continue;
+    answered.push({
+      entry: { key: parentKey === '' ? problem.id : `${parentKey}::${problem.id}`, alias: problem.id, parent: parentKey, state: 'never', inputs: [] },
+      reported: selected.includes(parentNode) && depthOf(family, parentNode) + 1 <= limit,
     });
   }
-  // Stage 8: each referenced project member of a selected project, at the root
-  // it is opened at (its sibling checkout, or the fetch cache at its pinned
-  // commit), and how its declaring project's lock pinned it.
-  for (const ref of referencedOf(selected)) {
+  // Each referenced project member of a selected project, at the root it is
+  // opened at (its sibling checkout, or the fetch cache at its pinned commit).
+  for (const ref of referencedOf(walk)) {
+    const reported = selected.some((n) => n.namespace === ref.parent);
     if (ref.directory === undefined) {
-      entries.push({ key: ref.key, alias: ref.alias, parent: ref.parent, as: 'project', state: 'never', pinned: pinOf(parentRecord(ref.parent), ref.alias, undefined) });
+      answered.push({ entry: { key: ref.key, alias: ref.alias, parent: ref.parent, as: 'project', state: 'never', inputs: [] }, reported });
       continue;
     }
-    const own = approvalAt({ namespace: ref.key, mountAlias: ref.alias, parent: ref.parent, directory: ref.directory }, { topRoot: ref.directory, narrowed: true });
-    entries.push({ ...own, as: 'project', ...(ref.commit !== undefined ? { commit: ref.commit } : {}), pinned: pinOf(parentRecord(ref.parent), ref.alias, own.subject) });
+    const own = approvalAt({ namespace: ref.key, mountAlias: ref.alias, parent: ref.parent, directory: ref.directory }, { topRoot: ref.directory, narrowed: true }, []);
+    answered.push({ entry: { ...own, as: 'project' }, reported });
   }
-  // Stage 8: each part of a selected project, answered as a part — approved
-  // exactly when its declaring project is (its approval is that project's),
-  // with its content digest and the commit it was read at.
+  // Steps 3-9: each loaded project at its own root, deepest first, so every
+  // project's direct members are answered before it.
+  const byKey = new Map<string, ProjectApproval>();
+  for (const node of [...walk].sort((a, b) => depthOf(family, b) - depthOf(family, a))) {
+    const direct = [...byKey.values(), ...answered.map((a) => a.entry)].filter((e) => e.parent === node.namespace && e.as !== 'part');
+    byKey.set(node.namespace, approvalAt(node, ceiling, direct));
+  }
+  // Each part of a selected project, answered as a part: its state is its declaring project's.
+  const parts: ProjectApproval[] = [];
   for (const node of selected) {
-    const declaring = entries.find((e) => e.key === node.namespace);
+    const declaring = byKey.get(node.namespace);
     for (const part of node.parts) {
-      entries.push({
+      parts.push({
         key: node.namespace === '' ? part.alias : `${node.namespace}::${part.alias}`,
         alias: part.alias,
         parent: node.namespace,
         as: 'part',
         state: declaring?.state ?? 'never',
-        ...(part.contentDigest !== undefined ? { contentDigest: part.contentDigest } : {}),
-        ...(part.commit !== undefined ? { commit: part.commit } : {}),
+        inputs: [],
       });
     }
   }
-  // Step 10: root first.
-  return entries;
+  // Steps 10-13: walk order, root first; the projects judged only for a requiring project's debts are left out.
+  return [
+    ...selected.map((n) => byKey.get(n.namespace)!),
+    ...answered.filter((a) => a.reported).map((a) => a.entry),
+    ...parts,
+  ];
 }
 
 // ---- relation health -------------------------------------------------------
@@ -1408,7 +1357,7 @@ function containedRelations(answered: ExternalStatus[]): ExternalStatus[] {
   // Step 8: its own graph — the references it writes into its own members.
   const own = projectFamily();
   const consumed = own.nodes
-    .filter((n) => n.parent === '' && n.mountAlias !== undefined && !answered.some((s) => s.alias === n.mountAlias))
+    .filter((n) => n.parent === '' && n.mountAlias !== undefined && n.pathExternal === undefined && !answered.some((s) => s.alias === n.mountAlias))
     .map((child) => ({
       child,
       refs: own.authoredReferences.filter((r) => (own.owners.get(r.specId) ?? '') === '' && r.producer === child.namespace && r.binding !== 'local'),
@@ -1435,8 +1384,10 @@ function containedRelations(answered: ExternalStatus[]): ExternalStatus[] {
 function relationsAt(key: string, dir: string, reach: RelationReach | null): ProjectRelations {
   const bound = <T>(fn: () => T): T => (reach === null ? runWithProjectRoot(dir, fn) : runWithProjectBinding(dir, reach, fn));
   return bound(() => {
-    // Step 6: everything it consumes as an external or a referenced member.
-    const statuses = getExternalsStatus();
+    // Step 7: offline, the version each of its staged externals' producers holds at its stage now.
+    const versions = new StageGate().producerVersions(true);
+    // Step 8: everything it consumes as an external or a referenced member, a staged external with that version.
+    const statuses = getExternalsStatus(undefined, versions);
     // Steps 7-11: what it consumes of its own contained members.
     const contained = containedRelations(statuses);
     // Step 12.

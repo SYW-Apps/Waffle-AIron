@@ -4,7 +4,7 @@
  * Every built-in rule (SDD_RULES) is exactly one method of one rule family's L3
  * interface, named after the rule, declaring exactly the rule's codes with the
  * same default severity and summary. The spec-scoped rules are exactly the
- * intrinsic family; rule_registry_impl registers the built-ins in SDD_RULES'
+ * intrinsic family; rule_store_impl registers the built-ins in SDD_RULES'
  * order; and each rule's implementation method names the rule's own file, which
  * exports that rule. A test rather than a validator rule, because only wairon
  * knows its registry's format.
@@ -36,7 +36,19 @@ interface CatalogEntry { family: string; folder: string; method: string; descrip
 type SpecDocument = any;
 
 const methodName = (ruleName: string): string => ruleName.replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase());
-const readSpec = (...segments: string[]): SpecDocument => yaml.load(fs.readFileSync(path.join(SPECS, ...segments), 'utf8'));
+/** A spec file by name under its kind's folder, at any group depth (a grouped spec lives in its group's folder). */
+const findSpec = (dir: string, name: string): string | undefined => {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, entry.name);
+    if (entry.isDirectory()) { const hit = findSpec(p, name); if (hit) return hit; } else if (entry.name === name) return p;
+  }
+  return undefined;
+};
+const readSpec = (kind: string, name: string): SpecDocument => {
+  const file = findSpec(path.join(SPECS, kind), name);
+  if (!file) throw new Error(`no spec file ${name} under ${kind}`);
+  return yaml.load(fs.readFileSync(file, 'utf8'));
+};
 const byCode = (a: Finding, b: Finding) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0);
 
 const catalog: CatalogEntry[] = Object.entries(FAMILY_FOLDERS).flatMap(([family, folder]) => {
@@ -79,8 +91,8 @@ describe('rule catalog', () => {
   });
 
   it('registers the built-ins in SDD_RULES order', () => {
-    const registry = readSpec('implementations', 'rule_registry_impl.yaml');
-    const seed = registry.methods.find((m: { name: string }) => m.name === 'registerBuiltinRules');
+    const store = readSpec('implementations', 'rule_store_impl.yaml');
+    const seed = store.methods.find((m: { name: string }) => m.name === 'registerBuiltinRules');
     const registered = seed.narrative
       .filter((s: { type: string }) => s.type === 'register')
       .map((s: { targetMethod: string }) => s.targetMethod);

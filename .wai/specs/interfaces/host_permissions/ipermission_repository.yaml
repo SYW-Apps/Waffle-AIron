@@ -1,0 +1,34 @@
+id: ipermission_repository
+name: Permission Repository Interface
+description: >-
+  Facade contract for the permission-assignment grid — writes forward to the permission registry,
+  reads to the permission index.
+component: permission_repository
+methods:
+  - name: setAssignment
+    description: 'Facade: upsert one assignment through the registry.'
+    signatureFrom: permission_store.setAssignment
+    guarantees:
+      - atomic
+  - name: removeAssignment
+    description: 'Facade: remove one assignment through the registry.'
+    signatureFrom: permission_store.removeAssignment
+  - name: remapScope
+    description: 'Facade: remap assignment scopes through the registry after a unit rename/move.'
+    signatureFrom: permission_store.remapScope
+    guarantees:
+      - atomic
+  - name: listAssignments
+    description: 'Facade: list assignments through the index.'
+    signatureFrom: permission_index.listAssignments
+  - name: removeAssignmentsForScopes
+    description: 'Facade: remove all assignments scoped to a cascade-deleted subtree through the registry.'
+    signatureFrom: permission_store.removeAssignmentsForScopes
+    guarantees:
+      - atomic
+  - name: getAssignment
+    description: 'Facade: look up one assignment by id through the index.'
+    signatureFrom: permission_index.getAssignment
+status: complete
+createdAt: '2026-07-15T20:28:03.138Z'
+updatedAt: '2026-12-23T20:46:40.772Z'

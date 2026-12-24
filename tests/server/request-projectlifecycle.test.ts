@@ -13,8 +13,9 @@ import * as hostCore from '../../src/server/adapters/core.js';
 import { runWithProjectRoot } from '../../src/utils/fs.js';
 import { invalidateSpecCache } from '../../src/core/specs.js';
 import { createCredential, hashToken } from '../../src/server/credentials.js';
-import { lockProject } from '../../src/server/projectlifecycle.js';
+import { initializeProject, approveDesign } from '../../src/server/projectlifecycle.js';
 import { listApprovalRequests } from '../../src/server/approvals.js';
+import { configureProject } from '../../src/server/approval-policy.js';
 import { setAssignment } from '../../src/server/permissions.js';
 import { createUnit } from '../../src/server/organization.js';
 import * as packs from '../../src/server/packs.js';
@@ -172,6 +173,18 @@ describe('handleMcpRequest project-lifecycle dispatch (end-to-end)', () => {
   }
   const toolText = (r: RpcResponse): string => r.result?.content?.[0]?.text ?? '';
 
+  /** A pending project:init request by a fresh requester whose token reaches the bound project: the vehicle for the approval-request tools. */
+  function pendingInit(userId: string, tokenId: string, newId: string): { token: string; request: { id: string } } {
+    const unit = createUnit(dataDir, {
+      id: '', name: `Unit ${newId}`, slug: newId, kind: 'team', status: 'active', createdAt: '', createdBy: subject(),
+    });
+    allow(userId, 'project:create', 'unit', unit.id, 'approval');
+    allow(userId, 'project:read', 'project', 'demo', 'yes');
+    const token = mintToken({ id: tokenId, projects: ['*'], userId });
+    const request = initializeProject(cfg, token, { id: newId, ownerUnitId: unit.id }).approval!;
+    return { token, request };
+  }
+
   it('initialize with an approval-valued permission → pending-approval outcome + persisted + audited', async () => {
     const unit = createUnit(dataDir, {
       id: '', name: 'Makers', slug: 'makers', kind: 'team', status: 'active', createdAt: '', createdBy: subject(),
@@ -234,7 +247,22 @@ describe('handleMcpRequest project-lifecycle dispatch (end-to-end)', () => {
     expect(listApprovalRequests(dataDir)).toHaveLength(0);
   }, 20_000);
 
-  it('lock by a caller whose approval:decide is yes EXECUTES on the BOUND project — an argument-supplied project id is ignored', async () => {
+  it('sdd_lock by a caller whose approval:decide is yes is gated as an agent: refused until the design is approved, naming what is missing, never a request', async () => {
+    const token = agentToken('agent-lock-gated', 'demo', 'u-lockg');
+    allow('u-lockg', 'approval:decide', 'project', 'demo', 'yes');
+
+    const refused = (await (await post(call('sdd_lock', {}), token)).json()) as RpcResponse;
+    expect(refused.result?.isError).toBe(true);
+    expect(toolText(refused)).toMatch(/not approved for the lock.*No human has approved/s);
+    expect(listApprovalRequests(dataDir)).toHaveLength(0);
+
+    approveDesign(cfg, token, 'demo');
+    const locked = (await (await post(call('sdd_lock', {}), token)).json()) as RpcResponse;
+    expect(locked.result?.isError).toBeFalsy();
+    expect((JSON.parse(toolText(locked)) as ProjectActionOutcome).status).toBe('completed');
+  }, 20_000);
+
+  it('sdd_host_lock_project by a caller whose approval:decide is yes approves as it locks (no prior approval), EXECUTES on the BOUND project — an argument-supplied project id is ignored', async () => {
     const token = agentToken('agent-lock', 'demo', 'u-lock');
     allow('u-lock', 'approval:decide', 'project', 'demo', 'yes');
 
@@ -251,41 +279,33 @@ describe('handleMcpRequest project-lifecycle dispatch (end-to-end)', () => {
     expect(listApprovalRequests(dataDir)).toHaveLength(0);
   }, 20_000);
 
-  it('lock by a writer without approval:decide creates the pending request and never locks', async () => {
+  it('lock by a writer without approval:decide is refused until someone approved, and never creates a request', async () => {
     const token = agentToken('agent-writer', 'demo', 'u-writer');
     allow('u-writer', 'approval:decide', 'project', 'demo', 'no');
 
     const res = await post(call('sdd_host_lock_project'), token);
     const jsonBody = (await res.json()) as RpcResponse;
 
-    expect(jsonBody.result?.isError).toBeFalsy();
-    const outcome = JSON.parse(toolText(jsonBody)) as ProjectActionOutcome;
-    expect(outcome.status).toBe('pending-approval');
-    expect(outcome.approval?.kind).toBe('project:lock');
-    expect(outcome.lock).toBeUndefined();
-    expect(listApprovalRequests(dataDir)).toHaveLength(1);
+    expect(jsonBody.result?.isError).toBe(true);
+    expect(toolText(jsonBody)).toContain('not approved for the lock');
+    expect(listApprovalRequests(dataDir)).toHaveLength(0);
   }, 20_000);
 
-  it('lock with an approval-valued permission creates the pending request instead', async () => {
+  it('a lock with an approval-valued project:write is refused: it is no yes', async () => {
     const token = mintToken({ id: 'agent-appr', projects: ['demo'], userId: 'u-appr' });
     allow('u-appr', 'project:write', 'project', 'demo', 'approval');
 
     const res = await post(call('sdd_host_lock_project'), token);
     const jsonBody = (await res.json()) as RpcResponse;
 
-    expect(jsonBody.result?.isError).toBeFalsy();
-    const outcome = JSON.parse(toolText(jsonBody)) as ProjectActionOutcome;
-    expect(outcome.status).toBe('pending-approval');
-    expect(outcome.approval?.kind).toBe('project:lock');
-    expect(outcome.approval?.projectId).toBe('demo');
-    expect(outcome.approval?.summary).toBe('Lock project demo');
+    expect(jsonBody.result?.isError).toBe(true);
+    expect(toolText(jsonBody).toLowerCase()).toContain('forbidden');
+    expect(listApprovalRequests(dataDir)).toHaveLength(0);
   }, 20_000);
 
   it('returns the requester’s own approval request via sdd_host_get_approval_status', async () => {
-    const token = mintToken({ id: 'agent-status', projects: ['demo'], userId: 'u-status' });
-    allow('u-status', 'project:write', 'project', 'demo', 'approval');
-    // Seed a pending request owned by this token directly through the orchestrator.
-    const seeded = lockProject(cfg, token, 'demo').approval!;
+    // A pending request owned by this token, made directly through the orchestrator.
+    const { token, request: seeded } = pendingInit('u-status', 'agent-status', 'status-init');
 
     const res = await post(call('sdd_host_get_approval_status', { requestId: seeded.id }), token);
     const jsonBody = (await res.json()) as RpcResponse;
@@ -298,9 +318,7 @@ describe('handleMcpRequest project-lifecycle dispatch (end-to-end)', () => {
   }, 20_000);
 
   it('awaits an approval with a zero timeout: returns the still-pending request immediately', async () => {
-    const token = mintToken({ id: 'agent-await', projects: ['demo'], userId: 'u-await' });
-    allow('u-await', 'project:write', 'project', 'demo', 'approval');
-    const seeded = lockProject(cfg, token, 'demo').approval!;
+    const { token, request: seeded } = pendingInit('u-await', 'agent-await', 'await-init');
 
     const res = await post(call('sdd_host_await_approval', { requestId: seeded.id, timeoutSeconds: 0 }), token);
     const jsonBody = (await res.json()) as RpcResponse;
@@ -312,34 +330,76 @@ describe('handleMcpRequest project-lifecycle dispatch (end-to-end)', () => {
     expect(got.status).toBe('pending');
   }, 20_000);
 
-  it('sdd_request_review (kind lock) is the hosted lock request; sdd_await_review waits on it; kind review is refused', async () => {
-    const token = mintToken({ id: 'agent-review', projects: ['demo'], userId: 'u-review' });
-    allow('u-review', 'project:write', 'project', 'demo', 'approval');
+  it('sdd_review, sdd_await_review and sdd_lock: the review is recorded when the settings ask for one, the wait answers what is missing, the lock runs once approved', async () => {
+    const token = agentToken('agent-review', 'demo', 'u-review');
+    allow('u-review', 'approval:decide', 'project', 'demo', 'yes');
 
-    const refused = (await (await post(call('sdd_request_review', { kind: 'review', note: 'look' }), token)).json()) as RpcResponse;
+    // The default settings ask for no agent review: it is refused, nothing recorded.
+    const refused = (await (await post(call('sdd_review', { verdict: 'approved', report: { findings: [], checked: [{ ref: 'demo/x', claim: 'x holds', evidence: 'src/x.ts:1' }], unchecked: [] } }), token)).json()) as RpcResponse;
     expect(refused.result?.isError).toBe(true);
-    expect(toolText(refused)).toContain('local only');
+    expect(toolText(refused)).toContain('AGENT_REVIEW_NOT_ENABLED');
+
+    // The wait answers the readiness, naming what is still missing; nothing is requested.
+    const waiting = (await (await post(call('sdd_await_review', { timeoutSeconds: 0 }), token)).json()) as RpcResponse;
+    expect(waiting.result?.isError).toBeFalsy();
+    expect(JSON.parse(toolText(waiting))).toMatchObject({ ready: false, settings: { approver: 'human', agentReview: false } });
+    expect(JSON.parse(toolText(waiting)).missing[0]).toContain('No human has approved');
+
+    // The lock is refused until the design is approved on its review page …
+    const early = (await (await post(call('sdd_lock', {}), token)).json()) as RpcResponse;
+    expect(early.result?.isError).toBe(true);
+    expect(toolText(early)).toContain('not approved for the lock');
+
+    // … and then runs.
+    approveDesign(cfg, token, 'demo');
+    const ready = (await (await post(call('sdd_await_review', { timeoutSeconds: 0 }), token)).json()) as RpcResponse;
+    expect(JSON.parse(toolText(ready))).toMatchObject({ ready: true, missing: [] });
+    const res = await post(call('sdd_lock', {}), token);
+    const outcome = JSON.parse(toolText((await res.json()) as RpcResponse)) as ProjectActionOutcome;
+    expect(outcome.status).toBe('completed');
+    expect(outcome.lock?.lockedVia).toContain('agent-review');
     expect(listApprovalRequests(dataDir)).toHaveLength(0);
+  }, 40_000);
 
-    const res = await post(call('sdd_request_review', { kind: 'lock', note: 'approve it' }), token);
-    const jsonBody = (await res.json()) as RpcResponse;
-    expect(jsonBody.result?.isError).toBeFalsy();
-    const outcome = JSON.parse(toolText(jsonBody)) as ProjectActionOutcome;
-    expect(outcome.status).toBe('pending-approval');
-    expect(outcome.approval?.kind).toBe('project:lock');
+  it('sdd_review with agent review on: reads the report through fromInput, records the token as the session, and answers the summary without the digests', async () => {
+    const MASTER = 'req-plc-review-master';
+    process.env.WAIRON_ADMIN_TOKEN = MASTER;
+    configureProject(cfg, MASTER, 'demo', { agentReview: true });
+    const token = agentToken('agent-reviewer', 'demo', 'u-reviewer');
+    const report = { findings: [], checked: [{ ref: 'demo/x', claim: 'x holds', evidence: 'src/x.ts:1' }], unchecked: [] };
 
-    const awaited = (await (await post(call('sdd_await_review', { id: outcome.approval!.id, timeoutSeconds: 1 }), token)).json()) as RpcResponse;
-    expect(awaited.result?.isError).toBeFalsy();
-    const got = JSON.parse(toolText(awaited)) as { id: string; status: string };
-    expect(got).toMatchObject({ id: outcome.approval!.id, status: 'pending' });
-  }, 30_000);
+    // A malformed report is refused, naming the field; nothing is recorded.
+    const malformed = (await (await post(call('sdd_review', { verdict: 'approved', report: { ...report, checked: [{ ref: 'demo/x', claim: 'x holds' }] } }), token)).json()) as RpcResponse;
+    expect(malformed.result?.isError).toBe(true);
+    expect(toolText(malformed)).toContain('report.checked[0].evidence');
+
+    const res = (await (await post(call('sdd_review', { verdict: 'approved', report }), token)).json()) as RpcResponse;
+    expect(res.result?.isError).toBeFalsy();
+    const answered = JSON.parse(toolText(res)) as Record<string, unknown>;
+    expect(answered).not.toHaveProperty('specs');
+    expect(answered).toMatchObject({ by: 'agent', verdict: 'approved', session: 'agent-reviewer', report });
+    // The hosted data plane carries no MCP client name: the label is the caller's token.
+    expect(answered).toMatchObject({ reviewer: { id: 'agent token agent-reviewer', source: 'agent' } });
+    // It names the gate it was judged against, and no finding blocks.
+    expect(answered).toMatchObject({ gate: 'error', blocking: [] });
+
+    // A note below the gate blocks nothing; an error at the gate does, numbered from 1.
+    const findings = [
+      { ref: 'demo/x', text: 'wording', severity: 'note', origin: 'new' },
+      { ref: 'demo/y', text: 'too wide', severity: 'error', origin: 'new' },
+    ];
+    const marked = (await (await post(call('sdd_review', { report: { ...report, findings } }), token)).json()) as RpcResponse;
+    expect(marked.result?.isError).toBeFalsy();
+    // The numbers index the answer's own report (recorded most severe first): only the error blocks.
+    const recorded = JSON.parse(toolText(marked)) as { verdict: string; gate: string; blocking: number[]; report: { findings: { text: string }[] } };
+    expect(recorded).toMatchObject({ verdict: 'changes', gate: 'error' });
+    expect(recorded.blocking.map((n) => recorded.report.findings[n - 1].text)).toEqual(['too wide']);
+  }, 40_000);
 
   it('sdd_host_withdraw_request: the requester withdraws a pending request; a stranger is refused', async () => {
-    const token = mintToken({ id: 'agent-withdraw', projects: ['demo'], userId: 'u-withdraw' });
-    allow('u-withdraw', 'project:write', 'project', 'demo', 'approval');
+    const { token, request: seeded } = pendingInit('u-withdraw', 'agent-withdraw', 'withdraw-init');
     const stranger = mintToken({ id: 'stranger-withdraw', projects: ['demo'], userId: 'u-stranger2' });
     allow('u-stranger2', 'project:read', 'project', 'demo', 'yes');
-    const seeded = lockProject(cfg, token, 'demo').approval!;
 
     const refused = (await (await post(call('sdd_host_withdraw_request', { requestId: seeded.id }), stranger)).json()) as RpcResponse;
     expect(refused.result?.isError).toBe(true);
@@ -354,12 +414,11 @@ describe('handleMcpRequest project-lifecycle dispatch (end-to-end)', () => {
   }, 20_000);
 
   it('denies reading another caller’s approval request → isError tool result, HTTP still 200', async () => {
-    const ownerTok = mintToken({ id: 'owner-tok', projects: ['demo'], userId: 'u-owner' });
-    allow('u-owner', 'project:write', 'project', 'demo', 'approval');
+    const { token: ownerTok, request: owned } = pendingInit('u-owner', 'owner-tok', 'owner-init');
     // A different, unprivileged token (read-only reach, no approval:decide, other subject).
     const stranger = mintToken({ id: 'stranger-tok', projects: ['demo'], userId: 'u-stranger' });
     allow('u-stranger', 'project:read', 'project', 'demo', 'yes');
-    const owned = lockProject(cfg, ownerTok, 'demo').approval!;
+    void ownerTok;
 
     const res = await post(call('sdd_host_get_approval_status', { requestId: owned.id }), stranger);
     const jsonBody = (await res.json()) as RpcResponse;
@@ -459,10 +518,6 @@ describe('handleMcpRequest member-bound credential (end-to-end, stage 7)', () =>
   let qualTok: string;
   /** Narrowed to plain demo — SAME owner, SAME grants (the control). */
   let plainTok: string;
-  /** A pending project:lock request on demo, and the requester's own two narrowings. */
-  let seededRequestId: string;
-  let requesterQualTok: string;
-  let requesterPlainTok: string;
   const savedEnv = { ...process.env };
 
   beforeEach(async () => {
@@ -501,13 +556,6 @@ describe('handleMcpRequest member-bound credential (end-to-end, stage 7)', () =>
     grant(dataDir, 'u-full', 'approval:decide', 'instance', undefined);
     qualTok = mintUserToken(dataDir, { id: 'tok-qual', userId: 'u-full', projects: ['billing'] });
     plainTok = mintUserToken(dataDir, { id: 'tok-plain', userId: 'u-full', projects: ['demo'] });
-
-    // A real pending project:lock request, plus the REQUESTER's own two narrowings
-    // (only the original requester may await, so the control needs its token).
-    grant(dataDir, 'u-req', 'project:write', 'project', 'demo', 'approval');
-    requesterQualTok = mintUserToken(dataDir, { id: 'tok-req-qual', userId: 'u-req', projects: ['billing'] });
-    requesterPlainTok = mintUserToken(dataDir, { id: 'tok-req-plain', userId: 'u-req', projects: ['demo'] });
-    seededRequestId = lockProject(cfg, requesterPlainTok, 'demo').approval!.id;
 
     server = http.createServer((req, res) => {
       const chunks: Buffer[] = [];
@@ -602,6 +650,8 @@ describe('handleMcpRequest member-bound credential (end-to-end, stage 7)', () =>
   }, 20_000);
 
   it('lock on a member-bound credential freezes the MEMBER tree and leaves the PARENT unlocked', async () => {
+    // The approval is the member record's own: approved on billing, then locked.
+    approveDesign(cfg, qualTok, 'billing');
     const body = await send(qualTok, 'sdd_host_lock_project', {});
     expect(body.result?.isError, text(body)).toBeFalsy();
     const outcome = JSON.parse(text(body)) as ProjectActionOutcome;
@@ -638,6 +688,7 @@ describe('handleMcpRequest member-bound credential (end-to-end, stage 7)', () =>
   }, 20_000);
 
   it('lock WITHOUT a qualifier still locks the project itself (no regression)', async () => {
+    approveDesign(cfg, plainTok, 'demo');
     const body = await send(plainTok, 'sdd_host_lock_project', {});
     const outcome = JSON.parse(text(body)) as ProjectActionOutcome;
     expect(outcome.status).toBe('completed');

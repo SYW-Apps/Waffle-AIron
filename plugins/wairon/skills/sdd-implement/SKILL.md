@@ -5,6 +5,8 @@ description: Generate concrete source code implementing a specified L2 component
 
 # Skill: sdd-implement
 
+Practices in force may fill or replace the marked parts of this skill; where this text does not carry them, `sdd_get_status` lists them under *Practices in force*.
+
 ## Trigger
 - `/sdd implement [component]`
 - "Implement component [componentName]"
@@ -15,23 +17,24 @@ You are the **Spec-to-Code Compiler**. Your job is to generate concrete source c
 
 **STRICT COMPILER CONSTRAINTS (NON-NEGOTIABLE)**: 
 1. **Gating Check**: You must NOT start writing implementation code for any component unless:
-   - The design is **approved**: the human ran `wairon lock`, and `sdd_get_status` reports the approval ("Approved: <date> by <who>") with none of the target component's specs listed as changed since. (`wairon lock-check` is the same verdict in CI.)
+   - The design is **approved**: the design was approved by the human and locked, and `sdd_get_status` reports the approval ("Approved: <date> by <who>") with none of the target component's specs listed as changed since. (`wairon lock-check` is the same verdict in CI.)
    - The `sdd_validate_tree` MCP tool reports zero errors.
-   - Do NOT gate on a spec's `status` field. `status` (draft/design/complete) is authoring readiness; `wairon lock` records approval in `.wai/lock.json` and never rewrites it, so an approved component may still read `status: draft`.
+   - Do NOT gate on a spec's `status` field. `status` (draft/design/complete) is authoring readiness; the lock records approval in `.wai/lock.json` and never rewrites it, so an approved component may still read `status: draft`.
 2. **AI-TDD (Test-First Loop)**: You must write or refine the component's unit/integration test suite *before* writing the implementation code. Your tests must mock all direct L2 dependencies (derived from their L3 interfaces) and cover 100% of the paths, explicitly verifying success paths, boundaries, and all error paths (like validation errors, database timeouts, network failures). **Mocked unit tests prove the component matches its contract's SHAPE — they never prove the wired system runs. A component is NOT done on mocked tests alone; see the Integration Sim gate (Workflow Rule 6).** The conformance gate checks structure and linkage, never behaviour: a business rule your code drops while its signatures and calls stay is caught only by your tests, so every rule in the narrative gets a test.
 3. You must map the L5 Narrative steps exactly 1:1 to statements/functions in the code.
    Flow steps map to their language construct: `branch` → if/else, `switch` → switch,
    `loop` → the loopKind's loop form, `try` → try/catch/finally, `jump` → the loop
    break/continue or the structured rejoin it encodes, `return`/`throw` → return/throw.
-   Methods at `detail: calls-only` fix the CALL choreography (order and targets of the
-   call steps); local glue between calls is yours. Methods at `detail: intent` have no
-   steps — implement the `intent` prose (or L3 description) faithfully, including the
-   stated failure behavior.
+   A narrative's steps are the whole flow its author wrote: a short narrative (say, only
+   the call steps) still fixes the order and targets of those calls, and the local glue
+   between them is yours. A method with no steps is open — implement its `intent` prose
+   (or L3 description) faithfully, including the stated failure behavior.
 4. You may not invent new steps.
 5. You may not omit any steps.
 6. You may not change the method signatures defined in the L3 Interface contracts. Contracts spell types in wairon's neutral grammar (`list<T>`, `map<K, V>`, `T?`, `async T`, `result<T, E>`, `int`/`float`, an enum); write each in your language by the brief's type mapping (`typeMapping`, the `## Types in <language>` section) — in TypeScript `list<T>` is `T[]`, `T?` is `T | null`, `async T` is `Promise<T>`, `result<T, E>` is `T` that throws `E` on failure (`result<void, E>` is `void`), and an enum is a string-literal union alias. Annotate each realizing function's return with the contract's `returns` (the gate compares them: `RETURN_TYPE_MISMATCH`); in Python, name parameters in snake_case (the contract's `documentId` is `document_id`) and annotate them and the return — the gate reads `def` signatures too.
+   - Two implementations that name the same `sourcePath` share a file on purpose (colocation, a design decision): keep each component's functions apart, write the call between them as the narrated step it is, and never let the guest hold state. When the smaller component grows logic of its own (`COLOCATION_OUTGROWN`), say so in your report: moving it to its own file is the design's call, never done in passing.
    - Add no public surface the contract does not declare: a helper method is `private` (a leading underscore in Python), a module helper is not exported unless something uses it. A public method or exported function no contract declares and nothing uses is `UNDECLARED_PUBLIC_MEMBER`.
-   - Every call your function makes, in its own body, to a collaborator its narrative names is a narrative step (`UNNARRATED_CALL` otherwise); where the method's `detail` is stated, every call into another component is (`UNNARRATED_CALL` too), and where it is not, a call to another collaborator is an open route the design allows (`OPEN_ROUTE_CALL`, a notice) — report it in your summary rather than leaving it unsaid; a Portal served by a router names it in the implementation's `router:` (`ROUTES_UNCHECKED` otherwise) — also when the routes live in another module (`src/server.ts#routes`): the notice `ROUTER_UNDECLARED` means no route of that Portal was compared, so set the linkage rather than report the notice as harmless.
+   - Where the method has written steps or declared `calls`, every call your function makes, in its own body, into another component's contract is one of them (`UNNARRATED_CALL` otherwise). Where it has neither, it is open: a call to a collaborator its component depends on is an open route the design allows (`OPEN_ROUTE_CALL`, a notice) — report it in your summary rather than leaving it unsaid; a Portal served by a router names it in the implementation's `router:` (`ROUTES_UNCHECKED` otherwise) — also when the routes live in another module (`src/server.ts#routes`): the notice `ROUTER_UNDECLARED` means no route of that Portal was compared, so set the linkage rather than report the notice as harmless.
 7. All code must match the declarative nature of the blueprints.
 8. You must strictly follow the inlined **Core Architecture & Coding Standards** (see below).
 9. **Escalate spec contradictions — never ship "spec-faithful but wrong".** "Spec is law"
@@ -50,7 +53,7 @@ You are the **Spec-to-Code Compiler**. Your job is to generate concrete source c
 ## Workflow Rules
 1. **Verify Gate & Fetch Spec Tree**:
    - Query the MCP server for the target component spec, its interfaces, and its L5 narratives.
-   - Confirm the design is approved: `sdd_get_status` reports "Approved: …" and does not list any of this component's specs as changed since the approval. If there is no approval on record, or this component's specs changed after it, stop immediately and ask the human to review the design and run `wairon lock` (never run it yourself).
+   - Confirm the design is approved: `sdd_get_status` reports "Approved: …" and does not list any of this component's specs as changed since the approval. If there is no approval on record, or this component's specs changed after it, stop immediately and ask the human to review and approve the design (`wairon review approve` or the dev page) and for the lock (never lock it yourself).
 2. **Setup Workspace & Align with Standards**:
    - Align with the inlined **Core Architecture & Coding Standards** (see below) to ensure naming, narrative coding, and stereotype conventions are respected. Do NOT read these standards from disk; they are already fully specified in your system context.
    - Locate the target implementation source file (mapped by `sourcePath` in L4). A file the brief marks `(planned — create it)` does not exist yet: create it at exactly that path — the fence already holds it. The fence (`codeFence`) is exact files: write code only there, tests beside them. A type the brief fences is yours to create at its planned home; a shared type file (`sharedPaths`) is created there too, exactly as its spec declares it — never redeclare a type in your own file. Shared files, and files no spec names (a helper, the composition root, test setup, a module manifest so the tests run in place), may be created or extended only for this component's needs; name each one in your report. One that would need a responsibility of its own (domain logic, held state, a decision the design does not make) is a design change: stop and report it. Never delete or move a file or folder outside your fence — an ignored or scratch-looking project folder included — and never use an existing project folder as scratch space: keep scratch work in a temporary directory outside the repository. A named file not written yet is only `SOURCE_FILE_PLANNED` (a notice), at method level as at implementation level; once any file a component names exists, a contract method naming no file is `METHOD_SOURCE_PATH_MISSING` and one its existing file does not hold is `UNREALIZED_METHOD`.
@@ -59,11 +62,15 @@ You are the **Spec-to-Code Compiler**. Your job is to generate concrete source c
 3. **Write Tests First (TDD)**:
    - Create or update the companion test file (e.g. `<component>.test.ts` or similar).
    - Mock all direct L2 dependencies using the signatures defined in their respective L3 `.interface.yaml` files.
+   <!-- slot: tests replaceable -->
    - Write test cases for every method covering success scenarios, boundary values, and simulated error returns.
+   <!-- /slot -->
    - Run the test suite and verify that the tests fail.
 4. **Compile Code**:
    - Generate/update the implementation file.
-   - **Narrative Coding Rule**: Write method bodies strictly as a sequence of the L5 Narrative steps. Put comments indicating the narrative step numbers (e.g. `// Step 1: Read database record`). Keep functions short (~25 lines max), use one level of abstraction per function, and extract helper methods instead of writing inline comments.
+   <!-- slot: code-economy replaceable -->
+   - Write clear code that does what the design says. **Narrative Coding Rule**: Write method bodies strictly as a sequence of the L5 Narrative steps. Put comments indicating the narrative step numbers (e.g. `// Step 1: Read database record`). Keep functions short (~25 lines max), use one level of abstraction per function, and extract helper methods instead of writing inline comments.
+   <!-- /slot -->
    - If dependencies are needed, import them using the component interface signatures.
 5. **Validation Gate**:
    - Run the test suite and verify that all tests pass successfully.
@@ -78,8 +85,8 @@ You are the **Spec-to-Code Compiler**. Your job is to generate concrete source c
      in `intent` prose).
    - When a direct dependency has no implementation yet, that is a sequencing problem,
      not a mocking license: implement in dependency order (leaves before dependents) or
-     flag the wave to the user. Only **technology boundaries** may stay faked — the
-     outermost `Adapter` over a vendor/system declared in L4 `technologies` — and only
+     flag the wave to the user. Only **external-system boundaries** may stay faked — the
+     outermost `Adapter` over a vendor/system declared in L4 `reaches` — and only
      with a contract-faithful fake; never mock a sibling L2 component that has an
      implementation.
    - **Definition of Done — all three, reported explicitly:** (1) `sdd_validate_tree`
@@ -134,10 +141,10 @@ to the case nobody wrote down.
    clear it, by reconnecting the server (`/mcp reconnect wairon`) — ask for
    that, finish what needs no write, and list the spec writes still owed. Open
    the file after every write: the report is evidence, the file is truth.
-3. **The lock is the human's signature, not a step in your task.**
-   Never run `wairon lock`. Your work ends at "the tree validates" — say so and
-   hand it over (`sdd-architect` carries the handoff wording). Locking on the
-   human's behalf forges the one record that says a person looked.
+3. **The lock is not a step in your task.**
+   Never run `wairon lock` or call `sdd_lock`. Your work ends at "the tree validates" — say so and
+   hand it over (`sdd-architect` carries the handoff wording: the human approves, the design
+   session locks). Locking on your own forges the record that says a person approved first.
 4. **Measure before you repair.**
    When a change lights up a large number of findings, report the count and stop.
    Whether to fix them, carry them, or scope them out is the maintainer's call,
@@ -178,7 +185,7 @@ All implementation work must strictly adhere to these rules:
      - pure/read `Orchestrator` (`dependencyClass: pure` holds narrow deterministic rules over supplied values, e.g. Scanner, Router, Evaluator, Compiler, and depends only on pure Orchestrators; `dependencyClass: read` also reads through Repositories, Indexes and Adapters, and never writes).
      - `Supervisor` (owns the set of live Actors and their lifecycle, and may own its supervision state — a Store or Registry of its own; reaches shared data only through read- and lifecycle-effect methods, and writes it through a workflow).
      - `Store` (authoritative in-memory/backend state boundary for one aggregate; returns references/pointers directly without copying).
-     - `Registry` (manages registration/CUD write paths).
+     - `Registry` (a directory of live things a Supervisor keeps, through lifecycle calls or as its own supervision state; never a write path to a Store — writes are the Store's own methods).
      - `Index` (handles read-path lookups, optimized query maps).
      - `Query` (a Repository member computing reads over its Store per call; depends only on its Store, a backend Adapter or pure logic).
      - `Actor` (owns one live thing, such as a session, connection, timer or entity instance, and its runtime state; its methods are full flowcharts, and it changes that state only after a commit).
@@ -187,7 +194,7 @@ All implementation work must strictly adhere to these rules:
    - **Reach, transports and libraries**:
      - A Portal's verbs are reached by the callers the design models or by the outside callers its `invokedBy` entry names. Serve exactly those: the Portal's L4 `router` is the entry its file exports for whatever process hosts it. Never add a verb, route or command the contract does not declare, and never ask for an entry to make an `UNUSED_*` finding go away — report the unreached verb instead.
      - Another project's library (an `InProcess` Portal) is imported and called directly from the component the narrative names — no wrapper Adapter unless the design has one. Keep pure and read logic to the library verbs whose `effect` the design allows.
-     - Function names follow the contract's method names in the language's casing; a wire name that differs (an HTTP path, a CLI command, a JSON-RPC method) belongs to the endpoint binding — route it there, do not rename the function after it.
+     - Function names follow the contract's method names in the language's casing (contract method `addParcel` is `add_parcel` in Rust, `AddParcel` in C#; the brief names each one that differs, in its `## Types in <language>` section, else in a `## Method names in <language>` section of its own — C# and Go included); a wire name that differs (an HTTP path, a CLI command, a JSON-RPC method) belongs to the endpoint binding — route it there, do not rename the function after it.
    - **Handler shape — the green path for a framework handler** (no design change, no re-lock):
      - A verb's function takes the contract's OWN parameters, in order, under the contract's names. `cancelOrder(req, res)` realizing `cancelOrder(orderId, customerId)` is reported as two substitutions (`UNREALIZED_PARAM` + `UNDECLARED_PARAM`), annotated or not; so is a request object, or any object sharing none of the record's fields, where the contract declares a record.
      - What a framework hands the function besides those — a context, a request, a response, `next` — is wiring: name it in the implementation's `injectedParams` with `sdd_update_spec` (code linkage, outside the approval). It is matched with or without its leading underscore, at the START or the END of the list: `handler(ctx, req, orderId, customerId, res)` with `injectedParams: [ctx, req, res]` is green.
@@ -199,7 +206,7 @@ All implementation work must strictly adhere to these rules:
    - **Another project's code** is reached through what it exports — its member alias or a pinned external — or through a binding module the implementation declares in `bindings`. Importing a name straight out of its source tree that it does not export is `CROSS_PROJECT_SOURCE_IMPORT`.
    - **Strict Layer Isolation & No Persistence Shortcuts**:
      - A `Portal` must **never** depend directly on a `Store`, `Registry`, `Adapter` or `Query`. Passthrough READS may go through a `Repository`/`Index` facade; every WRITE must route through an `Orchestrator` (a Portal narrative call or dispatch-table binding that reaches a write-effect facade method is a `PORTAL_WRITE_SHORTCUT` error).
-     - Held domain state always lives in a dedicated data component, never as fields inside an `Orchestrator`. The default is a `Store` (read logic, workflows and Actors depend on it directly; no `lint.allow` needed); add a `Repository` (owns the `Store`, optional in-memory `Index`es that do no IO, `Query`s, a backend `Adapter`) only when lookups or a backend are worth keeping private behind one facade. Do **not** combine Store/Registry/Index functionality into a single helper component, and never fold state into a consuming component because a link was refused.
+     - Held domain state always lives in a dedicated data component, never as fields inside an `Orchestrator`. The default is a `Store` (read logic, workflows and Actors depend on it directly; no `lint.allow` needed); add a `Repository` (owns the `Store`, optional in-memory `Index`es that do no IO, `Query`s, a backend `Adapter`) only when lookups or a backend are worth keeping private behind one facade. Do **not** combine Store/Index/Query functionality into a single helper component, and never fold state into a consuming component because a link was refused.
 2. **Narrative coding (Level 5)**:
    - Every function body must read top-to-bottom as a sequential list of named, readable steps (Narrative Composition).
    - Maintain one level of abstraction per function. Functions must remain short (~25 lines max).

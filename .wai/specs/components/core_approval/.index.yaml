@@ -1,0 +1,17 @@
+kind: group
+id: core_approval
+name: Approval and review
+description: >-
+  Whether a design is approved and may be locked: the lock record, the approval comparison, the
+  approval settings, human approvals and agent reviews.
+holds: components
+intent: >-
+  Approval binds a reviewed design to its lock; the comparison, the reviews and the lock record
+  decide together whether the design as it stands may be locked.
+responsibility: >-
+  Deciding whether the design as it stands is approved: the lock record, the per-spec approval
+  comparison and approved views, the approval settings, human approvals, agent reviews and their
+  series, and the local approver identity.
+subsystem: sdd_core
+createdAt: '2026-12-22T01:36:22.393Z'
+updatedAt: '2026-12-22T01:36:22.765Z'

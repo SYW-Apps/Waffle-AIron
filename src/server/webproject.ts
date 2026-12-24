@@ -1,12 +1,26 @@
+import { WAIRON_VERSION } from '../config/defaults.js';
+import { isBuildStale } from '../mcp/build.js';
 import { authenticateSession } from './auth.js';
 import { visibleScopes, actionableProjectIds, isInstanceAdmin } from './authorization.js';
-import { listProjectRecords, planMemberRecords } from './projects.js';
+import { existingProjectRoot, listProjectRecords, planMemberRecords } from './projects.js';
+import * as hostCore from './adapters/core.js';
+import { runWithProjectRoot } from '../utils/fs.js';
+import type { ClonedFrom } from '../models/clone-origin.js';
 import { listProjectPlacements } from './organization.js';
 import {
   destroyProject as adminDestroyProject,
 } from './admin.js';
 import { initializeProjectWithProfile } from './policy.js';
-import { lockProject as lifecycleLockProject } from './projectlifecycle.js';
+import {
+  lockProject as lifecycleLockProject,
+  reviewProject as lifecycleReviewProject,
+  approveDesign as lifecycleApproveDesign,
+  ruleFindings as lifecycleRuleFindings,
+} from './projectlifecycle.js';
+import * as approvalPolicy from './approval-policy.js';
+import type { ApprovalSettings, ApprovalSettingsOverride, DesignReview } from '../core/index.js';
+import type { DevReviewState } from './dev-commands.js';
+import type { FindingRulingRequest } from '../core/reviews.js';
 import type {
   DevStatus,
   GovernedProjectCreation,
@@ -112,15 +126,75 @@ export function createProject(
 }
 
 /**
- * Lock a project: the same decision the MCP lock tool makes for the signed-in
+ * Lock a project: the same action the MCP lock tool runs for the signed-in
  * principal. Forwards to project_lifecycle_orchestrator.lockProject passing the
- * sessionId as the credential — approval:decide over the project locks directly
- * (recorded under the caller's name); a writer gets a pending approval request
- * someone with approval rights decides; anyone else is refused. The permission
- * check lives there, so this route cannot bypass it.
+ * sessionId as the credential — it locks the design once it is approved on its
+ * review page, and is refused naming what is missing until then; it never
+ * creates an approval request. The permission check lives there, so this route
+ * cannot bypass it.
  */
 export function lockProject(cfg: HostConfig, sessionId: string, projectId: string): ProjectActionOutcome {
   return lifecycleLockProject(cfg, sessionId, projectId); // step 1 (forward)
+}
+
+/**
+ * What the human reviewing a project's design is shown: forwards to
+ * project_lifecycle_orchestrator.reviewProject with the session as the
+ * credential (project:read over the project enforced there).
+ */
+export function review(cfg: HostConfig, sessionId: string, projectId: string): DevReviewState {
+  return lifecycleReviewProject(cfg, sessionId, projectId); // step 1 (forward)
+}
+
+/**
+ * The human's Approve of a project's design as it stands: forwards to
+ * project_lifecycle_orchestrator.approveDesign with the session as the
+ * credential (approval:decide over the project's own record enforced there).
+ */
+export function approve(cfg: HostConfig, sessionId: string, projectId: string): DesignReview {
+  return lifecycleApproveDesign(cfg, sessionId, projectId); // step 1 (forward)
+}
+
+/**
+ * iweb_project_orchestrator.ruleFindings — the review page's Ignore and Undo on
+ * findings of a project's agent review. Forwards to
+ * project_lifecycle_orchestrator.ruleFindings with the session as the
+ * credential (approval:decide over the project enforced there).
+ */
+export function ruleFindings(
+  cfg: HostConfig,
+  sessionId: string,
+  projectId: string,
+  reviewedAt: string,
+  rulings: FindingRulingRequest[],
+  undo?: boolean,
+): DesignReview {
+  return lifecycleRuleFindings(cfg, sessionId, projectId, reviewedAt, rulings, undo); // step 1 (forward)
+}
+
+/**
+ * The approval settings in force for a project, each with the level it came
+ * from: forwards to approval_policy_orchestrator.settingsFor with the session
+ * as the credential (project:read enforced there).
+ */
+export function approvalSettings(cfg: HostConfig, sessionId: string, projectId: string): ApprovalSettings {
+  return approvalPolicy.settingsFor(cfg, sessionId, projectId); // step 1 (forward)
+}
+
+/**
+ * Change a project's own approval override: forwards to
+ * approval_policy_orchestrator.configureProject with the session as the
+ * credential (project:admin over the project enforced there, and a field an
+ * enforced instance default states refused).
+ */
+export function configureApprovalSettings(
+  cfg: HostConfig,
+  sessionId: string,
+  projectId: string,
+  change: ApprovalSettingsOverride,
+  reset?: boolean,
+): ApprovalSettings {
+  return approvalPolicy.configureProject(cfg, sessionId, projectId, change, reset); // step 1 (forward)
 }
 
 /**
@@ -156,5 +230,21 @@ export function devStatus(cfg: HostConfig, sessionId: string): DevStatus {
       ...(m.record.memberPath ? { path: m.record.memberPath } : {}),
       reason: m.reason ?? 'it cannot be read',
     }));
-  return { devMode: true, problems };
+  // Step 6: the served project's root.
+  const root = existingProjectRoot(cfg.dataDir, DEV_PROJECT_ID);
+  // Step 7: its configuration, for clonedFrom when it is a clone.
+  const clonedFrom = root === null ? undefined : servedClonedFrom(root);
+  // Step 8: has the build this process started from changed on disk since (a rebuild or an install)?
+  const staleBuild = cfg.buildStamp !== undefined && isBuildStale(cfg.buildStamp);
+  // Step 9: the version this process started with (a server left running across an install still names the older one), and clonedFrom.
+  return { devMode: true, problems, version: WAIRON_VERSION, ...(staleBuild ? { staleBuild: true } : {}), ...(clonedFrom ? { clonedFrom } : {}) };
+}
+
+/** Step 7: the served project's clonedFrom; a configuration that cannot be read leaves it out, as the problems already say why. */
+function servedClonedFrom(root: string): ClonedFrom | undefined {
+  try {
+    return runWithProjectRoot(root, () => hostCore.loadProjectConfig())?.clonedFrom;
+  } catch {
+    return undefined;
+  }
 }

@@ -1,0 +1,40 @@
+kind: value-object
+id: reference_sources
+name: ReferenceSources
+description: >-
+  Everything the reference resolver may read for one referring project, gathered by its caller: at
+  the scan, the own and live steps only (the scan reads no pins); at the owner's gate and for
+  authoring and briefs, every step (reference_reader.referenceSources). The resolver itself reads
+  nothing else.
+subsystem: sdd_core
+fields:
+  - name: ownId
+    type: string
+    description: The referring project's effective id
+    optional: false
+  - name: ownTable
+    type: ResolvedExportTable
+    description: Its own L0 export table
+    optional: false
+  - name: aliases
+    type: list<AliasSource>
+    description: 'Every alias it declares: members, parts and externals'
+    optional: false
+  - name: excerpt
+    type: ParentExcerpt
+    description: 'A part opened alone: its parent''s pinned excerpt, lock-gated like a pin'
+    optional: true
+  - name: foreign
+    type: list<SurfaceSnapshot>
+    description: The foreign surface snapshots under its .wai/surfaces/; empty at the scan
+    optional: false
+  - name: complete
+    type: bool
+    description: >-
+      Whether every step was gathered (false at the scan): an alias of a pinned kind with no pin
+      binds outside when false, unpinned when true
+    optional: false
+methods: []
+sourcePath: src/models/references.ts
+createdAt: '2026-12-17T21:29:26.749Z'
+updatedAt: '2026-12-17T21:53:07.446Z'

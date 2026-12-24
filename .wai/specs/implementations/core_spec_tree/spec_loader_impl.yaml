@@ -1,0 +1,407 @@
+id: spec_loader_impl
+name: Spec Loader Implementation
+description: >-
+  Pure repository facade: every method forwards 1:1 to the owned face that does the work — loads to
+  the Spec Index, export tables to the Export Index, saves and the round-trip dry run to the Spec
+  Registry.
+contract: ispec_loader
+sourcePath: src/core/specs.ts
+methods:
+  - name: loadSystemSpec
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the index read face
+        type: call
+        targetComponent: spec_index
+        targetMethod: loadSystemSpec
+  - name: saveSystemSpec
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the registry write face
+        type: call
+        targetComponent: spec_file_store
+        targetMethod: saveSystemSpec
+  - name: loadSubsystemSpecs
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the index read face
+        type: call
+        targetComponent: spec_index
+        targetMethod: loadSubsystemSpecs
+  - name: loadSubsystemSpec
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the index read face
+        type: call
+        targetComponent: spec_index
+        targetMethod: loadSubsystemSpec
+  - name: loadComponentSpecs
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the index read face
+        type: call
+        targetComponent: spec_index
+        targetMethod: loadComponentSpecs
+  - name: loadComponentSpec
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the index read face
+        type: call
+        targetComponent: spec_index
+        targetMethod: loadComponentSpec
+  - name: saveComponentSpec
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the registry write face
+        type: call
+        targetComponent: spec_file_store
+        targetMethod: saveComponentSpec
+  - name: loadInterfaceSpecs
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the index read face
+        type: call
+        targetComponent: spec_index
+        targetMethod: loadInterfaceSpecs
+  - name: loadInterfaceSpec
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the index read face
+        type: call
+        targetComponent: spec_index
+        targetMethod: loadInterfaceSpec
+  - name: saveInterfaceSpec
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the registry write face
+        type: call
+        targetComponent: spec_file_store
+        targetMethod: saveInterfaceSpec
+  - name: loadImplementationSpecs
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the index read face
+        type: call
+        targetComponent: spec_index
+        targetMethod: loadImplementationSpecs
+  - name: loadImplementationSpec
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the index read face
+        type: call
+        targetComponent: spec_index
+        targetMethod: loadImplementationSpec
+  - name: saveImplementationSpec
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the registry write face
+        type: call
+        targetComponent: spec_file_store
+        targetMethod: saveImplementationSpec
+  - name: loadTypeSpecs
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the index read face
+        type: call
+        targetComponent: spec_index
+        targetMethod: loadTypeSpecs
+  - name: dryRunSerializeSpecs
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the registry write face, which runs the writer pipeline in memory
+        type: call
+        targetComponent: spec_file_store
+        targetMethod: dryRunSerializeSpecs
+  - name: findChainingParent
+    narrative:
+      - stepNumber: 1
+        description: Forward chaining-parent detection to the file store's bounded upward walk
+        type: call
+        targetComponent: spec_file_store
+        targetMethod: findChainingParent
+  - name: invalidateCache
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the registry write face
+        type: call
+        targetComponent: spec_file_store
+        targetMethod: invalidateCache
+    symbol: invalidateSpecCache
+  - name: resolveSubprojectForNamespace
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the index read face
+        type: call
+        targetComponent: spec_index
+        targetMethod: resolveSubprojectForNamespace
+  - name: inspectChainedRoots
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the index read face
+        type: call
+        targetComponent: spec_index
+        targetMethod: inspectChainedRoots
+  - name: loadTypeSpec
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the index read face
+        type: call
+        targetComponent: spec_index
+        targetMethod: loadTypeSpec
+  - name: loadSpec
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the index read face
+        type: call
+        targetComponent: spec_index
+        targetMethod: load
+  - name: saveSpec
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the registry write face
+        type: call
+        targetComponent: spec_file_store
+        targetMethod: save
+  - name: deleteSpec
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the registry write face
+        type: call
+        targetComponent: spec_file_store
+        targetMethod: delete
+  - name: resolveSubsystemExports
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the export read face
+        type: call
+        targetComponent: export_index
+        targetMethod: resolveSubsystemExports
+  - name: resolveProjectExports
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the export read face
+        type: call
+        targetComponent: export_index
+        targetMethod: resolveProjectExports
+  - name: exportUsage
+    narrative:
+      - stepNumber: 1
+        description: Forward to the Export Index
+        type: call
+        targetComponent: export_index
+        targetMethod: usage
+  - name: graph
+    narrative:
+      - stepNumber: 1
+        description: Forward to the Project Family Index
+        type: call
+        targetComponent: project_family_index
+        targetMethod: graph
+  - name: normalizeReferences
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the registry write face
+        type: call
+        targetComponent: spec_file_store
+        targetMethod: normalizeReferences
+  - name: rewriteReferences
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the registry write face
+        type: call
+        targetComponent: spec_file_store
+        targetMethod: rewriteReferences
+  - name: pinnedUsage
+    narrative:
+      - stepNumber: 1
+        description: Forward to the Export Index
+        type: call
+        targetComponent: export_index
+        targetMethod: pinnedUsage
+  - name: subsystemPath
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the index read face
+        type: call
+        targetComponent: spec_index
+        targetMethod: subsystemPath
+    symbol: getSubsystemPath
+  - name: componentPath
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the index read face
+        type: call
+        targetComponent: spec_index
+        targetMethod: componentPath
+    symbol: getComponentPath
+  - name: interfacePath
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the index read face
+        type: call
+        targetComponent: spec_index
+        targetMethod: interfacePath
+    symbol: getInterfacePath
+  - name: implementationPath
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the index read face
+        type: call
+        targetComponent: spec_index
+        targetMethod: implementationPath
+    symbol: getImplementationPath
+  - name: snapshot
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the index read face
+        type: call
+        targetComponent: spec_index
+        targetMethod: snapshot
+    symbol: snapshotSpecFiles
+  - name: signatureFacts
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the index read face
+        type: call
+        targetComponent: spec_index
+        targetMethod: signatureFacts
+  - name: typeSpellingFacts
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the index read face
+        type: call
+        targetComponent: spec_index
+        targetMethod: typeSpellingFacts
+  - name: typePath
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the index read face
+        type: call
+        targetComponent: spec_index
+        targetMethod: typePath
+    symbol: getTypePath
+  - name: lockTree
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the registry write face
+        type: call
+        targetComponent: spec_file_store
+        targetMethod: lockBoundTree
+  - name: unlockTree
+    narrative:
+      - stepNumber: 1
+        description: Release the write lock under the bound project root
+        type: call
+        targetComponent: spec_file_store
+        targetMethod: unlockTree
+  - name: inspectLock
+    narrative:
+      - stepNumber: 1
+        description: Read the write lock under the bound project root
+        type: call
+        targetComponent: spec_file_store
+        targetMethod: inspectLock
+  - name: readProjectSystem
+    narrative: []
+    intent: >-
+      A bare id answers this project's own L0 (the loader's L0 read) when it is `system`, the L0's
+      name or the project's effective id, and otherwise the names it is read by. An `alias::name` id
+      splits at its last `::`: the head is an alias of the bound project (bound through its alias
+      table to a member's key) or a member's key itself, the rest the name asked for. A member
+      project root the scan followed under that key answers with its own L0, read from its root's L0
+      file through the file store and parsed as an L0, when the name is `system`, that L0's name or
+      the member's project id; any other name, an unreadable L0 or none at all answers the reason
+      instead, naming the names the member's L0 is read by. A part of the bound project answers that
+      it has no L0 of its own. A declared external answers that its L0 is not held here, naming the
+      public names its pin exports (exports: the exported interfaces and types of the pinned
+      snapshot), each read by `alias::name` (a pinned spec read); whether it holds a pin is
+      reference_resolver.pins' to decide, over the inputs lock and the alias's snapshot file read
+      through the file store, so an external that holds none names no exports. It decides no
+      reference: the pin is read only for the names it lists. Never one project's L0 under another's
+      id, never cached, never written.
+    calls:
+      - spec_file_store.read
+      - reference_resolver.pins
+  - name: loadDuplicateTypeSpecs
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the index read face
+        type: call
+        targetComponent: spec_index
+        targetMethod: loadDuplicateTypeSpecs
+  - name: holdsDesign
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the index read face
+        type: call
+        targetComponent: spec_index
+        targetMethod: holdsDesign
+  - name: loadGroupSpecs
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the index read face
+        type: call
+        targetComponent: spec_index
+        targetMethod: loadGroupSpecs
+  - name: renameGroup
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the registry write face
+        type: call
+        targetComponent: spec_file_store
+        targetMethod: renameGroup
+  - name: moveGroup
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the registry write face
+        type: call
+        targetComponent: spec_file_store
+        targetMethod: moveGroup
+  - name: specChanges
+    narrative: []
+    intent: >-
+      Walk both versions together: an array of identity-bearing elements is matched by identity (a
+      narrative step by its step number, with renumbered runs and relocated jump fields reported as
+      such), an emptied list is one cleared change, a reordered one a reordered change; objects
+      recurse by key; any other differing value is set, both sides summarized (a long text cut to
+      the part around its first difference), or carried whole when the caller asks for whole values.
+      Answers the changes in path order.
+  - name: listProjectRoots
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the index read face
+        type: call
+        targetComponent: spec_index
+        targetMethod: listProjectRoots
+  - name: rewriteInPlace
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the registry write face
+        type: call
+        targetComponent: spec_file_store
+        targetMethod: rewriteInPlace
+  - name: touchTree
+    narrative:
+      - stepNumber: 1
+        description: Renew the write lock under the bound project root
+        type: call
+        targetComponent: spec_file_store
+        targetMethod: touchTree
+lint:
+  allow:
+    - code: UNNARRATED_COMPLEXITY
+      reason: >-
+        specChanges is a recursive structural comparison of two values: its branches choose by value
+        shape (array with identities, narrative, plain object, scalar) and call no collaborator, so
+        a step narrative would restate the type switch, not choreography.
+      evidence:
+        - >-
+          specChanges has narrative []; src/core/specs.ts:2794-2875 is one recursive function that
+          branches by value shape: array (with an identity branch, a plain-list branch and a
+          narrative branch), plain object, scalar and string windowing
+        - >-
+          Only helpers it calls are pure: summarizeValue, itemExcerpt, reorderOf, differingWindow,
+          keyOf; no collaborator component is called
+status: complete
+createdAt: '2026-06-11T14:50:00Z'
+updatedAt: '2026-12-23T20:47:09.594Z'

@@ -24,7 +24,10 @@ fields:
     optional: false
   - name: notices
     type: list<string>
-    description: Store placement notices, component gate warnings and delta notices.
+    description: >-
+      Store placement notices, delta notices, the step references a renumbering left pointing at a
+      moved step, and each notice-severity finding the component gate raised, as `<CODE> (notice):
+      <message>`. Never a warning: those are in `warnings`.
     optional: false
   - name: summary
     type: string
@@ -100,7 +103,42 @@ fields:
       not methods it removed: a client spelling the old route breaks until it follows. Filled by the
       door that read the consumers
     optional: true
+  - name: callersToReview
+    type: list<callers_to_review>
+    description: >-
+      For each contract method whose signature this write changed (or, on a dry run, would change) —
+      a parameter added, removed, retyped or made optional or required, the returns changed, or
+      whether it completes later — the callers to review, design and code. Information only: it
+      raises no finding and gates nothing, and a lookup that fails names no callers rather than
+      failing the write. Absent when the write changed no contract method's signature or nothing
+      calls it.
+    optional: true
+  - name: findings
+    type: list<string>
+    description: >-
+      The design findings the write brings, read off a rehearsal on a copy of the tree with the full
+      design rule set: each error and warning the result reports that the tree does not report now
+      (an IMPLEMENTS_MISMATCH on an implementer, an abstraction left unimplemented, an entry
+      declared on a non-Portal), as `<severity> <CODE> [spec] message`. Information only: such a
+      write is never refused for them. Rehearsed on every dry run and on every write that touches an
+      abstraction; absent when findingsChecked is false; empty when the rehearsal found none
+    optional: true
+  - name: findingsChecked
+    type: bool
+    description: >-
+      Whether this report judged the findings the write brings. True when a rehearsal ran (every dry
+      run, and a write touching an abstraction) and `findings` is the complete delta. False when
+      none ran or the rehearsal failed: the report then says the findings were not checked and names
+      sdd_validate_tree, never an empty list that reads as none
+    optional: false
+  - name: warnings
+    type: list<string>
+    description: >-
+      Each warning-severity finding the component gate raised, one per entry, as `<CODE>:
+      <message>`. A warning fails `wairon validate --ci` and a notice never does, so the two are
+      separate lists rather than labelled lines in one. Empty when the gate raised none.
+    optional: false
 methods: []
 sourcePath: src/core/specs.ts
 createdAt: '2026-09-18T21:11:43.565Z'
-updatedAt: '2026-10-09T16:51:12.048Z'
+updatedAt: '2026-12-06T18:59:52.418Z'

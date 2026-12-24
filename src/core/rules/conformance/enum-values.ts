@@ -27,7 +27,8 @@ import { RuleContext, SddRule } from '../types.js';
 export const enumValuesRule: SddRule = {
   name: 'enum-values',
   judges: 'code',
-  description: 'Code-to-contract for an ENUM: an enum type\'s values are compared, name by name, with the values the declaration at its sourcePath holds — a string-literal union alias, the array a z.enum constant holds, or a string enum\'s member values (source_file_facts.enumValues). `typeRealization` already asks whether the declaration exists; nothing asked whether it holds the values the design lists, and an enum is read by every diagram, OpenAPI document and brief as the closed set it claims. Exact grade only; a declaration the analyzer reads no values from is typeRealization\'s question, never this rule\'s. Order is not judged: languages differ on whether declaration order is observable.',
+  description:
+    "Code-to-contract for an ENUM: an enum type's values are compared, name by name, with the values the declaration at its sourcePath holds — a string-literal union alias, the array a z.enum constant holds, or a string enum's member values (source_file_facts.enumValues). A value that states a wire spelling (enum_value.wire) is compared by that spelling, since the code's literals are what the wire carries; the value's name is accepted too, for code that keeps the name and maps it at the wire. `typeRealization` already asks whether the declaration exists; nothing asked whether it holds the values the design lists, and an enum is read by every diagram, OpenAPI document and brief as the closed set it claims. Exact grade only; a declaration the analyzer reads no values from is typeRealization's question, never this rule's. Order is not judged: languages differ on whether declaration order is observable.",
   codes: [
     {
       code: 'UNREALIZED_ENUM_VALUE',
@@ -59,11 +60,15 @@ export const enumValuesRule: SddRule = {
       const declared = facts.enumValues;
       if (!declared || !Object.prototype.hasOwnProperty.call(declared, symbol)) continue;
       const held = new Set(declared[symbol]);
-      const listed = (type.values ?? []).map((value) => value.name);
-      const listedSet = new Set(listed);
+      const values = type.values ?? [];
+      const listed = values.map((value) => value.name);
+      // A value is held by its name, or by its wire spelling when it states one.
+      const listedSet = new Set([...listed, ...values.flatMap((value) => (value.wire !== undefined ? [value.wire] : []))]);
 
       // ---- 3. a value the enum lists that the declaration does not hold ----
-      const unrealized = listed.filter((value) => !held.has(value));
+      const unrealized = values
+        .filter((value) => !held.has(value.name) && !(value.wire !== undefined && held.has(value.wire)))
+        .map((value) => value.name);
       if (unrealized.length > 0) {
         ctx.addIssue(
           'warning',

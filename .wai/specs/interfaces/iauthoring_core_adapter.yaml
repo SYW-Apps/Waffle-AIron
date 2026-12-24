@@ -186,7 +186,7 @@ methods:
         description: The contract methods removed, as <interface>.<method>
   - name: moveSpec
     description: >-
-      Forward to spec_store_portal.moveSpec: move a component, a type or a type group to another
+      Forward to spec_store_portal.moveSpec: move a component, a type or a group to another
       subsystem (a group also under another `parent` group)
     signature: >-
       moveSpec(kind: WritableSpecKind, id: string, subsystem?: string, dryRun?: bool, parent?:
@@ -228,6 +228,18 @@ methods:
       - name: directory
         type: string
         description: The copy's root
+  - name: extensionPointMethods
+    description: >-
+      The method names an `alias::name` extension point declares, or null when the reference
+      resolves to no extension point, so a define or update exempts exactly those methods from the
+      project's method casing and leaves them out of its voters. Forwarded to the core portal.
+    signature: 'extensionPointMethods(ref: string): list<string>?'
+    returns: list<string>?
+    params:
+      - name: ref
+        type: string
+        description: The `alias::name` entry of `implements`
+    effect: read
 status: complete
 createdAt: '2026-09-18T21:41:49.125Z'
-updatedAt: '2026-10-23T22:25:34.847Z'
+updatedAt: '2026-12-13T13:38:41.305Z'

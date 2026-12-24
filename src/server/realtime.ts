@@ -6,7 +6,7 @@ import { authenticateSession } from './auth.js';
 import { authorize, isInstanceAdmin } from './authorization.js';
 import { sessionCookieValue } from './httpio.js';
 import type { HostConfig, Principal } from './types.js';
-import { outdateViews } from './web.js';
+import { outdateViews } from './web-graph.js';
 
 // ---------------------------------------------------------------------------
 // Realtime channel hub (sdd_host) — live invalidation over WebSocket.
@@ -26,7 +26,7 @@ export const REALTIME_PATH = '/web/ws';
 
 /** Channels every authenticated session may listen on — the payload is only a
  *  "refetch" nudge and the data is re-fetched through the caller's own scope. */
-const USER_CHANNELS = new Set(['projects', 'landscape', 'units', 'tokens', 'reviews', 'externals']);
+const USER_CHANNELS = new Set(['projects', 'landscape', 'units', 'tokens', 'reviews', 'externals', 'inbox']);
 
 function canSubscribe(cfg: HostConfig, principal: Principal, channel: string): boolean {
   if (channel.startsWith('project:')) {
@@ -218,6 +218,11 @@ export function channelsForWebMutation(pathname: string, body: unknown, queryPro
     add('instance');
   } else if (pathname.startsWith('/web/tokens')) {
     add('tokens');
+  } else if (pathname.startsWith('/web/inbox')) {
+    add('inbox');
+  } else if (pathname === '/web/review-notice-channels') {
+    // A project's notice settings move that project's page; the instance's move the instance settings.
+    add(projectId ? `project:${projectId}` : 'instance');
   }
   return [...channels];
 }

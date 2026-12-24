@@ -2,11 +2,12 @@ import * as chain from './chain.js';
 import * as migrations from './adapters/migrations.js';
 import * as release from './adapters/release.js';
 import * as stamp from './adapters/stamp.js';
-import * as v5ToV6 from './steps/v5-to-v6/step.js';
-import { runInV5Reading, runWithProjectRoot } from '../utils/fs.js';
-import { rehearsalRoot, type FileChange } from '../migrations/types.js';
+import * as core from './adapters/core.js';
+import * as v6ToV7 from './steps/v6-to-v7/step.js';
+import { runWithProjectRoot } from '../utils/fs.js';
+import { rehearsalRoot, type FileChange, type Rehearsal } from '../migrations/types.js';
 import { StepRefused } from './types.js';
-import type { ReleaseNote, StepPlan, TreeStanding, TreeUpgradeReport, UpgradePlan, UpgradeStep } from './types.js';
+import type { ReleaseNote, StepPlan, TreeStanding, TreeUpgradeReport, UpgradeFindings, UpgradePlan, UpgradeStep } from './types.js';
 
 // ---------------------------------------------------------------------------
 // upgrade_orchestrator — the workflow that brings a family of projects to the
@@ -21,14 +22,13 @@ import type { ReleaseNote, StepPlan, TreeStanding, TreeUpgradeReport, UpgradePla
 // report names the projects whose approved design moved. It holds no state:
 // the plan is a value its caller carries from plan to apply.
 //
-// The core reads only the running major's forms. The forms wairon 5 wrote are
-// read under one binding, the v5 reading, which this orchestrator binds around
-// each step's plan and write on the project's rehearsal root and nothing else
-// ever binds: the core refuses such a form anywhere else.
+// The core reads only the running major's forms. The kept step reads the lock
+// forms wairon 6 wrote itself, so the step is planned and written with the
+// project's rehearsal root bound and nothing else bound around it.
 // ---------------------------------------------------------------------------
 
-/** The major the one kept step reads: today only 5 to 6 is kept, and its runner is the v5 to v6 tree step. */
-const RUNNER_FROM = 5;
+/** The major the one kept step reads: today only 6 to 7 is kept, and its runner is the v6 to v7 tree step. */
+const RUNNER_FROM = 6;
 
 /** The major of a version: 6.0.1-dev.3 is major 6. */
 function majorOf(version: string): number {
@@ -64,13 +64,13 @@ export function standing(root: string): TreeStanding {
 
 /** A plan that writes nothing: the family is current, or the release refuses it. */
 function emptyPlan(root: string, runningMajor: number, standings: TreeStanding[], refusal?: string): UpgradePlan {
-  return { familyRoot: root, runningMajor, standings, steps: [], whatChanged: [], changes: [], ...(refusal ? { refusal } : {}) };
+  return { familyRoot: root, runningMajor, standings, steps: [], whatChanged: [], changes: [], findings: [], ...(refusal ? { refusal } : {}) };
 }
 
 /** iupgrade_orchestrator.plan — plan the upgrade of the family under the root onto one rehearsal. */
 export function plan(root: string): UpgradePlan {
   // Step 1: the family as the oldest kept step reads it.
-  const roots = v5ToV6.familyRoots(root);
+  const roots = v6ToV7.familyRoots(root);
   const runningMajor = majorOf(release.version());
   // Steps 2-4: a part holds no project.yaml, so it carries no stamp of its own;
   // each project stands where its stamp says.
@@ -88,15 +88,15 @@ export function plan(root: string): UpgradePlan {
   // Steps 5-6: a project this release cannot upgrade refuses the whole plan.
   const stuck = standings.find((s) => s.state === 'newer' || s.state === 'out_of_window');
   if (stuck) return emptyPlan(root, runningMajor, standings, `${stuck.root}: ${stuck.advice ?? stuck.state}`);
-  // Steps 7-8: a tree stamped current that still holds a wairon 5 form is an
+  // Steps 7-8: a tree stamped current that still holds a wairon 6 lock form is an
   // unfinished upgrade (an earlier release committed one without finishing it):
   // it stands at the step's major again, and the step runs on it once more.
-  const unfinished = v5ToV6.unfinished(roots);
+  const unfinished = v6ToV7.unfinished(roots);
   // A part holding one finishes with the family, which then stands unfinished at its top.
   const partLeft = unfinished.some((r) => !projects.includes(r));
   for (const [i, s] of standings.entries()) {
     if (s.state === 'current' && (unfinished.includes(s.root) || (partLeft && i === 0))) {
-      standings[i] = { ...s, writtenMajor: RUNNER_FROM, state: 'older', unfinished: true, advice: 'Run `wairon upgrade` to finish the upgrade: the tree still holds wairon 5 forms.' };
+      standings[i] = { ...s, writtenMajor: RUNNER_FROM, state: 'older', unfinished: true, advice: 'Run `wairon upgrade` to finish the upgrade: the tree still holds wairon 6 lock forms.' };
     }
   }
   // Steps 9-10: nothing older, nothing to do; the parts are current with the family.
@@ -119,16 +119,14 @@ export function plan(root: string): UpgradePlan {
       if (step.from !== RUNNER_FROM) throw new Error(`no runner is kept for the step from major ${step.from}`);
       for (const project of older) {
         if (!chains.get(project.root)?.some((s) => s.from === step.from)) continue;
-        // Steps 14-15: the project's rehearsal root is the bound root for the
-        // step, in the v5 reading: the one binding under which the core reads
-        // the forms the step's major wrote.
+        // Steps 14-15: the project's rehearsal root is the bound root for the step.
         const copy = rehearsalRoot(rehearsal, project.root);
         try {
-          const planned = runWithProjectRoot(copy, () => runInV5Reading(() => {
-            const p = v5ToV6.plan(copy);
-            v5ToV6.write(p);
+          const planned = runWithProjectRoot(copy, () => {
+            const p = v6ToV7.plan(copy);
+            v6ToV7.write(p);
             return p;
-          }));
+          });
           // Step 16: recorded under the project's live root.
           steps.push({ ...planned, project: project.root });
           ran.set(step.from, step);
@@ -144,10 +142,12 @@ export function plan(root: string): UpgradePlan {
       const copy = rehearsalRoot(rehearsal, project.root);
       if (stamp.holdsConfig(copy)) stamp.write(copy, runningMajor);
     }
-    // Steps 21-23.
+    // Steps 21-24: foretell what the running major's design rules report on each upgraded copy.
+    const findings = foretell(older.map((s) => s.root), rehearsal);
+    // Steps 25-27.
     const changes = migrations.diff(rehearsal);
-    const whatChanged = ran.has(RUNNER_FROM) ? v5ToV6.whatChanged() : [];
-    return { familyRoot: root, runningMajor, standings, steps, whatChanged, rehearsal, changes };
+    const whatChanged = ran.has(RUNNER_FROM) ? v6ToV7.whatChanged() : [];
+    return { familyRoot: root, runningMajor, standings, steps, whatChanged, rehearsal, changes, findings };
   } catch (e) {
     // Steps 24-25: dropped, nothing written live.
     migrations.drop(rehearsal);
@@ -156,6 +156,30 @@ export function plan(root: string): UpgradePlan {
     }
     throw e;
   }
+}
+
+/** The notice naming a lint.allow of a code a rule retired: the one notice the plan foretells. */
+const RETIRED_ALLOW = 'RETIRED_LINT_ALLOW_CODE';
+
+/**
+ * The errors and warnings the running major's design rules report on each older root's rehearsal copy that holds a
+ * project.yaml (a part is judged with its project), bound as the copy and judged as the commit would leave it, stamps
+ * included. The rules that judge code are set aside: the copy holds none. A notice is kept only when it names a
+ * lint.allow of a code the new major retired, an allow the author can now remove. A project with none is left out.
+ */
+function foretell(olderRoots: string[], rehearsal: Rehearsal): UpgradeFindings[] {
+  const codeCodes = new Set(core.listRules().filter((r) => r.judges === 'code').flatMap((r) => r.codes.map((c) => c.code)));
+  const out: UpgradeFindings[] = [];
+  for (const project of olderRoots) {
+    const copy = rehearsalRoot(rehearsal, project);
+    if (!stamp.holdsConfig(copy)) continue;
+    const issues = runWithProjectRoot(copy, () => core.validateProject().issues);
+    const lines = issues
+      .filter((i) => (i.severity === 'error' || i.severity === 'warning' || i.code === RETIRED_ALLOW) && !codeCodes.has(i.code))
+      .map((i) => `${i.severity} ${i.code}${i.specId ? ` [${i.specId}]` : ''} ${i.message.split(copy).join(project).replace(/\.\s*$/, '')}`);
+    if (lines.length > 0) out.push({ project, findings: lines });
+  }
+  return out;
 }
 
 /** A step's refusal with the project and step it concerns. */

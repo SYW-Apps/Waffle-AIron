@@ -14,7 +14,7 @@ export type LookupApproval = 'approved' | 'changed' | 'added' | 'unlocked' | 'no
 
 /** What shape a reference to an element takes. */
 export type LookupReferenceKind =
-  | 'depends-on' | 'call-step' | 'type-position' | 'export-use' | 'code-call' | 'import' | 'mention';
+  | 'depends-on' | 'call-step' | 'type-position' | 'export-use' | 'code-call' | 'import' | 'mention' | 'implements';
 
 /** Whether the design and the code agree on one reference. */
 export type LookupAgreement = 'confirmed' | 'declared-only' | 'observed-only' | 'unjudged';
@@ -93,6 +93,8 @@ export interface LookupReference {
   inTest: boolean;
   /** The reference names the element's id; false for a bare-name mention. */
   linked: boolean;
+  /** For a method of an abstraction: the abstraction below it the reference came through. */
+  through?: string;
 }
 
 /** A declared exception that covers the looked-up element. */

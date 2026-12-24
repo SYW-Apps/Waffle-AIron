@@ -1,0 +1,139 @@
+id: reference_reader_impl
+name: Reference Reader Implementation
+description: >-
+  Gathers the bound project's reference sources through the loader and the inputs facades, then asks
+  the pure resolver. Never cached or written.
+contract: ireference_reader
+sourcePath: src/core/reference-reader.ts
+methods:
+  - name: pinnedInputs
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the bound project's graph for its pinned-kind aliases: git and hosted members and
+          externals, each with the producer id its declaration names
+        type: call
+        targetComponent: spec_loader
+        targetMethod: graph
+      - stepNumber: 2
+        description: Read its inputs lock
+        type: call
+        targetComponent: externals_repository
+        targetMethod: readLock
+      - stepNumber: 3
+        description: For each pinned-kind alias
+        type: loop
+        loopKind: forEach
+        over: the pinned-kind aliases
+        endStep: 4
+      - stepNumber: 4
+        label: read
+        description: Read its snapshot file under .wai/externals/ (absent when missing or unreadable)
+        type: call
+        targetComponent: externals_repository
+        targetMethod: readSnapshot
+      - stepNumber: 5
+        description: Decide which of them hold a pin
+        type: call
+        targetComponent: reference_resolver
+        targetMethod: pins
+      - stepNumber: 6
+        description: Answer the pinned inputs
+        type: return
+        outcome: success
+  - name: resolveReference
+    narrative:
+      - stepNumber: 1
+        description: Gather the bound project's sources, complete
+        type: call
+        targetComponent: reference_reader
+        targetMethod: referenceSources
+      - stepNumber: 2
+        description: Hand them to the resolver with the reference and the kind
+        type: call
+        targetComponent: reference_resolver
+        targetMethod: resolve
+      - stepNumber: 3
+        description: Answer the resolver's answer
+        type: return
+        outcome: success
+  - name: readPinnedSpec
+    narrative: []
+    intent: >-
+      Splits the id at its first `::`: the head must be an alias the bound project declares as an
+      external (a member's alias is not one: its specs are read under its key), which it checks
+      against the loader's graph (spec_loader.graph: the externals it declares, by alias), since a
+      resolver answer does not say which declaration an alias comes from; the rest is a public name.
+      Asks resolveReference for it, with the kind asked for; an answer from any source but pinned
+      answers null. For a component or an interface asked for (or no kind), answers the pinned
+      contract entry; for a type, the exported type under that public name, else a type the pinned
+      shapes carry without exporting it (its definition from the snapshot's type closure). The
+      answer carries the alias, the producer project, the snapshot file and its StateId beside the
+      entry, and is never cached or written: it is the pin's record, read-only.
+    calls:
+      - reference_reader.resolveReference
+      - spec_loader.graph
+  - name: extensionPointMethods
+    narrative: []
+    intent: >-
+      No `::` answers null. Asks resolveReference for the reference as a contract. A live answer:
+      the entry must be exported with role implement; reads its exported contract (the narrowed
+      interface the entry names, else every contract of the entry's component) and answers its
+      methods' names. A pinned or foreign answer: the contract entry must carry role implement;
+      answers its methods' names. Null for any other binding or source. So define, update and rename
+      find an extension point reached through a foreign surface snapshot exactly as validate finds
+      it. Never cached or written.
+    calls:
+      - reference_reader.resolveReference
+      - spec_loader.loadInterfaceSpecs
+  - name: referenceSources
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the bound project's graph: its id, its aliases (part, member, external; pinned kind
+          or not) and their `use` imports
+        type: call
+        targetComponent: spec_loader
+        targetMethod: graph
+      - stepNumber: 2
+        description: >-
+          Resolve its own L0 table and the live L0 tables of the producers the scan read (contained
+          and `../` members, path externals)
+        type: call
+        targetComponent: spec_loader
+        targetMethod: resolveProjectExports
+      - stepNumber: 3
+        description: Read its pinned inputs, lock-gated, onto their aliases
+        type: call
+        targetComponent: reference_reader
+        targetMethod: pinnedInputs
+      - stepNumber: 4
+        description: Is the bound project a part opened alone?
+        type: branch
+        condition: a part whose parent is not in reach
+        onTrueStep: 5
+        onFalseStep: 7
+      - stepNumber: 5
+        description: Read the inputs lock for the parent's entry
+        type: call
+        targetComponent: externals_repository
+        targetMethod: readLock
+      - stepNumber: 6
+        description: >-
+          Read the parent's pinned excerpt; it counts only with the lock's parent entry, as a pin
+          does
+        type: call
+        targetComponent: externals_repository
+        targetMethod: readExcerpt
+      - stepNumber: 7
+        description: Read the foreign surface snapshots under .wai/surfaces/
+        type: call
+        targetComponent: surface_repository
+        targetMethod: listSnapshots
+      - stepNumber: 8
+        description: Answer the sources, marked complete
+        type: return
+        outcome: success
+status: complete
+createdAt: '2026-12-17T21:40:00.045Z'
+updatedAt: '2026-12-18T03:05:32.824Z'

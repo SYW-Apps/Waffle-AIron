@@ -24,6 +24,13 @@ lint:
     - code: MISSING_TYPE_SOURCE_PATH
       reason: >-
         No named declaration: the shape is the inline zod object of ProfileDefSchema's allowedEdges
-        array in src/core/extensions.ts, so there is no symbol a sourcePath could bind.
+        array in src/core/packs-shared.ts, so there is no symbol a sourcePath could bind.
+      evidence:
+        - >-
+          src/core/packs-shared.ts:49 `allowedEdges: z.array(z.object({` is an inline zod object
+          inside the profile schema, with no named type alias.
+        - >-
+          The schema is now in src/core/packs-shared.ts (re-imported as ProfileDefSchema in
+          src/core/extensions.ts:25,50); the inline-shape claim holds at that location.
 createdAt: '2026-09-14T23:23:38.442Z'
-updatedAt: '2026-10-07T06:30:01.161Z'
+updatedAt: '2026-12-11T12:06:24.930Z'

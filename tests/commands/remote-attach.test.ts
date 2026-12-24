@@ -19,10 +19,8 @@ import {
   validateAttached,
   statusAttached,
   lockAttached,
-  runRemote,
-  runLogin,
-  runLogout,
 } from '../../src/commands/remote.js';
+import { runRemote, runLogin, runLogout } from '../../src/commands/remote-run.js';
 import { readBinding } from '../../src/commands/remotebinding.js';
 import { detectHostedMcpSource } from '../../src/commands/mcp.js';
 import { allow, mintUserToken, createPlacedProject } from '../server/helpers.js';
@@ -217,9 +215,9 @@ describe('remote attachment', () => {
     const status = await statusAttached(target);
     expect(status.length).toBeGreaterThan(0);
 
-    // A hosted lock of a bootstrap tree either freezes or refuses with findings —
-    // either way it is the INSTANCE's verdict, reported verbatim.
-    await expect(lockAttached(target)).resolves.toBeTypeOf('string');
+    // The INSTANCE's verdict, reported verbatim: this admin token holds no approval:decide, so
+    // its lock runs only once someone who may approve has approved the design on its review page.
+    await expect(lockAttached(target)).rejects.toThrow(/not approved for the lock.*review page/);
   });
 
   it('login stores a credential (verified when a project is named) and logout is honest', async () => {

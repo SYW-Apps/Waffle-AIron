@@ -75,7 +75,7 @@ export const narrativeTargetReferencesRule: SddRule = {
     { code: 'MALFORMED_DECLARED_CALL', defaultSeverity: 'error', summary: 'Declared call that is not a "<component>.<method>" reference' },
     { code: 'UNDECLARED_DEPENDENCY_CALL', defaultSeverity: 'error', summary: 'Call step targets a component the caller does not depend on or own' },
     { code: 'INVALID_TARGET_METHOD_REFERENCE', defaultSeverity: 'error', summary: 'Call step targets a method not on any target interface' },
-    { code: 'NARRATIVE_SEMANTIC_UNBACKED', defaultSeverity: 'warning', summary: 'Narrative asserts a guarantee the called contract does not declare' },
+    { code: 'NARRATIVE_SEMANTIC_UNBACKED', defaultSeverity: 'warning', judgedFromNarratives: true, summary: 'Narrative asserts a guarantee the called contract does not declare' },
   ],
   check(ctx) {
     for (const impl of ctx.implementations) {

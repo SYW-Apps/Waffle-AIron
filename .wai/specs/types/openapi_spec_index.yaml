@@ -33,5 +33,12 @@ lint:
         OpenAPI document OR this index (discriminated by openapiIndex=true). By design it is
         referenced in the producing narratives/prose rather than as a field or method-signature
         type, so the used-by-signature check cannot see it.
+      evidence:
+        - >-
+          Referenced only in prose:
+          .wai/specs/implementations/share_access_orchestrator_impl.yaml:105,
+          share_portal_impl.yaml:36,48, surface_exchange_orchestrator_impl.yaml:331,336 and
+          interfaces/ishare_snapshot_index.yaml:18.
+        - 'grep openapiIndex src: 0 hits in code; no param, return or field type names it.'
 createdAt: '2026-07-24T09:45:00.858Z'
-updatedAt: '2026-10-04T10:20:35.026Z'
+updatedAt: '2026-12-11T12:03:05.894Z'

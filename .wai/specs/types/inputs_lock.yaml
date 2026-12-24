@@ -1,0 +1,51 @@
+kind: value-object
+id: inputs_lock
+name: InputsLock
+description: >-
+  The content of .wai/inputs.lock.yaml: the project's build inputs from outside its own files,
+  recorded mechanically and judged beside the approval, never part of it. `externals` holds one
+  entry per pinned producer: every hosted or git external and every referenced git or hosted project
+  member, each pinned from the producer's approved state. A path producer (a `../` external or
+  member) is read live and has no entry. `parent` holds a non-contained part's pinned parent
+  excerpt. `packs` records each extension pack as resolved. With the snapshots it names under
+  .wai/externals/, it is one aggregate. A pin, a pack sync or a lock refreshes it; none of them
+  moves the approval.
+subsystem: sdd_core
+fields:
+  - name: externals
+    type: map<string, ExternalLockEntry>
+    description: >-
+      Alias → what was pinned for it: a hosted or git external (role external) or a referenced git
+      or hosted project member (role member). A path producer is never listed.
+    optional: false
+  - name: parent
+    type: ExternalLockEntry
+    description: >-
+      A part's lock only: the pinned excerpt of its parent (role parent, snapshot
+      .wai/externals/<parent id>.yaml). What a part opened alone is judged against; absent means
+      "part of <parent>; validate from the parent" (PART_UNPINNED).
+    optional: true
+  - name: packs
+    type: map<string, LockedPack>
+    description: >-
+      Pack name → how it resolved at the last `wairon pack sync` or `wairon lock`: the declared
+      version, the resolved version, the source and the content digest
+      (approval_identity.packContents). Empty when the project selects no pack. A selected pack with
+      no entry, or whose digest differs, is an input debt (InputDebt kind pack).
+    optional: false
+methods:
+  - name: releaseDigest
+    signature: 'releaseDigest(): string'
+    params: []
+    returns: string
+    description: >-
+      The inputs half of a release key: sha256 hex over this inputs lock as canonical JSON (keys
+      sorted at every depth, no whitespace), with its provenance fields left out: each external's
+      and the parent's `commit` (and, once externals pin stages, `stage` and `version`), and each
+      pack's `source`. So line endings, and a producer that moved or promoted without changing its
+      surface, never change it; a re-pin that changes a snapshot digest or the uses does.
+sourcePath: src/models/specs.ts
+previousIds:
+  - externals_lock
+createdAt: '2026-09-26T17:46:59.348Z'
+updatedAt: '2026-12-18T10:34:13.332Z'

@@ -1,0 +1,168 @@
+id: project_status_impl
+name: Project Status Implementation
+description: >-
+  src/core/status.ts. Every layer is counted from the specs the loader already holds rather than
+  from the filesystem, so the report describes the tree as the rest of wairon sees it — a report
+  built by walking directories could disagree with the validator about what exists, and the
+  disagreement would be invisible.
+contract: iproject_status
+sourcePath: src/core/status.ts
+methods:
+  - name: report
+    narrative:
+      - stepNumber: 1
+        description: Load the tree, following members as far as the options allow
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadSystemSpec
+      - stepNumber: 2
+        description: Decide whether anything failed to parse
+        type: branch
+        condition: the loader reported issues
+        onTrueStep: 3
+        onFalseStep: 4
+      - stepNumber: 3
+        description: >-
+          Answer with each failure named — the file, the code and the message, each said once and in
+          one line (an unreadable L0 is `The L0 System spec (.wai/specs/.index.yaml) cannot be read:
+          <why>`, never a raw schema dump) — and say plainly that the report failed. Refusing to
+          answer would withhold the one thing the asker needs; answering without marking it failed
+          would let a script read a broken tree as a healthy one
+        type: return
+        outcome: parse failures
+      - stepNumber: 4
+        description: Decide whether there is a system at all
+        type: branch
+        condition: no L0 system specification is present
+        onTrueStep: 5
+        onFalseStep: 6
+      - stepNumber: 5
+        description: >-
+          Say the system specification is missing, and mark the report failed. A different state
+          from a tree that would not parse, and it reads differently to whoever is looking: when
+          spec files remain below the missing L0 (core_orchestrator.findOrphanedSpecFiles), say what
+          `validate` and `lock-check` say of it — its root is gone, N spec file(s) remain and cannot
+          be judged, restore it from version control — never that the design has not been started;
+          only a specs folder with nothing in it has not been started
+        type: return
+        outcome: no system
+      - stepNumber: 6
+        description: >-
+          Read the subsystems the tree holds; when the options narrow to a subsystem the tree does
+          not hold, the report fails, naming the subsystems it does — an empty dashboard for a typo
+          would read like a subsystem with nothing in it
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadSubsystemSpecs
+      - stepNumber: 7
+        description: Read the components the tree holds, narrowed with the subsystems when the options name one
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadComponentSpecs
+      - stepNumber: 8
+        description: Read the interface contracts the tree holds, kept for the components that remain
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadInterfaceSpecs
+      - stepNumber: 9
+        description: Read the implementations the tree holds, kept for the contracts that remain
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadImplementationSpecs
+      - stepNumber: 10
+        description: >-
+          Read the types the tree holds, to know which subsystems own types: a subsystem of types
+          alone is as far along as its own status says, not 0%
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadTypeSpecs
+      - stepNumber: 11
+        description: >-
+          Read the groups of every kind, to count what they hold: under each subsystem (and the
+          shared types), its types per group, nested groups indented under their parent with their
+          own counts and the subtree's total, and the types in no group on a line of their own. A
+          tree of types alone (no component) therefore shows what it holds instead of nothing
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadGroupSpecs
+      - stepNumber: 12
+        description: >-
+          Ask the shared predicate whether the tree holds design (a subsystem, a type anywhere, an
+          L0 export entry or a direct member project): the approval sentence below says 'nothing
+          approvable yet' only when it does not
+        type: call
+        targetComponent: spec_loader
+        targetMethod: holdsDesign
+      - stepNumber: 13
+        description: >-
+          Read the project graph: each member the tree reaches (its alias, project id, declaration
+          form and parent), so members print as projects rather than as subsystems
+        type: call
+        targetComponent: spec_loader
+        targetMethod: graph
+      - stepNumber: 14
+        description: >-
+          Count each component's progress through the layers — whether it has a contract, an
+          implementation, and source files its implementation names — narrowing to one subsystem
+          when the options asked for that, and marking each part through the role the caller
+          supplied: structure, layer, score, draft, present or missing. An abstraction (abstract:
+          true) needs no implementation of its own, since its implementers realize it: without one
+          its line reads that it is an abstraction realized by its implementers, never Missing, and
+          it scores as if implemented, its source files not counted. Under a system line below 100%,
+          one legend line says what the number counts — 20% a component's spec, +30% a contract,
+          +30% an implementation, +20% once the source files it names exist — so a reader never
+          guesses at the rest. Beside it, one line says how much of the design is binding: how many
+          methods state their calls (method_implementation.statesCalls: written steps, or declared
+          calls) and how many are open, leaving the routes their component depends on open — what
+          the percentage alone cannot say. A subsystem that holds types but no components (a shared
+          contracts library) scores by its own status — complete is 100%, not 0%. Each member prints
+          as a `[Project]` node (alias and project id) holding its own subsystems, never as a
+          `[Subsystem]`; a subsystem whose key repeats its member's alias (`billing::billing`) is
+          labelled by its local name under its project. Roles rather than colours, so this renderer
+          never learns what a terminal is
+        type: local
+      - stepNumber: 15
+        description: >-
+          List the components under their groups, as types are: within a subsystem, each group of
+          components is a line with its name and its own counts, nested groups indented under their
+          parent, its components beneath it with the progress each scores, and the components in no
+          group listed on their own; the subsystems likewise under the groups of subsystems, a group
+          line carrying the subtree's total. A group is a namespace and changes no score: the
+          progress of a component or subsystem is what it was outside any group
+        type: local
+      - stepNumber: 16
+        description: >-
+          When the options carry the approvals (options.approvals, computed by the validator at each
+          project's own root and handed in: this component cannot compute an approval identity),
+          mark each `[Project]` line with that member's own approval state in words (approved |
+          drifted | never approved, and the parts that moved for a drifted one). A parent never pins
+          a member, so no pin state is shown: a member's re-lock never moves its parent. Close the
+          report with the root's own state as a sentence (`Approval: this project is approved |
+          drifted since its approval | never approved`) and, when its build owes inputs, one line
+          per debt (an external to pin, a pack to sync, a member to lock under
+          requireApprovedMembers), plus a notice for parts that are ignored; a lone project never
+          approved says so too, so the report never leaves the question open. A never-approved tree
+          for which the shared predicate spec_loader.holdsDesign answers false (an L0 with no
+          subsystem, type, export entry or member project) says instead `Approval: nothing
+          approvable yet`, never a prescription to add a subsystem, as `wairon lock` and
+          `lock-check` word it; a types-only tree is approvable and reads `never approved`. States
+          are read, never recomputed here, so the report from a parent and from the member agree by
+          construction (status-agrees). Without approvals the report shows no states. Before that
+          sentence, one line names each implementation whose conformance dial is off (on the
+          implementation, or on the methods it lists) as realization not checked: the dial is code
+          linkage outside the approval, and the dashboard is where a reader looks for what the gate
+          does not judge
+        type: local
+      - stepNumber: 17
+        description: >-
+          Answer the report as text, not failed, with validatorVersion set to the running wairon
+          release (WAIRON_VERSION) and printed as the report's last line, `wairon <version>`, so a
+          reading pasted into a thread dates itself. One renderer, so the terminal and the MCP
+          status tool cannot drift into disagreeing about what this tree contains — which they did,
+          for as long as each had its own copy
+        type: return
+        outcome: report
+    symbol: getStatusReport
+status: complete
+createdAt: '2026-09-23T11:46:54.974Z'
+updatedAt: '2026-12-08T17:59:57.600Z'

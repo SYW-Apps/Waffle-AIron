@@ -22,29 +22,19 @@ export {
   dryRunSerializeSpecs,
   loadProjectExtensions,
   loadProjectConfig,
-  // The bound project's OWN content identity (the gate identity's content
-  // half) and another root's lock record (a direct member's, for its
-  // composition subject; a member's parent's, for its pin).
-  computeOwnStateId,
-  // The bound project's OWN design identity — the gate identity's content
-  // half from lock format 3 on (computeOwnStateId is kept to judge a format-2
-  // lock under its own algorithm).
+  // The bound project's OWN design identity — the design half of the
+  // approval identity.
   computeOwnDesignId,
-  // The earlier design reading's identity and the statuses an approval
-  // recorded, to judge a lock taken in that reading as it was taken.
-  computeOwnDesignIdAsRecorded,
-  approvedStatuses,
-  approvalRecord,
-  // The own spec files that moved since the approval: what a record from
-  // before gate parts proves about its design (family_validator.releaseVerdict).
+  // The own spec files that moved since the approval.
   diffAgainstApproval,
-  consumedContractInputs,
   settledSpecPaths,
   readLockRecord,
   getLoaderIssues,
   clearLoaderIssues,
   scanAllSpecs,
   loadProjectVariants,
+  // The catalogue of external systems per project, which the rule context answers catalogueOf from.
+  readCatalogue,
   // The resolved export tables the export-tables rule judges.
   resolveSubsystemExports,
   resolveProjectExports,
@@ -62,11 +52,30 @@ export {
   // What the scan's type canonicalisation recorded: the stored aliases and
   // the positions that are not canonical.
   typeSpellingFacts,
-  // The retired reachability forms the scan met in the v5 reading, which
-  // entry-declarations reports.
-  retiredReachFacts,
   // The pack loader over a candidate configuration, and one entry's manifest:
   // what the pack impact's dry run and the family's adoption checks read.
   loadExtensionsFor,
   packManifest,
+  // The design digests of spec texts read from a commit: what the stage gate
+  // compares a commit's lock record with.
+  designDigestsOf,
+  // A git-less stage's record and its folder's versions, through the stage portal.
+  holding as stageHolding,
+  versions as stageVersions,
+  // Where each staged external's producer keeps its stages, for the stage gate.
+  stagedSources,
+  // Where a `../`, git or contained project member keeps its stages, for the promotion gate.
+  memberSource,
+  // The promotion gate's one write into a stage store (stage_portal.promote), or its dry run.
+  promote as promoteStage,
+  // A failed family promotion's undo: a stage's record put back as it was (stage_portal.restore).
+  restore as restoreStage,
 } from '../index.js';
+// The one reference resolver, through sdd_core's published inputs portal: the
+// bound project's reference sources gathered once, one reference answered over
+// every source, and the pure resolver over sources already gathered (the rule
+// context's registered resolver, which reads nothing).
+export { referenceSources, resolveReference, resolveWith } from '../inputs-portal.js';
+// The bound project's inputs lock (inputs_portal.readLock): with its lock
+// record it gives the project's release key.
+export { readLock as readInputsLock } from '../inputs-portal.js';

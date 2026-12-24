@@ -1,0 +1,462 @@
+id: project_config_store_impl
+name: Project Config Store Implementation
+description: >-
+  Read-through holding of `.wai/project.yaml`: parsed against the ProjectConfig schema on every
+  read, merged back on every write so unknown keys survive, and written as an edit of the document
+  so its comments survive too.
+contract: iproject_config_store
+sourcePath: src/config/project-config.ts
+methods:
+  - name: read
+    narrative: []
+    intent: >-
+      Reads the document through the fs adapter and parses it against the ProjectConfig schema,
+      applying its defaults; returns null when the file is absent. A document that fails the schema
+      raises the validation error with the project root and the offending fields, never a partially
+      defaulted configuration.
+    calls:
+      - project_config_fs_adapter.documentExists
+      - project_config_fs_adapter.readDocument
+  - name: write
+    narrative: []
+    intent: >-
+      Refuses a configuration that fails the schema before anything is written. Otherwise reads the
+      current document through the fs adapter, overlays the known fields of the given configuration,
+      keeps every key the schema does not know exactly as it was, and hands the merged document to
+      the fs adapter's writeDocument — an edit of the file's YAML node tree, so comments, key order
+      and the quoting of unchanged scalars survive and only the values that changed move. A
+      rules.materializeAgentFiles the document never stated is left unstated rather than written
+      down as a false nobody chose. A field the configuration newly sets lands at its place in the
+      schema's field order (a new `id` next to `name`); a new `externals` alias follows the aliases
+      already declared.
+    calls:
+      - project_config_fs_adapter.documentExists
+      - project_config_fs_adapter.readDocument
+      - project_config_fs_adapter.writeDocument
+  - name: exists
+    narrative: []
+    intent: >-
+      Reports whether the configuration file exists, through the fs adapter; it never parses the
+      document, so a malformed file still counts as existing.
+    calls:
+      - project_config_fs_adapter.documentExists
+  - name: declares
+    narrative: []
+    intent: >-
+      Reads the raw document through the fs adapter and reports whether the given top-level or
+      dotted field (for example `extensions.useGlobalPacks`) is present in it, as opposed to
+      supplied by a schema default; false when the file is absent.
+    calls:
+      - project_config_fs_adapter.documentExists
+      - project_config_fs_adapter.readDocument
+  - name: readField
+    narrative: []
+    intent: >-
+      Reads the document through the fs adapter and walks the dotted path without parsing against
+      the schema; returns undefined when the file, or any segment of the path, is absent.
+    calls:
+      - project_config_fs_adapter.documentExists
+      - project_config_fs_adapter.readDocument
+  - name: rewriteScalars
+    narrative: []
+    intent: >-
+      Answers at once for no edits. Otherwise reads the document's text through the fs adapter
+      (refusing a project with no configuration), splits it into lines keeping each line's ending,
+      and reads the block structure off them — each key, each sequence item's dash and each inline
+      scalar with its column, block-scalar bodies skipped. Each edit's path is walked through that
+      structure (a key at the region's own column, the n-th item at it); a path that ends anywhere
+      but an inline scalar on one line — a flow collection, a multi-line value — is refused naming
+      the path. The scalar found must hold the edit's `from` (else refused), and is rewritten in its
+      own quoting: single stays single, double stays double, plain stays plain where plain reads the
+      same and becomes single-quoted where it would not; anything after it on the line, a comment
+      included, is kept. The edited text is parsed again and must equal the original document with
+      exactly those values set — otherwise refused. Every refusal names the project root and writes
+      nothing; a dry run stops there too; otherwise the text is written back through the fs adapter.
+    calls:
+      - project_config_fs_adapter.readText
+      - project_config_fs_adapter.writeText
+  - name: create
+    narrative: []
+    intent: >-
+      Refuses with an error naming the project root when a configuration already exists; otherwise
+      sets waironMajor to the running major when the configuration names none, validates it against
+      the schema and writes it through the store, inventing no `id`. It never overwrites an existing
+      configuration.
+    calls:
+      - project_config_store.exists
+      - project_config_store.write
+  - name: upsertPackSelection
+    narrative: []
+    intent: >-
+      Reads the configuration through the store, drops every `extensions.packs` selection naming the
+      same pack (path references stay), appends the new selection last, records `useGlobalPacks` at
+      its effective value, and writes it back through the store, where unknown keys survive. Returns
+      whether a selection was dropped. Refuses when the project has no configuration.
+    calls:
+      - project_config_store.read
+      - project_config_store.write
+  - name: removePackSelection
+    narrative: []
+    intent: >-
+      Reads the configuration and drops every selection naming the pack (path references stay). When
+      something was dropped, it records `useGlobalPacks` at its effective value and writes the
+      configuration back; otherwise it writes nothing. Returns whether anything was dropped. Refuses
+      when the project has no configuration.
+    calls:
+      - project_config_store.read
+      - project_config_store.write
+  - name: setProjectType
+    narrative: []
+    intent: >-
+      Reads the configuration, sets `projectType`, and writes it back through the store, leaving
+      every other field and key untouched. Refuses when the project has no configuration.
+    calls:
+      - project_config_store.read
+      - project_config_store.write
+  - name: recordProfileSelection
+    narrative: []
+    intent: >-
+      Reads the configuration, replaces `profileSelection` with the given selection, and writes it
+      back through the store. Refuses when the project has no configuration.
+    calls:
+      - project_config_store.read
+      - project_config_store.write
+  - name: setExecutionTier
+    narrative: []
+    intent: >-
+      Reads the configuration, sets `execution.tier` (creating `execution` when absent, keeping its
+      overrides), and writes it back through the store. Refuses when the project has no
+      configuration.
+    calls:
+      - project_config_store.read
+      - project_config_store.write
+  - name: registerPackRef
+    narrative: []
+    intent: >-
+      Reads the configuration. When no entry equals the reference, it appends the reference, records
+      `useGlobalPacks` at its effective value, and writes the configuration back; otherwise it
+      writes nothing. Returns whether the reference was appended. Refuses when the project has no
+      configuration.
+    calls:
+      - project_config_store.read
+      - project_config_store.write
+  - name: deregisterPackRef
+    narrative: []
+    intent: >-
+      Reads the configuration and drops the path references equal to the given one (selections
+      stay). When something was dropped, it records `useGlobalPacks` at its effective value and
+      writes the configuration back; otherwise it writes nothing. Returns whether anything was
+      dropped. Refuses when the project has no configuration.
+    calls:
+      - project_config_store.read
+      - project_config_store.write
+  - name: markSelectionsBundled
+    narrative: []
+    intent: >-
+      Reads the configuration. For each given pack, every selection of that pack gets the given
+      version and `bundle: true` in place, so no entry moves; a pack the project does not select is
+      skipped. Records `useGlobalPacks` at its effective value and writes once. Refuses when the
+      project has no configuration.
+    calls:
+      - project_config_store.read
+      - project_config_store.write
+  - name: rekeyCarried
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the raw `rules.conformance.carried` — the register as it is WRITTEN, before schema
+          defaults, so every index below is the index of the text the store edits
+        type: call
+        targetComponent: project_config_store
+        targetMethod: readField
+      - stepNumber: 2
+        description: Decide whether there is a register to rekey
+        type: branch
+        condition: the register is not a list
+        onFalseStep: 4
+      - stepNumber: 3
+        description: 'Answer empty: a project that carries no debt has nothing a move could leave behind'
+        type: return
+        outcome: no edits
+      - stepNumber: 4
+        description: Rekey every carried finding
+        type: loop
+        loopKind: forEach
+        over: each finding, of each carried group, that names a spec
+        endStep: 5
+      - stepNumber: 5
+        description: >-
+          Rekey its spec, site and covered units with identity_rename.rekeyAnchor; for every key
+          that changed, record a scalar edit at its path
+          (rules.conformance.carried.<group>.findings.<finding>.spec | at | covers.<unit>) holding
+          the old value and the new, and a carried rekey naming the finding by its code, spec and
+          site as they stood
+        type: local
+      - stepNumber: 6
+        description: >-
+          Hand every edit to the store's comment-preserving rewrite — as a dry run when asked, so a
+          caller can prove the edit before its first write. A register the store cannot edit
+          precisely raises its refusal here, and nothing is written; no edits writes nothing
+        type: call
+        targetComponent: project_config_store
+        targetMethod: rewriteScalars
+      - stepNumber: 7
+        description: Answer the carried rekeys, in register order
+        type: return
+        outcome: rekeyed
+  - name: setId
+    narrative: []
+    intent: >-
+      Refuses an id outside the project-id grammar before reading anything. Reads the configuration
+      through the store, refusing when the project has none. When it already declares this id,
+      returns false and writes nothing; when it declares a different one, refuses with an error
+      naming both ids and the project root — an id moves only through the rename migration.
+      Otherwise sets `id` and writes the configuration back through the store, whose edit keeps
+      every comment, and returns true.
+    calls:
+      - project_config_store.read
+      - project_config_store.write
+  - name: declareExternal
+    narrative: []
+    intent: >-
+      Refuses an alias outside [a-z0-9-_]+, or a declaration whose `project` breaks the project-id
+      grammar, before reading anything. Reads the configuration through the store, refusing when the
+      project has none. When `externals` already holds the alias with an equal declaration, returns
+      false and writes nothing; with a different one, refuses naming the alias, both declarations
+      and the project root. Otherwise adds the alias with the declaration after the existing entries
+      (creating `externals` when absent) and writes the configuration back through the store,
+      returning true.
+    calls:
+      - project_config_store.read
+      - project_config_store.write
+  - name: declareMember
+    narrative: []
+    intent: >-
+      Refuses an alias outside [a-z0-9-_]+, or an empty or absolute path, before reading anything.
+      Reads the configuration through the store, refusing when the project has none, and refuses an
+      alias `externals` already declares, naming both. When `members` already holds the alias with
+      an equal declaration (the shorthand and a long form with the same path and no description are
+      equal), returns false and writes nothing; with a different one, refuses naming the alias, both
+      declarations and the project root. Otherwise adds the alias after the existing entries
+      (creating `members` when absent) — as the shorthand `alias: path` when there is no
+      description, else the long form — and writes the configuration back through the store, which
+      keeps every comment and places `members` at its schema position, returning true.
+    calls:
+      - project_config_store.read
+      - project_config_store.write
+  - name: setMemberPath
+    narrative: []
+    intent: >-
+      Refuses an empty or absolute path before reading anything. Reads the configuration through the
+      store, refusing when the project has none or `members` does not declare the alias. When the
+      member already has that path, returns false and writes nothing; otherwise sets the path in
+      whichever form the entry was written (the shorthand stays a shorthand, the long form keeps its
+      description) and writes the configuration back through the store, returning true.
+    calls:
+      - project_config_store.read
+      - project_config_store.write
+  - name: removeMember
+    narrative: []
+    intent: >-
+      Reads the configuration through the store, refusing when the project has none. When `members`
+      does not declare the alias, returns false and writes nothing; otherwise removes the entry (and
+      `members` itself when it was the last one) and writes the configuration back through the
+      store, returning true.
+    calls:
+      - project_config_store.read
+      - project_config_store.write
+  - name: importNames
+    narrative: []
+    intent: >-
+      Refuses a name that is neither `*` nor a public name of [a-z0-9-_]+ before reading anything.
+      Reads the configuration through the store, refusing when the project has none, and refuses an
+      alias that neither `externals` nor `members` declares, naming the alias and the project root.
+      Appends to that declaration's `use` every given name it does not already hold (none when it
+      holds `*`), keeping the names a person wrote in their order; a shorthand member becomes its
+      long form `{ path, use }`. When nothing is new, returns false and writes nothing; otherwise
+      writes the configuration back through the store, which keeps every comment, and returns true.
+    calls:
+      - project_config_store.read
+      - project_config_store.write
+  - name: renameId
+    narrative: []
+    intent: >-
+      Refuses a new id outside the project-id grammar before reading anything. Reads the
+      configuration through the store, refusing when the project has none. When it already declares
+      the new id and holds the old one in previousIds, returns false and writes nothing. When its
+      effective id (declared, else defaulted from the name) is not the old id, refuses naming both
+      ids and the project root — the plan was computed against a different identity. Otherwise sets
+      `id` to the new id, appends the old id to `previousIds` (creating the list after `id` when
+      absent), and writes the configuration back through the store, whose edit keeps every comment,
+      returning true.
+    calls:
+      - project_config_store.read
+      - project_config_store.write
+  - name: renameAlias
+    narrative: []
+    intent: >-
+      Refuses a new alias outside [a-z0-9-_]+ before reading anything. Reads the configuration
+      through the store, refusing when the project has none. When neither `members` nor `externals`
+      declares the old alias and one of them declares the new one, returns false and writes nothing.
+      Refuses an old alias neither map declares, and a new alias either map already declares, naming
+      it and the project root. Otherwise renames the key in the map that holds it, in place — the
+      entry keeps its position, and its shorthand or long form, path or producer, description and
+      `use` stay exactly as written — and writes the configuration back through the store, returning
+      true.
+    calls:
+      - project_config_store.read
+      - project_config_store.write
+  - name: repointExternal
+    narrative: []
+    intent: >-
+      Refuses a producer id outside the project-id grammar before reading anything. Reads the
+      configuration through the store, refusing when the project has none, and refuses an alias
+      `externals` does not declare, naming it and the project root. Sets the entry's `project` to
+      the given id, or removes it when null; sets its `source` to the given one, or removes it when
+      null; leaves `use` and `description` as written. When the entry already reads that way,
+      returns false and writes nothing; otherwise writes the configuration back through the store,
+      returning true.
+    calls:
+      - project_config_store.read
+      - project_config_store.write
+  - name: removeExternal
+    narrative: []
+    intent: >-
+      Reads the configuration through the store, refusing when the project has none. When
+      `externals` does not declare the alias, returns false and writes nothing; otherwise removes
+      the entry (and `externals` itself when it was the last one) and writes the configuration back
+      through the store, returning true.
+    calls:
+      - project_config_store.read
+      - project_config_store.write
+  - name: updateMember
+    narrative: []
+    intent: >-
+      Reads the configuration through the store, refusing when the project has none or `members`
+      does not declare the alias. Merges the named fields into the entry (a deprecated `path`
+      becomes `source`), refusing a result with no source, an unparseable source, a git source
+      without its `#<commit>`, or an `as` other than part or project, each before writing. When the
+      merged entry equals the stored one, returns false and writes nothing; otherwise writes it back
+      as the shorthand when only its source remains and the long form otherwise, through the store,
+      which keeps every comment, returning true.
+    calls:
+      - project_config_store.read
+      - project_config_store.write
+  - name: setPartOf
+    narrative: []
+    intent: >-
+      Reads the configuration through the store (none yet reads as empty, for a fresh part). Refuses
+      to set partOf on a configuration declaring any project field, asking the store for each
+      project field in turn whether the configuration declares it and naming those it does. When
+      partOf already equals the value (or is absent and the value is null), returns false and writes
+      nothing; otherwise sets or removes it and writes the configuration through the store, creating
+      the file for a fresh part with only its schema version and partOf, returning true.
+    calls:
+      - project_config_store.read
+      - project_config_store.write
+      - project_config_store.declares
+  - name: describeProject
+    narrative: []
+    intent: >-
+      Reads the configuration, sets `name` and, when one is given, `description`, and writes it back
+      through the store, leaving every other field and key untouched. Refuses when the project has
+      no configuration.
+    calls:
+      - project_config_store.read
+      - project_config_store.write
+  - name: setNetwork
+    narrative: []
+    intent: >-
+      Reads the configuration through the store. Refuses when there is none (`wairon init` first)
+      and when it declares partOf (a part's network is the enclosing project's). When the stored
+      network already reads as the value (absent and null, or the same description), returns false
+      and writes nothing; otherwise writes `network: true` for a declaration without a description,
+      `{ description }` with one, or removes the key for null, through the store, leaving every
+      other field and key untouched, and returns true.
+    calls:
+      - project_config_store.read
+      - project_config_store.write
+  - name: reviseRules
+    narrative: []
+    intent: >-
+      Reads the configuration through the store; refuses when there is none. Refuses a path under
+      `conformance.carried`. Applies the change to a copy of `rules`: each `set` value at its dotted
+      path (a map key is the segment after the map's name), each `unset` path removed, each `add`
+      entry appended to its list when absent, each `remove` entry dropped; refuses a path that is
+      not a rules field and a value the rules schema rejects, naming it. For each `sddRuleSeverity`
+      code the change sets: below its default severity (error > warning > notice > off) is a
+      lowering, refused without `why` and otherwise recorded as that code's `severityReasons` entry;
+      at or above its default drops any reason. Each `sddRuleSeverity` code it unsets drops its
+      reason too. Answers the rules before and after, the codes newly lowered with their reasons,
+      and whether it wrote; it writes through the store, leaving every other field and key
+      untouched, only when not dryRun and the rules changed.
+    calls:
+      - project_config_store.read
+      - project_config_store.write
+  - name: reviseDebt
+    narrative: []
+    intent: >-
+      Reads the configuration through the store; refuses when there is none. Works on a copy of
+      `rules.conformance.carried`: add appends a group (refused without kind and why); extend
+      appends findings to the group at `group`; revise sets the stated kind, why and revisit (null
+      removes revisit); remove drops the named findings (matched by code, spec and at) from the
+      group at `group`, or the whole group when none are named, and drops a group left with no
+      findings. Refuses a position the register does not hold, and a finding whose code is not in
+      `carryable`, naming it. Answers the register before and after and whether it wrote; it writes
+      through the store only when not dryRun and the register changed, leaving every other field,
+      key and the register's comments untouched.
+    calls:
+      - project_config_store.read
+      - project_config_store.write
+  - name: reviseProject
+    narrative: []
+    intent: >-
+      Reads the configuration through the store; refuses when there is none. Applies to a copy each
+      field the change states: name, description, projectType, execution.tier, each selected pack
+      (dropping earlier selections naming it and appending it last, as upsertPackSelection does),
+      each deselected pack (as removePackSelection does), extensions.useGlobalPacks, targets,
+      composition and stages (each of the last three replacing the stored value; an empty stages
+      list removes the key, leaving dev alone), each field of history the change states replacing
+      the stored one (the history section created when absent, the fields it leaves out kept), and
+      each usePractices entry not already in practices.use appended to it (the practices section
+      created when absent); refuses a value the schema rejects, naming it. The ladder's and the
+      history settings' own rules are judged before it is called (core_orchestrator.reviseProject).
+      Answers the configuration before and after, the approval parts it moves (`packs` when
+      selections or useGlobalPacks change, `composition`, and `rules` when projectType changes; a
+      practice selection, the ladder and the history settings move none, being process and
+      configuration outside the approval), and whether it wrote; it writes through the store only
+      when not dryRun and something changed, leaving every other field and key untouched.
+    calls:
+      - project_config_store.read
+      - project_config_store.write
+  - name: recordClone
+    sourcePath: src/config/project-clone-config.ts
+    narrative: []
+    intent: >-
+      Refuses a clone id outside the project-id grammar before reading anything. Reads the
+      configuration through the store, refusing when the project has none, and refusing, naming it,
+      any relocated member or external alias the configuration does not declare and any relocated
+      pack entry extensions.packs does not hold. Then, on the read document: sets `id` to the
+      clone's id and removes `previousIds`; writes `clonedFrom` as given; sets `rules.designDepth`
+      when the change names a depth; removes `rules.conformance.carried` when dropCarriedDebt is
+      set; replaces each relocated member's source (the shorthand stays a shorthand; the long form
+      keeps its other keys, except that a git part relocated to a contained path loses `ref` and
+      `dir`, which describe only a git source and mean nothing beside a path), each relocated
+      external's `source` (keeping its project, use and description), each relocated legacy pack
+      path entry at its position, and `catalogue` when given. Writes the document back through the
+      store, whose edit keeps every comment, and returns true; a change that alters nothing writes
+      nothing and returns false.
+    calls:
+      - project_config_store.read
+      - project_config_store.write
+  - name: overwrite
+    narrative: []
+    intent: >-
+      Validates the configuration against the schema, refusing, naming the field, one it rejects,
+      and writes it through the store whole, replacing the stored document. Writes nothing on a
+      refusal.
+    calls:
+      - project_config_store.write
+status: complete
+createdAt: '2026-09-13T11:19:15.916Z'
+updatedAt: '2026-12-23T20:46:45.131Z'

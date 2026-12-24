@@ -1,11 +1,15 @@
 import type { LockRecord } from '../core/lockfile.js';
+import type { ApproverIdentity } from '../models/lock.js';
 import type { FindingsState } from '../core/canvas.js';
-import type { NamedOpenApiSpec } from '../models/index.js';
+import type { NamedOpenApiSpec, TypeKind } from '../models/index.js';
 import type { PackDoctrine, PackImpact } from '../models/pack-impact.js';
 import type { ProfileFamily } from '../core/extensions.js';
 import type { GitPublish } from '../git/types.js';
 import type { MigrationPlan, TransactionOutcome } from '../migrations/types.js';
 import type { DevCommands } from './dev-commands.js';
+import type { CloneDepth, ClonePlan } from '../core/clone-plan.js';
+import type { BuildStamp } from '../mcp/build.js';
+import type { ClonedFrom } from '../models/clone-origin.js';
 
 // ---------------------------------------------------------------------------
 // Hosting value types (sdd_host)
@@ -21,7 +25,7 @@ export type DisplayRole = 'editor' | 'admin';
 // Hierarchical permission model (roles + assignments + permission rules)
 // ---------------------------------------------------------------------------
 
-/** The six capabilities the hierarchical permission model gates. There is NO
+/** The seven capabilities the hierarchical permission model gates. There is NO
  *  '*' capability: the instance-admin bypass is env-anchored to the built-in
  *  super-admin/master and is never granted through the assignment grid. */
 export type Capability =
@@ -30,7 +34,8 @@ export type Capability =
   | 'project:write'
   | 'project:admin'
   | 'approval:decide'
-  | 'share:create';
+  | 'share:create'
+  | 'stage:promote';
 
 /** A three-valued permission plus `inherit`. The values ARE the approval flow:
  *  `yes` = act directly, `approval` = create an approval request, `no` = deny
@@ -233,6 +238,12 @@ export interface DevStatus {
   devMode: boolean;
   /** Every member of the served project's family that could not be registered; empty when the whole family loaded. */
   problems: DevStartProblem[];
+  /** The wairon version this development server process runs (the one it started with); absent on a hosted instance. */
+  version?: string;
+  /** Where the served project was cloned from (its project.yaml clonedFrom), so the dev page shows its Origin tab; absent when it is not a clone, and on a hosted instance. */
+  clonedFrom?: ClonedFrom;
+  /** True when the wairon build this process was started from has changed on disk since (a rebuild or an install); absent otherwise. */
+  staleBuild?: boolean;
 }
 
 /** dev_family_registration — what registering the local development project answered. */
@@ -383,6 +394,19 @@ export interface PrincipalSubject {
   displayName?: string;
   /** Verified email address when available. */
   email?: string;
+}
+
+/**
+ * principal_subject.approver — the approver identity a hosted lock records for this subject: its user
+ * id and display name, source hosted. A credential that resolved no subject (the bootstrap master
+ * credential) has none: its caller records the instance master credential instead. Pure.
+ */
+export function approver(subject: PrincipalSubject): ApproverIdentity {
+  return {
+    id: subject.userId,
+    ...(subject.displayName ? { name: subject.displayName } : {}),
+    source: 'hosted',
+  };
 }
 
 /** The authenticated caller identity and authorized scope. Transient (never
@@ -633,7 +657,7 @@ export type ApprovalRequestStatus = 'pending' | 'approved' | 'denied' | 'expired
  *  The payload is redacted — never raw secrets or bearer tokens. */
 export interface ApprovalRequest {
   id: string;
-  /** Requested action kind: 'project:init' | 'project:lock' (more later). */
+  /** Requested action kind: 'project:init', 'token:mint', 'pack:install'… A lock is never a request kind: it is an action. */
   kind: string;
   status: ApprovalRequestStatus;
   /** Identity that requested the action. */
@@ -660,13 +684,6 @@ export interface ApprovalRequest {
    *  GovernedProjectCreation). The full impacts are in the project.init.policy
    *  audit event. Absent for every other kind and before execution. */
   executionSummary?: string;
-  /** A project:lock request only: the gate identity of the tree the request was
-   *  made about, captured when it was created, `<algorithm>:<digest>`. The
-   *  approved execution refuses when the tree's identity no longer matches it —
-   *  an approval never certifies a design nobody asked to have approved.
-   *  Absent on a request created before stage 5, which executes against the
-   *  tree as it then stands. */
-  gateStateId?: string;
 }
 
 /** A decision supplied by an authorized user/admin for a pending approval request. */
@@ -701,6 +718,40 @@ export interface ProjectInitRequest {
    *  initializing projects. */
   ownerUnitId: string;
   profileSelection?: ProjectProfileSelection;
+}
+
+/** project_clone_request — a hosted clone request (sdd_host_clone_project): the
+ *  source record, the new project's id and required owner unit, and how deep and
+ *  in which language the clone is made. It names no filesystem path, and it is
+ *  the payload a pending project:clone approval carries. */
+export interface ProjectCloneRequest {
+  /** The hosted record cloned; the caller needs project:read over it. */
+  sourceProjectId: string;
+  /** The new project's id (the project-id grammar), unused on the instance. */
+  id: string;
+  /** The organization unit the new project is placed in; project:create over it decides. */
+  ownerUnitId: string;
+  /** How much of the design the clone keeps; omitted, implementations. */
+  depth?: CloneDepth;
+  /** The language the clone is realized in; omitted, the source's. */
+  language?: string;
+}
+
+/** hosted_clone_result — what an executed hosted clone created. It carries no
+ *  server path: the record's root and the clone report's destination, staging
+ *  and backup paths stay on the server, and the plan names only locations inside
+ *  the project and hosted ones. */
+export interface HostedCloneResult {
+  /** The new project's record id. */
+  projectId: string;
+  /** The record it was cloned from. */
+  sourceProjectId: string;
+  /** The plan the clone applied; its paths are relative to the project, never a server folder. */
+  plan: ClonePlan;
+  /** One per required pack the policy installed because the clone lacked it, in application order. */
+  packImpacts: PackImpact[];
+  /** The required packs the clone lacked that the instance could not resolve, so none was installed. */
+  unresolvedPacks: string[];
 }
 
 /** How the instance pack policy is enforced on a project. */
@@ -1261,6 +1312,51 @@ export interface WebSession {
   /** Optional correlated user-bound token id, for correlated revocation; never
    *  a raw token. Unset when the session itself is the credential. */
   tokenId?: string;
+  /** SSO only: ISO-8601 time by which the identity provider must vouch for the
+   *  session again. Absent on a password session. */
+  renewAt?: string;
+  /** SSO only: the provider's refresh token, replaced whenever a renewal rotates
+   *  it. Never projected, listed, logged or returned by any API. */
+  providerRefreshToken?: string;
+}
+
+/** What one successful renewal with the identity provider changes on an SSO
+ *  browser session. */
+export interface SessionRenewal {
+  /** ISO-8601 time by which the provider must vouch again. */
+  renewAt: string;
+  /** The refresh token to hold from now on; null keeps the one held. */
+  providerRefreshToken: string | null;
+  /** The session's subject with display name and email as the provider now states them. */
+  subject: PrincipalSubject;
+}
+
+/** An SSO session ends this long after its last request. */
+export const SSO_SESSION_IDLE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+/** A built-in password session ends this long after its last request. */
+export const PASSWORD_SESSION_IDLE_MS = 12 * 60 * 60 * 1000; // 12 hours
+
+/**
+ * The idle window of a session, or null when it has none. An SSO session (one
+ * with a providerId) is the provider's: 7 days. The local-developer session of
+ * `wairon dev` (a local-issuer session narrowed to one project, never '*') has
+ * none. Any other session is the built-in super-admin's password session: 12
+ * hours. Shared by authentication, the store's prune and the index's due list.
+ */
+export function sessionIdleWindowMs(session: WebSession): number | null {
+  if (session.providerId) return SSO_SESSION_IDLE_MS;
+  if (session.subject?.issuer === 'local' && !(session.projects ?? []).includes('*')) return null;
+  return PASSWORD_SESSION_IDLE_MS;
+}
+
+/** True when the session is idle-expired at `nowMs`: its idle window has passed
+ *  since its lastSeenAt (else its createdAt). */
+export function isSessionIdleExpired(session: WebSession, nowMs: number): boolean {
+  const window = sessionIdleWindowMs(session);
+  if (window === null) return false;
+  const last = Date.parse(session.lastSeenAt ?? session.createdAt);
+  if (!Number.isFinite(last)) return false;
+  return nowMs >= last + window;
 }
 
 /** What a node of the web UI's architecture graph stands for. */
@@ -1271,6 +1367,8 @@ export interface WebGraphNode {
   id: string;
   label: string;
   kind: WebGraphNodeKind;
+  /** A type node's kind (entity, value-object, signature or enum); absent on every other node. */
+  typeKind?: TypeKind;
   /** Detail level: lower = higher-level (landscape/subsystem), deeper = L2/L3/L4
    *  (0 unit/project, 1 subsystem, 2 component, 3 interface/type, 4 implementation). */
   level: number;
@@ -1350,6 +1448,10 @@ export interface ProjectConfigView {
    *  new governing profile (and the pack registered to contribute it, when one
    *  was) measured before the write. */
   impact?: PackImpact;
+  /** Where the project was cloned from (its project.yaml clonedFrom), so the
+   *  project page shows its Origin tab; absent for a project that is not a
+   *  clone. Read-only: no write sets it. */
+  clonedFrom?: ClonedFrom;
 }
 
 /** The pre-auth login-options projection the login screen renders from: which
@@ -1498,6 +1600,8 @@ export interface HostConfig {
    *  working directory. NEVER set by the hosted `serve` command, so the dev-only
    *  auto-session path can never appear in a real deployment. */
   devMode?: boolean;
+  /** Only on the local development server: the stamp of the wairon build the `wairon dev` process was started from. */
+  buildStamp?: BuildStamp;
   /** Only on the local development server: the human commands the starting CLI hands the server,
    *  which the dev page runs (lock, generate, doctor). Absent on a hosted server, where the page
    *  offers none of them. */
@@ -1530,9 +1634,9 @@ export interface InstanceIdentity {
 export type ProjectActionStatus = 'completed' | 'pending-approval';
 
 /** The project lifecycle actions that run execute-primary. */
-export type ProjectAction = 'project:init' | 'project:lock';
+export type ProjectAction = 'project:init' | 'project:lock' | 'project:clone';
 
-/** The standardized result of a project lifecycle action (initialize/lock).
+/** The standardized result of a project lifecycle action (initialize/clone/lock).
  *  EXECUTE-PRIMARY: when the caller is authorized the action RUNS and status is
  *  'completed' with the natural result; when their effective permission is
  *  'approval' the action is not run and status is 'pending-approval' carrying
@@ -1550,6 +1654,9 @@ export interface ProjectActionOutcome {
   /** A project:init executed in this call only: the created record with the
    *  impacts of every pack and of the governing-profile step the init applied. */
   creation?: GovernedProjectCreation;
+  /** A project:clone executed in this call only: the new record, the plan
+   *  applied and the packs the policy installed. */
+  clone?: HostedCloneResult;
 }
 
 /** A verified short-lived capability to view one project's diagram in a browser —
@@ -1643,4 +1750,128 @@ export interface ProfileApplication {
    *  the project configuration. The pack registry owns that layout, so callers
    *  never compose the path themselves. */
   adoptedPackRef?: string;
+}
+
+/** tree_behind — one served tree an older wairon major wrote, which the local development server serves but never upgrades. */
+export interface TreeBehind {
+  /** The tree's root folder. */
+  root: string;
+  /** The major that wrote it. */
+  writtenMajor: number;
+}
+
+// ---------------------------------------------------------------------------
+// Single-use transfer links (sdd_host): moving a hosted project's spec tree
+// outside a tool call.
+// ---------------------------------------------------------------------------
+
+/**
+ * transfer_operation — what a transfer link does when it is redeemed: download
+ * a kept file (a tree archive or a stage version bundle), upload a tree
+ * archive, or upload a stage version bundle (stage-upload).
+ */
+export type TransferOperation = 'download' | 'upload' | 'stage-upload';
+
+/** transfer_link_record — one open transfer link. The token itself is never stored, only its SHA-256 digest. */
+export interface TransferLinkRecord {
+  /** SHA-256 of the link's token, hex. */
+  tokenDigest: string;
+  operation: TransferOperation;
+  /** The hosted record the link serves. */
+  projectId: string;
+  /** The subject whose credential asked for the link; its authority is evaluated again at redemption. */
+  subject: PrincipalSubject;
+  /** The project narrowing of the API key the link was asked for under; absent for a session or an unnarrowed key. */
+  keyNarrowing?: string[];
+  /** upload only: the replace choice made when the link was issued. */
+  replaceExisting?: boolean;
+  /** download only: the archive's file name, answered as the download's file name. */
+  suggestedFileName?: string;
+  /** 15 minutes after issue; past it the link is gone. */
+  expiresAt: string;
+  /** download only: the kept file's media type — absent for a tree archive (application/zip), application/yaml for a stage version bundle. */
+  contentType?: string;
+}
+
+/** transfer_link_taken — a link taken out of the store for redemption, with its kept archive for a download. */
+export interface TransferLinkTaken {
+  record: TransferLinkRecord;
+  /** download only: the archive kept when the link was issued. */
+  archive?: Uint8Array;
+}
+
+/** transfer_link — how a caller redeems a transfer link; the token appears only here, once. */
+export interface TransferLink {
+  /** /transfer/<token> */
+  path: string;
+  /** GET for a download, PUT for an upload. */
+  method: string;
+  /** application/zip */
+  contentType: string;
+  expiresAt: string;
+  /** upload only: the largest body the server accepts. */
+  maxBytes?: number;
+  /** A curl line that redeems the link, with a placeholder for the server's address. */
+  howTo: string;
+}
+
+/** tree_delivery_kind — how an exported file reaches the caller of sdd_host_export_tree or sdd_host_stage_export. */
+export type TreeDeliveryKind = 'inline' | 'link';
+
+/** tree_delivery — what sdd_host_export_tree answers: the archive's details, and the archive inline or a download link. */
+export interface TreeDelivery {
+  projectName: string;
+  roots: string[];
+  fileCount: number;
+  stateId?: string;
+  suggestedFileName: string;
+  /** Mounts left out under allowPartial, as the export reports them. */
+  skipped: unknown[];
+  delivery: TreeDeliveryKind;
+  /** Why this delivery: asked for, or chosen by the archive's size against the inline limit. */
+  reason: string;
+  /** inline only: the archive bytes. */
+  archiveBase64?: string;
+  /** link only: where to fetch the archive, once. */
+  download?: TransferLink;
+}
+
+/** transfer_download — a redeemed download link's answer: the kept file (a tree archive or a stage version bundle), its file name and its media type. */
+export interface TransferDownload {
+  archive: Uint8Array;
+  suggestedFileName: string;
+  /** application/zip for a tree archive, application/yaml for a stage version bundle. */
+  contentType: string;
+}
+
+/** stage_version_delivery — what sdd_host_stage_export answers: the version's details, and its bundle file inline as base64 or a download link. */
+export interface StageVersionDelivery {
+  stage: string;
+  number: number;
+  /** The version's release key (its id), so the caller can tell which design the file holds. */
+  releaseKey: string;
+  suggestedFileName: string;
+  delivery: TreeDeliveryKind;
+  /** Why that delivery: asked, within the inline limit, or above it. */
+  reason: string;
+  /** inline only: the bundle file as base64. */
+  bundleBase64?: string;
+  /** link only: where to fetch the bundle file, once. */
+  download?: TransferLink;
+}
+
+/**
+ * hosted_stage_member — one project member below a hosted family root, at any
+ * depth, that the root's promotion may move with it, as the hosted promotion
+ * names it to be authorized and locked.
+ */
+export interface HostedStageMember {
+  /** The member's alias in its parent's `members`. */
+  alias: string;
+  /** The hosted record holding the member: a member record below the root, or the top-level record a `hosted:` member names. */
+  recordId: string;
+  /** The member's effective project id, what the promotion gate's family is matched against. */
+  projectId: string;
+  /** The hosted record of the project that declares it; absent for a direct member of the promoted project. */
+  parentRecordId?: string;
 }

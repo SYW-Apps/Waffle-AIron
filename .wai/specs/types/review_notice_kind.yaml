@@ -1,0 +1,17 @@
+kind: enum
+id: review_notice_kind
+name: ReviewNoticeKind
+description: What a hosted review notice tells its recipients the human now holds.
+subsystem: sdd_host
+fields: []
+methods: []
+sourcePath: src/server/review-notices.ts
+values:
+  - name: approval
+    description: 'The design waits for a human''s approval: it is the one piece the lock still needs'
+  - name: stopped
+    description: >-
+      The review series stopped converging while its latest agent review asks for changes: a human
+      decides how to go on
+createdAt: '2026-12-21T22:53:52.750Z'
+updatedAt: '2026-12-21T22:53:53.365Z'

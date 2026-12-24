@@ -1,0 +1,16 @@
+kind: group
+id: val_lookups
+name: Lookups and impact
+description: >-
+  Answering an author's questions about the design rather than judging it: who refers to what, where
+  something is designed, and what a pack would change.
+holds: components
+intent: >-
+  These answer questions over the same read model the gates use but pass no verdict and feed no
+  gate; they serve exploration and impact.
+responsibility: >-
+  Answering questions over the read model: finding everything that refers to an element, searching
+  specs, and measuring a pack change's impact before it is made.
+subsystem: sdd_validator
+createdAt: '2026-12-22T01:37:13.316Z'
+updatedAt: '2026-12-22T02:01:22.069Z'

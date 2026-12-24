@@ -1,0 +1,31 @@
+kind: value-object
+id: spec_changes
+name: SpecChanges
+description: >-
+  What replacing one design with another would change, compared by the approval keys of their spec
+  files and nothing else (no history is read): a reset dry run's answer per project.
+subsystem: sdd_core
+fields:
+  - name: added
+    type: list<string>
+    description: Spec paths the replacement holds and the current design does not
+    optional: false
+  - name: changed
+    type: list<string>
+    description: Spec paths both hold with a different design digest
+    optional: false
+  - name: removed
+    type: list<string>
+    description: Spec paths the current design holds and the replacement does not
+    optional: false
+  - name: moved
+    type: list<string>
+    description: >-
+      A spec of the same kind and id at another path on each side, as `<current path> -> <new
+      path>`, with ` (changed)` when its digest differs too; such a spec is in neither added nor
+      removed
+    optional: false
+methods: []
+sourcePath: src/models/history.ts
+createdAt: '2026-12-21T19:12:17.941Z'
+updatedAt: '2026-12-21T19:12:18.443Z'

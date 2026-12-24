@@ -2,19 +2,15 @@ kind: value-object
 id: design_method_body
 name: DesignMethodBody
 description: >-
-  One method's body as the design states it: a flat numbered step list (the L5 narrative), or an
-  intent paragraph at a lower detail level. A generator emits one node per step, in order, with the
-  branches and loops in place; steps are keyed by number inside their method, and a step's label is
-  the anchor that survives an edit where the author set one.
+  One method's body as the design states it: a flat numbered step list (the L5 narrative), declared
+  calls, or an intent paragraph where the design stops above the steps. A generator emits one node
+  per step, in order, with the branches and loops in place; steps are keyed by number inside their
+  method, and a step's label is the anchor that survives an edit where the author set one.
 subsystem: sdd_surfaces
 fields:
   - name: method
     type: string
     description: The key of the contract method it realizes
-    optional: false
-  - name: detail
-    type: NarrativeDetail
-    description: Narrative detail, after the stereotype default is applied
     optional: false
   - name: intent
     type: string
@@ -29,14 +25,15 @@ fields:
       The steps as stored, with targetComponent and targetMethod resolved to keys; empty for an
       intent-level method
     optional: false
-  - name: detailStated
+  - name: binding
     type: bool
     description: >-
-      Whether the method or its implementation states its detail, or the method declares its calls.
-      Stated detail is binding; unstated, detail is the component type's default and what the method
-      calls beyond its narrative is open (2.1)
+      Whether what the method calls is stated: it has narrative steps or declared calls, which are
+      then the whole list. False means the method is open: its implementation follows the intent
+      above it, and every route its component's dependencies allow is open. Derived from what is
+      written, never declared (formatVersion 3.0, replacing detail and detailStated).
     optional: false
 methods: []
 sourcePath: src/models/design-export.ts
 createdAt: '2026-10-04T13:53:19.761Z'
-updatedAt: '2026-10-20T13:54:52.532Z'
+updatedAt: '2026-12-07T07:05:44.858Z'

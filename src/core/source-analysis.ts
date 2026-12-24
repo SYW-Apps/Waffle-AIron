@@ -1,6 +1,8 @@
 import { files as ioFiles } from '../io/index.js';
 import * as path from 'path';
 import { createRequire } from 'module';
+import { readRust } from './rust-reader.js';
+import { resolveRustBindings } from './rust-modules.js';
 import {
   implementationSourceFiles,
   routerLinkage,
@@ -16,6 +18,7 @@ import {
   type FunctionBodyFact,
   type ImplementationSpec,
   type ImportBindingFact,
+  type MemberSignatureFact,
   type MethodImplementation,
   type ParameterFact,
   type ParameterKind,
@@ -28,6 +31,7 @@ import {
   type TypeSpec,
   type WritingShare,
   languageOfSourcePath,
+  methodCodeNames,
   resolveImport,
 } from '../models/index.js';
 
@@ -85,6 +89,10 @@ interface LanguagePatterns {
   imports: RegExp[];
   /** Line prefix that marks a declaration as exported (coarse). */
   exportMarkers: RegExp[];
+  /** Its string and character literal forms (STRING_FORMS), read past by the comment scan. */
+  strings?: StringForm[];
+  /** Block comments open inside block comments (Rust): a comment ends where its own opener is closed. */
+  nestedBlockComments?: boolean;
 }
 
 const C_FAMILY_COMMENTS = { lineComments: ['//'], blockComments: [['/*', '*/']] as [string, string][] };
@@ -129,7 +137,10 @@ const LANGUAGE_PATTERNS: Record<string, LanguagePatterns> = {
   },
   rust: {
     ...C_FAMILY_COMMENTS,
-    declarations: [/\b(?:fn|struct|enum|trait|mod|const|static|type)\s+([A-Za-z_]\w*)/g],
+    nestedBlockComments: true,
+    // An optional raw-identifier escape (`fn r#move`) is part of the captured name;
+    // spellingsOf records it under the bare name (and the escaped one, so a `symbol` written either way is found).
+    declarations: [/\b(?:fn|struct|enum|trait|mod|const|static|type)\s+((?:r#)?[A-Za-z_]\w*)/g],
     imports: [/\buse\s+([\w:]+)/g],
     exportMarkers: [/^\s*pub\b/],
   },
@@ -201,21 +212,142 @@ const PATTERN_ANALYSIS_MAX_BYTES = 1_000_000;
 const IDENTIFIER_RE = /[A-Za-z_$][\w$]*/g;
 const STRING_RE = /'([^'\\\n]*(?:\\.[^'\\\n]*)*)'|"([^"\\\n]*(?:\\.[^"\\\n]*)*)"|`([^`\\]*(?:\\.[^`\\]*)*)`/g;
 
-function stripComments(text: string, patterns: LanguagePatterns): string {
-  let out = text;
-  for (const [open, close] of patterns.blockComments) {
-    const re = new RegExp(`${escapeRe(open)}[\\s\\S]*?${escapeRe(close)}`, 'g');
-    out = out.replace(re, ' ');
+/**
+ * How a language spells its string and character literals, for the comment
+ * scan: a comment opener inside a literal is text, and a block-comment opener
+ * inside a line comment is part of that comment.
+ *
+ * - `quoted`: from `quote` to the next unescaped `quote` (`escape: false` for
+ *   a raw form such as Go's backtick string), on one line unless `multiline`.
+ * - `char`: a character literal, read only in its strict short form ('a',
+ *   '\n', '\u{1F600}'), so a Rust lifetime ('a) is never read as one.
+ * - `rust-raw`: r"…", r#"…"#, br"…".
+ * - `verbatim`: C#'s @"…" ("" is the quote inside).
+ */
+type StringForm =
+  | { kind: 'quoted'; quote: string; escape: boolean; multiline?: boolean }
+  | { kind: 'char' }
+  | { kind: 'rust-raw' }
+  | { kind: 'verbatim' };
+
+const DQ: StringForm = { kind: 'quoted', quote: '"', escape: true };
+const SQ: StringForm = { kind: 'quoted', quote: "'", escape: true };
+const CHAR: StringForm = { kind: 'char' };
+const TRIPLE: StringForm = { kind: 'quoted', quote: '"""', escape: true, multiline: true };
+
+/** The literal forms of each pattern-table language; one absent from here scans comments only. */
+const STRING_FORMS: Record<string, StringForm[]> = {
+  typescript: [DQ, SQ, { kind: 'quoted', quote: '`', escape: true, multiline: true }],
+  javascript: [DQ, SQ, { kind: 'quoted', quote: '`', escape: true, multiline: true }],
+  python: [DQ, SQ],
+  rust: [{ kind: 'rust-raw' }, DQ, CHAR],
+  go: [DQ, { kind: 'quoted', quote: '`', escape: false, multiline: true }, CHAR],
+  csharp: [TRIPLE, { kind: 'verbatim' }, DQ, CHAR],
+  java: [TRIPLE, DQ, CHAR],
+  kotlin: [TRIPLE, DQ, CHAR],
+  swift: [TRIPLE, DQ],
+  c: [DQ, CHAR],
+  cpp: [DQ, CHAR],
+  php: [DQ, SQ],
+  ruby: [DQ, SQ],
+};
+
+for (const [language, table] of Object.entries(LANGUAGE_PATTERNS)) table.strings ??= STRING_FORMS[language];
+
+const CHAR_LITERAL_RE = /'(?:\\(?:x[0-9A-Fa-f]{2}|u\{[0-9A-Fa-f]{1,6}\}|u[0-9A-Fa-f]{4}|[^\n])|[^\\'\n])'/y;
+const RUST_RAW_RE = /b?r(#*)"/y;
+
+/** The index just past the literal that starts at `i`, or -1 when none of `forms` starts there. */
+function literalEnd(text: string, i: number, forms: StringForm[]): number {
+  const prev = i > 0 ? text[i - 1] : '';
+  for (const form of forms) {
+    if (form.kind === 'char') {
+      if (text[i] !== "'") continue;
+      CHAR_LITERAL_RE.lastIndex = i;
+      const m = CHAR_LITERAL_RE.exec(text);
+      if (m) return i + m[0].length;
+      continue;
+    }
+    if (form.kind === 'rust-raw') {
+      if ((text[i] !== 'r' && text[i] !== 'b') || /[\w$]/.test(prev)) continue;
+      RUST_RAW_RE.lastIndex = i;
+      const m = RUST_RAW_RE.exec(text);
+      if (!m) continue;
+      const close = `"${m[1]}`;
+      const end = text.indexOf(close, i + m[0].length);
+      return end < 0 ? text.length : end + close.length;
+    }
+    if (form.kind === 'verbatim') {
+      if (!text.startsWith('@"', i)) continue;
+      let j = i + 2;
+      for (;;) {
+        const q = text.indexOf('"', j);
+        if (q < 0) return text.length;
+        if (text[q + 1] === '"') { j = q + 2; continue; }
+        return q + 1;
+      }
+    }
+    if (form.kind === 'quoted') {
+      if (!text.startsWith(form.quote, i)) continue;
+      let j = i + form.quote.length;
+      while (j < text.length) {
+        if (form.escape && text[j] === '\\') { j += 2; continue; }
+        if (text.startsWith(form.quote, j)) return j + form.quote.length;
+        if (text[j] === '\n' && !form.multiline) return j;
+        j++;
+      }
+      return text.length;
+    }
   }
-  if (patterns.lineComments.length > 0) {
-    const re = new RegExp(`(?:${patterns.lineComments.map(escapeRe).join('|')})[^\n]*`, 'g');
-    out = out.replace(re, '');
-  }
-  return out;
+  return -1;
 }
 
-function escapeRe(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** The index just past the block comment opened at `from`, counting nested openers; the text's end when it never closes. */
+function nestedBlockEnd(text: string, from: number, [open, close]: [string, string]): number {
+  let depth = 1;
+  let j = from + open.length;
+  while (j < text.length) {
+    if (text.startsWith(open, j)) { depth += 1; j += open.length; }
+    else if (text.startsWith(close, j)) { depth -= 1; j += close.length; if (depth === 0) return j; }
+    else j += 1;
+  }
+  return text.length;
+}
+
+/**
+ * The source with its comments removed and its literals kept, read left to
+ * right as the compiler reads it: whichever of a line comment, a block comment
+ * or a literal opens first owns the text up to its end. A block comment
+ * becomes one space, a line comment nothing (its newline stays).
+ */
+function stripComments(text: string, patterns: LanguagePatterns): string {
+  const forms = patterns.strings ?? [];
+  const blocks = [...patterns.blockComments].sort((a, b) => b[0].length - a[0].length);
+  let out = '';
+  let start = 0;
+  let i = 0;
+  while (i < text.length) {
+    const block = blocks.find(([open]) => text.startsWith(open, i));
+    if (block) {
+      out += text.slice(start, i) + ' ';
+      const end = patterns.nestedBlockComments
+        ? nestedBlockEnd(text, i, block)
+        : (() => { const e = text.indexOf(block[1], i + block[0].length); return e < 0 ? text.length : e + block[1].length; })();
+      i = end;
+      start = i;
+      continue;
+    }
+    if (patterns.lineComments.some((open) => text.startsWith(open, i))) {
+      out += text.slice(start, i);
+      const end = text.indexOf('\n', i);
+      i = end < 0 ? text.length : end;
+      start = i;
+      continue;
+    }
+    const literal = forms.length > 0 ? literalEnd(text, i, forms) : -1;
+    i = literal > i ? literal : i + 1;
+  }
+  return out + text.slice(start);
 }
 
 /**
@@ -235,10 +367,20 @@ function boundNames(captured: string, localOnly: boolean): string[] {
     const sides = piece.split(' as ');
     for (const side of localOnly ? sides.slice(-1) : sides) {
       const name = side.trim();
-      if (/^[A-Za-z_$][\w$]*$/.test(name)) names.push(name);
+      if (/^(?:r#)?[A-Za-z_$][\w$]*$/.test(name)) names.push(name);
     }
   }
   return names;
+}
+
+/**
+ * The spellings one declared name is recorded under. A raw identifier (Rust's
+ * `r#move`, the spelling a reserved word takes in code) is recorded under the
+ * bare name it escapes — the name the spec gives the method — and under its
+ * escaped spelling too, so a `symbol` written with the escape matches as well.
+ */
+function spellingsOf(name: string): string[] {
+  return name.startsWith('r#') && name.length > 2 ? [name.slice(2), name] : [name];
 }
 
 function collectStrings(text: string): Set<string> {
@@ -246,6 +388,29 @@ function collectStrings(text: string): Set<string> {
   for (const m of text.matchAll(STRING_RE)) {
     const value = m[1] ?? m[2] ?? m[3];
     if (value) anchors.add(value);
+  }
+  return anchors;
+}
+
+/**
+ * The string literals of comment-stripped source, read as the compiler reads
+ * it: only a span a literal form opens counts, so a Rust lifetime ('a) or a
+ * stray apostrophe never starts a string. A language with no literal forms
+ * falls back to the quote pattern over the whole text.
+ */
+function collectLiterals(stripped: string, patterns: LanguagePatterns): Set<string> {
+  const forms = patterns.strings ?? [];
+  if (forms.length === 0) return collectStrings(stripped);
+  const anchors = new Set<string>();
+  let i = 0;
+  while (i < stripped.length) {
+    const end = literalEnd(stripped, i, forms);
+    if (end > i) {
+      for (const a of collectStrings(stripped.slice(i, end))) anchors.add(a);
+      i = end;
+    } else {
+      i += 1;
+    }
   }
   return anchors;
 }
@@ -265,7 +430,7 @@ function analyzeWithPatterns(text: string, patterns: LanguagePatterns): Omit<Sou
       const captured = m[1];
       if (!captured) continue;
       // A named-import capture ("a, b as c") carries multiple bindings.
-      for (const name of boundNames(captured, true)) declared.add(name);
+      for (const name of boundNames(captured, true)) for (const spelled of spellingsOf(name)) declared.add(spelled);
     }
   }
   for (const re of patterns.imports) {
@@ -285,7 +450,7 @@ function analyzeWithPatterns(text: string, patterns: LanguagePatterns): Omit<Sou
         // lastIndex — so an offset left here by a successful exec silently
         // skips the head of the next file scanned with the same pattern.
         re.lastIndex = 0;
-        if (m?.[1]) exported.add(m[1]);
+        if (m?.[1]) for (const spelled of spellingsOf(m[1])) exported.add(spelled);
       }
     }
   }
@@ -293,8 +458,9 @@ function analyzeWithPatterns(text: string, patterns: LanguagePatterns): Omit<Sou
   // Weak anchors: string literals plus bare identifier occurrences — the
   // pattern grade cannot prove a declaration, so mentions count at the
   // anchored tier (grade honesty covers the leniency).
-  const anchors = collectStrings(text);
+  const anchors = collectLiterals(stripped, patterns);
   for (const m of stripped.matchAll(IDENTIFIER_RE)) anchors.add(m[0]);
+  for (const name of declared) if (name.startsWith('r#')) anchors.add(name);
 
   return {
     analysisGrade: 'pattern',
@@ -1339,6 +1505,9 @@ function directMembers(ts: TsModule, body: TsNode, names: ReadonlySet<string>): 
 }
 
 /** One parameter list as the walk read it, at the position of the function declaring it. */
+/** Where each member signature the walk read as completing now was written, for the checker to settle again. */
+const signaturePositions = new WeakMap<MemberSignatureFact, number>();
+
 interface ParameterSite {
   pos: number;
   params: ParameterFact[];
@@ -1383,6 +1552,8 @@ interface ExactFacts {
   returnTypes: Map<string, string | null>;
   /** Cyclomatic complexity per named function-like (max across same-named). */
   complexity: Map<string, number>;
+  /** Statements per named function-like, counted deeply (max across same-named). */
+  statements: Map<string, number>;
   /**
    * Direct call SITES per named function-like, keyed by their shape signature
    * (union across same-named), so `save(x)` and `ledger.save(x)` stay two
@@ -1465,6 +1636,8 @@ interface ExactFacts {
    * tell every body of a name from some of them.
    */
   asyncFunctions: string[];
+  /** The bodies annotated to return something that is no Promise by name (an alias, a PromiseLike), by name and position, for the checker to settle. */
+  lateBodies: { name: string; pos: number }[];
   /** The return annotation each body writes, by name, one entry per body (see SourceFileFacts.functionReturns). */
   functionReturns: Map<string, (string | null)[]>;
   /** The members of each top-level named class (see SourceFileFacts.classMembers). */
@@ -1493,6 +1666,114 @@ interface ExactFacts {
    * everything the barrel publishes.
    */
   reexportOnly: boolean;
+  /** Module-scope const containers a function, method or accessor body mutates (see SourceFileFacts.topLevelMutatedContainers). */
+  mutatedContainers: Set<string>;
+  /** The lines of each no-argument `new Date()` per named function-like (see SourceFileFacts.clockConstructions). */
+  clockConstructions: Map<string, number[]>;
+}
+
+const CONTAINER_MUTATORS: ReadonlySet<string> = new Set([
+  'set', 'add', 'delete', 'clear', 'push', 'pop', 'shift', 'unshift', 'splice', 'sort', 'reverse', 'fill',
+]);
+
+/**
+ * The module-scope `const` containers (`new Map/Set/WeakMap/WeakSet`, an array
+ * or an object literal) that a function-like body in the file mutates by that
+ * name. Writes at module scope are wiring and do not count; a local or
+ * parameter of the same name shadows the binding; a container reached through
+ * another name is not followed.
+ */
+function collectMutatedContainers(ts: TsModule, sf: import('typescript').SourceFile): Set<string> {
+  const containers = new Set<string>();
+  const unwrap = (e: import('typescript').Expression): import('typescript').Expression => {
+    let cur = e;
+    while (ts.isAsExpression(cur) || ts.isSatisfiesExpression(cur) || ts.isParenthesizedExpression(cur) || ts.isNonNullExpression(cur)) cur = cur.expression;
+    return cur;
+  };
+  for (const stmt of sf.statements) {
+    if (!ts.isVariableStatement(stmt) || (stmt.declarationList.flags & ts.NodeFlags.Const) === 0) continue;
+    for (const decl of stmt.declarationList.declarations) {
+      if (!ts.isIdentifier(decl.name) || !decl.initializer) continue;
+      const init = unwrap(decl.initializer);
+      const isContainer = ts.isArrayLiteralExpression(init) || ts.isObjectLiteralExpression(init)
+        || (ts.isNewExpression(init) && ts.isIdentifier(init.expression)
+          && ['Map', 'Set', 'WeakMap', 'WeakSet'].includes(init.expression.text));
+      if (isContainer) containers.add(decl.name.text);
+    }
+  }
+  const mutated = new Set<string>();
+  if (containers.size === 0) return mutated;
+
+  const isFunctionLike = (n: import('typescript').Node): n is import('typescript').FunctionLikeDeclaration =>
+    ts.isFunctionDeclaration(n) || ts.isFunctionExpression(n) || ts.isArrowFunction(n) || ts.isMethodDeclaration(n)
+    || ts.isGetAccessorDeclaration(n) || ts.isSetAccessorDeclaration(n) || ts.isConstructorDeclaration(n);
+  const bindingNames = (name: import('typescript').BindingName, into: Set<string>): void => {
+    if (ts.isIdentifier(name)) { into.add(name.text); return; }
+    for (const el of name.elements) if (!ts.isOmittedExpression(el)) bindingNames(el.name, into);
+  };
+  /** The names a function-like declares itself: parameters, locals, inner declarations. */
+  const localsOf = (fn: import('typescript').FunctionLikeDeclaration): Set<string> => {
+    const names = new Set<string>();
+    if (ts.isFunctionExpression(fn) && fn.name) names.add(fn.name.text);
+    for (const p of fn.parameters) bindingNames(p.name, names);
+    const visit = (n: import('typescript').Node): void => {
+      if (isFunctionLike(n)) {
+        if (ts.isFunctionDeclaration(n) && n.name) names.add(n.name.text);
+        return;
+      }
+      if (ts.isVariableDeclaration(n)) bindingNames(n.name, names);
+      else if (ts.isClassDeclaration(n) && n.name) names.add(n.name.text);
+      else if (ts.isCatchClause(n) && n.variableDeclaration) bindingNames(n.variableDeclaration.name, names);
+      ts.forEachChild(n, visit);
+    };
+    if (fn.body) visit(fn.body);
+    return names;
+  };
+  /** The container an access chain roots at, when it is a plain identifier. */
+  const rootOf = (e: import('typescript').Expression): string | undefined => {
+    let cur = e;
+    for (;;) {
+      if (ts.isParenthesizedExpression(cur) || ts.isNonNullExpression(cur)) cur = cur.expression;
+      else if (ts.isPropertyAccessExpression(cur) || ts.isElementAccessExpression(cur)) cur = cur.expression;
+      else break;
+    }
+    return ts.isIdentifier(cur) ? cur.text : undefined;
+  };
+  const isAccess = (e: import('typescript').Expression): boolean => {
+    let cur = e;
+    while (ts.isParenthesizedExpression(cur) || ts.isNonNullExpression(cur)) cur = cur.expression;
+    return ts.isPropertyAccessExpression(cur) || ts.isElementAccessExpression(cur);
+  };
+  const walk = (n: import('typescript').Node, shadows: readonly Set<string>[]): void => {
+    if (isFunctionLike(n)) {
+      const next = [...shadows, localsOf(n)];
+      ts.forEachChild(n, child => walk(child, next));
+      return;
+    }
+    if (shadows.length > 0) {
+      let target: import('typescript').Expression | undefined;
+      if (ts.isCallExpression(n)) {
+        const callee = n.expression;
+        if (ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression) && CONTAINER_MUTATORS.has(callee.name.text)) {
+          target = callee.expression;
+        }
+      } else if (ts.isBinaryExpression(n)
+        && n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && n.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+        && isAccess(n.left)) {
+        target = n.left;
+      } else if ((ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n))
+        && (n.operator === ts.SyntaxKind.PlusPlusToken || n.operator === ts.SyntaxKind.MinusMinusToken) && isAccess(n.operand)) {
+        target = n.operand;
+      } else if (ts.isDeleteExpression(n) && isAccess(n.expression)) {
+        target = n.expression;
+      }
+      const name = target ? rootOf(target) : undefined;
+      if (name && containers.has(name) && !shadows.some(s => s.has(name))) mutated.add(name);
+    }
+    ts.forEachChild(n, child => walk(child, shadows));
+  };
+  walk(sf, []);
+  return mutated;
 }
 
 function walkExact(ts: TsModule, sourceText: string, fileName: string, decoratorMetadata = true): ExactFacts {
@@ -1512,8 +1793,11 @@ function walkExact(ts: TsModule, sourceText: string, fileName: string, decorator
   const propertyAliases: ExportAliasFact[] = [];
   const returnTypes = new Map<string, string | null>();
   const complexity = new Map<string, number>();
+  const statements = new Map<string, number>();
   const calls = new Map<string, Map<string, CallSiteFact>>();
   const bodies = new Map<string, FunctionBodyFact[]>();
+  // readClockConstructions: the no-argument `new Date()` lines per function.
+  const clockConstructions = new Map<string, number[]>();
   const importBindings = new Map<string, ImportBindingFact>();
   /**
    * The names a destructured lazy load binds — `const { f } = require('m')`,
@@ -1535,6 +1819,7 @@ function walkExact(ts: TsModule, sourceText: string, fileName: string, decorator
   const routeBodies: { name: string; node: import('typescript').Node }[] = [];
   const paramSites: ParameterSite[] = [];
   const asyncFunctions: string[] = [];
+  const lateBodies: { name: string; pos: number }[] = [];
   const functionReturns = new Map<string, (string | null)[]>();
   const classMembers = new Map<string, ClassMemberFact[]>();
   const enumValues = new Map<string, string[]>();
@@ -1709,6 +1994,50 @@ function walkExact(ts: TsModule, sourceText: string, fileName: string, decorator
     localTypes.set(name.text, named);
   };
 
+  // One declaration's signature, as a caller reads it off the shape: its
+  // parameters as declared (a declaration has no body, so nothing a body would
+  // add — unused, reads, members — is recorded), the return annotation as
+  // written, and whether it completes later.
+  const memberSignature = (fn: import('typescript').SignatureDeclarationBase): MemberSignatureFact => {
+    const params = declaredParameters(fn).map(({ unused: _unused, reads: _reads, members: _members, handedWhole: _whole, ...rest }) => rest);
+    const signature: MemberSignatureFact = {
+      params,
+      ...(fn.type ? { returns: fn.type.getText(sf).replace(/\s+/g, ' ').trim() } : {}),
+      completesLater: completesLater(fn),
+    };
+    // Where the checker may settle it later: a return annotated as an alias of a Promise.
+    if (!signature.completesLater && fn.type) signaturePositions.set(signature, fn.pos);
+    return signature;
+  };
+  // Whether every implementer must realize a member: an interface member and an `abstract` class member are
+  // owed; any other class member has a body an implementer inherits.
+  const isOwed = (node: import('typescript').ClassElement | import('typescript').TypeElement): boolean =>
+    ts.isMethodSignature(node) || ts.isPropertySignature(node)
+    || (ts.canHaveModifiers(node) && !!ts.getModifiers(node)?.some(m => m.kind === ts.SyntaxKind.AbstractKeyword));
+  const addSignature = (into: Map<string, MemberSignatureFact[]>, name: string, signature: MemberSignatureFact, owner?: import('typescript').ClassElement | import('typescript').TypeElement): void => {
+    if (owner) signature.owed = isOwed(owner);
+    into.set(name, [...(into.get(name) ?? []), signature]);
+  };
+  // The signatures a property states by its type: one function type, or the
+  // call signatures of a type literal (an overloaded function); a class
+  // property initialized by an arrow function or a function expression says
+  // the same by its initializer where it annotates no type.
+  const functionTypeSignatures = (member: import('typescript').PropertySignature | import('typescript').PropertyDeclaration): MemberSignatureFact[] => {
+    let type: import('typescript').TypeNode | undefined = member.type;
+    while (type && ts.isParenthesizedTypeNode(type)) type = type.type;
+    if (type && ts.isFunctionTypeNode(type)) return [memberSignature(type)];
+    if (type && ts.isTypeLiteralNode(type)) {
+      const calls = type.members.filter(ts.isCallSignatureDeclaration);
+      return calls.length > 0 && calls.length === type.members.length ? calls.map(memberSignature) : [];
+    }
+    if (!type && ts.isPropertyDeclaration(member) && member.initializer) {
+      let init: import('typescript').Expression = member.initializer;
+      while (ts.isParenthesizedExpression(init) || ts.isAsExpression(init) || ts.isSatisfiesExpression(init)) init = init.expression;
+      if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) return [memberSignature(init)];
+    }
+    return [];
+  };
+
   // What a named shape's MEMBERS are. Property-style members are the DATA;
   // method-style ones are behaviour, which the spec models on the axis
   // `typeRealization` judges — `structure?(text: string): string` is a method
@@ -1718,9 +2047,13 @@ function walkExact(ts: TsModule, sourceText: string, fileName: string, decorator
     name: string,
     members: readonly (import('typescript').ClassElement | import('typescript').TypeElement)[],
     inherited: boolean,
+    declaration: boolean,
   ): void => {
     const fields: ShapeMemberFact[] = [];
     const methods: string[] = [];
+    // The signature of each method-style member, by name: held in a Map so a
+    // member called `constructor` or `__proto__` is its own entry.
+    const signatures = new Map<string, MemberSignatureFact[]>();
     // A PRIVATE field a getter of the same class reads is backing storage:
     // the getter is the member the type's data is read through, and the
     // field behind it is implementation (`private readonly a` behind
@@ -1758,13 +2091,25 @@ function walkExact(ts: TsModule, sourceText: string, fileName: string, decorator
       if (!memberName) continue;
       if (ts.isMethodSignature(member) || ts.isMethodDeclaration(member) || ts.isGetAccessorDeclaration(member)) {
         methods.push(memberName);
+        if (!ts.isGetAccessorDeclaration(member) && !isPrivate(member)) {
+          // A class method's overloads are the bodiless declarations before its implementation, and the
+          // implementation signature is not what a caller may write: where overloads exist only they count.
+          const overloaded = ts.isMethodDeclaration(member) && !!member.body
+            && members.some(other => other !== member && ts.isMethodDeclaration(other) && !other.body
+              && !!other.name && propertyNameText(other.name) === memberName);
+          if (!overloaded) addSignature(signatures, memberName, memberSignature(member), member);
+        }
       } else if (ts.isPropertySignature(member) || ts.isPropertyDeclaration(member)) {
         if (isBacking(member, memberName)) continue;
+        // A property typed by a function type IS a method as far as any caller can tell.
+        if (!isPrivate(member)) for (const signature of functionTypeSignatures(member)) addSignature(signatures, memberName, signature, member);
         fields.push({ name: memberName, optional: !!member.questionToken, ...(member.type ? { type: member.type.getText(sf).replace(/\s+/g, ' ').trim() } : {}) });
       }
     }
     const shape: TypeShapeFact = { origin: 'declared', fields, methods };
     if (inherited) shape.inherited = true;
+    if (signatures.size > 0) shape.signatures = Object.fromEntries(signatures);
+    if (declaration) shape.declaration = true;
     typeShapes.set(name, shape);
   };
 
@@ -2018,8 +2363,14 @@ function walkExact(ts: TsModule, sourceText: string, fileName: string, decorator
   // complexity (decision points + 1) AND direct callee names. Nested NAMED
   // function-likes are excluded — they get their own entries — while
   // anonymous callbacks count into the enclosing function.
-  const collectFunctionFacts = (fn: import('typescript').Node & { body?: import('typescript').Node }): { score: number; callees: Map<string, CallSiteFact> } => {
+  const collectFunctionFacts = (fn: import('typescript').Node & { body?: import('typescript').Node }): { score: number; statements: number; callees: Map<string, CallSiteFact>; clockLines: number[] } => {
     let score = 1;
+    // The no-argument `new Date()` constructions the body writes: a clock read
+    // no call site records (source_file_facts.clockConstructions).
+    const clockLines: number[] = [];
+    // Statements, counted deeply: every statement of nested blocks too (a Block
+    // is no statement of its own); an expression-bodied arrow counts as one.
+    let statementCount = fn.body && !ts.isBlock(fn.body) ? 1 : 0;
     const callees = new Map<string, CallSiteFact>();
     // The 1-based line of the call being read (exact grade only); the first
     // writing of a shape keeps its line.
@@ -2138,6 +2489,10 @@ function walkExact(ts: TsModule, sourceText: string, fileName: string, decorator
     if (fn.body) collectAliases(fn.body);
     const count = (node: import('typescript').Node): void => {
       if (namedFunctionName(node) !== undefined) return;
+      if (node.kind >= ts.SyntaxKind.FirstStatement && node.kind <= ts.SyntaxKind.LastStatement
+        && !ts.isBlock(node) && !ts.isEmptyStatement(node)) {
+        statementCount++;
+      }
       if (ts.isIfStatement(node) || ts.isConditionalExpression(node)
         || ts.isForStatement(node) || ts.isForInStatement(node) || ts.isForOfStatement(node)
         || ts.isWhileStatement(node) || ts.isDoStatement(node)
@@ -2206,6 +2561,12 @@ function walkExact(ts: TsModule, sourceText: string, fileName: string, decorator
             addSite(chain.length >= 2 ? { name, member: true, receiverPath: chain } : { name, member: true });
           }
         }
+      } else if (ts.isNewExpression(node) && ts.isIdentifier(node.expression)
+        && node.expression.text === 'Date' && (node.arguments === undefined || node.arguments.length === 0)) {
+        // `new Date()` reads the clock; `new Date(value)` parses a value and is
+        // not kept. Whether `Date` is the platform's is settled once the file's
+        // imports are known (an imported Date is the project's own).
+        clockLines.push(sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1);
       }
       ts.forEachChild(node, count);
     };
@@ -2220,7 +2581,7 @@ function walkExact(ts: TsModule, sourceText: string, fileName: string, decorator
       if (awaited) site.awaited = awaited;
       if (guarded) site.guarded = guarded;
     }
-    return { score, callees };
+    return { score, statements: statementCount, callees, clockLines };
   };
 
   // Whether a function-like completes LATER: declared `async`, or annotated
@@ -2231,7 +2592,7 @@ function walkExact(ts: TsModule, sourceText: string, fileName: string, decorator
     if (mods?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword)) return true;
     const returned = (fn as import('typescript').SignatureDeclarationBase).type;
     return !!returned && ts.isTypeReferenceNode(returned) && ts.isIdentifier(returned.typeName)
-      && returned.typeName.text === 'Promise';
+      && (returned.typeName.text === 'Promise' || returned.typeName.text === 'PromiseLike');
   };
 
   // The values of a union of string literals, in written order; undefined
@@ -2283,12 +2644,18 @@ function walkExact(ts: TsModule, sourceText: string, fileName: string, decorator
     if (fnName && (node as { body?: import('typescript').Node }).body) {
       const facts = collectFunctionFacts(node as { body?: import('typescript').Node } & import('typescript').Node);
       complexity.set(fnName, Math.max(complexity.get(fnName) ?? 0, facts.score));
+      statements.set(fnName, Math.max(statements.get(fnName) ?? 0, facts.statements));
       const sites = calls.get(fnName) ?? new Map<string, CallSiteFact>();
       for (const [key, site] of facts.callees) {
         const prior = sites.get(key);
         sites.set(key, prior ? { ...mergeMannerInto(prior, site), ...(site.line !== undefined ? { line: site.line } : {}) } : site);
       }
       calls.set(fnName, sites);
+      if (facts.clockLines.length > 0) {
+        const lines = clockConstructions.get(fnName) ?? [];
+        for (const line of facts.clockLines) if (!lines.includes(line)) lines.push(line);
+        clockConstructions.set(fnName, lines.sort((a, b) => a - b));
+      }
       // And this body's own sites, under where it is bound, so a reader can
       // tell it from the other bodies of its name.
       const named = bodies.get(fnName) ?? [];
@@ -2309,6 +2676,7 @@ function walkExact(ts: TsModule, sourceText: string, fileName: string, decorator
       // return a Promise. One entry per body, beside the one signature per
       // body above, so a name's bodies are judged on what they all say.
       if (completesLater(node)) asyncFunctions.push(fnName);
+      else if ((node as unknown as import('typescript').SignatureDeclarationBase).type) lateBodies.push({ name: fnName, pos: node.pos });
       // The return annotation THIS body writes, as written, one entry per body
       // beside its signature: what a contract's `returns` is compared with.
       const annotatedReturn = (node as unknown as import('typescript').SignatureDeclarationBase).type;
@@ -2351,7 +2719,7 @@ function walkExact(ts: TsModule, sourceText: string, fileName: string, decorator
     // resolved after the walk. Read outside the chain below, which is an
     // else-if over these same node kinds.
     if (ts.isInterfaceDeclaration(node)) {
-      recordDeclaredShape(node.name.text, node.members, (node.heritageClauses?.length ?? 0) > 0);
+      recordDeclaredShape(node.name.text, node.members, (node.heritageClauses?.length ?? 0) > 0, true);
     } else if (ts.isClassDeclaration(node) && node.name) {
       // Only an `extends` clause brings members with it. A class that
       // `implements` an interface still lists its whole shape, so reading that
@@ -2359,7 +2727,9 @@ function walkExact(ts: TsModule, sourceText: string, fileName: string, decorator
       const extendsOther = (node.heritageClauses ?? []).some(
         (clause) => clause.token === ts.SyntaxKind.ExtendsKeyword,
       );
-      recordDeclaredShape(node.name.text, node.members, extendsOther);
+      // An abstract class DECLARES, whatever constructor, helpers or default bodies it holds; a concrete one does not.
+      const isAbstractClass = !!ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.AbstractKeyword);
+      recordDeclaredShape(node.name.text, node.members, extendsOther, isAbstractClass);
       // The class's members as its public surface reads them — top-level
       // named classes only, the ones a component's realization can name.
       if (node.parent && ts.isSourceFile(node.parent) && !classMembers.has(node.name.text)) {
@@ -2400,7 +2770,7 @@ function walkExact(ts: TsModule, sourceText: string, fileName: string, decorator
         .filter((name): name is string => name !== undefined);
       if (implemented.length > 0 && !implementsClauses.has(node.name.text)) implementsClauses.set(node.name.text, implemented);
     } else if (ts.isTypeAliasDeclaration(node)) {
-      if (ts.isTypeLiteralNode(node.type)) recordDeclaredShape(node.name.text, node.type.members, false);
+      if (ts.isTypeLiteralNode(node.type)) recordDeclaredShape(node.name.text, node.type.members, false, true);
       else {
         // The alias's right side as written: a named scalar's realization
         // (`type PackPath = string`) is judged on it through the dialect.
@@ -2791,7 +3161,9 @@ function walkExact(ts: TsModule, sourceText: string, fileName: string, decorator
     visitReference(sf);
   }
 
-  return { declared, anchors, exported, imports, reexports, starExports, namedReexports, namespaceReexports, typeOnlyStars, runtimeStars, exportAliases, returnTypes, complexity, calls, bodies, importBindings, typeOnlyBindings, typePositionOnlyBindings, fieldTypes, localTypes, memberTypes, aliasTargets, implementsClauses, typeShapes, functionParams, paramSites, functionRoutes, routePrefixes, tableSpreads, asyncFunctions, functionReturns, classMembers, classReferences, enumValues, aliasTypes, mutableBindings, reexportOnly };
+  return { declared, anchors, exported, imports, reexports, starExports, namedReexports, namespaceReexports, typeOnlyStars, runtimeStars, exportAliases, returnTypes, complexity, statements, calls, bodies, importBindings, typeOnlyBindings, typePositionOnlyBindings, fieldTypes, localTypes, memberTypes, aliasTargets, implementsClauses, typeShapes, functionParams, paramSites, functionRoutes, routePrefixes, tableSpreads, asyncFunctions, lateBodies, functionReturns, classMembers, classReferences, enumValues, aliasTypes, mutableBindings, reexportOnly, mutatedContainers: collectMutatedContainers(ts, sf),
+    // A Date an import binds is the project's own: no construction of it reads the clock.
+    clockConstructions: importBindings.has('Date') ? new Map() : clockConstructions };
 }
 
 /**
@@ -2867,7 +3239,7 @@ function reexportTarget(
 /**
  * Carry one republished name's measured BODY — its complexity and its call
  * sites — from the module that wrote it onto the barrel that publishes it, so
- * the detail dial and the call-realization checks see through the hop. The
+ * the open-complexity rule and the call-realization checks see through the hop. The
  * sites keep the file they were READ in: their bare names and receivers
  * resolve in the real module's scope, never in the barrel's.
  */
@@ -3396,7 +3768,7 @@ function resolveCalls(
   wiring: readonly string[] = [],
 ): CheckerReading {
   const out = new Map<string, ResolvedCallFact[]>();
-  if (files.size === 0) return { calls: out, imports: new Map(), kinds: new Map(), routes: new Map(), prefixes: new Map(), crossProjectImports: new Map() };
+  if (files.size === 0) return { calls: out, imports: new Map(), kinds: new Map(), routes: new Map(), prefixes: new Map(), crossProjectImports: new Map(), shapeSignatures: new Map(), lateReturns: new Map() };
   const options = checkerOptions(ts, projectRoot);
   const settings = JSON.stringify(options);
   const host = ts.createCompilerHost(options, true);
@@ -3416,7 +3788,7 @@ function resolveCalls(
   try {
     program = ts.createProgram({ rootNames: [...files.keys(), ...wiring], options, host });
   } catch {
-    return { calls: out, imports: new Map(), kinds: new Map(), routes: new Map(), prefixes: new Map(), crossProjectImports: new Map(), unbuilt: true };
+    return { calls: out, imports: new Map(), kinds: new Map(), routes: new Map(), prefixes: new Map(), crossProjectImports: new Map(), shapeSignatures: new Map(), lateReturns: new Map(), unbuilt: true };
   }
   const checker = program.getTypeChecker();
   const assignable = (checker as unknown as {
@@ -3753,6 +4125,27 @@ function resolveCalls(
     for (const decl of symbol?.declarations ?? []) if (MEMBER_KINDS.has(decl.kind)) decls.add(decl);
 
     const targets = targetsOf(decls);
+    // A member the receiver's declared type INHERITS from a base declaration lands on the receiver's own
+    // declaration: each abstraction restates every method of what it implements, so a call typed by the
+    // narrower one is a call of it, never of the base the member is written in. A call typed by the base
+    // itself keeps its landing.
+    if (receiver && !viaFunctionMethod && ts.isPropertyAccessExpression(callee)) {
+      const typeSymbol = checker.getTypeAtLocation(receiver).getSymbol();
+      const typeDecls = typeSymbol?.declarations ?? [];
+      const own = typeDecls.length === 1 ? typeDecls[0] : undefined;
+      const ownFile = own ? ownKey(own.getSourceFile()) : undefined;
+      const isAbstractClass = !!own && ts.isClassDeclaration(own) && !!ts.getModifiers(own)?.some(m => m.kind === ts.SyntaxKind.AbstractKeyword);
+      if (own && ownFile && typeSymbol && (ts.isInterfaceDeclaration(own) || isAbstractClass)) {
+        for (let i = 0; i < targets.length; i++) {
+          const target = targets[i];
+          if (target.via !== 'declaration' || target.container === undefined || target.container === typeSymbol.name) continue;
+          if (!own.heritageClauses?.length || target.path === ownFile) continue;
+          if ((own as import('typescript').InterfaceDeclaration).members.some(m => m.name && nameText(m.name) === target.member)) continue;
+          if (targets.some(t => t.path === ownFile && t.container === typeSymbol.name && t.member === target.member)) continue;
+          targets[i] = { ...target, path: ownFile, container: typeSymbol.name };
+        }
+      }
+    }
     // A computed key that names no single member — a template, a
     // concatenation, a string-typed variable, a `keyof T` union — and a member
     // read off a type the code CAST to an index signature both leave the call
@@ -4192,6 +4585,8 @@ function resolveCalls(
   const routes = new Map<string, Map<string, RouteFact[]>>();
   const prefixes = new Map<string, Map<string, string>>();
   const crossProjectImports = new Map<string, CrossProjectImportFact[]>();
+  const shapeSignatures = new Map<string, Map<string, Record<string, MemberSignatureFact[]>>>();
+  const lateReturns = new Map<string, Set<number>>();
   const literalOf: LiteralOf = (node) => {
     const type = checker.getTypeAtLocation(node);
     return type.isStringLiteral() ? type.value : undefined;
@@ -4224,7 +4619,9 @@ function resolveCalls(
     const fileKinds: Array<Array<ParameterReading>> = [];
     const fileRoutes = new Map<string, Map<string, RouteFact>>();
     const filePrefixes = new Map<string, string>();
+    const fileLate = new Set<number>();
     const visit = (node: import('typescript').Node): void => {
+      if (ts.isFunctionLike(node) && node.type && ts.isTypeReferenceNode(node.type) && lateType(node.type)) fileLate.add(node.pos);
       const name = namedFunctionNameOf(ts, node);
       const body = (node as { body?: import('typescript').Node }).body;
       if (name !== undefined && body) {
@@ -4300,6 +4697,9 @@ function resolveCalls(
     };
     visit(sf);
     kinds.set(key, fileKinds);
+    const shaped = inheritedShapeSignatures(sf);
+    if (shaped.size > 0) shapeSignatures.set(key, shaped);
+    if (fileLate.size > 0) lateReturns.set(key, fileLate);
     routes.set(key, new Map([...fileRoutes].map(([name, read]) => [name, [...read.values()]])));
     if (filePrefixes.size > 0) prefixes.set(key, filePrefixes);
 
@@ -4360,7 +4760,78 @@ function resolveCalls(
     }
     if (broken.length > 0) crossProjectImports.set(key, broken);
   }
-  return { calls: out, imports, kinds, routes, prefixes, crossProjectImports };
+  return { calls: out, imports, kinds, routes, prefixes, crossProjectImports, shapeSignatures, lateReturns };
+
+  /** Whether a return annotation names a Promise or a PromiseLike, or an alias of either, as the checker settles it. */
+  function lateType(annotation: import('typescript').TypeNode): boolean {
+    try {
+      const type = checker.getTypeFromTypeNode(annotation);
+      const name = (type.getSymbol() ?? type.aliasSymbol)?.getName();
+      return name === 'Promise' || name === 'PromiseLike';
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * The member signatures of each interface of a file that extends another and
+   * each type alias of an intersection, read through the checker as the one
+   * shape they are: what a caller holding the type may call, the inherited
+   * members included, one entry per overload.
+   */
+  function inheritedShapeSignatures(sf: import('typescript').SourceFile): Map<string, Record<string, MemberSignatureFact[]>> {
+    const shapes = new Map<string, Record<string, MemberSignatureFact[]>>();
+    const isPrivate = (node: import('typescript').Node): boolean =>
+      ts.canHaveModifiers(node) && !!ts.getModifiers(node)?.some(m => m.kind === ts.SyntaxKind.PrivateKeyword);
+    const signatureOf = (fn: import('typescript').SignatureDeclarationBase): MemberSignatureFact => {
+      const params: ParameterFact[] = fn.parameters.map((parameter) => {
+        const fact: ParameterFact = { optional: !!parameter.questionToken || !!parameter.initializer || !!parameter.dotDotDotToken };
+        if (ts.isIdentifier(parameter.name)) fact.name = parameter.name.text;
+        if (parameter.type) fact.type = parameter.type.getText().replace(/\s+/g, ' ').trim();
+        return fact;
+      });
+      const mods = ts.canHaveModifiers(fn) ? ts.getModifiers(fn) : undefined;
+      const returned = fn.type;
+      const later = !!mods?.some(m => m.kind === ts.SyntaxKind.AsyncKeyword)
+        || (!!returned && ts.isTypeReferenceNode(returned) && lateType(returned));
+      const owed = ts.isMethodSignature(fn) || ts.isFunctionTypeNode(fn) || ts.isCallSignatureDeclaration(fn)
+        || (ts.isMethodDeclaration(fn) && !!mods?.some(m => m.kind === ts.SyntaxKind.AbstractKeyword));
+      return { params, ...(returned ? { returns: returned.getText().replace(/\s+/g, ' ').trim() } : {}), completesLater: later, owed };
+    };
+    const declared = (declaration: import('typescript').Declaration): MemberSignatureFact[] => {
+      if (isPrivate(declaration)) return [];
+      if (ts.isMethodSignature(declaration) || ts.isMethodDeclaration(declaration)) return [signatureOf(declaration)];
+      if (ts.isPropertySignature(declaration) || ts.isPropertyDeclaration(declaration)) {
+        let type: import('typescript').TypeNode | undefined = declaration.type;
+        while (type && ts.isParenthesizedTypeNode(type)) type = type.type;
+        if (type && ts.isFunctionTypeNode(type)) return [signatureOf(type)];
+        if (type && ts.isTypeLiteralNode(type)) {
+          const calls = type.members.filter(ts.isCallSignatureDeclaration);
+          return calls.length > 0 && calls.length === type.members.length ? calls.map(signatureOf) : [];
+        }
+      }
+      return [];
+    };
+    for (const statement of sf.statements) {
+      const extendsOther = ts.isInterfaceDeclaration(statement)
+        && (statement.heritageClauses ?? []).some(clause => clause.token === ts.SyntaxKind.ExtendsKeyword);
+      const intersection = ts.isTypeAliasDeclaration(statement) && ts.isIntersectionTypeNode(statement.type);
+      if (!extendsOther && !intersection) continue;
+      try {
+        const symbol = symbolOf((statement as import('typescript').InterfaceDeclaration | import('typescript').TypeAliasDeclaration).name);
+        if (!symbol) continue;
+        const members: Record<string, MemberSignatureFact[]> = {};
+        for (const property of checker.getPropertiesOfType(checker.getDeclaredTypeOfSymbol(symbol))) {
+          const signatures = (property.declarations ?? []).flatMap(declared);
+          if (signatures.length > 0) Object.defineProperty(members, property.getName(), { value: signatures, enumerable: true, writable: true, configurable: true });
+        }
+        if (Object.keys(members).length > 0) shapes.set((statement as import('typescript').InterfaceDeclaration).name.text, members);
+      } catch {
+        // a shape the checker cannot settle keeps the members its own file lists
+      }
+    }
+    return shapes;
+  }
 
   /**
    * Whether a parameter's type admits any value, nullability set aside: any,
@@ -4480,6 +4951,10 @@ interface CheckerReading {
   prefixes: Map<string, Map<string, string>>;
   /** Per root file, its imports from another project's source that resolve to nothing. */
   crossProjectImports: Map<string, CrossProjectImportFact[]>;
+  /** Per root file, the member signatures of each interface that extends another and each intersection alias, the inherited members included. */
+  shapeSignatures: Map<string, Map<string, Record<string, MemberSignatureFact[]>>>;
+  /** Per root file, the positions of the function-likes whose return annotation the checker settles as a Promise or a PromiseLike (through an alias, say). */
+  lateReturns: Map<string, Set<number>>;
   /** Set when the compiler could not build the program: nothing was read. */
   unbuilt?: true;
 }
@@ -4585,7 +5060,9 @@ export function sourceFiles(
   exclude: readonly string[] = [],
 ): SourceFileSet {
   const { declaredPaths, claimed } = sourceFileSet(implementations, types, projectRoot, sourceRoots, exclude);
-  return { files: [...new Set(declaredPaths.map(pathKey))], claimed: [...new Set(claimed.map(pathKey))] };
+  const named = new Set(declaredPaths.map(pathKey));
+  // Then the other project source files the bounded outside walk reads, within its own limits.
+  return { files: [...named, ...outsideFiles(projectRoot, named)], claimed: [...new Set(claimed.map(pathKey))] };
 }
 
 /** The source files the code model reads, and the ones the implementations claim. */
@@ -4622,6 +5099,7 @@ export function buildCodeModel(
   const checkerRoots = new Map<string, string>();
   /** Each exact-grade file's parameter lists in walk order: what the checker's kinds are joined onto. */
   const paramSitesAt = new Map<string, ParameterSite[]>();
+  const lateBodiesAt = new Map<string, { name: string; pos: number }[]>();
   // The repository's own packages, read once: what lets a package specifier
   // naming one of them resolve like a relative import.
   const localPackages = readLocalPackages(projectRoot);
@@ -4704,6 +5182,7 @@ export function buildCodeModel(
               [...facts.returnTypes].filter((entry): entry is [string, string] => entry[1] !== null),
             ),
             functionComplexity: Object.fromEntries(facts.complexity),
+            functionStatements: Object.fromEntries(facts.statements),
             functionCallSites: Object.fromEntries([...facts.calls].map(([k, v]) => [k, [...v.values()]])),
             functionBodies: Object.fromEntries(facts.bodies),
             importBindings: Object.fromEntries(facts.importBindings),
@@ -4726,10 +5205,13 @@ export function buildCodeModel(
             enumValues: Object.fromEntries(facts.enumValues),
             aliasTypes: Object.fromEntries(facts.aliasTypes),
             topLevelMutableBindings: [...facts.mutableBindings],
+            topLevelMutatedContainers: [...facts.mutatedContainers],
+            ...(facts.clockConstructions.size > 0 ? { clockConstructions: Object.fromEntries(facts.clockConstructions) } : {}),
             reexportOnly: facts.reexportOnly,
           };
           checkerRoots.set(absolute, sourcePath);
           paramSitesAt.set(sourcePath, facts.paramSites);
+          lateBodiesAt.set(sourcePath, facts.lateBodies);
         } catch {
           analyzed = analyzeGeneric(text);
         }
@@ -4748,6 +5230,17 @@ export function buildCodeModel(
       } catch {
         analyzed = base;
       }
+    } else if (language === 'rust' && text.length <= PATTERN_ANALYSIS_MAX_BYTES) {
+      // Rust: the pattern tables for declared names, and the call reader
+      // (rust-reader.ts) for each fn's call sites and how they run — still
+      // pattern grade, with what it read said in `reads`.
+      const base = analyzeWithPatterns(text, LANGUAGE_PATTERNS.rust);
+      try {
+        const read = readRust(text);
+        analyzed = { ...base, ...read, imports: [...new Set([...base.imports, ...read.imports])] };
+      } catch {
+        analyzed = base;
+      }
     } else if (language && LANGUAGE_PATTERNS[language] && text.length <= PATTERN_ANALYSIS_MAX_BYTES) {
       analyzed = analyzeWithPatterns(text, LANGUAGE_PATTERNS[language]);
     } else {
@@ -4759,6 +5252,8 @@ export function buildCodeModel(
     files.push({ path: sourcePath, status: 'analyzed', language, ...analyzed });
   }
   foldPythonRoutes(files, pythonRouting);
+  // Each Rust file's `use` bindings, resolved to the files they land in (rustModules).
+  if (files.some(f => f.path.endsWith('.rs'))) resolveRustBindings(projectRoot, files);
 
   // Every call of every exact-grade file, resolved by the type checker. A
   // program that cannot be built leaves the facts without resolved calls, and
@@ -4809,6 +5304,8 @@ export function buildCodeModel(
       if (stripped && stripped.size > 0) facts.routePrefixes = { ...(facts.routePrefixes ?? {}), ...Object.fromEntries(stripped) };
       const broken = reading.crossProjectImports.get(facts.path);
       if (broken) facts.crossProjectImports = broken;
+      mergeInheritedSignatures(facts, reading.shapeSignatures.get(facts.path));
+      mergeLateReturns(facts, lateBodiesAt.get(facts.path), reading.lateReturns.get(facts.path));
     }
     const reached: Record<string, ResolvedCallFact[]> = {};
     for (const [key, calls] of resolved) if (!held.has(key) && !seen.has(key)) reached[key] = calls;
@@ -4820,6 +5317,44 @@ export function buildCodeModel(
   }
 
   return { files, projectRoot, rootFiles, packages, ...outsideFields(outside, false) };
+}
+
+/** The return annotations the checker settled as a Promise (an alias, a PromiseLike), joined onto the bodies and signatures the walk could not read so. */
+function mergeLateReturns(facts: SourceFileFacts, bodies: { name: string; pos: number }[] | undefined, late: Set<number> | undefined): void {
+  if (!late || late.size === 0) return;
+  for (const body of bodies ?? []) if (late.has(body.pos)) facts.asyncFunctions = [...(facts.asyncFunctions ?? []), body.name];
+  for (const shape of Object.values(facts.typeShapes ?? {})) {
+    for (const signatures of Object.values(shape.signatures ?? {})) {
+      for (const signature of signatures) {
+        const at = signaturePositions.get(signature);
+        if (at !== undefined && late.has(at)) signature.completesLater = true;
+      }
+    }
+  }
+}
+
+/**
+ * Join the members an interface inherits, or an intersection alias holds, onto
+ * the file's shapes: a member the shape lists itself keeps its own reading, and
+ * an intersection alias, which lists nothing, becomes a declaration of its own.
+ */
+function mergeInheritedSignatures(facts: SourceFileFacts, read: Map<string, Record<string, MemberSignatureFact[]>> | undefined): void {
+  if (!read || read.size === 0) return;
+  const shapes = facts.typeShapes ?? (facts.typeShapes = {});
+  for (const [name, inherited] of read) {
+    const own = Object.prototype.hasOwnProperty.call(shapes, name) ? shapes[name] : undefined;
+    const merged: Record<string, MemberSignatureFact[]> = {};
+    for (const [member, signatures] of Object.entries({ ...inherited, ...(own?.signatures ?? {}) })) {
+      Object.defineProperty(merged, member, { value: signatures, enumerable: true, writable: true, configurable: true });
+    }
+    if (own) own.signatures = merged;
+    else shapes[name] = { origin: 'declared', fields: [], methods: Object.keys(merged), inherited: true, signatures: merged, declaration: true };
+    // An inherited member is declared by this shape too, whichever file its base lives in.
+    for (const member of Object.keys(merged)) {
+      if (!facts.declaredNames.includes(member)) facts.declaredNames.push(member);
+      if (!facts.anchoredNames.includes(member)) facts.anchoredNames.push(member);
+    }
+  }
 }
 
 /**
@@ -4852,28 +5387,20 @@ const REEXPORT_RE = /\bexport\s+(?:type\s+)?(?:\*(?:\s+as\s+[\w$]+)?|\{[^}]*\})\
 const SPECIFIER_RE = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)['"]([^'"\n]+)['"]/g;
 
 /**
- * The project's source files the run did not analyze, read in a bounded walk
- * of the project root, comments stripped: the identifiers they write
- * (CodeModel.outsideNames), those of the files in a language no checker reads
- * (uncheckedOutsideNames, once the checker read the script ones), and the
- * TypeScript and JavaScript ones that reach an analyzed file by their imports,
- * directly or through other walked files — a composition root, a test, a test
- * importing an unanalyzed barrel — whose wiring the type checker reads beside
- * the analyzed files. Never throws; an unreadable folder or file adds nothing.
+ * The bounded walk of the project root every reader of its other source files
+ * shares: the files in a language the analyzer knows that the run did not
+ * analyze, in walk order, within OUTSIDE_MAX_FILES and OUTSIDE_MAX_BYTES, never
+ * descending into a hidden or skipped folder. With `content` each file's bytes
+ * are read and a binary one is passed over (outsideOf); without, only its size
+ * is looked at, so naming the set reads no content (outsideFiles). A file the
+ * visitor throws on adds nothing. Never throws.
  */
-function outsideOf(
+function walkOutside(
   projectRoot: string,
   analyzed: ReadonlySet<string>,
-  packages: Readonly<Record<string, string>>,
-): { names: string[]; unchecked: string[]; wiring: string[] } {
-  if (!projectRoot) return { names: [], unchecked: [], wiring: [] };
-  const names = new Set<string>();
-  const unchecked = new Set<string>();
-  const wiring: string[] = [];
-  /** Each walked script file and the module specifiers it writes. */
-  const scripts: Array<{ key: string; child: string; specifiers: string[] }> = [];
-  /** Each renamed re-export of an unanalyzed barrel: the name it takes, and the name it publishes. */
-  const aliases: Array<[string, string]> = [];
+  content: boolean,
+  visit: (file: { key: string; child: string; language: string; buffer?: Buffer }) => void,
+): void {
   let read = 0;
   const descend = (dir: string): void => {
     if (read >= OUTSIDE_MAX_FILES) return;
@@ -4897,32 +5424,78 @@ function outsideOf(
       if (!language || analyzed.has(key)) continue;
       try {
         if (ioFiles.stat(child).size > OUTSIDE_MAX_BYTES) continue;
+        if (!content) {
+          read++;
+          visit({ key, child, language });
+          continue;
+        }
         const buffer = ioFiles.readBytes(child);
         if (looksBinary(buffer)) continue;
         read++;
-        const patterns = LANGUAGE_PATTERNS[language];
-        const text = patterns ? stripComments(buffer.toString('utf8'), patterns) : buffer.toString('utf8');
-        // A re-export publishes a name and never uses it: an unanalyzed
-        // barrel's `export … from` statements exempt nothing.
-        // Renamed on the way, it is used when what the barrel publishes is.
-        const script = language === 'typescript' || language === 'javascript';
-        if (script) {
-          for (const statement of text.matchAll(REEXPORT_RE)) {
-            for (const m of statement[0].matchAll(/([\w$]+)\s+as\s+([\w$]+)/g)) aliases.push([m[1], m[2]]);
-          }
-        }
-        const used = script ? text.replace(REEXPORT_RE, ' ') : text;
-        for (const m of used.matchAll(IDENTIFIER_RE)) {
-          names.add(m[0]);
-          if (!script) unchecked.add(m[0]);
-        }
-        if (script && !key.endsWith('.d.ts')) scripts.push({ key, child, specifiers: [...text.matchAll(SPECIFIER_RE)].map(m => m[1]) });
+        visit({ key, child, language, buffer });
       } catch {
         // an unreadable file adds nothing
       }
     }
   };
   descend(projectRoot);
+}
+
+/**
+ * The project source files the bounded outside walk reads beyond the analyzed
+ * ones (a composition root, a test, a file no spec names): what the validation
+ * memo's fingerprint must cover, since what the model reads there changes what
+ * the rules answer. No content is read.
+ */
+function outsideFiles(projectRoot: string, analyzed: ReadonlySet<string>): string[] {
+  if (!projectRoot) return [];
+  const found: string[] = [];
+  walkOutside(projectRoot, analyzed, false, file => { found.push(file.key); });
+  return found;
+}
+
+/**
+ * The project's source files the run did not analyze, read in a bounded walk
+ * of the project root, comments stripped: the identifiers they write
+ * (CodeModel.outsideNames), those of the files in a language no checker reads
+ * (uncheckedOutsideNames, once the checker read the script ones), and the
+ * TypeScript and JavaScript ones that reach an analyzed file by their imports,
+ * directly or through other walked files — a composition root, a test, a test
+ * importing an unanalyzed barrel — whose wiring the type checker reads beside
+ * the analyzed files. Never throws; an unreadable folder or file adds nothing.
+ */
+function outsideOf(
+  projectRoot: string,
+  analyzed: ReadonlySet<string>,
+  packages: Readonly<Record<string, string>>,
+): { names: string[]; unchecked: string[]; wiring: string[] } {
+  if (!projectRoot) return { names: [], unchecked: [], wiring: [] };
+  const names = new Set<string>();
+  const unchecked = new Set<string>();
+  const wiring: string[] = [];
+  /** Each walked script file and the module specifiers it writes. */
+  const scripts: Array<{ key: string; child: string; specifiers: string[] }> = [];
+  /** Each renamed re-export of an unanalyzed barrel: the name it takes, and the name it publishes. */
+  const aliases: Array<[string, string]> = [];
+  walkOutside(projectRoot, analyzed, true, ({ key, child, language, buffer }) => {
+    const patterns = LANGUAGE_PATTERNS[language];
+    const text = patterns ? stripComments((buffer as Buffer).toString('utf8'), patterns) : (buffer as Buffer).toString('utf8');
+    // A re-export publishes a name and never uses it: an unanalyzed
+    // barrel's `export … from` statements exempt nothing.
+    // Renamed on the way, it is used when what the barrel publishes is.
+    const script = language === 'typescript' || language === 'javascript';
+    if (script) {
+      for (const statement of text.matchAll(REEXPORT_RE)) {
+        for (const m of statement[0].matchAll(/([\w$]+)\s+as\s+([\w$]+)/g)) aliases.push([m[1], m[2]]);
+      }
+    }
+    const used = script ? text.replace(REEXPORT_RE, ' ') : text;
+    for (const m of used.matchAll(IDENTIFIER_RE)) {
+      names.add(m[0]);
+      if (!script) unchecked.add(m[0]);
+    }
+    if (script && !key.endsWith('.d.ts')) scripts.push({ key, child, specifiers: [...text.matchAll(SPECIFIER_RE)].map(m => m[1]) });
+  });
   // A script file reaches the run when one of its imports resolves to an
   // analyzed file or to a walked file that reaches it, followed to a fixpoint.
   const candidates = new Set([...analyzed, ...scripts.map(s => s.key)]);
@@ -5027,7 +5600,12 @@ interface TestFileNames {
   imports: Set<string>;
   /** Every import binding with the module it came from, for the module-resolved search. */
   bindings: ImportedBinding[];
-  /** Every word-boundary identifier in the file: the universal floor, exactly as the generic grade reads one. */
+  /**
+   * Every name the file's code calls or reaches as a member (`name(` or `.name`), and every string
+   * literal that is a name (`'runBilling'`, `'billing.runBilling'`), comments left out: a method named
+   * like a common word (`plan`, `status`) is mentioned by a test that calls it or drives it by name,
+   * never by a comment, a sentence in a test title or a local variable spelled the same.
+   */
   words: Set<string>;
 }
 
@@ -5064,6 +5642,16 @@ function clauseBindings(clause: string, specifier: string): ImportedBinding[] {
   return out;
 }
 
+/** A name a test's code reaches as a member (`.name`) or calls (`name(`). */
+const CALLED_OR_MEMBER_RE = /\.\s*([A-Za-z_$][\w$]*)|([A-Za-z_$][\w$]*)\s*\(/g;
+
+/**
+ * A string literal that IS a name — `'runBilling'`, or one qualified as `'billing.runBilling'`,
+ * `'billing/runBilling'` or `'billing:runBilling'` — as a test that drives a method by its wire or
+ * dispatch name writes it. A sentence in a string is not one.
+ */
+const NAME_LITERAL_RE = /(['"`])(?:[\w$-]+[.:/])*([A-Za-z_$][\w$]*)\1/g;
+
 /**
  * The declared test roots, walked and read. An unreadable or binary file is
  * SKIPPED rather than fatal: naming the tests must never be the thing that
@@ -5090,7 +5678,8 @@ function readTestFiles(testRoots: readonly string[], projectRoot: string): TestF
     // A destructuring renames with a colon where an import clause says `as`.
     for (const m of code.matchAll(DYNAMIC_IMPORT_RE)) bindings.push(...clauseBindings(`{${m[1].replace(/:/g, ' as ')}}`, m[2]));
     const words = new Set<string>();
-    for (const m of text.matchAll(IDENTIFIER_RE)) words.add(m[0]);
+    for (const m of code.matchAll(CALLED_OR_MEMBER_RE)) words.add(m[1] ?? m[2]);
+    for (const m of code.matchAll(NAME_LITERAL_RE)) words.add(m[2]);
     scanned.push({ path: key, imports, bindings, words });
   }
   return scanned;
@@ -5165,9 +5754,16 @@ function publishesFrom(
 }
 
 /** One method's search: the name looked for, and the absolute files realizing it when a spec names them. */
+/** Remove one entry from a list, in place. */
+function removeFrom(list: string[], entry: string): void {
+  const at = list.indexOf(entry);
+  if (at >= 0) list.splice(at, 1);
+}
+
 interface MethodSearch {
   method: string;
-  symbol: string;
+  /** The names the method may carry in code (naming_rule_config.methodCodeNames), the rendered one first. */
+  symbols: string[];
   /** Empty when no spec names a realizing file, which falls back to the name alone. */
   files: string[];
 }
@@ -5196,6 +5792,11 @@ interface MethodSearch {
  * more than a tenth of the walked files, in which case the mention list is
  * withheld and `indiscriminate` says why.
  *
+ * A file a spec names as code (`specCode`: an implementation's, a method's or a
+ * type's sourcePath) is never a test, even when a declared test root overlaps
+ * the source: it is left out of both lists, and of the suite the indiscriminate
+ * threshold is a tenth of.
+ *
  * Declaring no test roots walks nothing and answers empty, which is what keeps
  * this opt-in. A method nothing references contributes no entry: the answer is
  * the tests to revisit, and an entry naming none is not one.
@@ -5204,23 +5805,30 @@ export function findTestsReferencing(
   methods: ReadonlyArray<Pick<MethodImplementation, 'name' | 'symbol' | 'sourcePath'>>,
   projectRoot: string,
   testRoots: readonly string[],
+  specCode: readonly string[] = [],
+  siblingNames?: ReadonlyMap<string, ReadonlySet<string>>,
 ): TestsToRevisit[] {
   // Steps 1-2: resolve and walk the declared roots, and read what they hold.
-  const scanned = readTestFiles(testRoots, projectRoot);
+  const code = new Set(specCode.map((p) => path.resolve(projectRoot, p)));
+  const scanned = readTestFiles(testRoots, projectRoot).filter((t) => !code.has(path.resolve(projectRoot, t.path)));
   if (scanned.length === 0) return [];
 
   // A tenth of the WALKED suite, so the threshold scales with the project
   // rather than with a number somebody once picked for theirs.
   const indiscriminateAbove = scanned.length / 10;
 
-  // Step 3: the name to search for, and the files realizing it — one search
-  // per method, however many realizations named it.
+  // Step 3: the names to search for — naming_rule_config.methodCodeNames in
+  // the realizing file's language (the symbol as written and rendered, else
+  // the name rendered and as the contract writes it), with the siblingNames
+  // entry keyed by its stored name (one set per name, whichever method
+  // carries it; none when the caller passed no map) — and the files
+  // realizing it: one search per method, however many realizations named it.
   const searches: MethodSearch[] = [];
   for (const method of methods) {
-    const symbol = method.symbol ?? method.name;
-    let search = searches.find((s) => s.method === method.name && s.symbol === symbol);
+    const symbols = methodCodeNames(method.name, method.symbol, method.sourcePath ? languageOfSourcePath(method.sourcePath) : undefined, siblingNames?.get(method.name));
+    let search = searches.find((s) => s.method === method.name && s.symbols.join('|') === symbols.join('|'));
     if (!search) {
-      search = { method: method.name, symbol, files: [] };
+      search = { method: method.name, symbols, files: [] };
       searches.push(search);
     }
     const file = method.sourcePath ? path.resolve(projectRoot, method.sourcePath) : undefined;
@@ -5229,34 +5837,17 @@ export function findTestsReferencing(
 
   const readReexports = reexportReader();
   const found: TestsToRevisit[] = [];
-  for (const { method, symbol, files } of searches) {
+  for (const { method, symbols, files } of searches) {
     // Step 4: the binding and the bare mention, kept apart — and a binding
-    // counted only when it comes from the method's own module.
+    // counted only when it comes from the method's own module — under each
+    // of the method's code names.
     const imported: string[] = [];
     const mentioned: string[] = [];
-    for (const test of scanned) {
-      if (files.length === 0) {
-        if (test.imports.has(symbol)) imported.push(test.path);
-        else if (test.words.has(symbol)) mentioned.push(test.path);
-        continue;
-      }
-      const testFile = path.resolve(projectRoot, test.path);
-      const fromMethod = (binding: ImportedBinding, name: string): boolean => {
-        const module = resolveRelativeModule(testFile, binding.specifier);
-        return module !== null && files.some((target) => publishesFrom(module, name, target, symbol, readReexports));
-      };
-      // Any binding whose module publishes the method under the name it
-      // imports — so a test that imports it through an ALIASING re-export
-      // counts even though it never spells the symbol.
-      const naming = test.bindings.filter((b) => b.exported === symbol || b.local === symbol);
-      if (test.bindings.some((b) => b.exported !== '*' && fromMethod(b, b.exported))
-        || (test.words.has(symbol) && test.bindings.some((b) => b.exported === '*' && fromMethod(b, symbol)))) {
-        imported.push(test.path);
-      } else if (naming.length === 0 && test.words.has(symbol)) {
-        // A file binding the name to another module is dropped: it is that
-        // module's function, never a mention of this method.
-        mentioned.push(test.path);
-      }
+    let symbol = symbols[0];
+    for (const name of symbols) {
+      const before = imported.length + mentioned.length;
+      searchTests(name, files, imported, mentioned);
+      if (imported.length + mentioned.length > before && symbol === symbols[0] && before === 0) symbol = name;
     }
     // Steps 5-6: a name like `project` or `status` matches most of the suite,
     // and a list that long is not an answer.
@@ -5272,6 +5863,36 @@ export function findTestsReferencing(
     });
   }
   return found;
+
+  /** One name's search over the walked tests, a test file counted once whichever name found it. */
+  function searchTests(symbol: string, files: string[], imported: string[], mentioned: string[]): void {
+    for (const test of scanned) {
+      if (imported.includes(test.path)) continue;
+      if (files.length === 0) {
+        if (test.imports.has(symbol)) { imported.push(test.path); removeFrom(mentioned, test.path); }
+        else if (test.words.has(symbol) && !mentioned.includes(test.path)) mentioned.push(test.path);
+        continue;
+      }
+      const testFile = path.resolve(projectRoot, test.path);
+      const fromMethod = (binding: ImportedBinding, name: string): boolean => {
+        const module = resolveRelativeModule(testFile, binding.specifier);
+        return module !== null && files.some((target) => publishesFrom(module, name, target, symbol, readReexports));
+      };
+      // Any binding whose module publishes the method under the name it
+      // imports — so a test that imports it through an ALIASING re-export
+      // counts even though it never spells the symbol.
+      const naming = test.bindings.filter((b) => b.exported === symbol || b.local === symbol);
+      if (test.bindings.some((b) => b.exported !== '*' && fromMethod(b, b.exported))
+        || (test.words.has(symbol) && test.bindings.some((b) => b.exported === '*' && fromMethod(b, symbol)))) {
+        imported.push(test.path);
+        removeFrom(mentioned, test.path);
+      } else if (naming.length === 0 && test.words.has(symbol) && !mentioned.includes(test.path)) {
+        // A file binding the name to another module is dropped: it is that
+        // module's function, never a mention of this method.
+        mentioned.push(test.path);
+      }
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -6469,6 +7090,13 @@ interface Block {
   methodOf?: string;
   /** For a def: the try statements the walk is inside, innermost last. */
   tries?: PythonTry[];
+  /** For a class: the shape it declares when it is a Protocol, filled as its members are met. */
+  protocol?: TypeShapeFact;
+  /**
+   * For a class: the shape it declares when it is an abstract base class (ABC or ABCMeta),
+   * and whether a member of it holds behaviour, which makes it no declaration at all.
+   */
+  abc?: { shape: TypeShapeFact; abstract: boolean };
 }
 
 /** One `try` the walk is inside: its indent, whether the walk is in its body, and whether it has an `except`. */
@@ -6482,6 +7110,16 @@ interface PythonTry {
 
 /** Words a call-shaped `word(` can be that are no call. */
 const PYTHON_KEYWORDS = new Set(['if', 'elif', 'while', 'for', 'return', 'not', 'and', 'or', 'in', 'is', 'await', 'lambda', 'yield', 'with', 'assert', 'del', 'raise', 'except', 'else', 'async', 'from', 'import', 'as', 'global', 'nonlocal', 'pass', 'break', 'continue', 'try', 'finally', 'match', 'case']);
+
+/** Whether a Python return annotation names something awaited — an Awaitable or a Coroutine, bare or subscripted, from typing or collections.abc. */
+function awaitedAnnotation(annotation: string | null | undefined): boolean {
+  if (!annotation) return false;
+  const text = annotation.trim().replace(/^["']|["']$/g, '');
+  return /^(?:(?:typing|collections\.abc|t|abc)\.)?(?:Awaitable|Coroutine)(?:\[.*\])?$/s.test(text);
+}
+
+/** The decorators that make a method of an abstract base class abstract (abc.abstractmethod and its legacy forms). */
+const ABSTRACT_DECORATORS = new Set(['abstractmethod', 'abstractproperty', 'abstractclassmethod', 'abstractstaticmethod']);
 
 /** The names a reader treats as a decorator saying "not an instance method". */
 const STATIC_DECORATORS = new Set(['staticmethod', 'classmethod']);
@@ -6505,6 +7143,10 @@ function readPython(text: string): PythonFacts {
   let declaredAll: Set<string> | undefined;
   const stack: Block[] = [];
   let decorators: string[] = [];
+  /** The shape each Protocol class declares, by class name: its methods with their signatures, and its annotated attributes. */
+  const protocolShapes = new Map<string, TypeShapeFact>();
+  /** The abstract base classes met, by class name: read as a Protocol is once one method of one proved abstract. */
+  const abcClasses = new Map<string, { shape: TypeShapeFact; abstract: boolean }>();
   // How each call site was written: one record per writing, by site.
   const writingsOf = new Map<CallSiteFact, { awaited: boolean; guarded: boolean }[]>();
   const allTries: PythonTry[] = [];
@@ -6575,7 +7217,30 @@ function readPython(text: string): PythonFacts {
         moduleNames.push(name);
         if (!classMembers.has(name)) classMembers.set(name, []);
       }
-      stack.push({ kind: 'class', name, indent: line.indent });
+      // A Protocol's members are the shape its callers see: the class is read for the signatures it declares.
+      const open = 2;
+      const close = t[open]?.text === '(' ? closingIndex(t, open) : -1;
+      const bases = close > 0 ? splitTopLevel(t.slice(open + 1, close)).filter(part => part.length > 0) : [];
+      const baseNames = bases.map(part => dottedName(part).name).filter(Boolean);
+      const isProtocol = stack.length === 0 && baseNames.some(base => base.split('.').pop() === 'Protocol');
+      let protocol: TypeShapeFact | undefined;
+      if (isProtocol) {
+        const roots = new Set(['Protocol', 'Generic', 'object']);
+        protocol = { origin: 'declared', fields: [], methods: [], declaration: true, ...(baseNames.some(base => !roots.has(base.split('.').pop() ?? '')) ? { inherited: true } : {}) };
+        protocolShapes.set(name, protocol);
+      }
+      // An abstract base class (ABC or ABCMeta) is read the same way, but is a declaration only
+      // when at least one method it defines is an @abstractmethod: the shape is kept at the end.
+      const metaclass = bases.map(part => (part[0]?.text === 'metaclass' && part[1]?.text === '=' ? dottedName(part, 2).name : '')).find(Boolean);
+      const isAbc = stack.length === 0 && !isProtocol
+        && (baseNames.some(base => base.split('.').pop() === 'ABC') || metaclass?.split('.').pop() === 'ABCMeta');
+      let abc: Block['abc'];
+      if (isAbc) {
+        const roots = new Set(['ABC', 'metaclass', 'Generic', 'object']);
+        abc = { shape: { origin: 'declared', fields: [], methods: [], declaration: true, ...(baseNames.some(base => !roots.has(base.split('.').pop() ?? '')) ? { inherited: true } : {}) }, abstract: false };
+        abcClasses.set(name, abc);
+      }
+      stack.push({ kind: 'class', name, indent: line.indent, ...(protocol ? { protocol } : {}), ...(abc ? { abc } : {}) });
       decorators = [];
       continue;
     }
@@ -6590,6 +7255,8 @@ function readPython(text: string): PythonFacts {
       const isStatic = decorators.some(d => STATIC_DECORATORS.has(d));
       const isStaticMethod = decorators.includes('staticmethod');
       const isAccessor = decorators.some(d => d === 'property' || /\.(setter|getter|deleter)$/.test(d) || d === 'cached_property' || d === 'functools.cached_property');
+      const isAbstract = decorators.some(d => ABSTRACT_DECORATORS.has(d.split('.').pop() ?? ''));
+      const isAbstractProperty = decorators.some(d => d.split('.').pop() === 'abstractproperty');
       decorators = [];
       if (close < 0) continue;
       // Parameters, the receiver of an instance method (self) or a class method (cls) set aside.
@@ -6627,10 +7294,34 @@ function readPython(text: string): PythonFacts {
       const returns = functionReturns.get(name) ?? [];
       returns.push(returned);
       functionReturns.set(name, returns);
-      if (isAsync) asyncFunctions.push(name);
+      // A def completes later when it is `async def`, or annotated to return something awaited.
+      const completes = isAsync || awaitedAnnotation(returned);
+      if (completes) asyncFunctions.push(name);
       const bodies = functionBodies.get(name) ?? [];
       bodies.push(body);
       functionBodies.set(name, bodies);
+      // A method of a Protocol: its signature as the Protocol declares it, one per def (an overload each).
+      if (methodOf !== undefined && innermost?.protocol && !isAccessor && !name.startsWith('_')) {
+        const shape = innermost.protocol;
+        if (!shape.methods.includes(name)) shape.methods.push(name);
+        const signature: MemberSignatureFact = { params: params.map(p => ({ ...p })), ...(returned ? { returns: returned } : {}), completesLater: completes, owed: true };
+        const held = shape.signatures ?? (shape.signatures = {});
+        // Own-name keyed: a method called `constructor` is its own entry.
+        Object.defineProperty(held, name, { value: [...(Object.prototype.hasOwnProperty.call(held, name) ? held[name] : []), signature], enumerable: true, writable: true, configurable: true });
+      }
+      // A method of an abstract base class: one @abstractmethod makes the class a declaration, and
+      // each method it defines records its signature, whatever constructor, helpers or default
+      // bodies it also holds (an abstract property is no method with a signature).
+      if (methodOf !== undefined && innermost?.abc) {
+        if (isAbstract) innermost.abc.abstract = true;
+        if (!isAccessor && !name.startsWith('_') && !isAbstractProperty) {
+          const shape = innermost.abc.shape;
+          if (!shape.methods.includes(name)) shape.methods.push(name);
+          const signature: MemberSignatureFact = { params: params.map(p => ({ ...p })), ...(returned ? { returns: returned } : {}), completesLater: completes, owed: isAbstract };
+          const held = shape.signatures ?? (shape.signatures = {});
+          Object.defineProperty(held, name, { value: [...(Object.prototype.hasOwnProperty.call(held, name) ? held[name] : []), signature], enumerable: true, writable: true, configurable: true });
+        }
+      }
       if (methodOf !== undefined) {
         classMembers.get(methodOf)?.push({
           name: name === '__init__' ? 'constructor' : name,
@@ -6657,7 +7348,11 @@ function readPython(text: string): PythonFacts {
     // ---- class body: an annotated field (`store: BlobStore`) ----
     if (innermost?.kind === 'class' && first.kind === 'name' && t[1]?.kind === 'op' && t[1].text === ':') {
       const eq = t.findIndex(x => x.kind === 'op' && x.text === '=');
-      addType(fieldTypes, first.text, annotationText(t.slice(2, eq >= 0 ? eq : undefined)));
+      const written = annotationText(t.slice(2, eq >= 0 ? eq : undefined));
+      addType(fieldTypes, first.text, written);
+      if (innermost.protocol && stack.length === 1 && !first.text.startsWith('_')) {
+        innermost.protocol.fields.push({ name: first.text, optional: eq >= 0, ...(written ? { type: written } : {}) });
+      }
       continue;
     }
 
@@ -6695,6 +7390,10 @@ function readPython(text: string): PythonFacts {
   }
   const exportedNames = moduleNames.filter(name => !name.startsWith('_') && (declaredAll ? declaredAll.has(name) : true));
   const declarative = readPythonDeclarative(lines, importBindings);
+  const protocolSignatured = [
+    ...protocolShapes,
+    ...[...abcClasses].filter(([, abc]) => abc.abstract).map(([name, abc]) => [name, abc.shape] as const),
+  ].filter(([, shape]) => shape.signatures !== undefined);
 
   // The top-level classes the module names outside their own `class` block:
   // a name token anywhere else — a call constructing it, a base class, an
@@ -6728,7 +7427,8 @@ function readPython(text: string): PythonFacts {
     localTypes: Object.fromEntries([...localTypes].map(([k, v]) => [k, [...v]])),
     imports: [...imports],
     exportedNames: [...new Set(exportedNames)],
-    ...(Object.keys(declarative.typeShapes).length > 0 ? { typeShapes: declarative.typeShapes } : {}),
+    // A Protocol that states no method is no declaration of anything a caller reaches: only the ones with signatures are shapes.
+    ...(Object.keys(declarative.typeShapes).length + protocolSignatured.length > 0 ? { typeShapes: { ...Object.fromEntries(protocolSignatured), ...declarative.typeShapes } } : {}),
     routing: declarative.routers,
     reads: PYTHON_READS,
   };

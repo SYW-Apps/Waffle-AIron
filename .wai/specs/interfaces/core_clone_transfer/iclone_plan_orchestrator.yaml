@@ -1,0 +1,129 @@
+id: iclone_plan_orchestrator
+name: Clone Plan Orchestrator Interface
+description: >-
+  Derive a clone's plan from the request and the source. Pure: the same inputs always give the same
+  plan.
+component: clone_plan_orchestrator
+methods:
+  - name: derive
+    description: >-
+      Derive the plan a clone applies, from the source alone: the configuration write (the clone's
+      id replacing the source's, clonedFrom from the source's id and state and the clone's time,
+      rules.designDepth set to interfaces at depth interfaces when the project's effective depth is
+      deeper, the debt register emptied when linkage goes, and the rewritten locations: each
+      directly declared contained project member the copy leaves out pointed at the source's member
+      folder, or at `hosted:<its record id>` under request.hostedRecords, each non-contained part
+      pointed at its contained path `<alias>`, and each relative location the configuration resolves
+      against the project root — a sibling project member's source, an external path source, a
+      legacy pack path entry of extensions.packs and the catalogue folder. The copy carries only
+      each root's .wai, never the root folder, so such a location is kept as written only when it
+      lands inside a .wai the copy carries at the same relative path (the project's own or a
+      contained part's, never one beneath a contained project member the copy leaves out), outside
+      its machine-local and derived folders; any other — a copied-in part's source .wai included,
+      which the copy carries at `<alias>/.wai` — is rewritten relative to the destination so it
+      still names the source's folder, except under request.hostedRecords, where no location is
+      rewritten as a path. paths.specsDir travels unchanged inside .wai; globalTemplatesDir,
+      resolved against the working directory rather than the project root, and targets[].outputDir,
+      generated inside the clone, stay as written), the L1 depths (subsystemDepths: each L1 whose
+      effective depth in the clone would differ from the shallower of its source depth and
+      interfaces gets that as its own designDepth, so no L1 goes deeper than it was), the contained
+      project members' roots left out of the copy, the non-contained parts brought into it, the
+      implementations the depth leaves out (all of the project's own at interfaces, none at
+      implementations), whether code linkage is dropped (unless keepLinkage) and the allow codes
+      dropped with it (droppedAllowCodes: request.codeFindingCodes when linkage is dropped, else
+      empty), the language the clone writes (language: request.language trimmed, when it differs
+      from systemLanguage compared trimmed and case-folded, an absent systemLanguage read as
+      typescript, else none) and the L1 language overrides it clears (subsystemLanguagesCleared:
+      when the language changes, each of the project's own L1s whose targetLanguage override names
+      another language than the new one, with that language), the kept implementations to review
+      (implementationsToReview: when the clone keeps implementations and drops linkage, each of
+      implementationIds whose implementationReaches name an entry of libraries, with those entries;
+      else empty), and whether the clone creates the destination folder. Refuses, naming what it
+      refuses: a clone id outside the project-id grammar or the source's own; a blank language, and
+      a language change asked together with keepLinkage (no code of the source is in the new
+      language); a destination whose parent folder does not exist (the clone creates no folder but
+      the destination itself), or that is the source root, lies inside the source's folder or
+      contains it, compared on native real paths (links, case and 8.3 short names resolved; another
+      name for the same volume, such as a UNC share or a subst drive, is a stated limit); a mount
+      the export would refuse — one the chained-roots inspection skipped (escaping, missing, cyclic,
+      too deep) or a root without a .wai — since the clone takes no partial tree; a paths.specsDir
+      outside .wai, which the export does not pack; a part it cannot copy (a git part not fetched
+      locally, an absent sibling folder, a folder holding no .wai, a specs folder outside its .wai)
+      or whose `<alias>` path a root of the copy takes (compared as the file system compares names,
+      so `Docs` takes `docs` where case is folded); a location to relocate that cannot be expressed
+      relative to the destination (another drive) or that resolves to the destination itself; and,
+      under request.hostedRecords (a hosted clone, which records no path), a location it would
+      rewrite as a path, or a directly declared left-out member with no record in
+      hostedRecords.members.
+    signature: >-
+      derive(request: clone_request, source: clone_source, config: project_config, inspection:
+      chained_roots_inspection, rootsWithoutTree: list<string>, parts: list<ScannedPart>,
+      partsWithoutTree: list<string>, subsystems: list<SubsystemSpec>, profileDepths: map<string,
+      design_depth>, implementationIds: list<string>, partSpecsDirs: map<string, string>,
+      implementationReaches: map<string, list<string>>, libraries: set<string>, systemLanguage:
+      string?): clone_plan
+    returns: clone_plan
+    params:
+      - name: request
+        type: clone_request
+        description: What the caller asked of the clone
+      - name: source
+        type: clone_source
+        description: >-
+          The source's id and state, the source root, the destination, whether it exists, and the
+          clone's time
+      - name: config
+        type: project_config
+        description: The source's configuration
+      - name: inspection
+        type: chained_roots_inspection
+        description: >-
+          The source's chained-roots inspection: its contained project members' roots (nested ones
+          included), its contained parts and the mounts it skipped
+      - name: rootsWithoutTree
+        type: list<string>
+        description: >-
+          The inspected roots that hold no .wai, which the export would count as skipped
+          (no-spec-tree)
+      - name: parts
+        type: list<ScannedPart>
+        description: >-
+          The bound root's parts as the source's scan read them, each with its storage, the folder
+          it was read from and its availability
+      - name: partsWithoutTree
+        type: list<string>
+        description: >-
+          The aliases of the non-contained parts whose folder exists but holds no .wai, which the
+          copy would refuse
+      - name: subsystems
+        type: list<SubsystemSpec>
+        description: The project's own L1s (its parts' included), for their designDepth and profile
+      - name: profileDepths
+        type: map<string, design_depth>
+        description: Each loaded profile's rules.designDepth, by profile name, for the profiles that set one
+      - name: implementationIds
+        type: list<string>
+        description: >-
+          The id of every implementation the project owns, its parts' included; a contained project
+          member's are not its own
+      - name: partSpecsDirs
+        type: map<string, string>
+        description: >-
+          Each part's specs folder, absolute, by alias, as its own configuration's paths.specsDir
+          resolves it against the part's folder (else its .wai/specs): a part's configuration may
+          set paths.specsDir, and the scan reads the part's specs through it
+      - name: implementationReaches
+        type: map<string, list<string>>
+        description: >-
+          Each implementation of implementationIds that declares reaches, by id, with the catalogue
+          entry ids it reaches, each without its version (`postnl@v5` is postnl)
+      - name: libraries
+        type: set<string>
+        description: The ids of the project's catalogue entries of kind library
+      - name: systemLanguage
+        type: string?
+        description: The source L0 targetLanguage as written; none when it sets none
+    effect: none
+status: complete
+createdAt: '2026-12-12T01:14:40.800Z'
+updatedAt: '2026-12-14T07:19:22.246Z'

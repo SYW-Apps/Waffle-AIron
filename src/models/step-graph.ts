@@ -64,8 +64,11 @@ export function stepGraph(method: Pick<MethodImplementation, 'narrative'>): Step
     if (!s) return [];
     const succ: (number | undefined)[] = [];
     switch (s.type) {
-      case 'local':
       case 'call':
+        // A call that catches also continues at each of its handler steps.
+        succ.push(fallNext(n), ...(s.catches ?? []).map(c => c.step));
+        break;
+      case 'local':
       case 'register':
       case 'dispatch':
         succ.push(fallNext(n));

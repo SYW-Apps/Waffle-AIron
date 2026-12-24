@@ -1,0 +1,161 @@
+id: checkpoint_store_impl
+name: Checkpoint Store Implementation
+description: >-
+  src/core/checkpoint-store.ts: the files in the bound project's checkpoint folder
+  (.wai/.local/checkpoints/ of the bound project, or, under a hosting server's record placement, the
+  folder it answers for the bound root), read and written through the files adapter; YAML records,
+  archives as bytes.
+contract: icheckpoint_store
+sourcePath: src/core/checkpoint-store.ts
+methods:
+  - name: list
+    narrative:
+      - stepNumber: 1
+        description: >-
+          List the checkpoint folder (nothing when it is absent); a temporary folder a write left
+          behind is skipped
+        type: call
+        targetComponent: files_adapter
+        targetMethod: list
+      - stepNumber: 2
+        description: For each checkpoint folder
+        type: loop
+        loopKind: forEach
+        over: each checkpoint folder
+        endStep: 3
+      - stepNumber: 3
+        label: read
+        description: Read its checkpoint.yaml
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 4
+        description: >-
+          Parse each as a Checkpoint (one that does not parse fails closed naming its folder) and
+          answer them newest first
+        type: return
+        outcome: checkpoints
+  - name: archive
+    narrative:
+      - stepNumber: 1
+        description: Is the archive there?
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 2
+        description: Gone?
+        type: branch
+        condition: the file is absent
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Answer none
+        type: return
+        outcome: none
+      - stepNumber: 4
+        label: read
+        description: Read its bytes
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readBytes
+      - stepNumber: 5
+        description: Answer them
+        type: return
+        outcome: archive
+  - name: write
+    narrative:
+      - stepNumber: 1
+        description: Is a checkpoint of that name there (its folder holds a checkpoint.yaml)?
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 2
+        description: Taken?
+        type: branch
+        condition: its folder holds a checkpoint.yaml
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Refuse naming it, writing nothing
+        type: throw
+        error: a checkpoint of that name exists
+      - stepNumber: 4
+        description: >-
+          List the checkpoint folder: the temporary folders a cut-short write left, and whether the
+          folder of that name is there without its checkpoint.yaml
+        type: call
+        targetComponent: files_adapter
+        targetMethod: list
+      - stepNumber: 5
+        description: >-
+          Remove what a cut-short write or remove left in the checkpoint folder (the writer holds
+          the project's tree lock, so no other write is under way): every temporary folder, and the
+          folder of that name when it holds no checkpoint.yaml (a half-removed checkpoint, never
+          listed)
+        type: call
+        targetComponent: files_adapter
+        targetMethod: remove
+      - stepNumber: 6
+        label: temp
+        description: Make a temporary sibling folder in the checkpoint folder
+        type: call
+        targetComponent: files_adapter
+        targetMethod: makeDir
+      - stepNumber: 7
+        description: >-
+          Write the archives and the record, and rename into place; a failure on the way removes the
+          temporary folder
+        type: try
+        endStep: 12
+        catches:
+          - error: a write or the rename failed
+            step: 13
+      - stepNumber: 8
+        description: For each archive, in the order of the checkpoint's projects
+        type: loop
+        loopKind: forEach
+        over: each archive
+        endStep: 9
+      - stepNumber: 9
+        label: archive
+        description: Write it under the file its CheckpointProject names
+        type: call
+        targetComponent: files_adapter
+        targetMethod: writeBytes
+      - stepNumber: 10
+        description: Write checkpoint.yaml, the record serialized as YAML
+        type: call
+        targetComponent: files_adapter
+        targetMethod: writeText
+      - stepNumber: 11
+        description: Rename the temporary folder into place under the checkpoint's name
+        type: call
+        targetComponent: files_adapter
+        targetMethod: rename
+      - stepNumber: 12
+        description: Answer the checkpoint written
+        type: return
+        outcome: written
+      - stepNumber: 13
+        label: cleanup
+        description: Remove the temporary folder
+        type: call
+        targetComponent: files_adapter
+        targetMethod: remove
+      - stepNumber: 14
+        description: Raise the failure, no checkpoint of that name written
+        type: throw
+        error: the checkpoint could not be written
+  - name: remove
+    narrative:
+      - stepNumber: 1
+        description: Remove its checkpoint.yaml first, so a half-removed checkpoint is never listed
+        type: call
+        targetComponent: files_adapter
+        targetMethod: removeFileIfPresent
+      - stepNumber: 2
+        description: Remove its folder and the archives in it (absent is no failure)
+        type: call
+        targetComponent: files_adapter
+        targetMethod: remove
+status: complete
+createdAt: '2026-12-19T23:53:13.035Z'
+updatedAt: '2026-12-20T16:01:20.591Z'

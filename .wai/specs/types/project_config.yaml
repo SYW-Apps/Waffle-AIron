@@ -62,8 +62,8 @@ fields:
       by identifier.problemAs project-id — at most 64 characters, never a Windows device name and
       never super, which every consumer would write as a namespace hop. When absent, the effective
       id is `name` slugified (see effectiveId) and no save writes it in, because the default can be
-      wrong: an existing chained child answers to its mount's subsystem id, which a plain save
-      cannot know. Only deliberate writers set it: init and provisioning
+      wrong: an existing member answers to the alias its parent declares it under, which a plain
+      save cannot know. Only deliberate writers set it: init and provisioning
     optional: true
     key: primary
   - name: externals
@@ -96,9 +96,8 @@ fields:
       reaches it only as `alias::name` through its L0 exports — or bare, for the names the long
       form's `use` imports; a contained one is read live, any other is judged against its pin.
       Together with `externals` it is this project's alias table, and one alias names one member or
-      external. Written by hand, by `member add` / `promote` / `demote` / `update`, or by `wairon
-      upgrade` through the registry (which rewrites the deprecated long-form `path`); the L1
-      `projectPath` form still loads in the v5 reading `wairon upgrade` binds.
+      external. Written by hand, or by `member add` / `promote` / `demote` / `update`; the long-form
+      `path` key and the L1 `projectPath` form are wairon 5 forms the loader refuses.
     optional: true
   - name: composition
     type: CompositionConfig
@@ -173,6 +172,39 @@ fields:
       Which pack practices apply where: the project, subsystems, components and agent roles. Outside
       the approval: changing it never asks for a re-lock.
     optional: true
+  - name: catalogue
+    type: string
+    description: >-
+      The folder holding this project's catalogue of external systems, relative to the project root
+      (`../catalogue` to share one with sibling projects). Absent: `.wai/catalogue`. The key itself
+      is policy: naming, changing or clearing it re-opens the approval. A shared folder's entries
+      are read live, like a path member, and never enter the approval; in the project's own folder,
+      the tokens of the entries its implementations reach do (gate_config.externalSystems). A part
+      has none of its own: it reads its project's.
+    optional: true
+  - name: clonedFrom
+    type: cloned_from
+    description: >-
+      Set only in a project made by a clone: the source project's id, the content state it was
+      cloned from and when. Written once by the clone (project_config_store.recordClone) and never
+      by an author. It documents the project's origin, like a member's description, and is not part
+      of the approval identity: writing or removing it never re-opens an approval.
+    optional: true
+  - name: stages
+    type: list<StageDeclaration>
+    description: >-
+      The stage ladder, lowest first; the lowest is dev. Absent: the project has only dev, and
+      nothing changes for it. In a git repository every stage, dev included, names its branch. A
+      part has none (it shares its parent's). Configuration outside the approval, written with
+      sdd_configure_project or by hand.
+    optional: true
+  - name: history
+    type: HistorySettings
+    description: >-
+      Dev's history settings: the git-less history log and the checkpoint cap. Absent: the defaults
+      (historySettings). Configuration outside the approval, written with sdd_configure_project or
+      by hand; a part has none (it shares its parent's dev).
+    optional: true
 methods:
   - name: declaredPackNames
     signature: 'declaredPackNames(): string[]'
@@ -199,14 +231,13 @@ methods:
     returns: string?
     description: >-
       The declared id when there is one, as written; otherwise `name` slugified — in every reader,
-      the project graph included, so a project answers to one id wherever it is read (a chained
-      child that declares none is not given its mount's subsystem id here: PROJECT_ID_DEFAULTED
-      names that id as the one to declare, and 2c's doctor --fix writes it). Slugifying lower-cases
-      the name, collapses each run of characters outside [a-z0-9-_.] to one '-', cuts it to 64
-      characters and trims the result until it starts and ends alphanumeric. Returns null when no
-      declared id exists and no slug can be made — a slug the project-id grammar still refuses (a
-      Windows device name, super) included: it never invents a fallback, and the identity reports
-      the missing id.
+      the project graph included, so a project answers to one id wherever it is read (a member that
+      declares none is not given its alias here: PROJECT_ID_DEFAULTED names that alias as the id to
+      declare, and doctor --fix writes it). Slugifying lower-cases the name, collapses each run of
+      characters outside [a-z0-9-_.] to one '-', cuts it to 64 characters and trims the result until
+      it starts and ends alphanumeric. Returns null when no declared id exists and no slug can be
+      made — a slug the project-id grammar still refuses (a Windows device name, super) included: it
+      never invents a fallback, and the identity reports the missing id.
     symbol: effectiveProjectId
   - name: identity
     signature: 'identity(lockedProjectId?: string): ProjectIdentity'
@@ -240,12 +271,11 @@ methods:
     returns: list<DeclaredMember>
     description: >-
       The configuration's `members`, one DeclaredMember per alias in declaration order: the source
-      string (the shorthand, the long form's `source`, or, in the v5 reading `wairon upgrade` binds,
-      the deprecated `path`, flagged) parsed into its object form and storage, the asserted `as`,
-      the description and `use` copied as written; an alias outside [a-z0-9-_]+, a missing or
-      unparseable source, a git source without its commit, a bad `as`, a hosted source asserted to
-      be a part, an alias `externals` also declares, or a malformed `use` entry is recorded as the
-      entry's problem rather than dropped. Empty when nothing is declared.
+      string (the shorthand or the long form's `source`) parsed into its object form and storage,
+      the asserted `as`, the description and `use` copied as written; an alias outside [a-z0-9-_]+,
+      a missing or unparseable source, a git source without its commit, a bad `as`, a hosted source
+      asserted to be a part, an alias `externals` also declares, or a malformed `use` entry is
+      recorded as the entry's problem rather than dropped. Empty when nothing is declared.
   - name: withPack
     signature: 'withPack(entry: PackSelection | string, remove?: boolean): ProjectConfig'
     returns: ProjectConfig
@@ -279,6 +309,115 @@ methods:
       The enabled target types whose tool gets the wairon MCP server and the built-in skills from
       the wairon plugin (`via: plugin`), in declaration order: the targets wairon writes neither
       into the project for. Empty when no target names the plugin.
+  - name: catalogueFolder
+    signature: 'catalogueFolder(): string'
+    params: []
+    returns: string
+    description: >-
+      The catalogue folder relative to the project root: `catalogue` when it is set, else
+      `.wai/catalogue`.
+    symbol: catalogueFolder
+  - name: stageLadder
+    signature: 'stageLadder(): list<StageDeclaration>'
+    params: []
+    returns: list<StageDeclaration>
+    description: 'The ladder in force: `stages` as declared, or a ladder of dev alone (no branch) when none is.'
+  - name: stageOfBranch
+    signature: 'stageOfBranch(branch: string): string?'
+    params:
+      - name: branch
+        type: string
+        description: A git branch name (the part after refs/heads/)
+    returns: string?
+    description: >-
+      The name of the stage whose branch is this branch, or none when no stage names it. A lock
+      refuses on a branch whose stage is above dev.
+  - name: stageBelow
+    signature: 'stageBelow(stage: string): StageDeclaration?'
+    params:
+      - name: stage
+        type: string
+        description: A stage name
+    returns: StageDeclaration?
+    description: >-
+      The stage directly below the named one in the ladder: dev for the second rung. None for dev
+      itself and for a name the ladder does not hold.
+  - name: ladderProblems
+    signature: 'ladderProblems(next: list<StageDeclaration>, inGit: bool): list<string>'
+    params:
+      - name: next
+        type: list<StageDeclaration>
+        description: The ladder a change would write
+      - name: inGit
+        type: bool
+        description: Whether the project is a git checkout
+    returns: list<string>
+    description: >-
+      What refuses a ladder change from this configuration's ladder to next, each one sentence
+      naming the stage: a part declaring stages (a part shares its parent's); a first stage not
+      named dev, or dev missing; a name or a branch used twice; the stages that stay in another
+      order than they had (a reorder is refused); in a git repository, a stage naming no branch.
+      Empty when the change may be written. Removing a stage above dev is not refused: its versions
+      stay in the store, held by no stage, and whether a consumer pins it is not looked for here
+      (the consumer search arrives with stage pins).
+  - name: liveExternals
+    signature: 'liveExternals(): list<string>'
+    params: []
+    returns: list<string>
+    description: >-
+      The aliases of the declared externals that read dev live: every path external (a `../` source)
+      that names no stage above dev. A promotion refuses while any remains, since a release pins
+      everything it consumes.
+  - name: historySettings
+    signature: 'historySettings(): HistorySettings'
+    params: []
+    returns: HistorySettings
+    description: >-
+      The history settings in force: `history` as declared with each field it leaves out at its
+      default (log true, logEntries 200, checkpoints 10).
+  - name: withPolicyOf
+    signature: 'withPolicyOf(source: ProjectConfig): ProjectConfig'
+    params:
+      - name: source
+        type: ProjectConfig
+        description: The configuration a reset's source holds (a checkpoint's or a released version's)
+    returns: ProjectConfig
+    description: >-
+      This configuration with the source's policy fields in place of its own: projectType, rules,
+      composition, network, the pack selections (extensions.packs) and the catalogue folder
+      (catalogue), each taken as the source states it, set or absent. Every other field (name, id,
+      stages, history, externals, members, targets, execution, paths, practices and the rest) stays
+      this configuration's. What a reset writes as dev's project.yaml, so dev keeps its own settings
+      and gets the policy its restored lock record approved.
+  - name: resetProblems
+    signature: 'resetProblems(source: ProjectConfig, used: list<string>): list<string>'
+    params:
+      - name: source
+        type: ProjectConfig
+        description: The configuration a reset's source holds
+      - name: used
+        type: list<string>
+        description: >-
+          The aliases the source's inputs lock pins and the member aliases it declares (its path
+          externals are read from source itself)
+    returns: list<string>
+    description: >-
+      What refuses resetting this project's dev to the source, each one sentence naming the
+      difference: another effective project id; other parts (a part one declares that the other does
+      not, or the same alias at another path); another specs folder (paths.specsDir, which stays
+      dev's, so the source's specs would land elsewhere); a catalogue folder the source names
+      outside .wai that differs from this configuration's (no archive carries a folder outside .wai,
+      so its content cannot be restored; a catalogue outside .wai that both name alike is shared,
+      read live and left as it is); an alias the source uses that this configuration declares
+      differently: missing, with another source, reading another stage, or importing another `use`
+      list (members and externals alike; dev's declarations stay dev's, so a differing `use` would
+      leave the restored specs' bare names unresolved or shadowed under dev's gate; `use` lists
+      compare as sets, so the same names in another order, or a name listed twice, are no
+      difference; a description is no difference). The aliases the source uses are those `used`
+      names plus every path external (a `../` source) the source's configuration declares, which
+      reads dev live and so has no inputs-lock entry. Empty when the reset may be written. An alias
+      this configuration declares that the source does not use is no problem: nothing in the
+      restored design uses it, so it owes no input.
 sourcePath: src/models/project.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-11-15T02:12:47.256Z'
+updatedAt: '2026-12-23T20:54:26.176Z'

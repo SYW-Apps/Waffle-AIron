@@ -1,0 +1,18 @@
+kind: enum
+id: external_system_version_status
+name: ExternalSystemVersionStatus
+description: >-
+  Where one version of an external system stands, as the catalogue entry's owner records it.
+  Recorded and shown; no finding reads it yet.
+fields: []
+methods: []
+sourcePath: src/models/external-systems.ts
+values:
+  - name: current
+    description: The version in use and supported
+  - name: deprecated
+    description: Still served, but its users should move off it
+  - name: retired
+    description: No longer served
+createdAt: '2026-12-02T17:32:51.924Z'
+updatedAt: '2026-12-02T17:32:52.593Z'

@@ -1,5 +1,5 @@
 import { runPeriodicGitSync } from './admin.js';
-import { runPeriodicBackingSync } from './gitbacking.js';
+import { runPeriodicBackingSync } from './git-backing-orchestrator.js';
 import type { HostConfig } from './types.js';
 
 // ---------------------------------------------------------------------------

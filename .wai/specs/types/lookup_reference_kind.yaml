@@ -12,7 +12,9 @@ values:
   - name: call-step
     description: A narrative call, dispatch or register step targets it
   - name: type-position
-    description: A param, returns or field is typed by it
+    description: >-
+      A param, returns or field is typed by it, or a component's setting (settings[].type) — a type
+      use, never depends-on, though a component holds it
   - name: export-use
     description: Another project uses it through its export table
   - name: code-call
@@ -21,5 +23,7 @@ values:
     description: Code imports the module that declares it
   - name: mention
     description: Prose, a test or a comment names it
+  - name: implements
+    description: A contract names it as an abstraction it implements (a local implements entry)
 createdAt: '2026-10-25T19:06:59.884Z'
-updatedAt: '2026-10-25T19:07:00.973Z'
+updatedAt: '2026-12-15T03:49:16.012Z'

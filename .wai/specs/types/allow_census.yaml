@@ -1,0 +1,21 @@
+kind: value-object
+id: allow_census
+name: AllowCensus
+description: >-
+  How many lint.allow entries the bound project's own specs hold, split by whether each records what
+  was measured (its evidence). A reviewer's count, never a gate result: an allow without evidence is
+  not a failure, only one a reviewer cannot take as checked.
+subsystem: sdd_core
+fields:
+  - name: withEvidence
+    type: int
+    description: The allows that carry evidence
+    optional: false
+  - name: withoutEvidence
+    type: int
+    description: The allows that carry none
+    optional: false
+methods: []
+sourcePath: src/core/reviews.ts
+createdAt: '2026-12-11T09:01:19.776Z'
+updatedAt: '2026-12-11T09:01:20.543Z'

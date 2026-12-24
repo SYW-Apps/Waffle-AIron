@@ -1,0 +1,62 @@
+id: iexternal_catalogue_store
+name: External Catalogue Store Interface
+description: >-
+  Read a catalogue folder whole, write one entry, remove one entry. The caller names the folder
+  (absolute); resolving it from a project's configuration is the caller's job. Every read hits the
+  files.
+component: external_catalogue_store
+methods:
+  - name: read
+    description: >-
+      Read every `*.yaml` file directly in the folder as one entry, in file-name order. A file whose
+      YAML does not parse, whose document the entry schema refuses (an unknown key included, so a
+      misspelt field is never silently dropped), whose id differs from its file's name, or whose id
+      another file already holds, is a problem naming the file and what to write, and its entry is
+      left out. A folder that does not exist reads as no entries and no problems. Never throws for a
+      file's content.
+    signature: 'read(folder: string, required?: bool): catalogue_read'
+    returns: catalogue_read
+    params:
+      - name: folder
+        type: string
+        description: The catalogue folder, absolute
+      - name: required
+        type: bool
+        description: >-
+          True when the configuration names this folder explicitly: a folder that does not exist is
+          then a problem naming it, instead of an empty catalogue
+        optional: true
+    effect: read
+  - name: write
+    description: >-
+      Write one entry as `<id>.yaml` in the folder, creating the folder when it is absent, replacing
+      a file of that id wholesale. The document written reads back as the entry (the store parses
+      what it serialized before replacing the file, and refuses otherwise, writing nothing). Answers
+      the file written.
+    signature: 'write(folder: string, entry: external_system): string'
+    returns: string
+    params:
+      - name: folder
+        type: string
+        description: The catalogue folder, absolute
+      - name: entry
+        type: external_system
+        description: The entry to store
+    effect: write
+  - name: remove
+    description: >-
+      Remove the entry's file from the folder. Answers false when no file of that id was there,
+      writing nothing.
+    signature: 'remove(folder: string, id: string): bool'
+    returns: bool
+    params:
+      - name: folder
+        type: string
+        description: The catalogue folder, absolute
+      - name: id
+        type: string
+        description: The entry's id
+    effect: lifecycle
+status: complete
+createdAt: '2026-12-02T17:33:41.706Z'
+updatedAt: '2026-12-02T17:33:43.574Z'

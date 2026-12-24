@@ -1,0 +1,75 @@
+id: validator_surfaces_adapter_impl
+name: Validator Surfaces Adapter Implementation
+description: >-
+  sdd_validator's client hop into sdd_surfaces, in a module of its own: identity re-exports of the
+  surface portal. The validator imports this module, so its calls into surfaces land here.
+contract: ivalidator_surfaces_adapter
+sourcePath: src/core/adapters/validator-surfaces.ts
+simPath: tests/core/validation.test.ts
+methods:
+  - name: listPinnedExternals
+    narrative:
+      - stepNumber: 1
+        description: Call listPinnedExternals on the surface portal
+        type: call
+        targetComponent: surface_portal
+        targetMethod: listPinnedExternals
+  - name: getExternalsStatus
+    narrative:
+      - stepNumber: 1
+        description: Call getExternalsStatus on the surface portal, passing `offline` and `versions` through
+        type: call
+        targetComponent: surface_portal
+        targetMethod: getExternalsStatus
+  - name: pinnedParent
+    narrative:
+      - stepNumber: 1
+        description: Call pinnedParent on the surface portal
+        type: call
+        targetComponent: surface_portal
+        targetMethod: pinnedParent
+  - name: unrecordedUses
+    narrative:
+      - stepNumber: 1
+        description: Call unrecordedUses on the surface portal
+        type: call
+        targetComponent: surface_portal
+        targetMethod: unrecordedUses
+  - name: memberApprovedSurfaces
+    narrative:
+      - stepNumber: 1
+        description: Call memberApprovedSurfaces on the surface portal
+        type: call
+        targetComponent: surface_portal
+        targetMethod: memberApprovedSurfaces
+  - name: memberStatuses
+    narrative:
+      - stepNumber: 1
+        description: Call memberStatuses on the surface portal
+        type: call
+        targetComponent: surface_portal
+        targetMethod: memberStatuses
+  - name: lockedPacks
+    narrative:
+      - stepNumber: 1
+        description: Forward the read to the surfaces subsystem's published portal
+        type: call
+        targetComponent: surface_portal
+        targetMethod: lockedPacks
+  - name: stageConsumers
+    narrative:
+      - stepNumber: 1
+        description: Call stageConsumers on the surface portal
+        type: call
+        targetComponent: surface_portal
+        targetMethod: stageConsumers
+  - name: exportSurface
+    narrative:
+      - stepNumber: 1
+        description: Call exportSurface on the surface portal
+        type: call
+        targetComponent: surface_portal
+        targetMethod: exportSurface
+status: complete
+createdAt: '2026-07-10T23:16:00.415Z'
+updatedAt: '2026-12-19T02:43:30.611Z'

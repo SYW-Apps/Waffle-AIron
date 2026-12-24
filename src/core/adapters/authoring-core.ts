@@ -21,6 +21,7 @@ export {
   moveSpec,
   rehearsalCopy,
   discardRehearsal,
+  extensionPointMethods,
 } from '../index.js';
 
 /**

@@ -13,7 +13,7 @@ import { WAIRON_MAJOR } from '../../src/config/defaults.js';
 // ---------------------------------------------------------------------------
 // mcp_portal.advertiseHostedTools.
 //
-// The hosted data plane's eighteen tools are ADVERTISED by this server and
+// The hosted data plane's twenty-three tools are ADVERTISED by this server and
 // executed by nobody in it: the hosting request orchestrator intercepts them
 // upstream and owns their contracts. The registrations exist so an MCP client
 // can find them, which makes "which ones, and only when hosted" the whole
@@ -23,6 +23,7 @@ import { WAIRON_MAJOR } from '../../src/config/defaults.js';
 
 const HOSTED_TOOLS = [
   'sdd_host_await_approval',
+  'sdd_host_clone_project',
   'sdd_host_commit_project',
   'sdd_host_export_tree',
   'sdd_host_get_approval_status',
@@ -35,6 +36,10 @@ const HOSTED_TOOLS = [
   'sdd_host_policy_evaluate',
   'sdd_host_policy_reconcile',
   'sdd_host_produce',
+  'sdd_host_promote_stage',
+  'sdd_host_stage_export',
+  'sdd_host_stage_import',
+  'sdd_host_stage_prune',
   'sdd_host_withdraw_request',
   'sdd_landscape_get_project_surface',
   'sdd_landscape_list_reachable_project_interfaces',
@@ -44,12 +49,15 @@ const HOSTED_TOOLS = [
 
 const ARGUMENTS_REQUIRED = new Set([
   'sdd_host_await_approval',
+  'sdd_host_clone_project',
   'sdd_host_get_approval_status',
-  'sdd_host_import_tree',
   'sdd_host_initialize_project',
   'sdd_host_pack_impact',
   'sdd_host_pack_install',
   'sdd_host_produce',
+  'sdd_host_promote_stage',
+  'sdd_host_stage_export',
+  'sdd_host_stage_prune',
   'sdd_host_withdraw_request',
   'sdd_landscape_get_project_surface',
   'sdd_landscape_list_reachable_project_interfaces',
@@ -92,11 +100,22 @@ describe('advertiseHostedTools', () => {
     if (root) fs.rmSync(root, { recursive: true, force: true });
   });
 
-  it('advertises the eighteen hosted and landscape entries when hosted tools are on', async () => {
+  it('advertises the twenty-three hosted and landscape entries when hosted tools are on', async () => {
     root = project();
     client = await connect(true);
     const { tools } = await client.listTools();
     expect(hostedNames(tools.map((t) => t.name))).toEqual([...HOSTED_TOOLS].sort());
+  });
+
+  // Clone phase 5: the origin diff is served on the hosted data plane too, where it
+  // reads no path and reaches a source only as hosted:<id> through the record lookup.
+  it('registers sdd_origin_diff on the hosted server as on the local one', async () => {
+    root = project();
+    client = await connect(true);
+    expect((await client.listTools()).tools.map((t) => t.name)).toContain('sdd_origin_diff');
+    await client.close();
+    client = await connect(false);
+    expect((await client.listTools()).tools.map((t) => t.name)).toContain('sdd_origin_diff');
   });
 
   it('advertises none of them on the local stdio server', async () => {
@@ -121,5 +140,37 @@ describe('advertiseHostedTools', () => {
       expect(result.isError, name).toBe(true);
       expect(result.content?.[0]?.text, name).toContain('unavailable outside a hosted request');
     }
+  });
+
+  // Tree transfer by link: the export chooses its delivery, and the import's
+  // archive is optional (without it the tool hands out an upload link).
+  it('advertises the transfer-by-link inputs: delivery on export, an optional archive on import', async () => {
+    root = project();
+    client = await connect(true);
+    const { tools } = await client.listTools();
+    const exp = tools.find((t) => t.name === 'sdd_host_export_tree')!;
+    const imp = tools.find((t) => t.name === 'sdd_host_import_tree')!;
+    const expProps = exp.inputSchema.properties as Record<string, { enum?: string[]; description?: string }>;
+    expect(expProps.delivery?.enum).toEqual(['inline', 'link']);
+    expect(expProps.delivery?.description).toMatch(/32 KiB/);
+    expect(exp.inputSchema.required ?? []).not.toContain('delivery');
+    expect(Object.keys(imp.inputSchema.properties as object)).toContain('archiveBase64');
+    expect(imp.inputSchema.required ?? []).not.toContain('archiveBase64');
+  });
+
+  // Stage transfer: the export names the stage, the number and the delivery; the import's bundle is
+  // optional (without it the tool hands out a stage upload link).
+  it('advertises the stage transfer inputs: stage, number and delivery on export, an optional bundle on import', async () => {
+    root = project();
+    client = await connect(true);
+    const { tools } = await client.listTools();
+    const exp = tools.find((t) => t.name === 'sdd_host_stage_export')!;
+    const imp = tools.find((t) => t.name === 'sdd_host_stage_import')!;
+    const expProps = exp.inputSchema.properties as Record<string, { enum?: string[]; description?: string }>;
+    expect(Object.keys(expProps).sort()).toEqual(['delivery', 'number', 'stage']);
+    expect(expProps.delivery?.enum).toEqual(['inline', 'link']);
+    expect([...(exp.inputSchema.required ?? [])].sort()).toEqual(['number', 'stage']);
+    expect(Object.keys(imp.inputSchema.properties as object)).toEqual(['bundleBase64']);
+    expect(imp.inputSchema.required ?? []).not.toContain('bundleBase64');
   });
 });

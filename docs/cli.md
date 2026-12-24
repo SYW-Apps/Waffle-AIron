@@ -26,7 +26,7 @@ run from the parent (or: make the folder its own repository with `git init` and
 re-run `wairon init` for an independent project).
 
 **What to commit.** All of `.wai/` — the specs, `project.yaml`, `lock.json`,
-`externals/` and `externals.lock.yaml`, vendored packs: the gate reads committed
+`externals/` and `inputs.lock.yaml`, vendored packs: the gate reads committed
 files only (a migration's scratch folder, `.wai/transactions/`, ignores itself).
 The one exception is `.wai/.spec-write.lock`, the short-lived lock every write
 into `.wai` takes so two sessions never lose a write: `wairon init` writes
@@ -185,8 +185,12 @@ warnings as errors (notices are printed and counted, never fatal).
   depends on, or any such call from a method at `intent` or with no narrative,
   is a route the design allows without saying the method takes it. That is the
   `OPEN_ROUTE_CALL` notice, which names each one and never fails `--ci`. A
-  design can stay loose and still see every route its code takes; state the
-  detail where the narrative should be complete. Calls inside helpers are what a
+  design can stay loose and still see every route its code takes to a modelled
+  collaborator; state the detail where the narrative should be complete. Both
+  findings see calls into contract methods only: a call into code no contract
+  declares (a function in a file no spec names, such as a publisher nothing
+  models) is not seen, so their counts are a lower bound, and unmodelled
+  behaviour is the reviewer's to find. Calls inside helpers are what a
   step summarizes, and a collaborator the design does not list at all is
   `UNDECLARED_DEPENDENCY`. Python is read by its signature reader: parameter
   names (in snake_case, so the contract's `documentId` is `document_id`),
@@ -212,8 +216,8 @@ warnings as errors (notices are printed and counted, never fatal).
   and attrs classes, compared with the type's by name in either casing (and,
   in either language, by a field's scalar type: `amount: str` where the spec
   declares `float` is the warning `TYPE_FIELD_TYPE_MISMATCH`, naming both
-  types; an annotation that is a union, a list, a record or a named type the
-  design does not know is not compared): a field
+  types; a collection is compared by kind and by element, a union or a named
+  type the design does not know is not): a field
   may be absent when it has a default or a default factory, is `NotRequired`,
   or sits in a `total=False` TypedDict, and `Optional[T]` alone is nullable but
   required, as in Pydantic v2. `Field(...)` and `Field(default=...)` are required;
@@ -318,15 +322,23 @@ warnings as errors (notices are printed and counted, never fatal).
   see [Using it in GitHub Actions](#using-it-in-github-actions)); a member in
   its own repository adds the root's run to its pipeline or relies on the root
   repository's.
-- **Externals, compared live (advisory: the pin gates).** The gate judges each
-  external against its pin. Then every external the run did not compose is
+- **Externals, compared live (advisory where pinned: the pin gates).** The gate
+  judges each hosted or git external against its pin; a path external (`../x`)
+  is never pinned and is judged from its live producer, so a use it no longer
+  fits fails the build there (adapt the uses — there is nothing to re-pin). Then every external the run did not compose is
   compared with its **live** producer, offline, and printed in its own section:
   `EXTERNAL_LIVE_INCOMPATIBLE` (warning: a used member changed at signature
   level, was renamed — the new name is given — or is gone; it names the specs
   that use it and the fix: adapt the uses, then `wairon externals pin <alias>`),
-  `EXTERNAL_DRIFTED` (notice: the producer moved, nothing used did) and
+  `EXTERNAL_DRIFTED` (notice: the producer moved, nothing used did; a staged
+  external drifts when its stage holds another version than its pin),
+  `EXTERNAL_STAGE_UNKNOWN` (warning: a staged external names a stage its
+  producer's ladder does not have — the stages it has are named; the pin is
+  refused and nothing is compared) and
   `EXTERNAL_LIVE_UNCOMPARED` (notice: the producer could not be read — a git
-  external is never fetched here; `wairon externals status` compares it). These
+  external is never fetched here; `wairon externals status` compares it). A
+  staged external (`stage: staging`) is compared with the version its stage
+  holds now, never with its producer's dev design. These
   findings are **advisory**: printed and counted, but neither the exit code nor
   `--ci` ever decides on them. A family run composes the externals in its reach
   as its gate (`EXTERNAL_INCOMPATIBLE`, error) and gives them no second word.
@@ -410,13 +422,13 @@ warnings as errors (notices are printed and counted, never fatal).
   `CALL_TARGET_UNJUDGED`, a notice: that project's code is not read here. The narrative↔code and
   declared-edge checks read the checker too, so a type-only `ports.ts` barrel,
   `export *`, a port declared in a shared module and a dependency object typed
-  inline realize the calls and edges they carry. And a file importing a technology's package
-  outside the components that bind it — itself, or through a helper module no
+  inline realize the calls and edges they carry. And a file importing an external system's package
+  outside the components that reach it — itself, or through a helper module no
   component maps (followed transitively; the finding names the path) — is
-  `TECH_LEAKAGE_IN_CODE`. A technology's
-  packages are its declared tokens (its name, or its `matches`) plus the common
-  packages wairon knows for it — see [Technologies and their
-  packages](#technologies-and-their-packages). An Adapter's call step to a verb
+  `EXTERNAL_LEAKAGE_IN_CODE` (recoded from `TECH_LEAKAGE_IN_CODE` in 7.0.0). An external system's
+  packages are its catalogue entry's tokens (its `matches`, else its id) and `packages`, plus the
+  common packages wairon knows for it — see [External systems and their
+  packages](#external-systems-and-their-packages). An Adapter's call step to a verb
   of a Portal that declares an out-of-process transport (HTTP, gRPC, a
   database, a bus, a CLI…) is the link the design models: it is never resolved
   to the remote Portal's file, so it never reads as `CALL_ORIGIN_UNRESOLVED`;
@@ -457,11 +469,23 @@ realizes it, in order. A framework handler is green without any design change:
   written as agree: TypeScript's `number` for an int or a float, a date, a
   datetime or a duration as a string, a `Date` or a number, an enum as a string,
   a named scalar as what it holds, and optionality set aside. A union, a named
-  type the design does not know and `any` are not compared. One value where the
+  type the design does not know and `any` are not compared as a scalar. One value where the
   contract declares a list or a set (`ingredients: string` for
   `list<ingredient>`), or a list where it declares one value, is
-  `PARAM_TYPE_MISMATCH` too; `bytes` may be written as a list. The element types
-  of two lists are not compared.
+  `PARAM_TYPE_MISMATCH` too; `bytes` may be written as a list. Collections are
+  compared by kind and by element. Where the contract declares a list, a set or a
+  map and the code annotates a collection of another kind (a set, a map, a dict or
+  a record, or a tuple where a list is declared), it is `PARAM_TYPE_MISMATCH`
+  naming both types; a read-only or abstract sequence (`readonly T[]`,
+  `ReadonlyArray<T>`, a Python `Sequence[T]`) reads as a list. Where both are of
+  one kind their elements (a map's keys and values) are compared the same way,
+  nested collections and named types the design knows included (`ids: number[]`
+  for `ids: list<string>`, naming both). An element that is a union, `any` or
+  `unknown`, or a named type the design does not know, is not compared. A `void`
+  return is not compared either: a contract that declares a value is not
+  reported against a body that returns nothing, and the reverse. A public getter
+  or setter on a class is read as a property (state), not as a verb, so it is
+  never reported as `UNDECLARED_PUBLIC_MEMBER`.
 - **Declare what the framework hands you as wiring.** Name the handles in the
   implementation's `injectedParams` (code linkage: `sdd_update_spec`, no
   re-lock). A name matches with or without its leading `_`, at the start or the
@@ -528,14 +552,67 @@ component whose code is in another language (a Rust member behind a binding) is
 not judged by the TypeScript call graph: it is said once per project and language
 as `CALL_ACROSS_LANGUAGE` (notice), never as an unrealized call.
 
-#### Technologies and their packages
+#### External systems and their packages
 
-`TECH_LEAKAGE_IN_CODE` compares each import's package with the packages of the
-technologies an implementation binds. A design writes the technology the way
-people say it (`postgres`) while the code imports its driver (`pg`), so wairon
-knows the common packages of the common technologies by default:
+An external system is something the design reaches but does not build: a database, a
+vendor SDK, a service, a partner's API, a program it runs. The project lists each in its
+**catalogue** (one `<id>.yaml` file per entry under `.wai/catalogue`, or the folder
+`project.yaml` names with `catalogue:`), and an implementation declares what it uses with
+`reaches: [mysql]`, or `reaches: [postnl@v5]` when the entry lists versions. Add an entry with
+`sdd_set_external_system` (or by writing the file); `sdd_remove_external_system` removes one that
+no implementation reaches. The reaches are design. Of the catalogue, the approval holds the
+match tokens of the entries the project reaches (narrowing them re-opens it), whether such an
+entry is a `runtime` entry (switching to or from it re-opens it too) and the name of a
+shared folder `catalogue:` points at; names, docs links, versions and a shared folder's entries
+are read live, so marking a version deprecated warns without a re-lock. The entries' `packages`
+feed only code findings and are recorded with the analyzer, beside the approval.
 
-| Technology (any of these names) | Packages |
+An entry has an `id` (the name a reach declares), a `name`, a `kind` (`library`, `api`, `partner`,
+`tool` or `runtime`), an optional `docs` link, `matches` (the distinctive tokens the leakage checks police;
+the id when omitted, each at least 3 significant characters), `packages` (the package names its
+code is imported by) and `versions` (each a label with an optional `status` of `current`,
+`deprecated` or `retired` and a `docs` link). An id naming one of the project's own subsystems,
+members or externals is refused: own code is never an external system.
+
+A token matches whole words only. A token splits into parts only at characters that are not
+letters or digits (`google-sheets` is two parts, `readValue` and `oauth2` one each), and its parts
+fused are what it matches. Text splits into identifiers at every character that is not a letter, a
+digit, `_` or `-`, and each identifier into parts at `_` and `-`, where a lower-case letter meets
+an upper-case one, where a letter meets a digit or a digit a letter, and before the last capital of
+a capital run a lower-case letter follows (`POSTNLClient` is `postnl` and `client`,
+`Postgres14Store` is `postgres`, `14` and `store`). A token hits when consecutive parts of one
+identifier fuse to exactly it, or to it followed by a plural s (`MySqlCustomerStore` and
+`my_sql_client` hit `mysql`, `validateJWTs` hits `jwt`); a token of two or more parts also hits as
+many consecutive identifiers equal to its parts (the prose "Google Sheets" hits `google-sheets`). A
+fusion never crosses identifiers otherwise, and each surface (an id, a name, a description, a
+dependency) is matched on its own: "the user's entry" never hits `sentry`, `synchronous` never
+hits `chrono` and `postgresql` never hits `postgres`, so list every spelling a system goes by in
+its `matches`. Text and tokens are compared after Unicode NFC normalization.
+
+The matcher has two blind spots, both closed the same way, by listing the spelling in `matches`.
+Adjacent acronyms fuse into one part, because nothing marks where one capital run ends and the next
+begins: `AWSSQSQueue` is `awssqs` and `queue`, so it never hits `sqs`, and `AWSEC2Client` is
+`awsec`, `2` and `client`, so it never hits `ec2` (nor `aws`). And the last part of a token of
+several parts that the text glues to another word with a hyphen is no identifier of its own:
+`socket.io-client` never hits `socket.io`. An entry whose code is spelled that way lists
+`awssqs`, `awsec2` or `socket.io-client` in its `matches`.
+
+Every kind but `runtime` is a swap seam. A `runtime` entry records a working library the whole
+codebase uses and never swaps — an async runtime, serialization, date and time, logging, a test
+framework (`tokio`, `serde`, `async-trait`, `System.Text.Json`). Any component may reach one,
+and it is never policed: no `EXTERNAL_LEAKAGE`, `EXTERNAL_NAME_IN_CONTRACT`,
+`EXTERNAL_ON_LOGIC_COMPONENT` or `EXTERNAL_LEAKAGE_IN_CODE` finding names it, and it counts toward
+no `reachers` measure. Listing it in `reaches` documents the stack. That holds on an
+abstraction too: a runtime library the declaration itself uses (`async-trait` on a Rust trait) may
+stand in the abstraction's `reaches` and is no behaviour, while any other reach there, and one the
+catalogue lacks, is `ABSTRACTION_HAS_BEHAVIOUR`.
+
+`EXTERNAL_LEAKAGE_IN_CODE` compares each import's package with the packages of the systems an
+implementation reaches. A design names the system the way people say it (`postgres`) while the
+code imports its driver (`pg`), so wairon knows the common packages of the common systems by
+default (matched by the entry's id or name):
+
+| External system (any of these names) | Packages |
 | --- | --- |
 | `postgres`, `postgresql`, `pg` | `pg`, `postgres`, `pg-promise`, `@neondatabase/serverless`, `@vercel/postgres` |
 | `mysql`, `mariadb` | `mysql2`, `mysql`, `mariadb` |
@@ -545,16 +622,23 @@ knows the common packages of the common technologies by default:
 | `kafka` | `kafkajs`, `node-rdkafka` |
 | `rabbitmq`, `amqp` | `amqplib`, `amqp-connection-manager` |
 
-An HTTP client (`fetch`, `axios`, `got`, `undici`) is never a technology — it is
-how an Adapter reaches anything — so no entry names one. To extend the list,
-write the technology as `{ name, matches }` (each `matches` token is a package
-too), or have a pack contribute `technologyPackages: { <technology>: [<package>,
-…] }`.
+An HTTP client (`fetch`, `axios`, `got`, `undici`) is never an external system — it is
+how an Adapter reaches anything — so no entry names one. To extend the list, give the entry
+`matches` or `packages` (each is a package too), or have a pack contribute
+`externalSystemPackages: { <entry id>: [<package>, …] }`.
 
-A package of a technology that **no** implementation binds is reported too:
-the code uses a technology the design never placed, so every importer is
-outside its (missing) home. Bind it on the data-layer component that owns the
-vendor call (`technologies: [redis]`), and that component becomes its home.
+A package of a system that **no** implementation reaches is reported too:
+the code uses a system the design never placed, so every importer is
+outside its (missing) home. Reach it on the data-layer component that owns the
+vendor call (`reaches: [redis]`), and that component becomes its home.
+
+**Coming from wairon 6.** An implementation's `technologies` are retired: `wairon upgrade` and
+`wairon doctor --fix` rewrite each into a reach of a catalogue entry (written into the catalogue
+with kind `library`, for its author to confirm, or proposed when `project.yaml` names a shared
+catalogue folder) or drop it when it names the project's own code, a language or a platform
+capability. `wairon doctor` lists what is still to retire. A `TECH_*` severity or allow is moved
+to its `EXTERNAL_*` code by `wairon doctor --fix` (the allows) and the same repair re-keys
+`rules.sddRuleSeverity` with its reason.
 
 ### `wairon generate [--target <name>] [--domain <id>] [--domains <ids>] [--root] [--family] [--no-prune] [--global] [--dry-run]`
 Reconcile the generated guides, skills and context, and — only when the project
@@ -582,11 +666,19 @@ member's agents by reference (`delegatesTo: <alias>::<agentId>`) instead of
 copying them, and a brief for `<alias>::<agent>` composes at the member's own
 root. `--family` also generates each member's own layer, in its own root.
 
-### `wairon lock [-y, --yes] [--subsystem <id>]`
+### `wairon lock [-y, --yes] [--all]`
 Review and approve the design. Validates the spec tree **as if complete** (full
 strictness, no draft-status relaxation) and — only if the **design** passes —
 records the current tree as approved and refreshes this project's generated
 outputs (agent files only when `rules.materializeAgentFiles` is on).
+
+**A human's lock, and an agent's.** This command is the human's lock: it records
+your git identity as the approver. An agent locks through `sdd_lock` instead,
+after the approval its settings ask for (see `wairon review` and
+`wairon approval` below), and the record it writes names the agent as the
+approver and reads **unratified**: no human stands behind it yet. Running
+`wairon lock` on the same design ratifies it. `wairon lock-check
+--require-human` holds an unratified approval in CI.
 
 **It approves; it does not change statuses.** No spec's `status` is rewritten:
 approval lives in `.wai/lock.json`. Implementation gates on that approval —
@@ -601,7 +693,7 @@ included, with the draft-related warnings CI waives counted apart), or that it
 would pass. Run `validate --ci` until it passes before asking someone to
 approve a design meant to be finished. Re-running it when nothing it records moved
 keeps the record on file — its `lockedAt` included — so `.wai/lock.json` stays
-unmodified; a change of approver, verdict or member pin writes a new record. A
+unmodified; a change of approver or verdict writes a new record. A
 new wairon release writes nothing by itself: when its built-in design rules are
 the same as the ones the record was taken under (the record's `gateParts.release`
 is unchanged), the approval simply still matches and the record — its release
@@ -656,7 +748,7 @@ was taken in, each spec's approved status recovered from its digest — and
 A **format-2** record (written before code linkage left the approval) still passes
 `lock-check` while nothing it covered moved. `wairon upgrade` re-expresses it
 as format 3 in place — before any other step touches a spec — keeping
-`lockedAt`, `lockedBy`, the results and the member pins, and recording
+`lockedAt`, `lockedBy` and the results, and recording
 `reexpressed: { at, fromAlgorithm, fromReading, by }`. When no spec file moved
 but the record still does not match, what moved is the **gate** it was judged
 under — the design rules of a newer wairon release, the project's rule tuning,
@@ -689,17 +781,8 @@ a human is actually answering:
   + sdd_core/spec_index/.index.yaml
 ```
 
-`--yes` skips the confirmation (for CI). `--subsystem <id>` *re-approves* one
-subsystem of an approved design: the identity a lock certifies is always the
-whole design's, so it is refused as a first approval (run `wairon lock`), and
-refused whenever a spec outside the subsystem — or an input the identity covers
-besides the design (rule tuning, packs, network, a pin, a member's approval,
-the release) — moved since the approval; when it passes, the rest stays approved
-exactly as it was, and the record is the one a full lock would write. A
-member project's subsystem (`--subsystem payments_svc::payments` at a parent) is
-refused: a member's subsystem is approved at the member's own root
-(`wairon lock --subsystem payments` in its folder), then the parent locks to pin
-its new approval. When
+`--yes` skips the confirmation (for CI). `--all` lists every changed spec in the summary instead of summarizing a long list. A lock always approves the whole design: there is no scoped lock, and no flag forces one past another branch's review.
+When
 nothing changed, `lock` leaves the approval on record as it is — its `lockedAt`
 and restamp trace — and `.wai/lock.json` untouched by that run; only evidence
 recorded *beside* the approval (the code results, the design counts, gate parts
@@ -711,16 +794,89 @@ or packs moved, it prints the inputs it records — projectType, each rule
 severity override, the selected packs, a declared network, `composition` — so
 the tuning you approve is shown, not only digested.
 
-**In a family, lock bottom-up.** A parent's record pins each member's approval,
-so lock every member that is not approved at its own root first, then the
-parent: three projects cost three locks. A parent locked first records the
-member as drifted, its `lock-check` fails until the member re-locks, and it
-must lock again to pin the new approval — `lock` warns before it writes when a
-direct member is not covered by its own approval.
+**In a family, each project locks at its own root.** A project's approval covers its own design and its own policy only: a parent's record names no member, and a member re-locking never moves its parent. A member that is not approved is no reason to lock it first, unless the parent sets `composition.requireApprovedMembers`, which makes it a debt the parent reports (see *Inputs* below). `wairon lock` reads each member's own committed lock and writes nothing below the project it runs in.
 Another approver locking an unchanged design records their own approval. A shell
 with no terminal and no `--yes` writes nothing.
 
-### `wairon lock-check [--strict]`
+### `wairon review [approve | ignore <n...> --review <at> [--reason <text>] [--undo]]`
+Without an action, show what the human is asked to look at: the specs added,
+changed and removed since the baseline (your last approval or lock, named with
+its time and approver), the approval settings in force (the review gate and the
+review round cap among them), the latest agent review with its recorded time, its
+round and kind, its verdict under the review gate and its findings, the review
+series, and whether the design as it stands is approved already and what is still
+missing before an agent may lock. Each finding is numbered by its stored position,
+from 1 (security findings first, then by severity), and shows its series id
+(`R<round>.<n>`), its severity (`note`, `warning`, `error` or `critical`),
+a `security` tag when it concerns security, its reference, whether it is new or a
+recurrence, and, once ignored, who ignored it, when, why, and whether the ruling
+was carried from the previous review onto the identical finding. An ignored
+finding keeps its number. When open findings at or above the review gate block
+approval, the review prints the exact command that ignores them.
+
+While agent review is on, the review also prints the **review series**: the agent
+review rounds of the design since its last lock. Each round is `full` (the
+whole change), `delta` (the ledger and the specs changed since the round
+before) or `sweep` (the whole change cold once more, owed after a delta round
+approves). The series block names its rounds against the round cap, the round
+owed next and what it reads, the specs changed since the latest round, and its
+**ledger**: every finding of the series with its id, the first and latest round
+that reported it, its status (`open`, `ignored` by you, or `settled` when no
+later round reported it), its severity and reference. When the series stops
+converging (it reached the round cap, or its blocking findings did not fall for
+two rounds) the review says why: the agent starts no other reviewer and brings
+the ledger to you, and the decision is yours: more rounds (raise
+`--review-rounds`), fixing chosen findings, ignoring the rest and approving, or
+checking chosen findings by hand. A stop is a signal, never a refusal.
+
+`wairon review ignore <n...> --review <at> [--reason <text>]` ignores findings of
+the agent review recorded at `<at>`, by the numbers `wairon review` shows (a false
+positive, say); `--undo` restores them, so they are open again. `--review` is
+required: it is the recorded time `wairon review` prints beside the review and in
+the ignore command, so a number never lands on a different finding. The core
+refuses, writing nothing, when no agent review is stored, when the design moved
+since it, when a newer review replaced the one named, or for a number the review
+does not hold; the command exits 1 on a refusal. After a ruling it prints each
+finding ignored or restored, the review's verdict under the gate, and whether the
+design may now be approved and locked. An agent reviewer never sends a ruling:
+rulings are the human's.
+
+`wairon review approve` approves the design as it stands: it records your git
+identity against the design's approval identity, nothing else (no validation, no
+lock). While agent review is on, it is refused while the agent review of this
+design names an open finding at or above the review gate; the refusal names each
+such finding and the `wairon review ignore` command for them. The dev page's Approve
+button does the same. An approval covers exactly the design it was given for: a
+spec that moves afterwards makes it count for nothing, and the agent's lock
+refuses until the design is approved again. The agent then locks it with
+`sdd_lock`, or you lock it yourself with `wairon lock`.
+
+### `wairon approval [--by human|agent] [--agent-review on|off] [--review-gate warning|error|critical] [--review-rounds <n>] [--notify on|off] [--machine] [--reset]`
+Show or change the approval settings: who approves before an agent may lock
+(`human`, the default, or `agent`), whether an approving agent review of the
+design comes first (`--agent-review on`; a reviewer with fresh context records it with
+`sdd_review`, by the `sdd-review` skill), and the review gate (`--review-gate`):
+the lowest severity whose open findings in the agent review block approval
+(`error` by default; `note` is never a gate, it would block approval on wording),
+the review round cap (`--review-rounds`, a whole number of at least 1, 5 by
+default): how many rounds a review series runs without approving before it stops
+and the agent brings its ledger to you (a value that is not a whole number of at
+least 1 is refused, naming it),
+and the desktop notification (`--notify`, on by default): while an agent waits
+for your approval with `sdd_await_review` and your approval is the one piece
+missing, it shows one desktop notification per wait, linking the dev page when
+one runs. A hosted server never shows one.
+With no flags it prints each setting with the level it came from. The settings
+live in `~/.wairon/approval.json`
+(`WAIRON_CONFIG_DIR` names another folder), never in the repository: a
+per-project override on this machine, or with `--machine` the default for every
+project on it. A setting not named stays; `--reset` drops the level's override
+first, so a setting not named falls back to the wider level. Under approver
+`agent` the locks read unratified until a human locks the same design. The
+`wairon dev` header shows the same two settings, each with the level it came
+from.
+
+### `wairon lock-check [--strict] [--require-human]`
 The **merge gate**. One question, one exit code: *is the design in this working
 tree the design that was approved?* It compares the tree's gate identity against
 the one recorded in `.wai/lock.json` **as it is in the working tree**. In CI that
@@ -737,7 +893,8 @@ record counts too, so commit it before you rely on a local pass.
 | `.wai/project.yaml` missing while an approval is on record | **fail (1)**, naming the file | **fail (1)** |
 | a member project's own approval does not cover it (spec changes, inputs that moved, a record that predates recorded inputs) | **fail (1)**, in the member's own terms | **fail (1)** |
 | a member project was never approved by anyone | pass, naming it as *not gated* (0) | **fail (1)** |
-| only a member's own approval moved (it re-locked) | **fail (1)**, naming the member: re-lock here to pin its new approval | **fail (1)** |
+| only a member's own approval moved (it re-locked) | pass (0): the root records nothing about it | pass (0) |
+| a build input is owed (an unpinned git or hosted external, a use beyond its pin, an unrecorded pack) | **fail (1)**, naming it and the command | **fail (1)** |
 
 **What plain `lock-check` guarantees:** that a *committed* approval still covers the
 design, and that no member project carries unapproved changes. Nothing more: a
@@ -747,55 +904,15 @@ pull request* — passes, because it reads exactly like one that never opted in.
 `strict: true`) once the project has been locked: then a missing record, or a
 member nobody ever approved, fails.
 
-**Members.** The gate identity pins each direct member's *recorded* approval, so
-the root reads every member project's own approval at its own root too. A member
-whose specs moved past its own approval fails the root's check — run `wairon lock`
-in that member's folder. A member that re-locked is expected (its own approver
-signed it off), and the root is judged by whether its pin of the member is still
-the member's approved one: after a member re-locks it is not, and the verdict says
-exactly that — no own spec moved, run `wairon lock` here to pin the new approval.
-A member whose release stamp `wairon lock` only *refreshed* (a restamp) has not
-re-approved anything: the root pins the subject of the member's human approval,
-which the restamp keeps (`restamped.subject`), so a family carries an upgrade
-over at every root without one re-approval.
+**`--require-human`** also fails an approval no human stands behind: a lock an agent took under approver `agent` (see `wairon approval`) reads unratified, and the check refuses it, naming the command, until a human runs `wairon lock` on the same design. Without the flag an unratified approval passes like any other.
 
-**Upgrading wairon never stales an approval by itself.** A lock records each
-input of its gate identity on its own (`gateParts`: the design, this release's
-built-in rules, the project's rule tuning, its packs, the network declaration,
-`composition`, consumed contract pins, members' approvals). When only the
-release's built-in rules moved — the approved design and every input the project
-decides are as approved — the approved design is **re-validated under the new
-rules in the same command**: clean at the `--ci` standard (no error, no warning
-but the draft-related ones `--ci` waives; notices never count) the approval
-*carries over* and nothing is written — `lock-check`, `status`, `sdd_get_status`,
-`validate` and the family view all say *approved under <old>, re-validated under
-<new>: still approved*, and one `wairon lock` refreshes the record's release
-stamp (`restamped`) without asking for a re-approval. When the new release
-changed no built-in rule at all, there is nothing to re-validate: the approval
-holds as it is, and `lock-check`, `status` and `validate` say so in one notice
-(*approved under wairon <old>; this release (<new>) judges the design by the same
-rules*). If the new rules find
-errors or warnings, the approval is stale for exactly those: *the new release
-finds N issue(s) in the approved design: …*. The project's own rule tuning,
-packs, network and pins stay in the identity: changing one still stales the
-approval, and the verdict names the input that moved (*the network declaration*
-after `wairon network declare`). Only a record that *proves* the project's own inputs unchanged
-carries over. A record from before gate parts (every record written before wairon recorded them) cannot — its rule tuning, packs and pins are only inside its digest — so
-it never carries over automatically: it is stale with one sentence, *approved
-under <old> before wairon recorded its inputs separately — re-lock once to record
-them; later upgrades then carry over*, and `wairon lock` takes a real approval
-(never a restamp). The same holds for gate parts that do not break down the
-`stateId` beside them (they are ignored, with a notice; when the identity still
-matches, `wairon lock` rewrites them keeping the approval), and for a release
-stamp that is no wairon version or is *newer* than the running wairon when the
-identity no longer matches — a record *written by a newer wairon* is never
-re-judged by an older one. When the identity still matches, the identity
-decides: the approval holds, and every surface (`lock-check`, `status`,
-`sdd_get_status`, `validate`) reports the stamp as a notice (`its release stamp
-"banana" is no wairon version`, `… says wairon 9.9.9 took it, a newer release than
-this one`); `wairon lock` replaces it with the running release. A matching
-record that carries no gate parts at all gets the same notice `{}` gets, and
-`lock` rewrites them. A `lock.json` that names one key twice (what a careless
+**Members.** The approval covers the project's own design and policy only, so the root records nothing about its members. `lock-check` passes when the root's own record is approved, no build input is owed, and each member project's own approval holds at its own root, read from its last committed lock. A member whose specs moved past its own approval fails the root's check: run `wairon lock` in that member's folder. A member that re-locked changes nothing at the root. A path external (`../x` declared under `externals`) is not a member: it is read live and judged for validity only, never as an approval.
+
+**Inputs.** What the build consumes is recorded in `.wai/inputs.lock.yaml`: the pin of each git or hosted external, a part's parent, and the packs as they resolve. A path external is read live and never pinned. The lock owes an input when an external is not pinned, a use goes beyond its pin, or a selected pack is not recorded; an owed input fails `lock-check` and is reported beside the approval, never inside it. `wairon lock` refreshes only what is owed, records the packs, then approves; it never moves a pin that is up to date.
+
+**Upgrading wairon never moves an approval.** The approval is the sha256 of the project's own design and policy (its design, rules, composition, network and selections), so a new release, a re-pin or a member's re-lock never re-opens it. A record from wairon 6 is moved by `wairon upgrade`, which carries the approval when it can prove the design, rules, composition and network unchanged and otherwise keeps the old identity, so the record reads stale until one `wairon lock`. A lock record or `externals.lock.yaml` of the earlier form is refused with *run `wairon upgrade`*; a tree written by wairon 5 is first moved with `npx wairon@6 upgrade`.
+
+A `lock.json` that names one key twice (what a careless
 conflict resolution leaves) cannot be read, like one with conflict markers.
 
 **What the identity covers, and what it leaves out.** The project's own *design*
@@ -941,10 +1058,107 @@ jobs:
       - run: wairon validate --ci
 ```
 
+**The gate itself needs no history; a review does.** `lock-check` and
+`validate --ci` compare digests, so a depth-1 checkout (the default of
+`actions/checkout`) gates as fully as a full one. What reads the commit that
+wrote `.wai/lock.json` is the review: which fields of a changed spec moved, a
+regroup paired as one "moved and changed" line, and a spec no one edited that
+only reads differently under a newer wairon. In a shallow checkout `status` and
+a review say so instead of guessing ("this checkout's history is cut before the
+commit that wrote .wai/lock.json"); set `fetch-depth: 0` on the checkout of a job
+that reviews the design to have them:
+
+```yaml
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the review reads the commit that wrote .wai/lock.json
+```
+
 **A failing job does not block a merge on its own.** A workflow can only fail;
 making a failing job stop a merge is a branch-protection / ruleset setting on
 your repository ("Require status checks to pass" → add this job). No workflow
 can declare that for itself.
+
+### `wairon promote <stage> [--revert <n>] [--dry-run] [--reason <text>] [--search <folder...>]`
+Promote a stage of a **git-less** project. Stages are the ladder in `.wai/project.yaml` (dev, then the
+stages above it). Dev is where specs are locked; promoting `<stage>` puts dev's approved design (when
+`<stage>` is the first above dev) or the version of the stage below into `<stage>` as a version of its
+own, kept in the project's stage store. Refused unless dev's lock holds, is final under the approval
+setting and owes no input, and no path external reads dev live. A promotion that would break a consumer
+pinning this project is refused; `--reason <text>` promotes past it and keeps the reason with the
+version. `--revert <n>` puts back a version the stage held before; `--dry-run` judges and answers
+without writing; `--search` names folders to read for consumers. When the stage already holds the
+release it says so and writes nothing. With git a stage is a branch: promote by a pull request gated
+with `wairon stage check`.
+
+### `wairon stage check|versions|prune|export|import`
+- `wairon stage check <stage> [--by human|agent] [--search <folder...>]` — the CI gate on a stage
+  branch: may this commit be (or was it rightly) merged into the stage. Prints the report (release key,
+  what holds the stage below, problems, files a hotfix merge left over, the consumer impact when one was
+  judged) and exits non-zero when it fails. `stage check dev` is the fast-forward guard alone.
+- `wairon stage versions` — every stage with the version it holds and its versions, newest first. A
+  read: it fetches nothing.
+- `wairon stage prune <stage> <version...>` — remove git-less versions the stage does not hold now.
+- `wairon stage export <stage> <version> <file>` — write one git-less version, with its design archive,
+  to a file.
+- `wairon stage import <file>` — put an exported version back into its stage's folder; `wairon promote
+  <stage> --revert <n>` then puts it back into the stage.
+
+### `wairon checkpoint [name] [--keep]` / `wairon checkpoint list` / `wairon checkpoint remove <name>`
+Dev's history where no git holds it. A checkpoint is a named copy of dev's design (its specs, catalogue,
+`project.yaml`, lock record and inputs) that `wairon reset` can put back. Checkpoints are for **git-less**
+projects (and hosted ones): in a git repository `wairon checkpoint` refuses, because a checkpoint is a
+commit there.
+- `wairon checkpoint [name] [--keep]` — take a checkpoint, kept in `.wai/.local/checkpoints/` (hosted: the
+  server's store). The name is lowercase letters, digits, `.`, `_` and `-`, starts with a letter or digit,
+  is at most 64 characters, and is neither `list` nor `remove` nor a Windows device name (`con`, `nul`,
+  `com1`, …). Without a name it is the UTC time as `YYYYMMDD-HHMMSS`, with `-2`, `-3`, … added when one
+  holds that name already; a name already taken refuses. A family root's checkpoint also holds every
+  project member's design, so one reset brings the family back together; a part, or a member stored inside
+  its parent's root, refuses and names the root to checkpoint. Prints the checkpoint, each project it holds
+  with its design digest, and the checkpoints the cap removed. Unkept checkpoints beyond `history.checkpoints`
+  in `project.yaml` (default 10) are removed, oldest first; `--keep` keeps this one until it is removed,
+  outside the cap.
+- `wairon checkpoint list` — every checkpoint, newest first: its name, whether it is kept, when and by whom
+  it was taken, and the projects it holds. A read.
+- `wairon checkpoint remove <name>` — remove one checkpoint, kept or not. An unknown name refuses and
+  names the checkpoints there are.
+
+While the checkout is attached to a hosted project (`wairon remote attach`), each of these acts on that
+project on the instance. The MCP tool `sdd_checkpoint` does the same (take, list or remove).
+
+### `wairon reset <checkpoint | stage@version> [--discard] [--dry-run]`
+Reset dev's design to a checkpoint (its name) or a released version (`<stage>@<number>`, for example
+`prod@3`; dev itself holds no versions). It replaces the specs, the catalogue, the policy fields of
+`project.yaml` (project type, rules, composition, network, pack selections, catalogue folder), the lock
+record and the inputs (`inputs.lock.yaml` and the pinned snapshots); the rest of `project.yaml` (stages,
+history, externals, members, settings) stays dev's. The lock record comes with the design, so no new
+approval is owed. For a family root every project member is reset too, all or nothing: when one cannot
+be, nothing is written. Resetting a family root to a released version takes each member's newest version
+with the release key the root's version recorded.
+
+Refused, naming the fix, when:
+- dev (for a family root, any member) holds changes no checkpoint holds: take a checkpoint first, or pass
+  `--discard` to drop them;
+- the source's project id, parts or specs folder differ from dev's;
+- an alias the source uses is declared differently in dev's `project.yaml` (missing, another source, another
+  stage or another `use` list);
+- the source is not there (an unknown checkpoint, a stage the ladder lacks, a version the stage's folder
+  no longer holds: put it back with `wairon stage import`), or a checkpoint holds another family than dev's;
+- the project is a part or a contained member (reset the root), or lies in a git repository.
+
+`--dry-run` judges the reset and prints what each project would be reset to, and under it which specs the
+reset would add (`+`), change (`~`), remove (`-`) or move (`>`, a spec of the same kind and id at another path),
+dev as it stands being the baseline; it writes nothing. It is not
+refused for changes no checkpoint holds: it says the reset would discard them. With git a
+reset is a hotfix branch cut from the released version's stage-branch commit. A production fix without
+git: take a checkpoint, reset to the released version, fix, lock, promote, then take a checkpoint of the fix
+(or pass `--discard`), reset to the first checkpoint, and make the fix again in dev. The MCP tool `sdd_reset_dev`
+does the same, with a `dryRun` option.
+
+A git-less project also keeps a log of its locks, checkpoints and resets in `.wai/.local/history.jsonl`.
+In `project.yaml`, `history.log: false` turns it off and `history.logEntries` (default 200) keeps the
+newest entries; `history.checkpoints` (default 10) is the cap above.
 
 ### `wairon doctor [--fix] [-y, --yes] [--global]`
 Health check: flags stale generated guides/skills, an unregistered MCP server,
@@ -1296,11 +1510,16 @@ method are never rewritten; they are listed as mentions.
 It refuses, writing nothing: a component that does not exist, one in another
 project (rename it from that project's root), a method the component does not
 declare, a name a moving contract already declares or retired, and a new name
-that is not an identifier in the tree's method casing (snake_case in a Rust or
-Python tree, camelCase in a TypeScript one), that is longer than 64 characters
-or starts with a digit, or that the target language reserves for a method
-(`constructor` in TypeScript, `fn` or `type` in Rust — the refusal names the
-language and offers an alternative). A contract that implements another
+that is not an identifier in the project's method casing (`rules.naming.methods`
+when set, else the casing most of its own contract method names use — snake_case
+in a project whose contracts are snake_case, camelCase in one whose contracts
+are camelCase; the target language never decides it), that is longer than 64
+characters or starts with a digit, or that the target language reserves for a
+method, judged as that language's code spells it (`constructor` in TypeScript,
+`fn` or `type` in Rust, `Match` in Rust as `match` — the refusal names the
+language and offers an alternative). An implementation that declared no symbol
+is pinned to the old name as the spec stored it; a lookup accepts it as written
+and rendered in the file's language (`add_parcel` in a Rust file). A contract that implements another
 project's extension point takes its method names from that producer, so its
 casing is not judged. The MCP twin is `sdd_rename_method` (with `dryRun`). The
 next `wairon lock` approves the rename.
@@ -1381,6 +1600,12 @@ content — `as:` only asserts it (a contradiction is `MEMBER_KIND_MISMATCH`):
   generated and briefed with this project's agents. It holds only a specs folder
   — plus, when it is not contained, a `project.yaml` holding just
   `partOf: { project: <parent id>, path: <parent root> }`.
+  A path written while authoring from this project's root (`sourcePath`, a
+  method's, `simPath`, `bindings`) is read from that root, as every path,
+  finding and brief here shows it, and is stored in the part's own files
+  relative to the part's folder, so the part opened on its own resolves the
+  same file. When a planned file is missing from this root but exists under the
+  part's folder, `SOURCE_FILE_PLANNED` names the path to write instead.
 - A **project** is an independent boundary: its tree declares an id, holds an L0
   or carries a lock. It is reached only as `alias::name` through its L0 exports,
   judged by its own gate and locked at its own root. A project contained in this
@@ -1401,7 +1626,14 @@ A git member is pinned at a full commit; it is read from the fetch cache
 once fetched. A git part is read-only here — change it in its own repository,
 then move the pin with `wairon member update`. An uncached git part offline is
 `PART_UNAVAILABLE`; an uncached git project falls back to its pin and is
-`EXTERNAL_CHECK_UNAVAILABLE` — never a pass. Every cross-project reference is
+`EXTERNAL_CHECK_UNAVAILABLE` — never a pass. A declaration that is itself
+invalid — a malformed `use`, an alias outside the grammar, an unknown `as`, a
+git source without its full commit, a missing, unparseable or doubled source,
+an absolute path, the wairon-5 long-form `path` (`wairon upgrade` rewrites
+it), an alias also declared under `externals` — is `MEMBER_DECLARATION_INVALID`
+(error): the member is not followed, so the lock and a family promotion refuse
+until it is fixed. An inner `..` is `PROJECTPATH_ESCAPE`, and a `hosted:`
+source asserted `as: part` is `MEMBER_KIND_MISMATCH`. Every cross-project reference is
 `alias::name`: the alias is one of the referring project's project members or
 declared `externals`, the name a public name in that project's L0 export table.
 An id without `::` is local — a part's subsystems included.
@@ -1475,10 +1707,10 @@ widen it (`EXPORT_WIDENS_AUDIENCE`).
 | `wairon member add <alias> <source> [--project] [--description <text>] [--report]` | Create a member at `<source>` (`path` inside this project, `../<name>` — a sibling checkout ONE level up, any deeper climb refused — or `git-url[#commit]`) and declare it by the shorthand; `--report` prints what it would create, refused exactly as the write would be, and writes nothing. A **part** by default: a specs folder (and, outside this project, its `partOf`). With `--project` a project: its `project.yaml` declaring `<alias>` as its id and its L0, each only when absent. A git member is never scaffolded: it is pinned at the commit given, else the default branch head, and its content decides what it is. A git project is read from outside its family, at audience `instance`: one whose L0 exports its names only more narrowly (`project`, `department`) is refused, naming the audience it exports at and the one it is read at — widen the producer's export, or make it a path member. Then pin it (`wairon externals pin <alias>`), and a pin of a name exported too narrowly says so instead of calling it gone |
 | `wairon member promote <alias> [--id <id>]` | Make a part an independent project **in place**: its id, an L0 exporting exactly what this project uses of it, references across the new boundary respelled `alias::name` (`<parent id>::name` the other way), the parent declared as its external, pins on both sides. Refused for a part fetched from git, a trustedLink that would cross the boundary, a component used across it that its subsystem does not publish, or an id already taken |
 | `wairon member demote <alias> [--home <subsystem>] [--packs adopt\|drop]` | Make a project member a part **in place** — promote's inverse: its own metadata goes home (as `internalize` sends it), its L0, lock and pins end, references across the old boundary become local ids. Refused while another family project consumes it, or for a member fetched from git |
-| `wairon member update <alias> [--ref <ref> \| --commit <sha>] [--report]` | Move a git member's pinned commit to its ref's head (or the ref or commit given), printing the spec files it adds, changes and removes; `--report` writes nothing. The only way a git member's content changes; this project's lock reads stale until re-locked when the content moved |
+| `wairon member update <alias> [--description <text>] [--ref <ref> \| --commit <sha>] [--report]` | With `--description`, set (empty clears) any member's description, kept exactly as given and outside the approval; alone it moves no pin. Else move a git member's pinned commit to its ref's head (or the ref or commit given), printing the spec files it adds, changes and removes; `--report` writes nothing. The only way a git member's content changes; this project's lock reads stale until re-locked when the content moved |
 | `wairon member move <alias> <path>` | Move a contained member's directory and point its `members` entry there (a legacy L1 mount is moved into `members` first) |
 | `wairon member attach <alias> <path> [--description <text>]` | Make the **existing** project at `<path>` a member, keeping its L0, subsystems, packs and lock; its id is declared when it only defaulted one (the id its lock approved, else its effective id). `<path>` reads as `member add` reads a location: inside this project, or a sibling with a leading `../`. Refused when its id collides with a family project's, and for any other path out of this project (`not-contained`) |
-| `wairon member detach <alias> [--widen]` | Take a member out of the family: this project and every family consumer reach it as an external by `source.path`, this project's pinned. Refused (`audience-too-narrow`, each export named with its users) while a family project uses a name the member exports only to the family; `--widen` instead widens exactly those used exports to `instance` in the member's L0, each shown in the plan |
+| `wairon member detach <alias> [--widen]` | Take a member out of the family: this project and every family consumer reach it as an external by `source.path`, read live by `source.path`, never pinned. Refused (`audience-too-narrow`, each export named with its users) while a family project uses a name the member exports only to the family; `--widen` instead widens exactly those used exports to `instance` in the member's L0, each shown in the plan |
 | `wairon member adopt <alias>` | Make this project's external found by path a member again — detach's inverse. Its source reads as `member attach` reads a location: inside this project, or a sibling with a leading `../` (a sibling member is composed live like a contained one, never pinned) |
 | `wairon member rename-alias <old> <new>` | Rename one alias of this project (a member or an external) and respell this project's references through it; no member or sibling changes |
 | `wairon member internalize <alias> [--into <subsystem>] [--packs adopt\|drop] [--export <name>…]` | Fold a member into this project's own specs folder. A **part** is a storage move: its subsystems move in and nothing else changes. A **project** is demoted first — its own metadata goes to a home (its L0 vision onto the `--into` subsystem, its boundaries, requirements and databases into this L0, its language, profile and depth onto the moved subsystems, its members and externals into this configuration, its packs adopted or dropped), what has no home (its lock, pins, derived outputs) is deleted and listed, and every family project that consumed it is re-pointed here |
@@ -1610,23 +1842,27 @@ its `sdd_validate_tree` answer, with an `OLDER SERVER` banner (`olderServer` in 
 content, where the tool has one). Fix it by updating or removing the old install (`where wairon` on Windows,
 `which -a wairon` elsewhere), then reconnect the assistant.
 
-The local server offers 58 tools:
+The local server offers 68 tools:
 
 | Group | Tools |
 |-------|-------|
 | Topology (read) | `listAgents`, `getAgent`, `listDomains`, `validateTopology`, `getProjectConfig` |
 | Authoring | `sdd_initialize_system`, `sdd_add_subsystem`, `sdd_set_public_interfaces`, `sdd_add_component`, `sdd_define_interface`, `sdd_set_endpoints` (dry run), `sdd_write_narrative`, `sdd_add_type` (dry run), `sdd_add_group` (dry run), `sdd_update_spec` (dry run, search), `sdd_delete_spec` (dry run, force, search) |
 | Reading and checking | `sdd_get_spec`, `sdd_get_status`, `sdd_validate_tree`, `sdd_search_specs` (where is X designed, which spec holds this file or symbol), `sdd_find_references` (who uses X, what breaks if it changes) |
-| Renames and moves (in this tree) — each with `dryRun` | `sdd_rename_component`, `sdd_rename_method`, `sdd_rename_param`, `sdd_rename_type`, `sdd_rename_field`, `sdd_rename_spec` (a contract or an implementation on its own), `sdd_move_methods`, `sdd_move_spec` (a component or a type to another subsystem) |
-| Members | `sdd_add_member`, `sdd_move_member` |
+| Renames and moves (in this tree) — each with `dryRun` | `sdd_rename_component`, `sdd_rename_method`, `sdd_rename_param`, `sdd_rename_type`, `sdd_rename_field`, `sdd_rename_spec` (a contract or an implementation on its own), `sdd_move_methods`, `sdd_move_spec` (a component or a type to another subsystem), `sdd_derive_params` (structured params from prose signatures; dry run by default) |
+| Members | `sdd_add_member`, `sdd_move_member`, `sdd_update_member` (a member's description; outside the approval) |
 | Family migrations (each takes `dryRun`) | `sdd_externalize_subsystem`, `sdd_promote_member`, `sdd_demote_member`, `sdd_internalize_member`, `sdd_attach_member`, `sdd_detach_member`, `sdd_adopt_member`, `sdd_rename_project`, `sdd_rename_member_alias` |
 | Externals | `sdd_add_external`, `sdd_update_external`, `sdd_remove_external`, `sdd_pin_externals`, `sdd_get_externals_status` |
 | Public surface (the producer's side) | `sdd_list_consumers`, `sdd_surface_diff` |
+| Clones | `sdd_origin_diff` (how this clone and its source moved since the clone, spec by spec, with each moved spec's field changes on request; a read) |
 | Network | `sdd_set_network`, `sdd_get_network_flows`, `sdd_explain_flow` |
-| Project configuration (each takes `dryRun`; the human re-locks after a write) | `sdd_update_rules` (rules; a rule set below its default severity needs a reason (why) and is reported on every run), `sdd_carry_findings` (the conformance debt register), `sdd_configure_project` (name, description, project type, execution tier, packs, targets, composition) |
+| Project configuration (each takes `dryRun`; the human re-locks after a write) | `sdd_update_rules` (rules; a rule set below its default severity needs a reason (why) and is reported on every run), `sdd_carry_findings` (the conformance debt register), `sdd_configure_project` (name, description, project type, execution tier, packs, targets, composition, the stage ladder; given search folders, a ladder change that removes or renames a stage names the consumers there that pin it) |
+| External systems (the catalogue) | `sdd_set_external_system` (add or replace an entry, with a dry run), `sdd_remove_external_system` (refused while an implementation reaches it, with a dry run) |
 | Packs | `sdd_pack_impact` |
 | Delegation | `sdd_get_agent_brief` (the live brief for one agent; also served as the `wairon-agent://` resource) |
-| Review | `sdd_request_review` (ask the human to review the design, or to approve it with a lock; validates first, records the request under `.wai/.local/reviews/`), `sdd_await_review` (wait for the answer: the decision, its comment and the notes pinned to specs) |
+| Review and lock | `sdd_review` (an agent reviewer records its verdict and findings on the design as it stands; a subagent or fresh session running the `sdd-review` skill; the review records its session), `sdd_await_review` (wait until the lock may run: the human approved, and an agent review did when the settings ask; the wait is bounded, 5 minutes by default and at most 30 locally, 5 on a hosted project, and a wait that ends unapproved answers what is still missing: the agent presents its summary before waiting and ends its turn when it times out), `sdd_lock` (lock the approved design: validate as complete, write the lock record, refresh the generated outputs; refuses and says what is missing when it is not approved) |
+| Stages | `sdd_stage_versions` (every stage with the version it holds and its versions, newest first; a read), `sdd_promote_stage` (promote a git-less project's stage, or put back one it held before; with a dry run and an override reason; refused with git and unless dev's lock holds; under approver human it answers its dry run only) |
+| Dev history (git-less) | `sdd_checkpoint` (take, list or remove a checkpoint of dev's design, for a family root its members' too; refused with git, where a checkpoint is a commit), `sdd_reset_dev` (reset dev to a checkpoint or `<stage>@<n>`, all or nothing across the family; refused while dev holds changes no checkpoint holds unless asked to discard; with a dry run; refused with git) |
 | Practices | `sdd_use_practices` (list the practices the loaded packs declare; add or drop practices for this session, which later briefs carry) |
 
 Every tool description ends with its argument names (`Arguments: id, newId, dryRun?.`). Every write
@@ -1687,6 +1923,10 @@ limits `maxProjectsPerUser`, `maxMcpRequestsPerMinute`, `maxProjectBytes` and
 ### `wairon host …` — control plane
 Runs **in-process** (no running server needed), so it works over SSH /
 `docker exec`. Reads the master credential from `WAIRON_ADMIN_TOKEN`.
+It works on a **data directory**, not on the running server: point each command at
+the server's data with `--data-dir <path>` or `WAIRON_DATA_DIR`, as for `wairon
+serve`. With neither it works on `~/.wairon/data`, which a server started with
+another data directory never reads.
 
 Every project lives in an **organization unit**, and access is a grid of
 **permission assignments** (subject × scope × capability). An API key acts as its
@@ -1711,31 +1951,81 @@ anywhere until the record exists, so `host permission set` warns and names
 `wairon host user add --user <id>`. The user listings (`wairon host user list`,
 the Users view) show such a subject marked "no user record", with no status.
 
-**Who approves a design.** A hosted lock (`sdd_host_lock_project`, the web UI's
-Lock, `wairon lock` while attached) is the project's approval, so it is decided
-by `approval:decide` over the project, not by `project:write`. The admin route
-`POST /admin/projects/{id}/lock` only locks: it needs `approval:decide` = `yes`,
-and refuses anyone else (403, naming `sdd_host_lock_project` as the way to
-request). The others:
+**Who approves and who locks a design.** On a hosted project the lock is an
+action, never a request: it carries out an approval that already exists, and
+until there is one it is refused, writing nothing, and nothing is queued for
+anyone. Every lock first validates the tree as the lock would and refuses while
+it has validation errors, naming the count and each error's code (warnings do
+not block, as at `wairon lock`).
 
-- `approval:decide` = `yes` locks directly, recorded as that person's approval.
-- A person who may write the project (`project:write` = `yes` or `approval` at
-  the project — a subsystem grant is not enough) but holds no `approval:decide`
-  `yes` only **requests** the lock: the request is pending until someone else
-  with `approval:decide` decides it (in the web UI under Approvals), and the
-  requester can wait for it with `sdd_host_await_approval`. Nobody decides
-  their own request. `approval:decide` = `approval` requests as well. A request
-  is refused up front, naming the error count and each error's code, while the
-  tree has validation errors (warnings do not block, as at `wairon lock`).
-  The requester can take a pending request back with `sdd_host_withdraw_request`
-  (a request id and an optional reason): it becomes cancelled and is never
-  decided or executed; only the requester can withdraw it, and a request
-  already decided, completed or expired is refused.
-- Anyone else is refused, and nothing is requested.
+- **Approving is deciding.** It needs `approval:decide` = `yes` over the
+  project's own record; `project:write` never approves. A reviewer approves the
+  design as it stands with Approve on the project's **Review** tab in the web UI
+  (`/projects/<project id>/review`), which shows the specs changed since the
+  last approval and the agent review, when there is one. The approval is
+  recorded as theirs and covers exactly that design: a spec that moves
+  afterwards makes it count for nothing. While the agent review holds an open
+  finding at or above the review gate, Approve is refused naming each one; the
+  reviewer ignores it on the same tab, or the author fixes it.
+- **A reviewer's own lock is their approval.** Someone holding
+  `approval:decide` = `yes` who locks — `sdd_host_lock_project`, Lock on the
+  Review tab, `wairon lock` while attached with their own credential, or
+  `POST /admin/projects/{id}/lock` — approves the design as it stands as they
+  lock it, recorded as their approval, with no review required, as a local
+  `wairon lock` does.
+- **An author locks an approved design.** Someone who may write the project
+  (`project:write` = `yes` at the project; a subsystem grant is not enough, and
+  a subsystem rule that denies them write anywhere in the project refuses the
+  lock) but holds no `approval:decide` `yes` runs the same lock
+  (`sdd_host_lock_project`, Lock on the Review tab, `wairon lock` while
+  attached) once the design is approved as the project's approval settings
+  require. Before that it is refused, naming what is missing, for example *"No
+  human has approved this design: an approver approves it on the project's
+  review page, or locks it themselves."* `project:write` = `approval` neither
+  writes nor locks.
+- **An agent's lock** (`sdd_lock` on `/mcp`) always waits for the approval the
+  settings require, whoever owns its key: `sdd_await_review` waits until it may
+  run, and an agent reviewer records its review with `sdd_review` when the
+  settings ask for one. The lock record names the agent's label.
+- `POST /admin/projects/{id}/lock` is the approver's route only: anyone without
+  `approval:decide` = `yes` is refused (403), the refusal naming
+  `sdd_host_lock_project` once the design is approved on its review page.
+  `wairon host lock` runs with the master credential, which approves on any
+  project.
+- Anyone else is refused.
 
 Give authors `project:write` and reviewers `approval:decide`; a single
-administrator holds both. `wairon host lock` runs with the master credential,
-which approves on any project.
+administrator holds both. The approval settings (who approves before an agent
+may lock, whether an agent review comes first, the review gate and the review
+round cap) are set on the Review tab by someone holding `project:admin` over the
+project, over the instance default an instance administrator sets; a hosted
+instance has no machine level. Lock requests from wairon 6 are gone: the
+instance's major-version migration cancels every pending or approved
+`project:lock` request.
+
+**A reviewer without a web sign-in.** Only the built-in administrator signs in
+to the web UI with a password; everyone else signs in through an SSO provider.
+A reviewer who cannot sign in approves by locking with their own API key (an
+administrator mints it: `wairon host key mint --project <id> --owner <their user
+id>`): `sdd_host_lock_project` from an AI tool connected to `/mcp`, or `wairon
+lock` in a checkout attached to the project with that key. Their
+`approval:decide` grant is checked as on the web, and the lock records the
+approval as theirs. Approving without locking, so that an author locks later,
+is done on the Review tab.
+
+**Approval requests.** What still waits for a decision is a project creation
+(`sdd_host_initialize_project` by someone whose `project:create` is
+`approval`) and a clone into a unit where it is `approval`
+(`sdd_host_clone_project`): each files a pending request instead of running.
+Someone else decides it (nobody decides their own request): a request about an
+existing project needs `approval:decide` = `yes` over it, and one about a
+project that does not exist yet an instance administrator. The requester reads
+it with `sdd_host_get_approval_status`, waits for it with
+`sdd_host_await_approval` (an approved request runs, so it resolves as
+completed), and can take a pending one back with `sdd_host_withdraw_request` (a
+request id and an optional reason): it becomes cancelled and is never decided or
+executed; only the requester can withdraw it, and a request already decided,
+completed or expired is refused.
 
 **Deciding a request.** The web UI's Approvals page and `POST /web/admin/approvals/decide`
 take a JSON body with exactly these fields:
@@ -1805,8 +2095,9 @@ needed:
 
 A project's views are pages of the app, each with its own address:
 `/canvas/<project id>` is its canvas (with the design's findings), and
-`/projects/<project id>/specs` its specs, beside the tabs `packs`, `policy`,
-`producers`, `git`, `transfer`, `sharing` and `relations` under the same
+`/projects/<project id>/specs` its specs, beside the tabs `review` (approve and
+lock the design), `packs`, `policy`, `producers`, `git`, `transfer`, `stages`,
+`sharing` and `relations` under the same
 `/projects/<project id>/`. The `/web/*` reads behind them take the project as the
 `projectId` query parameter (`/web/canvas-model?projectId=…`, `/web/graph?tier=project&projectId=…`,
 `/web/openapi?projectId=…`), and answer 400 naming it when it is missing.
@@ -1898,13 +2189,13 @@ again.
 
 | Command | Description |
 |---------|-------------|
-| `wairon externals add <alias> [<source>] [--project <id>] [--ref <ref>] [--dir <dir>] [--use a,b\|'*'] [--description <text>] [--no-pin] [--dry-run] [--json]` | Declare one external in `.wai/project.yaml`. The source is the location grammar members use: `../sibling`, `hosted:<id>`, `<git url>` or `<git url>#<commit>` (the commit is the ref the pin follows, fixed there); omit it when the family provides the producer. Text that is no location (braces, quotes, whitespace) is refused. The declaration is checked against the producer it reaches **before** anything is written — `--dry-run` included: one answering to another id, or not exporting a `use` name to this project, is refused naming the id, the closest exported names, or the narrower audience the name is exported to (see Export audiences). Pins by default; a producer that cannot be read leaves it declared and unpinned, saying why, and exits 2 (nothing was pinned). A refusal is one sentence naming the accepted form, and exits 1 |
-| `wairon externals use <alias> [--add a,b\|'*'] [--remove c] [--dry-run] [--json]` | Change one declared external's `use` imports, so the specs may name the producer's public names bare (e.g. so an `implements` of the producer's trait spells its types as the producer does — though `alias::name` and the bare imported name compare as one type either way). An added name the producer does not export to this project is refused. The pin is untouched. Exits 1 on a refusal |
+| `wairon externals add <alias> [<source>] [--project <id>] [--ref <ref>] [--stage <stage>] [--dir <dir>] [--use a,b\|'*'] [--description <text>] [--no-pin] [--dry-run] [--json]` | Declare one external in `.wai/project.yaml`. The source is the location grammar members use: `../sibling`, `hosted:<id>`, `<git url>` or `<git url>#<commit>` (the commit is the ref the pin follows, fixed there); omit it when the family provides the producer. Text that is no location (braces, quotes, whitespace) is refused. The declaration is checked against the producer it reaches **before** anything is written — `--dry-run` included: one answering to another id, or not exporting a `use` name to this project, is refused naming the id, the closest exported names, or the narrower audience the name is exported to (see Export audiences). Pins by default; a producer that cannot be read leaves it declared and unpinned, saying why, and exits 2 (nothing was pinned). `--stage <stage>` pins the producer's stage (refused beside `--ref` or a `#<ref>` source; `dev` reads its dev design as without it): the pin is taken from the version that stage holds, resolved first (a git producer's full-history mirror is fetched), printed as the stage and version; a version problem (a stage the producer's ladder lacks, nothing released to it yet, a version failing its tests) leaves it declared and unpinned, printed with its fix, and exits 2. A refusal is one sentence naming the accepted form, and exits 1 |
+| `wairon externals use <alias> [--add a,b\|'*'] [--remove c] [--source <location>] [--stage <stage>] [--dry-run] [--json]` | Change one declared external field by field (the twin of `sdd_update_external`). `--add` and `--remove` change its `use` imports, so the specs may name the producer's public names bare (e.g. so an `implements` of the producer's trait spells its types as the producer does — though `alias::name` and the bare imported name compare as one type either way); an added name the producer does not export to this project is refused, and the pin is untouched. `--source` moves it to a new location, the pin following it. `--stage <stage>` moves it to that stage of its producer (refused while its source carries a git ref; `dev` removes the stage): the pin is taken from the version that stage holds, resolved first (a git producer's mirror is fetched) and printed as the stage and version; a version problem (a stage the producer's ladder lacks, nothing released to it yet) keeps the previous pin, printed with its fix, and exits 2. `--dry-run` writes nothing. Exits 1 on a refusal |
 | `wairon externals remove <alias> [--dry-run] [--json]` | Remove one external: its declaration and its pin (`.wai/externals/<alias>.yaml` and its lock entry) together. An orphaned pin — one whose declaration was deleted by hand, which `externals list` shows — is removed too. Exits 1 when the alias is neither declared nor pinned |
 | `wairon externals consumers [--search <dirs...>] [--json]` | From a producer's root: the projects that consume it — each with the alias and section it declares it under and the public names its specs use — so a producer sees who breaks before it changes its surface. Without `--search`, the family read from the highest root in reach. `--search ..` (any folders) also scans those folders and the project roots directly under them for projects declaring this one as an external by a path that resolves here, or by git — a sibling checkout is found this way. A hosted consumer, or one on another machine, declares its dependency on its own side and is not visible here (`sdd_list_consumers` is the same answer for an assistant) |
-| `wairon externals pin [alias…] [--json]` | Pin declared externals into `.wai/externals/<alias>.yaml` and `.wai/externals.lock.yaml`. The snapshot is rewritten whenever anything it carries moved — not only the signatures the digest covers: a producer that added `abi: c`, changed a transport or a role, or recorded a rename is refreshed by a re-pin. Exits 1 when an alias could not be pinned (unresolved or unreachable — its previous pin stays) |
-| `wairon externals status [--json]` | Each pin compared with its live producer per used member — `unchanged`, `changed`, `renamed` (with the new name), `removed`, `unlocked`, `unavailable` — and each external's health (`incompatible`, `not compared`, `drifted`, `ok`); a pinned snapshot that no longer carries what the producer says (a stale `abi`, transport or role) is `drifted`, never `ok`, and names the stale facts. A use the lock does not hold is still compared with the live producer: gone from it, it is `removed` or `renamed`. A contract used whole (a bare `dependsOn`, no call named) stands for every method its pin holds, each compared by name. A used verb of a wire Portal whose endpoint moved or went (an HTTP verb, path or stated status, another transport's address) is `changed` — a client calling it over the wire spells the route, so the external is `incompatible`; an InProcess library binds no route, so it has none to move. Git producers are fetched. The opt-in **live** gate: exits 1 when any external is incompatible, 2 when nothing is incompatible but something could not be compared (never a pass), 0 otherwise |
-| `wairon externals list [--json]` | The declared externals, how each resolves and what is pinned; a malformed declaration, and an orphaned pin whose declaration is gone, are listed with their problem, never hidden |
+| `wairon externals pin [alias…] [--json]` | Pin declared git and hosted externals into `.wai/externals/<alias>.yaml` and `.wai/inputs.lock.yaml`, from the producer's approved state; a path external is read live and never pinned, unless it names a stage (`stage:` on its declaration), when it is pinned from the version that stage holds, printed beside its outcome (a version problem is an unresolved alias, exit 1, its previous pin staying). The snapshot is rewritten whenever anything it carries moved — not only the signatures the digest covers: a producer that added `abi: c`, changed a transport or a role, or recorded a rename is refreshed by a re-pin. Exits 1 when an alias could not be pinned (unresolved or unreachable — its previous pin stays) |
+| `wairon externals status [--json]` | Each pin compared with its live producer per used member — `unchanged`, `changed`, `renamed` (with the new name), `removed`, `unlocked`, `unavailable` — and each external's health (`incompatible`, `not compared`, `drifted`, `ok`); a pinned snapshot that no longer carries what the producer says (a stale `abi`, transport or role) is `drifted`, never `ok`, and names the stale facts. A use the lock does not hold is still compared with the live producer: gone from it, it is `removed` or `renamed`. A contract used whole (a bare `dependsOn`, no call named) stands for every method its pin holds, each compared by name. A used verb of a wire Portal whose endpoint moved or went (an HTTP verb, path or stated status, another transport's address) is `changed` — a client calling it over the wire spells the route, so the external is `incompatible`; an InProcess library binds no route, so it has none to move. A staged external is compared with the version its stage holds now and prints its stage, the pinned and the live version (drifted when they differ). Git producers are fetched. The opt-in **live** gate: exits 1 when any external is incompatible, 2 when nothing is incompatible but something could not be compared (never a pass), 0 otherwise |
+| `wairon externals list [--json]` | The declared externals, how each resolves, its stage and what is pinned; a malformed declaration, and an orphaned pin whose declaration is gone, are listed with their problem, never hidden |
 | `wairon surface export \| import \| list [--audience <level>] [--format native\|openapi] [--portal <id>] [--out <path>] [--source <path>]` | Exchange a public surface document: export this project's (native snapshot or one OpenAPI 3.1 document per portal), import one, or list them. OpenAPI defaults to the `project` audience, so every HTTP Portal of the project's own is described — one its L0 export table never exports included (a wider `--audience` narrows to what the table shares there); the native snapshot defaults to `instance`. In the OpenAPI document a path placeholder — `{name}`, or the Express spelling `:name`, which is rewritten to `{name}` — is a parameter `in: path`, the other params the query of a GET/DELETE or the JSON body of a POST/PUT/PATCH — the one object-typed param left IS the body, as a client sends it — an optional one or a `T?` too, the body then optional or nullable, never wrapped under its name (named under `x-wairon-body-param`, so `surface import` puts it back), and several are the properties of a body object. The Portal's `basePath` is joined into every path (the document carries no `servers` entry: where it is served is deployment, not design). The parameter that carries the credential the Portal's `auth` binds (a bearer `token`, say) is left out of the parameters and the body — `security` describes it — and named under `x-wairon-credential-param` so a wairon reader can restore it. Each operation answers the success `status` its endpoint states (`sdd_set_endpoints` `status`: `202` Accepted, a `3xx` redirect with a `Location` header and no body, a `201` for a workflow verb that files something), else its conventional code — `204` with no content for a method returning nothing; `201 Created` for a POST that creates: a method whose `effect` is `lifecycle`, or one whose effect is undeclared, `write` or `io` and whose name says it creates (`createHabit`, `placeOrder`, `signUp`); else `200` (a cancel, an archive, a log-in) — and a method returning `result<T, E>` also answers a `default` error response carrying E's schema (`surface import` reads both back). A `custom` auth becomes an `apiKey` scheme only when the Portal's `auth.name` (with `auth.in`, default header) names where the credential travels; naming none, it is an `http` scheme `custom` with the design's description — no header name is invented. Two operations of one Portal on the same verb and path (placeholders compared by position) are refused naming both, never dropped (`validate` reports them as `ENDPOINT_ROUTE_DUPLICATE`). A type another project publishes resolves from its pin, or — for a member project — from what the member exports now; a type nothing resolves is named in a warning (`The document has no schema for N type(s) it names: …`), never passed under a ✔. The components are exactly the types the operations reach, each ONCE — a member's type reached under its alias, its project id or another producer's closure is one component, keyed `<alias>.<id>` (a qualified id's `::` written `.`, so every key matches `^[a-zA-Z0-9._-]+$`); a field or parameter typed `T?` is not `required` (it stays nullable), and a field's description is carried on its property. Every status line goes to stderr, so `surface export --format openapi > api.json` writes the JSON alone; an export that publishes nothing, or of a design `validate` refuses (its error count and codes), is a warning, never a ✔. An unknown `--portal` is refused naming the portals the surface renders |
 | `wairon surface diff [--against <ref\|file>] [--json]` | The public-surface changelog: this project's export table now against the same table at its last **committed** approval (or at a git revision, or in a saved native snapshot from `surface export`) — every exported name and contract method `added`, `removed`, `renamed` (from its rename trace) or `changed` (signature or type shape), and how many a consumer may have to follow. A field renamed per its trace keeps its own row beside its type's rename (traced, or a changed public name of the same definition — never "removed + added"), and an exported type reshaped only by a rename it embeds says which (`embeds renamed field "money.currency" → "currencyCode"`). Against a revision it also covers the project's own HTTP Portals (its service API, exported or not), with every type they name from a pinned external or a member project expanded from the pin or member of each side: a re-pin that reshapes the project's own wire format (`GET /routes/:id/tiles` answering a renamed field) is a change of its own surface, named on the verb. What a producer writes release notes from before it re-locks; `wairon externals consumers --search <dir>` then says who uses what. Read-only. With no approval ever committed it says so (lock and commit first, or name `--against`). An L0 export entry added since that publishes nothing (a wildcard over a subsystem that publishes nothing) is listed as such, never read as no change. `--against` takes a native snapshot or a git revision: an OpenAPI document, or a file the native schema does not read, is refused in one line. `sdd_surface_diff` is the same answer for an assistant |
 | `wairon produce <notion\|miro> [--page <id>] [--token <token>]` | Project the local spec tree to Notion or Miro (the token comes from `--token`, the environment, else a prompt; nothing is stored) |

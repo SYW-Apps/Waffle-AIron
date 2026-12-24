@@ -1,3 +1,4 @@
+import * as path from 'path';
 import {
   ComponentSpecSchema,
   ImplementationSpecSchema,
@@ -10,6 +11,7 @@ import {
   TypeMethodSchema,
   TypeSpecSchema,
   deriveMethodSignature,
+  isDurationLiteral,
   storedMethodSignature,
   storedTypeMethod,
   type StoredInterfaceSpec,
@@ -32,19 +34,27 @@ import {
   type SpecReference,
 } from '../models/specs.js';
 import {
+  componentCanonicalTypes,
+  HOLDABLE_PRIMITIVES,
+  holdsOpenValue,
   interfaceCanonicalTypes,
+  parseTypePosition,
   typeCanonicalTypes,
+  type TypeExpression,
   type TypeCanonicalization,
   type TypeExpressionProblem,
   type TypeRespelling,
+  isTypeVocabulary,
+  widthNotices,
 } from '../models/type-grammar.js';
 import { fitsMethodCasing, methodCasingFor, type RulesConfig } from '../models/project.js';
 import { identifierProblem, reservedWordProblem } from '../models/identifiers.js';
-import type { MethodMoveReport, SpecChangeReport, SpecIndex, SpecWriteHooks, WritableSpecKind } from './specs.js';
+import { castingVoters, ownContractMethodNames, ownTypeMethodNames, siblingIndex } from '../models/method-names.js';
+import type { CallersToReview, MethodMoveReport, SpecChangeReport, SpecIndex, SpecWriteHooks, WritableSpecKind } from './specs.js';
 import type { SpecMove } from './provision.js';
 import type { ExportUse } from '../models/exports.js';
 import type { ExternalConsumer } from '../models/project-family.js';
-import { qualifiedTypeId } from '../models/type-references.js';
+import { qualifiedTypeId, resolveTypeRef } from '../models/type-references.js';
 // authoring_core_adapter and authoring_validator_adapter — every hop out of the
 // seam lands on the adapter's own module, which re-exports the provider's
 // portal by identity. The seam is a peer of sdd_core and sdd_validator, and a
@@ -64,8 +74,9 @@ import {
   saveSpec,
   scanAllSpecs,
   updateSpec,
+  extensionPointMethods,
 } from './adapters/authoring-core.js';
-import { validateComponentCandidate, introducedFindings, findTestsReferencing, implementsProblem, validateProject, listRules } from './adapters/authoring-validator.js';
+import { validateComponentCandidate, introducedFindings, findTestsReferencing, implementsProblem, validateProject, listRules, findReferences } from './adapters/authoring-validator.js';
 import type { TestsToRevisit } from './validation.js';
 import { formatCandidateRefusal, type CandidateVerdict } from '../models/candidate.js';
 import { resolveNarrativeLabels } from './narrative-labels.js';
@@ -175,8 +186,14 @@ export interface SpecDeletion {
    * nothing removed is published.
    */
   published: ExportUse[];
+  /** What the deletion leaves that the tree does not report now, rehearsed on a copy: `<severity> <CODE> [spec] message`. */
+  findings?: string[];
   /** The consumers whose specs reach a published name on a member it carries. Filled by the door that read them. */
   breaks?: ExternalConsumer[];
+  /** False when the project declares no test roots: an empty testsToRevisit then means not searched. Absent when no method went. */
+  testsSearched?: boolean;
+  /** Each `owns` entry naming a removed spec that the deletion dropped from its owner (would drop, on a dry run). */
+  released?: SpecReference[];
 }
 
 /**
@@ -192,10 +209,12 @@ export interface SpecWriteReceipt {
   id: string;
   name: string;
   replacedExisting: boolean;
-  /** The lifecycle status written; absent for the L0 and a type, which carry none. */
+  /** The lifecycle status written; absent for the L0, which carries none. */
   status?: SpecStatus;
-  /** Carried, removed and cleared fields, gate warnings and placement notices — one per entry. */
+  /** Carried, removed and cleared fields, placement notices and the gate's notice-severity findings — one per entry. */
   notices: string[];
+  /** The gate's warning-severity findings, each `<CODE>: <message>`. */
+  warnings: string[];
   /**
    * Each type position the write normalised: what the input wrote against the
    * canonical spelling stored. Aliases are accepted, never refused; this list
@@ -209,6 +228,16 @@ export interface SpecWriteReceipt {
   dryRun?: boolean;
   /** Each implementation method entry a contract restatement removed with a method it dropped, as `<implementation>.<method>`. */
   cascaded?: string[];
+  /** For each contract method whose signature the restatement changed, the callers to review. Information only. */
+  callersToReview?: CallersToReview[];
+  /**
+   * The design findings a write touching an abstraction brings, read off a
+   * rehearsal on a copy of the tree, as `<severity> <CODE> [spec] message`.
+   * Information only: never refusing. Absent when no rehearsal ran.
+   */
+  findings?: string[];
+  /** True when a rehearsal ran and succeeded (findings, possibly empty, is its answer); false when the findings this write brings were not checked. */
+  findingsChecked: boolean;
 }
 
 /**
@@ -229,11 +258,16 @@ function candidateOptions(): { rules?: RulesConfig; projectType?: string } {
  * already return. A notice-severity finding says so, so it is never read as a
  * warning.
  */
-function noticesFrom(verdict: CandidateVerdict): string[] {
-  return [
-    ...verdict.warnings.map(w => `${w.code}: ${w.message}`),
-    ...verdict.notices.map(n => `${n.code} (notice): ${n.message}`),
-  ];
+function noticesFrom(verdict: CandidateVerdict): { warnings: string[]; notices: string[] } {
+  return {
+    warnings: verdict.warnings.map(w => `${w.code}: ${w.message}`),
+    notices: verdict.notices.map(n => `${n.code} (notice): ${n.message}`),
+  };
+}
+
+/** Both lists as the one list a write hook returns (the store splits it again by shape). */
+function flatFindings(found: { warnings: string[]; notices: string[] }): string[] {
+  return [...found.warnings, ...found.notices];
 }
 
 /**
@@ -248,11 +282,13 @@ export function componentCandidateGate(
   options: { rules?: RulesConfig; projectType?: string } = candidateOptions(),
   storedOwner?: string,
   stored?: Spec | null,
+  points?: Map<string, string[] | null>,
 ): SpecWriteHooks {
   return {
     gate: (kind, merged) => {
       refuseUnknownOwner(kind, merged as { subsystem?: string }, storedOwner);
       refuseGroupPlacement(kind, merged);
+      refuseGroupMembership(kind, merged, (stored as { group?: string } | null | undefined)?.group);
       // The merge is over the spec as STORED, so a sourced method carries only
       // its source: params or returns beside it are ones the delta stated.
       const restated = kind === 'interface' ? restatedSources((merged as { methods?: unknown }).methods) : [];
@@ -261,18 +297,21 @@ export function componentCandidateGate(
       // the stored spec already held is not judged, so it stays repairable.
       const written = deltaWrittenTypeProblems(kind, merged, stored ?? null);
       if (written.length) throw new Error(`${typeProblemRefusal(kind, String((merged as { id?: string }).id), written)} Nothing was written.`);
+      // What the add and define tools refuse in a setting's type or a method's deadline, judged on what the delta wrote.
+      const designRefusal = designFieldRefusal(kind, merged, stored ?? null);
+      if (designRefusal !== undefined) throw new Error(designRefusal);
       // A method, parameter or field name the delta introduced, judged as writeSpec judges one.
-      const names = introducedNameProblems(kind, merged, stored ?? null);
+      const names = introducedNameProblems(kind, merged, stored ?? null, points);
       if (names.length) throw new Error(nameRefusal(kind, String((merged as { id?: string }).id), names));
       if (kind !== 'component' && kind !== 'interface') return;
       const notices: string[] = [];
       if (kind === 'component') {
         const verdict = validateComponentCandidate(merged as ComponentSpec, options);
         if (verdict.errors.length) throw new Error(formatCandidateRefusal(verdict));
-        notices.push(...noticesFrom(verdict));
+        notices.push(...flatFindings(noticesFrom(verdict)));
       }
       // The doctrine edges and route collisions the merged spec introduces in its tree.
-      return [...notices, ...judgeInTree(kind, merged as ComponentSpec | InterfaceSpec, options)];
+      return [...notices, ...flatFindings(judgeInTree(kind, merged as ComponentSpec | InterfaceSpec, options))];
     },
   };
 }
@@ -284,6 +323,13 @@ export function componentCandidateGate(
  */
 function refuseGroupPlacement(kind: WritableSpecKind, merged: unknown): void {
   if (kind !== 'group') return;
+  const home = merged as GroupSpec;
+  if (home.holds === 'components' && (home.subsystem === undefined || home.subsystem === '')) {
+    throw new Error(`group-home: group "${home.id}" holds components, so it is homed in the one subsystem they belong to — name it as subsystem. Nothing was written.`);
+  }
+  if (home.holds === 'subsystems' && home.subsystem !== undefined && home.subsystem !== '') {
+    throw new Error(`group-home: group "${home.id}" holds subsystems, which sit at the system — a subsystems group has no home subsystem. Nothing was written.`);
+  }
   const problem = groupPlacementProblem(merged as GroupSpec, scanAllSpecs({ memberDepth: 0 }).groups);
   if (problem) throw new Error(`${problem.code}: ${problem.message}. Nothing was written.`);
 }
@@ -298,19 +344,74 @@ interface NamedMethod { name?: unknown; params?: { name?: unknown }[] }
  * judged by the identifier grammar (identifier.problemAs), the target
  * language's reserved words (identifier.reservedIn), uniqueness in its place,
  * and, for a new contract method of a contract that implements no other
- * project's extension point, the tree's method casing — exactly what the
+ * project's extension point, the project's method casing — exactly what the
  * rename tools refuse, so define and rename accept the same names. Answers one
  * sentence per problem; empty when every name is acceptable.
  */
-function introducedNameProblems(kind: WritableSpecKind, candidate: unknown, stored: Spec | null): string[] {
+/** The `implements` entries of a contract that name another project's extension point (`alias::name`). */
+function aliasEntries(implemented: string | readonly string[] | undefined): string[] {
+  return (Array.isArray(implemented) ? implemented : implemented === undefined ? [] : [implemented])
+    .filter((e): e is string => typeof e === 'string' && e.includes('::'));
+}
+
+/**
+ * writeSpec step 10 / updateSpecGated step 12: the method names each
+ * `alias::name` entry of `implements` declares, read through the core
+ * adapter (null for an entry that resolves to no extension point) — the
+ * entries the candidate (and its stored version) holds, and those of the
+ * project's other contracts, whose dictated methods vote no more than the
+ * candidate's do.
+ */
+function extensionPointsOf(implementsLists: (string | readonly string[] | undefined)[]): Map<string, string[] | null> {
+  const points = new Map<string, string[] | null>();
+  const others = scanAllSpecs({ memberDepth: 0 }).interfaces.map((i) => i.implements);
+  for (const entry of [...implementsLists, ...others].flatMap(aliasEntries)) {
+    if (!points.has(entry)) points.set(entry, extensionPointMethods(entry));
+  }
+  return points;
+}
+
+function introducedNameProblems(kind: WritableSpecKind, candidate: unknown, stored: Spec | null, points?: Map<string, string[] | null>): string[] {
   if ((kind !== 'interface' && kind !== 'type') || !candidate || typeof candidate !== 'object') return [];
-  const spec = candidate as { component?: string; subsystem?: string; implements?: string; methods?: NamedMethod[]; fields?: { name?: unknown }[] };
+  const spec = candidate as { component?: string; subsystem?: string; implements?: string | string[]; methods?: NamedMethod[]; fields?: { name?: unknown }[] };
   const held = stored as { methods?: NamedMethod[]; fields?: { name?: unknown }[] } | null;
-  // Step 14: the effective target language and the method casing of the tree.
+  // Step 14: the effective target language (reserved words) and the project's
+  // method casing — naming_rule_config.methodCasingFor over its own contract
+  // method names, this candidate in place of its stored version. The names
+  // this write introduces (the store does not hold them yet) never vote for
+  // themselves: they decide only when the project's other methods hold no
+  // multi-word name. A stored name the candidate restates keeps voting. The
+  // target language plays no part.
   const owner = kind === 'interface' ? (spec.component ? (loadSpec('component', spec.component) as ComponentSpec | null)?.subsystem : undefined) : spec.subsystem;
   const language = ((owner ? (loadSpec('subsystem', owner) as SubsystemSpec | null)?.targetLanguage : undefined)
     ?? (loadSpec('system', 'system') as SystemSpec | null)?.targetLanguage)?.trim().toLowerCase() || undefined;
-  const casing = methodCasingFor(loadProjectConfig()?.rules?.naming, language);
+  const candidateId = (candidate as { id?: string }).id;
+  const writing = kind === 'interface' && Array.isArray(spec.methods)
+    ? spec.methods.map((m) => m?.name).filter((n): n is string => typeof n === 'string' && !held?.methods?.some((h) => h?.name === n))
+    : [];
+  // Exactly the methods an `alias::name` entry declares are exempt and do not
+  // vote: per method, the contract's other methods follow the project's casing.
+  const declared = points ?? extensionPointsOf([spec.implements, (stored as { implements?: string | string[] } | null)?.implements]);
+  const dictated = (implemented: string | readonly string[] | undefined, method: string): boolean =>
+    aliasEntries(implemented).some((e) => (declared.get(e) ?? []).includes(method));
+  const contracts = kind === 'interface'
+    ? [...scanAllSpecs({ memberDepth: 0 }).interfaces.filter((i) => i.id !== candidateId),
+      { ...(spec as InterfaceSpec), methods: (Array.isArray(spec.methods) ? spec.methods : []).filter((m) => typeof m?.name === 'string' && !writing.includes(m.name)) } as InterfaceSpec]
+    : scanAllSpecs({ memberDepth: 0 }).interfaces;
+  // The project's own types' methods vote too; a type candidate's names it introduces do not
+  // (they decide only when no other method holds a multi-word name, as a contract's do).
+  const typeWriting = kind === 'type' && Array.isArray(spec.methods)
+    ? new Set(spec.methods.map((m) => m?.name).filter((n): n is string => typeof n === 'string' && !held?.methods?.some((h) => h?.name === n)))
+    : new Set<string>();
+  const voters = [...writing.filter((n) => !dictated(spec.implements, n)), ...typeWriting];
+  const types = kind === 'type'
+    ? [...scanAllSpecs({ memberDepth: 0 }).types.filter((t) => t.id !== candidateId), { id: candidateId ?? '', methods: Array.isArray(spec.methods) ? spec.methods : [] }]
+    : scanAllSpecs({ memberDepth: 0 }).types;
+  const own = [
+    ...ownContractMethodNames(contracts, (contract, method) => dictated(contract.implements, method)),
+    ...ownTypeMethodNames(types, (typeId, method) => typeId === candidateId && typeWriting.has(method)),
+  ];
+  const casing = methodCasingFor(loadProjectConfig()?.rules?.naming, castingVoters(own, voters));
   const problems: string[] = [];
   const judge = (name: unknown, what: 'method' | 'param' | 'field', where: string, isNew: boolean): void => {
     if (typeof name !== 'string' || !isNew) return;
@@ -331,9 +432,11 @@ function introducedNameProblems(kind: WritableSpecKind, candidate: unknown, stor
   for (const m of methods) {
     const before = held?.methods?.find((h) => h?.name === m?.name);
     judge(m?.name, 'method', `method "${String(m?.name)}"`, !before);
-    if (kind === 'interface' && !before && spec.implements === undefined && typeof m?.name === 'string'
+    // A new contract or type method is judged in the project's method casing (a contract's
+    // methods an `alias::name` extension point declares are the producer's to name).
+    if (!before && typeof m?.name === 'string' && (kind === 'type' || !dictated(spec.implements, m.name))
       && identifierProblem(m.name, 'method') === null && !fitsMethodCasing(m.name, casing)) {
-      problems.push(`method "${m.name}": not an identifier in this tree's method casing (${casing}) — sdd_rename_method refuses it the same way`);
+      problems.push(`method "${m.name}": not an identifier in this project's method casing (${casing}) — sdd_rename_method refuses it the same way`);
     }
     const params = Array.isArray(m?.params) ? m.params : [];
     duplicates(params.map((p) => p?.name), `the parameters of method "${String(m?.name)}"`);
@@ -355,7 +458,109 @@ function canonicalTypesOf(kind: WritableSpecKind, spec: unknown): TypeCanonicali
   if (!spec || typeof spec !== 'object') return null;
   if (kind === 'interface') return interfaceCanonicalTypes(spec as StoredInterfaceSpec);
   if (kind === 'type') return typeCanonicalTypes(spec as StoredTypeSpec);
+  if (kind === 'component') return componentCanonicalTypes(spec as ComponentSpec);
   return null;
+}
+
+/** A setting as the design checks read it. */
+type StatedSetting = { name?: unknown; type?: unknown };
+
+/**
+ * The settings of a component candidate typed by this project's OWN type that
+ * is no primitive scalar, named scalar or enum (SETTING_TYPE_NOT_SCALAR, as the
+ * gate's setting-types rule judges it): a collection, a union, an optional, any
+ * or void, or an own entity, record, kinded value-object or signature. A
+ * setting the stored spec already holds with the same type is not judged (a
+ * delta judges only what it WROTE). Another project's type (`alias::name`, or a
+ * bare name no own type holds, which a `use` import may supply) and an
+ * ambiguous bare name are left to the gate. One sentence per setting.
+ */
+function settingTypeProblems(candidate: unknown, stored: Spec | null): string[] {
+  const component = candidate as { subsystem?: string; settings?: StatedSetting[] };
+  if (!Array.isArray(component?.settings) || component.settings.length === 0) return [];
+  const held = new Map(((stored as { settings?: StatedSetting[] } | null)?.settings ?? []).map((s) => [s?.name, s?.type]));
+  let types: StoredTypeSpec[] | undefined;
+  const problems: string[] = [];
+  for (const setting of component.settings) {
+    if (typeof setting?.type !== 'string' || held.get(setting.name) === setting.type) continue;
+    const expression = parseTypePosition(setting.type, 'field').expression;
+    if (!expression) continue; // not canonical: the grammar's refusal says it
+    const what = settingTypeFault(expression, component.subsystem, () => (types ??= scanAllSpecs({ memberDepth: 0 }).types as StoredTypeSpec[]));
+    if (what) problems.push(`setting "${String(setting.name)}" is typed ${setting.type}, ${what}`);
+  }
+  return problems;
+}
+
+/** Why a setting's parsed type is no scalar, or undefined when it is one (or is not this project's to judge). */
+function settingTypeFault(expression: TypeExpression, from: string | undefined, types: () => StoredTypeSpec[]): string | undefined {
+  if (expression.form === 'primitive') {
+    return HOLDABLE_PRIMITIVES.includes(expression.name ?? '') ? undefined : `and ${expression.name} holds no value a setting can take`;
+  }
+  if (expression.form !== 'named') return `a ${expression.form} type, not one value`;
+  const ref = expression.name ?? '';
+  if (ref.includes('::')) return undefined;
+  const all = types();
+  const resolved = resolveTypeRef(ref, from, all);
+  if (resolved.outcome !== 'resolved' || resolved.type === undefined) return undefined;
+  const type = all.find((t) => t.id === resolved.type && t.subsystem === from) ?? all.find((t) => t.id === resolved.type);
+  if (!type) return undefined;
+  if (type.kind === 'enum') return undefined;
+  if (type.kind === 'value-object' && type.holds !== undefined && type.discriminator === undefined) {
+    return holdsOpenValue(type.holds) ? 'which is an open value (any value of its wire format), not one value' : undefined;
+  }
+  const shape = type.kind === 'entity' ? 'an entity' : type.kind === 'signature' ? 'a signature type'
+    : type.discriminator !== undefined ? 'a kinded value-object' : 'a record';
+  return `which is ${shape}, not one value`;
+}
+
+/**
+ * The contract methods of an interface candidate whose deadline the writer
+ * refuses: a limit that is no duration literal, a policy that is not required,
+ * optional or none, or a limit beside policy none (a method that takes no
+ * deadline has no bound to state). A method whose stored deadline is the same
+ * is not judged (a delta judges only what it WROTE). One sentence per method.
+ */
+function deadlineProblems(candidate: unknown, stored: Spec | null): string[] {
+  const methods = (candidate as { methods?: { name?: unknown; deadline?: { policy?: unknown; limit?: unknown } }[] })?.methods;
+  if (!Array.isArray(methods)) return [];
+  const before = new Map(((stored as { methods?: { name?: unknown; deadline?: unknown }[] } | null)?.methods ?? []).map((m) => [m?.name, JSON.stringify(m?.deadline)]));
+  const problems: string[] = [];
+  for (const method of methods) {
+    const deadline = method?.deadline;
+    if (!deadline || typeof deadline !== 'object' || before.get(method.name) === JSON.stringify(deadline)) continue;
+    const where = `method "${String(method.name)}"`;
+    if (!['required', 'optional', 'none'].includes(String(deadline.policy))) {
+      problems.push(`${where}: the deadline policy "${String(deadline.policy)}" is not required, optional or none`);
+    }
+    if (deadline.limit !== undefined && (typeof deadline.limit !== 'string' || !isDurationLiteral(deadline.limit))) {
+      problems.push(`${where}: the deadline limit "${String(deadline.limit)}" is no duration literal — write a number and a unit of ms, s, m or h, with no space (500ms, 30s, 5m, 2h)`);
+    }
+    if (deadline.policy === 'none' && deadline.limit !== undefined) {
+      problems.push(`${where}: a limit beside policy none — a method that takes no deadline has no bound to state; drop the limit, or make the policy required or optional`);
+    }
+  }
+  return problems;
+}
+
+/**
+ * What the add and define tools refuse in the design fields a delta shares with
+ * them — a setting not typed by a scalar, a deadline that cannot stand — as
+ * one refusal sentence, or undefined when nothing is refused.
+ */
+function designFieldRefusal(kind: WritableSpecKind, candidate: unknown, stored: Spec | null): string | undefined {
+  const id = String((candidate as { id?: string })?.id);
+  if (kind === 'component') {
+    const settings = settingTypeProblems(candidate, stored);
+    if (settings.length) {
+      return `SETTING_TYPE_NOT_SCALAR: component "${id}" — ${settings.join('; ')}. A setting holds one value: type it by a primitive scalar `
+        + `(${HOLDABLE_PRIMITIVES.join(', ')}), a named scalar or an enum, or declare one setting per value. Nothing was written.`;
+    }
+  }
+  if (kind === 'interface') {
+    const deadlines = deadlineProblems(candidate, stored);
+    if (deadlines.length) return `Refusing to write interface "${id}": ${deadlines.join('; ')}. Nothing was written.`;
+  }
+  return undefined;
 }
 
 /**
@@ -377,9 +582,10 @@ function deltaWrittenTypeProblems(kind: WritableSpecKind, merged: unknown, store
  */
 function typeProblemRefusal(kind: WritableSpecKind, id: string, problems: TypeExpressionProblem[]): string {
   const lines = problems.map((p) => `${p.code} at ${p.path}: ${p.detail}${p.replacement ? ` — write ${p.replacement} instead` : ''}.`);
+  // Only a form that names no replacement has no canonical spelling to point to.
+  const closing = problems.some((p) => !p.replacement) ? '; these forms have no canonical spelling.' : '.';
   return `Refusing to write ${kind} "${id}": ${problems.length === 1 ? 'a type position is' : `${problems.length} type positions are`} not in the `
-    + `neutral type grammar. ${lines.join(' ')} Aliases (string[], T | null, boolean, Promise<T>, ...) are accepted and `
-    + 'respelled; these forms have no canonical spelling.';
+    + `neutral type grammar. ${lines.join(' ')} Aliases (string[], T | null, boolean, Promise<T>, ...) are accepted and respelled${closing}`;
 }
 
 /** A stated method as the signature checks read it. */
@@ -512,8 +718,8 @@ const TRACED_KINDS: ReadonlySet<WritableSpecKind> = new Set(['component', 'inter
 /** The lifecycle statuses, weakest first. */
 const STATUS_ORDER: readonly SpecStatus[] = ['draft', 'design', 'complete'];
 
-/** The kinds that carry a lifecycle status; the L0 and a type have none. */
-const STATUSED_KINDS: ReadonlySet<WritableSpecKind> = new Set(['subsystem', 'component', 'interface', 'implementation']);
+/** The kinds that carry a lifecycle status; the L0 has none. */
+const STATUSED_KINDS: ReadonlySet<WritableSpecKind> = new Set(['subsystem', 'component', 'interface', 'implementation', 'type']);
 
 /** The sentence a restatement is refused with when its parent is absent. */
 const MISSING_PARENT: Partial<Record<WritableSpecKind, (parentId: string) => string>> = {
@@ -522,7 +728,7 @@ const MISSING_PARENT: Partial<Record<WritableSpecKind, (parentId: string) => str
   interface: (id) => `Component "${id}" does not exist.`,
   implementation: (id) => `Interface contract "${id}" does not exist.`,
   type: (id) => `Owning subsystem "${id}" does not exist — name a subsystem the tree has, or omit subsystem for a system-level value object.`,
-  group: (id) => `Home subsystem "${id}" does not exist — name a subsystem the tree has, or omit subsystem for a group in the shared types folder.`,
+  group: (id) => `Home subsystem "${id}" does not exist — name a subsystem the tree has, or omit subsystem for a group homed at the system (the shared types folder, or subsystems).`,
 };
 
 /** How a re-authoring notice names the spec, and what a removed member drags with it. */
@@ -533,7 +739,7 @@ const REWRITE_LABEL: Record<WritableSpecKind, string> = {
   interface: 'Interface',
   implementation: 'Implementation',
   type: 'Type',
-  group: 'Type group',
+  group: 'Group',
 };
 
 /**
@@ -607,6 +813,12 @@ export function applyRestatement(
       + `${unsigned.length === 1 ? 'states' : 'state'} neither params${restatement.kind === 'interface' ? ', a signatureFrom' : ''} nor a prose signature, `
       + 'so nothing says what the method takes. A method that takes nothing states `params: []`. Nothing was written.');
   }
+  // A NEW type whose id is type vocabulary could never be named by a bare reference.
+  if (restatement.kind === 'type' && !existing && typeof candidate.id === 'string' && isTypeVocabulary(candidate.id)) {
+    return refused(restatement, replacedExisting,
+      `TYPE_NAME_SHADOWED_BY_VOCABULARY: type "${candidate.id}" cannot be created — ${candidate.id} is type vocabulary, so no bare reference could name it. `
+      + 'Pick another id (a name for what the type means, not for how it is stored). Nothing was written.');
+  }
   // Every type position read under the grammar: an alias is respelled and
   // reported, a position with no canonical spelling refused with its replacement.
   const types = canonicalTypesOf(restatement.kind, candidate);
@@ -614,6 +826,9 @@ export function applyRestatement(
     return refused(restatement, replacedExisting, `${typeProblemRefusal(restatement.kind, String(candidate.id), types.problems)} Nothing was written.`);
   }
   if (types) Object.assign(candidate, types.spec);
+  // A setting not typed by a scalar, and a deadline that cannot stand: everything the input states is judged.
+  const designRefusal = designFieldRefusal(restatement.kind, candidate, null);
+  if (designRefusal !== undefined) return refused(restatement, replacedExisting, designRefusal);
   const derivedNotices = deriveStatedTexts(restatement.kind, candidate);
 
   const labelErrors = resolveLabelsOf(restatement.kind, candidate);
@@ -626,7 +841,7 @@ export function applyRestatement(
     spec: parsed.spec,
     ...(status.status ? { status: status.status } : {}),
     replacedExisting,
-    notices: [...(existing ? rewriteNotices(restatement.kind, existing, candidate, carried, cleared) : []), ...derivedNotices],
+    notices: [...(existing ? rewriteNotices(restatement.kind, existing, candidate, carried, cleared) : []), ...derivedNotices, ...widthNotices(types?.respellings ?? [])],
     changedMethods: changedMethodsOf(restatement.kind, existing, candidate),
     respellings: types?.respellings ?? [],
   };
@@ -712,7 +927,9 @@ function statusForCreate(
   // to keep and none to be lowered from: it reads as "nothing held".
   const stored = (existing as { status?: SpecStatus } | null)?.status;
   const held = stored !== undefined && STATUS_ORDER.includes(stored) ? stored : undefined;
-  if (stated === undefined) return { status: held ?? 'draft' };
+  // A new spec is born draft; an existing one keeps what it holds — a type written before types
+  // carried a status holds none, and a restatement that states none keeps it that way.
+  if (stated === undefined) return held !== undefined ? { status: held } : existing !== null && restatement.kind === 'type' ? {} : { status: 'draft' };
   if (held === undefined || STATUS_ORDER.indexOf(stated) >= STATUS_ORDER.indexOf(held)) return { status: stated };
   const label = `${restatement.kind} "${(restatement.spec as { id: string }).id}"`;
   return {
@@ -994,6 +1211,12 @@ export function writeSpec(restatement: SpecRestatement): SpecWriteReceipt {
   // ...and every name it turns into a path is an id, before any path is built.
   const pathNames = pathBoundNames(restatement, id, parentRef);
   const notAnId = pathNames.find((n) => idPathProblem(n.value) !== null);
+  // ...and a component's or subsystem's group is one the tree holds, of the right kind and home.
+  if (!notAnId) refuseGroupMembership(restatement.kind, restatement.spec, (loadSpec(restatement.kind, id) as { group?: string } | null)?.group);
+  // ...and a group's own id is no folder name the spec tree reserves: its folder would collide with one.
+  if (!notAnId && restatement.kind === 'group' && RESERVED_GROUP_IDS.has(localOf(id).toLowerCase())) {
+    throw new Error(`invalid-name: group "${localOf(id)}" is a folder name the spec tree reserves (${[...RESERVED_GROUP_IDS].join(', ')}), and its folder would collide with it — choose another id. Nothing was written.`);
+  }
   if (notAnId) {
     throw new Error(
       `not-an-id: the ${notAnId.what} "${notAnId.value}" cannot name a spec — ${idPathProblem(notAnId.value)}. `
@@ -1029,17 +1252,24 @@ export function writeSpec(restatement: SpecRestatement): SpecWriteReceipt {
   const application = applyRestatement(restatement, existing, parent as SystemSpec | SubsystemSpec | ComponentSpec | InterfaceSpec | null);
   // Steps 11-12: a refusal stops the write before anything reaches disk.
   if (application.refusal !== undefined) throw new Error(application.refusal);
-  // Steps 10-12: the method, parameter and field names the candidate introduces.
-  const names = introducedNameProblems(restatement.kind, application.spec, existing);
+  // Steps 10-13: the method names each `alias::name` entry of an interface
+  // candidate's `implements` declares, then the method, parameter and field
+  // names the candidate introduces.
+  const points = restatement.kind === 'interface'
+    ? extensionPointsOf([(application.spec as { implements?: string | string[] }).implements, (existing as { implements?: string | string[] } | null)?.implements])
+    : undefined;
+  const names = introducedNameProblems(restatement.kind, application.spec, existing, points);
   if (names.length) throw new Error(nameRefusal(restatement.kind, id, names));
   // ...and the legacy mount form, before anything is judged or written.
   refuseMountForm(restatement.kind, application.spec);
   // A group's parent, home and loop, judged against the groups of the tree.
   refuseGroupPlacement(restatement.kind, application.spec);
   // Steps 13-14: the intrinsic judgement, for the one kind judged at the boundary.
-  const gateNotices = restatement.kind === 'component' ? judgeComponent(application.spec as ComponentSpec, bound) : [];
+  const intrinsic = restatement.kind === 'component' ? judgeComponent(application.spec as ComponentSpec, bound) : { warnings: [], notices: [] };
   // Step 14: the doctrine edges, boundary edges and route collisions it introduces in its tree.
-  gateNotices.push(...judgeInTree(restatement.kind, application.spec as ComponentSpec | InterfaceSpec, bound));
+  const inTree = judgeInTree(restatement.kind, application.spec as ComponentSpec | InterfaceSpec, bound);
+  const gateWarnings = [...intrinsic.warnings, ...inTree.warnings];
+  const gateNotices = [...intrinsic.notices, ...inTree.notices];
   // Steps 15-17: a re-authored contract dropping methods takes their
   // implementation entries with it, and is refused while others name one.
   let cascade: MethodCascade[] = [];
@@ -1051,7 +1281,20 @@ export function writeSpec(restatement: SpecRestatement): SpecWriteReceipt {
       cascade = removal.cascade;
     }
   }
-  // Steps 18-19: the tests this write invalidates, each placed in its file.
+  // Steps 18-25: a write touching an abstraction lands findings on specs it does
+  // not name; rehearsed on a copy, they are reported, never refusing.
+  const rehearsal = restatement.dryRun || touchesAbstraction(restatement.kind, existing, application.spec)
+    ? rehearseWrite(['error', 'warning'], () => persistCandidate(restatement.kind, application.spec))
+    : undefined;
+  const findingsField = rehearsal?.ran
+    ? { findings: rehearsal.added.map((f) => f.text), findingsChecked: true }
+    : { findingsChecked: false };
+  // Step 26: the callers of a contract method whose signature the restatement changes.
+  const callers = restatement.kind === 'interface' && existing
+    ? callersToReviewOf(existing as InterfaceSpec, application.spec as InterfaceSpec)
+    : [];
+  const callersField = callers.length > 0 ? { callersToReview: callers } : {};
+  // Steps 19-20: the tests this write invalidates, each placed in its file.
   const testsToRevisit = testsInvalidatedBy(restatement.kind, id, application.changedMethods, [existing, application.spec], bound);
   const cascaded = cascade.map((c) => `${c.implementation}.${c.method}`);
   const name = (application.spec as { name: string }).name;
@@ -1061,7 +1304,8 @@ export function writeSpec(restatement: SpecRestatement): SpecWriteReceipt {
     return {
       kind: restatement.kind, id, name, replacedExisting: application.replacedExisting, ...status,
       notices: [...gateNotices, ...application.notices, ...cascadeNotices(cascade, true)],
-      respellings: application.respellings, testsToRevisit, ...(cascaded.length > 0 ? { cascaded } : {}), dryRun: true,
+      warnings: gateWarnings,
+      respellings: application.respellings, testsToRevisit, ...(cascaded.length > 0 ? { cascaded } : {}), ...callersField, ...findingsField, dryRun: true,
     };
   }
   // Step 22: to disk.
@@ -1074,7 +1318,8 @@ export function writeSpec(restatement: SpecRestatement): SpecWriteReceipt {
   return {
     kind: restatement.kind, id, name, replacedExisting: application.replacedExisting, ...status,
     notices: [...gateNotices, ...persisted.notices, ...application.notices, ...cascadeNotices(cascade, false)],
-    respellings: application.respellings, testsToRevisit, ...(cascaded.length > 0 ? { cascaded } : {}),
+    warnings: gateWarnings,
+    respellings: application.respellings, testsToRevisit, ...(cascaded.length > 0 ? { cascaded } : {}), ...callersField, ...findingsField,
   };
 }
 
@@ -1102,8 +1347,40 @@ function pathBoundNames(restatement: SpecRestatement, id: string, parentRef: Spe
   if (restatement.kind !== 'system' && typeof id === 'string') out.push({ what: `${restatement.kind} id`, value: id });
   if (parentRef && typeof parentRef.id === 'string' && parentRef.kind !== 'system') out.push({ what: `${parentRef.kind} it is written under`, value: parentRef.id });
   const group = (restatement.spec as { group?: unknown }).group;
-  if (restatement.kind === 'type' && typeof group === 'string' && group !== '') out.push({ what: 'type group', value: group });
+  if ((restatement.kind === 'type' || restatement.kind === 'component' || restatement.kind === 'subsystem') && typeof group === 'string' && group !== '') {
+    out.push({ what: `${restatement.kind} group`, value: group });
+  }
   return out;
+}
+
+/**
+ * writeSpec step 3 and the update gate: the group a component or subsystem
+ * names must be one the tree holds, holding the kind (components for a
+ * component, subsystems for a subsystem) and, for a component, homed in the
+ * component's own subsystem. Refused before any path is built; a group the
+ * stored spec already named and the delta leaves alone is not judged, so a
+ * spec naming a missing group stays repairable.
+ */
+/** Folder names the spec tree reserves, which a group's folder would collide with (compared without case). */
+const RESERVED_GROUP_IDS: ReadonlySet<string> = new Set(['types', 'components', 'interfaces', 'implementations', 'subsystems']);
+
+function refuseGroupMembership(kind: WritableSpecKind, spec: unknown, storedGroup?: string): void {
+  if (kind !== 'component' && kind !== 'subsystem') return;
+  const member = spec as { id?: string; group?: string; subsystem?: string };
+  if (member.group === undefined || member.group === '' || member.group === storedGroup) return;
+  const holds = kind === 'component' ? 'components' : 'subsystems';
+  const group = scanAllSpecs({ memberDepth: 0 }).groups.find((g) => g.id === member.group);
+  const head = `${kind} "${member.id}" names the group "${member.group}"`;
+  if (!group) throw new Error(`unknown-group: ${head}, which no group declares — define it first (sdd_add_group), or omit group. Nothing was written.`);
+  if ((group.holds ?? 'types') !== holds) {
+    throw new Error(`group-holds-mismatch: ${head}, which holds ${group.holds ?? 'types'}, not ${holds} — name a group holding ${holds}. Nothing was written.`);
+  }
+  if (kind === 'component' && (group.subsystem ?? '') !== (member.subsystem ?? '')) {
+    throw new Error(`group-holds-mismatch: ${head}, which is homed in ${group.subsystem ? `subsystem "${group.subsystem}"` : 'the system'}, not in the component's subsystem "${member.subsystem}" — a components group is homed in one subsystem. Nothing was written.`);
+  }
+  if (kind === 'subsystem' && group.subsystem !== undefined && group.subsystem !== '') {
+    throw new Error(`group-holds-mismatch: ${head}, which is homed in subsystem "${group.subsystem}" — a subsystems group is homed at the system. Nothing was written.`);
+  }
 }
 
 /** The create tool each kind is written by: the call a project-boundary refusal names. */
@@ -1180,7 +1457,7 @@ function cascadeNotices(cascade: MethodCascade[], dryRun: boolean): string[] {
  * instead of letting it vanish unseen. Throws the formatted refusal on an error;
  * answers the warnings as notices.
  */
-function judgeComponent(candidate: ComponentSpec, options: { rules?: RulesConfig; projectType?: string }): string[] {
+function judgeComponent(candidate: ComponentSpec, options: { rules?: RulesConfig; projectType?: string }): { warnings: string[]; notices: string[] } {
   const verdict = validateComponentCandidate(candidate, options);
   if (verdict.errors.length) throw new Error(formatCandidateRefusal(verdict));
   return noticesFrom(verdict);
@@ -1193,7 +1470,7 @@ function judgeComponent(candidate: ComponentSpec, options: { rules?: RulesConfig
  * reaches disk, exactly as an intrinsic error is refused — and a code the
  * project tuned down comes back as notices. Any other kind is not judged.
  */
-function judgeInTree(kind: WritableSpecKind, candidate: ComponentSpec | InterfaceSpec, options: { rules?: RulesConfig; projectType?: string }): string[] {
+function judgeInTree(kind: WritableSpecKind, candidate: ComponentSpec | InterfaceSpec, options: { rules?: RulesConfig; projectType?: string }): { warnings: string[]; notices: string[] } {
   const verdict = introducedFindings(kind, candidate, options);
   if (verdict.errors.length) {
     throw new Error(
@@ -1246,9 +1523,123 @@ function testsInvalidatedBy(
   options: { rules?: RulesConfig },
   written: Record<string, any>[] = [],
 ): TestsToRevisit[] {
+  return testsSearchedFor([testSearchOf(kind, id, methods, specs, written)], options);
+}
+
+/** One spec's share of a test search: its methods as searchedMethods reads them, and each one's siblings by stored name. */
+interface TestSearch {
+  methods: SearchedMethod[];
+  siblings: Map<string, Set<string>>;
+}
+
+/** The test search for the named methods of one spec (searchedMethods), with their siblings (siblingNamesOfSpec). */
+function testSearchOf(kind: WritableSpecKind, id: string, methods: string[], specs: (Spec | null)[], written: Record<string, any>[] = []): TestSearch {
+  return { methods: searchedMethods(kind, id, methods, specs, written), siblings: siblingNamesOfSpec(kind, id, methods, specs) };
+}
+
+/**
+ * The tests that encode the methods of every given search, in ONE search:
+ * siblingNames keyed by stored name, and where methods of several contracts
+ * or types share a stored name, the intersection of their sibling sets under
+ * that key, so no owner's sibling drops another owner's name.
+ */
+function testsSearchedFor(searches: TestSearch[], options: { rules?: RulesConfig }): TestsToRevisit[] {
   const testRoots = options.rules?.conformance?.testRoots ?? [];
+  const methods = searches.flatMap((s) => s.methods);
   if (methods.length === 0 || testRoots.length === 0) return [];
-  return findTestsReferencing(searchedMethods(kind, id, methods, specs, written), getProjectRoot(), testRoots);
+  const siblingNames = new Map<string, Set<string>>();
+  for (const search of searches) {
+    for (const [name, set] of search.siblings) {
+      const held = siblingNames.get(name);
+      siblingNames.set(name, held ? new Set([...held].filter((n) => set.has(n))) : new Set(set));
+    }
+  }
+  const found = findTestsReferencing(methods, getProjectRoot(), testRoots, siblingNames);
+  return withoutSpecCode(found, specCodeFiles());
+}
+
+/**
+ * Each named method's siblings, keyed by its stored name, by the one set rule
+ * (naming_rule_config.methodCodeNames siblingNames): the same-file siblings of
+ * its contract (or type), each realization read on its own — for a contract,
+ * one set per implementation realizing it, intersected under the shared key;
+ * for an implementation, its own rows over its contract's methods; for a type,
+ * its own methods. The contract is read from the latest of the given specs
+ * that holds methods (what the write holds); an implementation's or a type's
+ * rows are the latest spec's followed by the stored one's, the first row per
+ * name winning — so a merged row wins, and a row the write removed or moved
+ * is still placed in the file the stored spec named.
+ */
+function siblingNamesOfSpec(kind: WritableSpecKind, id: string, names: string[], specs: (Spec | null)[]): Map<string, Set<string>> {
+  type Named = { name: string; symbol?: string; sourcePath?: string };
+  type Held = { methods: Named[]; contract?: string; sourcePath?: string };
+  const holding = specs.filter((spec) => Array.isArray((spec as { methods?: unknown } | null)?.methods)) as unknown as Held[];
+  const latest = holding[holding.length - 1];
+  const stored = holding[0];
+  const rows: Named[] = latest ? [...latest.methods, ...(stored?.methods ?? [])] : [];
+  let contract: Named[] | undefined;
+  let realizations: { methods: Named[]; sourcePath?: string }[] = [];
+  if (kind === 'interface') {
+    contract = latest?.methods;
+    realizations = loadImplementationSpecs().filter((impl) => impl.contract === id);
+  } else if (kind === 'implementation') {
+    const contractId = latest?.contract;
+    contract = contractId ? (loadSpec('interface', contractId) as { methods?: Named[] } | null)?.methods : undefined;
+    realizations = latest ? [{ methods: rows, sourcePath: latest.sourcePath }] : [];
+  } else if (kind === 'type') {
+    contract = latest?.methods;
+    realizations = latest ? [{ methods: rows, sourcePath: latest.sourcePath }] : [];
+  }
+  const out = new Map<string, Set<string>>();
+  if (!contract) return out;
+  // One index per realization: every named method's set from one pass.
+  const indexes = (realizations.length > 0 ? realizations : [{ methods: [] as Named[] }])
+    .map((r) => siblingIndex(contract, r.methods, { defaultFile: r.sourcePath }));
+  for (const name of names) {
+    const sets = indexes.map((index) => index.of(name));
+    out.set(name, sets.reduce((held, set) => new Set([...held].filter((n) => set.has(n)))));
+  }
+  return out;
+}
+
+/** Every file a spec names as code: an implementation's, a method's or a type's sourcePath. */
+function specCodeFiles(): string[] {
+  const index = scanAllSpecs({ memberDepth: 0 });
+  const holders = [...index.implementations, ...index.types];
+  return holders.flatMap((h) => [h.sourcePath, ...(h.methods ?? []).map((m) => (m as { sourcePath?: string }).sourcePath)])
+    .filter((p): p is string => typeof p === 'string' && p !== '');
+}
+
+/**
+ * The tests with every file a spec names as code taken out of both lists: a
+ * file that is the design's own code is never a test, even when a declared
+ * test root overlaps the source. An entry left with no file is dropped.
+ */
+export function withoutSpecCode(found: TestsToRevisit[], codeFiles: readonly string[]): TestsToRevisit[] {
+  if (codeFiles.length === 0) return found;
+  const root = getProjectRoot();
+  const code = new Set(codeFiles.map((p) => path.resolve(root, p)));
+  const isCode = (file: string): boolean => code.has(path.resolve(root, file));
+  return found
+    .map((t) => ({ ...t, imported: t.imported.filter((f) => !isCode(f)), mentioned: t.mentioned.filter((f) => !isCode(f)) }))
+    .filter((t) => t.imported.length > 0 || t.mentioned.length > 0 || t.indiscriminate);
+}
+
+/**
+ * One entry per method and symbol: a method a deletion takes from a contract
+ * and its implementation together is listed once, with the files of both.
+ */
+export function eachMethodOnce(entries: TestsToRevisit[]): TestsToRevisit[] {
+  const merged = new Map<string, TestsToRevisit>();
+  for (const e of entries) {
+    const key = `${e.method}\0${e.symbol}`;
+    const held = merged.get(key);
+    if (!held) { merged.set(key, { ...e, imported: [...e.imported], mentioned: [...e.mentioned] }); continue; }
+    held.imported = [...new Set([...held.imported, ...e.imported])];
+    held.mentioned = [...new Set([...held.mentioned, ...e.mentioned])].filter((f) => !held.imported.includes(f));
+    held.indiscriminate = held.indiscriminate || e.indiscriminate;
+  }
+  return [...merged.values()];
 }
 
 /** A spec's methods as the search reads them — every kind that has any names them the same way. */
@@ -1326,8 +1717,7 @@ export function deleteSpec(kind: WritableSpecKind, id: string, dryRun?: boolean,
   if (kind === 'system') {
     throw new Error('Refusing to delete the L0 System spec: it is the root every other spec hangs from, and is never deleted. Nothing was deleted.');
   }
-  // Steps 4-6: a spec of a legacy L1 mount read through this tree keeps the
-  // single-document delete it always had: its subtree is not this project's to plan.
+  // Steps 4-6: a qualified id keeps the single-document delete: its subtree is not this project's to plan.
   if (kind !== 'type' && id.includes('::')) {
     const deleted = dryRun ? loadSpec(kind, id) !== null : coreDeleteSpec(kind, id);
     if (!deleted && loadSpec(kind, id) === null) throw new Error(crossProjectWriteRefusal([{ kind, id }], 'sdd_delete_spec', undefined, true) ?? missingRefusal(kind, id, scanAllSpecs({ memberDepth: 0 }), undefined));
@@ -1345,26 +1735,58 @@ export function deleteSpec(kind: WritableSpecKind, id: string, dryRun?: boolean,
     const absent = crossProjectWriteRefusal([{ kind, id }], 'sdd_delete_spec', undefined, true);
     throw new Error(absent !== undefined && !absent.startsWith('spec-missing:') ? absent : missingRefusal(kind, id, index, absent));
   }
-  // Step 13: what stays behind still naming it.
-  const references = specIndexReferencesTo(index, removed, system);
+  // Step 13 (spec step 10): what stays behind still naming it. An `owns` entry
+  // naming a removed component is set apart as released: the deletion drops it
+  // from its owner, so it neither dangles nor refuses.
+  const allReferences = specIndexReferencesTo(index, removed, system);
+  const isRelease = (r: SpecReference): boolean => r.kind === 'component' && r.position === 'owns' && r.target.kind === 'component';
+  const released = allReferences.filter(isRelease);
+  const references = allReferences.filter((r) => !isRelease(r));
+  /** Drop each released entry from its owner (a no-op for an owner that no longer lists it). */
+  const dropReleased = (): void => {
+    const byOwner = new Map<string, Set<string>>();
+    for (const r of released) {
+      if (!byOwner.has(r.id)) byOwner.set(r.id, new Set());
+      byOwner.get(r.id)!.add(r.target.id);
+    }
+    for (const [owner, members] of byOwner) {
+      const stored = loadSpec('component', owner) as ComponentSpec | null;
+      // A plain-value list in a delta appends and keeps: each released entry is removed by name.
+      const dropped = (stored?.owns ?? []).filter((m) => members.has(m));
+      if (stored && dropped.length > 0) updateSpec('component', owner, { owns: dropped.map((value) => ({ value, action: 'delete' })) });
+    }
+  };
+  const releasedField = released.length > 0 ? { released } : {};
   // Step 14: every public name a consumer reaches what goes through, read before anything goes.
   const published = publishedUsesOf(removed, []);
   // Steps 15-17: the tests the removed methods encode, found while their realizations still exist.
-  const testsToRevisit = removed.flatMap((ref) => {
+  // One search over every removed method: a stored name several removed
+  // contracts or types share keys the intersection of their sibling sets.
+  let tookMethods = false;
+  const testsToRevisit = eachMethodOnce(testsSearchedFor(removed.flatMap((ref) => {
     const spec = specOf(index, ref);
     const methods = ((spec as { methods?: { name: string }[] } | null)?.methods ?? []).map((m) => m.name);
+    // A contract, implementation or type with no method left may still have a module tests import.
+    if (ref.kind === 'interface' || ref.kind === 'implementation' || ref.kind === 'type') tookMethods = true;
     return ref.kind === 'interface' || ref.kind === 'implementation' || ref.kind === 'type'
-      ? testsInvalidatedBy(ref.kind, ref.id, methods, [spec as Spec | null], bound)
+      ? [testSearchOf(ref.kind, ref.id, methods, [spec as Spec | null])]
       : [];
-  });
-  // Steps 18-19: the plan alone.
-  if (dryRun) return { kind, id, deleted: false, dryRun: true, removed, references, testsToRevisit, published };
-  // Steps 20-21: references a deletion would leave dangling refuse it, unless forced.
+  }), bound));
+  // Steps 18-24: the deletion rehearsed on a copy — what it leaves that the tree does not report now.
+  const findings = rehearseWrite(['error', 'warning', 'notice'], () => {
+    for (const ref of removed) coreDeleteSpec(ref.kind as WritableSpecKind, ref.id);
+    dropReleased();
+  }).added.map((f) => f.text);
+  // Whether tests were searched: a project with no test roots searches none, so an empty list then is not "none found".
+  const searched = tookMethods ? { testsSearched: (bound.rules?.conformance?.testRoots ?? []).length > 0 } : {};
+  // Steps 25-26: the plan alone.
+  if (dryRun) return { kind, id, deleted: false, dryRun: true, removed, references, testsToRevisit, published, findings, ...searched, ...releasedField };
+  // Steps 27-28: references a deletion would leave dangling refuse it, unless forced.
   if (references.length > 0 && !force) throw new Error(referencedRefusal(kind, id, references));
-  // Steps 22-23: innermost first, so a container goes after its content.
+  // Innermost first, so a container goes after its content.
   for (const ref of removed) coreDeleteSpec(ref.kind as WritableSpecKind, ref.id);
-  // Step 24.
-  return { kind, id, deleted: true, dryRun: false, removed, references, testsToRevisit, published };
+  dropReleased();
+  return { kind, id, deleted: true, dryRun: false, removed, references, testsToRevisit, published, findings, ...searched, ...releasedField };
 }
 
 /**
@@ -1437,6 +1859,15 @@ export function updateSpecGated(
   dryRun?: boolean,
   tool = 'sdd_update_spec',
 ): SpecChangeReport {
+  // A list-valued field a delta states as another shape is refused before any
+  // read, naming the shape it takes: nothing is written.
+  if (delta && typeof delta === 'object' && delta.methods !== undefined && delta.methods !== null && !Array.isArray(delta.methods)) {
+    throw new Error(
+      'delta.methods must be a list of methods, each { name, ... } (a method named there merges into the stored one by name), not '
+      + (typeof delta.methods === 'object' ? 'an object' : 'a ' + typeof delta.methods) + '. Nothing was written. '
+      + 'Restate it as [{ "name": "<method>", ... }], and remove one with { "name": "<method>", "action": "delete" }.',
+    );
+  }
   // Step 1: the bound project's configuration — the severities and project
   // type the judgement uses, and the test roots the report searches. A project
   // that has none is judged on the defaults and searches nothing.
@@ -1462,11 +1893,38 @@ export function updateSpecGated(
     cascade = removal.cascade;
     published = publishedUsesOf([], removal.referenced.map((m) => `${id}.${m}`));
   }
-  // Step 12: the judgement as a write hook over those same settings.
-  const gate = componentCandidateGate(bound, (stored as { subsystem?: string } | null)?.subsystem, stored as Spec | null);
-  // Step 13: apply the delta with the hook injected, so the judgement runs on
+  // Step 12: for a contract, the method names each `alias::name` entry of
+  // `implements` declares — the stored contract's and the delta's.
+  const points = kind === 'interface'
+    ? extensionPointsOf([(stored as { implements?: string | string[] } | null)?.implements, delta?.implements])
+    : undefined;
+  // Step 13: the judgement as a write hook over those same settings.
+  const judged = componentCandidateGate(bound, (stored as { subsystem?: string } | null)?.subsystem, stored as Spec | null, points);
+  // The merged spec the judgement sees, kept for the signature comparison below (a dry run included).
+  let merged: Spec | null = null;
+  const gate: SpecWriteHooks = { ...judged, gate: (k, m) => { merged = m as Spec; return judged.gate?.(k, m); } };
+  // Steps 13-20: a write touching an abstraction lands findings on specs it does
+  // not name; rehearsed on a copy, they are reported, never refusing.
+  const rehearsal = dryRun === true || touchesAbstraction(kind, stored, delta)
+    ? rehearseWrite(['error', 'warning'], () => {
+      // Step 17: the copy takes the write as the real one does, the removed
+      // methods' implementation entries included, so the findings judge the
+      // tree the write leaves.
+      const rehearsed = updateSpec(kind, id, delta, { ...judged }, false);
+      if (rehearsed.changes.length > 0) {
+        for (const [implementation, methods] of groupCascade(cascade)) {
+          updateSpec('implementation', implementation, { methods: methods.map((m) => ({ name: m, action: 'delete' })) }, undefined, false);
+        }
+      }
+      return rehearsed;
+    })
+    : undefined;
+  const findings = rehearsal?.ran ? rehearsal.added.map((f) => f.text) : undefined;
+  // Step 21: apply the delta with the hook injected, so the judgement runs on
   // the merged spec at the last point before anything reaches disk.
   const report = updateSpec(kind, id, delta, gate, dryRun);
+  if (findings !== undefined) report.findings = findings;
+  report.findingsChecked = findings !== undefined;
 
   // Steps 14-15: the removed methods' implementation entries go in the same
   // write — a dry run says which would.
@@ -1487,21 +1945,158 @@ export function updateSpecGated(
 
   // Step 17: a contract's `implements` the delta writes — a dry run included,
   // before anything is written — says what validate will say of it.
-  if (kind === 'interface' && typeof delta?.implements === 'string') {
-    const problem = implementsProblem(delta.implements);
-    if (problem) report.notices.push(`${problem} (validate reports it once this is written)`);
+  if (kind === 'interface' && delta?.implements !== undefined) {
+    const stated: unknown[] = Array.isArray(delta.implements) ? delta.implements : [delta.implements];
+    for (const entry of stated) {
+      const problem = typeof entry === 'string' ? implementsProblem(entry) : null;
+      if (problem) report.notices.push(`${problem} (validate reports it once this is written)`);
+    }
   }
 
-  // Step 18: did this write invalidate any test?
+  // Steps 18-19: the callers of a contract method whose signature this write changed.
+  if (kind === 'interface' && merged !== null && report.changes.length > 0) {
+    const callers = callersToReviewOf(stored as InterfaceSpec | null, merged as InterfaceSpec);
+    if (callers.length > 0) report.callersToReview = callers;
+  }
+
+  // Step 20: did this write invalidate any test?
   const changed = changedMethods(report);
   if (changed.length > 0 && testRoots.length > 0) {
-    // Steps 19-20: search them by the code name and the file realizing each.
+    // Steps 21-22: search them by the code name and the file realizing each.
     const written: Record<string, any>[] = Array.isArray(delta?.methods) ? delta.methods : [];
-    report.testsToRevisit = testsInvalidatedBy(kind, id, changed, [stored], bound, written);
+    // The siblings are read from the merged spec (stored + delta): its rows first, then the stored
+    // ones, so a row the delta removed or moved is still placed in the file the stored spec named.
+    report.testsToRevisit = testsInvalidatedBy(kind, id, changed, [stored, merged as Spec | null], bound, written);
   }
 
-  // Step 21.
+  // Step 31: a write that changed code linkage says the code findings it may bring are not judged here.
+  if (report.changes.some((c) => changesLinkage(c))) {
+    report.notices.push(
+      'This write changed code linkage (' + CODE_LINKAGE_FIELDS.join(', ') + '): the code findings it may bring are not judged here — '
+      + 'sdd_validate_tree judges them, since no rehearsal holds the code.',
+    );
+  }
+
+  // Step 23.
   return report;
+}
+
+/** The fields that say where a design is realized in code: outside the approved design, and judged against the code. */
+const CODE_LINKAGE_FIELDS = ['sourcePath', 'symbol', 'exportedVia', 'injectedParams', 'router', 'bindings', 'simPath'] as const;
+
+/** Whether one change of an update touches a code-linkage field: the field at the path's end, or inside an added/removed element. */
+function changesLinkage(change: { path: string; after?: string; before?: string }): boolean {
+  const segments = change.path.split(/[.\[\]]+/).filter((s) => s.length > 0);
+  if (CODE_LINKAGE_FIELDS.some((f) => segments.includes(f))) return true;
+  // A whole method added or removed carries its linkage inside the summarized value.
+  // Only a whole element (a JSON object) is read, by a JSON key: prose that merely
+  // names a field, in a re-wrapped description, is not a linkage change.
+  const whole = (change as { change?: string }).change;
+  if (whole !== 'added' && whole !== 'removed') return false;
+  const text = `${change.after ?? ''} ${change.before ?? ''}`.trim();
+  return segments.includes('methods') && text.startsWith('{') && CODE_LINKAGE_FIELDS.some((f) => text.includes(`"${f}":`));
+}
+
+/** Cap on the callers one changed method lists; the total says how many there were. */
+const CALLERS_LISTED = 10;
+
+type SignatureView = {
+  params: { name: string; type: string; optional: boolean }[];
+  returns: string;
+  from?: string;
+};
+
+/** A contract method as its signature is compared: a sourced one by its source alone. */
+function signatureView(m: { params?: { name: string; type: string; optional?: boolean }[]; returns?: string; signatureFrom?: string }): SignatureView {
+  if (m.signatureFrom) return { params: [], returns: '', from: m.signatureFrom };
+  return { params: (m.params ?? []).map((p) => ({ name: p.name, type: p.type, optional: p.optional === true })), returns: m.returns ?? '' };
+}
+
+/** What changed between two signatures in one line, or null when the signature is the same. */
+function signatureChange(before: SignatureView, after: SignatureView): string | null {
+  if (before.from !== after.from) return `signature source changed ${before.from ?? 'stated'} -> ${after.from ?? 'stated'}`;
+  const parts: string[] = [];
+  const named = (xs: SignatureView['params'], n: string) => xs.find((p) => p.name === n);
+  for (const p of after.params) if (!named(before.params, p.name)) parts.push(`added parameter "${p.name}"${p.optional ? ' (optional)' : ''}`);
+  for (const p of before.params) if (!named(after.params, p.name)) parts.push(`removed parameter "${p.name}"`);
+  for (const p of after.params) {
+    const was = named(before.params, p.name);
+    if (!was) continue;
+    if (was.type !== p.type) parts.push(`parameter "${p.name}" retyped ${was.type} -> ${p.type}`);
+    if (was.optional !== p.optional) parts.push(`parameter "${p.name}" made ${p.optional ? 'optional' : 'required'}`);
+  }
+  const kept = (xs: SignatureView['params'], other: SignatureView['params']) => xs.filter((p) => named(other, p.name)).map((p) => p.name).join(',');
+  if (parts.length === 0 && kept(before.params, after.params) !== kept(after.params, before.params)) parts.push('parameters reordered');
+  if (before.returns !== after.returns) {
+    const later = (r: string) => r.trim().startsWith('async ');
+    const completes = later(before.returns) === later(after.returns) ? '' : (later(after.returns) ? ' (completes later now)' : ' (no longer completes later)');
+    parts.push(`returns ${before.returns || 'unstated'} -> ${after.returns || 'unstated'}${completes}`);
+  }
+  return parts.length > 0 ? parts.join('; ') : null;
+}
+
+/**
+ * Steps 18-19 of updateSpecGated and step 18 of writeSpec: for each contract
+ * method whose signature the write changes, the callers to review — the
+ * calling specs (an abstraction's callers included, since they reach the
+ * method through it), then the code sites. Information only: a lookup that
+ * fails names no callers, and nothing here ever refuses or fails a write.
+ */
+function callersToReviewOf(before: InterfaceSpec | null, after: InterfaceSpec): CallersToReview[] {
+  if (!before) return [];
+  const out: CallersToReview[] = [];
+  for (const method of after.methods ?? []) {
+    const was = before.methods?.find((m) => m.name === method.name);
+    if (!was) continue;
+    const change = signatureChange(signatureView(was), signatureView(method));
+    if (change === null) continue;
+    const { callers, restating } = callersOf(before.component, method.name, [...(before.implements ?? []), ...(after.implements ?? [])]);
+    // Each contract below restating the method with the signature the stored contract held will report IMPLEMENTS_MISMATCH.
+    const later: string[] = [];
+    const implementers = restating
+      .filter((id) => id !== before.id)
+      .filter((id) => {
+        const heldSpec = loadSpec('interface', id) as InterfaceSpec | null;
+        const held = heldSpec?.methods?.find((m) => m.name === method.name);
+        if (held === undefined || signatureChange(signatureView(was), signatureView(held)) !== null) return false;
+        // A contract implementing the edited component directly reports now; one further down, once the level above is restated.
+        if (!(heldSpec?.implements ?? []).includes(before.component)) later.push(`${id}.${method.name}`);
+        return true;
+      })
+      .map((id) => `${id}.${method.name}`);
+    if (callers.length === 0 && implementers.length === 0) continue;
+    out.push({
+      method: `${before.component}.${method.name}`, change, callers: callers.slice(0, CALLERS_LISTED), total: callers.length,
+      ...(implementers.length > 0 ? { implementers } : {}),
+      ...(later.length > 0 ? { implementersLater: later } : {}),
+    });
+  }
+  return out;
+}
+
+/** The callers of <component>.<method> and of the same method on each abstraction it implements: specs first, then code sites. */
+function callersOf(component: string, method: string, abstractions: string[]): { callers: string[]; restating: string[] } {
+  const specs = new Set<string>();
+  const restating = new Set<string>();
+  const sites = new Set<string>();
+  const impls = loadImplementationSpecs();
+  const contracts = new Map<string, string>();
+  const componentOf = (implId: string): string => {
+    const impl = impls.find((i) => i.id === implId);
+    if (!impl) return implId;
+    if (!contracts.has(impl.contract)) contracts.set(impl.contract, (loadSpec('interface', impl.contract) as { component?: string } | null)?.component ?? implId);
+    return contracts.get(impl.contract)!;
+  };
+  for (const owner of [component, ...new Set(abstractions)]) {
+    const found = findReferences(`${owner}.${method}`, false);
+    if (!found.target) continue;
+    for (const ref of found.references) {
+      if (ref.kind === 'call-step' && ref.fromSpec) specs.add(ref.fromMember ? `${componentOf(ref.fromSpec)}.${ref.fromMember}` : componentOf(ref.fromSpec));
+      else if (ref.kind === 'code-call' && ref.file) sites.add(ref.line !== undefined ? `${ref.file}:${ref.line}` : ref.file);
+      else if (ref.kind === 'implements' && ref.fromSpec && owner === component) restating.add(ref.fromSpec);
+    }
+  }
+  return { callers: [...specs, ...sites], restating: [...restating] };
 }
 
 /**
@@ -1588,7 +2183,7 @@ export function methodMoveGate(source: string): SpecWriteHooks {
     gate: (kind, merged) => {
       if (kind !== 'component') return;
       const { codes, verdict, ceiling } = judgeMoveHome(merged as ComponentSpec, source, bound);
-      if (codes.length === 0) return noticesFrom(verdict);
+      if (codes.length === 0) return flatFindings(noticesFrom(verdict));
       throw new Error(
         `${codes.join(', ')} refuses "${(merged as ComponentSpec).id}" as the home for these methods. `
         + (verdict.errors.length
@@ -1643,9 +2238,49 @@ export function moveMethods(
     true,
   );
   if (foreign !== undefined) throw new Error(foreign);
-  // Steps 4-7: the judgement as a hook, the move through the core adapter.
-  return coreMoveMethods(from, to, methods, methodMoveGate(from), dryRun);
+  // Steps 4-12: the judgement as a hook; the move rehearsed on a copy of the tree, errors and warnings.
+  const { result: rehearsed, added } = rehearseWrite(['error', 'warning'], () => coreMoveMethods(from, to, methods, methodMoveGate(from), false));
+  const findings = added.map((f) => f.text);
+  // Steps 13-14: a rule refused the move on the copy.
+  if (rehearsed !== undefined && rehearsed.refusals.length > 0) return { ...rehearsed, dryRun: dryRun === true };
+  // Steps 15-16: a move that would leave a new error is refused, dry run or not.
+  const errors = added.filter((f) => f.severity === 'error');
+  if (rehearsed !== undefined && errors.length > 0) {
+    return {
+      ...rehearsed,
+      moved: false,
+      edits: [],
+      repointed: 0,
+      refusals: errors.map((e) => e.text.replace(/^error /, '')),
+      notices: [...rehearsed.notices, 'Nothing was written.'],
+      summary: `Refused: moving ${methods.join(', ')} from "${from}" to "${to}" would leave ${errors.length === 1 ? 'an error' : `${errors.length} errors`} validate reports — rehearsed in a copy of the tree. Nothing was written.`,
+      dryRun: dryRun === true,
+      findings,
+    };
+  }
+  // Steps 17-18: a dry run answers the rehearsal.
+  // The rehearsal wrote its copy; to the caller each edit is one the real move would write.
+  if (dryRun && rehearsed !== undefined) {
+    return {
+      ...rehearsed,
+      moved: false,
+      dryRun: true,
+      findings,
+      notices: [...rehearsed.notices, MOVED_CODE_UNJUDGED],
+      edits: rehearsed.edits.map((e) => ({ ...e, written: false, dryRun: true })),
+      summary: rehearsed.summary.replace(/^Moved /, 'Dry run, nothing written: moving ').replace(/ written(?=[,.])/, ' to write').replace(/ re-pointed/, ' to re-point'),
+    };
+  }
+  // Steps 19-21: the move, written once for real, saying the code findings it may bring are not judged here.
+  const moved = coreMoveMethods(from, to, methods, methodMoveGate(from), dryRun);
+  return { ...moved, findings, notices: moved.moved ? [...moved.notices, MOVED_CODE_UNJUDGED] : moved.notices };
 }
+
+/** The notice a method move carries: the moved methods name no file at their new home, and no rehearsal holds the code. */
+const MOVED_CODE_UNJUDGED =
+  'The moved methods name no source file of their own at their new home: the code findings this may bring (METHOD_SOURCE_PATH_MISSING, '
+  + 'UNREALIZED_METHOD) are not judged here, since no rehearsal holds the code. Set each moved method\'s sourcePath on the '
+  + 'destination implementation (code linkage, no re-lock), then sdd_validate_tree judges them.';
 
 /**
  * Move a component or a type to another subsystem as ONE gated write
@@ -1705,13 +2340,89 @@ export function moveSpec(kind: WritableSpecKind, id: string, subsystem?: string,
     );
   }
   // Step 11: a curable boundary finding rides along.
-  const notices = noticesFrom(verdict);
+  const notices = flatFindings(noticesFrom(verdict));
   // Steps 13-25: rehearsed, then (unless a dry run) written, with the gate's notices.
   return rehearsedMove(kind, id, owners, subsystem, dryRun === true, notices, parent);
 }
 
+/**
+ * Whether a write touches an abstraction, whose findings land on specs the
+ * write does not name: a contract that implements one or belongs to an
+ * abstract component, or a component that is, was or becomes abstract — read
+ * off the stored spec and what the write states.
+ */
+function touchesAbstraction(kind: string, stored: unknown, written: unknown): boolean {
+  const views = [stored, written].filter((v): v is Record<string, unknown> => v !== null && typeof v === 'object');
+  if (kind === 'component') return views.some((v) => v.abstract === true);
+  if (kind !== 'interface') return false;
+  if (views.some((v) => (Array.isArray(v.implements) ? v.implements.length > 0 : typeof v.implements === 'string' && v.implements !== ''))) return true;
+  const owner = views.map((v) => v.component).find((c): c is string => typeof c === 'string' && c !== '');
+  return owner !== undefined && (loadSpec('component', owner) as ComponentSpec | null)?.abstract === true;
+}
+
 /** A finding of the rehearsal: its severity, code and spec, and its message with the copy's folder read as the project's. */
 interface RehearsedFinding { severity: string; key: string; text: string }
+
+/**
+ * The findings `after` reports that `before` did not. Each is matched first by
+ * its whole message, and only the rest by count of code and spec: counting
+ * alone would name an older finding of the same code on the same spec in place
+ * of a new one, and leave the new one out.
+ */
+function findingsAdded(before: RehearsedFinding[], after: RehearsedFinding[]): RehearsedFinding[] {
+  const textsLeft = new Map<string, { key: string; count: number }>();
+  for (const f of before) {
+    const held = textsLeft.get(f.text);
+    if (held) held.count++;
+    else textsLeft.set(f.text, { key: f.key, count: 1 });
+  }
+  const unmatched: RehearsedFinding[] = [];
+  for (const f of after) {
+    const held = textsLeft.get(f.text);
+    if (held && held.count > 0) held.count--;
+    else unmatched.push(f);
+  }
+  // A finding whose message changed with the write (a count, a moved path) is still the older one.
+  const keysLeft = new Map<string, number>();
+  for (const { key, count } of textsLeft.values()) if (count > 0) keysLeft.set(key, (keysLeft.get(key) ?? 0) + count);
+  const added: RehearsedFinding[] = [];
+  for (const f of unmatched) {
+    const left = keysLeft.get(f.key) ?? 0;
+    if (left > 0) keysLeft.set(f.key, left - 1);
+    else added.push(f);
+  }
+  return added;
+}
+
+/**
+ * Rehearse a write in a private copy of the bound tree: judge the copy before
+ * and after `act` (code-judging findings set aside, the given severities kept)
+ * and answer what `act` returned with the findings it brings (findingsAdded).
+ * A rehearsal that throws names nothing: `result` is undefined.
+ */
+function rehearseWrite<T>(severities: string[], act: () => T): { result: T | undefined; added: RehearsedFinding[]; ran: boolean } {
+  const root = getProjectRoot();
+  const copy = rehearsalCopy();
+  try {
+    return runWithProjectRoot(copy, () => {
+      const codeCodes = new Set(listRules().filter((r) => r.judges === 'code').flatMap((r) => r.codes.map((c) => c.code)));
+      const judged = (): RehearsedFinding[] => validateProject().issues
+        .filter((i) => severities.includes(i.severity) && !codeCodes.has(i.code))
+        .map((i) => ({
+          severity: i.severity,
+          key: `${i.severity}|${i.code}|${i.specId ?? ''}`,
+          text: `${i.severity} ${i.code}${i.specId ? ` [${i.specId}]` : ''} ${i.message.split(copy).join(root).replace(/\.\s*$/, '')}`,
+        }));
+      const before = judged();
+      const result = act();
+      return { result: result as T | undefined, added: findingsAdded(before, judged()), ran: true };
+    });
+  } catch {
+    return { result: undefined, added: [], ran: false };
+  } finally {
+    discardRehearsal(copy);
+  }
+}
 
 /**
  * Steps 13-25 of moveSpec: rehearse the move in a private copy of the bound
@@ -1741,34 +2452,26 @@ function rehearsedMove(kind: WritableSpecKind, id: string, ids: string[], subsys
       const before = judged();
       const written = ids.map((sid) => coreMoveSpec(kind, sid, subsystem, false, parent));
       const after = judged();
-      // Step 19: what the result reports that the tree does not, counted by code and spec.
-      const seen = new Map<string, number>();
-      for (const f of before) seen.set(f.key, (seen.get(f.key) ?? 0) + 1);
-      const fresh: RehearsedFinding[] = [];
-      for (const f of after) {
-        const left = seen.get(f.key) ?? 0;
-        if (left > 0) seen.set(f.key, left - 1);
-        else fresh.push(f);
-      }
-      return { reports: written, added: fresh };
+      // Step 19: what the result reports that the tree does not.
+      return { reports: written, added: findingsAdded(before, after) };
     }));
   } finally {
     // Step 18.
     discardRehearsal(copy);
   }
   const findings = added.map((f) => f.text);
-  // Steps 20-21: a dry run answers the rehearsal.
-  if (dryRun) {
-    const plan = foldMoves(reports, true);
-    return { ...plan, notices: [...plan.notices, ...notices], findings };
-  }
-  // Steps 22-23: a move that leaves a new error is refused before anything is written.
+  // Steps 20-21: a move that leaves a new error is refused — a dry run exactly as the move.
   const errors = added.filter((f) => f.severity === 'error');
   if (errors.length > 0) {
     throw new Error(
       `Refused: moving ${kind} ${ids.length > 1 ? ids.map((sid) => `"${sid}"`).join(', ') : `"${id}"`} to ${subsystem ? `subsystem "${subsystem}"` : 'system level'} would leave ${errors.length === 1 ? 'an error' : `${errors.length} errors`} validate reports — the move was rehearsed in a copy of the tree:\n`
       + `${errors.map((e) => `- ${e.text}`).join('\n')}\n\nNothing was written.`,
     );
+  }
+  // Steps 22-23: a dry run answers the rehearsal.
+  if (dryRun) {
+    const plan = foldMoves(reports, true);
+    return { ...plan, notices: [...plan.notices, ...notices], findings };
   }
   // Steps 24-25: written for real, one move after another — the set was judged and rehearsed whole.
   const report = foldMoves(ids.map((sid) => coreMoveSpec(kind, sid, subsystem, false, parent)), false);

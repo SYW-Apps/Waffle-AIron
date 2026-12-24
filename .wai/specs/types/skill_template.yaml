@@ -1,0 +1,44 @@
+kind: value-object
+id: skill_template
+name: SkillTemplate
+description: >-
+  A built-in skill's template text: its invariant part, and its slots marked `<!-- slot: <name>
+  <appendable|replaceable> -->default text<!-- /slot -->`. Slots do not nest. The template states
+  once, outside every slot, that practices may fill the marked parts and that sdd_get_status lists
+  the ones this text does not carry.
+subsystem: sdd_core
+fields:
+  - name: name
+    type: string
+    description: The built-in skill's name (sdd-architect, ...)
+    optional: false
+  - name: text
+    type: string
+    description: The template's full text, frontmatter included
+    optional: false
+methods:
+  - name: slots
+    signature: 'slots(): list<skill_slot>'
+    params: []
+    returns: list<skill_slot>
+    description: >-
+      The slots the text marks, in the order they appear. A marker naming no mode, an unknown mode,
+      a slot name used twice, an opening marker with no closing one, or a slot inside a slot makes
+      the template invalid: the answer names the first such marker. Pure
+  - name: compose
+    signature: 'compose(filled: list<resolved_slot>): string'
+    params:
+      - name: filled
+        type: list<resolved_slot>
+        description: The slot texts in force for this skill
+    returns: string
+    description: >-
+      The text an agent reads: the template unchanged outside its slots and its markers kept; inside
+      each slot the replacement's text when one is in force and the slot is replaceable, else the
+      default text, followed by each appended text in order, each under an attribution line naming
+      its practice and pack. A replacement on an appendable slot is not applied (validation reports
+      it), nor is an entry naming a slot this template does not mark. A slot no entry fills keeps
+      its default, so a template no practice fills composes to itself byte for byte. Pure
+sourcePath: src/core/skill-slots.ts
+createdAt: '2026-12-06T13:12:33.070Z'
+updatedAt: '2026-12-06T13:12:46.211Z'

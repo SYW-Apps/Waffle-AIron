@@ -1,13 +1,18 @@
-import { files as ioFiles } from '../io/index.js';
+import { files as ioFiles, gitHead } from '../io/index.js';
 import * as path from 'path';
 import { z } from 'zod';
-import { aiPathsAt, WaiPaths } from '../config/paths.js';
+import type { WaiPaths } from '../config/paths.js';
 import { unparsedSpecSentence } from '../models/unparsed-spec.js';
 import { projectConfigRepository } from '../config/project-config.js';
 import {
   declaredExternals,
   declaredMembers,
+  type MemberDeclarationFault,
   effectiveProjectId,
+  ladderProblems,
+  parseProjectConfigDocument,
+  type StageDeclaration,
+  stageLadder,
   type MemberKind,
   type MemberStorage,
   type PartOf,
@@ -24,15 +29,14 @@ import {
   type ProjectChange,
   type ProjectRevision,
 } from '../models/project.js';
-import { ensureDir, listFiles, pathExists, getProjectRoot, renamePath, runWithProjectRoot, getRequestParentReach, currentRootBinding, getHostedLookup, getWriteReach, writeReachPermits, readsV5Forms, type WriteReach } from '../utils/fs.js';
+import { ensureDir, pathExists, getProjectRoot, renamePath, runWithProjectRoot, getRequestParentReach, currentRootBinding, getHostedLookup, stagesPlaced, getWriteReach, writeReachPermits, type WriteReach } from '../utils/fs.js';
 import { computeStateId, stateIdEquals, type StateId } from './statehash.js';
 import { canonicalize } from '../utils/canonical-json.js';
 import { readLockRecord, writeLockRecord as persistLockRecord, type LockRecord } from './lockfile.js';
 // icore_orchestrator readLockRecord: the lock store's read, bound by identity and
 // published here so the approval portal forwards to this component, never the store.
 export { readLockRecord };
-import { readYamlFile } from '../utils/yaml.js';
-import { inspectLock as inspectLockFile, listSpecFiles, lockTree as lockTreeFile, readSpecFile, removeSpecFile, unlockTree as unlockTreeFile, writeSpecFile, type TreeLockState } from './spec-files.js';
+import { canonicalPath, commitAcross, forgetSpecDocuments, inspectLock as inspectLockFile, listSpecFiles, lockTree as lockTreeFile, materializeCommit, readSpecFile, readSpecText, readTreeDocument, specPathExists, specPathsAt, specsDirAt, touchTree as touchTreeFile, specFileIdentity, removeSpecFile, treeSignature, unlockTree as unlockTreeFile, writeSpecFile, type TreeLockState } from './spec-files.js';
 // git_source_adapter: a git part is read from the content-addressed fetch cache at its pinned commit (stage 8).
 import * as gitSource from './adapters/git-source.js';
 import * as crypto from 'crypto';
@@ -58,6 +62,8 @@ import {
   TypeSpecSchema,
   GroupSpec,
   GroupSpecSchema,
+  type GroupMemberKind,
+  type PortalGuard,
   parseTypeExpression,
   canonicalTypeText,
   type TypeExpression,
@@ -82,6 +88,8 @@ import {
   isTypeVocabulary,
   nameKey,
   typeMatchesRef,
+  qualifiedTypeId,
+  refTail,
   methodTypeRefs,
   methodGenericParameters,
   interfaceGenericParameters,
@@ -93,23 +101,23 @@ import {
   deriveMethodSignature,
   // The neutral type grammar: the scan, the writer and the delta update read
   // every spec's type positions through the same two type methods.
+  componentCanonicalTypes,
   interfaceCanonicalTypes,
   typeCanonicalTypes,
+  widthNotices,
   emptyTypeSpellingFacts,
   type TypeRespelling,
   type TypeSpellingFacts,
   type StoredInterfaceSpec,
   type StoredTypeSpec,
   type ProjectRelations,
-  type RetiredReachFact,
-  attachRetiredMounts,
-  carryRetiredReachForms,
-  readRetiredReachForms,
-  retiredInvocationReadAs,
-  retiredMountsOf,
   v5FormsIn,
   type V5FormHolder,
+  type SpecRef,
 } from '../models/index.js';
+import { methodCitedSettings, settingOfAuthSource } from '../models/settings.js';
+import type { SpecWrite } from '../models/spec-write.js';
+import type { TypedSpecKind } from '../models/type-grammar.js';
 import type { ValidationIssue } from './validation.js';
 import { resolveNarrativeLabels } from './narrative-labels.js';
 import {
@@ -123,30 +131,34 @@ import {
 } from './diagram.js';
 // The export index is an owned face of this Repository: the facade forwards
 // its two reads 1:1 (spec_loader resolveSubsystemExports / resolveProjectExports).
-import { resolveProjectExportTable, resolveSubsystemExportTable, exportUsageOf, pinnedUsageOf } from './exports.js';
+import { resolveProjectExportTable, resolveSubsystemExportTable, exportUsageOf, pinnedUsageOf, followProducerRenames } from './export-index.js';
 // The pure export resolver the scan resolves every project's tables through,
 // before it binds any `alias::name` against them.
-import { followProducerRenames, resolveProjectTable, resolveSubsystemTables } from './exports.js';
+import { resolveProjectTable, resolveSubsystemTables } from './exports.js';
 import type { ExportUsage, ExportUse, ResolvedExport, ResolvedExportTable } from '../models/exports.js';
 import {
   keyIn,
   landReference,
   type AuthoredReference,
+  type MemberRefusalCause,
   type ProjectFamily,
+  type ProjectNode,
   type ProjectFamilyProblem,
   type ReadableProject,
   type ReferenceBinding,
   type ReferenceEdit,
 } from '../models/project-family.js';
-import { projectConfigRepositoryAt } from '../config/project-config.js';
 // The project family index is an owned face of this Repository: the facade
 // forwards its graph 1:1 (spec_loader graph).
 import { projectFamilyGraph } from './project-family.js';
-import type { ExternalConsumer, ImportSection, MountForm } from '../models/project-family.js';
+import type { ExternalConsumer } from '../models/project-family.js';
 import type { WebGraphModel } from '../server/types.js';
 // The pure signature resolver the scan runs last, once every reference of the
 // family is bound: sourced methods filled, every params-bearing method's text derived.
 import { resolveTree, type SignatureFacts } from './signature-sources.js';
+import * as referenceResolver from './reference-resolver.js';
+import type { AliasSection, AliasSource, ReferenceAnswer, ReferenceSources } from '../models/references.js';
+import { InputsLockSchema, type InputsLock, type PinnedExternal } from '../models/specs.js';
 import { dict, ownGet } from '../utils/own.js';
 
 // ---------------------------------------------------------------------------
@@ -201,14 +213,6 @@ export interface SpecIndex {
    * only place the stored spellings are still visible.
    */
   typeSpellings: TypeSpellingFacts;
-  /**
-   * What the scan met in the forms the reachability model retired (each
-   * Portal's portalType and listener mounts, each invokedBy of a retired kind,
-   * each authored export type, each in-process Custom endpoint), with what the
-   * stored spec held there. The loaded specs hold the compatible reading, so
-   * this is the only place the stored form is still visible to the migration.
-   */
-  retiredReach: RetiredReachFact[];
 }
 
 // spec_index.retiredBy is pure and lives with the trace schemas
@@ -246,11 +250,9 @@ export interface ScannedProjectRoot {
   parent?: string;
   /** The alias its parent declares it under. */
   mountAlias?: string;
-  /** How the parent declares it; absent for the bound root. */
-  mountForm?: MountForm;
-  /** The legacy L1 mount subsystem as the parent wrote it; null for a members-declared root and the bound root. */
-  legacyMount: SubsystemSpec | null;
-  /** What its parent's declaration says the member is (the `members` description, or a legacy mount's). */
+  /** True when the parent declares it under `externals` with a path source: a live scan node judged for validity, never a member. */
+  pathExternal?: true;
+  /** What its parent's declaration says the member is (the `members` description). */
   memberDescription?: string;
   /** The root directory, absolute. */
   directory: string;
@@ -310,7 +312,12 @@ export interface ScannedPart {
   /** sha256:… over its spec documents in canonical form, keyed by their path inside the part (storage-independent). */
   contentDigest?: string;
   availability: PartAvailability;
-  /** Why it is unavailable. */
+  /**
+   * Why it is unavailable: the contained or sibling directory is absent, or the
+   * git commit is not cached and could not be fetched. (A git source with no
+   * pinned commit is a declaration problem, MEMBER_DECLARATION_INVALID, never
+   * an unavailable part.)
+   */
   reason?: string;
 }
 
@@ -340,6 +347,21 @@ export class SubsystemWriteDenied extends WaironError {
   constructor(message: string) {
     super(message);
     this.name = 'SubsystemWriteDenied';
+  }
+}
+
+/**
+ * Thrown by an in-place rewrite (spec_file_store.rewriteInPlace) before anything
+ * changes, naming each spec it cannot take: a write that save would place in
+ * another file or follow with a move of a folder (a new spec, another id,
+ * another group, a component whose subsystem or `owns` changes), a delete of
+ * the L0, or a spec the call names twice. Such a write goes through save, one
+ * at a time.
+ */
+export class RewriteNotInPlace extends WaironError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'RewriteNotInPlace';
   }
 }
 
@@ -403,6 +425,10 @@ const UNKNOWN_KEY_HINTS: Readonly<Record<string, string>> = {
   'system.export': 'The L0 export table is `publicInterfaces` (sdd_set_public_interfaces writes it).',
   'subsystem.exports': 'A subsystem publishes through `publicInterfaces`.',
   'component.type': 'A component\'s stereotype is `componentType`.',
+  'implementation.technologies': 'wairon 7 retired `technologies`: an implementation declares `reaches`, catalogue entry ids, and each external system is described once in the catalogue (.wai/catalogue). Run `wairon doctor --fix` to rewrite it.',
+  'implementation.detail': 'wairon 7 retired the narrative `detail` dial: how deep a method is designed is read from what is written (steps or declared calls bind, neither is open). Run `wairon doctor --fix` to drop it.',
+  'implementation.methods.detail': 'wairon 7 retired the narrative `detail` dial: how deep a method is designed is read from what is written (steps or declared calls bind, neither is open). Run `wairon doctor --fix` to drop it.',
+  'type.methods.effect': 'A type method is pure by definition and declares no effect.',
   'implementation.symbol': 'A symbol names the code realizing ONE contract method: set it on that method (`methods[].symbol`).',
 };
 
@@ -448,13 +474,12 @@ function emptyIndex(): SpecIndex {
     duplicates: dict<string>(),
     signatures: { sources: [], staleTexts: [] },
     typeSpellings: emptyTypeSpellingFacts(),
-    retiredReach: [],
   };
 }
 
 /** A stored spec document as written, or null when there is none or it does not read as an object. */
 function storedDocument(file: string): Record<string, unknown> | null {
-  if (!pathExists(file)) return null;
+  if (!specPathExists(file)) return null;
   try {
     const doc = readSpecFile(file);
     return doc && typeof doc === 'object' && !Array.isArray(doc) ? (doc as Record<string, unknown>) : null;
@@ -464,59 +489,18 @@ function storedDocument(file: string): Record<string, unknown> | null {
 }
 
 /**
- * The wairon 5 forms a stored document holds, which this reading refuses: each
- * as a sentence naming the form and what wairon 6 reads instead. None in the v5
- * reading `wairon upgrade` binds, which reads them (and rewrites them).
+ * The wairon 5 forms a stored document holds, which the loader refuses: each
+ * as a sentence naming the form and what wairon 6 reads instead.
  */
 function refusedV5Forms(holder: V5FormHolder, doc: unknown): string[] {
-  if (readsV5Forms() || !doc || typeof doc !== 'object' || Array.isArray(doc)) return [];
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return [];
   return v5FormsIn(holder, doc as Record<string, unknown>);
 }
 
-/** Refuse a stored document holding a wairon 5 form as a load error, naming each form; a no-op in the v5 reading. */
+/** Refuse a stored document holding a wairon 5 form as a load error, naming each form. */
 function refuseV5Forms(holder: V5FormHolder, doc: unknown): void {
   const forms = refusedV5Forms(holder, doc);
   if (forms.length > 0) throw new Error(`${forms.join('; ')} — \`wairon upgrade\` rewrites it`);
-}
-
-/** A stored interface document with every method's invokedBy of one retired kind left out (a copy; the document is not touched). */
-function withoutRetiredKind(doc: Record<string, unknown> | null, kind: string): Record<string, unknown> | null {
-  if (!doc || !Array.isArray(doc.methods)) return doc;
-  const methods = doc.methods.map((m) => {
-    if (!m || typeof m !== 'object') return m;
-    const invokedBy = (m as Record<string, unknown>).invokedBy as Record<string, unknown> | undefined;
-    if (invokedBy?.kind !== kind) return m;
-    const { invokedBy: _retired, ...rest } = m as Record<string, unknown>;
-    return rest;
-  });
-  return { ...doc, methods };
-}
-
-/**
- * The retired reachability forms only the whole family can read, once every
- * spec is keyed and every reference bound: a method's stored `external`
- * invokedBy is an entry when its contract belongs to a Portal (the per-file
- * read made it a runtime hook), and a Portal whose retired portalType was
- * Custom and that binds no endpoint on any verb is recorded as in-process,
- * the reading the migration rewrites it to. In place, on the index.
- */
-function readRetiredReachAcrossSpecs(index: SpecIndex): void {
-  if (!readsV5Forms()) return;
-  const componentsById = new Map(index.components.map((c) => [c.id, c]));
-  for (const fact of index.retiredReach) {
-    if (fact.form !== 'invoked-by-kind' || fact.stored !== 'external' || fact.at === undefined) continue;
-    const intf = index.interfaces.find((i) => i.id === fact.specId);
-    if (!intf || componentsById.get(intf.component)?.componentType !== 'Portal') continue;
-    const method = intf.methods.find((m) => m.name === fact.at);
-    if (method?.invokedBy) method.invokedBy = { ...method.invokedBy, kind: retiredInvocationReadAs('external', true) };
-  }
-  for (const fact of [...index.retiredReach]) {
-    if (fact.form !== 'portal-type' || fact.stored !== 'Custom') continue;
-    const portal = componentsById.get(fact.specId);
-    if (!portal || portal.componentType !== 'Portal') continue;
-    const binds = index.interfaces.some((i) => i.component === portal.id && i.methods.some((m) => m.endpoint !== undefined));
-    if (!binds) index.retiredReach.push({ form: 'in-process-endpoint', specId: portal.id, stored: { transport: 'Custom', endpoints: [] } });
-  }
 }
 
 /** True when `file` is the same as, or nested under, directory `dir`. */
@@ -540,33 +524,6 @@ function isWithin(dir: string, file: string): boolean {
 // lexically and as the filesystem resolves it (through links). Empty/undefined
 // projectPath is not chaining and is never checked here (callers skip it).
 // ---------------------------------------------------------------------------
-
-/**
- * A path as the filesystem resolves it: its nearest existing ancestor followed
- * through links, with the part that does not exist yet re-appended. Null when an
- * entry exists but cannot be resolved (a dangling link), which containment
- * treats as escaping.
- */
-function canonicalPath(target: string): string | null {
-  let existing = path.resolve(target);
-  const rest: string[] = [];
-  for (;;) {
-    try {
-      ioFiles.lstat(existing);
-      break;
-    } catch {
-      const up = path.dirname(existing);
-      if (up === existing) return path.resolve(target);
-      rest.unshift(path.basename(existing));
-      existing = up;
-    }
-  }
-  try {
-    return path.join(ioFiles.realPathNative(existing), ...rest);
-  } catch {
-    return null;
-  }
-}
 
 /** A chained directory's identity for cycle detection: reached through a link, it is still the same directory. */
 function chainDirKey(dir: string): string {
@@ -621,43 +578,44 @@ export function assertContainedProjectPath(projectRoot: string, projectPath: str
 export interface ChainingParentRef {
   /** Absolute root directory of the parent project that declares this project's root as a member. */
   parentRoot: string;
-  /** The alias the parent declares this project under: its `members` key, or the legacy mount subsystem's id. */
+  /** The alias the parent declares this project under: its `members` key. */
   alias: string;
-  /** Which form the parent declares it in. */
-  form: MountForm;
 }
 
-/** One member a project declares, in either form, as read before its directory is looked at. */
+/** One member a project declares, as read before its directory is looked at. */
 interface MemberDeclarationRead {
   alias: string;
   /** The location as written, relative to the declaring root (a git source's URL for git). */
   path: string;
-  form: MountForm;
-  /** contained | path | git | hosted (stage 8); a legacy mount is contained. */
+  /** contained | path | git | hosted (stage 8). */
   storage: MemberStorage;
-  /** The source parsed (members form). */
+  /** The source parsed. */
   source?: ExternalSource;
   /** The `as` the declaration asserts. */
   as?: string;
   /** The declaration's `use`. */
   use: string[];
-  /** Whether the entry used the deprecated long-form `path` key. */
-  deprecatedPath?: boolean;
   /** Decided from the member's content by the scan (stage 8). */
   kind?: MemberKind;
   description?: string;
-  /** The legacy L1 mount subsystem as written, for the mount form (and a mount a `members` entry shadows). */
-  legacyMount?: SubsystemSpec;
-  /** The spec file the legacy mount is stored in. */
-  legacyFile?: string;
   /** Why the declaration is not followed. */
   problem?: string;
+  /** Which part of the declaration failed, read from its structure: what its problem is routed by. */
+  fault?: MemberDeclarationFault;
+  /** True for a path external read live as a scan node: judged for validity, never a member. */
+  pathExternal?: boolean;
 }
 
-/** A project's configuration read through that root's binding; null when it has none or it fails its schema. */
+/**
+ * A root's configuration: its .wai/project.yaml read through the file store and
+ * read as a configuration (the schema with its defaults); null when it has none
+ * or it fails its schema.
+ */
 function configAt(dir: string): ProjectConfig | null {
   try {
-    return projectConfigRepositoryAt(dir).load();
+    const file = specPathsAt(dir).projectConfig();
+    if (!specPathExists(file)) return null;
+    return parseProjectConfigDocument(readTreeDocument(file));
   } catch {
     return null;
   }
@@ -666,7 +624,7 @@ function configAt(dir: string): ProjectConfig | null {
 /** A root's .wai/project.yaml exactly as YAML produced it, or null when there is none or it cannot be read. */
 function rawConfigAt(dir: string): Record<string, unknown> | null {
   try {
-    const document = readYamlFile(aiPathsAt(dir).projectConfig());
+    const document = readTreeDocument(specPathsAt(dir).projectConfig());
     return document && typeof document === 'object' && !Array.isArray(document) ? document as Record<string, unknown> : null;
   } catch {
     return null;
@@ -679,9 +637,9 @@ function rawConfigAt(dir: string): Record<string, unknown> | null {
  * a part. What a member is follows from this, never from a declaration.
  */
 function projectContentAt(dir: string): boolean {
-  const paths = aiPathsAt(dir);
-  if (pathExists(paths.specsSystem())) return true;
-  if (pathExists(path.join(paths.root(), 'lock.json'))) return true;
+  const paths = specPathsAt(dir);
+  if (specPathExists(path.join(specsDirAt(dir), '.index.yaml'))) return true;
+  if (specPathExists(path.join(paths.root(), 'lock.json'))) return true;
   return rawConfigAt(dir)?.id !== undefined;
 }
 
@@ -691,25 +649,11 @@ function projectContentAt(dir: string): boolean {
  */
 function pinnedAsMember(dir: string, alias: string): boolean {
   try {
-    const lock = readYamlFile(path.join(aiPathsAt(dir).root(), 'externals.lock.yaml')) as { externals?: Record<string, { role?: string }> } | null;
+    const lock = readTreeDocument(path.join(specPathsAt(dir).root(), 'inputs.lock.yaml')) as { externals?: Record<string, { role?: string }> } | null;
     return ownGet(lock?.externals, alias)?.role === 'member';
   } catch {
     return false;
   }
-}
-
-/**
- * The commit of a `../` sibling's work tree, only when it is another git
- * repository than the declaring root's (stage 8): a contained or
- * same-repository member records none and runs no git process.
- */
-function headAcross(rootDir: string, dir: string): string | undefined {
-  const theirs = gitSource.repositoryRoot(dir);
-  if (theirs === null) return undefined;
-  const ours = gitSource.repositoryRoot(rootDir);
-  const key = (p: string): string => (process.platform === 'win32' ? p.toLowerCase() : p);
-  if (ours !== null && key(ours) === key(theirs)) return undefined;
-  return gitSource.head(dir) ?? undefined;
 }
 
 /**
@@ -764,87 +708,29 @@ function contentDigestOf(dir: string, files: string[]): string {
   return `sha256:${crypto.createHash('sha256').update(canonicalize(documents)).digest('hex')}`;
 }
 
-/** Every legacy L1 mount a root's spec files declare (a subsystem carrying projectPath), with its file. */
-function legacyMountsAt(dir: string): { spec: SubsystemSpec; file: string }[] {
-  // A legacy mount is a wairon 5 form, read only in the v5 reading.
-  if (!readsV5Forms()) return [];
-  const specsDir = aiPathsAt(dir).specsDir();
-  if (!pathExists(specsDir)) return [];
-  const out: { spec: SubsystemSpec; file: string }[] = [];
-  for (const file of listSpecFiles(specsDir)) {
-    let raw: unknown;
-    try {
-      raw = readSpecFile(file);
-    } catch {
-      continue;
-    }
-    if (!raw || typeof raw !== 'object' || !('parentSystem' in raw)) continue;
-    const projectPath = (raw as { projectPath?: unknown }).projectPath;
-    if (typeof projectPath !== 'string' || projectPath.trim() === '') continue;
-    const parsed = SubsystemSpecSchema.safeParse(raw);
-    if (parsed.success) out.push({ spec: parsed.data, file });
-  }
-  return out;
-}
-
 /**
- * The members a root declares: its `members` entries first, in declaration
- * order, then each legacy L1 mount whose alias `members` does not hold. A
- * `members` entry and a mount under one alias are one member, the entry
- * winning (the mount is kept on it, to be reported as ignored); an alias also
- * declared under `externals` is not followed.
+ * The members a root declares: its `members` entries, in declaration order; an
+ * alias also declared under `externals` is not followed.
  */
-function memberDeclarationsOf(config: ProjectConfig | null, mounts: { spec: SubsystemSpec; file: string }[]): MemberDeclarationRead[] {
-  const out: MemberDeclarationRead[] = [];
-  const byAlias = new Map<string, { spec: SubsystemSpec; file: string }>(mounts.map((m) => [m.spec.id, m]));
-  for (const member of config ? declaredMembers(config) : []) {
-    const shadowed = byAlias.get(member.alias);
-    out.push({
-      alias: member.alias,
-      path: member.path ?? member.source.path ?? member.source.git ?? member.source.hosted ?? '',
-      form: 'members',
-      storage: member.storage,
-      source: member.source,
-      ...(member.as !== undefined ? { as: member.as } : {}),
-      use: member.use,
-      deprecatedPath: member.deprecatedPath,
-      ...(member.description !== undefined ? { description: member.description } : {}),
-      ...(shadowed ? { legacyMount: shadowed.spec, legacyFile: shadowed.file } : {}),
-      ...(member.problem ? { problem: member.problem } : {}),
-    });
-    byAlias.delete(member.alias);
-  }
-  for (const mount of mounts) {
-    if (!byAlias.has(mount.spec.id)) continue;
-    const conflict = ownGet(config?.externals, mount.spec.id) !== undefined
-      ? `the alias "${mount.spec.id}" is also declared under \`externals\` — one alias names one project`
-      : undefined;
-    out.push({
-      alias: mount.spec.id,
-      path: mount.spec.projectPath!,
-      form: 'mount',
-      storage: 'contained',
-      use: [],
-      kind: 'project',
-      ...(mount.spec.description ? { description: mount.spec.description } : {}),
-      legacyMount: mount.spec,
-      legacyFile: mount.file,
-      ...(conflict ? { problem: conflict } : {}),
-    });
-  }
-  return out;
-}
-
-/** The members a root declares, read from its configuration and its spec files. */
 function memberDeclarationsAt(dir: string): MemberDeclarationRead[] {
-  return memberDeclarationsOf(configAt(dir), legacyMountsAt(dir));
+  const config = configAt(dir);
+  return (config ? declaredMembers(config) : []).map((member): MemberDeclarationRead => ({
+    alias: member.alias,
+    path: member.path ?? member.source.path ?? member.source.git ?? member.source.hosted ?? '',
+    storage: member.storage,
+    source: member.source,
+    ...(member.as !== undefined ? { as: member.as } : {}),
+    use: member.use,
+    ...(member.description !== undefined ? { description: member.description } : {}),
+    ...(member.problem ? { problem: member.problem } : {}),
+    ...(member.fault !== undefined ? { fault: member.fault } : {}),
+  }));
 }
 
 /**
  * Walk UP from a project root to find a PARENT wairon project that declares it
- * as a member — a `members` entry of its configuration or, in the v5 reading only, a
- * legacy L1 subsystem whose `projectPath` resolves to this exact root. Returns
- * the parent root with the alias and form, or null when this is a top-level
+ * as a member — a `members` entry of its configuration that resolves to this
+ * exact root. Returns the parent root with the alias, or null when this is a top-level
  * root.
  *
  * Only a member the ancestor itself would follow counts: its path stays within
@@ -863,13 +749,13 @@ export function findChainingParent(childRoot: string, ceiling?: string): Chainin
   let dir = path.dirname(childResolved);
   for (let hops = 0; hops < 32; hops++) {
     if (bound && !isWithin(bound, dir)) break;
-    if (pathExists(aiPathsAt(dir).specsDir()) || pathExists(aiPathsAt(dir).projectConfig())) {
+    if (pathExists(specPathsAt(dir).specsDir()) || pathExists(specPathsAt(dir).projectConfig())) {
       for (const member of memberDeclarationsAt(dir)) {
         if (member.problem || member.storage !== 'contained' || member.path.trim() === '') continue;
         try {
           const memberDir = path.resolve(dir, member.path);
           if (chainDirKey(memberDir) === chainDirKey(childResolved) && !projectPathEscapesRoot(dir, member.path, memberDir)) {
-            return { parentRoot: dir, alias: member.alias, form: member.form };
+            return { parentRoot: dir, alias: member.alias };
           }
         } catch {
           /* a malformed path is not our member */
@@ -893,22 +779,27 @@ export type ChainedRootSkipReason = 'escapes' | 'missing' | 'cyclic' | 'too-deep
 export interface ChainedRootsInspection {
   /** Project-relative POSIX roots in walk order, parents before their own members. */
   roots: string[];
-  /** Members that cannot be followed: the member's key, its alias and form, its path as declared, and why. */
-  skipped: { mount: string; alias: string; form: 'members' | 'mount'; projectPath: string; reason: ChainedRootSkipReason }[];
+  /** Members that cannot be followed: the member's key, its alias and form (always `members`), its path as declared, and why. */
+  skipped: { mount: string; alias: string; form: 'members'; projectPath: string; reason: ChainedRootSkipReason }[];
+  /**
+   * Project-relative POSIX folders of every contained part in walk order: a
+   * contained member holding no project content whose folder holds a .wai.
+   * Apart from roots, because a part is not a project root.
+   */
+  parts: string[];
 }
 
 /**
  * Walk DOWN from a project root over every member beneath it, exactly as the
  * scan recurses: each path resolved against the project that declares it and
- * contained by that project's root, whether declared under `members` or as a
- * legacy L1 mount. A member that escapes its project, points at a missing
+ * contained by that project's root. A member that escapes its project, points at a missing
  * directory, forms a cycle, or nests past the walk bound is reported in
  * `skipped` rather than silently dropped. A directory two members reach is
  * listed once.
  */
 export function inspectChainedRoots(rootDir: string = getProjectRoot()): ChainedRootsInspection {
   const root = path.resolve(rootDir);
-  const inspection: ChainedRootsInspection = { roots: [], skipped: [] };
+  const inspection: ChainedRootsInspection = { roots: [], skipped: [], parts: [] };
   const listed = new Set<string>();
 
   const walk = (projectDir: string, prefix: string, ancestors: ReadonlySet<string>, depth: number): void => {
@@ -926,15 +817,23 @@ export function inspectChainedRoots(rootDir: string = getProjectRoot()): Chained
       let reason: ChainedRootSkipReason | undefined;
       if (projectPathEscapesRoot(projectDir, member.path, childDir)) reason = 'escapes';
       else if (ancestors.has(chainDirKey(childDir))) reason = 'cyclic';
-      else if (!ioFiles.exists(childDir)) reason = 'missing';
+      else if (!specPathExists(childDir)) reason = 'missing';
       else if (depth >= 32) reason = 'too-deep'; // the bound on chain depth
       if (reason) {
-        inspection.skipped.push({ mount: key, alias: member.alias, form: member.form, projectPath: member.path, reason });
+        inspection.skipped.push({ mount: key, alias: member.alias, form: 'members', projectPath: member.path, reason });
         continue;
       }
-      // A part is its declaring project's own subsystems, not a root of its own (stage 8).
-      if (member.form === 'members' && !projectContentAt(childDir)) continue;
       const dirKey = chainDirKey(childDir);
+      // A part is its declaring project's own subsystems, not a root of its own
+      // (stage 8): listed apart when its folder holds a .wai, never walked into
+      // (a part declares no members).
+      if (!projectContentAt(childDir)) {
+        if (!listed.has(dirKey) && specPathExists(specPathsAt(childDir).root())) {
+          listed.add(dirKey);
+          inspection.parts.push(path.relative(root, childDir).split(path.sep).join('/'));
+        }
+        continue;
+      }
       if (listed.has(dirKey)) continue;
       listed.add(dirKey);
       inspection.roots.push(path.relative(root, childDir).split(path.sep).join('/'));
@@ -990,7 +889,7 @@ function mapSignatureSource(value: string, map: ReferenceMapper): string {
  */
 export type TypeExpressionPath =
   | 'methods.params.type' | 'methods.returns' | 'methods.signature' | 'methods.signatureFrom'
-  | 'fields.type' | 'params.type' | 'returns';
+  | 'fields.type' | 'params.type' | 'returns' | 'settings.type';
 
 /**
  * The type-expression positions — ONE list of where a spec writes a type
@@ -1002,9 +901,10 @@ export type TypeExpressionPath =
  * method's `signatureFrom` is a type position only when it names no
  * `component.method` source; its readers decide that per value.
  */
-export const TYPE_EXPRESSION_PATHS: Readonly<Record<'interface' | 'type', readonly TypeExpressionPath[]>> = {
+export const TYPE_EXPRESSION_PATHS: Readonly<Record<TypedSpecKind, readonly TypeExpressionPath[]>> = {
   interface: ['methods.params.type', 'methods.returns', 'methods.signature', 'methods.signatureFrom'],
   type: ['fields.type', 'params.type', 'returns', 'methods.params.type', 'methods.returns', 'methods.signature'],
+  component: ['settings.type'],
 };
 
 /** One type-expression slot of a document: the object holding it, its key, its path, and the method it belongs to. */
@@ -1018,7 +918,7 @@ export interface TypeExpressionSlot {
 /** Every string slot of `doc` at a type-expression path of its kind (TYPE_EXPRESSION_PATHS), in table order. */
 export function typeExpressionSlots(kind: string, doc: unknown): TypeExpressionSlot[] {
   const out: TypeExpressionSlot[] = [];
-  const paths = kind === 'interface' || kind === 'type' ? TYPE_EXPRESSION_PATHS[kind] : [];
+  const paths = kind === 'interface' || kind === 'type' || kind === 'component' ? TYPE_EXPRESSION_PATHS[kind] : [];
   const walk = (node: unknown, segments: string[], at: TypeExpressionPath, method: Record<string, any> | undefined): void => {
     if (!node || typeof node !== 'object') return;
     const holder = node as Record<string, any>;
@@ -1043,12 +943,13 @@ export function typeExpressionSlots(kind: string, doc: unknown): TypeExpressionS
  * it out, or an `unset` that removed it. Absent reads as empty, as the schema
  * will read it; it is never a reason to throw.
  */
-function mapSpecReferences<T>(kind: ReferenceKind, spec: T, map: ReferenceMapper): T {
+function mapSpecReferences<T>(kind: ReferenceKind, spec: T, map: ReferenceMapper, anotherProjects: (entry: string) => boolean = hasQualifier): T {
   switch (kind) {
     case 'subsystem': {
       const s = spec as unknown as SubsystemSpec;
       return {
         ...s,
+        ...(s.group !== undefined ? { group: map('group', s.group) } : {}),
         publicInterfaces: (s.publicInterfaces ?? []).map((p) => ({
           ...p,
           ...(p.component !== undefined ? { component: map('publicInterfaces', p.component) } : {}),
@@ -1065,12 +966,10 @@ function mapSpecReferences<T>(kind: ReferenceKind, spec: T, map: ReferenceMapper
       return {
         ...c,
         subsystem: map('subsystem', c.subsystem),
+        ...(c.group !== undefined ? { group: map('group', c.group) } : {}),
         owns: (c.owns ?? []).map((o) => map('owns', o)),
         dependsOn: (c.dependsOn ?? []).map((d) => map('dependsOn', d)),
         ...(c.dispatch ? { dispatch: c.dispatch.map((b) => ({ ...b, component: map('dispatch', b.component) })) } : {}),
-        // Retired listener mounts stay read (untyped) until the reachability
-        // migration rewrites them, so their portal references bind as before.
-        ...(retiredMountsOf(c).declared ? { mounts: retiredMountsOf(c).mounts.map((m) => ({ ...m, portal: map('mounts', m.portal) })) } : {}),
       } as unknown as T;
     }
     case 'interface': {
@@ -1078,6 +977,11 @@ function mapSpecReferences<T>(kind: ReferenceKind, spec: T, map: ReferenceMapper
       return {
         ...i,
         component: map('contract', i.component),
+        // A local implements entry is a component reference like a dependsOn.
+        // An `alias::name` entry is another project's extension point: raw, never
+        // bound to a component key, resolved by its authored text.
+        // The write path calls this before the schema reads a single string as a list.
+        ...(i.implements ? { implements: ([] as string[]).concat(i.implements).map((e) => (anotherProjects(e) ? e : map('implements', e))) } : {}),
         // A method source's head is a component reference; a value with no
         // head is a raw type position the mapper is never asked about.
         ...(i.methods?.some((m) => m.signatureFrom !== undefined) ? {
@@ -1113,6 +1017,9 @@ function mapSpecReferences<T>(kind: ReferenceKind, spec: T, map: ReferenceMapper
   }
 }
 
+/** Whether an authored `implements` entry carries a project qualifier: another project's `alias::name`. */
+const hasQualifier = (entry: string): boolean => entry.includes('::');
+
 /** A type string's identifiers that carry `::` (a leading `::` and `super::` included). */
 function qualifiedTypeNames(typeStr: string | undefined): string[] {
   const out: string[] = [];
@@ -1146,11 +1053,15 @@ function rawReferences(kind: ReferenceKind, spec: unknown): { position: string; 
     case 'subsystem':
       for (const link of (spec as SubsystemSpec).trustedLinks ?? []) add('trustedLinks', link.subsystem);
       break;
+    case 'component':
+      // A component's setting types (settings[].type): type positions like a field's.
+      typeSlotReferences(kind, spec).forEach((t) => add('type', t));
+      break;
     case 'interface':
     case 'type':
       typeSlotReferences(kind, spec).forEach((t) => add('type', t));
       // The extension point a contract realizes: another project's export.
-      if (kind === 'interface') add('implements', (spec as InterfaceSpec).implements);
+      if (kind === 'interface') for (const entry of (spec as InterfaceSpec).implements ?? []) add('implements', entry);
       break;
     case 'implementation':
       for (const m of (spec as ImplementationSpec).methods) {
@@ -1203,7 +1114,7 @@ function typeSlotReferences(kind: string, spec: unknown): string[] {
 }
 
 /** The positions whose bare names may be bound through a `use` import (stage 4): collaborators. */
-const IMPORTABLE_POSITIONS = new Set(['dependsOn', 'dispatch', 'mounts', 'narrative']);
+const IMPORTABLE_POSITIONS = new Set(['dependsOn', 'dispatch', 'narrative']);
 
 /**
  * The bare names (no `::`) a spec writes in positions the loader leaves raw
@@ -1316,21 +1227,25 @@ function respellStoredReferences(kind: string, doc: Record<string, unknown>, map
       published(doc.publicInterfaces);
       break;
     case 'subsystem':
+      at(doc, 'group', 'group');
       published(doc.publicInterfaces);
       for (const le of list(doc.lifecycle)) at(le, 'component', 'lifecycle');
       for (const link of list(doc.trustedLinks)) at(link, 'subsystem', 'trustedLinks');
       break;
     case 'component':
       at(doc, 'subsystem', 'subsystem');
+      at(doc, 'group', 'group');
       each(doc, 'owns', 'owns');
       each(doc, 'dependsOn', 'dependsOn');
       for (const b of list(doc.dispatch)) at(b, 'component', 'dispatch');
-      for (const m of list(doc.mounts)) at(m, 'portal', 'mounts');
+      typedSlots('component', doc, map);
       break;
     case 'interface':
       at(doc, 'component', 'contract');
-      // The extension point a contract realizes: another project's export, a raw position.
+      // What a contract realizes (a local abstraction or another project's extension point), a raw
+      // position: a list, or a single string as an older file stores it.
       at(doc, 'implements', 'implements');
+      each(doc, 'implements', 'implements');
       typedSlots('interface', doc, map);
       break;
     case 'implementation':
@@ -1370,7 +1285,7 @@ function respellStoredReferences(kind: string, doc: Record<string, unknown>, map
  * through `map` token by token, in place. A signatureFrom that names a
  * `component.method` source has its component head mapped instead.
  */
-function typedSlots(kind: 'interface' | 'type', doc: Record<string, unknown>, map: ReferenceMapper): void {
+function typedSlots(kind: TypedSpecKind, doc: Record<string, unknown>, map: ReferenceMapper): void {
   for (const slot of typeExpressionSlots(kind, doc)) {
     const value = slot.holder[slot.key] as string;
     slot.holder[slot.key] = slot.path === 'methods.signatureFrom' && signatureSourceParts(value)
@@ -1391,6 +1306,7 @@ function mapRawReferences<T>(kind: ReferenceKind, spec: T, map: ReferenceMapper)
       const s = spec as unknown as SubsystemSpec;
       return { ...s, trustedLinks: (s.trustedLinks ?? []).map((l) => ({ ...l, subsystem: map('trustedLinks', l.subsystem) })) } as unknown as T;
     }
+    case 'component':
     case 'interface':
     case 'type': {
       // Every type-expression slot (TYPE_EXPRESSION_PATHS), on a copy. A type
@@ -1400,6 +1316,10 @@ function mapRawReferences<T>(kind: ReferenceKind, spec: T, map: ReferenceMapper)
         const value = slot.holder[slot.key] as string;
         if (slot.path === 'methods.signatureFrom' && signatureSourceParts(value)) continue;
         slot.holder[slot.key] = mapTypeNames(value, map);
+      }
+      // An `alias::name` implements entry is raw too: the extension point of another project.
+      if (kind === 'interface' && Array.isArray(copy.implements)) {
+        copy.implements = copy.implements.map((e: unknown) => (typeof e === 'string' && hasQualifier(e) ? map('implements', e) : e));
       }
       return copy as unknown as T;
     }
@@ -1514,8 +1434,6 @@ interface RawRoot {
   dir: string;
   /** Its specs: as written in phase one, keyed and bound after. */
   index: SpecIndex;
-  /** Its legacy L1 mounts, with their files. */
-  mounts: { spec: SubsystemSpec; file: string }[];
   members: MemberDeclarationRead[];
   /** Each followed member's alias → its key. */
   memberKeys: Map<string, string>;
@@ -1619,15 +1537,74 @@ function spelledForReferrer(method: MethodSignature, rename: (name: string) => s
 }
 
 /**
+ * The git and hosted members and externals a root declares, and its staged
+ * externals whatever their source (a staged producer is composed from its pin,
+ * never read live), each with the producer id its declaration names (parts are
+ * no producers).
+ */
+function pinnedKindDeclarations(raw: RawRoot): Record<string, string> {
+  const config = raw.record.config;
+  const declared: Record<string, string> = {};
+  if (!config) return declared;
+  for (const e of declaredExternals(config)) {
+    if (!e.problem && (e.sourceGit !== undefined || e.sourceHosted !== undefined || e.stage !== undefined)) declared[e.alias] = e.project;
+  }
+  for (const m of declaredMembers(config)) {
+    if (m.problem || raw.members.some((d) => d.kind === 'part' && d.alias === m.alias)) continue;
+    if (m.storage === 'git' || m.storage === 'hosted') declared[m.alias] = m.alias;
+  }
+  return declared;
+}
+
+/** A root's inputs lock read through the file store; null when absent or unreadable (a scan never fails on it). */
+function readRootInputsLock(raw: RawRoot): InputsLock | null {
+  const file = path.join(specPathsAt(raw.dir).root(), 'inputs.lock.yaml');
+  try {
+    if (!specPathExists(file)) return null;
+    const parsed = InputsLockSchema.safeParse(readTreeDocument(file) ?? {});
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A root's pinned snapshot file of one alias read through the file store; absent when missing or unreadable. */
+function readRootSnapshot(raw: RawRoot, alias: string): SurfaceSnapshot | undefined {
+  const file = path.join(specPathsAt(raw.dir).root(), 'externals', `${alias}.yaml`);
+  try {
+    return specPathExists(file) ? SurfaceSnapshotSchema.parse(readTreeDocument(file)) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Step 22: per root, its inputs lock and its .wai/externals snapshot files,
+ * and which of its git and hosted members and externals hold a pin, as
+ * reference_resolver.pins decides it (a snapshot counts only with its lock
+ * entry).
+ */
+function rootPins(raw: RawRoot): PinnedExternal[] {
+  const declared = pinnedKindDeclarations(raw);
+  const snapshots: Record<string, SurfaceSnapshot> = {};
+  for (const alias of Object.keys(declared)) {
+    const snapshot = readRootSnapshot(raw, alias);
+    if (snapshot) snapshots[alias] = snapshot;
+  }
+  return referenceResolver.pins(declared, readRootInputsLock(raw), snapshots);
+}
+
+/**
  * The methods of other projects' export entries a signatureFrom may name, per
  * referring root: `<namespace>|<alias>::<public name>.<method>` → the method,
  * its named types written as the referrer spells them (`<alias>::<public
- * name>`). A declared external's entries come from the root's own pinned
- * snapshot (.wai/externals/<alias>.yaml); a contained member's from its live
- * L0 table. A method that names a source of its own is left out: sources do
- * not chain.
+ * name>`). A pinned input's entries come from the root's own pinned snapshot
+ * (.wai/externals/<alias>.yaml), counted only as reference_resolver.pins
+ * decided (a snapshot with its lock entry); a contained member's from its
+ * live L0 table. A method that names a source of its own is left out: sources
+ * do not chain.
  */
-function exportMethodsOf(raws: RawRoot[]): Map<string, MethodSignature> {
+function exportMethodsOf(raws: RawRoot[], pinsOf: ReadonlyMap<string, PinnedExternal[]>): Map<string, MethodSignature> {
   const out = new Map<string, MethodSignature>();
   const byKey = new Map(raws.map((r) => [r.record.namespace, r] as const));
   const last = (id: string): string => id.split('::').pop()!.split('.').pop()!;
@@ -1650,25 +1627,16 @@ function exportMethodsOf(raws: RawRoot[]): Map<string, MethodSignature> {
         }
       }
     }
-    // A declared external's pinned entries.
-    const config = raw.record.config;
-    if (!config) continue;
-    for (const declared of declaredExternals(config)) {
-      if (declared.problem || raw.record.aliases.has(declared.alias)) continue;
-      let snapshot: SurfaceSnapshot;
-      try {
-        const file = path.join(aiPathsAt(raw.dir).root(), 'externals', `${declared.alias}.yaml`);
-        if (!ioFiles.exists(file)) continue;
-        snapshot = SurfaceSnapshotSchema.parse(readYamlFile(file));
-      } catch {
-        continue;
-      }
+    // A pinned input's entries: only a snapshot with its lock entry counts (step 22).
+    for (const pin of pinsOf.get(ns) ?? []) {
+      const snapshot = pin.snapshot;
+      if (!pin.entry || !snapshot || raw.record.aliases.has(pin.alias)) continue;
       const publicOf = new Map((snapshot.exportedTypes ?? []).map((t) => [t.type, t.id] as const));
       const closure = new Set(snapshot.types.map((t) => t.id));
-      const rename = (name: string): string => (closure.has(name) ? `${declared.alias}::${publicOf.get(name) ?? last(name)}` : name);
+      const rename = (name: string): string => (closure.has(name) ? `${pin.alias}::${publicOf.get(name) ?? last(name)}` : name);
       for (const entry of snapshot.interfaces) {
         for (const method of entry.methods) {
-          out.set(`${ns}|${declared.alias}::${entry.id}.${method.name}`, spelledForReferrer(method as MethodSignature, rename));
+          out.set(`${ns}|${pin.alias}::${entry.id}.${method.name}`, spelledForReferrer(method as MethodSignature, rename));
         }
       }
     }
@@ -1728,30 +1696,51 @@ function resolveFamilyTables(raws: RawRoot[]): void {
 }
 
 /**
+ * Steps 20-21: the scan sources of one root, as the reference resolver reads
+ * them: its id and own L0 table, and each alias it declares (a part; a member
+ * or external with the live table the scan resolved, or a pinned kind) with
+ * its `use` imports. No pins, no excerpt, no foreign snapshots, not complete:
+ * a pinned kind or a producer out of reach stays outside, for the owner's
+ * gate to resolve against its pin.
+ */
+function scanSources(raw: RawRoot, raws: RawRoot[]): ReferenceSources {
+  const config = raw.record.config;
+  const source = (alias: string, pinnedKind: boolean, uses: string[], section: AliasSection): AliasSource => {
+    const part = raw.members.some((m) => m.kind === 'part' && m.alias === alias);
+    const key = part || pinnedKind ? undefined : raw.record.aliases.get(alias);
+    const table = key === undefined ? undefined : raws.find((r) => r.record.namespace === key)?.record.exports;
+    return { alias, part, pinnedKind: !part && pinnedKind, ...(table ? { table } : {}), uses: part ? [] : uses, section };
+  };
+  const aliases = config ? [
+    ...declaredMembers(config).filter((m) => !m.problem).map((m) => source(m.alias, m.storage === 'git' || m.storage === 'hosted', m.use, 'members')),
+    ...declaredExternals(config).filter((e) => !e.problem).map((e) => source(e.alias, e.sourceGit !== undefined || e.sourceHosted !== undefined || e.stage !== undefined, e.use, 'externals')),
+  ] : [];
+  return { ownId: idOf(raw) ?? '', ownTable: raw.record.exports, aliases, foreign: [], complete: false };
+}
+
+/** What binding one authored reference answers: the value kept in memory, and the reference recorded. */
+interface BoundAuthored {
+  value: string;
+  reference?: Omit<AuthoredReference, 'specId' | 'position'>;
+}
+
+/**
  * Step 13: bind one reference with `::` written in `raw` — local first, then
  * by form — and say what it bound to, the value the loader keeps in memory,
- * and the text the writer would emit for it.
+ * and the text the writer would emit for it. Every alias form goes to the
+ * reference resolver with the root's scan sources (step 20).
  */
 function bindAuthored(
   raw: RawRoot,
   raws: RawRoot[],
   readables: ReadableProject[],
   authored: string,
-): { value: string; reference?: Omit<AuthoredReference, 'specId' | 'position'> } {
+  sources: ReferenceSources = scanSources(raw, raws),
+): BoundAuthored {
   const key = raw.record.namespace;
-  // A PART's alias names no namespace (stage 8): its specs are this root's own.
-  const first = authored.split('::')[0];
-  if (raw.members.some((m) => m.kind === 'part' && m.alias === first)) {
-    const local = authored.slice(first.length + 2);
-    return {
-      value: authored,
-      reference: {
-        authored, form: 'alias', binding: 'unresolved', resolved: authored,
-        hint: `"${first}" is a part of this project, so its specs are this project's own: write the local id "${local}"`,
-      },
-    };
-  }
   const landing = landReference(readables, authored, key);
+  // Step 20: the alias form, answered by the reference resolver over the scan sources.
+  if (landing.form === 'alias') return aliasBinding(raw, authored, referenceResolver.resolve(authored, sources));
   if (landing.kind === 'outside' || landing.kind === 'unresolved') {
     return { value: authored, reference: { authored, form: landing.form, binding: landing.kind, resolved: authored } };
   }
@@ -1760,17 +1749,6 @@ function bindAuthored(
   const producer = raws.find((r) => r.record.namespace === landing.project)!;
   const target = keyIn(landing.project, landing.name);
   const entries = producer.record.exports.entries;
-  if (landing.form === 'alias') {
-    const entry = entries.find((e) => e.publicName === landing.name);
-    const resolved = (entry && exportedKey(entry)) ?? target;
-    return {
-      value: resolved,
-      reference: {
-        authored, form: 'alias', binding: entry ? 'exported' : 'unexported', resolved, producer: landing.project,
-        ...(entry ? { publicName: entry.publicName } : {}), rewrite: authored,
-      },
-    };
-  }
   if (landing.project === key) {
     return { value: target, reference: { authored, form: landing.form, binding: 'local', resolved: target, producer: key, rewrite: landing.name } };
   }
@@ -1789,88 +1767,62 @@ function bindAuthored(
   };
 }
 
-/** One `use` import of a root: the alias, the producer the scan read (absent for one it did not), and what it imports. */
-interface ImportSupplier {
-  alias: string;
-  /** Where the alias is declared, for the `use` line a hint names. */
-  section: ImportSection;
-  producer?: RawRoot;
-  /** Whether it imports every public name (`*`). */
-  star: boolean;
-  /** The nameKeys it imports by name. */
-  names: Set<string>;
-}
-
-/** Every alias the root declares with its `use` imports — members and externals alike. */
-function importSuppliers(raw: RawRoot, raws: RawRoot[]): ImportSupplier[] {
-  const config = raw.record.config;
-  if (!config) return [];
-  const producerOf = (alias: string): RawRoot | undefined => {
-    const key = raw.record.aliases.get(alias);
-    return key === undefined ? undefined : raws.find((r) => r.record.namespace === key);
-  };
-  const supplier = (alias: string, section: ImportSupplier['section'], use: string[]): ImportSupplier => ({
-    alias, section, producer: producerOf(alias), star: use.includes('*'), names: new Set(use.filter((u) => u !== '*').map(nameKey)),
-  });
-  return [
-    // A part supplies nothing: its names are the root's own (stage 8).
-    ...declaredMembers(config).filter((m) => !m.problem && !raw.members.some((d) => d.kind === 'part' && d.alias === m.alias))
-      .map((m) => supplier(m.alias, 'members', m.use)),
-    ...declaredExternals(config).filter((e) => !e.problem).map((e) => supplier(e.alias, 'externals', e.use)),
-  ];
-}
-
-/** The public name of a kind a producer's L0 table exports under a nameKey, if any. */
-function exportedUnder(producer: RawRoot, key: string, kind: 'component' | 'type'): ResolvedExport | undefined {
-  return producer.record.exports.entries.find((e) => e.kind === kind && nameKey(e.publicName) === key);
+/** The producer key an answer landed in: the referring root itself for the own step, else the key its alias names. */
+function answerProducerKey(raw: RawRoot, answer: ReferenceAnswer): string | undefined {
+  if (answer.source === 'own') return raw.record.namespace;
+  return answer.alias !== undefined ? raw.record.aliases.get(answer.alias) : undefined;
 }
 
 /**
- * Step 14 for one bare name: bind it through the root's imports. An explicit
- * name beats a `*`; exactly one supplier binds it (exported), two are
- * ambiguous; none the scan read, while an import names an external it did not
- * read, keeps it as written (outside: the owner's gate resolves it against the
- * pin); otherwise it is unresolved, with a hint naming a declared alias whose
- * table exports the key without importing it. Nothing outside the root's own
- * alias table is ever consulted.
+ * Step 20 for one alias form: a producer the scan read binds exported (to its
+ * entry's canonical target) or unexported (to its spec of that local id); a
+ * part's alias, a pinned kind or a producer out of reach keeps the text as
+ * written (unresolved with the hint, or outside).
  */
-function bindImport(raw: RawRoot, suppliers: ImportSupplier[], p: PendingReference): { value: string; reference: AuthoredReference } {
-  const key = nameKey(p.authored);
-  const kind = p.position === 'type' ? 'type' : 'component';
-  const local = keyIn(raw.record.namespace, p.authored);
-  const base = { specId: p.specKey, position: p.position, authored: p.authored, form: 'import' as const };
-  const supplies = (s: ImportSupplier): boolean => s.star || s.names.has(key);
-  const found = (s: ImportSupplier): ResolvedExport | undefined => (s.producer ? exportedUnder(s.producer, key, kind) : undefined);
-  const explicit = suppliers.filter((s) => s.names.has(key) && (!s.producer || found(s)));
-  const pool = explicit.length > 0 ? explicit : suppliers.filter((s) => s.star && (!s.producer || found(s)));
-  const read = pool.filter((s) => s.producer);
-  const unread = pool.filter((s) => !s.producer);
-  if (read.length + unread.length > 1 && (explicit.length > 0 || read.length > 1)) {
-    return { value: local, reference: { ...base, binding: 'ambiguous', resolved: local, importedVia: pool.map((s) => s.alias).join(', ') } };
-  }
-  if (read.length === 1 && unread.length === 0) {
-    const s = read[0];
-    const entry = found(s)!;
-    const target = exportedKey(entry) ?? local;
+function aliasBinding(raw: RawRoot, authored: string, answer: ReferenceAnswer): BoundAuthored {
+  const producer = answerProducerKey(raw, answer);
+  if ((answer.binding === 'exported' || answer.binding === 'unexported') && producer !== undefined) {
+    const name = authored.slice(authored.indexOf('::') + 2);
+    const resolved = (answer.export && exportedKey(answer.export)) ?? keyIn(producer, name);
     return {
-      value: target,
+      value: resolved,
       reference: {
-        ...base, binding: 'exported', resolved: target, producer: s.producer!.record.namespace, publicName: entry.publicName,
-        rewrite: p.authored, importedVia: `${s.alias} (${s.names.has(key) ? 'by name' : 'by *'})`,
+        authored, form: 'alias', binding: answer.binding, resolved, producer,
+        ...(answer.binding === 'exported' && answer.publicName ? { publicName: answer.publicName } : {}), rewrite: authored,
       },
     };
   }
-  if (unread.length > 0) {
-    return { value: local, reference: { ...base, binding: 'outside', resolved: local, importedVia: unread.map((s) => s.alias).join(', ') } };
+  return { value: authored, reference: { authored, form: 'alias', binding: answer.binding, resolved: authored, ...(answer.hint ? { hint: answer.hint } : {}) } };
+}
+
+/**
+ * Step 21 for one bare name: bound through the reference resolver with the
+ * root's scan sources, the suppliers taken from its imports only (an explicit
+ * name beating a `*`): one supplier binds exported, two are ambiguous, an
+ * import of a producer the scan did not read keeps it as written (outside),
+ * otherwise it is unresolved with the hint the resolver gives.
+ */
+function bindImport(raw: RawRoot, sources: ReferenceSources, p: PendingReference): { value: string; reference: AuthoredReference } {
+  const local = keyIn(raw.record.namespace, p.authored);
+  const base = { specId: p.specKey, position: p.position, authored: p.authored, form: 'import' as const };
+  const answer = referenceResolver.resolve(p.authored, sources, p.position === 'type' ? 'type' : 'component');
+  const producer = answerProducerKey(raw, answer);
+  if (answer.binding === 'exported' && answer.source === 'live' && producer !== undefined) {
+    const target = (answer.export && exportedKey(answer.export)) ?? local;
+    const key = nameKey(p.authored);
+    const byName = sources.aliases.some((a) => a.alias === answer.alias && a.uses.some((u) => u !== '*' && nameKey(u) === key));
+    return {
+      value: target,
+      reference: {
+        ...base, binding: 'exported', resolved: target, producer, ...(answer.publicName ? { publicName: answer.publicName } : {}),
+        rewrite: p.authored, importedVia: `${answer.alias} (${byName ? 'by name' : 'by *'})`,
+      },
+    };
   }
-  const hinted = suppliers.find((s) => !supplies(s) && found(s));
-  const entry = hinted ? found(hinted) : undefined;
+  const via = answer.providers?.join(', ') ?? answer.alias;
   return {
     value: local,
-    reference: {
-      ...base, binding: 'unresolved', resolved: local,
-      ...(hinted && entry ? { hint: `${hinted.section}.${hinted.alias}.use: [${entry.publicName}]` } : {}),
-    },
+    reference: { ...base, binding: answer.binding, resolved: local, ...(via ? { importedVia: via } : {}), ...(answer.hint ? { hint: answer.hint } : {}) },
   };
 }
 
@@ -1940,24 +1892,32 @@ function canonicalizeRootTypes(raws: RawRoot[]): TypeSpellingFacts {
       facts.problems.push(...read.problems);
       return read.spec;
     });
+    // A component's setting types (settings[].type), read as a field's are.
+    raw.index.components = raw.index.components.map((component) => {
+      const read = componentCanonicalTypes(component);
+      facts.respellings.push(...read.respellings);
+      facts.problems.push(...read.problems);
+      return read.spec;
+    });
   }
   return facts;
 }
 
 function bindRootReferences(raw: RawRoot, raws: RawRoot[], readables: ReadableProject[]): void {
   const bound = new Map<string, Map<string, string>>();
+  // Steps 20-21: the root's scan sources, gathered once for every reference it writes.
+  const sources = scanSources(raw, raws);
   for (const p of raw.pending) {
-    const { value, reference } = bindAuthored(raw, raws, readables, p.authored);
+    const { value, reference } = bindAuthored(raw, raws, readables, p.authored, sources);
     if (reference) raw.record.authoredReferences.push({ specId: p.specKey, position: p.position, ...reference });
     if (p.raw) continue;
     const perSpec = bound.get(p.specKey) ?? new Map<string, string>();
     perSpec.set(`${p.position}|${p.authored}`, value);
     bound.set(p.specKey, perSpec);
   }
-  // Step 14: every bare name set aside, bound through the root's imports.
-  const suppliers = importSuppliers(raw, raws);
+  // Step 21: every bare name set aside, bound through the resolver over the root's imports.
   for (const p of raw.pendingImports) {
-    const { value, reference } = bindImport(raw, suppliers, p);
+    const { value, reference } = bindImport(raw, sources, p);
     raw.record.authoredReferences.push(reference);
     if (p.raw || reference.binding !== 'exported') continue;
     const perSpec = bound.get(p.specKey) ?? new Map<string, string>();
@@ -1997,6 +1957,18 @@ function findOwner(id: string, components: ComponentSpec[]): ComponentSpec | nul
       return ownedLocalId === localId;
     });
   }) ?? null;
+}
+
+/** Whether two paths name the same place (case-insensitively on Windows). */
+function samePlace(a: string, b: string): boolean {
+  const left = path.resolve(a);
+  const right = path.resolve(b);
+  return process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right;
+}
+
+/** Whether a flat-layout folder holds spec files at any depth: a group nests them in folders of its chain. */
+function holdsSpecFiles(dir: string): boolean {
+  return listSpecFiles(dir).length > 0;
 }
 
 function moveComponentFolder(fromDir: string, toDir: string): boolean {
@@ -2112,34 +2084,6 @@ function storedUnder(storedId: unknown, askedId: string): boolean {
   return typeof storedId !== 'string' || storedId === askedId.split('::').pop();
 }
 
-function computeSpecTreeSignature(dirs: string[], files: string[] = []): string {
-  const parts: string[] = [];
-  // Each walked root's .wai/project.yaml: an edit to a root's externals re-scans.
-  for (const f of files) {
-    try {
-      const st = ioFiles.stat(f);
-      parts.push(`${f}:${st.mtimeMs}:${st.size}`);
-    } catch {
-      parts.push(`${f}:missing`);
-    }
-  }
-  for (const dir of dirs) {
-    if (!ioFiles.exists(dir)) {
-      parts.push(`${dir}:missing`);
-      continue;
-    }
-    for (const f of listSpecFiles(dir)) {
-      try {
-        const st = ioFiles.stat(f);
-        parts.push(`${f}:${st.mtimeMs}:${st.size}`);
-      } catch {
-        parts.push(`${f}:gone`);
-      }
-    }
-  }
-  return parts.join('|');
-}
-
 // ---------------------------------------------------------------------------
 // Status promotion types (see collectPromotableSpecs)
 // ---------------------------------------------------------------------------
@@ -2171,13 +2115,22 @@ export interface SaveSpecOptions {
    */
   preserveUpdatedAt?: boolean;
   /**
-   * The reachability migration's own write: the retired reachability forms it
-   * rewrote are retired, not carried back — a component's stored listener
-   * `mounts`, an interface method's stored retired invokedBy kind, and a stored
-   * endpoint the written method leaves out (an in-process Custom address the
-   * migration dropped). Every other write keeps carrying them.
+   * Interface writes only: the methods whose wire endpoint the caller states
+   * the removal of (an update that unsets it). A restatement that never
+   * mentions an endpoint keeps the stored one; a removal the caller asked for
+   * is never carried forward again.
    */
-  retireReachForms?: boolean;
+  removedEndpoints?: ReadonlySet<string>;
+}
+
+/** The methods that held a wire endpoint in `before` and hold none in `after`: the removals an update stated. */
+function removedEndpointsOf(before: Record<string, any>, after: Record<string, any>): ReadonlySet<string> {
+  const kept = new Map<string, boolean>((after.methods ?? []).map((m: any) => [m.name as string, m.endpoint !== undefined && m.endpoint !== null]));
+  const removed = new Set<string>();
+  for (const m of before.methods ?? []) {
+    if (m.endpoint !== undefined && m.endpoint !== null && kept.get(m.name) === false) removed.add(m.name);
+  }
+  return removed;
 }
 
 /**
@@ -2231,7 +2184,7 @@ type StoredSpec = SystemSpec | SubsystemSpec | ComponentSpec | InterfaceSpec | I
  * at the last known group, and a walk that meets a group twice ends where it
  * would have repeated, so a cycle is cut rather than followed. Pure over the
  * groups handed in; the folder of a group is this chain's ids joined under its
- * home's types folder.
+ * home's folder for what it holds (the types folder, the system's specs folder, a subsystem's folder).
  */
 export function groupChain(group: GroupSpec, all: readonly GroupSpec[]): string[] {
   const byId = new Map(all.map((g) => [g.id, g] as const));
@@ -2357,6 +2310,25 @@ export interface ProjectSystemRead {
   problem?: string;
 }
 
+/**
+ * sdd_core::CallersToReview — the callers of one contract method whose
+ * signature a write changed. Information only: never a finding, never a gate.
+ */
+export interface CallersToReview {
+  /** The changed contract method, as `<component>.<method>`. */
+  method: string;
+  /** What changed in its signature, in one line. */
+  change: string;
+  /** Up to ten callers: calling specs as `<component>.<method>`, then code sites as `path:line`. */
+  callers: string[];
+  /** How many callers the lookup found; more than `callers` lists when it was capped. */
+  total: number;
+  /** For a method of an abstraction: each contract implementing it, at any depth, that restates the old signature, as `<contract>.<method>`. */
+  implementers?: string[];
+  /** The part of `implementers` further down a chain: each reports IMPLEMENTS_MISMATCH only after the level above is restated. */
+  implementersLater?: string[];
+}
+
 export interface SpecChangeReport {
   kind: WritableSpecKind;
   id: string;
@@ -2377,8 +2349,10 @@ export interface SpecChangeReport {
    * stripped — a key silently dropped is how a typo reads as a completed edit.
    */
   ineffective: string[];
-  /** Store placement notices, gate warnings and delta notices. */
+  /** Store placement notices, the gate's notice-severity findings, step references a renumbering left behind, and delta notices. */
   notices: string[];
+  /** The gate's warning-severity findings, each `<CODE>: <message>`. */
+  warnings: string[];
   /**
    * Each type position of the merged spec the write normalised (or, on a dry
    * run, would): what the delta or the stored file wrote against the canonical
@@ -2426,6 +2400,20 @@ export interface SpecChangeReport {
    * old route breaks until it follows. Filled by the door that read them.
    */
   rerouted?: boolean;
+  /**
+   * For each contract method whose signature this write changed (or, on a dry
+   * run, would change), the callers to review. Information only. Absent when no
+   * signature changed or nothing calls it.
+   */
+  callersToReview?: CallersToReview[];
+  /**
+   * The design findings a write touching an abstraction brings, read off a
+   * rehearsal on a copy of the tree, as `<severity> <CODE> [spec] message`.
+   * Information only: never refusing. Absent when no rehearsal ran.
+   */
+  findings?: string[];
+  /** True when a rehearsal ran and succeeded (findings, possibly empty, is its answer); false when the findings this write brings were not checked. */
+  findingsChecked: boolean;
 }
 
 /**
@@ -2529,6 +2517,27 @@ export interface MethodMoveReport {
    * covered `<from>.<method>` unit names `<to>.<method>`. Empty on a refusal.
    */
   carried: CarriedRekey[];
+  /**
+   * The design findings the move brings, read off a rehearsal on a copy of the
+   * tree: each error and warning the result reports that the tree does not now,
+   * as `<severity> <CODE> [spec] message`. Empty when it brings none or the
+   * rehearsal could not run.
+   */
+  findings?: string[];
+  /**
+   * When the source is a Portal: each entry of its failure mapping whose code a
+   * moved verb's own failure type held and no failure type this project owns,
+   * still on the source, holds — as `<portal>: <code> → <status>`, naming the
+   * moved verb. A heads-up of a likely ERROR_CODE_UNKNOWN; the entry stays.
+   */
+  strandedErrors?: string[];
+  /**
+   * The settings the move leaves out of step: each a moved method cites that
+   * the target does not declare, and each source setting a moved method cited
+   * that no method left on the source cites (with any settingBindings entry left
+   * for it). Nothing is declared or removed automatically.
+   */
+  strandedSettings?: string[];
 }
 
 // ---------------------------------------------------------------------------
@@ -2653,10 +2662,12 @@ export function rewriteSpecRefs(
     // A Portal's dispatch table carries component refs of its own, each with
     // the method that component serves the capability with.
     for (const binding of entries(raw.dispatch)) rewritePair(binding, 'component', 'method');
-    // A listener's mount names the portal it serves. It carries no method, so
-    // it reads like a dependsOn entry: left out, renaming a mounted portal
-    // leaves the listener routing requests to nothing.
-    for (const mount of entries(raw.mounts)) rewrite(mount, 'portal', 'component');
+    // A Portal's request pipeline names each guard component with the method
+    // it runs, and each guard's verbs name methods of the Portal itself.
+    for (const guard of entries(raw.guards)) {
+      rewritePair(guard, 'component', 'method');
+      entries(guard?.verbs).forEach((_, i) => rewriteMethod(guard.verbs, String(i), raw.id));
+    }
   } else if (kind === 'subsystem') {
     // Lifecycle entrypoints name components (same-subsystem by rule, but
     // rewrite defensively so a legacy/misdeclared tree can't silently dangle
@@ -2667,6 +2678,10 @@ export function rewriteSpecRefs(
     rewritePublished(raw.publicInterfaces);
   } else if (kind === 'interface') {
     rewrite(raw, 'component', 'component');
+    // A local implements entry names an abstraction as a component, a single string or a list
+    // entry; an `alias::name` entry is another project's, which no local id equals.
+    if (typeof raw.implements === 'string') rewrite(raw, 'implements', 'component');
+    else rewriteEach(raw.implements, 'component');
     for (const method of entries(raw.methods)) {
       for (const param of entries(method?.params)) rewrite(param, 'type', 'type');
       // A signatureFrom is read both ways, as its resolver reads it: as a
@@ -2730,10 +2745,10 @@ export function rewriteSpecRefs(
 }
 
 /** A value as a change report shows it: compact, and never a wall of YAML. */
-function summarizeValue(value: unknown): string {
+function summarizeValue(value: unknown, whole = false): string {
   if (value === undefined) return '';
   const text = typeof value === 'string' ? value : JSON.stringify(value) ?? String(value);
-  return text.length > 120 ? `${text.slice(0, 117)}...` : text;
+  return !whole && text.length > 120 ? `${text.slice(0, 117)}...` : text;
 }
 
 /**
@@ -2757,8 +2772,6 @@ function identityKeyOf(field: string, item: unknown): string | null {
   switch (field) {
     case 'publicInterfaces':   return publicInterfaceKey(o);
     case 'dispatch':           return str(o.capability);
-    // A listener mounts each portal once, so the portal IS the mount's identity.
-    case 'mounts':             return str(o.portal);
     case 'lifecycle':          return `${String(o.phase)} ${String(o.component)} ${String(o.method)}`;
     case 'emits':
     case 'subscribesTo':       return `${String(o.topic)} ${o.event === undefined ? '' : String(o.event)}`;
@@ -2768,6 +2781,10 @@ function identityKeyOf(field: string, item: unknown): string | null {
     // alone a delta for one site would overwrite its neighbours.
     case 'allow':              return `${String(o.code)} ${o.at === undefined ? '' : String(o.at)}`;
     case 'findings':           return str(o.code);       // an interface method's findings
+    // A Portal's failure mapping: one code answers one status.
+    case 'errors':             return str(o.code);
+    // A Portal's request pipeline: a guard is its component's method, run once in its place.
+    case 'guards':             return str(o.component) && str(o.method) ? `${String(o.component)}.${String(o.method)}` : null;
     case 'invariants':         return str(o.id);
     case 'patterns':           return str(o.id);
     case 'boundaries':         return str(o.name);
@@ -2836,20 +2853,20 @@ function reportIdentityOf(field: string, item: unknown): string | null {
  * it, so a reordered list is not reported as a rewrite; everything else is
  * compared as a value.
  */
-export function specChanges(before: unknown, after: unknown, prefix = ''): SpecChange[] {
+export function specChanges(before: unknown, after: unknown, prefix = '', whole = false): SpecChange[] {
   const at = (key: string): string => (prefix ? `${prefix}.${key}` : key);
   const isPlain = (v: unknown): v is Record<string, unknown> =>
     typeof v === 'object' && v !== null && !Array.isArray(v);
 
   if (Array.isArray(before) && Array.isArray(after)) {
     if (after.length === 0 && before.length > 0) {
-      return [{ path: prefix, change: 'cleared', before: summarizeValue(before) }];
+      return [{ path: prefix, change: 'cleared', before: summarizeValue(before, whole) }];
     }
     // A narrative is compared by step identity, never by position: an insert
     // renumbers every later step, which is not a rewrite of every later step.
     if ((prefix.split('.').pop() ?? prefix) === 'narrative'
       && [...before, ...after].every(i => i !== null && typeof i === 'object' && !Array.isArray(i))) {
-      return narrativeChanges(before as Rec[], after as Rec[], prefix);
+      return narrativeChanges(before as Rec[], after as Rec[], prefix, whole);
     }
     const field = prefix.split('.').pop() ?? prefix;
     // A list of plain values (a requirement written as text or as its
@@ -2862,37 +2879,37 @@ export function specChanges(before: unknown, after: unknown, prefix = ''): SpecC
       if (JSON.stringify(before) === JSON.stringify(after)) return [];
       const changes: SpecChange[] = [];
       before.forEach((item, i) => {
-        if (!afterPlain.includes(beforePlain[i])) changes.push({ path: prefix, change: 'removed', before: summarizeValue(item) });
+        if (!afterPlain.includes(beforePlain[i])) changes.push({ path: prefix, change: 'removed', before: summarizeValue(item, whole) });
       });
       after.forEach((item, i) => {
-        if (!beforePlain.includes(afterPlain[i])) changes.push({ path: prefix, change: 'added', after: summarizeValue(item) });
+        if (!beforePlain.includes(afterPlain[i])) changes.push({ path: prefix, change: 'added', after: summarizeValue(item, whole) });
       });
-      changes.push(...reorderOf(prefix, beforePlain as string[], afterPlain as string[]));
+      changes.push(...reorderOf(prefix, beforePlain as string[], afterPlain as string[], whole));
       // The same values in the same order, written in another form (text and { description }).
-      if (changes.length === 0) changes.push({ path: prefix, change: 'set', before: summarizeValue(before), after: summarizeValue(after) });
+      if (changes.length === 0) changes.push({ path: prefix, change: 'set', before: summarizeValue(before, whole), after: summarizeValue(after, whole) });
       return changes;
     }
     const identified = [...before, ...after].every(i => reportIdentityOf(field, i) !== null);
     if (!identified) {
       return JSON.stringify(before) === JSON.stringify(after)
         ? []
-        : [{ path: prefix, change: 'set', before: summarizeValue(before), after: summarizeValue(after) }];
+        : [{ path: prefix, change: 'set', before: summarizeValue(before, whole), after: summarizeValue(after, whole) }];
     }
     const keyOf = (i: unknown): string => String(reportIdentityOf(field, i));
     const changes: SpecChange[] = [];
     for (const item of before) {
       const match = after.find(a => keyOf(a) === keyOf(item));
-      if (match === undefined) changes.push({ path: at(keyOf(item)), change: 'removed', before: summarizeValue(item) });
-      else changes.push(...specChanges(item, match, at(keyOf(item))));
+      if (match === undefined) changes.push({ path: at(keyOf(item)), change: 'removed', before: itemExcerpt(field, item, whole) });
+      else changes.push(...specChanges(item, match, at(keyOf(item)), whole));
     }
     for (const item of after) {
       if (!before.some(b => keyOf(b) === keyOf(item))) {
-        changes.push({ path: at(keyOf(item)), change: 'added', after: summarizeValue(item) });
+        changes.push({ path: at(keyOf(item)), change: 'added', after: itemExcerpt(field, item, whole) });
       }
     }
     // Matched by identity, a moved element is not a rewrite — but the move
     // itself is an edit, and is said once for the list.
-    if (field !== 'narrative') changes.push(...reorderOf(prefix, before.map(keyOf), after.map(keyOf)));
+    if (field !== 'narrative') changes.push(...reorderOf(prefix, before.map(keyOf), after.map(keyOf), whole));
     return changes;
   }
 
@@ -2901,9 +2918,9 @@ export function specChanges(before: unknown, after: unknown, prefix = ''): SpecC
     for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
       const b = before[key];
       const a = after[key];
-      if (b === undefined && a !== undefined) changes.push({ path: at(key), change: 'added', after: summarizeValue(a) });
-      else if (b !== undefined && a === undefined) changes.push({ path: at(key), change: 'removed', before: summarizeValue(b) });
-      else changes.push(...specChanges(b, a, at(key)));
+      if (b === undefined && a !== undefined) changes.push({ path: at(key), change: 'added', after: summarizeValue(a, whole) });
+      else if (b !== undefined && a === undefined) changes.push({ path: at(key), change: 'removed', before: summarizeValue(b, whole) });
+      else changes.push(...specChanges(b, a, at(key), whole));
     }
     return changes;
   }
@@ -2913,10 +2930,32 @@ export function specChanges(before: unknown, after: unknown, prefix = ''): SpecC
   // same 120 characters from the start, an edit late in a description read as
   // two identical summaries.
   if (typeof before === 'string' && typeof after === 'string') {
-    const [b, a] = differingWindow(before, after);
-    return [{ path: prefix, change: 'set', before: summarizeValue(b), after: summarizeValue(a) }];
+    const [b, a] = whole ? [before, after] : differingWindow(before, after);
+    return [{ path: prefix, change: 'set', before: summarizeValue(b, whole), after: summarizeValue(a, whole) }];
   }
-  return [{ path: prefix, change: 'set', before: summarizeValue(before), after: summarizeValue(after) }];
+  return [{ path: prefix, change: 'set', before: summarizeValue(before, whole), after: summarizeValue(after, whole) }];
+}
+
+/**
+ * A whole element a change report adds or removes, shown compactly. A narrative
+ * step keeps its number, type, label and every jump field ahead of its prose, so
+ * a cut excerpt never hides where a branch goes; any other element is summarized as is.
+ */
+function itemExcerpt(field: string, item: unknown, whole = false): string {
+  if (field !== 'narrative' || item === null || typeof item !== 'object' || Array.isArray(item)) return summarizeValue(item, whole);
+  const step = item as Record<string, unknown>;
+  if (typeof step.stepNumber !== 'number') return summarizeValue(item, whole);
+  const head: Record<string, unknown> = {};
+  for (const key of ['stepNumber', 'type', 'label']) if (step[key] !== undefined) head[key] = step[key];
+  for (const [key, value] of Object.entries(step)) {
+    if (/Step$/.test(key) && typeof value === 'number') head[key] = value;
+  }
+  const rest: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(step)) {
+    if (key in head) continue;
+    rest[key] = !whole && key === 'description' && typeof value === 'string' && value.length > 40 ? `${value.slice(0, 37)}...` : value;
+  }
+  return summarizeValue({ ...head, ...rest }, whole);
 }
 
 /** The identity a change report compares a plain-value list by: the value as text, a requirement object by its description. */
@@ -2930,11 +2969,11 @@ function plainReportKey(field: string, value: unknown): string | null {
 }
 
 /** A `reordered` change when the elements both lists hold appear in another order; none otherwise. */
-function reorderOf(path: string, before: string[], after: string[]): SpecChange[] {
+function reorderOf(path: string, before: string[], after: string[], whole = false): SpecChange[] {
   const kept = before.filter((k) => after.includes(k));
   const keptAfter = after.filter((k) => before.includes(k));
   if (kept.length < 2 || kept.every((k, i) => k === keptAfter[i])) return [];
-  return [{ path, change: 'reordered', before: summarizeValue(kept), after: summarizeValue(keptAfter) }];
+  return [{ path, change: 'reordered', before: summarizeValue(kept, whole), after: summarizeValue(keptAfter, whole) }];
 }
 
 /** Two texts from shortly before their first difference, each marked as cut when it is. */
@@ -3094,13 +3133,80 @@ function renumberedRuns(moves: [number, number][]): { from: string; to: string }
   return runs;
 }
 
+/** The prose fields of a step that may name another step by number. */
+const STEP_PROSE_FIELDS = ['description', 'condition', 'outcome', 'over'] as const;
+
+/**
+ * The step numbers a prose names in digits: `step 6`, `steps 7 and 8`, `steps 7-9`
+ * (each number written, a range by its two ends).
+ */
+function stepNumbersNamed(text: string): number[] {
+  const out: number[] = [];
+  for (const m of text.matchAll(/\bsteps?\s+(\d+(?:\s*(?:,|and|-|\u2013|to)\s*\d+)*)/gi)) {
+    for (const n of m[1].matchAll(/\d+/g)) out.push(Number(n[0]));
+  }
+  return [...new Set(out)];
+}
+
+/**
+ * The step references a renumbering left pointing at a moved or removed step:
+ * for each method whose steps an insert or delete moved, the prose it still
+ * carries as stored (a text the write itself rewrote names the final numbering)
+ * that writes a step number whose step now has another number or is gone. One
+ * notice per reference; the text is never rewritten.
+ */
+export function stepReferenceNotices(before: unknown, after: unknown): string[] {
+  const methodsOf = (spec: unknown): Rec[] => {
+    const list = (spec as { methods?: unknown } | null)?.methods;
+    return Array.isArray(list) ? list.filter((m): m is Rec => m !== null && typeof m === 'object') : [];
+  };
+  const out: string[] = [];
+  const stored = methodsOf(before);
+  for (const method of methodsOf(after)) {
+    const was = stored.find((m) => m.name === method.name);
+    const oldSteps = was?.narrative;
+    const newSteps = method.narrative;
+    if (!Array.isArray(oldSteps) || !Array.isArray(newSteps)) continue;
+    const pairs = pairSteps(oldSteps as Rec[], newSteps as Rec[]);
+    const oldToNew = new Map<number, number>();
+    for (const [o, n] of pairs) oldToNew.set(numberOf((oldSteps as Rec[])[o], o), numberOf((newSteps as Rec[])[n], n));
+    const moved = pairs.length < oldSteps.length || pairs.length < newSteps.length || [...oldToNew].some(([o, n]) => o !== n);
+    if (!moved) continue;
+    const oldNumbers = new Set((oldSteps as Rec[]).map((s, i) => numberOf(s, i)));
+    for (const [o, n] of pairs) {
+      const was0 = (oldSteps as Rec[])[o];
+      const now = (newSteps as Rec[])[n];
+      const at = numberOf(now, n);
+      for (const field of STEP_PROSE_FIELDS) {
+        const text = now[field];
+        if (typeof text !== 'string' || was0[field] !== text) continue;
+        for (const named of stepNumbersNamed(text)) {
+          if (!oldNumbers.has(named)) continue;
+          const landed = oldToNew.get(named);
+          if (landed === named) continue;
+          out.push(`${String(method.name)} step ${at} ${field} names step ${named}, which ${landed === undefined ? 'was removed' : `is now step ${landed}`} \u2014 a reference to check.`);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** The warnings among a hook's lines (`<CODE>: <message>`), apart from the notices (`<CODE> (notice): ...` and free text). */
+export function splitGateLines(lines: readonly string[]): { warnings: string[]; notices: string[] } {
+  const warnings: string[] = [];
+  const notices: string[] = [];
+  for (const line of lines) (/^[A-Z][A-Z0-9_]*: /.test(line) ? warnings : notices).push(line);
+  return { warnings, notices };
+}
+
 /**
  * Every change between two versions of one narrative, by step identity: steps
  * added and removed, each run of unchanged steps an insert or delete shifted
  * (`renumbered`), each jump that merely followed its target (`relocated`), and
  * the field changes of a step that was really edited.
  */
-function narrativeChanges(before: Rec[], after: Rec[], prefix: string): SpecChange[] {
+function narrativeChanges(before: Rec[], after: Rec[], prefix: string, whole = false): SpecChange[] {
   const pairs = pairSteps(before, after);
   const oldToNew = new Map<number, number>();
   for (const [o, n] of pairs) oldToNew.set(numberOf(before[o], o), numberOf(after[n], n));
@@ -3108,10 +3214,10 @@ function narrativeChanges(before: Rec[], after: Rec[], prefix: string): SpecChan
   const pairedNew = new Set(pairs.map(([, n]) => n));
 
   const removed: SpecChange[] = before.flatMap((step, o) => (pairedOld.has(o) ? [] : [{
-    path: `${prefix}.step ${numberOf(step, o)}`, change: 'removed' as const, before: summarizeValue(step),
+    path: `${prefix}.step ${numberOf(step, o)}`, change: 'removed' as const, before: itemExcerpt('narrative', step, whole),
   }]));
   const added: SpecChange[] = after.flatMap((step, n) => (pairedNew.has(n) ? [] : [{
-    path: `${prefix}.step ${numberOf(step, n)}`, change: 'added' as const, after: summarizeValue(step),
+    path: `${prefix}.step ${numberOf(step, n)}`, change: 'added' as const, after: itemExcerpt('narrative', step, whole),
   }]));
 
   const edited: SpecChange[] = [];
@@ -3121,7 +3227,7 @@ function narrativeChanges(before: Rec[], after: Rec[], prefix: string): SpecChan
     const oldNumber = numberOf(before[o], o);
     const newNumber = numberOf(after[n], n);
     const at = oldNumber === newNumber ? `${prefix}.step ${newNumber}` : `${prefix}.step ${newNumber} (was ${oldNumber})`;
-    edited.push(...specChanges(withoutNumbers(before[o]), withoutNumbers(after[n]), at));
+    edited.push(...specChanges(withoutNumbers(before[o]), withoutNumbers(after[n]), at, whole));
     const oldJumps = jumpsOf(before[o]);
     const newJumps = jumpsOf(after[n]);
     for (const field of new Set([...oldJumps.keys(), ...newJumps.keys()])) {
@@ -3216,6 +3322,19 @@ function carriesEditMarker(item: unknown): boolean {
 }
 
 /**
+ * The sentence for a delta that writes `signature` on a method that has params:
+ * the text is derived from params and returns on every write, so the stated
+ * one is never kept. Null for any other key, or when the stated text is the
+ * derived one.
+ */
+function derivedSignatureText(key: string, written: unknown, method: unknown): string | null {
+  if (key !== 'signature' || typeof method !== 'object' || method === null) return null;
+  const m = method as Record<string, unknown>;
+  if (!Array.isArray(m.params) || typeof m.signature !== 'string' || m.signature === written) return null;
+  return `derived from params and returns: "${m.signature}"; change those instead`;
+}
+
+/**
  * Every path the delta named that the write did not act on.
  *
  * The delta arrives as a permissive record BY DESIGN — the shapes nest further
@@ -3264,7 +3383,13 @@ export function ineffectiveDeltaPaths(
         // A list the write reordered was acted on: its values were held, their order was not.
         const order = (list: unknown): string[] => (Array.isArray(list) ? list.map(text) : []);
         if (plain.some((x) => !holds(m, x))) say(path, 'the level does not keep this value, so the write dropped it');
-        else if (plain.every((x) => holds(s, x)) && d.every((x) => plain.includes(x)) && same(order(m), order(s))) say(path, 'the stored spec already held this value');
+        else if (plain.every((x) => holds(s, x)) && d.every((x) => plain.includes(x)) && same(order(m), order(s))) {
+          // A shorter list is no request to drop the rest: list values merge.
+          const unnamed = order(s).filter((y) => !plain.some((x) => String(x) === y));
+          say(path, unnamed.length > 0
+            ? `the stored spec already held every value named; a list delta adds values and never drops one, so ${unnamed.map((y) => `"${y}"`).join(', ')} stay${unnamed.length === 1 ? 's' : ''} — to drop one, send { value: "<entry>", action: "delete" }`
+            : 'the stored spec already held this value');
+        }
         if (d.every((x) => plain.includes(x) || carriesEditMarker(x))) return;
       }
       for (const element of d) {
@@ -3325,6 +3450,7 @@ export function ineffectiveDeltaPaths(
       const mValue = isPlain(m) ? m[key] : undefined;
       const sValue = isPlain(s) ? s[key] : undefined;
       if (mValue === undefined) { say(here, 'the level does not have this field, so the write dropped it'); continue; }
+      if (derivedSignatureText(key, value, m)) { say(here, derivedSignatureText(key, value, m)!); continue; }
       walkValue(value, mValue, sValue, here, key);
     }
   }
@@ -3342,15 +3468,30 @@ export class SpecWorkspace {
   readonly paths: WaiPaths;
 
   private cachedIndex: SpecIndex | null = null;
-  /** Whether the cached scan was read in the v5 reading. */
-  private cachedV5 = false;
   private cachedDepth: number | null = null;
   private cachedSpecDirs: string[] = [];
   private cachedSignature: string | null = null;
   private lastSignatureCheckMs = 0;
+  /**
+   * Each spec document the last scan read, with its identity as read (inode,
+   * size, mtime and ctime, as statIdentity spells them): what the cached
+   * signature signs it by. Null after a full invalidation.
+   */
+  private cachedIdentities: Map<string, string> | null = null;
+  /** The identities the running scan read. */
+  private scanIdentities = new Map<string, string>();
   private scanVisitedSpecDirs: string[] = [];
   private scanVisitedConfigFiles: string[] = [];
   private cachedConfigFiles: string[] = [];
+  /**
+   * The build-input files the scan read: each root's inputs lock and its pinned
+   * snapshots. A pin is written in-process by the same caller that reads the
+   * tree next (`wairon lock` pins what it owes, then captures the identity),
+   * so these few files are re-checked on every cache hit, not once per TTL.
+   */
+  private scanVisitedInputFiles: string[] = [];
+  private cachedInputFiles: string[] = [];
+  private cachedInputSignature: string | null = null;
   private cachedRoots: ScannedProjectRoot[] = [];
   private cachedRawRoots: RawRoot[] = [];
   private cachedReadables: ReadableProject[] = [];
@@ -3358,11 +3499,18 @@ export class SpecWorkspace {
   private carryIndex: Map<string, string[]> | null = null;
   /** Set while normalizeReferences writes: every reference in its canonical form, no authored text carried. */
   private carryDisabled = false;
+  /**
+   * Set while an in-place rewrite runs: the index it read before its first
+   * change is served as it is (no signature re-check, no rescan), a save's
+   * drop of the index is held back until the rewrite drops it once at its end,
+   * and no save runs its layout pass.
+   */
+  private holdingIndex = false;
   loaderIssues: ValidationIssue[] = [];
 
   constructor(rootDir: string) {
     this.rootDir = path.resolve(rootDir);
-    this.paths = aiPathsAt(this.rootDir);
+    this.paths = specPathsAt(this.rootDir);
   }
 
   /**
@@ -3376,17 +3524,39 @@ export class SpecWorkspace {
   }
 
   invalidate(): void {
+    this.dropIndex();
+    this.cachedIdentities = null;
+    this.cachedSignature = null;
+    this.lastSignatureCheckMs = 0;
+  }
+
+  /**
+   * After a save through this process: drop the scanned index, so the next
+   * read rescans and sees the save. The rescan verifies every document on disk
+   * again by its whole identity (a racy one by its bytes), so a file another
+   * process rewrote a moment before the save is read afresh; an unchanged one
+   * is answered from its kept parse without being read or parsed again, and a
+   * document the save wrote, moved or removed was forgotten as it was written.
+   */
+  dropIndexAfterSave(): void {
+    // An in-place rewrite drops its held index once, at its end.
+    if (this.holdingIndex) return;
+    this.dropIndex();
+    this.cachedSignature = null;
+  }
+
+  private dropIndex(): void {
     this.cachedIndex = null;
     this.cachedDepth = null;
     this.cachedSpecDirs = [];
     this.cachedConfigFiles = [];
+    this.cachedInputFiles = [];
+    this.cachedInputSignature = null;
     this.cachedRoots = [];
     this.cachedRawRoots = [];
     this.cachedReadables = [];
     this.cachedOwners = null;
     this.carryIndex = null;
-    this.cachedSignature = null;
-    this.lastSignatureCheckMs = 0;
   }
 
   // -------------------------------------------------------------------------
@@ -3395,24 +3565,28 @@ export class SpecWorkspace {
 
   scanAll(options?: SpecScanOptions): SpecIndex {
     const maxDepth = options?.memberDepth ?? Infinity;
-    // A scan is read under one reading: the v5 reading and the current one see different trees.
-    if (this.cachedIndex && this.cachedV5 !== readsV5Forms()) this.invalidate();
+    // An in-place rewrite holds the index it read before its first change: its own writes never trigger a rescan part way.
+    if (this.holdingIndex && this.cachedIndex && this.cachedDepth === maxDepth) return this.cachedIndex;
     if (this.cachedIndex && this.cachedDepth === maxDepth) {
       // Cache hit — but the files may have been edited externally (hand edits,
       // another process) since we scanned. Re-verify via mtime signature at
       // most once per TTL.
+      const inputsMoved = treeSignature([], this.cachedInputFiles) !== this.cachedInputSignature;
       const now = Date.now();
-      if (now - this.lastSignatureCheckMs <= SIGNATURE_TTL_MS) return this.cachedIndex;
+      if (!inputsMoved && now - this.lastSignatureCheckMs <= SIGNATURE_TTL_MS) return this.cachedIndex;
       this.lastSignatureCheckMs = now;
-      if (computeSpecTreeSignature(this.cachedSpecDirs, this.cachedConfigFiles) === this.cachedSignature) return this.cachedIndex;
+      if (!inputsMoved && treeSignature(this.cachedSpecDirs, this.cachedConfigFiles) === this.cachedSignature) return this.cachedIndex;
       this.invalidate();
     }
 
     this.loaderIssues = [];
     this.cachedDepth = maxDepth;
-    this.cachedV5 = readsV5Forms();
     this.scanVisitedSpecDirs = [];
     this.scanVisitedConfigFiles = [];
+    this.scanVisitedInputFiles = [];
+    // Every scan verifies every document on disk, and the freshness window starts again.
+    const scanStartMs = Date.now();
+    this.scanIdentities = new Map();
 
     const scan = this.scanFamily(maxDepth);
     this.cachedIndex = scan.index;
@@ -3423,8 +3597,11 @@ export class SpecWorkspace {
     this.cachedOwners = null;
     this.cachedSpecDirs = this.scanVisitedSpecDirs;
     this.cachedConfigFiles = this.scanVisitedConfigFiles;
-    this.cachedSignature = computeSpecTreeSignature(this.cachedSpecDirs, this.cachedConfigFiles);
-    this.lastSignatureCheckMs = Date.now();
+    this.cachedIdentities = this.scanIdentities;
+    this.cachedSignature = treeSignature(this.cachedSpecDirs, this.cachedConfigFiles, this.cachedIdentities);
+    this.cachedInputFiles = this.scanVisitedInputFiles;
+    this.cachedInputSignature = treeSignature([], this.cachedInputFiles);
+    this.lastSignatureCheckMs = scanStartMs;
     return this.cachedIndex;
   }
 
@@ -3452,19 +3629,21 @@ export class SpecWorkspace {
   private scanFamily(maxDepth: number): { index: SpecIndex; raws: RawRoot[]; readables: ReadableProject[] } {
     // Steps 1-8: phase one, every root read and keyed, members followed.
     const raws: RawRoot[] = [];
-    this.readRoot(this.rootDir, null, undefined, new Set([chainDirKey(this.rootDir)]), maxDepth, 0, raws, new Set());
+    const taken = new Set<string>();
+    this.readRoot(this.rootDir, null, undefined, new Set([chainDirKey(this.rootDir)]), maxDepth, 0, raws, taken);
+    this.followPathExternals(raws, taken, maxDepth);
     raws.forEach((raw) => this.keyRoot(raw));
     raws.forEach((raw) => this.bindAliases(raw, raws));
     const readables = raws.map((raw) => readableOf(raw));
     // Steps 9-11: phase two, every root's tables, producers before consumers.
     resolveFamilyTables(raws);
     // The text each params-bearing method's params derive as the file spells
-    // them, read before step 18 respells them (step 23 compares against it).
+    // them, read before step 18 respells them (step 24 compares against it).
     const writtenTexts = writtenSignatureTexts(raws);
     // Step 18: before any reference is bound, every root's type positions read
     // under the grammar — respelled in memory, the stored spellings kept as facts.
     const typeSpellings = canonicalizeRootTypes(raws);
-    // Steps 12-13: phase three, every reference with `::` bound.
+    // Steps 19-21: phase three, every reference bound through the reference resolver.
     raws.forEach((raw) => bindRootReferences(raw, raws, readables));
     // Steps 14-15: the index, every root's specs under their keys.
     const index = emptyIndex();
@@ -3477,23 +3656,20 @@ export class SpecWorkspace {
       index.groups.push(...raw.index.groups);
       for (const kind of Object.keys(index.paths) as (keyof SpecIndex['paths'])[]) Object.assign(index.paths[kind], raw.index.paths[kind]);
       Object.assign(index.duplicates, raw.index.duplicates);
-      index.retiredReach.push(...raw.index.retiredReach.map((fact) => ({ ...fact, specId: keyIn(raw.record.namespace, fact.specId) })));
     }
-    // The retired reachability forms that need the whole family to read:
-    // `external` on a Portal's contract is an entry, and a retired Custom
-    // portalType whose Portal binds no endpoint at all is an in-process one.
-    readRetiredReachAcrossSpecs(index);
-    // Step 22: once every reference of the family is bound, its signatures —
+    // Step 22: per root, the pins a signatureFrom may name, as the resolver decides them.
+    const pinsOf = new Map(raws.map((raw) => [raw.record.namespace, rootPins(raw)] as const));
+    // Step 23: once every reference of the family is bound, its signatures —
     // sourced methods filled, every params-bearing method's text derived; the
     // facts kept on the index, the one place the stored form stays visible.
     // Every root's authored references go with them, so an `alias::` signature
     // type lands where the scan bound it, as every other type reference does.
     // Other projects' export entries a signatureFrom may name (`alias::name.method`):
-    // each root's pinned externals and its contained members' live L0 entries.
-    const signatures = resolveTree(index.interfaces, index.components, index.types, raws.flatMap((r) => r.record.authoredReferences), exportMethodsOf(raws));
+    // each root's pinned inputs and its contained members' live L0 entries.
+    const signatures = resolveTree(index.interfaces, index.components, index.types, raws.flatMap((r) => r.record.authoredReferences), exportMethodsOf(raws, pinsOf));
     index.interfaces = signatures.interfaces;
     index.types = signatures.types;
-    // Step 23: a stored text stale only because its params are stored in alias
+    // Step 24: a stored text stale only because its params are stored in alias
     // spellings is the type-spelling facts' to report, not a second finding.
     index.signatures = {
       ...signatures.facts,
@@ -3520,10 +3696,20 @@ export class SpecWorkspace {
   ): void {
     // Step 2: the root's configuration, through its own binding.
     const config = configAt(dir);
-    this.scanVisitedConfigFiles.push(aiPathsAt(dir).projectConfig());
+    this.scanVisitedConfigFiles.push(specPathsAt(dir).projectConfig());
+    // The root's build inputs the scan reads: its inputs lock and each declared external's pinned snapshot.
+    this.scanVisitedInputFiles.push(path.join(specPathsAt(dir).root(), 'inputs.lock.yaml'));
+    if (config) {
+      for (const declared of declaredExternals(config)) {
+        if (!declared.problem) this.scanVisitedInputFiles.push(path.join(specPathsAt(dir).root(), 'externals', `${declared.alias}.yaml`));
+      }
+      for (const declared of declaredMembers(config)) {
+        if (!declared.problem && (declared.storage === 'git' || declared.storage === 'hosted')) this.scanVisitedInputFiles.push(path.join(specPathsAt(dir).root(), 'externals', `${declared.alias}.yaml`));
+      }
+    }
     // The bound root's configuration keys its schema does not know: the parse
     // drops them, so a misspelt setting (`requireCod`) would silently do nothing.
-    if (!parent && config) this.reportUnknownConfigKeys(aiPathsAt(dir).projectConfig(), rawConfigAt(dir), config);
+    if (!parent && config) this.reportUnknownConfigKeys(specPathsAt(dir).projectConfig(), rawConfigAt(dir), config);
     const id = config ? effectiveProjectId(config) : null;
     // Step 5: the key — '' for the bound root, else the effective id unless a
     // member already holds it, then the alias path.
@@ -3534,8 +3720,8 @@ export class SpecWorkspace {
     const record: ScannedProjectRoot = {
       namespace: key,
       ...(parent ? { parent: parent.record.namespace } : {}),
-      ...(member ? { mountAlias: member.alias, mountForm: member.form } : {}),
-      legacyMount: member?.legacyMount ?? null,
+      ...(member ? { mountAlias: member.alias } : {}),
+      ...(member?.pathExternal ? { pathExternal: true as const } : {}),
       ...(member?.description !== undefined ? { memberDescription: member.description } : {}),
       directory: path.resolve(dir),
       system: null,
@@ -3550,14 +3736,14 @@ export class SpecWorkspace {
       referenced: [],
     };
     const raw: RawRoot = {
-      record, aliasPath, dir: path.resolve(dir), index: emptyIndex(), mounts: [], members: [],
+      record, aliasPath, dir: path.resolve(dir), index: emptyIndex(), members: [],
       memberKeys: new Map(), rawSystem: null, localSubsystems: new Set(), pending: [], pendingImports: [],
     };
     raws.push(raw);
     // Step 4: every spec document as written, and the root's own L0.
     this.readRootSpecs(raw);
-    // Step 3: the member declarations — `members`, then legacy mounts.
-    raw.members = memberDeclarationsOf(config, raw.mounts);
+    // Step 3: the member declarations — the `members` entries.
+    raw.members = memberDeclarationsAt(dir);
     // Steps 6-11 (stage 8): what each member is, from its content; each part
     // read into THIS root before anything is keyed or bound — its specs are
     // the root's own, at every depth bound.
@@ -3571,7 +3757,7 @@ export class SpecWorkspace {
       if (decl.kind === 'part' || !followsLive(decl)) continue;
       // One the scan could not open (a hosted instance never reads a `../` source) stays referenced, unavailable.
       if (raw.record.referenced.some((r) => r.alias === decl.alias)) continue;
-      const childDir = this.followableMember(raw, decl, ancestors);
+      const childDir = this.followableMember(raw, decl, ancestors, raws);
       if (!childDir) continue;
       const before = raws.length;
       this.readRoot(childDir, raw, decl, new Set([...ancestors, chainDirKey(childDir)]), maxDepth, depth + 1, raws, taken);
@@ -3580,41 +3766,136 @@ export class SpecWorkspace {
   }
 
   /**
+   * Step 6 (round 9): the path EXTERNALS (`../x`) of every root read so far,
+   * followed exactly like a `../` sibling project member — a node of the scan
+   * read live from its own root, composed live and never through a pin. A git
+   * or hosted external is not read. It runs after every member is followed, so
+   * a folder some root declares as a member is one node, not two; a path
+   * producer's own members and externals are followed in turn.
+   */
+  private followPathExternals(raws: RawRoot[], taken: Set<string>, maxDepth: number): void {
+    // `raws` grows as producers are read: each is visited in its turn.
+    for (let i = 0; i < raws.length; i++) {
+      const raw = raws[i];
+      const depth = this.depthOf(raw, raws);
+      if (depth >= maxDepth) continue;
+      for (const decl of this.pathExternalsOf(raw, raws)) {
+        const childDir = path.resolve(raw.dir, decl.path);
+        // An earlier external of this root may have read the folder since the list was taken
+        // (an ancestor's members): one node, its alias keyed to it.
+        const readBefore = raws.find((r) => chainDirKey(r.dir) === chainDirKey(childDir));
+        if (readBefore) {
+          raw.memberKeys.set(decl.alias, readBefore.record.namespace);
+          continue;
+        }
+        const before = raws.length;
+        this.readRoot(childDir, raw, decl, this.ancestorKeysOf(raw, raws, childDir), maxDepth, depth + 1, raws, taken);
+        raw.memberKeys.set(decl.alias, raws[before].record.namespace);
+      }
+    }
+  }
+
+  /** Whether a path external lies on the walk from the bound root to this root. */
+  private reachedThroughPathExternal(raw: RawRoot, raws: readonly RawRoot[]): boolean {
+    for (let at: RawRoot | undefined = raw; at; ) {
+      if (at.record.pathExternal) return true;
+      const parent: string | undefined = at.record.parent;
+      at = parent === undefined ? undefined : raws.find((r) => r.record.namespace === parent);
+    }
+    return false;
+  }
+
+  /** How many roots lie between this one and the bound root. */
+  private depthOf(raw: RawRoot, raws: readonly RawRoot[]): number {
+    let depth = 0;
+    for (let at: RawRoot | undefined = raw; at && at.record.parent !== undefined; depth++) {
+      const parent: string | undefined = at.record.parent;
+      at = raws.find((r) => r.record.namespace === parent);
+    }
+    return depth;
+  }
+
+  /** The directories on the walk from the bound root to this root, and a directory about to be read below it. */
+  private ancestorKeysOf(raw: RawRoot, raws: readonly RawRoot[], below: string): Set<string> {
+    const keys = new Set([chainDirKey(below)]);
+    for (let at: RawRoot | undefined = raw; at; ) {
+      keys.add(chainDirKey(at.dir));
+      const parent: string | undefined = at.record.parent;
+      at = parent === undefined ? undefined : raws.find((r) => r.record.namespace === parent);
+    }
+    return keys;
+  }
+
+  /**
+   * The path externals of a root the scan follows, each as the member
+   * declaration it reads as: usable declarations whose folder exists and is not
+   * already read by this scan. A missing folder is left unread — its
+   * references are judged unavailable (EXTERNAL_CHECK_UNAVAILABLE). A staged
+   * path external is not followed: like a git one, it is composed from its pin
+   * at the version its stage holds, never read live.
+   */
+  private pathExternalsOf(raw: RawRoot, raws: readonly RawRoot[]): MemberDeclarationRead[] {
+    const config = raw.record.config;
+    if (!config || getHostedLookup() !== null) return [];
+    const out: MemberDeclarationRead[] = [];
+    for (const decl of declaredExternals(config)) {
+      if (decl.problem || decl.sourcePath === undefined || decl.stage !== undefined || raw.memberKeys.has(decl.alias)) continue;
+      const dir = path.resolve(raw.dir, decl.sourcePath);
+      const key = chainDirKey(dir);
+      if (raws.some((r) => chainDirKey(r.dir) === key) || !specPathExists(dir)) continue;
+      out.push({ alias: decl.alias, path: decl.sourcePath, storage: 'path', source: { path: decl.sourcePath }, use: decl.use, kind: 'project', pathExternal: true });
+    }
+    return out;
+  }
+
+  /**
    * Whether a member can be followed, recording why not: a declaration with a
    * problem, an escaping path, a directory already on the walk, a missing one.
-   * Every loader issue carries the member's key.
+   * Every loader issue carries the member's key. A directory already on the
+   * walk is a containment loop only when member declarations alone led here:
+   * when a path external led the walk to this root (a member using its own
+   * parent), the member is a project the walk already holds, met again through
+   * this root's containment of it — no issue, read once, its alias keyed to it.
    */
-  private followableMember(raw: RawRoot, decl: MemberDeclarationRead, ancestors: ReadonlySet<string>): string | null {
+  private followableMember(raw: RawRoot, decl: MemberDeclarationRead, ancestors: ReadonlySet<string>, raws: readonly RawRoot[]): string | null {
     const memberKey = keyIn(raw.record.namespace, decl.alias);
-    const by = decl.form === 'mount' ? 'subsystem' : 'member';
-    const absolute = path.isAbsolute(decl.path) || path.win32.isAbsolute(decl.path);
-    if (decl.problem && !absolute) {
-      if (decl.problem.includes('`externals`')) {
-        raw.record.problems.push({ kind: 'alias-conflict', id: decl.alias, projects: [raw.record.namespace], detail: decl.problem });
-      }
-      return null;
-    }
+    // A declaration with a problem was routed at step 3 and is never followed.
+    if (decl.problem) return null;
     const childDir = path.resolve(raw.dir, decl.path);
     // A `../` sibling leaves the root by its declaration: only a contained path is held to it.
     if (decl.storage !== 'path' && projectPathEscapesRoot(raw.dir, decl.path, childDir)) {
       this.loaderIssues.push({
         severity: 'error',
         code: 'PROJECTPATH_ESCAPE',
-        message: `Subproject path "${decl.path}" declared by ${by} "${memberKey}" escapes the root of the project declaring it, "${raw.dir}" (resolves to "${childDir}"); absolute, ../-escaping and link-escaping paths are rejected. Skipping this subproject.`,
+        message: `Subproject path "${decl.path}" declared by member "${memberKey}" escapes the root of the project declaring it, "${raw.dir}" (resolves to "${childDir}"); absolute, ../-escaping and link-escaping paths are rejected. Skipping this subproject.`,
         specId: memberKey,
       });
+      this.refusedMember(raw, decl.alias, `its path "${decl.path}" escapes the root of the project declaring it (PROJECTPATH_ESCAPE)`, 'loader', 'PROJECTPATH_ESCAPE');
       return null;
     }
     if (ancestors.has(chainDirKey(childDir))) {
+      const held = this.reachedThroughPathExternal(raw, raws) ? raws.find((r) => chainDirKey(r.dir) === chainDirKey(childDir)) : undefined;
+      if (held) {
+        raw.memberKeys.set(decl.alias, held.record.namespace);
+        return null;
+      }
       this.loaderIssues.push({
         severity: 'error',
         code: 'CIRCULAR_SUBPROJECT_REFERENCE',
-        message: `Circular reference detected: ${by === 'subsystem' ? 'Subsystem' : 'Member'} "${memberKey}" refers to subproject "${childDir}" which is already loaded.`,
+        message: `Circular reference detected: Member "${memberKey}" refers to subproject "${childDir}" which is already loaded.`,
         specId: memberKey,
       });
+      this.refusedMember(raw, decl.alias, `it refers to "${childDir}", which is already on the walk: a containment loop (CIRCULAR_SUBPROJECT_REFERENCE)`, 'loader', 'CIRCULAR_SUBPROJECT_REFERENCE');
       return null;
     }
-    if (!ioFiles.exists(childDir)) {
+    // A project this scan already read through another route (a path external naming the
+    // same folder, a sibling another root declares) is one node: read once, its alias keyed to it.
+    const readBefore = raws.find((r) => chainDirKey(r.dir) === chainDirKey(childDir));
+    if (readBefore) {
+      raw.memberKeys.set(decl.alias, readBefore.record.namespace);
+      return null;
+    }
+    if (!specPathExists(childDir)) {
       // No loader issue (stage 4 retires SUBPROJECT_NOT_FOUND): a family run
       // reports the absent member, and the declaring project's own gate reports
       // its references into it as unavailable.
@@ -3629,11 +3910,11 @@ export class SpecWorkspace {
     return childDir;
   }
 
-  /** Read every spec document of one root as written; a legacy mount is a declaration, never a subsystem. */
+  /** Read every spec document of one root as written. */
   private readRootSpecs(raw: RawRoot): void {
-    const projectPaths = aiPathsAt(raw.dir);
+    const projectPaths = specPathsAt(raw.dir);
     const systemYaml = path.normalize(projectPaths.specsSystem());
-    if (pathExists(systemYaml)) {
+    if (specPathExists(systemYaml)) {
       try {
         const doc = readSpecFile(systemYaml);
         // A wairon 5 form in a member's L0 is a load error (the bound root's is reported by systemSpecProblem).
@@ -3648,7 +3929,6 @@ export class SpecWorkspace {
           }
           raw.rawSystem = null;
         } else {
-          if (doc && typeof doc === 'object') raw.index.retiredReach.push(...readRetiredReachForms('system', doc as Record<string, unknown>));
           raw.rawSystem = SystemSpecSchema.parse(doc);
           this.reportUnknownKeys(systemYaml, 'system', doc, raw.rawSystem, keyIn(raw.record.namespace, 'system'));
         }
@@ -3669,6 +3949,16 @@ export class SpecWorkspace {
   }
 
   /**
+   * A member declaration the scan refused or skipped, recorded as a
+   * member-refused family problem with its cause — once per declaration — so
+   * the family walk sees a declaration it cannot open rather than none.
+   */
+  private refusedMember(raw: RawRoot, alias: string, detail: string, cause: MemberRefusalCause, loaderCode?: string, fault?: MemberDeclarationFault): void {
+    if (raw.record.problems.some((p) => p.kind === 'member-refused' && p.id === alias)) return;
+    raw.record.problems.push({ kind: 'member-refused', id: alias, projects: [raw.record.namespace], detail, cause, ...(loaderCode ? { loaderCode } : {}), ...(fault ? { fault } : {}) });
+  }
+
+  /**
    * Step 6 at one member: decide what it is FROM ITS CONTENT — its root
    * declaring an id, holding an L0 or carrying a lock makes it a project,
    * anything else a part; a hosted source is a project — and read each part
@@ -3678,7 +3968,6 @@ export class SpecWorkspace {
    * reports why, exactly as before stage 8.
    */
   private readMemberKind(raw: RawRoot, decl: MemberDeclarationRead): void {
-    if (decl.form === 'mount') return;
     const asserted = decl.as;
     if (decl.problem) {
       this.reportDeclarationProblem(raw, decl);
@@ -3719,7 +4008,7 @@ export class SpecWorkspace {
    * the externals plane to open; nothing of it is read into this root.
    */
   private recordReferenced(raw: RawRoot, decl: MemberDeclarationRead, dir: string, commit: string | undefined): void {
-    const provenance = commit ?? (decl.storage === 'path' ? headAcross(raw.dir, dir) : undefined);
+    const provenance = commit ?? (decl.storage === 'path' ? commitAcross(raw.dir, dir) : undefined);
     raw.record.referenced.push({
       alias: decl.alias, storage: decl.storage, directory: dir, ...(provenance ? { commit: provenance } : {}),
       partOf: null, subsystems: [], specIds: [], availability: decl.storage === 'git' ? 'cache' : 'live',
@@ -3744,51 +4033,55 @@ export class SpecWorkspace {
       if (!commit) return { unavailable: `the git part "${decl.alias}" (${url}) has no pinned commit` };
       try {
         // Step 9: the pinned commit in the fetch cache — a cached commit needs no network.
-        return { dir: gitSource.fetch(url, commit, decl.source?.dir), commit };
+        return { dir: materializeCommit(url, commit, decl.source?.dir), commit };
       } catch (e) {
         return { unavailable: `the git part "${decl.alias}" (${url} at ${commit}) cannot be read: ${e instanceof Error ? e.message : String(e)}` };
       }
     }
     const dir = path.resolve(raw.dir, decl.path);
     if (decl.storage === 'path') {
-      return ioFiles.exists(dir) ? { dir } : { unavailable: `the part "${decl.alias}" declared at "${decl.path}" has no directory there (${dir})` };
+      return specPathExists(dir) ? { dir } : { unavailable: `the part "${decl.alias}" declared at "${decl.path}" has no directory there (${dir})` };
     }
     // Contained: the containment guard, lexically and through links.
     if (projectPathEscapesRoot(raw.dir, decl.path, dir)) return null;
-    if (!ioFiles.exists(dir)) {
+    if (!specPathExists(dir)) {
       return decl.as === 'part' ? { unavailable: `the part "${decl.alias}" declared at "${decl.path}" has no directory there` } : null;
     }
     return { dir };
   }
 
   /**
-   * A member declaration the location grammar rejects or that contradicts
-   * itself: an inner `..` is refused as an escape; a hosted part or a bad
-   * `as` is a kind-mismatch; a declaration nothing can read is a part that is
-   * unavailable, unless it asserts a project — never silently passed over. An
-   * alias conflict and an absolute path are reported when it is followed.
+   * Step 3: one routing rule for a member declaration with a problem, read
+   * from which part of the declaration failed (its structure), never from the
+   * problem's words: an inner `..` is the loader's PROJECTPATH_ESCAPE (cause
+   * loader); a hosted source asserted `as: part` is a kind-mismatch (cause
+   * routed); every other problem is cause declaration, which the
+   * member-declarations rule reports as MEMBER_DECLARATION_INVALID. Never a
+   * part-unavailable. Each is also recorded as a member-refused family problem,
+   * and the declaration is not followed.
    */
   private reportDeclarationProblem(raw: RawRoot, decl: MemberDeclarationRead): void {
     const problem = decl.problem!;
     const memberKey = keyIn(raw.record.namespace, decl.alias);
-    if (problem.includes('inner `..`')) {
+    if (decl.fault === 'escape') {
       this.loaderIssues.push({
         severity: 'error',
         code: 'PROJECTPATH_ESCAPE',
         message: `Member "${memberKey}": ${problem.replace(/^the member "[^"]*": /, '')}; skipping it.`,
         specId: memberKey,
       });
+      this.refusedMember(raw, decl.alias, problem, 'loader', 'PROJECTPATH_ESCAPE', decl.fault);
       return;
     }
-    if (/asserts `as: |hosted record asserted/.test(problem)) {
+    if (decl.fault === 'hosted-part') {
       this.memberProblem(raw, 'kind-mismatch', decl.alias, problem);
+      this.refusedMember(raw, decl.alias, problem, 'routed', undefined, decl.fault);
       return;
     }
-    if (problem.includes('`externals`') || problem.includes('`use`') || problem.includes('breaks [a-z0-9-_]+') || decl.as === 'project') return;
-    if (decl.storage === 'contained' && problem.includes('absolute path')) return; // refused as an escape when followed
-    decl.kind = 'part';
-    this.memberProblem(raw, 'part-unavailable', decl.alias, problem);
-    raw.record.parts.push({ alias: decl.alias, storage: decl.storage === 'hosted' ? 'contained' : decl.storage, partOf: null, subsystems: [], specIds: [], availability: 'unavailable', reason: problem });
+    if (decl.fault === 'externals') {
+      raw.record.problems.push({ kind: 'alias-conflict', id: decl.alias, projects: [raw.record.namespace], detail: problem });
+    }
+    this.refusedMember(raw, decl.alias, problem, 'declaration', undefined, decl.fault);
   }
 
   /**
@@ -3800,7 +4093,7 @@ export class SpecWorkspace {
    * and record the ScannedPart with its content digest.
    */
   private readPart(raw: RawRoot, decl: MemberDeclarationRead, dir: string, commit: string | undefined): void {
-    const paths = aiPathsAt(dir);
+    const paths = specPathsAt(dir);
     this.scanVisitedConfigFiles.push(paths.projectConfig());
     const config = configAt(dir);
     const partOf = config?.partOf ?? null;
@@ -3809,7 +4102,7 @@ export class SpecWorkspace {
       this.memberProblem(raw, 'kind-mismatch', decl.alias, `the member "${decl.alias}" is a part, and its \`use\` imports nothing: a part's names are already this project's own — drop the \`use\``);
     }
     const files = this.readSpecDocuments(raw, paths.specsDir(), null, dir);
-    const provenance = commit ?? (decl.storage === 'path' ? headAcross(raw.dir, dir) : undefined);
+    const provenance = commit ?? (decl.storage === 'path' ? commitAcross(raw.dir, dir) : undefined);
     raw.record.parts.push({
       alias: decl.alias,
       storage: decl.storage,
@@ -3846,16 +4139,14 @@ export class SpecWorkspace {
   /**
    * A spec file's keys its schema does not know — which the parse drops, so
    * they would mean nothing without a word — reported as UNKNOWN_SPEC_KEY,
-   * once per file. A retired reachability form is read in the v5 reading and
-   * reported by its own rule, so a component's `mounts` is no unknown key.
-   */
+   * once per file.   */
   private reportUnknownKeys(file: string, kind: string, doc: unknown, parsed: unknown, specId: string): void {
     const unknown: string[] = [];
     unknownKeysIn(doc, parsed, '', unknown);
     const keys = unknown.map((entry) => entry.slice(0, entry.indexOf(':')))
-      .filter((key) => !(kind === 'component' && key.startsWith('mounts')) && !TOLERATED_KEYS.has(key));
+      .filter((key) => !TOLERATED_KEYS.has(key));
     if (keys.length === 0) return;
-    const hint = keys.map((key) => UNKNOWN_KEY_HINTS[`${kind}.${key}`]).filter(Boolean);
+    const hint = [...new Set(keys.map((key) => UNKNOWN_KEY_HINTS[`${kind}.${key.replace(/\[\d+\]/g, '')}`]).filter(Boolean))];
     this.loaderIssues.push({
       severity: 'warning',
       code: 'UNKNOWN_SPEC_KEY',
@@ -3896,7 +4187,7 @@ export class SpecWorkspace {
     // Track every visited specs dir (even absent ones, so their later creation
     // is picked up) for the freshness signature.
     this.scanVisitedSpecDirs.push(specsDir);
-    if (!pathExists(specsDir)) return [];
+    if (!specPathExists(specsDir)) return [];
     const index = raw.index;
     // The first declaration of a key in one root stays; a second is a duplicate.
     const keep = <T extends { id: string }>(kind: keyof SpecIndex['paths'], list: T[], spec: T, file: string): void => {
@@ -3929,6 +4220,8 @@ export class SpecWorkspace {
       let rawComponent: string | undefined;
       try {
         const doc = readSpecFile(file);
+        const identity = specFileIdentity(file);
+        if (identity !== undefined) this.scanIdentities.set(file, identity);
         if (doc === null || typeof doc !== 'object') {
           this.loaderIssues.push({
             severity: 'error',
@@ -3947,31 +4240,18 @@ export class SpecWorkspace {
           refuseV5Forms('subsystem', doc);
           const parsed = SubsystemSpecSchema.parse(doc);
           this.reportUnknownKeys(file, 'subsystem', doc, parsed, keyIn(key, parsed.id));
-          // A legacy mount (projectPath) is a wairon 5 form: only the v5 reading gets this far with one.
-          if (!(parsed.projectPath && parsed.projectPath.trim() !== '')) {
-            index.retiredReach.push(...readRetiredReachForms('subsystem', doc as Record<string, unknown>));
-          }
-          if (parsed.projectPath && parsed.projectPath.trim() !== '') raw.mounts.push({ spec: parsed, file });
-          else keep('subsystem', index.subsystems, parsed, file);
+          keep('subsystem', index.subsystems, parsed, file);
         } else if ('componentType' in doc) {
           detectedType = 'component';
-          // Retired reachability forms are read in the v5 reading only and kept as facts;
-          // a listener's mounts stay read (untyped) on the loaded spec there.
           refuseV5Forms('component', doc);
-          const facts = readRetiredReachForms('component', doc as Record<string, unknown>);
-          const parsed = attachRetiredMounts(ComponentSpecSchema.parse(doc), doc as Record<string, unknown>);
+          const parsed = ComponentSpecSchema.parse(doc);
           this.reportUnknownKeys(file, 'component', doc, parsed, keyIn(key, parsed.id));
-          index.retiredReach.push(...facts);
           keep('component', index.components, parsed, file);
         } else if ('component' in doc) {
           detectedType = 'interface';
-          // A retired invokedBy kind reads as runtime here; the scan re-reads
-          // `external` as an entry once it knows the contract is a Portal's.
           refuseV5Forms('interface', doc);
-          const facts = readRetiredReachForms('interface', doc as Record<string, unknown>);
           const parsed = InterfaceSpecSchema.parse(doc);
           this.reportUnknownKeys(file, 'interface', doc, parsed, keyIn(key, parsed.id));
-          index.retiredReach.push(...facts);
           keep('interface', index.interfaces, parsed, file);
         } else if ('contract' in doc) {
           detectedType = 'implementation';
@@ -4044,30 +4324,27 @@ export class SpecWorkspace {
     const index = raw.index;
     raw.localSubsystems = new Set(index.subsystems.map((s) => s.id));
     // Step 6: a bare name binds locally when it names a spec of the root
-    // (compared by nameKey, as local resolution always has); its own id used
-    // as a prefix binds locally too and is recorded as a self-prefix; every
-    // other bare name in an importable position is set aside for the imports.
-    const ownId = idOf(raw);
-    // A member that declares no id answers after `doctor --fix` to the alias its
-    // parent declares it under, so that alias used as a prefix names its own spec too.
-    const ownIds = [ownId, raw.record.config?.id === undefined ? raw.record.mountAlias : undefined]
-      .filter((id): id is string => id !== undefined).map(nameKey);
+    // (compared by nameKey, as local resolution always has); every other bare
+    // name in an importable position is set aside for the imports.
     const localKeys = new Set([
       ...index.subsystems, ...index.components, ...index.interfaces,
       ...index.implementations, ...index.types, ...index.groups,
     ].map((s) => nameKey(s.id.split('::').pop()!)));
     const rawTypes = index.types;
-    const selfPrefixed = (value: string): string | undefined => {
-      const dot = value.indexOf('.');
-      // A project's own id as a prefix is a wairon 5 form, bound only in the v5 reading.
-      if (!readsV5Forms() || ownIds.length === 0 || dot <= 0 || value.includes('::')) return undefined;
-      const rest = value.slice(dot + 1);
-      return ownIds.includes(nameKey(value.slice(0, dot))) && rest && !rest.includes('.') ? rest : undefined;
-    };
-    const recordSelfPrefix = (specKey: string, position: string, value: string, local: string): void => {
-      raw.record.authoredReferences.push({
-        specId: specKey, position, authored: value, form: 'path', binding: 'local', resolved: keyIn(key, local), producer: key, rewrite: local,
-      });
+    // The root's types by the last segment of their qualified id: a reference
+    // matches a type only when their last segments are equal, so each bare type
+    // name is compared with that one bucket, never with every type of the root.
+    const typesByTail = new Map<string, TypeSpec[]>();
+    for (const t of rawTypes) {
+      const tail = refTail(qualifiedTypeId(t));
+      if (tail === undefined) continue;
+      const bucket = typesByTail.get(tail);
+      if (bucket) bucket.push(t);
+      else typesByTail.set(tail, [t]);
+    }
+    const localTypeMatches = (ref: string): boolean => {
+      const tail = refTail(ref);
+      return tail !== undefined && (typesByTail.get(tail)?.some((t) => typeMatchesRef(t, ref)) ?? false);
     };
     // A signatureFrom's head binds as a component only when it names one: local
     // first, then `alias::component` through phase three. Anything else is a
@@ -4078,11 +4355,6 @@ export class SpecWorkspace {
       if (value.includes('::')) {
         raw.pending.push({ kind, specKey, position, authored: value, raw: false });
         return value;
-      }
-      const self = selfPrefixed(value);
-      if (self !== undefined) {
-        recordSelfPrefix(specKey, position, value, self);
-        return keyIn(key, self);
       }
       if (IMPORTABLE_POSITIONS.has(position) && !localKeys.has(nameKey(value))) {
         raw.pendingImports.push({ kind, specKey, position, authored: value, raw: false });
@@ -4096,9 +4368,7 @@ export class SpecWorkspace {
       // matches, and a bare declared-call target no local spec names.
       for (const r of bareRawReferences(kind, spec)) {
         if (r.position === 'type') {
-          const self = selfPrefixed(r.value);
-          if (self !== undefined) { recordSelfPrefix(specKey, 'type', r.value, self); continue; }
-          if (r.value.includes('.') || rawTypes.some((t) => typeMatchesRef(t, r.value))) continue;
+          if (r.value.includes('.') || localTypeMatches(r.value)) continue;
         } else if (localKeys.has(nameKey(r.value))) continue;
         raw.pendingImports.push({ kind, specKey, position: r.position, authored: r.value, raw: true });
       }
@@ -4142,7 +4412,8 @@ export class SpecWorkspace {
     for (const [alias, memberKey] of raw.memberKeys) raw.record.aliases.set(alias, memberKey);
     if (!raw.record.config) return;
     for (const decl of declaredExternals(raw.record.config)) {
-      if (decl.problem || raw.record.aliases.has(decl.alias)) continue;
+      // A git, hosted or staged external is never read by the scan: it is judged through its pin, whatever else answers to its id.
+      if (decl.problem || raw.record.aliases.has(decl.alias) || decl.sourceGit !== undefined || decl.sourceHosted !== undefined || decl.stage !== undefined) continue;
       const others = raws.filter((r) => r !== raw);
       let producer: RawRoot | undefined;
       if (decl.sourcePath !== undefined) {
@@ -4154,17 +4425,6 @@ export class SpecWorkspace {
       }
       if (producer) raw.record.aliases.set(decl.alias, producer.record.namespace);
     }
-  }
-
-  /** The file of the legacy L1 mount a key names (its declaring root's key, then its alias), if any. */
-  private legacyMountFile(key: string): string | undefined {
-    // A legacy mount is a wairon 5 form: it exists only in the v5 reading.
-    if (!readsV5Forms()) return undefined;
-    for (const raw of this.cachedRawRoots) {
-      const mount = raw.mounts.find((m) => keyIn(raw.record.namespace, m.spec.id) === key);
-      if (mount) return mount.file;
-    }
-    return undefined;
   }
 
   /** ispec_index.listProjectRoots — the project roots the current scan read, bound root first. */
@@ -4209,13 +4469,26 @@ export class SpecWorkspace {
   }
 
   /**
-   * spec_registry.save step 2-4 (stage 8): the home a typed writer resolved is
+   * spec_file_store.save step 2-4 (stage 8): the home a typed writer resolved is
    * refused before anything is written when it lies in a part fetched from
    * git — its files are the fetch cache's, read-only.
    */
+  /**
+   * Whether the contracts and implementations named can each be written where they live: refuses (PartReadOnly,
+   * naming the part) one that lives in a part fetched from git, before anything is written. A write guard a
+   * multi-spec edit asks up front, so a refusal never lands after its first write.
+   */
+  assertContractsWritable(targets: { kind: 'interface' | 'implementation'; id: string }[]): void {
+    for (const t of targets) {
+      const spec = this.load(t.kind, t.id) as { id: string; component?: string; contract?: string } | null;
+      if (!spec) continue;
+      this.assertHomeWritable(t.kind === 'interface' ? this.getInterfacePath(spec.id, spec.component!) : this.getImplementationPath(spec.id, spec.contract!));
+    }
+  }
+
   private assertHomeWritable(file: string): void {
-    const held = this.partHolding(file);
-    if (held?.part.storage !== 'git') return;
+    const held = this.readOnlyPartHolding(file);
+    if (!held) return;
     throw new PartReadOnly(
       `The spec file ${file} belongs to the part "${held.part.alias}", fetched from git (${held.source?.git ?? 'its repository'} at ${held.part.commit ?? 'its pinned commit'}): `
       + 'a git part is read-only here. Edit it in its own repository, commit it there, and take it in with `wairon member update '
@@ -4223,8 +4496,14 @@ export class SpecWorkspace {
     );
   }
 
+  /** The git part (its files the fetch cache's, read-only) whose folder holds a file; null when the file is writable. */
+  private readOnlyPartHolding(file: string): { part: ScannedPart; source?: ExternalSource } | null {
+    const held = this.partHolding(file);
+    return held?.part.storage === 'git' ? held : null;
+  }
+
   /**
-   * spec_registry.save step 5 / delete step 2: inside a hosted request, may the
+   * spec_file_store.save step 5 / delete step 2: inside a hosted request, may the
    * request change this spec? Judged against the request's write reach with the
    * home's project root and the spec's owning subsystem — the document written
    * and, when a stored document is replaced or removed, the one stored (a
@@ -4233,6 +4512,16 @@ export class SpecWorkspace {
    */
   private assertHomeInReach(file: string, kind: SpecDocumentKind, document: unknown): void {
     if (!getWriteReach()) return;
+    const { owners, shown } = this.homeOwners(file, kind, document);
+    assertSpecWritesPermitted(owners, `writing ${kind} spec ${shown}`);
+  }
+
+  /**
+   * The owners a write or delete at one home changes — the document written
+   * (when one is) and the document stored there — with the home's path
+   * relative to its project root (forward slashes), as a refusal names it.
+   */
+  private homeOwners(file: string, kind: SpecDocumentKind, document: unknown): { owners: SpecWriteOwner[]; shown: string } {
     const raw = this.homeRootOf(file);
     const owners: SpecWriteOwner[] = [];
     if (document !== null) owners.push(this.documentOwner(raw, kind, document));
@@ -4244,8 +4533,7 @@ export class SpecWorkspace {
       }
     }
     // The spec's path relative to its project root (forward slashes): the refusal names the file, never the server's folders.
-    const shown = path.relative(raw.dir, file).split(path.sep).join('/');
-    assertSpecWritesPermitted(owners, `writing ${kind} spec ${shown}`);
+    return { owners, shown: path.relative(raw.dir, file).split(path.sep).join('/') };
   }
 
   /** The project root a spec file is homed under: the root whose specs folder, or one of whose parts' folders, holds it (deepest wins). */
@@ -4254,7 +4542,7 @@ export class SpecWorkspace {
     let best: RawRoot | undefined;
     let depth = -1;
     for (const raw of this.cachedRawRoots) {
-      const homes = [aiPathsAt(raw.dir).specsDir(), ...raw.record.parts.map((p) => p.directory).filter((d): d is string => d !== undefined)];
+      const homes = [specPathsAt(raw.dir).specsDir(), ...raw.record.parts.map((p) => p.directory).filter((d): d is string => d !== undefined)];
       for (const home of homes) {
         if (isWithin(home, file) && path.resolve(home).length > depth) {
           best = raw;
@@ -4326,7 +4614,7 @@ export class SpecWorkspace {
     } catch (e) {
       // Another session wrote the file since this one read it: drop every
       // cached read, so the next attempt starts from the tree as it stands.
-      if (e instanceof SpecWriteConflictError) registryInvalidateCache();
+      if (e instanceof SpecWriteConflictError) storeInvalidateCache();
       throw e;
     }
   }
@@ -4336,7 +4624,7 @@ export class SpecWorkspace {
     this.assertHomeWritable(file);
     this.assertHomeInReach(file, kind, null);
     const part = this.partHolding(file)?.part;
-    return removeSpecFile(file, part?.directory ? aiPathsAt(part.directory).specsDir() : this.paths.specsDir());
+    return removeSpecFile(file, part?.directory ? specPathsAt(part.directory).specsDir() : this.paths.specsDir());
   }
 
   // -------------------------------------------------------------------------
@@ -4361,15 +4649,12 @@ export class SpecWorkspace {
 
   /**
    * Whether a stored key may answer a path built for `id`: it is in the same
-   * project (the same deepest member key, '' for the bound project's own), or
-   * — in the v5 reading only — `id` is bare and the key is a legacy L1
-   * mount's, whose cross-tree writes the upgrade's rewrites keep.
+   * project (the same deepest member key, '' for the bound project's own).
    */
   private inHomeOf(key: string, id: string): boolean {
     const home = this.getSubprojectPrefix(key) ?? '';
     const wanted = this.getSubprojectPrefix(id) ?? '';
-    if (home === wanted) return true;
-    return readsV5Forms() && wanted === '' && this.rootCovering(home)?.legacyMount != null;
+    return home === wanted;
   }
 
   /** The member root whose key is the namespace, or its longest prefix. */
@@ -4401,7 +4686,7 @@ export class SpecWorkspace {
   /**
    * Bind one reference written in the project `rootKey` the way the scan binds
    * it: a bare id is local, `alias::name` goes through the alias table to the
-   * producer's public name, a deprecated form lands where the v5 reading scan reads it (nowhere else).
+   * producer's public name, a deprecated form lands nowhere.
    * The write-side twin of phase three, for a delta written with local names.
    */
   bindReference(rootKey: string, reference: string): string {
@@ -4469,9 +4754,12 @@ export class SpecWorkspace {
     // A signatureFrom's head is written back only when the scan bound it as a
     // component; a type reference stays as it came, exactly as it was read.
     const components = new Set(this.scanAll().components.map((c) => c.id));
+    // An implements entry with `::` is another project's extension point, except the key
+    // the loader bound a local entry of this project's own component to.
+    const anotherProjects = (entry: string): boolean => hasQualifier(entry) && !(components.has(entry) && this.ownerKeyOf(entry) === from);
     const mapped = mapSpecReferences(kind, spec, (position, value) => (position === 'signatureFrom' && !components.has(value)
       ? value
-      : this.writeReference(from, spec.id, position, value, carrying)));
+      : this.writeReference(from, spec.id, position, value, carrying)), anotherProjects);
     // A local id never carries `::`: a subsystem-qualified own id is written by its last segment.
     return { ...mapped, id: localOf(from, spec.id).split('::').pop()! };
   }
@@ -4506,7 +4794,7 @@ export class SpecWorkspace {
   private referenceRespellingsOf(kind: WritableSpecKind, id: string, delta: Record<string, unknown>): { position: string; from: string; to: string }[] {
     if (kind === 'system') return [];
     const file = this.storedFileOf(kind, id);
-    if (!file || !pathExists(file)) return [];
+    if (!file || !specPathExists(file)) return [];
     let stored: Record<string, unknown>;
     try {
       stored = JSON.parse(JSON.stringify(readSpecFile(file))) as Record<string, unknown>;
@@ -4578,25 +4866,6 @@ export class SpecWorkspace {
   }
 
   /**
-   * spec_loader.readPinnedSpec — an EXTERNAL's spec read by `alias::name` from
-   * the pinned snapshot the bound project holds of it: the contract entry (a
-   * component or an interface asked for, or no kind) or the exported type (a
-   * type). Null when the alias is no declared external (a member's alias is
-   * read under its key instead), its pin is absent or unreadable, or the pin
-   * holds no such public name. Read-only, never cached.
-   */
-  readPinnedSpec(kind: string | undefined, id: string): PinnedSpecRead | null {
-    const at = id.indexOf('::');
-    const pin = at > 0 ? this.pinnedSnapshotOf(id.slice(0, at)) : null;
-    if (!pin) return null;
-    const name = id.slice(at + 2);
-    const entry = kind === 'type' ? undefined : pin.snapshot.interfaces.find((e) => e.id === name);
-    if (entry) return { ...pin.base, kind: 'interface', id: name, spec: entry };
-    const definition = kind === undefined || kind === 'type' ? pinnedTypeDefinition(pin.snapshot, name) : undefined;
-    return definition ? { ...pin.base, kind: 'type', id: name, ...definition } : null;
-  }
-
-  /**
    * spec_loader.readProjectSystem — the L0 a system id names, and the one
    * place that decides it. A bare id names this project's own L0 when it is
    * `system`, the L0's name or the project id. An `alias::name` (or
@@ -4604,9 +4873,10 @@ export class SpecWorkspace {
    * as stored (its export table included), when the name is `system`, the
    * member's L0 name or its project id. Otherwise it answers the reason no L0
    * answers — a name the L0 does not go by, a part (whose subsystems are this
-   * project's own, under this project's L0), an external (its pin records the
-   * names it exports, never its L0), or a prefix that is no alias — and never
-   * one project's L0 under another's id. Read-only, never cached.
+   * project's own, under this project's L0), an external (its L0 is not held
+   * here; its exports are read by `alias::name`, a pinned spec read, so no pin
+   * is read here), or a prefix that is no alias — and never one project's L0
+   * under another's id. Read-only, never cached.
    */
   readProjectSystem(id: string): ProjectSystemRead {
     this.scanAll();
@@ -4639,10 +4909,10 @@ export class SpecWorkspace {
     const project = root.namespace;
     const rel = path.relative(boundDir, root.directory).split(path.sep).join('/') || '.';
     const base = { alias, project, root: rel, source: 'member' as const };
-    const file = aiPathsAt(root.directory).specsSystem();
+    const file = specPathsAt(root.directory).specsSystem();
     let system: SystemSpec | null = null;
     try {
-      system = pathExists(file) ? SystemSpecSchema.parse(readSpecFile(file)) : null;
+      system = specPathExists(file) ? SystemSpecSchema.parse(readSpecFile(file)) : null;
     } catch (e) {
       return { ...base, problem: `the member "${alias}" (project ${project}) has an L0 that cannot be read: ${String((e as Error)?.message ?? e).split('\n')[0]}` };
     }
@@ -4659,37 +4929,18 @@ export class SpecWorkspace {
     if (bound?.record.parts.some((p) => p.alias === head)) {
       return { alias: head, project: idOf(bound) ?? '', root: '.', source: 'part', problem: `"${head}" is a part of this project: its subsystems are this project's own and it has no L0 of its own — read this project's L0 as "system"` };
     }
-    const pin = this.pinnedSnapshotOf(head);
-    if (pin) {
-      const exports = [...pin.snapshot.interfaces.map((e) => e.id), ...(pin.snapshot.exportedTypes ?? []).map((x) => x.id)];
-      return {
-        alias: head, project: pin.base.project, root: pin.base.file, source: 'external', exports,
-        problem: `"${head}" is an external of this project: its L0 is not held here — the pin (${pin.base.file}) records only the names it exports${exports.length ? ` (${exports.join(', ')})` : ''}; read each as "${head}::<name>"`,
-      };
-    }
+    // A declared external: its L0 is not held here. Its pin, as reference_resolver.pins decides it, is read only for the names it lists.
     const declared = bound?.record.config ? declaredExternals(bound.record.config).find((d) => d.alias === head) : undefined;
     if (declared) {
-      return { alias: head, project: declared.project, root: '.', source: 'external', problem: `"${head}" is an external of this project with no readable pin: its L0 is not held here, and its exported names are read once it is pinned (wairon externals pin ${head})` };
+      const snapshot = bound ? rootPins(bound).find((p) => p.alias === head)?.snapshot : undefined;
+      const exports = snapshot ? [...snapshot.interfaces.map((e) => e.id), ...(snapshot.exportedTypes ?? []).map((t) => t.id)] : [];
+      const named = !snapshot ? ' — it holds no pin' : exports.length > 0 ? ` — its pin exports (${exports.join(', ')})` : ' — its pin exports nothing';
+      return {
+        alias: head, project: declared.project, root: '.', source: 'external', ...(snapshot ? { exports } : {}),
+        problem: `"${head}" is an external of this project: its L0 is not held here${named}; read each as "${head}::<name>" (a pinned spec read)`,
+      };
     }
     return { alias: head, project: '', root: '.', source: 'unknown', problem: `"${head}" is no member, part or external of this project, so "${id}" names no L0 — this project's own L0 is read as "system"` };
-  }
-
-  /** The pinned snapshot of the bound project's external `alias` — none for a member's alias, an undeclared one, or an absent or unreadable pin. */
-  private pinnedSnapshotOf(alias: string): { snapshot: SurfaceSnapshot; base: Omit<PinnedSpecRead, 'kind' | 'id' | 'spec'> } | null {
-    this.scanAll();
-    const root = this.cachedRawRoots[0];
-    const config = root?.record.config;
-    if (!root || !config || root.record.aliases.has(alias)) return null;
-    const declared = declaredExternals(config).find((d) => d.alias === alias && !d.problem);
-    const file = path.join(aiPathsAt(root.dir).root(), 'externals', `${alias}.yaml`);
-    if (!declared || !pathExists(file)) return null;
-    try {
-      const snapshot = SurfaceSnapshotSchema.parse(readSpecFile(file));
-      const rel = path.relative(root.dir, file).split(path.sep).join('/');
-      return { snapshot, base: { alias, project: declared.project, file: rel, ...(snapshot.stateId !== undefined ? { stateId: snapshot.stateId } : {}) } };
-    } catch {
-      return null;
-    }
   }
 
   // -------------------------------------------------------------------------
@@ -4708,10 +4959,6 @@ export class SpecWorkspace {
     if (index.paths.subsystem[id]) {
       return index.paths.subsystem[id];
     }
-    // A legacy mount is never a subsystem, but its document stays addressable
-    // by its alias, so a writer of the old form still finds its file.
-    const mount = this.legacyMountFile(id);
-    if (mount) return mount;
     if (id.includes('::')) {
       const parts = id.split('::');
       const childProj = this.resolveSubprojectForNamespace(parts.slice(0, -1).join('::'));
@@ -4722,14 +4969,13 @@ export class SpecWorkspace {
 
     // A bare id is the bound project's own: ids are per project, so one a
     // member also holds names a NEW local subsystem, never the member's file.
-    // Only a legacy L1 mount (deprecated) still answers a bare id by suffix.
     const suffix = `::${id}`;
     const matches = Object.keys(index.paths.subsystem).filter(key => key.endsWith(suffix) && this.inHomeOf(key, id));
     if (matches.length === 1) {
       return index.paths.subsystem[matches[0]];
     }
 
-    if (pathExists(this.paths.specsSubsystemsDir()) && listFiles(this.paths.specsSubsystemsDir(), '.yaml').length > 0) {
+    if (holdsSpecFiles(this.paths.specsSubsystemsDir())) {
       return path.join(this.paths.specsSubsystemsDir(), `${id}.yaml`);
     }
     return path.join(this.paths.specsDir(), id, '.index.yaml');
@@ -4757,12 +5003,15 @@ export class SpecWorkspace {
     // (patterns never own patterns, so it is exactly one level). The owner is
     // one of the id's own project: a member's Repository owning a component
     // of the same local id is another project's, and its folder is not a home.
+    // In the flat layout an owned member's file sits beside its owner's, in the
+    // folder the owner's group chain names (spec_index.componentPath step 3).
     const owner = findOwner(id, index.components.filter((c) => this.inHomeOf(c.id, id)));
     if (owner) {
       const ownerPath = index.paths.component[owner.id];
       if (ownerPath && ownerPath.endsWith('.index.yaml')) {
         return path.join(path.dirname(ownerPath), id, '.index.yaml');
       }
+      if (ownerPath) return path.join(path.dirname(ownerPath), `${id}.yaml`);
     }
 
     if (subsystemId) {
@@ -4773,7 +5022,7 @@ export class SpecWorkspace {
       }
     }
 
-    if (pathExists(this.paths.specsComponentsDir()) && listFiles(this.paths.specsComponentsDir(), '.yaml').length > 0) {
+    if (holdsSpecFiles(this.paths.specsComponentsDir())) {
       return path.join(this.paths.specsComponentsDir(), `${id}.yaml`);
     }
 
@@ -4816,8 +5065,8 @@ export class SpecWorkspace {
       }
     }
 
-    if (pathExists(this.paths.specsInterfacesDir()) && listFiles(this.paths.specsInterfacesDir(), '.yaml').length > 0) {
-      return path.join(this.paths.specsInterfacesDir(), `${id}.yaml`);
+    if (holdsSpecFiles(this.paths.specsInterfacesDir())) {
+      return path.join(this.paths.specsInterfacesDir(), ...this.contractGroupSegments(componentId), `${id}.yaml`);
     }
 
     const targetComponent = componentId || 'default';
@@ -4859,12 +5108,199 @@ export class SpecWorkspace {
       }
     }
 
-    if (pathExists(this.paths.specsImplementationsDir()) && listFiles(this.paths.specsImplementationsDir(), '.yaml').length > 0) {
-      return path.join(this.paths.specsImplementationsDir(), `${id}.yaml`);
+    if (holdsSpecFiles(this.paths.specsImplementationsDir())) {
+      const contract = contractId ? this.scanAll().interfaces.find((i) => i.id === contractId) : undefined;
+      return path.join(this.paths.specsImplementationsDir(), ...this.contractGroupSegments(contract?.component), `${id}.yaml`);
     }
 
     const targetContract = contractId ? contractId.replace(/^i/, '') : 'default';
     return path.join(this.paths.specsDir(), 'default', targetContract, '.implementation.yaml');
+  }
+
+  /** The folder names from the top-level group down to a group of the tree; empty for no group or one the tree does not hold. */
+  private groupSegments(groupId: string | undefined): string[] {
+    if (groupId === undefined || groupId === '') return [];
+    const groups = this.scanAll().groups;
+    const { localId } = splitNamespace(groupId);
+    const group = groups.find((g) => g.id === groupId) ?? groups.find((g) => splitNamespace(g.id).localId === localId);
+    return group ? groupChain(group, groups).map((id) => splitNamespace(id).localId) : [];
+  }
+
+  /** The group folders a component's flat contract or implementation file sits in (the component's group chain; an owned member's owner's). */
+  private contractGroupSegments(componentId: string | undefined): string[] {
+    if (componentId === undefined) return [];
+    return this.groupSegments(this.placingGroup(componentId));
+  }
+
+  /** The group whose folder a component's flat files sit in: its owner's for a pattern's owned member, else its own. */
+  private placingGroup(componentId: string): string | undefined {
+    const index = this.scanAll();
+    const owner = findOwner(componentId, index.components.filter((c) => this.inHomeOf(c.id, componentId)));
+    return (owner ?? index.components.find((c) => c.id === componentId))?.group;
+  }
+
+  /** The specs folder of the root (the bound project or the part) holding a file. */
+  private specsFolderHolding(file: string): string {
+    const part = this.partHolding(file)?.part;
+    return part?.directory ? specPathsAt(part.directory).specsDir() : this.paths.specsDir();
+  }
+
+  /** The flat-layout folder of one kind in the root holding a file. */
+  private flatFolderHolding(file: string, kind: 'subsystems' | 'components' | 'interfaces' | 'implementations'): string {
+    const part = this.partHolding(file)?.part;
+    const at = part?.directory ? specPathsAt(part.directory) : this.paths;
+    return kind === 'subsystems' ? at.specsSubsystemsDir()
+      : kind === 'components' ? at.specsComponentsDir()
+        : kind === 'interfaces' ? at.specsInterfacesDir() : at.specsImplementationsDir();
+  }
+
+  /**
+   * spec_index.subsystemPath, step 2 and 5 for a write: where the subsystem's
+   * file belongs given the group it names. A recorded file that sits where its
+   * STORED group places it follows a regroup (or leaving a group); one that
+   * sits elsewhere keeps its place, and a new subsystem is placed in its
+   * group's folder.
+   */
+  private subsystemWritePath(spec: SubsystemSpec): string {
+    const base = this.getSubsystemPath(spec.id);
+    if (spec.id.includes('::')) return base;
+    const index = this.scanAll();
+    const recorded = index.paths.subsystem[spec.id];
+    const nested = base.endsWith('.index.yaml');
+    const specsRoot = recorded ? this.specsFolderHolding(recorded) : this.paths.specsDir();
+    const flatRoot = recorded ? this.flatFolderHolding(recorded, 'subsystems') : this.paths.specsSubsystemsDir();
+    const place = (group: string | undefined): string => (nested
+      ? path.join(specsRoot, ...this.groupSegments(group), spec.id, '.index.yaml')
+      : path.join(flatRoot, ...this.groupSegments(group), `${spec.id}.yaml`));
+    return this.regroupedPath(recorded, base, index.subsystems.find((s) => s.id === spec.id)?.group, spec.group, place);
+  }
+
+  /** The component's counterpart: where its own file (nested: its folder's index) belongs given the group it names. */
+  private componentWritePath(spec: ComponentSpec): string {
+    const base = this.getComponentPath(spec.id, spec.subsystem);
+    if (spec.id.includes('::')) return base;
+    const index = this.scanAll();
+    // An owned member nests in its owner's folder whatever its group.
+    if (findOwner(spec.id, index.components.filter((c) => this.inHomeOf(c.id, spec.id)))) return base;
+    const recorded = index.paths.component[spec.id];
+    const stored = index.components.find((c) => c.id === spec.id);
+    const nested = base.endsWith('.index.yaml');
+    const flatRoot = recorded ? this.flatFolderHolding(recorded, 'components') : this.paths.specsComponentsDir();
+    const place = (group: string | undefined, subsystem: string): string => {
+      if (!nested) return path.join(flatRoot, ...this.groupSegments(group), `${spec.id}.yaml`);
+      const subPath = this.getSubsystemPath(subsystem);
+      const subDir = subPath.endsWith('.index.yaml') ? path.dirname(subPath) : path.join(this.paths.specsDir(), subsystem || 'default');
+      return path.join(subDir, ...this.groupSegments(group), spec.id, '.index.yaml');
+    };
+    return this.regroupedPath(recorded, base, stored?.group, spec.group, (g) => place(g, g === spec.group ? spec.subsystem : (stored?.subsystem ?? spec.subsystem)));
+  }
+
+  /**
+   * The placement a spec's write answers: a new spec, or one sitting where its
+   * stored group places it, goes where the group it now names places it; a
+   * file sitting anywhere else keeps its recorded place (the groups rule
+   * reports it, and doctor --fix moves it).
+   */
+  private regroupedPath(recorded: string | undefined, base: string, storedGroup: string | undefined, group: string | undefined, place: (group: string | undefined) => string): string {
+    if (recorded === undefined) return samePlace(base, place(undefined)) ? place(group) : base;
+    return samePlace(recorded, place(storedGroup)) ? place(group) : recorded;
+  }
+
+  /** Move a component's file to a new placement: the whole folder (nested: component, contract, implementation and owned members), or the file and its contract files (flat). */
+  private relocateComponent(spec: ComponentSpec, recorded: string, target: string): void {
+    this.assertHomeWritable(recorded);
+    this.assertHomeWritable(target);
+    if (ioFiles.exists(target)) throw new Error(`Refusing to move component "${spec.id}" to ${path.relative(this.rootDir, target)}: another file already holds it.`);
+    if (recorded.endsWith('.index.yaml')) {
+      const from = path.dirname(recorded);
+      const to = path.dirname(target);
+      if (ioFiles.exists(to)) throw new Error(`Refusing to move component "${spec.id}" to ${path.relative(this.rootDir, to)}: that folder already exists.`);
+      ensureDir(path.dirname(to));
+      renamePath(from, to);
+      this.pruneEmptyFolders(path.dirname(from), this.specsFolderHolding(recorded));
+    } else {
+      // A pattern's owned members that sat beside it move with it (spec_file_store.save step 8).
+      const index = this.scanAll();
+      const members = (spec.owns ?? [])
+        .map((m) => splitNamespace(m).localId)
+        .filter((m) => m !== spec.id && this.inHomeOf(spec.id, m))
+        .map((m) => ({ id: m, file: index.paths.component[m] }))
+        .filter((m): m is { id: string; file: string } => m.file !== undefined && !m.file.endsWith('.index.yaml') && samePlace(path.dirname(m.file), path.dirname(recorded)));
+      const memberMoves = members.map((m) => ({ id: m.id, from: m.file, to: path.join(path.dirname(target), path.basename(m.file)) }));
+      for (const move of memberMoves) {
+        this.assertHomeWritable(move.to);
+        if (ioFiles.exists(move.to)) throw new Error(`Refusing to move component "${move.id}" with its owner "${spec.id}" to ${path.relative(this.rootDir, move.to)}: another file already holds it.`);
+      }
+      ensureDir(path.dirname(target));
+      renamePath(recorded, target);
+      for (const move of memberMoves) renamePath(move.from, move.to);
+      this.pruneEmptyFolders(path.dirname(recorded), this.flatFolderHolding(recorded, 'components'));
+      dropScannedIndexes();
+      for (const move of memberMoves) this.placeContractFiles(move.id, this.groupSegments(spec.group));
+    }
+    dropScannedIndexes();
+    this.placeContractFiles(spec.id, this.groupSegments(spec.group));
+  }
+
+  /** Remove each emptied folder from `at` upward, stopping at (and keeping) `stop`. */
+  private pruneEmptyFolders(at: string, stop: string): void {
+    const root = path.resolve(stop);
+    let dir = path.resolve(at);
+    while (dir !== root && dir.startsWith(root) && ioFiles.exists(dir) && ioFiles.list(dir).length === 0) {
+      ioFiles.removeEmptyDir(dir);
+      dir = path.dirname(dir);
+    }
+  }
+
+  /**
+   * A component's flat contract and implementation files follow its group:
+   * interfaces/<chain>/<id>.yaml and implementations/<chain>/<id>.yaml. A
+   * nested one (.interface.yaml, .implementation.yaml) travels with the folder.
+   */
+  private placeContractFiles(componentId: string, segments: string[]): void {
+    const index = this.scanAll();
+    const contracts = index.interfaces.filter((i) => i.component === componentId);
+    const moves: Array<{ from: string; to: string; stop: string }> = [];
+    const plan = (file: string | undefined, kind: 'interfaces' | 'implementations'): void => {
+      if (file === undefined || path.basename(file).startsWith('.')) return;
+      const root = this.flatFolderHolding(file, kind);
+      if (!isWithin(root, file)) return;
+      const to = path.join(root, ...segments, path.basename(file));
+      if (!samePlace(file, to)) moves.push({ from: file, to, stop: root });
+    };
+    for (const contract of contracts) plan(index.paths.interface[contract.id], 'interfaces');
+    const ids = new Set(contracts.map((c) => c.id));
+    for (const impl of index.implementations.filter((m) => ids.has(m.contract))) plan(index.paths.implementation[impl.id], 'implementations');
+    for (const move of moves) {
+      this.assertHomeWritable(move.to);
+      if (ioFiles.exists(move.to)) throw new Error(`Refusing to move ${path.relative(this.rootDir, move.from)} to ${path.relative(this.rootDir, move.to)}: another file already holds it.`);
+    }
+    for (const move of moves) {
+      ensureDir(path.dirname(move.to));
+      renamePath(move.from, move.to);
+      this.pruneEmptyFolders(path.dirname(move.from), move.stop);
+    }
+    if (moves.length > 0) dropScannedIndexes();
+  }
+
+  /** Move a subsystem's file to a new placement: its whole folder (nested), or its file (flat). */
+  private relocateSubsystem(id: string, recorded: string, target: string): void {
+    this.assertHomeWritable(recorded);
+    this.assertHomeWritable(target);
+    if (ioFiles.exists(target)) throw new Error(`Refusing to move subsystem "${id}" to ${path.relative(this.rootDir, target)}: another file already holds it.`);
+    if (recorded.endsWith('.index.yaml')) {
+      const from = path.dirname(recorded);
+      const to = path.dirname(target);
+      if (ioFiles.exists(to)) throw new Error(`Refusing to move subsystem "${id}" to ${path.relative(this.rootDir, to)}: that folder already exists.`);
+      ensureDir(path.dirname(to));
+      renamePath(from, to);
+      this.pruneEmptyFolders(path.dirname(from), this.specsFolderHolding(recorded));
+    } else {
+      ensureDir(path.dirname(target));
+      renamePath(recorded, target);
+      this.pruneEmptyFolders(path.dirname(recorded), this.flatFolderHolding(recorded, 'subsystems'));
+    }
+    dropScannedIndexes();
   }
 
   getTypePath(id: string, subsystemId?: string, group?: string): string {
@@ -4938,11 +5374,11 @@ export class SpecWorkspace {
       if (subPath.endsWith('.index.yaml')) return path.join(path.dirname(subPath), 'types', `${localId}.yaml`);
     }
     const part = this.partHolding(stored)?.part;
-    const typesDir = part?.directory ? aiPathsAt(part.directory).specsTypesDir() : this.paths.specsTypesDir();
+    const typesDir = part?.directory ? specPathsAt(part.directory).specsTypesDir() : this.paths.specsTypesDir();
     return path.join(typesDir, `${localId}.yaml`);
   }
 
-  getGroupPath(id: string, subsystemId?: string, parentId?: string): string {
+  getGroupPath(id: string, subsystemId?: string, parentId?: string, holds?: GroupMemberKind): string {
     const index = this.scanAll();
     const { localId: plainId } = splitNamespace(id);
     if (index.paths.group[id]) return index.paths.group[id];
@@ -4972,6 +5408,10 @@ export class SpecWorkspace {
       const parentIndex = index.paths.group[parentId];
       if (parentIndex) return path.join(path.dirname(parentIndex), id.split('::').pop()!, '.index.yaml');
     }
+    // A group of components or subsystems sits in its home's folder for what it holds, not in a types folder.
+    if (holds === 'components' || holds === 'subsystems') {
+      return path.join(this.groupHomeFolder(holds, subsystemId), id.split('::').pop()!, '.index.yaml');
+    }
 
     let localId = id;
     if (id.includes('::')) {
@@ -4998,7 +5438,7 @@ export class SpecWorkspace {
 
   loadSystemSpec(): SystemSpec | null {
     const p = this.paths.specsSystem();
-    if (!pathExists(p)) return null;
+    if (!specPathExists(p)) return null;
     const problem = this.systemSpecProblem();
     if (problem === null) return SystemSpecSchema.parse(readSpecFile(p));
     // One line that says what is wrong, said once however often the L0 is read.
@@ -5016,7 +5456,7 @@ export class SpecWorkspace {
    */
   systemSpecProblem(): string | null {
     const p = this.paths.specsSystem();
-    if (!pathExists(p)) return null;
+    if (!specPathExists(p)) return null;
     let raw: unknown;
     try {
       raw = readSpecFile(p);
@@ -5025,13 +5465,13 @@ export class SpecWorkspace {
       return `it is not valid YAML (${first})`;
     }
     if (raw === undefined || raw === null || raw === '') {
-      const text = ioFiles.readText(p);
+      const text = readSpecText(p) ?? '';
       return text.trim() === '' ? 'the file is empty' : 'it holds null, not an L0 mapping';
     }
     if (typeof raw !== 'object' || Array.isArray(raw)) return `it holds ${Array.isArray(raw) ? 'a list' : `a ${typeof raw}`}, not an L0 mapping`;
     const parsed = SystemSpecSchema.safeParse(raw);
     if (parsed.success) {
-      // A wairon 5 form in the L0 (an export entry's type, id or subsystem) is refused outside the v5 reading.
+      // A wairon 5 form in the L0 (an export entry's type, id or subsystem) is refused.
       const v5 = refusedV5Forms('system', raw);
       return v5.length > 0 ? v5.join('; ') : null;
     }
@@ -5045,7 +5485,7 @@ export class SpecWorkspace {
     refuseV5Forms('system', spec);
     ensureDir(path.dirname(p));
     writeSpecFile(p, parseOrThrow(SystemSpecSchema, spec, 'system', spec.name));
-    registryInvalidateCache();
+    dropScannedIndexes();
   }
 
   // -------------------------------------------------------------------------
@@ -5066,7 +5506,7 @@ export class SpecWorkspace {
     if (pathSafeIdProblem(id) !== null) return null;
 
     const p = this.getSubsystemPath(id);
-    if (!pathExists(p)) return null;
+    if (!specPathExists(p)) return null;
     try {
       const raw = readSpecFile(p);
       refuseV5Forms('subsystem', raw);
@@ -5109,7 +5549,7 @@ export class SpecWorkspace {
   }
 
   /**
-   * spec_registry.saveInterfaceSpec steps 1-2: every method in its stored form
+   * spec_file_store.saveInterfaceSpec steps 1-2: every method in its stored form
    * (method_signature.storedForm — the text a method's params derive, nothing
    * a signatureFrom supplies), then every reference written back relative to
    * the owning project.
@@ -5207,14 +5647,15 @@ export class SpecWorkspace {
   /**
    * The subsystem writer behind save('subsystem', ...). Private: the generic
    * save is the one write door, and a subsystem is never a mount — the
-   * authoring seam refuses a projectPath before anything reaches here, and a
-   * stored legacy mount is read as a member declaration, not loaded as a
-   * subsystem, so no mount document is re-saved through this path.
+   * authoring seam refuses a projectPath before anything reaches here.
    */
   private writeSubsystemSpec(spec: SubsystemSpec, opts?: SaveSpecOptions): void {
-    // A legacy mount (projectPath) or an authored export `type` is a wairon 5 form: written only in the v5 reading.
+    // A legacy mount (projectPath) or an authored export `type` is a wairon 5 form: never written.
     refuseV5Forms('subsystem', spec);
-    const p = this.getSubsystemPath(spec.id);
+    const recorded = this.scanAll().paths.subsystem[spec.id];
+    const p = this.subsystemWritePath(spec);
+    // A subsystem given another group (or none) takes its whole folder along, in this one write.
+    if (recorded !== undefined && !samePlace(recorded, p)) this.relocateSubsystem(spec.id, recorded, p);
     this.assertHomeWritable(p);
     ensureDir(path.dirname(p));
 
@@ -5260,13 +5701,13 @@ export class SpecWorkspace {
     }
     specToWrite.updatedAt = opts?.preserveUpdatedAt && existing?.updatedAt ? existing.updatedAt : new Date().toISOString();
     this.writeHome(p, parseOrThrow(SubsystemSpecSchema, specToWrite, 'subsystem', spec.id), 'subsystem');
-    registryInvalidateCache();
+    dropScannedIndexes();
   }
 
   deleteSubsystemSpec(id: string): boolean {
     const p = this.getSubsystemPath(id);
     if (!this.removeHome(p, 'subsystem')) return false;
-    registryInvalidateCache();
+    dropScannedIndexes();
     return true;
   }
 
@@ -5287,13 +5728,12 @@ export class SpecWorkspace {
     if (pathSafeIdProblem(id) !== null) return null;
 
     const p = this.getComponentPath(id);
-    if (!pathExists(p)) return null;
+    if (!specPathExists(p)) return null;
     try {
       const raw = readSpecFile(p) as Record<string, unknown>;
       if (!storedUnder(raw.id, id)) return null;
       refuseV5Forms('component', raw);
-      readRetiredReachForms('component', raw);
-      return attachRetiredMounts(ComponentSpecSchema.parse(raw), raw);
+      return ComponentSpecSchema.parse(raw);
     } catch (e: any) {
       this.loaderIssues.push({
         severity: 'error',
@@ -5308,16 +5748,16 @@ export class SpecWorkspace {
   /** Returns non-fatal placement notices (see saveTypeSpec) — empty when there is nothing to clarify. */
   saveComponentSpec(spec: ComponentSpec, opts?: SaveSpecOptions): string[] {
     const notices: string[] = [];
-    const p = this.getComponentPath(spec.id, spec.subsystem);
+    const recorded = this.scanAll().paths.component[spec.id];
+    const p = this.componentWritePath(spec);
+    // A component given another group (or none) takes its contract and implementation along, in this one write.
+    if (recorded !== undefined && !samePlace(recorded, p)) this.relocateComponent(spec, recorded, p);
     this.assertHomeWritable(p);
     ensureDir(path.dirname(p));
 
     const specToWrite = this.prepareComponentForWrite(spec);
-    // A retired stereotype is a wairon 5 form: written only in the v5 reading (the upgrade's own rewrites).
+    // A retired stereotype is a wairon 5 form: never written.
     refuseV5Forms('component', { componentType: specToWrite.componentType });
-    // A caller still handing the retired portalType is read as the loader
-    // reads a stored file: the spelling becomes the transport it names.
-    readRetiredReachForms('component', specToWrite as unknown as Record<string, unknown>);
 
     const existing = this.loadComponentSpec(spec.id);
     if (existing) {
@@ -5340,30 +5780,24 @@ export class SpecWorkspace {
     }
     specToWrite.updatedAt = opts?.preserveUpdatedAt && existing?.updatedAt ? existing.updatedAt : new Date().toISOString();
     const componentOut = parseOrThrow(ComponentSpecSchema, specToWrite, 'component', spec.id);
-    // Retired listener mounts the schema no longer types: the spec's own (read
-    // untyped by the loader), else the stored file's, until doctor --fix
-    // rewrites them — never dropped by a write that did not decide to.
-    const retainedMounts = retiredMountsOf(specToWrite).declared
-      ? { mounts: (specToWrite as unknown as Record<string, unknown>).mounts }
-      : storedDocument(p);
-    if (!opts?.retireReachForms) carryRetiredReachForms('component', retainedMounts, componentOut as unknown as Record<string, unknown>);
     this.writeHome(p, componentOut, 'component');
-    registryInvalidateCache();
+    dropScannedIndexes();
     // Keep the physical layout in sync with ownership: nest owned members under
-    // their pattern, and move anything an `owns` change has displaced.
-    this.normalizeComponentLayout();
+    // their pattern, and move anything an `owns` change has displaced. An
+    // in-place rewrite never runs it: it takes no write that would move a folder.
+    if (!this.holdingIndex) this.normalizeComponentLayout();
     return notices;
   }
 
   deleteComponentSpec(id: string): boolean {
     const p = this.getComponentPath(id);
     if (!this.removeHome(p, 'component')) return false;
-    registryInvalidateCache();
+    dropScannedIndexes();
     return true;
   }
 
   /** The directory a component's folder should live in, given current ownership. */
-  private desiredComponentDir(comp: ComponentSpec, index: SpecIndex): string | null {
+  private desiredComponentDir(comp: ComponentSpec, index: SpecIndex, ownerOf: (comp: ComponentSpec) => ComponentSpec | null): string | null {
     const currentPath = index.paths.component[comp.id];
     // Only the nested-tree layout is normalized (skip the legacy flat components/ dir).
     if (!currentPath || !currentPath.endsWith('.index.yaml')) return null;
@@ -5373,18 +5807,18 @@ export class SpecWorkspace {
 
     // Only an owner of the component's own project: a member's pattern owning
     // a component of the same local id never draws a local folder into it.
-    const owner = findOwner(comp.id, index.components.filter((c) => this.inHomeOf(c.id, comp.id)));
+    const owner = ownerOf(comp);
     if (owner) {
       const ownerPath = index.paths.component[owner.id];
       if (ownerPath && ownerPath.endsWith('.index.yaml')) {
         // The owner (a pattern) lives flat under its subsystem; the member nests inside it.
         const ownerSubDir = path.dirname(this.getSubsystemPath(owner.subsystem));
-        return path.join(ownerSubDir, owner.id, comp.id);
+        return path.join(ownerSubDir, ...this.groupSegments(owner.group), owner.id, comp.id);
       }
     }
-    // Patterns, standalone blocks, and shared (interface-referenced) blocks stay flat.
+    // Patterns, standalone blocks, and shared (interface-referenced) blocks stay flat under their subsystem, inside their group's folders.
     const subDir = path.dirname(this.getSubsystemPath(comp.subsystem));
-    return path.join(subDir, comp.id);
+    return path.join(subDir, ...this.groupSegments(comp.group), comp.id);
   }
 
   /**
@@ -5396,14 +5830,36 @@ export class SpecWorkspace {
   normalizeComponentLayout(): string[] {
     const index = this.scanAll();
     const moved: string[] = [];
+    // Each component's owner, found once per pass: per (home, owned local id) the first
+    // component of that home owning it, other than one of the same local id — exactly
+    // what findOwner answers over the home's components, without re-filtering the whole
+    // family for every component (quadratic, and minutes per save on a large family).
+    const homeOf = new Map<string, string>();
+    for (const c of index.components) homeOf.set(c.id, this.getSubprojectPrefix(c.id) ?? '');
+    const owners = new Map<string, ComponentSpec>();
+    for (const c of index.components) {
+      const ownerLocal = splitNamespace(c.id).localId;
+      for (const ownedId of c.owns ?? []) {
+        const ownedLocal = splitNamespace(ownedId).localId;
+        if (ownedLocal === ownerLocal) continue;
+        const key = `${homeOf.get(c.id)}\u0000${ownedLocal}`;
+        if (!owners.has(key)) owners.set(key, c);
+      }
+    }
+    const ownerOf = (comp: ComponentSpec): ComponentSpec | null => {
+      const { localId } = splitNamespace(comp.id);
+      const owner = owners.get(`${homeOf.get(comp.id) ?? ''}\u0000${localId}`);
+      // findOwner skips a candidate whose own local id is the component's.
+      return owner && splitNamespace(owner.id).localId !== localId ? owner : null;
+    };
     for (const comp of index.components) {
       const currentPath = index.paths.component[comp.id];
       if (!currentPath) continue;
-      const desiredDir = this.desiredComponentDir(comp, index);
+      const desiredDir = this.desiredComponentDir(comp, index, ownerOf);
       if (!desiredDir) continue;
       if (moveComponentFolder(path.dirname(currentPath), desiredDir)) moved.push(comp.id);
     }
-    if (moved.length) registryInvalidateCache();
+    if (moved.length) dropScannedIndexes();
     return moved;
   }
 
@@ -5424,13 +5880,11 @@ export class SpecWorkspace {
     if (pathSafeIdProblem(id) !== null) return null;
 
     const p = this.getInterfacePath(id);
-    if (!pathExists(p)) return null;
+    if (!specPathExists(p)) return null;
     try {
       const raw = readSpecFile(p) as Record<string, unknown>;
       if (!storedUnder(raw.id, id)) return null;
-      const owner = typeof raw.component === 'string' ? index.components.find((c) => c.id === raw.component) : undefined;
       refuseV5Forms('interface', raw);
-      readRetiredReachForms('interface', raw, owner?.componentType === 'Portal');
       // A file the scan did not index is resolved alone, against the index's components and types.
       return resolveTree([interfaceCanonicalTypes(InterfaceSpecSchema.parse(raw)).spec], index.components, index.types).interfaces[0];
     } catch (e: any) {
@@ -5486,10 +5940,6 @@ export class SpecWorkspace {
     ensureDir(path.dirname(p));
 
     const specToWrite = this.prepareInterfaceForWrite(spec);
-    // A caller still handing a retired invokedBy kind is read as the loader
-    // reads a stored file (the carry below keeps a stored one as stored).
-    const contractOwner = this.scanAll().components.find((c) => c.id === spec.component);
-    readRetiredReachForms('interface', specToWrite as unknown as Record<string, unknown>, contractOwner?.componentType === 'Portal');
 
     const existing = this.loadInterfaceSpec(spec.id);
     if (existing && existing.component !== spec.component
@@ -5504,33 +5954,33 @@ export class SpecWorkspace {
       if (!opts?.allowStatusDemotion && existing.status && (!spec.status || spec.status === 'draft')) {
         specToWrite.status = existing.status;
       }
-      // Preserve endpoint bindings for matching methods that don't carry their
-      // own — unless the reachability migration dropped them deliberately.
-      for (const m of opts?.retireReachForms ? [] : specToWrite.methods) {
+      // Preserve endpoint bindings for matching methods that don't carry their own,
+      // unless the caller stated the endpoint's removal.
+      for (const m of specToWrite.methods) {
         if (m.endpoint) continue;
         const existingMethod = existing.methods.find(x => x.name === m.name);
-        if (existingMethod && existingMethod.endpoint) {
+        if (existingMethod && existingMethod.endpoint && !opts?.removedEndpoints?.has(m.name)) {
           m.endpoint = existingMethod.endpoint;
         }
       }
     }
     specToWrite.updatedAt = opts?.preserveUpdatedAt && existing?.updatedAt ? existing.updatedAt : new Date().toISOString();
-    const interfaceOut = parseOrThrow(InterfaceSpecSchema, specToWrite, 'interface', spec.id);
-    // A retired invokedBy kind the author left as it was read stays as stored
-    // until doctor --fix rewrites it.
-    // The reachability migration retires every stored retired kind: it rewrites
-    // `external` and drops `sibling-subsystem`, which wairon 6 cannot read.
-    const storedInterface = storedDocument(p);
-    carryRetiredReachForms('interface', opts?.retireReachForms ? withoutRetiredKind(withoutRetiredKind(storedInterface, 'external'), 'sibling-subsystem') : storedInterface, interfaceOut as unknown as Record<string, unknown>);
-    this.writeHome(p, interfaceOut, 'interface');
-    registryInvalidateCache();
+    const parsedOut = parseOrThrow(InterfaceSpecSchema, specToWrite, 'interface', spec.id);
+    // A single implements entry stored as a plain string stays one: the written form is kept.
+    let keepsString = false;
+    if (parsedOut.implements?.length === 1 && pathExists(p)) {
+      try { keepsString = typeof (readSpecFile(p) as { implements?: unknown }).implements === 'string'; } catch { /* unreadable: written as a list */ }
+    }
+    const interfaceOut = keepsString ? { ...parsedOut, implements: parsedOut.implements![0] } : parsedOut;
+    this.writeHome(p, interfaceOut as typeof parsedOut, 'interface');
+    dropScannedIndexes();
     return notices;
   }
 
   deleteInterfaceSpec(id: string): boolean {
     const p = this.getInterfacePath(id);
     if (!this.removeHome(p, 'interface')) return false;
-    registryInvalidateCache();
+    dropScannedIndexes();
     return true;
   }
 
@@ -5551,7 +6001,7 @@ export class SpecWorkspace {
     if (pathSafeIdProblem(id) !== null) return null;
 
     const p = this.getImplementationPath(id);
-    if (!pathExists(p)) return null;
+    if (!specPathExists(p)) return null;
     try {
       const raw = readSpecFile(p) as Record<string, unknown>;
       if (!storedUnder(raw.id, id)) return null;
@@ -5593,14 +6043,14 @@ export class SpecWorkspace {
     }
     specToWrite.updatedAt = opts?.preserveUpdatedAt && existing?.updatedAt ? existing.updatedAt : new Date().toISOString();
     this.writeHome(p, parseOrThrow(ImplementationSpecSchema, specToWrite, 'implementation', spec.id), 'implementation');
-    registryInvalidateCache();
+    dropScannedIndexes();
     return notices;
   }
 
   deleteImplementationSpec(id: string): boolean {
     const p = this.getImplementationPath(id);
     if (!this.removeHome(p, 'implementation')) return false;
-    registryInvalidateCache();
+    dropScannedIndexes();
     return true;
   }
 
@@ -5714,7 +6164,7 @@ export class SpecWorkspace {
         ? `type "${spec.id}" left group "${existing!.group}": its file is now ${path.relative(this.rootDir, p)}.`
         : `type "${spec.id}" moved to group "${spec.group}": its file is now ${path.relative(this.rootDir, p)}.`);
     }
-    registryInvalidateCache();
+    dropScannedIndexes();
     return notices;
   }
 
@@ -5722,7 +6172,7 @@ export class SpecWorkspace {
     const spec = this.loadTypeSpec(id);
     const p = this.getTypePath(id, spec?.subsystem, spec?.group);
     if (!this.removeHome(p, 'type')) return false;
-    registryInvalidateCache();
+    dropScannedIndexes();
     return true;
   }
 
@@ -5740,8 +6190,8 @@ export class SpecWorkspace {
 
   saveGroupSpec(spec: GroupSpec, opts?: SaveSpecOptions): void {
     const existing = this.loadGroupSpec(spec.id);
-    let p = this.getGroupPath(spec.id, spec.subsystem, spec.parent);
-    // A group given another parent or home takes its whole folder along (its types and child groups).
+    let p = this.getGroupPath(spec.id, spec.subsystem, spec.parent, spec.holds);
+    // A group given another parent or home takes its whole folder along (its members and child groups).
     if (existing && ((existing.parent ?? '') !== (spec.parent ?? '') || (existing.subsystem ?? '') !== (spec.subsystem ?? ''))) {
       const target = this.plannedGroupIndex(spec);
       if (path.resolve(target) !== path.resolve(p)) {
@@ -5759,13 +6209,13 @@ export class SpecWorkspace {
     }
     specToWrite.updatedAt = opts?.preserveUpdatedAt && existing?.updatedAt ? existing.updatedAt : new Date().toISOString();
     this.writeHome(p, parseOrThrow(GroupSpecSchema, specToWrite, 'group', spec.id), 'group');
-    registryInvalidateCache();
+    dropScannedIndexes();
   }
 
   deleteGroupSpec(id: string): boolean {
     const p = this.getGroupPath(id);
     if (!this.removeHome(p, 'group')) return false;
-    registryInvalidateCache();
+    dropScannedIndexes();
     return true;
   }
 
@@ -5778,11 +6228,44 @@ export class SpecWorkspace {
     return this.paths.specsTypesDir();
   }
 
-  /** Where a group's index belongs: under its parent's folder, else at the top of its home's types folder. */
-  plannedGroupIndex(spec: Pick<GroupSpec, 'id' | 'parent' | 'subsystem'>): string {
+  /**
+   * The folder a home keeps the groups of one kind in, at the top: the types
+   * folder (types), the subsystem's folder or the flat components folder
+   * (components), the specs folder or the flat subsystems folder (subsystems).
+   */
+  groupHomeFolder(holds: GroupMemberKind | undefined, home?: string): string {
+    if (holds === 'subsystems') {
+      return holdsSpecFiles(this.paths.specsSubsystemsDir()) ? this.paths.specsSubsystemsDir() : this.paths.specsDir();
+    }
+    if (holds === 'components') {
+      const subPath = home ? this.getSubsystemPath(home) : undefined;
+      if (subPath !== undefined && subPath.endsWith('.index.yaml')) return path.dirname(subPath);
+      if (holdsSpecFiles(this.paths.specsComponentsDir())) return this.paths.specsComponentsDir();
+      return path.join(this.paths.specsDir(), home || 'default');
+    }
+    return this.typesFolderOf(home);
+  }
+
+  /** Where a group's index belongs: under its parent's folder, else at the top of its home's folder for what it holds. */
+  plannedGroupIndex(spec: Pick<GroupSpec, 'id' | 'parent' | 'subsystem' | 'holds'>): string {
     const parentIndex = spec.parent ? this.scanAll().paths.group[spec.parent] : undefined;
     if (parentIndex) return path.join(path.dirname(parentIndex), spec.id, '.index.yaml');
-    return path.join(this.typesFolderOf(spec.subsystem), spec.id, '.index.yaml');
+    return path.join(this.groupHomeFolder(spec.holds, spec.subsystem), spec.id, '.index.yaml');
+  }
+
+  /** The ids of a group and of every group beneath it. */
+  private groupAndBelow(id: string): Set<string> {
+    const groups = this.scanAll().groups;
+    return new Set(groups.filter((g) => g.id === id || groupChain(g, groups).includes(id)).map((g) => g.id));
+  }
+
+  /** Settle what a moved or renamed group folder leaves outside it: each member component's flat contract files follow its group. */
+  private settleGroupMembers(groupIds: Set<string>): void {
+    const index = this.scanAll();
+    for (const c of index.components) {
+      const placing = this.placingGroup(c.id);
+      if (placing !== undefined && groupIds.has(placing)) this.placeContractFiles(c.id, this.groupSegments(placing));
+    }
   }
 
   /** Move a group's folder (its index, its types and its child groups) to where another index would sit; refuses to clobber or to move a folder into itself. */
@@ -5806,12 +6289,12 @@ export class SpecWorkspace {
     let at = path.dirname(fromDir);
     // The specs folder the group left: the project's, or the part's it sat in.
     const leftPart = this.partHolding(fromIndex)?.part.directory;
-    const root = path.resolve(leftPart ? aiPathsAt(leftPart).specsDir() : this.paths.specsDir());
+    const root = path.resolve(leftPart ? specPathsAt(leftPart).specsDir() : this.paths.specsDir());
     while (path.resolve(at) !== root && path.resolve(at).startsWith(root) && ioFiles.exists(at) && ioFiles.list(at).length === 0) {
       ioFiles.removeEmptyDir(at);
       at = path.dirname(at);
     }
-    registryInvalidateCache();
+    dropScannedIndexes();
   }
 
   /**
@@ -5830,7 +6313,7 @@ export class SpecWorkspace {
       else doc.subsystem = subsystem;
       this.writeHome(file, doc, 'group');
     }
-    registryInvalidateCache();
+    dropScannedIndexes();
   }
 
   /**
@@ -5844,7 +6327,13 @@ export class SpecWorkspace {
     const group = index.groups.find((g) => g.id === id);
     if (!file || !group) throw new Error(`No group "${id}".`);
     const newIndex = path.join(path.dirname(path.dirname(file)), newId, '.index.yaml');
-    const typeIds = index.types.filter((t) => t.group === id).map((t) => t.id);
+    const below = this.groupAndBelow(id);
+    // The members naming the group: types, components or subsystems, by what it holds.
+    const members: Array<{ kind: 'type' | 'component' | 'subsystem'; id: string }> = [
+      ...index.types.filter((t) => t.group === id).map((t) => ({ kind: 'type' as const, id: t.id })),
+      ...index.components.filter((c) => c.group === id).map((c) => ({ kind: 'component' as const, id: c.id })),
+      ...index.subsystems.filter((s) => s.group === id).map((s) => ({ kind: 'subsystem' as const, id: s.id })),
+    ];
     const childIds = index.groups.filter((g) => g.parent === id).map((g) => g.id);
     this.moveGroupFolder(file, newIndex);
     const retarget = (target: string | undefined, key: 'group' | 'parent', kind: SpecDocumentKind): void => {
@@ -5860,39 +6349,58 @@ export class SpecWorkspace {
       doc.id = newId;
       this.writeHome(newIndex, doc, 'group');
     }
-    registryInvalidateCache();
+    dropScannedIndexes();
     const after = this.scanAll();
     const retargeted: string[] = [];
-    for (const typeId of typeIds) {
-      retarget(after.paths.type[typeId], 'group', 'type');
-      retargeted.push(typeId);
+    for (const member of members) {
+      retarget(after.paths[member.kind][member.id], 'group', member.kind);
+      retargeted.push(member.id);
     }
     for (const childId of childIds) {
       retarget(after.paths.group[childId], 'parent', 'group');
       retargeted.push(childId);
     }
-    registryInvalidateCache();
+    dropScannedIndexes();
+    // A components group's flat contract files follow its new chain.
+    this.settleGroupMembers(new Set([...below].map((g) => (g === id ? newId : g))));
     return retargeted;
   }
 
   /**
-   * spec_registry.moveGroup — write a group at its new placement, its folder
+   * spec_file_store.moveGroup — write a group at its new placement, its folder
    * (its types and the groups beneath it) moving along, then restate the home
    * of each group beneath it. Placement, not an edit: updatedAt is kept.
    */
   moveGroup(spec: GroupSpec, beneath: string[]): void {
     this.saveGroupSpec(spec, { preserveUpdatedAt: true });
     this.restateGroupHomes(beneath, spec.subsystem);
+    if (spec.holds === 'components') this.restateMemberHomes(this.groupAndBelow(spec.id), spec.subsystem);
+    this.settleGroupMembers(this.groupAndBelow(spec.id));
+  }
+
+  /** A components group moved to another subsystem: each member component's own subsystem is restated in place, nothing else touched. */
+  private restateMemberHomes(groupIds: Set<string>, subsystem: string | undefined): void {
+    if (subsystem === undefined) return;
+    const index = this.scanAll();
+    for (const c of index.components) {
+      const file = index.paths.component[c.id];
+      if (!file || c.group === undefined || !groupIds.has(c.group) || c.subsystem === subsystem) continue;
+      const doc = readSpecFile(file) as Record<string, unknown> | null;
+      if (!doc) continue;
+      doc.subsystem = subsystem;
+      this.writeHome(file, doc, 'component');
+    }
+    dropScannedIndexes();
   }
 
   // -------------------------------------------------------------------------
-  // Kind-generic access (spec_index.load, spec_registry.save / delete)
+  // Kind-generic access (spec_index.load, spec_file_store.save / delete)
   //
   // The one place a kind held as DATA becomes the typed loader, writer or
   // delete of that kind. Every caller that holds the kind as a value — the
   // gated whole-spec write, a delete by kind, the delta update, the method
   // move — used to repeat this switch, and each copy could drift from the
-  // others (one of them forgot that a type's writer takes no status).
+  // others (one of them once forgot which kinds a status is written for).
   // -------------------------------------------------------------------------
 
   /** One stored spec of the named kind, or null. The L0 is a singleton: its id is informational. */
@@ -5925,14 +6433,6 @@ export class SpecWorkspace {
       return [];
     }
     const schema = SPEC_SCHEMAS[kind];
-    // The retired reachability forms are read in the v5 reading, never stripped: a
-    // portalType becomes the transport it names, and a listener's mounts are
-    // carried by the writer until the migration rewrites them.
-    if ((kind === 'component' || kind === 'interface') && raw && typeof raw === 'object' && !Array.isArray(raw)) {
-      raw = { ...(raw as Record<string, unknown>) };
-      readRetiredReachForms(kind, raw as Record<string, unknown>);
-      if (kind === 'component') delete (raw as Record<string, unknown>).mounts;
-    }
     const parsed = schema.safeParse(raw);
     if (!parsed.success) return [];
     const out: string[] = [];
@@ -5977,30 +6477,159 @@ export class SpecWorkspace {
   }
 
   /**
-   * spec_registry.deleteMount (removeLegacyMount) — delete the bound project's legacy L1 mount
-   * document for one alias: the subsystem carrying projectPath that the scan
-   * reads as a member declaration. A subsystem without projectPath is content,
-   * not a mount, and is refused by name; no document answers false.
+   * spec_file_store.rewriteInPlace — rewrite many specs where they stand and
+   * delete others under ONE scan of the tree: every home is resolved from the
+   * index read before the first change, held for the whole call; each delete
+   * and write goes through the same typed writer as delete and save (never
+   * save's layout pass), deletes first; the index is dropped once at the end,
+   * a failure part way included. Refused before anything changes: a write that
+   * is not in place or is a group's, a delete of any kind but interface,
+   * implementation or type or of a spec the index does not hold,
+   * a spec named twice, a home in a git part, a spec outside a hosted request's
+   * write reach. Not all or nothing. Answers every write's placement notices.
    */
-  removeLegacyMount(alias: string): boolean {
-    // A legacy mount is a wairon 5 form: none exists outside the v5 reading.
-    if (!readsV5Forms()) return false;
-    this.scanAll();
-    const bound = this.cachedRawRoots.find((r) => r.record.namespace === '');
-    const mount = bound?.mounts.find((m) => m.spec.id === alias);
-    if (!mount) {
-      if (bound?.index.subsystems.some((s) => s.id === alias)) {
-        throw new Error(`Refusing to delete "${alias}" as a legacy mount: it is a subsystem of this project with content (it carries no projectPath), not a member declaration.`);
-      }
-      return false;
+  rewriteSpecsInPlace(writes: SpecWrite[], deletes: SpecRef[]): string[] {
+    // Step 1: one index read for the whole call, held until step 11.
+    const index = this.scanAll();
+    this.holdingIndex = true;
+    try {
+      // Steps 2-3: every write in place and no group, every delete an interface, implementation or type — else refused before anything changes.
+      const homes = this.inPlaceHomes(index, writes, deletes);
+      // Steps 4-5: no home read-only or outside a hosted request's write reach — else refused before anything changes.
+      this.assertHomesWritable(homes);
+      const notices: string[] = [];
+      // Steps 6-7: each delete through the typed delete.
+      for (const ref of deletes) this.delete(ref.kind, ref.id);
+      // Steps 8-10: each write serialized through the typed writer of its kind, at its resolved home.
+      for (const write of writes) notices.push(...this.saveOfKind(write.kind, write.spec));
+      // Step 12: every write's placement notices.
+      return notices;
+    } finally {
+      // Step 11: drop the index once, a failure included, before anything is re-raised.
+      this.holdingIndex = false;
+      dropScannedIndexes();
     }
-    if (!removeSpecFile(mount.file, this.paths.specsDir())) return false;
-    registryInvalidateCache();
-    return true;
   }
 
   /**
-   * spec_registry.normalizeReferences (writeCanonicalReferences) — re-save one spec with every reference
+   * rewriteInPlace steps 2-3: each write's and delete's home from the held
+   * index, or RewriteNotInPlace naming every spec the rewrite cannot take.
+   */
+  private inPlaceHomes(index: SpecIndex, writes: SpecWrite[], deletes: SpecRef[]): { file: string; kind: SpecDocumentKind; document: unknown; label: string }[] {
+    const refusals: string[] = [];
+    const homes: { file: string; kind: SpecDocumentKind; document: unknown; label: string }[] = [];
+    const named = new Map<string, string>();
+    const once = (kind: string, id: string, as: string): boolean => {
+      const key = `${kind}\u0000${kind === 'system' ? '' : id}`;
+      const before = named.get(key);
+      named.set(key, as);
+      if (before === undefined) return true;
+      refusals.push(`${kind} "${id}" is named twice (${before} and ${as}): each spec is written or deleted once`);
+      return false;
+    };
+    const groupOf = (g: string | undefined): string => g ?? '';
+    for (const ref of deletes) {
+      const label = `${ref.kind} "${ref.id}"`;
+      if (!once(ref.kind, ref.id, 'a delete')) continue;
+      if (ref.kind === 'system') {
+        refusals.push('the L0 system spec cannot be deleted: it is the root every other spec hangs from');
+        continue;
+      }
+      if (ref.kind !== 'interface' && ref.kind !== 'implementation' && ref.kind !== 'type') {
+        refusals.push(`${label} cannot be deleted in place: removing a ${ref.kind} changes where the specs it held belong, which save's layout pass would follow — delete it on its own`);
+        continue;
+      }
+      const file = ownGet(index.paths[ref.kind], ref.id);
+      if (file === undefined) {
+        refusals.push(`${label} is not a spec the tree holds, so there is nothing to delete`);
+        continue;
+      }
+      homes.push({ file, kind: ref.kind, document: null, label });
+    }
+    for (const write of writes) {
+      const id = write.kind === 'system' ? 'system' : (write.spec as { id: string }).id;
+      const label = `${write.kind} "${id}"`;
+      if (!once(write.kind, id, 'a write')) continue;
+      if (write.kind === 'group') {
+        refusals.push(`${label} is a group, whose folder holds its members: a group write goes through save`);
+        continue;
+      }
+      const held = write.kind === 'system'
+        ? (this.loadSystemSpec() !== null ? this.paths.specsSystem() : undefined)
+        : ownGet(index.paths[write.kind], id);
+      if (held === undefined) {
+        refusals.push(`${label} is not a spec the tree holds: a new spec goes through save`);
+        continue;
+      }
+      if (write.kind === 'component') {
+        const spec = write.spec as ComponentSpec;
+        const stored = index.components.find((c) => c.id === id)!;
+        const owns = (c: ComponentSpec): string => [...new Set(c.owns ?? [])].sort().join('\u0000');
+        if (stored.subsystem !== spec.subsystem) refusals.push(`${label} changes its subsystem ("${stored.subsystem}" to "${spec.subsystem}"), which moves its folder`);
+        if (groupOf(stored.group) !== groupOf(spec.group)) refusals.push(`${label} changes its group, which moves its folder`);
+        if (owns(stored) !== owns(spec)) refusals.push(`${label} changes what it owns, which moves its owned members' folders`);
+      } else if (write.kind === 'type') {
+        const stored = index.types.find((t) => t.id === id)!;
+        if (groupOf(stored.group) !== groupOf((write.spec as TypeSpec).group)) refusals.push(`${label} changes its group, which moves its file`);
+      }
+      const file = this.saveHomeOf(write.kind, write.spec);
+      if (!samePlace(file, held)) {
+        refusals.push(`${label} would be written to ${path.relative(this.rootDir, file)}, not where it stands (${path.relative(this.rootDir, held)})`);
+        continue;
+      }
+      homes.push({ file, kind: write.kind, document: write.kind === 'system' ? write.spec : this.prepareForKind(write.kind, write.spec), label });
+    }
+    if (refusals.length > 0) {
+      throw new RewriteNotInPlace(
+        `RewriteNotInPlace: an in-place rewrite takes only specs the tree holds, written where they stand — ${refusals.join('; ')}. `
+        + 'A write that moves or creates a spec goes through save, and such a delete through delete, one at a time. Nothing was written.',
+      );
+    }
+    return homes;
+  }
+
+  /** The home save resolves for a write of one kind (save step 2), read from the held index. */
+  private saveHomeOf(kind: WritableSpecKind, spec: SpecWrite['spec']): string {
+    switch (kind) {
+      case 'system':         return this.paths.specsSystem();
+      case 'subsystem':      return this.subsystemWritePath(spec as SubsystemSpec);
+      case 'component':      return this.componentWritePath(spec as ComponentSpec);
+      case 'interface':      return this.getInterfacePath((spec as InterfaceSpec).id, (spec as InterfaceSpec).component);
+      case 'implementation': return this.getImplementationPath((spec as ImplementationSpec).id, (spec as ImplementationSpec).contract);
+      case 'type':           return this.getTypePath((spec as TypeSpec).id, (spec as TypeSpec).subsystem, (spec as TypeSpec).group || undefined);
+      case 'group': {
+        const group = spec as unknown as GroupSpec;
+        const stored = this.loadGroupSpec(group.id);
+        // A group given another parent or home takes its folder along: never in place.
+        if (stored && ((stored.parent ?? '') !== (group.parent ?? '') || (stored.subsystem ?? '') !== (group.subsystem ?? ''))) return this.plannedGroupIndex(group);
+        return this.getGroupPath(group.id, group.subsystem, group.parent, group.holds);
+      }
+    }
+  }
+
+  /**
+   * rewriteInPlace steps 4-5: refuse the whole call before anything changes
+   * when any home lies in a git part (PartReadOnly) or outside a hosted
+   * request's write reach (SubsystemWriteDenied), naming each spec.
+   */
+  private assertHomesWritable(homes: { file: string; kind: SpecDocumentKind; document: unknown; label: string }[]): void {
+    const readOnly = homes.flatMap((h) => {
+      const held = this.readOnlyPartHolding(h.file);
+      return held ? [`${h.label} belongs to the part "${held.part.alias}", fetched from git (${held.source?.git ?? 'its repository'} at ${held.part.commit ?? 'its pinned commit'})`] : [];
+    });
+    if (readOnly.length > 0) {
+      throw new PartReadOnly(
+        `PartReadOnly: an in-place rewrite would change specs a git part holds — ${readOnly.join('; ')}: a git part is read-only here. `
+        + 'Edit it in its own repository, commit it there, and take it in with `wairon member update <alias>`. Nothing was written.',
+      );
+    }
+    if (!getWriteReach()) return;
+    const owners = homes.flatMap((h) => this.homeOwners(h.file, h.kind, h.document).owners);
+    assertSpecWritesPermitted(owners, `rewriting ${homes.map((h) => h.label).join(', ')} in place`);
+  }
+
+  /**
+   * spec_file_store.normalizeReferences (writeCanonicalReferences) — re-save one spec with every reference
    * the loader binds in its canonical form (bare when it lands in the owning
    * project, `alias::publicName` elsewhere), targets unchanged. Refuses before
    * writing when a reference carries a deprecated form and bound outside or
@@ -6015,7 +6644,7 @@ export class SpecWorkspace {
     }
     const spec = this.load(refKind, id);
     if (!spec) throw new Error(`Cannot normalize the references of ${kind} "${id}": no such spec.`);
-    const bound = new Set(['publicInterfaces', 'lifecycle', 'subsystem', 'owns', 'dependsOn', 'dispatch', 'mounts', 'contract', 'narrative', 'group']);
+    const bound = new Set(['publicInterfaces', 'lifecycle', 'subsystem', 'owns', 'dependsOn', 'dispatch', 'contract', 'narrative', 'group']);
     const stuck = this.cachedRoots
       .flatMap((r) => r.authoredReferences)
       .filter((r) => r.specId === id && bound.has(r.position) && r.form !== 'alias' && (r.binding === 'outside' || r.binding === 'unresolved'));
@@ -6054,7 +6683,7 @@ export class SpecWorkspace {
   }
 
   /**
-   * spec_registry.rewriteReferences (respellReferences) — respell references at parsed positions
+   * spec_file_store.rewriteReferences (respellReferences) — respell references at parsed positions
    * of one spec: each edit replaces exactly its `from` at its position in the
    * STORED document (the authored text, never the bound in-memory value, whose
    * keys are the scan's), and nothing else in the document moves. Refuses the
@@ -6097,7 +6726,7 @@ export class SpecWorkspace {
     // type moves the text with it, as any save writes it.
     if (kind === 'interface' || kind === 'type') deriveMergedTexts(kind, document);
     this.writeHome(file, document, kind as SpecDocumentKind);
-    registryInvalidateCache();
+    dropScannedIndexes();
     return true;
   }
 
@@ -6122,7 +6751,7 @@ export class SpecWorkspace {
     if (kind !== 'system') return index.paths[kind as keyof SpecIndex['paths']]?.[id];
     const key = id === 'system' ? '' : id;
     const root = this.cachedRawRoots.find((r) => r.record.namespace === key);
-    return root ? aiPathsAt(root.dir).specsSystem() : undefined;
+    return root ? specPathsAt(root.dir).specsSystem() : undefined;
   }
 
   /** The write preparation of one kind: what the typed writer serializes. */
@@ -6185,61 +6814,6 @@ export class SpecWorkspace {
     return out;
   }
 
-  /**
-   * Every spec FILE inside a subsystem scope (absolute paths), regardless of
-   * status. `collectPromotableSpecs` answers a different question — which specs
-   * are not yet complete — so it cannot stand in for this: a scoped approval
-   * must cover the specs it approves whether or not they were already settled.
-   */
-  specPathsInScope(scopeSubsystem?: string): string[] {
-    const index = this.scanAll();
-    const components = this.loadComponentSpecs();
-    const interfaces = this.loadInterfaceSpecs();
-    const implementations = this.loadImplementationSpecs();
-
-    const inScope = (specSubsystem: string | undefined): boolean => {
-      if (!scopeSubsystem) return true;
-      if (!specSubsystem) return false;
-      return specSubsystem === scopeSubsystem || specSubsystem.startsWith(`${scopeSubsystem}::`);
-    };
-
-    const out = new Set<string>();
-    const add = (p: string | undefined): void => { if (p) out.add(path.resolve(p)); };
-
-    for (const s of this.loadSubsystemSpecs()) {
-      if (!scopeSubsystem || s.id === scopeSubsystem || s.id.startsWith(`${scopeSubsystem}::`)) {
-        add(index.paths.subsystem[s.id]);
-      }
-    }
-    for (const c of components) {
-      if (inScope(c.subsystem)) add(index.paths.component[c.id]);
-    }
-    for (const i of interfaces) {
-      const comp = components.find((c) => c.id === i.component);
-      if (comp && inScope(comp.subsystem)) add(index.paths.interface[i.id]);
-    }
-    for (const m of implementations) {
-      const intf = interfaces.find((i) => i.id === m.contract);
-      const comp = intf ? components.find((c) => c.id === intf.component) : null;
-      if (comp && inScope(comp.subsystem)) add(index.paths.implementation[m.id]);
-    }
-    // A type the subsystem owns (its `subsystem` field names it) is the
-    // subsystem's own, wherever the layout stores its file.
-    if (scopeSubsystem) {
-      for (const t of index.types) {
-        if (inScope(t.subsystem)) add(index.paths.type[t.id]);
-      }
-    }
-    // An unscoped call also covers the L0 and every type, the project-level
-    // ones included — a whole-tree approval must approve them too.
-    if (!scopeSubsystem) {
-      add(this.paths.specsSystem());
-      for (const p of Object.values(index.paths.type)) add(p);
-      for (const p of Object.values(index.paths.group)) add(p);
-    }
-    return [...out];
-  }
-
   /** Set a single spec's status (bumps updatedAt). Caller invalidates the cache. */
   /**
    * Flip one spec's lifecycle status, changing nothing else — the lock's freeze.
@@ -6300,21 +6874,6 @@ export class SpecWorkspace {
   }
 
   /**
-   * ispec_index.retiredReachFacts — what the current scan met in the forms the
-   * reachability model retired, with what the stored spec held there. The
-   * loader reads them compatibly only in the v5 reading (none are recorded anywhere else), so the stored value would
-   * otherwise be gone by the time the migration asks. Read from the cached
-   * scan, rescanning first when the tree changed.
-   */
-  retiredReachFacts(): RetiredReachFact[] {
-    // Step 1: serve the workspace scan, rescanning when the file signature no longer holds.
-    const index: SpecWorkspace = this;
-    index.listProjectRoots();
-    // Step 2: the retired forms the scan recorded on the index.
-    return this.cachedIndex!.retiredReach;
-  }
-
-  /**
    * ispec_index.typeSpellingFacts — what the current scan's type
    * canonicalisation recorded: every stored type position that is an alias of
    * its canonical spelling, and every one that is not canonical at all. Read
@@ -6334,7 +6893,7 @@ export class SpecWorkspace {
     const files = new Set<string>();
 
     const sysPath = this.paths.specsSystem();
-    if (pathExists(sysPath)) {
+    if (specPathExists(sysPath)) {
       files.add(path.resolve(sysPath));
     }
 
@@ -6345,9 +6904,8 @@ export class SpecWorkspace {
     }
 
     for (const file of files) {
-      if (ioFiles.exists(file)) {
-        snapshot.set(file, ioFiles.readText(file));
-      }
+      const text = readSpecText(file);
+      if (text !== null) snapshot.set(file, text);
     }
 
     return snapshot;
@@ -6359,7 +6917,7 @@ export class SpecWorkspace {
 
   findLegacySpecFiles(): { path: string; expected: string }[] {
     const specsDir = this.paths.specsDir();
-    if (!pathExists(specsDir)) return [];
+    if (!specPathExists(specsDir)) return [];
     const files = listSpecFiles(specsDir);
     const legacy: { path: string; expected: string }[] = [];
     for (const f of files) {
@@ -6564,9 +7122,8 @@ export class SpecWorkspace {
         const member = deeper !== null && (namedDir === null
           || (deeperDir !== null && isWithin(namedDir, deeperDir)))
           ? deeper : named;
-        // Step 4: a member project — a legacy mount keeps its cross-tree writes.
+        // Step 4: a member project.
         if (member !== null) {
-          if (this.rootCovering(member)?.legacyMount) continue;
           // Held under the id as written, else under the one spec the member spells another way (letter case, or its name).
           const qualified = stored ?? (writable ? this.spelledAs(target.kind, `${member}::${localOf(target.id)}`) : undefined) ?? target.id;
           // Step 5.
@@ -6612,8 +7169,7 @@ export class SpecWorkspace {
 
   /**
    * The boundary's sentence for a qualified id the boundary passed but a write
-   * still cannot take — a legacy L1 mount's spec, which a rename never writes
-   * across: the member covering it (else its first segment) as the project.
+   * still cannot take: the member covering it (else its first segment) as the project.
    */
   foreignSpecRefusal(id: string, call: string): string {
     return this.foreignSpecSentence(id, [this.getSubprojectPrefix(id) ?? id.slice(0, Math.max(0, id.indexOf('::')))], call);
@@ -6655,7 +7211,7 @@ export class SpecWorkspace {
 
   /**
    * The member projects (by key) that hold a spec of this kind under a bare
-   * id — a legacy L1 mount's specs are this tree's own and never counted.
+   * id.
    */
   private membersHolding(kind: WritableSpecKind, id: string): string[] {
     if (kind === 'system') return [];
@@ -6668,7 +7224,7 @@ export class SpecWorkspace {
     const holders = new Set<string>();
     for (const spec of listed) {
       const member = this.getSubprojectPrefix(spec.id);
-      if (member === null || this.rootCovering(member)?.legacyMount) continue;
+      if (member === null) continue;
       const rest = spec.id.slice(member.length + 2);
       if (rest === id || (kind === 'type' && rest.endsWith(`::${id}`) && !rest.slice(0, -(id.length + 2)).includes('::'))) holders.add(member);
     }
@@ -6726,8 +7282,7 @@ export class SpecWorkspace {
     // every other write tool refuses it: from here the write would change a
     // design the member approves on its own, unnoticed until its lock-check.
     if (kind !== 'system') {
-      // A member declared in `members` is its own project; a legacy L1 mount
-      // (deprecated, `doctor --fix` rewrites it) keeps its old cross-tree writes.
+      // A member declared in `members` is its own project.
       const refusal = this.crossProjectWriteRefusal([{ kind, id: String((result as { id?: string }).id ?? id) }], 'sdd_update_spec');
       if (refusal !== undefined) throw new Error(refusal);
     }
@@ -6954,7 +7509,7 @@ export class SpecWorkspace {
 
     /**
      * A list of plain values — owns, dependsOn, guarantees, previousNames, a
-     * technology's matches, the L0's requirements written as text — MERGES like
+     * catalogue entry's matches, the L0's requirements written as text — MERGES like
      * every other list (F-r6 M1). It used to be replaced wholesale, so a delta
      * naming one requirement silently deleted every other one while the tool
      * promised that arrays upsert. Now each value the delta names that the
@@ -7031,12 +7586,13 @@ export class SpecWorkspace {
      * identities, none added, none removed, no marker — in another order takes
      * the delta's order. Under upsert a restated element merges in place, so a
      * reorder used to be a silent no-op answered "the delta matches what is
-     * stored"; the order of requirements, boundaries or technologies is design
+     * stored"; the order of requirements, boundaries or reaches is design
      * (priority, reading order), and a delta that states one is an edit. An
      * element the delta adds still appends: the order follows the delta only
      * when the delta names the whole list.
      */
     const inDeltaOrder = (field: string, stored: unknown[], delta: unknown[], merged: unknown[]): unknown[] => {
+      if (field === 'guards') return guardsInDeltaOrder(stored, delta, merged);
       if (delta.length < 2 || delta.length !== stored.length || merged.length !== stored.length) return merged;
       if (delta.some(carriesEditMarker)) return merged;
       const plain = [...stored, ...delta].every((v) => isPlainValue(v) || isRequirementObject(field, v));
@@ -7046,6 +7602,45 @@ export class SpecWorkspace {
       const byKey = new Map(merged.map((m) => [keyOf(m), m] as const));
       if (byKey.size !== merged.length || !order.every((k) => byKey.has(k))) return merged;
       return order.map((k) => byKey.get(k));
+    };
+
+    /**
+     * A Portal's guards are an ORDERED pipeline: which guard rejects first
+     * decides the failure a client sees, so a delta never places a guard
+     * silently. A delta restating every stored guard (with or without new
+     * ones) sets the pipeline to its order exactly, each new guard where it
+     * places it (stored [A, B] with [B, A, C] gives [B, A, C]). One restating
+     * only some stored guards is accepted when it keeps their stored relative
+     * order and lists every new guard after them: the new guards append. Any
+     * other partial delta is refused, never a silent no-op. A delete marker
+     * places nothing: its guard leaves, and the rest is judged without it.
+     */
+    const guardsInDeltaOrder = (stored: unknown[], delta: unknown[], merged: unknown[]): unknown[] => {
+      const keyOf = (v: unknown): string | null => identityKeyOf('guards', v);
+      const isDelete = (v: unknown): boolean => {
+        const o = v as { remove?: unknown; action?: unknown } | null;
+        return !!o && typeof o === 'object' && (o.remove === true || o.action === 'delete');
+      };
+      const deleted = new Set(delta.filter(isDelete).map(keyOf));
+      const order = delta.filter((d) => !isDelete(d)).map(keyOf);
+      if (order.some((k) => k === null) || new Set(order).size !== order.length) return merged;
+      const kept = stored.map(keyOf).filter((k) => !deleted.has(k));
+      const byKey = new Map(merged.map((m) => [keyOf(m), m] as const));
+      // The whole pipeline restated: the delta's order is the pipeline's.
+      if (kept.every((k) => order.includes(k)) && byKey.size === order.length && order.every((k) => byKey.has(k))) {
+        return order.map((k) => byKey.get(k));
+      }
+      // A partial delta: its restated guards in their stored relative order, every new guard after them.
+      const restated = order.filter((k) => kept.includes(k));
+      const firstNew = order.findIndex((k) => !kept.includes(k));
+      const newAfter = firstNew === -1 || order.slice(firstNew).every((k) => !kept.includes(k));
+      const keepsOrder = restated.every((k, i) => i === 0 || kept.indexOf(restated[i - 1]) < kept.indexOf(k));
+      if (newAfter && keepsOrder) return merged;
+      throw new Error(
+        `Refusing the guards delta: it restates only some of the stored guards (${kept.join(', ')}) and `
+        + `${keepsOrder ? 'places a new guard before or between them' : 'lists them out of their stored order'} (${order.join(', ')}) — `
+        + 'restate the whole guards list to place or reorder guards.',
+      );
     };
 
     /** Keys whose merge the enclosing level performs itself, so the generic one must not. */
@@ -7159,6 +7754,31 @@ export class SpecWorkspace {
         );
       }
       return out;
+    };
+
+    /**
+     * An in-place step edit that changes the description keeps every other field
+     * the stored step held and the delta did not restate: a step delta merges
+     * into the step that holds its number, so a restatement that moves content
+     * between numbers would otherwise keep a field written for different
+     * content, silently. The kept fields are named so the author can check them.
+     */
+    const noteKeptFields = (stored: any, deltaStep: any, merged: any, methodName: string): void => {
+      if (typeof deltaStep.description !== 'string' || deltaStep.description === stored.description) return;
+      if (merged?.type !== stored?.type) return; // a retype names what it dropped
+      const unset = new Set(Array.isArray(deltaStep.unset) ? deltaStep.unset : []);
+      const kept = Object.keys(stored).filter((key) =>
+        !['stepNumber', 'type', 'label', 'description'].includes(key)
+        && Object.prototype.hasOwnProperty.call(merged, key)
+        && stored[key] !== undefined && stored[key] !== null
+        && !(Array.isArray(stored[key]) && stored[key].length === 0)
+        && deltaStep[key] === undefined && !unset.has(key));
+      if (kept.length === 0) return;
+      notices.push(
+        `Narrative step ${stored.stepNumber} of "${methodName}" was edited in place: its description changed, and it kept `
+        + `${kept.join(', ')} from the stored step because the delta did not restate ${kept.length === 1 ? 'it' : 'them'}. `
+        + 'A step delta merges into the step that holds its number — if the content moved, restate or unset what no longer fits.',
+      );
     };
 
     const mergeNarrative = (methodName: string, existingSteps: any[], deltaSteps: any[]): any[] => {
@@ -7316,6 +7936,7 @@ export class SpecWorkspace {
             const merged = withUnset(retargetByLabel(mergeElement(stored, cleanStep), cleanStep), deltaStep);
             // A rebuild copies only the fields the new type carries, so the pins ride over explicitly.
             const rebuilt = rebuildOnRetype(stored, rawStep, merged, methodName);
+            noteKeptFields(stored, rawStep, rebuilt, methodName);
             rebuilt[DELTA_JUMP_PINS] = cleanStep[DELTA_JUMP_PINS];
             steps[idx] = rebuilt;
           } else {
@@ -7621,13 +8242,12 @@ export class SpecWorkspace {
             out.dispatch = out.dispatch.map((b: any) =>
               (typeof b?.component === 'string' ? { ...b, component: q(b.component) } : b));
           }
-          if (Array.isArray(out.mounts)) {
-            out.mounts = out.mounts.map((m: any) =>
-              (typeof m?.portal === 'string' ? { ...m, portal: q(m.portal) } : m));
-          }
           break;
         case 'interface':
           if (typeof out.component === 'string') out.component = q(out.component);
+          // A local implements entry binds like a dependsOn; an alias::name entry stays as written.
+          if (typeof out.implements === 'string') out.implements = hasQualifier(out.implements) ? out.implements : q(out.implements);
+          if (Array.isArray(out.implements)) out.implements = out.implements.map((e: unknown) => (typeof e === 'string' && !hasQualifier(e) ? q(e) : e));
           break;
         case 'implementation':
           if (typeof out.contract === 'string') out.contract = q(out.contract);
@@ -7765,17 +8385,25 @@ export class SpecWorkspace {
     if (changes.length === 0) {
       return {
         kind,
+        findingsChecked: false,
         id,
         written: false,
         dryRun,
         changes,
         ineffective,
         notices: [...notices, ...omittedListNotices(kind, storedBefore, mergeableDelta)],
+        warnings: [],
         respellings: [],
         testsToRevisit: [],
         summary: `No change to ${kind} "${id}" — the delta matches what is stored, so nothing ${dryRun ? 'would be' : 'was'} written.`,
       };
     }
+
+    // What the write leaves behind that the author should hear of: a respelling
+    // that dropped a width, and an allow whose topic the delta removed.
+    notices.push(...widthNotices(respellings), ...orphanedTopicAllowNotices(kind, id, storedBefore, mergedResult));
+    // Step 15: the step references the renumbering left behind.
+    notices.push(...stepReferenceNotices(canonicalStored, canonicalMerged));
 
     // Write-boundary gate, on the MERGED result — the only point where the spec
     // the caller will actually get exists as one object, and still the last
@@ -7786,7 +8414,7 @@ export class SpecWorkspace {
     const gateNotices = hooks?.gate?.(kind, mergedResult);
     // Staged exactly as the save will make it — the writer's parse and its
     // home's write checks — for a dry run too. The dry run used to answer
-    // before the save ever parsed, so `technologies: [{name: …}]` and an unset
+    // before the save ever parsed, so `reaches: [3]` and an unset
     // required field read "would be made" and were refused on the write: the
     // disk is now the only thing a dry run skips.
     this.stageWrite(kind, mergedResult, id);
@@ -7794,19 +8422,26 @@ export class SpecWorkspace {
     // parse above already dropped them, and the save below re-serializes
     // through the schema, so without this they would vanish unannounced.
     const stripped = this.strippedKeysOf(kind, id);
-    if (gateNotices?.length) notices.push(...gateNotices);
+    const warnings: string[] = [];
+    if (gateNotices?.length) {
+      const split = splitGateLines(gateNotices);
+      warnings.push(...split.warnings);
+      notices.push(...split.notices);
+    }
 
     // The account, and nothing else. Stamping happens below, so a dry run
     // leaves the stored file byte for byte as it was.
     if (dryRun) {
       return {
         kind,
+        findingsChecked: false,
         id,
         written: false,
         dryRun: true,
         changes,
         ineffective,
         notices,
+        warnings,
         respellings,
         testsToRevisit: [],
         ...(stripped.length ? { strippedKeys: stripped } : {}),
@@ -7820,6 +8455,7 @@ export class SpecWorkspace {
     // (e.g. reopening a completed spec to 'draft' for revision).
     const opts: SaveSpecOptions = {
       allowStatusDemotion: Object.prototype.hasOwnProperty.call(delta, 'status'),
+      ...(kind === 'interface' ? { removedEndpoints: removedEndpointsOf(storedBefore, mergedResult) } : {}),
     };
 
     notices.push(...this.saveOfKind(kind, mergedResult, opts));
@@ -7831,12 +8467,14 @@ export class SpecWorkspace {
 
     return {
       kind,
+      findingsChecked: false,
       id,
       written: true,
       dryRun: false,
       changes,
       ineffective,
       notices,
+      warnings,
       respellings,
       // The store never searches for tests: it holds the tree and knows
       // nothing about the rule engine that reads code. The GATED write above
@@ -7907,6 +8545,9 @@ export class SpecWorkspace {
     // Step 7: every reference that names the old home, re-pointed to follow the
     // methods; prose and wire addresses recorded and left alone.
     const repointed = this.repointToNewHome(from, to, methods, plan);
+    // Step 9: the request pipelines that name the old home, and the failure
+    // mapping the source keeps when it is a Portal.
+    const strandedErrors = this.followPipelines(from, to, methods, contracts, plan);
     const mentions = this.moveMentions(from, plan);
     // Step 8: findings keyed on a moved method follow it — its lint allows are
     // staged like any other reference, and the debt register is rekeyed below.
@@ -7954,6 +8595,8 @@ export class SpecWorkspace {
           + `${edits.length} spec${edits.length === 1 ? '' : 's'}${createdClause(plan.created, 'would create')} and re-point ${repointed} reference${repointed === 1 ? '' : 's'}`
           + `${registerClause(carried, 'would rekey')}. Nothing was written.`,
         dryRun: true, mentions, created: plan.created, carried,
+        ...(strandedErrors.length > 0 ? { strandedErrors } : {}),
+        ...this.strandedSettingsField(from, methods, plan, contracts),
       };
     }
 
@@ -7971,7 +8614,57 @@ export class SpecWorkspace {
         + `${registerClause(carried, 'rekeyed')}`
         + `${mentions.length ? `, ${mentions.length} still naming the old home in prose or on the wire` : ''}.`,
       dryRun: false, mentions, created: plan.created, carried,
+      ...(strandedErrors.length > 0 ? { strandedErrors } : {}),
+      ...this.strandedSettingsField(from, methods, plan, contracts),
     };
+  }
+
+  /**
+   * Step 9 (strandedSettings): the settings a method move leaves out of step,
+   * read off the stored tree before the move and the plan: each setting a
+   * moved method cites (method_implementation.citedSettings) that the target
+   * does not declare, and each source setting a moved method cited that no
+   * method remaining on the source's implementations cites (with any
+   * settingBindings entry left for it). Nothing is declared or removed. Left
+   * out of the report when empty.
+   */
+  private strandedSettingsField(from: string, methods: string[], plan: MethodMovePlan, contracts: InterfaceSpec[]): { strandedSettings?: string[] } {
+    const moved = new Set(methods);
+    const sourceContracts = new Set(contracts.filter((c) => c.component === from).map((c) => c.id));
+    const sourceImpls = this.loadImplementationSpecs().filter((impl) => sourceContracts.has(impl.contract));
+    const targetDeclares = new Set((plan.target.settings ?? []).map((s) => s.name));
+    const sourceDeclares = new Set((plan.source.settings ?? []).map((s) => s.name));
+    const out: string[] = [];
+    const citedByMoved = new Set<string>();
+    const citedByKept = new Set<string>();
+    for (const impl of sourceImpls) {
+      for (const method of impl.methods) {
+        const cited = methodCitedSettings(method);
+        if (!moved.has(method.name)) {
+          for (const name of cited) citedByKept.add(name);
+          continue;
+        }
+        for (const name of cited) {
+          citedByMoved.add(name);
+          if (targetDeclares.has(name)) continue;
+          const sites = [
+            ...((method.settings ?? []).includes(name) ? ['its own settings'] : []),
+            ...(method.narrative ?? [])
+              .filter((st) => (st.settings ?? []).includes(name) || settingOfAuthSource(st.auth?.from) === name)
+              .map((st) => `step ${st.stepNumber}`),
+          ];
+          out.push(`${method.name} cites setting "${name}" (at ${sites.join(', ')}), which "${plan.target.id}" does not declare: declare it on the target, or it is SETTING_UNDECLARED there`);
+        }
+      }
+    }
+    for (const name of citedByMoved) {
+      if (!sourceDeclares.has(name) || citedByKept.has(name)) continue;
+      const bound = sourceImpls
+        .filter((impl) => impl.settingBindings?.[name] !== undefined)
+        .map((impl) => `${impl.id} binds it to ${impl.settingBindings![name]}`);
+      out.push(`"${from}" declares setting "${name}", which no method left on it cites once the move is done: it may become SETTING_UNUSED there — cite it or remove it${bound.length ? ` (${bound.join('; ')}, left in place)` : ''}`);
+    }
+    return out.length > 0 ? { strandedSettings: out } : {};
   }
 
   /** Refuse a method move, naming every subsystem it may not change, before anything is written. */
@@ -8090,6 +8783,14 @@ export class SpecWorkspace {
       return `no implementation realizes "${contractId}", and the one the move would create for it, "${implId}", is `
         + `already the id of the implementation of "${implHolder.contract}" — rename it, or realize "${contractId}" first.`;
     }
+    // A Portal's own guard listing only moved verbs would be left running for
+    // none of its verbs, and an emptied list reads as every verb.
+    const stranded = (source.guards ?? []).filter((g) => (g.verbs ?? []).length > 0 && g.verbs!.every((v) => methods.includes(v)));
+    if (source.componentType === 'Portal' && stranded.length > 0) {
+      const named = stranded.map((g) => `"${g.component}.${g.method}"`).join(', ');
+      return `the guard(s) ${named} of "${from}" run only for moved verbs — taking them out would leave a list that runs `
+        + 'the guard for none (and an emptied list reads as every verb): change its verbs, or remove the guard, first.';
+    }
     return null;
   }
 
@@ -8141,7 +8842,12 @@ export class SpecWorkspace {
       if (leaving.length === 0) continue;
       // Each arriving entry carries its former key `<source contract>.<name>`
       // in its rename trace, so a consumer reads the move as a move.
-      arriving.push(...cloneSpec(leaving).map((m) => ({ ...m, previousNames: [...(m.previousNames ?? []), `${contract.id}.${m.name}`] })));
+      // A method moving back to a contract it once left drops that contract's own
+      // key from its trace: a trace names former keys, never the one it holds.
+      arriving.push(...cloneSpec(leaving).map((m) => ({
+        ...m,
+        previousNames: [...(m.previousNames ?? []).filter((k) => k !== `${receiving.id}.${m.name}`), `${contract.id}.${m.name}`],
+      })));
       // The copy is filtered, never the stored array: `filter` hands back the
       // SAME element objects, so a plan built that way shares its methods with
       // the snapshot a failed write has to restore — and the sweep below, which
@@ -8182,16 +8888,7 @@ export class SpecWorkspace {
 
     const targetImpl = implementations.find((i) => i.contract === receiving.id);
     if (travelling.length > 0 && targetImpl) {
-      // An entry that relied on its old implementation's default file would
-      // otherwise be realized, silently, in whatever file the target's
-      // implementation names. It keeps its file as its own instead.
-      for (const entry of travelling) {
-        const file = realizedIn.get(entry.name);
-        if (entry.sourcePath || !file || file === targetImpl.sourcePath) continue;
-        entry.sourcePath = file;
-        plan.notices.push(`"${entry.name}" keeps ${file} as its own sourcePath: it was realized there by default, and `
-          + `"${targetImpl.id}" names ${targetImpl.sourcePath ? targetImpl.sourcePath : 'no file'} — moving a method is not moving its code.`);
-      }
+      plan.notices.push(...keepRealizedFile(travelling, realizedIn, targetImpl));
       this.stageMoveEdit(plan, 'implementation', targetImpl.id, targetImpl, {
         ...cloneSpec(targetImpl),
         methods: [...cloneSpec(targetImpl.methods), ...travelling],
@@ -8269,6 +8966,87 @@ export class SpecWorkspace {
 
     plan.notices.push(...this.callersOwingADependency(to, plan));
     return repointed;
+  }
+
+  /**
+   * Step 9 of moveMethods: the request pipelines follow the moved methods. A
+   * guard re-pointed at the target (repointToNewHome rewrote its component)
+   * joins its Portal's dependsOn when it is not there, the report saying the
+   * target must be a guard-variant Orchestrator; when the source is a Portal,
+   * each moved verb leaves its own guards' verbs, and each guard of a target
+   * Portal that now runs for it is named. Answers the source Portal's
+   * stranded failure mapping entries (strandedErrors).
+   */
+  private followPipelines(from: string, to: string, methods: string[], contracts: InterfaceSpec[], plan: MethodMovePlan): string[] {
+    const moved = new Set(methods);
+    for (const { kind, id, spec } of this.everySpecInTree()) {
+      if (kind !== 'component' || id.includes('::')) continue;
+      const repointed = ((spec as ComponentSpec).guards ?? []).filter((g) => g.component === from && moved.has(g.method));
+      if (repointed.length === 0) continue;
+      const staged = plan.edits.get(`component:${id}`);
+      const subject = staged ? staged.after : cloneSpec(spec);
+      if (!(subject.dependsOn ?? []).includes(to)) {
+        subject.dependsOn = [...(subject.dependsOn ?? []), to];
+        if (!staged) this.stageMoveEdit(plan, 'component', id, spec, subject);
+      }
+      plan.notices.push(`Portal "${id}" now runs ${repointed.map((g) => `"${to}.${g.method}"`).join(', ')} as a guard, and depends on "${to}": "${to}" must be an Orchestrator of the guard variant for the pipeline to hold (GUARD_NOT_A_GUARD otherwise).`);
+    }
+    if (plan.source.componentType !== 'Portal') return [];
+    this.dropMovedVerbsFromGuards(from, moved, plan);
+    if (plan.target.componentType === 'Portal') {
+      for (const verb of methods) {
+        const running = (plan.target.guards ?? []).filter((g) => guardStatesNoVerbs(g) || (g.verbs ?? []).includes(verb));
+        if (running.length > 0) plan.notices.push(`The verb "${verb}" joins the pipeline of "${to}": ${running.map((g) => `"${g.component}.${g.method}"`).join(', ')} now run${running.length === 1 ? 's' : ''} for it.`);
+      }
+    }
+    return this.strandedErrorsOf(plan.source, moved, contracts);
+  }
+
+  /** A source Portal's own guards no longer list a verb that left it. */
+  private dropMovedVerbsFromGuards(from: string, moved: Set<string>, plan: MethodMovePlan): void {
+    if (!(plan.source.guards ?? []).some((g) => (g.verbs ?? []).some((v) => moved.has(v)))) return;
+    const staged = plan.edits.get(`component:${from}`);
+    const subject = staged ? staged.after : cloneSpec(plan.source);
+    subject.guards = (subject.guards ?? []).map((g: PortalGuard) =>
+      (g.verbs ?? []).some((v) => moved.has(v)) ? { ...g, verbs: g.verbs!.filter((v) => !moved.has(v)) } : g);
+    if (!staged) this.stageMoveEdit(plan, 'component', from, plan.source, subject);
+    plan.notices.push(`The moved verbs leave the guards' verbs of "${from}".`);
+  }
+
+  /**
+   * The source Portal's errors entries whose code a moved verb's own failure
+   * type held and no failure type this project owns, still on the source
+   * (kept verbs, dispatch capabilities, guards that still run), holds. Read
+   * from own types only: a kept carrier whose failure type is another
+   * project's might hold any code, so then none is named.
+   */
+  private strandedErrorsOf(source: ComponentSpec, moved: Set<string>, contracts: InterfaceSpec[]): string[] {
+    const errors = source.errors ?? [];
+    if (errors.length === 0) return [];
+    const types = this.loadTypeSpecs();
+    const failureOf = (compId: string, method: string): string[] | 'foreign' | undefined => {
+      const returns = contracts.filter((i) => i.component === compId).flatMap((i) => i.methods).find((m) => m.name === method)?.returns;
+      return ownFailureValues(returns, types);
+    };
+    const ownVerbs = contracts.filter((i) => i.component === source.id).flatMap((i) => i.methods.map((m) => m.name));
+    const kept = ownVerbs.filter((v) => !moved.has(v));
+    const keptCarriers = [
+      ...kept.map((v) => failureOf(source.id, v)),
+      ...(source.dispatch ?? []).map((d) => failureOf(d.component, d.method)),
+      ...(source.guards ?? []).filter((g) => [...kept, ...(source.dispatch ?? []).map((d) => d.capability)].some((n) => guardStatesNoVerbs(g) || (g.verbs ?? []).includes(n)))
+        .map((g) => failureOf(g.component, g.method)),
+    ];
+    if (keptCarriers.includes('foreign')) return [];
+    const keptValues = new Set(keptCarriers.flatMap((c) => (Array.isArray(c) ? c : [])));
+    const stranded: string[] = [];
+    for (const verb of [...moved].filter((v) => ownVerbs.includes(v))) {
+      const values = failureOf(source.id, verb);
+      if (!Array.isArray(values)) continue;
+      for (const e of errors) {
+        if (values.includes(e.code) && !keptValues.has(e.code)) stranded.push(`${source.id}: ${e.code} → ${e.status} (held by the moved verb "${verb}")`);
+      }
+    }
+    return [...new Set(stranded)];
   }
 
   /**
@@ -8428,6 +9206,38 @@ interface MoveEdit {
 }
 
 /** The whole move, computed before anything is written. */
+/** Whether a guard states no verbs: it runs for every verb and capability of its Portal. */
+function guardStatesNoVerbs(g: PortalGuard): boolean {
+  return g.verbs === undefined || g.verbs.length === 0;
+}
+
+/**
+ * The failure values of a returns text's failure type E (`result<T, E>`, async
+ * or not), read from the project's own types only: an enum's values, or a
+ * kinded value-object's discriminator enum's. 'foreign' for an E no own type
+ * holds (another project's, or a name a `use` imports); undefined for no E, or
+ * an own E that is neither.
+ */
+function ownFailureValues(returns: string | undefined, types: TypeSpec[]): string[] | 'foreign' | undefined {
+  if (!returns) return undefined;
+  let expr = parseTypeExpression(returns, 'returns').expression;
+  if (expr?.form === 'async') expr = expr.args[0] ?? null;
+  if (expr?.form !== 'result') return undefined;
+  const err = expr.args[1];
+  if (err?.form !== 'named' || !err.name) return undefined;
+  const last = (ref: string): string => ref.split(/::|\./).filter(Boolean).pop() ?? ref;
+  const find = (ref: string): TypeSpec | undefined => types.find((t) => t.id === ref)
+    ?? (ref.includes('::') ? undefined : types.find((t) => t.name === last(ref) || t.id === last(ref)));
+  const type = find(err.name);
+  if (!type) return 'foreign';
+  if (type.kind === 'enum') return (type.values ?? []).map((v) => v.name);
+  if (type.kind !== 'value-object' || !type.discriminator) return undefined;
+  const field = type.fields.find((f) => f.name === type.discriminator);
+  const ref = field ? parseTypeExpression(field.type, 'field').expression : null;
+  const enumType = ref?.form === 'named' && ref.name ? find(ref.name) : undefined;
+  return enumType?.kind === 'enum' ? (enumType.values ?? []).map((v) => v.name) : undefined;
+}
+
 interface MethodMovePlan {
   /** Every spec the move rewrites, keyed `<kind>:<id>`. */
   edits: Map<string, MoveEdit>;
@@ -8497,6 +9307,55 @@ function deriveMergedTexts(kind: WritableSpecKind, merged: Record<string, any>):
 
 function cloneSpec<T>(spec: T): T {
   return JSON.parse(JSON.stringify(spec)) as T;
+}
+
+/** The topics a component's emits and subscribesTo name. */
+function topicsOf(spec: Record<string, any>): Set<string> {
+  const names = [...(spec.emits ?? []), ...(spec.subscribesTo ?? [])].map((b: any) => b?.topic);
+  return new Set(names.filter((t): t is string => typeof t === 'string'));
+}
+
+/**
+ * A notice per lint allow of a component that names, as its site, a topic the
+ * delta removed from emits and subscribesTo (removed or renamed): the allow
+ * covers nothing from now on, and is never orphaned unannounced.
+ */
+function orphanedTopicAllowNotices(kind: WritableSpecKind, id: string, before: Record<string, any>, merged: Record<string, any>): string[] {
+  if (kind !== 'component') return [];
+  const kept = topicsOf(merged);
+  const gone = [...topicsOf(before)].filter((t) => !kept.has(t));
+  if (gone.length === 0) return [];
+  return ((merged.lint?.allow ?? []) as LintAllow[])
+    .filter((a) => a.at !== undefined && gone.includes(a.at))
+    .map((a) => `lint.allow ${a.code} at "${a.at}" on ${id} covers nothing now — move it to the topic's new name with its reason, or remove it`);
+}
+
+/** Whether an implementation names a file as its sourcePath or as one of its methods'. */
+function namesFile(impl: ImplementationSpec, file: string): boolean {
+  return impl.sourcePath === file || impl.methods.some((m) => m.sourcePath === file);
+}
+
+/**
+ * An entry with no sourcePath of its own is realized in its old implementation's
+ * default file. When the receiving implementation names a different file, the
+ * entry keeps the old one as its own sourcePath (moving a method is not moving
+ * its code) and a notice says so; none is given when the receiving
+ * implementation already names that file. Sets the sourcePath on the entries.
+ */
+function keepRealizedFile(travelling: MethodImplementation[], realizedIn: Map<string, string>, targetImpl: ImplementationSpec): string[] {
+  const notices: string[] = [];
+  for (const entry of travelling) {
+    const file = realizedIn.get(entry.name);
+    if (entry.sourcePath || !file || targetImpl.sourcePath === file) continue;
+    // The entry keeps the file it is realized in; a receiving implementation
+    // that already names that file for another method needs no notice.
+    const named = namesFile(targetImpl, file);
+    entry.sourcePath = file;
+    if (named) continue;
+    notices.push(`"${entry.name}" was realized in ${file} (from); "${targetImpl.id}" names ${targetImpl.sourcePath ? targetImpl.sourcePath : 'no file'} (to) — `
+      + 'moving a method is not moving its code, so it keeps its old file as its own sourcePath until its code moves.');
+  }
+  return notices;
 }
 
 /** Several method names as one readable list. */
@@ -8598,8 +9457,10 @@ function moveChangeReports(edits: MoveEdit[], dryRun: boolean): SpecChangeReport
       changes,
       ineffective: [],
       notices: [] as string[],
+      warnings: [] as string[],
       respellings: [] as TypeRespelling[],
       testsToRevisit: [] as TestsToRevisit[],
+      findingsChecked: false,
       summary: edit.before === null
         ? `${dryRun ? 'Would create' : 'Created'} ${edit.kind} "${edit.id}" to receive the moved methods.`
         : `${dryRun ? 'Would move' : 'Moved'} into ${edit.kind} "${edit.id}": `
@@ -8759,93 +9620,69 @@ function current(): SpecWorkspace {
 }
 
 /**
- * spec_registry.invalidateCache — invalidate every workspace's cache and drop the instances. Invalidation must
+ * spec_file_store.invalidateCache — invalidate every workspace's cache and drop the instances. Invalidation must
  * hit the instances themselves (not just the map) because a workspace method
  * may still be mid-flight holding `this` — e.g. saveComponentSpec invalidates
  * globally and then runs normalizeComponentLayout on the same instance, which
  * must rescan rather than serve its stale index.
  */
-function registryInvalidateCache(): void {
+function storeInvalidateCache(): void {
+  for (const ws of workspaces.values()) ws.invalidate();
+  // A tree changed outside the save paths: no kept parse is trusted either.
+  forgetSpecDocuments();
+}
+
+/**
+ * What every save path does after its write: drop every workspace's scanned
+ * index, so the next read rescans. The documents the save wrote, moved or
+ * removed were forgotten by the file store as it wrote them; every other
+ * document keeps its parse while its file is unchanged, so the rescan after a
+ * save reads only what changed.
+ */
+function dropScannedIndexes(): void {
   // Invalidate IN PLACE — never clear the registry. A caller holding a
   // workspaceFor() reference (tests, the hosted server's per-project scopes)
   // must keep receiving invalidations; evicting the instance orphaned such
   // references on a permanently-stale index whose path lookups then
   // mis-routed writes into specs/default fallbacks.
-  for (const ws of workspaces.values()) ws.invalidate();
+  for (const ws of workspaces.values()) ws.dropIndexAfterSave();
 }
 
-/** spec_loader.invalidateCache — forwarded 1:1 to the registry write face. */
+/** spec_loader.invalidateCache — forwarded 1:1 to the file store's write face. */
 export function invalidateSpecCache(): void {
-  registryInvalidateCache();
+  storeInvalidateCache();
 }
 
 /**
- * spec_registry.lockTree — take the cross-process write lock of the bound
+ * spec_file_store.lockBoundTree — take the cross-process write lock of the bound
  * project's tree, then make every workspace re-read its tree's file signature
  * on its next scan: a write that follows reads what another session wrote
  * before it, never a cache still inside its time-to-live.
  */
-function registryLockSpecTree(): void {
+function storeLockSpecTree(): void {
   lockTreeFile(getProjectRoot());
   for (const ws of workspaces.values()) ws.expireFreshness();
 }
 
-/** spec_loader.lockTree — forwarded 1:1 to the registry write face. */
+/** spec_loader.lockTree — forwarded 1:1 to the file store's write face. */
 export function lockTree(): void {
-  registryLockSpecTree();
+  storeLockSpecTree();
 }
 
-/** The definition a pinned snapshot holds for the type it exports under `name`, from its type closure. */
-function pinnedTypeDefinition(snapshot: SurfaceSnapshot, name: string): { spec: unknown; carriedBy?: string[] } | undefined {
-  // An exported type by its public name.
-  const exported = (snapshot.exportedTypes ?? []).find((t) => t.id === name);
-  if (exported) {
-    const def = snapshot.types.find((t) => t.id === exported.type);
-    return def ? { spec: def } : undefined;
-  }
-  // Else a type the pinned shapes carry (a record a contract answers with): by
-  // its closure id, or by the local segment of exactly one closure id — the
-  // pin holds it, so a reader is given it, with the names that carry it.
-  const segment = (id: string): string => (id.includes('::') ? id.slice(id.lastIndexOf('::') + 2) : id);
-  const bySegment = snapshot.types.filter((t) => segment(t.id) === name);
-  const def = snapshot.types.find((t) => t.id === name) ?? (bySegment.length === 1 ? bySegment[0] : undefined);
-  if (!def) return undefined;
-  const byId = new Map(snapshot.types.map((d) => [d.id, d] as const));
-  const tokens = (text: string | undefined): string[] => (text ?? '').match(/[A-Za-z0-9_][A-Za-z0-9_-]*(?:::[A-Za-z0-9_-]+)*/g) ?? [];
-  const reaches = (start: string[]): boolean => {
-    const seen = new Set<string>();
-    const queue = [...start];
-    while (queue.length > 0) {
-      const next = byId.get(queue.shift()!);
-      if (!next || seen.has(next.id)) continue;
-      if (next.id === def.id) return true;
-      seen.add(next.id);
-      for (const f of next.fields) queue.push(...tokens(f.type));
-      for (const p of next.params ?? []) queue.push(...tokens(p.type));
-      queue.push(...tokens(next.returns));
-    }
-    return false;
-  };
-  const carriedBy = [
-    ...snapshot.interfaces.filter((e) => reaches(e.methods.flatMap((m) => [...(m.params ?? []).map((p) => p.type), m.returns ?? ''].flatMap(tokens)))).map((e) => e.id),
-    ...(snapshot.exportedTypes ?? []).filter((t) => reaches([t.type])).map((t) => t.id),
-  ];
-  return { spec: def, carriedBy };
-}
-
-/** spec_loader.readPinnedSpec — an external's spec read by `alias::name` from its pinned snapshot; null when none holds it. */
 /** spec_loader.readProjectSystem — the L0 a system id names (this project's, or a member's read from its root), or why none answers. */
 export function readProjectSystem(id: string): ProjectSystemRead {
   return current().readProjectSystem(id);
 }
 
-export function readPinnedSpec(kind: string | undefined, id: string): PinnedSpecRead | null {
-  return current().readPinnedSpec(kind, id);
-}
-
 /** spec_loader.unlockTree — release the bound project's tree write lock. */
 export function unlockTree(): void {
   unlockTreeFile(getProjectRoot());
+}
+
+/** spec_loader.touchTree — renew this process's hold of the bound project's tree write lock, forwarded 1:1 to the file store. */
+export function touchTree(): boolean {
+  // Step 1: renew the write lock under the bound project root.
+  return touchTreeFile(getProjectRoot());
 }
 
 /** spec_loader.inspectLock — the bound project's tree write lock as its file stands, or null. */
@@ -8890,8 +9727,8 @@ export function getTypePath(id: string, subsystemId?: string, group?: string): s
   return current().getTypePath(id, subsystemId, group);
 }
 
-export function getGroupPath(id: string, subsystemId?: string): string {
-  return current().getGroupPath(id, subsystemId);
+export function getGroupPath(id: string, subsystemId?: string, parentId?: string, holds?: GroupMemberKind): string {
+  return current().getGroupPath(id, subsystemId, parentId, holds);
 }
 
 export function loadSystemSpec(): SystemSpec | null {
@@ -9050,100 +9887,29 @@ export function resolveChainingParent(): ChainingParentRef | null {
   return findChainingParent(getProjectRoot(), reach?.topRoot);
 }
 
-/**
- * Reduce a stored surface snapshot to its content key: provenance (stateId,
- * generatedAt, origin) stripped, then canonicalized so YAML key order never
- * moves the identity. Mirrors `surfaceContentKey` in src/core/surfaces.ts, but
- * lives here rather than being imported from it — sdd_core must not depend on
- * sdd_surfaces, and importing that module would cycle straight back through
- * this one.
- */
-function snapshotInputKey(snapshot: SurfaceSnapshot): string {
-  const { stateId, generatedAt, origin, ...content } = snapshot;
-  return canonicalize(content);
-}
-
-/**
- * The snapshots stored in one directory, reduced to content keys that name
- * their kind. A malformed file is skipped exactly as the surface repository's
- * own listSnapshots skips one — a corrupt pin never blocks (or silently
- * varies) the gate identity.
- */
-function snapshotInputsIn(dir: string, kind: 'surface' | 'external'): string[] {
-  if (!pathExists(dir)) return [];
-  const keys: string[] = [];
-  for (const file of ioFiles.list(dir).sort()) {
-    if (!file.endsWith('.yaml') && !file.endsWith('.yml')) continue;
-    try {
-      keys.push(`${kind}:${snapshotInputKey(SurfaceSnapshotSchema.parse(readYamlFile(path.join(dir, file))))}`);
-    } catch {
-      // A malformed snapshot never aborts the read — it simply is not a consumed input.
-    }
-  }
-  return keys;
-}
-
-/**
- * Every consumed contract input a project root holds: its stored surface
- * snapshots under .wai/surfaces, its pinned external snapshots under
- * .wai/externals, and its .wai/externals.lock.yaml canonicalized whole — its
- * digests and `used` map are what a verdict consults. Each key names its kind,
- * so equal content in two kinds never collides. Read locally: the snapshot and
- * lock files are modelled in sdd_surfaces, which sdd_core must not depend on.
- */
-function consumedSurfaceInputsAt(rootDir: string): string[] {
-  const keys = [
-    ...snapshotInputsIn(path.join(rootDir, '.wai', 'surfaces'), 'surface'),
-    ...snapshotInputsIn(path.join(rootDir, '.wai', 'externals'), 'external'),
-  ];
-  const lock = path.join(rootDir, '.wai', 'externals.lock.yaml');
-  if (pathExists(lock)) {
-    try {
-      keys.push(`lock:${canonicalize(readYamlFile(lock))}`);
-    } catch {
-      // A malformed lock never aborts the read — it simply is not a consumed input.
-    }
-  }
-  return keys;
-}
-
-/**
- * The consumed contract inputs a verdict at the bound project can consult
- * (icore_orchestrator/icore_portal.consumedContractInputs): THIS root's stored
- * surface snapshots, pinned external snapshots and externals lock, as
- * canonical content keys. A member's inputs are left out since stage 5: they
- * are that member's own gate's, and reach this project's gate identity through
- * the member's composition subject. The gate identity covers them, so swapping
- * a pinned contract invalidates a lock.
- */
-export function consumedContractInputs(): string[] {
-  return consumedSurfaceInputsAt(getProjectRoot());
-}
-
 /** Whether a lock is in force, void, or absent. */
 export type LockState = 'unlocked' | 'locked' | 'stale';
 
 /**
  * The resolved verdict on a project's lock, plus the evidence it was decided
- * from. `stale` covers a record the design or anything it was approved under
- * moved past — and a record taken under an earlier gate identity algorithm
- * (lockUpgraded).
+ * from. `stale` covers a record the own design or policy it was approved
+ * under moved past.
  */
 export interface LockStatus {
   state: LockState;
   /** The persisted record, or null when the project was never locked. */
   record: LockRecord | null;
-  /** The gate identity the caller computed now — what `state` was decided against. */
+  /** The approval identity the caller computed now — what `state` was decided against. */
   current: StateId;
 }
 
 /**
  * Resolve the project's lock into one of three honest states, comparing the
- * recorded gate identity against the one the caller computed now
- * (validator_portal.computeGateStateId) — or, for a format-2 record, against
- * its asRecorded reading. Nothing is hashed here: the gate
- * identity is the validator's, because the doctrine it covers is the
- * validator's rule set.
+ * recorded approval identity against the one the caller computed now
+ * (validator_portal.computeApprovalId). Nothing is hashed here: the approval
+ * identity is the validator's, because the policy it covers is the
+ * validator's to project. Only a format-4 record reaches the comparison: the
+ * lock store refuses an earlier one, naming `wairon upgrade`.
  *
  * The ONE authority for the question "is this project locked?". Before this, the
  * promote gate compared StateIds while the project config view answered from the mere
@@ -9155,12 +9921,7 @@ export interface LockStatus {
 export function readLockState(current: StateId): LockStatus {
   const record = readLockRecord();
   if (!record) return { state: 'unlocked', record: null, current };
-  // A format-2 record is judged under its own algorithm: current.asRecorded
-  // is the same gate identity recomputed the way that record was taken, so a
-  // lock taken before code linkage left the approval stays valid as long as
-  // nothing it covered moved.
-  const holds = stateIdEquals(record.stateId, current) || stateIdEquals(record.stateId, current.asRecorded);
-  return { state: holds ? 'locked' : 'stale', record, current };
+  return { state: stateIdEquals(record.stateId, current) ? 'locked' : 'stale', record, current };
 }
 
 /**
@@ -9196,18 +9957,6 @@ export function renderTypeDiagrams(): TypeDiagram[] {
  */
 export function familyMembers(): FamilyMember[] {
   return architectureFamilyMembers();
-}
-
-/**
- * lock_status.upgraded — whether a stale verdict comes from the identity itself
- * changing shape rather than from anything it covers: the state is stale and
- * the record's algorithm differs from the current one. A lock taken before
- * stage 5 answers true — every lock reads stale once, and a surface that says
- * so can tell the human that nothing in the design is KNOWN to have moved.
- * Pure over the status's own fields.
- */
-export function lockUpgraded(status: LockStatus): boolean {
-  return status.state === 'stale' && !!status.record && status.record.stateId.algorithm !== status.current.algorithm;
 }
 
 // ---------------------------------------------------------------------------
@@ -9269,9 +10018,132 @@ export function reviseDebt(change: DebtChange, carryable: string[], dryRun: bool
   return projectConfigRepository.reviseDebt(change, carryable, dryRun);
 }
 
-/** core_orchestrator.reviseProject — one change to the bound project's own settings, through the project config Repository. */
+/**
+ * reviseProject steps 7-8: what refuses the history settings a change states:
+ * logEntries or checkpoints below 1, and log or logEntries under a hosting
+ * server's placement, whose history is the instance audit.
+ */
+function historyProblems(change: ProjectChange): string[] {
+  const history = change.history;
+  if (history === undefined) return [];
+  const problems: string[] = [];
+  const atLeastOne = (value: number | undefined): boolean => value === undefined || (Number.isInteger(value) && value >= 1);
+  if (!atLeastOne(history.logEntries)) problems.push('history.logEntries is at least 1');
+  if (!atLeastOne(history.checkpoints)) problems.push('history.checkpoints is at least 1');
+  if (stagesPlaced() && (history.log !== undefined || history.logEntries !== undefined)) {
+    problems.push("on a hosting server only history.checkpoints applies: a hosted project's history is the instance audit, which follows the instance's audit policy, never a project setting");
+  }
+  return problems;
+}
+
+/** reviseProject step 4: a hosted stage is no branch — it lives in the stage store. */
+function branchedStages(stages: readonly StageDeclaration[]): string[] {
+  return stages.filter((s) => s.branch !== undefined).map((s) =>
+    `the stage "${s.name}" names the branch "${s.branch}": a hosted project's stages live in its stage store, never on a branch`);
+}
+
+/**
+ * core_orchestrator.reviseProject — one change to the bound project's own
+ * settings, through the project config Repository. A ladder change (`stages`)
+ * is judged first (ProjectConfig.ladderProblems) and refused, writing nothing,
+ * naming each problem; the revision then carries one note per stage removed.
+ * History settings are refused, writing nothing, when logEntries or checkpoints
+ * is below 1, and under a hosting server's placement when they state log or
+ * logEntries (a hosted project's history is the instance audit).
+ */
 export function reviseProject(change: ProjectChange, dryRun: boolean): ProjectRevision {
-  return projectConfigRepository.reviseProject(change, dryRun);
+  // Steps 7-8: history settings that cannot be written are refused, writing nothing.
+  const historyRefusals = historyProblems(change);
+  if (historyRefusals.length > 0) {
+    throw new WaironError(`Refusing the history settings at ${getProjectRoot()}: ${historyRefusals.join('; ')}.`);
+  }
+  // Step 1: a change that states no ladder is the Repository's alone.
+  if (change.stages === undefined) return projectConfigRepository.reviseProject(change, dryRun);
+  // Step 2: a git checkout names a branch for every stage. Under a hosting server's stage
+  // placement it counts as none: that project's stages live in its stage store.
+  const hostedStages = stagesPlaced();
+  const inGit = !hostedStages && gitHead.head(getProjectRoot()) !== undefined;
+  // Step 3: the configuration as stored, for the ladder in force.
+  const stored = projectConfigRepository.load();
+  // Steps 4-6: judge the ladder change; refuse it whole.
+  const problems = [
+    ...(stored === null ? [] : ladderProblems(stored, change.stages, inGit)),
+    ...(hostedStages ? branchedStages(change.stages) : []),
+  ];
+  if (problems.length > 0) {
+    throw new WaironError(`Refusing the stage ladder change at ${getProjectRoot()}: ${problems.join('; ')}.`);
+  }
+  // Step 9: write through the Repository.
+  const revision = projectConfigRepository.reviseProject(change, dryRun);
+  // Step 10: a stage the change removed keeps its versions in the store.
+  const kept = new Set(change.stages.map((stage) => stage.name));
+  const stageNotes = stageLadder(stored ?? {}).filter((stage) => stage.name !== 'dev' && !kept.has(stage.name)).map((stage) =>
+    `The stage "${stage.name}" is removed from the ladder: its versions stay in the store, held by no stage, until pruned; no consumer pinning it was looked for (consumers pin stages with the stage pins to come).`);
+  // Steps 11-16: the family's ladders compared with the new one (a ladder change always reaches here).
+  const familyNotes = familyLadderNotes(change.stages, inGit);
+  // Step 17: the revision with its stage and family notes.
+  return { ...revision, stageNotes: [...stageNotes, ...familyNotes] };
+}
+
+/**
+ * reviseProject steps 10-14: a note for each project member counted as
+ * contained (stored inside the bound root, or a `../` member in its own git
+ * repository) whose ladder differs from the new one, and for the parent when
+ * this project is a member stored inside that parent's root whose ladder
+ * differs: each stage one lacks that the other has, and in git each stage on
+ * another branch. A note, never a refusal.
+ */
+function familyLadderNotes(ladder: StageDeclaration[], inGit: boolean): string[] {
+  const root = path.resolve(getProjectRoot());
+  // Step 10: the project graph — the bound root's contained and `../` project members.
+  let members: ProjectNode[];
+  try {
+    members = graph().nodes.filter((n) => n.parent === '' && !n.pathExternal);
+  } catch {
+    members = [];
+  }
+  // Step 11: the repositories holding this root and each `../` member's root.
+  const repository = gitSource.repositoryRoot(root);
+  const counted = members.filter((n) => isWithin(root, n.directory) || (repository !== null && sameDir(gitSource.repositoryRoot(n.directory), repository)));
+  // Step 12: a parent that declares this project inside its own root.
+  const parent = resolveChainingParent();
+  const notes: string[] = [];
+  // Steps 13-14: each such project's ladder, read with its root bound, compared with the new one.
+  for (const member of counted) {
+    const differences = ladderDifferences(ladder, ladderAt(member.directory), inGit);
+    if (differences.length > 0) notes.push(`The member "${member.mountAlias}" moves with this project, but its ladder differs from the new one: ${differences.join('; ')}. Change its ladder to match, at its own root — \`wairon stage check\` fails a member whose ladder differs, and a promotion refuses a member lacking a stage.`);
+  }
+  if (parent !== null) {
+    const differences = ladderDifferences(ladder, ladderAt(parent.parentRoot), inGit);
+    if (differences.length > 0) notes.push(`This project is the member "${parent.alias}" stored inside its parent at ${parent.parentRoot}, which it moves with, but the new ladder differs from the parent's: ${differences.join('; ')}. Change one ladder to match, each at its own root.`);
+  }
+  return notes;
+}
+
+/** A project's ladder, read with its root bound read-only; the caller's binding restored. */
+function ladderAt(directory: string): StageDeclaration[] {
+  return stageLadder(runWithProjectRoot(directory, () => projectConfigRepository.load()) ?? {});
+}
+
+/** Each stage one ladder lacks that the other has, and in git each stage mapped to another branch. */
+function ladderDifferences(mine: StageDeclaration[], theirs: StageDeclaration[], inGit: boolean): string[] {
+  const out: string[] = [];
+  for (const stage of mine) {
+    const other = theirs.find((s) => s.name === stage.name);
+    if (!other) out.push(`it lacks the stage "${stage.name}"`);
+    else if (inGit && other.branch !== stage.branch) out.push(`its stage "${stage.name}" is the branch "${other.branch ?? '(none)'}", not "${stage.branch ?? '(none)'}"`);
+  }
+  for (const stage of theirs) {
+    if (!mine.some((s) => s.name === stage.name)) out.push(`it has the stage "${stage.name}", which the new ladder lacks`);
+  }
+  return out;
+}
+
+/** Whether two directories are the same, case-folded where the filesystem folds case. */
+function sameDir(a: string | null, b: string): boolean {
+  if (a === null) return false;
+  const fold = (d: string) => (process.platform === 'win32' ? path.resolve(d).toLowerCase() : path.resolve(d));
+  return fold(a) === fold(b);
 }
 
 /** Record the profile selection hosted policy applied. */
@@ -9412,10 +10284,6 @@ export function applySpecStatus(kind: SpecKind, id: string, status: SpecStatus):
   current().applySpecStatus(kind, id, status);
 }
 
-export function specPathsInScope(scopeSubsystem?: string): string[] {
-  return current().specPathsInScope(scopeSubsystem);
-}
-
 export function snapshotSpecFiles(): Map<string, string> {
   return current().snapshotSpecFiles();
 }
@@ -9428,11 +10296,6 @@ export function signatureFacts(): SignatureFacts {
 /** ispec_loader.typeSpellingFacts — forwarded 1:1 to the index read face. */
 export function typeSpellingFacts(): TypeSpellingFacts {
   return current().typeSpellingFacts();
-}
-
-/** ispec_loader.retiredReachFacts — forwarded 1:1 to the index read face. */
-export function retiredReachFacts(): RetiredReachFact[] {
-  return current().retiredReachFacts();
 }
 
 /** Restore files captured by snapshotSpecFiles(). Caller invalidates the cache. */
@@ -9484,6 +10347,15 @@ export function deleteSpec(kind: WritableSpecKind, id: string): boolean {
   return workspace.delete(kind, id);
 }
 
+/**
+ * spec_loader.rewriteInPlace — rewrite many specs where they stand and delete
+ * others under one scan of the tree; forwarded 1:1 to the file store's write face.
+ */
+export function rewriteInPlace(writes: SpecWrite[], deletes: SpecRef[]): string[] {
+  const workspace: SpecWorkspace = current();
+  return workspace.rewriteSpecsInPlace(writes, deletes);
+}
+
 export function updateSpec(
   kind: WritableSpecKind,
   id: string,
@@ -9500,17 +10372,12 @@ export function updateSpec(
  * failed write restores what it already wrote, because a half-moved method
  * leaves callers naming a home it no longer has.
  */
-/** spec_loader.deleteMount — forwarded 1:1 to the registry write face. */
-export function deleteMount(alias: string): boolean {
-  return current().removeLegacyMount(alias);
-}
-
-/** spec_loader.normalizeReferences — forwarded 1:1 to the registry write face. */
+/** spec_loader.normalizeReferences — forwarded 1:1 to the file store's write face. */
 export function normalizeReferences(kind: WritableSpecKind, id: string): boolean {
   return current().writeCanonicalReferences(kind, id);
 }
 
-/** spec_loader.rewriteReferences — forwarded 1:1 to the registry write face. */
+/** spec_loader.rewriteReferences — forwarded 1:1 to the file store's write face. */
 export function rewriteReferences(kind: WritableSpecKind, id: string, edits: ReferenceEdit[]): boolean {
   return current().respellReferences(kind, id, edits);
 }
@@ -9553,6 +10420,11 @@ export function crossProjectWriteRefusal(targets: { kind: string; id: string }[]
 /** core_orchestrator.crossProjectWriteRefusal's sentence for a qualified id a write cannot take across (a legacy L1 mount's). */
 export function foreignSpecRefusal(id: string, call: string): string {
   return current().foreignSpecRefusal(id, call);
+}
+
+/** Refuses a contract or implementation that lives in a git part (read-only here) before anything is written. */
+export function assertContractsWritable(targets: { kind: 'interface' | 'implementation'; id: string }[]): void {
+  current().assertContractsWritable(targets);
 }
 
 export function assertSpecsInReach(targets: { kind: string; id: string }[], what: string, projectRung = false): void {

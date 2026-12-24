@@ -1,0 +1,70 @@
+kind: entity
+id: review_series
+name: ReviewSeries
+description: >-
+  The agent review rounds of the bound project's design since its last lock: a converging review.
+  Held per checkout beside the reviews in .wai/.local/reviews/ (out of git). A new series starts at
+  the first round recorded after the lock record moved (a new lock, or the first one), so each
+  approval cycle converges on its own. Its rounds give every finding a stable id (the ledger), say
+  what the next round reads (full, delta or sweep), and say when the series stopped converging, so
+  the agent brings the ledger to the human instead of starting another reviewer.
+subsystem: sdd_core
+fields:
+  - name: baseline
+    type: string
+    description: >-
+      The approval identity the lock record certified when the series began; absent when no lock
+      record existed then. A lock record that certifies another identity starts a new series
+    optional: true
+  - name: rounds
+    type: list<ReviewRound>
+    description: Its rounds, oldest first
+    optional: false
+methods:
+  - name: ledger
+    signature: 'ledger(latest: DesignReview?): list<LedgerEntry>'
+    params:
+      - name: latest
+        type: DesignReview?
+        description: >-
+          The latest agent review as stored, whose rulings mark which of its findings a human
+          ignored
+    returns: list<LedgerEntry>
+    description: >-
+      Every finding of the series by its id, first reported first: its first and latest round, its
+      wording, weight and security tag from the latest round that reported it, and its status. One
+      the latest round reports is ignored when the latest agent review (recorded at that round's
+      time) holds a ruling on it, else open; one no later round reports is settled.
+    symbol: seriesLedger
+  - name: next
+    signature: 'next(approved: bool): ReviewRoundKind'
+    params:
+      - name: approved
+        type: bool
+        description: >-
+          Whether the latest agent review, whatever identity it names, judged now against the gate
+          and the rulings in force, approves
+    returns: ReviewRoundKind
+    description: >-
+      What the next round reads: full when the series has no round yet; sweep when its latest round
+      was a delta round and approved is true; delta otherwise.
+    symbol: seriesNext
+  - name: stopped
+    signature: 'stopped(cap: int): string?'
+    params:
+      - name: cap
+        type: int
+        description: The review round cap in force
+    returns: string?
+    description: >-
+      Why the series stopped converging, judged on the blocking counts its rounds recorded (never on
+      rulings made since, so a human who ignores the rest at a stop keeps the stop that waives the
+      sweep): when its latest round recorded blocking findings and either the series holds cap
+      rounds or more (`the series reached its cap of <cap> rounds`), or its last three rounds
+      recorded b1 <= b2 <= b3 (`the blocking findings did not fall for two rounds: <b1>, <b2>,
+      <b3>`). None otherwise: a series whose latest round recorded none blocking never stops.
+    symbol: seriesStopped
+componentClass: review_store
+sourcePath: src/core/reviews.ts
+createdAt: '2026-12-21T21:18:46.025Z'
+updatedAt: '2026-12-21T21:50:59.975Z'

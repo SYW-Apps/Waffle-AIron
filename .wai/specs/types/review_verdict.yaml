@@ -1,0 +1,24 @@
+kind: enum
+id: review_verdict
+name: ReviewVerdict
+description: >-
+  What a review concluded about the design it reviewed. A human's review is only ever recorded as
+  approved: a human who disagrees says so to the agent, which is no record. An agent review's
+  verdict is never the reviewer's to give: it is derived from its findings against the review gate
+  in force (DesignReview.judged), and its report travels with it.
+subsystem: sdd_core
+fields: []
+methods: []
+sourcePath: src/core/reviews.ts
+symbol: ReviewVerdict
+values:
+  - name: approved
+    description: >-
+      The design as it stands may be locked: a human approved it, or an agent review names no open
+      finding at or above the review gate
+  - name: changes
+    description: >-
+      An agent review names at least one open finding at or above the review gate; those findings
+      say what to change, or the human ignores them
+createdAt: '2026-12-03T16:52:07.456Z'
+updatedAt: '2026-12-21T00:01:00.797Z'

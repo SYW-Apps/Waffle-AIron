@@ -6,16 +6,17 @@ import * as path from 'node:path';
 import { writeSpecFile } from '../../src/core/spec-files.js';
 import { ComponentSpecSchema, ImplementationSpecSchema, InterfaceSpecSchema } from '../../src/models/index.js';
 import * as admin from '../../src/server/admin.js';
-import { executeApprovedLock, gateIdentity } from '../../src/server/admin.js';
+import * as hostedLock from '../../src/server/hosted-lock.js';
 import { LockValidationError } from '../../src/server/errors.js';
-import { lockProject, decideRequest, executeApprovedRequest, getApprovalStatus, listPendingRequests, withdrawRequest } from '../../src/server/projectlifecycle.js';
+import { lockProject, approveDesign, readiness, reviewProject } from '../../src/server/projectlifecycle.js';
 import * as hostCore from '../../src/server/adapters/core.js';
-import { computeGateStateId, validateAsComplete } from '../../src/server/adapters/validator.js';
+import { computeApprovalId, validateAsComplete } from '../../src/server/adapters/validator.js';
 import { registerProjectRecord } from '../../src/server/projects.js';
 import { upgradeMembers as upgradeMemberRecords } from '../../src/server/members.js';
 import { createCredential, hashToken } from '../../src/server/credentials.js';
 import { setAssignment } from '../../src/server/permissions.js';
-import { decideApprovalRequest, getApprovalRequestById, listApprovalRequests } from '../../src/server/approvals.js';
+import { configureInstance } from '../../src/server/approval-policy.js';
+import { listApprovalRequests } from '../../src/server/approvals.js';
 import { runWithProjectRoot, setProjectRoot } from '../../src/utils/fs.js';
 import { invalidateSpecCache } from '../../src/core/specs.js';
 import { readLockRecordAt, type LockRecord } from '../../src/core/lockfile.js';
@@ -24,14 +25,15 @@ import type { ApproverIdentity } from '../../src/models/lock.js';
 import type { ApiKeyRecord, Capability, HostConfig, PermissionValue, PrincipalSubject } from '../../src/server/types.js';
 
 // ---------------------------------------------------------------------------
-// Stage 5 — approval across a family (wave B: hosted).
-//
-// The hosted lock (admin_orchestrator.executeApprovedLock, which lockProject
-// and the approval workflow both reach) runs the same flow as `wairon lock`:
-// capture the gate identity, validate as complete, gate on the design half,
-// honour composition.requireApprovedMembers, re-confirm the identity, write a
-// format-2 record. A lock request pins the identity it was made about, and the
-// approved execution refuses a tree that moved since.
+// The hosted lock (hosted_lock.execute, which lockProject and the approval
+// workflow both reach) runs the same flow as `wairon lock`: refresh the owed
+// build inputs, capture the approval identity, validate as complete, gate on
+// the design half, honour composition.requireApprovedMembers, re-confirm the
+// identity, write a format-4 record (the project's own approval; its direct
+// members' release keys beside it as evidence).
+// The lock is an action that carries out an approval made on the review page:
+// it is refused until the design is approved for its current identity, and the
+// record it writes certifies exactly the identity that was approved.
 //
 // Real temp directories throughout: a real instance data dir, the approval
 // family registered as a hosted project, and every machine-global location
@@ -78,6 +80,10 @@ afterEach(() => {
     try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* windows file locks */ }
   }
 });
+
+/** The hosted lock of a project's own record, and the identity a lock of it would certify now. */
+const executeApprovedLock = (c: HostConfig, id: string, approver: ApproverIdentity, expected?: string): LockRecord => hostedLock.execute(c, id, approver, expected).record;
+const gateIdentity = (c: HostConfig, id: string): string => hostedLock.identity(c, id);
 
 const lockFile = (dir: string): string => path.join(dir, '.wai', 'lock.json');
 const pin = (record: LockRecord): string => `${record.stateId.algorithm}:${record.stateId.digest}`;
@@ -138,39 +144,49 @@ function addUnimplementedComponent(broken = false): void {
   invalidateSpecCache();
 }
 
-describe('hosted lock — format 2', () => {
-  it('records format 2: members (subject + state), code beside the claim, the design half, the approver, never children', () => {
+describe('hosted lock — format 4', () => {
+  it("records format 4: the four parts, code beside the claim, the design half, the approver, its locked members' keys as evidence", () => {
     executeApprovedLock(cfg, 'leaf', APPROVER);
-    const mid = executeApprovedLock(cfg, 'mid', APPROVER);
+    executeApprovedLock(cfg, 'mid', APPROVER);
     invalidateSpecCache();
 
     const record = executeApprovedLock(cfg, 'top', APPROVER);
 
-    expect(record.format).toBe(3);
+    expect(record.format).toBe(4);
     expect(record.children).toBeUndefined();
+    // Each member's own lock is its approval: the parent keeps only its locked direct members' release keys beside its own (sib holds none).
+    expect(Object.keys(record.members ?? {})).toEqual(['mid']);
     expect(record.lockedBy).toEqual(APPROVER);
-    expect(record.members).toEqual({
-      mid: { as: 'project', project: 'mid', subject: pin(mid), state: 'approved' },
-      sib: { as: 'project', project: 'sib', state: 'never' },
-    });
+    expect(Object.keys(record.parts ?? {}).sort()).toEqual(['composition', 'design', 'rules', 'selections']);
     expect(record.code).toBeDefined();
     expect(record.code!.analyzer.doctrineDigest).toMatch(/^[0-9a-f]{64}$/);
     expect(record.code!.codes).toBeUndefined();
     expect(record.validationResult).toMatchObject({ valid: true, errors: 0 });
-    expect(record.stateId.algorithm).toBe('sha256+design-2+doctrine+inputs+members');
+    expect(record.stateId.algorithm).toBe('sha256+design+policy');
     // What was written is what was returned, and it carries no `children`.
-    expect(readLockRecordAt(fam.top)).toMatchObject({ format: 3, stateId: record.stateId });
+    expect(readLockRecordAt(fam.top)).toMatchObject({ format: 4, parts: record.parts, stateId: record.stateId });
     expect(fs.readFileSync(lockFile(fam.top), 'utf8')).not.toContain('"children"');
     // The record certifies the tree as it stands: the hosted lock state reads locked.
-    expect(runWithProjectRoot(fam.top, () => hostCore.readLockState(computeGateStateId())).state).toBe('locked');
+    expect(runWithProjectRoot(fam.top, () => hostCore.readLockState(computeApprovalId())).state).toBe('locked');
   });
 
   it('a member-scoped lock records the member at its own root and writes nothing at the parent', () => {
     const leaf = executeApprovedLock(cfg, 'leaf', APPROVER);
-    expect(leaf.format).toBe(3);
+    expect(leaf.format).toBe(4);
     expect(readLockRecordAt(fam.leaf)).toMatchObject({ stateId: leaf.stateId });
     expect(fs.existsSync(lockFile(fam.mid))).toBe(false);
     expect(fs.existsSync(lockFile(fam.top))).toBe(false);
+  });
+});
+
+describe('hosted lock — what it answers', () => {
+  it('answers the persisted record, the pin outcomes of the refresh and the input debts that remain', () => {
+    const outcome = hostedLock.execute(cfg, 'leaf', APPROVER);
+    expect(outcome.record.format).toBe(4);
+    expect(outcome.record.lockedBy).toEqual(APPROVER);
+    // Nothing was owed: no pin was taken, and nothing remains owed.
+    expect(outcome.pins).toEqual([]);
+    expect(outcome.debts).toEqual([]);
   });
 });
 
@@ -198,6 +214,7 @@ describe('hosted lock — code findings are recorded beside the claim and never 
 
   it('the lockProject outcome states the code findings beside the claim', () => {
     addUnimplementedComponent(true);
+    approveDesign(cfg, MASTER, 'sib');
     const outcome = lockProject(cfg, MASTER, 'sib');
     expect(outcome.status).toBe('completed');
     expect(outcome.summary).toMatch(/code: [1-9]\d* errors recorded beside the claim/);
@@ -230,12 +247,13 @@ describe('hosted lock — composition.requireApprovedMembers', () => {
     executeApprovedLock(cfg, 'sib', APPROVER);
     invalidateSpecCache();
     const record = executeApprovedLock(cfg, 'top', APPROVER);
-    expect(record.members).toMatchObject({ mid: { state: 'approved' }, sib: { state: 'approved' } });
+    expect(record.format).toBe(4);
   });
 
-  it('without the flag the hosted lock proceeds and records each member\'s state', () => {
+  it('without the flag the hosted lock proceeds over members never approved, recording none of them', () => {
     const record = executeApprovedLock(cfg, 'top', APPROVER);
-    expect(record.members).toEqual({ mid: { as: 'project', project: 'mid', state: 'never' }, sib: { as: 'project', project: 'sib', state: 'never' } });
+    expect(record.format).toBe(4);
+    expect((record as unknown as { members?: unknown }).members).toBeUndefined();
   });
 });
 
@@ -249,11 +267,11 @@ describe('hosted lock — inputs captured before validation, confirmed before wr
       return original(...args);
     });
 
-    expect(() => executeApprovedLock(cfg, 'top', APPROVER)).toThrow(/inputs changed while it ran/);
+    expect(() => executeApprovedLock(cfg, 'top', APPROVER)).toThrow(/design changed while the lock ran/);
     expect(fs.existsSync(lockFile(fam.top))).toBe(false);
   });
 
-  it('a member re-approving between the capture and the write refuses too', () => {
+  it('a member re-approving between the capture and the write does not move the parent approval', () => {
     const original = hostCore.captureApprovedSpecs;
     let once = false;
     vi.spyOn(hostCore, 'captureApprovedSpecs').mockImplementation((...args: Parameters<typeof original>) => {
@@ -268,8 +286,10 @@ describe('hosted lock — inputs captured before validation, confirmed before wr
       return original(...args);
     });
 
-    expect(() => executeApprovedLock(cfg, 'top', APPROVER)).toThrow(/inputs changed while it ran/);
-    expect(fs.existsSync(lockFile(fam.top))).toBe(false);
+    // A member's own lock is outside the parent's identity: the parent's lock is written.
+    const record = executeApprovedLock(cfg, 'top', APPROVER);
+    expect(fs.existsSync(lockFile(fam.top))).toBe(true);
+    expect(readLockRecordAt(fam.top)).toMatchObject({ stateId: record.stateId });
     expect(fs.existsSync(lockFile(fam.sib))).toBe(true);
   });
 });
@@ -281,31 +301,30 @@ describe('hosted property: parent-lock-writes-nothing-below', () => {
 
     const record = executeApprovedLock(cfg, 'top', APPROVER);
 
-    expect(record.members).toMatchObject({ mid: { state: 'approved' }, sib: { state: 'approved' } });
+    expect(record.format).toBe(4);
     expect(fs.existsSync(lockFile(fam.top))).toBe(true);
     expect({ mid: dirHash(fam.mid), sib: dirHash(fam.sib) }).toEqual(before);
   });
 });
 
-describe('lockProject routes through executeApprovedLock', () => {
-  it('the admin plane\'s lockProject writes the same format-2 record, with the authenticated approver', () => {
+describe('lockProject routes through the hosted lock', () => {
+  it('the admin plane@@s lockProject needs no prior approval: it approves the design as it stands as it locks, then writes the same format-4 record, naming the approver', () => {
+    expect(fs.existsSync(lockFile(fam.top))).toBe(false);
     const record = admin.lockProject(cfg, MASTER, 'top');
-    expect(record.format).toBe(3);
-    expect(record.members).toBeDefined();
+    expect(record.format).toBe(4);
     expect(record.lockedBy).toMatchObject({ source: 'hosted' });
     expect(readLockRecordAt(fam.top)).toMatchObject({ stateId: record.stateId });
   });
 
-  it('the lifecycle lockProject (yes) completes with a format-2 record and states the code line', () => {
+  it('the lifecycle lockProject (yes) completes with a format-4 record and states the code line', () => {
     const outcome = lockProject(cfg, MASTER, 'top');
     expect(outcome.status).toBe('completed');
-    expect(outcome.lock!.format).toBe(3);
-    expect(outcome.lock!.members).toBeDefined();
+    expect(outcome.lock!.format).toBe(4);
     expect(outcome.summary).toMatch(/Locked project "top" \(status: ready\)\. code: \d+ errors recorded beside the claim/);
   });
 });
 
-describe('hosted approval requests pin the gate identity at request time', () => {
+describe('the lock carries out the approval it was read for', () => {
   function subject(userId: string): PrincipalSubject {
     return { userId, kind: 'human', issuer: 'local' };
   }
@@ -325,132 +344,115 @@ describe('hosted approval requests pin the gate identity at request time', () =>
     });
   }
 
-  /** A pending project:lock request from a requester who needs approval, and a decider who may decide. */
-  function requestLock(project = 'top'): { id: string; gateStateId?: string; requester: string; decider: string } {
-    const requester = mintToken('rq', 'u-requester');
-    allow('u-requester', 'project:write', 'approval');
-    const outcome = lockProject(cfg, requester, project);
-    expect(outcome.status).toBe('pending-approval');
+  /** A writer who may run the lock but not approve, and a decider who may approve. */
+  function people(): { writer: string; decider: string } {
+    const writer = mintToken('wr', 'u-writer');
+    allow('u-writer', 'project:write', 'yes');
     const decider = mintToken('dc', 'u-decider');
     allow('u-decider', 'approval:decide', 'yes');
-    return { id: outcome.approval!.id, gateStateId: outcome.approval!.gateStateId, requester, decider };
+    return { writer, decider };
   }
 
-  const approve = (decider: string, requestId: string) => decideRequest(cfg, decider, {
-    requestId, approved: true, decidedBy: subject('ignored'), decidedAt: '',
-  });
-
-  it('the request records the identity of the tree it was made about', () => {
-    const { id, gateStateId } = requestLock();
-    expect(gateStateId).toBe(gateIdentity(cfg, 'top'));
-    expect(getApprovalRequestById(dataDir, id)!.gateStateId).toBe(gateStateId);
-    // A member-scoped request pins the member's identity, not the project's.
-    const member = requestLock('sib');
-    expect(member.gateStateId).toBe(gateIdentity(cfg, 'sib'));
-    expect(member.gateStateId).not.toBe(gateStateId);
-  });
-
-  it('unchanged: approving executes the lock, and the record certifies exactly the requested identity', () => {
-    const { id, gateStateId, decider } = requestLock();
-    const decided = approve(decider, id);
-    expect(decided.status).toBe('completed');
-    expect(pin(readLockRecordAt(fam.top)!)).toBe(gateStateId);
-  });
-
-  const MOVED_REASON =
-    /the design changed since it was requested \(requested sha256\+\S+:[0-9a-f]{64}, now sha256\+\S+:[0-9a-f]{64}\); request the lock again/;
-
-  /** The request ended cancelled, saying why — what getApprovalStatus and awaitApproval readers see. */
-  function expectCancelled(id: string): void {
-    const req = getApprovalRequestById(dataDir, id)!;
-    expect(req.status).toBe('cancelled');
-    expect(req.executionSummary).toMatch(MOVED_REASON);
-  }
-
-  /** A fresh request for the tree as it now stands is approved and executes. */
-  function expectFreshRequestSucceeds(): void {
-    const fresh = requestLock();
-    expect(approve(fresh.decider, fresh.id).status).toBe('completed');
-    expect(pin(readLockRecordAt(fam.top)!)).toBe(fresh.gateStateId);
-  }
-
-  it("moved (auto-execute): the decision's execution refuses, the request ends cancelled with the reason, nothing is written", () => {
-    const { id, decider } = requestLock();
-    touch(fam.top, 'edited after the request');
-
-    expect(() => approve(decider, id)).toThrow(MOVED_REASON);
+  it('is refused until the design is approved, naming what is missing, and writes nothing', () => {
+    const { writer, decider } = people();
+    expect(() => lockProject(cfg, writer, 'top')).toThrow(/not approved for the lock \(approver human, agent review off\): No human has approved this design/);
+    // A decider through an agent (an agent label) is gated the same way.
+    expect(() => lockProject(cfg, decider, 'top', '')).toThrow(/not approved for the lock/);
     expect(fs.existsSync(lockFile(fam.top))).toBe(false);
-    expectCancelled(id);
-    // Cancelled is final: the retry path refuses it rather than trying again.
-    const { requester } = requestLock();
-    expect(() => executeApprovedRequest(cfg, requester, id)).toThrow(/cancelled, not approved/);
-
-    expectFreshRequestSucceeds();
+    expect(listApprovalRequests(dataDir)).toHaveLength(0);
   });
 
-  it('moved (retry path): executeApprovedRequest cancels the approved request with the same reason', () => {
-    const { id, requester } = requestLock();
-    // Approved but not yet executed: the decision recorded without its auto-execution.
-    decideApprovalRequest(dataDir, { requestId: id, approved: true, decidedBy: subject('u-decider'), decidedAt: new Date().toISOString() });
+  it('the readiness and the review page name the hosted way to approve, never the local CLI or the dev page', async () => {
+    const { writer } = people();
+    allow('u-writer', 'project:read', 'yes');
+    for (const r of [(await readiness(cfg, writer, 'top')).missing, reviewProject(cfg, writer, 'top').readiness.missing]) {
+      const text = r.join(' ');
+      expect(text).toContain("No human has approved this design: an approver approves it on the project's review page, or locks it themselves.");
+      expect(text).not.toMatch(/wairon review approve|dev page/);
+    }
+  });
+
+  it('a decider locking with no agent approves as it locks: the unapproved design locks under the decider as approver, with no lockedVia', () => {
+    const { decider } = people();
+    const outcome = lockProject(cfg, decider, 'top');
+    expect(outcome.status).toBe('completed');
+    const record = readLockRecordAt(fam.top)!;
+    expect(pin(record)).toBe(gateIdentity(cfg, 'top'));
+    expect(record.lockedBy).toMatchObject({ id: 'u-decider', source: 'hosted' });
+    expect(record.lockedVia).toBeUndefined();
+  });
+
+  it('a writer runs the lock once a decider approved: the record certifies exactly the approved identity, under the approver', () => {
+    const { writer, decider } = people();
+    const review = approveDesign(cfg, decider, 'top');
+    expect(review.stateId).toBe(gateIdentity(cfg, 'top'));
+
+    const outcome = lockProject(cfg, writer, 'top', '');
+    expect(outcome.status).toBe('completed');
+    const record = readLockRecordAt(fam.top)!;
+    expect(pin(record)).toBe(review.stateId);
+    expect(record.lockedBy).toMatchObject({ id: 'u-decider', source: 'hosted' });
+    expect(record.lockedVia).toContain('wr');
+  });
+
+  it('a design that moved after its approval is refused, and approving the new design lets the lock run', () => {
+    const { decider } = people();
+    approveDesign(cfg, decider, 'top');
     touch(fam.top, 'edited after the approval');
 
-    expect(() => executeApprovedRequest(cfg, requester, id)).toThrow(MOVED_REASON);
+    expect(() => lockProject(cfg, decider, 'top', '')).toThrow(/design moved since the human's approval/);
     expect(fs.existsSync(lockFile(fam.top))).toBe(false);
-    expectCancelled(id);
 
-    expectFreshRequestSucceeds();
+    approveDesign(cfg, decider, 'top');
+    expect(lockProject(cfg, decider, 'top', '').status).toBe('completed');
+    expect(pin(readLockRecordAt(fam.top)!)).toBe(gateIdentity(cfg, 'top'));
   });
 
-  it('a member moving after the request moves the parent\'s identity too, and refuses', () => {
-    const { id, decider } = requestLock();
+  it('a member locking after the approval leaves the parent identity as it was, and the lock runs', () => {
+    const { decider } = people();
+    const review = approveDesign(cfg, decider, 'top');
     executeApprovedLock(cfg, 'sib', APPROVER);
     invalidateSpecCache();
-    expect(() => approve(decider, id)).toThrow(MOVED_REASON);
-    expect(fs.existsSync(lockFile(fam.top))).toBe(false);
-    expectCancelled(id);
+    expect(lockProject(cfg, decider, 'top').status).toBe('completed');
+    expect(pin(readLockRecordAt(fam.top)!)).toBe(review.stateId);
   });
 
-  it('a second lock request for the same design returns the pending one: same id, no second record', () => {
-    const { id, requester } = requestLock();
-    const again = lockProject(cfg, requester, 'top');
-    expect(again.status).toBe('pending-approval');
-    expect(again.approval!.id).toBe(id);
-    expect(listApprovalRequests(dataDir, 'pending', 'top')).toHaveLength(1);
+  it('under an instance default of approver agent the lock needs no human, and the record names the agent, not a human', () => {
+    const { writer } = people();
+    configureInstance(cfg, MASTER, { approver: 'agent' });
+
+    const outcome = lockProject(cfg, writer, 'top', '');
+    expect(outcome.status).toBe('completed');
+    expect(outcome.lock!.lockedBy.source).toBe('agent');
+    expect(outcome.lock!.lockedVia).toContain('wr');
   });
 
-  it('a moved design cancels the stale request on a pending list, with the reason; an unmoved one stays', () => {
-    const { id } = requestLock();
-    expect(listPendingRequests(cfg, MASTER, 'top').map((r) => r.id)).toEqual([id]);
-    expect(getApprovalRequestById(dataDir, id)!.status).toBe('pending');
-    touch(fam.top, 'edited after the request');
-    expect(listPendingRequests(cfg, MASTER, 'top')).toEqual([]);
-    expectCancelled(id);
-  });
-
-  it('a moved design cancels the stale request on a status read, which returns the cancelled request', () => {
-    const { id, requester } = requestLock();
-    expect(getApprovalStatus(cfg, requester, id).status).toBe('pending');
-    touch(fam.top, 'edited after the request');
-    const read = getApprovalStatus(cfg, requester, id);
-    expect(read.status).toBe('cancelled');
-    expect(read.executionSummary).toMatch(MOVED_REASON);
-    expectCancelled(id);
-    // Asking again for the moved design makes a new request.
-    expect(lockProject(cfg, requester, 'top').approval!.id).not.toBe(id);
-  });
-
-  it('the requester can still withdraw a pending request normally', () => {
-    const { id, requester } = requestLock();
-    const withdrawn = withdrawRequest(cfg, requester, id, 'changed my mind');
-    expect(withdrawn.status).toBe('cancelled');
-    expect(withdrawn.executionSummary).toBe('withdrawn by the requester: changed my mind');
-  });
-
-  it('a direct executeApprovedLock with a stale expected identity says why, writes nothing', () => {
+  it('a direct hosted lock with a stale expected identity says why, writes nothing', () => {
     const expected = gateIdentity(cfg, 'top');
     touch(fam.top, 'edited after the identity was taken');
     expect(() => executeApprovedLock(cfg, 'top', APPROVER, expected))
-      .toThrow(/design changed since the lock was requested \(requested .*, now .*\); request the lock again\. Nothing was written/);
+      .toThrow(/design changed since it was approved \(approved .*, now .*\); approve it again, then lock\. Nothing was written/);
     expect(fs.existsSync(lockFile(fam.top))).toBe(false);
+  });
+});
+
+describe('hosted lock — the release keys a family root keeps beside its approval', () => {
+  it('records each direct project member\'s release key by its project id, on every lock, and never one below', () => {
+    lockMembers();
+    const top = executeApprovedLock(cfg, 'top', APPROVER);
+    expect(Object.keys(top.members ?? {}).sort()).toEqual(['mid', 'sib']);
+    for (const key of Object.values(top.members!)) expect(key).toMatch(/^[0-9a-f]{64}$/);
+    expect(readLockRecordAt(fam.top)!.members).toEqual(top.members);
+    // mid's own lock holds leaf's key: the whole family below is in top's key through it.
+    expect(Object.keys(readLockRecordAt(fam.mid)!.members ?? {})).toEqual(['leaf']);
+    expect(readLockRecordAt(fam.leaf)!.members).toBeUndefined();
+
+    // A member re-locked after an edit moves its key; the root's next lock writes it.
+    touch(fam.sib, 'edited after its lock');
+    executeApprovedLock(cfg, 'sib', APPROVER);
+    invalidateSpecCache();
+    const again = executeApprovedLock(cfg, 'top', APPROVER);
+    expect(again.members!.mid).toBe(top.members!.mid);
+    expect(again.members!.sib).not.toBe(top.members!.sib);
   });
 });

@@ -1,0 +1,87 @@
+id: ihost_http_portal
+name: Host HTTP Portal Interface
+description: >-
+  Public data-plane HTTP contract: the streamable MCP endpoint, liveness/readiness probes, the
+  signed diagram view, and the single-use transfer links.
+component: host_http_portal
+methods:
+  - name: handleMcpRequest
+    description: >-
+      Receive an MCP JSON-RPC request on the data plane and return the response, delegating auth,
+      scoping, and dispatch to the request orchestrator.
+    signature: 'handleMcpRequest(request: HttpRequest): HttpResponse'
+    returns: HttpResponse
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /mcp
+  - name: healthz
+    description: Liveness probe.
+    signature: 'healthz(): HttpResponse'
+    returns: HttpResponse
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /healthz
+  - name: readyz
+    description: 'Readiness probe: ready when the data directory is writable.'
+    signature: 'readyz(): HttpResponse'
+    returns: HttpResponse
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /readyz
+  - name: viewDiagram
+    description: >-
+      Serve a project's canvas HTML to a browser, authorized by a signed view token in the URL (no
+      bearer). Rejects an invalid or expired token.
+    signature: 'viewDiagram(request: HttpRequest): HttpResponse'
+    returns: HttpResponse
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /view/diagram
+  - name: downloadTransfer
+    description: >-
+      Redeem a download link: answer the kept file as an attachment with its file name, in its media
+      type (application/zip for a .waitree archive, application/yaml for a stage version bundle). No
+      bearer: the token in the path is the capability. 404 for an unknown, used or expired token or
+      a project that no longer binds; 403 when the subject that asked for it may no longer read the
+      project.
+    signature: 'downloadTransfer(request: HttpRequest): HttpResponse'
+    returns: HttpResponse
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /transfer/{token}
+  - name: uploadTransfer
+    description: >-
+      Redeem an upload link: import the raw application/zip body (bounded by the data plane's body
+      cap, 413 above it) into the link's project and answer the import result as JSON. No bearer:
+      the token in the path is the capability. 404 for an unknown, used or expired token or a
+      project that no longer binds; 403 when the subject that asked for it may no longer import; a
+      failed import answers 409 with { code: COMMIT_FAILED, cause, leftovers } and any other refusal
+      400, every path relative to the project.
+    signature: 'uploadTransfer(request: HttpRequest): HttpResponse'
+    returns: HttpResponse
+    endpoint:
+      transport: HTTP
+      method: PUT
+      path: /transfer/{token}
+  - name: uploadStageVersion
+    description: >-
+      Redeem a stage upload link: put the raw body (a stage version bundle file, bounded by the data
+      plane's body cap, 413 above it) back into the link's project's stage store, held by no stage,
+      and answer the version's record as JSON. No bearer: the token in the path is the capability.
+      404 for an unknown, used or expired token (a tree upload link included) or a project that no
+      longer binds; 403 when the subject that asked for it may no longer import stage versions; any
+      refusal of the import itself 400.
+    signature: 'uploadStageVersion(request: HttpRequest): HttpResponse'
+    returns: HttpResponse
+    endpoint:
+      transport: HTTP
+      method: PUT
+      path: /transfer/stage/{token}
+status: complete
+createdAt: '2026-07-04T12:49:28.895Z'
+updatedAt: '2026-12-19T11:31:29.495Z'

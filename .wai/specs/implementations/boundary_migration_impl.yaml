@@ -18,58 +18,75 @@ methods:
           else
         type: local
       - stepNumber: 2
+        description: >-
+          For a PROJECT member that is present, with it bound, read which of its stages above dev
+          hold a version now (its stage store's records, or, when its stages are git branches, each
+          stage branch, fetched from origin first, carrying its lock record); any is stages-held,
+          naming each stage, since folding it in ends the boundary that released them; a read that
+          fails (a fetch offline or without an origin) is stages-unread, naming the stage branch:
+          its released stages could not be read, so nothing is assumed of them; restore the binding
+          (a part has no stages of its own)
+        type: call
+        targetComponent: migration_core_adapter
+        targetMethod: heldStages
+      - stepNumber: 3
         description: Is there a member to fold in?
         type: branch
         condition: a refusal was recorded
-        onFalseStep: 4
-      - stepNumber: 3
+        onFalseStep: 5
+      - stepNumber: 4
         description: Answer the refusals
         type: return
         outcome: refused plan
-      - stepNumber: 4
+      - stepNumber: 5
         label: consumers
         description: >-
           From the graph's cross-project references, collect every family project other than the
           bound one that consumes the member (the member's own members included), each with the
           public names it uses; one out of reach is family-partial
         type: local
-      - stepNumber: 5
+      - stepNumber: 6
         description: Read the member's resolved export table
         type: call
         targetComponent: migration_core_adapter
         targetMethod: resolveProjectExports
-      - stepNumber: 6
+      - stepNumber: 7
         description: Read the bound project's resolved export table
         type: call
         targetComponent: migration_core_adapter
         targetMethod: resolveProjectExports
-      - stepNumber: 7
+      - stepNumber: 8
         description: >-
           Complete the destination's exports with every public name a consumer uses; a name the
           bound project already exports for another target is name-collision
         type: local
-      - stepNumber: 8
+      - stepNumber: 9
         description: >-
           With the member bound, read its configuration for the externals the bound project will
-          carry (to pin there); restore the binding
+          carry; restore the binding
         type: call
         targetComponent: migration_core_adapter
         targetMethod: loadProjectConfig
-      - stepNumber: 9
+      - stepNumber: 10
         description: >-
           Plan each consumer's edits: one that already declares an alias for the bound project gets
           its `member::name` references respelled to that alias at their positions (from the graph's
-          authoredReferences), the member alias's `use` merged into it, and the member external and
-          pin removed; any other gets its external repointed at the bound project's id (a source
-          path re-expressed) and re-pinned, with a note that the pin will read drifted — and, when
-          the bound project (or the member it takes in) uses that consumer, a note that the two now
-          depend on each other in a loop (PROJECT_DEPENDENCY_CYCLE), with the uses that close it and
-          the exits (move what the consumer uses into it, or demote it first). A project member in a
-          `../` sibling checkout is demoted in place and moved in as the part it became. Plan the
-          core's internalize with the completed destination, and the carried externals pinned in the
-          bound project
+          authoredReferences, a contract's implements entry and a component's setting types,
+          settings[].type, among the positions), each edit naming the kind of the spec that holds
+          the reference, read off its position by the position-to-kind table (KINDS_AT): a `type`
+          position is held by an interface, a type, an implementation or a component (a component's
+          settings[].type), so a setting type's reference is written back to its component; the
+          member alias's `use` merged into it, and the member external removed; any other gets its
+          external repointed at the bound project's id (a source path re-expressed; a path external
+          stays unpinned, being read live), and — when the bound project (or the member it takes in)
+          uses that consumer — a note that the two now depend on each other in a loop
+          (PROJECT_DEPENDENCY_CYCLE), with the uses that close it and the exits (move what the
+          consumer uses into it, or demote it first). A project member in a `../` sibling checkout
+          is demoted in place and moved in as the part it became. Plan the core's internalize with
+          the completed destination, and the carried externals declared in the bound project, pinned
+          only when git or hosted and owed
         type: local
-      - stepNumber: 10
+      - stepNumber: 11
         description: Answer the plan
         type: return
         outcome: the internalize plan
@@ -127,34 +144,46 @@ methods:
         targetMethod: resolveProjectExports
       - stepNumber: 9
         description: >-
+          For each component a moved component names outside the moved subtree — in dependsOn, owns,
+          a dispatch binding, a call, or a contract's local implements entry — read the resolved
+          export table of that component's subsystem
+        type: call
+        targetComponent: migration_core_adapter
+        targetMethod: resolveSubsystemExports
+      - stepNumber: 10
+        description: >-
           From the graph, find each reference of the moved subtree back into the bound project at a
           component whose subsystem does not publish it: externalize-refused, naming it — publishing
-          is a design decision to make first
+          is a design decision to make first. A contract's implements entry is such a reference too,
+          and only an abstraction its subsystem exports with role implement may be named across the
+          boundary (as `alias::name`): any other is externalize-refused, naming the entry and the
+          abstraction
         type: local
-      - stepNumber: 10
+      - stepNumber: 11
         description: >-
           Check every other family project consuming the bound project: each public name it uses
           that the moved subsystem realizes must stay exported through the bound project's
           re-pointed re-exports; one that would not is externalize-refused. Nothing is planned for
           them: the names they use do not move (externalize-updates-siblings)
         type: local
-      - stepNumber: 11
+      - stepNumber: 12
         description: >-
-          As a project: under each family project that pins the bound project, read its externals'
-          status; a pin whose every use is unchanged is re-pinned after the move, one already broken
+          As a project: under each family project that consumes the bound project, read its
+          externals' status: a use that stays valid needs nothing after the move, one already broken
           is left with a note
         type: call
         targetComponent: migration_surfaces_adapter
         targetMethod: getExternalsStatus
-      - stepNumber: 12
-        description: >-
-          Plan the core's externalize, the new member's externals pinned in the member — its
-          external for the bound project, and one for every other project its moved specs name
-          through the bound project's members or externals, which the core declares — and the re-pin
-          of each family consumer read intact. The references the move respells and the externals it
-          declares are listed when the plan is rehearsed, from what the core answers
-        type: local
       - stepNumber: 13
+        description: >-
+          Plan the core's externalize, the new member's externals declared in the member — its
+          external for the bound project, written with its source path (`source: { path: <relative>
+          }`) and never pinned, and one for every other project its moved specs name through the
+          bound project's members or externals, which the core declares, pinned only when git or
+          hosted and owed. The references the move respells and the externals it declares are listed
+          when the plan is rehearsed, from what the core answers
+        type: local
+      - stepNumber: 14
         description: Answer the plan
         type: return
         outcome: the externalize plan
@@ -167,7 +196,7 @@ methods:
         description: Which verb?
         type: branch
         condition: plan.request.verb is internalize
-        onFalseStep: 11
+        onFalseStep: 10
       - stepNumber: 3
         description: >-
           Bind the rehearsal's top root and respell each consumer's planned references, while the
@@ -191,39 +220,35 @@ methods:
         targetComponent: migration_core_adapter
         targetMethod: importNames
       - stepNumber: 6
-        description: Remove that consumer's pin of the member alias
-        type: call
-        targetComponent: migration_surfaces_adapter
-        targetMethod: unpin
-      - stepNumber: 7
         description: Remove that consumer's member external
         type: call
         targetComponent: migration_core_adapter
         targetMethod: removeExternal
-      - stepNumber: 8
+      - stepNumber: 7
         description: >-
           For each other consumer, bind its rehearsal root and repoint its external at the bound
           project's id
         type: call
         targetComponent: migration_core_adapter
         targetMethod: repointExternal
-      - stepNumber: 9
+      - stepNumber: 8
         description: >-
-          Last, pin what changed producer: each repointed consumer's external under its binding, and
-          the carried externals under the bound project's
+          Last, pin only what is owed: a git or hosted external this migration repointed or carried
+          that is unpinned or whose uses go beyond its pin, under its binding. A path external (a
+          sibling project in a folder) is read live as a node of the scan and is never pinned
         type: call
         targetComponent: migration_surfaces_adapter
         targetMethod: pinExternals
-      - stepNumber: 10
+      - stepNumber: 9
         description: Internalize written
         type: jump
-        toStep: 21
-      - stepNumber: 11
+        toStep: 19
+      - stepNumber: 10
         description: Externalize, or a composition verb?
         type: branch
         condition: plan.request.verb is externalize
-        onFalseStep: 15
-      - stepNumber: 12
+        onFalseStep: 14
+      - stepNumber: 11
         label: externalize
         description: >-
           Bind the bound project's rehearsal root and externalize the subsystem — into a part, or
@@ -236,25 +261,26 @@ methods:
         type: call
         targetComponent: migration_core_adapter
         targetMethod: externalizeSubsystem
-      - stepNumber: 13
+      - stepNumber: 12
         description: >-
-          For an externalize as project, bind the new member's rehearsal root and pin its external
-          for the bound project, then re-pin each family consumer the plan read intact; a part needs
-          no pin
+          For an externalize as project, the new member's external for the bound project was written
+          with its source path (a path external, read live, never pinned); bind the new member's
+          rehearsal root and pin only a git or hosted external it declares that is owed a pin. A
+          part needs no pin, and a member is never pinned by the bound project
         type: call
         targetComponent: migration_surfaces_adapter
         targetMethod: pinExternals
-      - stepNumber: 14
+      - stepNumber: 13
         description: Externalize written
         type: jump
-        toStep: 21
-      - stepNumber: 15
+        toStep: 19
+      - stepNumber: 14
         label: promote-or-demote
         description: Promote or demote?
         type: branch
         condition: plan.request.verb is promote
-        onFalseStep: 19
-      - stepNumber: 16
+        onFalseStep: 18
+      - stepNumber: 15
         description: >-
           Bind the bound project's rehearsal root and promote the part in place; a core refusal
           propagates. Record what the core answers — each respelled reference, export and re-pointed
@@ -265,19 +291,20 @@ methods:
         type: call
         targetComponent: migration_core_adapter
         targetMethod: promoteMember
-      - stepNumber: 17
+      - stepNumber: 16
         description: >-
-          Pin LAST, on both sides: the new project's external for the bound project under its
-          binding, the bound project's pin of the new member under its own, and each family consumer
-          the plan read intact re-pinned under its own
+          Pin last, and only what is owed: a git or hosted external the promote declared that is
+          unpinned or used beyond its pin. The new project's external for the bound project is a
+          path external written with its source path, read live and never pinned, and the bound
+          project records nothing about the new member: its own committed lock answers for it
         type: call
         targetComponent: migration_surfaces_adapter
         targetMethod: pinExternals
-      - stepNumber: 18
+      - stepNumber: 17
         description: Promote written
         type: jump
-        toStep: 21
-      - stepNumber: 19
+        toStep: 19
+      - stepNumber: 18
         label: demote
         description: >-
           Bind the bound project's rehearsal root and demote the member in place with the plan's
@@ -287,14 +314,7 @@ methods:
         type: call
         targetComponent: migration_core_adapter
         targetMethod: demoteMember
-      - stepNumber: 20
-        description: >-
-          Remove the bound project's pin of the member: a part is not pinned, its specs are the
-          project's own
-        type: call
-        targetComponent: migration_surfaces_adapter
-        targetMethod: unpin
-      - stepNumber: 21
+      - stepNumber: 19
         label: restore
         description: Restore the caller's binding
         type: local
@@ -313,12 +333,13 @@ methods:
       - stepNumber: 3
         description: >-
           From the graph, collect what crosses the would-be boundary: each reference between the
-          part's specs and the rest of the bound project, with the component's subsystem export (one
-          not published is externalize-refused), and each trustedLink joining a part subsystem and
-          another (trusted-link-crosses); the new id against every family project's id and the bound
-          project's aliases (id-collision, alias-taken); every other family project's used names
-          realized in the part, which must stay exported through the re-pointed re-exports
-          (externalize-updates-siblings)
+          part's specs and the rest of the bound project, a contract's local implements entry among
+          them, with the component's subsystem export (one not published is externalize-refused, and
+          an implemented abstraction not exported with role implement is externalize-refused naming
+          it), and each trustedLink joining a part subsystem and another (trusted-link-crosses); the
+          new id against every family project's id and the bound project's aliases (id-collision,
+          alias-taken); every other family project's used names realized in the part, which must
+          stay exported through the re-pointed re-exports (externalize-updates-siblings)
         type: local
       - stepNumber: 4
         description: >-
@@ -338,28 +359,28 @@ methods:
         outcome: refused plan
       - stepNumber: 7
         description: >-
-          Under each family project that pins the bound project, read its externals' status: a pin
-          whose every use is unchanged is re-pinned after the promote (its names only moved
-          location, which re-pinning alone answers); one already broken is left as it is, with a
-          note, so a migration never launders a real incompatibility
+          Under each family project that consumes the bound project, read its externals' status: a
+          use that stays valid needs nothing after the promote (its names only moved location), one
+          already broken is left as it is, with a note, so a migration never launders a real
+          incompatibility
         type: call
         targetComponent: migration_surfaces_adapter
         targetMethod: getExternalsStatus
       - stepNumber: 8
         description: >-
-          Plan the core's promote with the id, then the pins: the new project's externals (for the
-          bound project, and for every other project its specs name, which the core declares), and
-          the re-pin of each family consumer read intact; for a part in a sibling checkout, note
-          that files are all-or-nothing and commits one per repository — the new project is then a
-          sibling member composed live like a contained one, never pinned (round 8); the bound
-          project to re-lock and the new project to lock for the first time. The references the
-          promote respells are listed when the plan is rehearsed, from what the core answers
+          Plan the core's promote with the id, then the new project's externals (for the bound
+          project, written with its source path and never pinned, and for every other project its
+          specs name, which the core declares, pinned only when git or hosted and owed); for a part
+          in a sibling checkout, note that files are all-or-nothing and commits one per repository —
+          the new project is then a sibling member composed live like a contained one, never pinned;
+          the bound project to re-lock and the new project to lock for the first time. The
+          references the promote respells are listed when the plan is rehearsed, from what the core
+          answers
         type: local
       - stepNumber: 9
         description: Answer the plan
         type: return
         outcome: the promote plan
-    detail: full
   - name: planDemote
     narrative:
       - stepNumber: 1
@@ -383,36 +404,47 @@ methods:
         targetComponent: migration_core_adapter
         targetMethod: loadProjectConfig
       - stepNumber: 4
+        description: >-
+          With the member bound, read which of its stages above dev hold a version now (its stage
+          store's records, or, when its stages are git branches, each stage branch, fetched from
+          origin first, carrying its lock record); any is stages-held, naming each stage: a released
+          version stays with the project that released it, so the member keeps its boundary while
+          one is held; a read that fails (a fetch offline or without an origin) is stages-unread,
+          naming the stage branch: its released stages could not be read, so nothing is assumed of
+          them; restore the binding
+        type: call
+        targetComponent: migration_core_adapter
+        targetMethod: heldStages
+      - stepNumber: 5
         description: Can it be demoted?
         type: branch
         condition: a refusal was recorded
-        onFalseStep: 6
-      - stepNumber: 5
+        onFalseStep: 7
+      - stepNumber: 6
         description: Answer the refusals
         type: return
         outcome: refused plan
-      - stepNumber: 6
+      - stepNumber: 7
         description: >-
           Plan the core's demote with the destination; name, as an edit each for confirmation, every
           L0 export entry of the bound project the demote removes (audience project, naming a target
           only the member used — read from the member's references back into the bound project and
-          the bound project's export table — hand-written ones included); plan the removal of the
-          bound project's pin of the member (one an earlier release took of a sibling); for a member
+          the bound project's export table — hand-written ones included); drop any leftover pin of
+          the member an earlier release took of a sibling (members are not pinned now); for a member
           in a sibling checkout, note that files are all-or-nothing and commits one per repository;
           the bound project to re-lock, the member's lock listed as ended
         type: local
-      - stepNumber: 7
+      - stepNumber: 8
         description: >-
           Check whether the member holds its own approval, which ends with its boundary, so the plan
           can say its lock is deleted
         type: call
         targetComponent: migration_core_adapter
         targetMethod: approvalRecord
-      - stepNumber: 8
+      - stepNumber: 9
         description: Answer the plan
         type: return
         outcome: the demote plan
-    detail: full
   - name: plan
     narrative:
       - stepNumber: 1
@@ -469,7 +501,6 @@ methods:
         description: Answer the verb's plan
         type: return
         outcome: MigrationPlan
-    detail: full
 status: complete
 createdAt: '2026-09-30T20:35:23.802Z'
-updatedAt: '2026-10-20T21:40:34.585Z'
+updatedAt: '2026-12-19T17:22:24.441Z'

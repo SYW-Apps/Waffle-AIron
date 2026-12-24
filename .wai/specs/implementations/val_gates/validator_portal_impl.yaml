@@ -1,0 +1,272 @@
+id: validator_portal_impl
+name: Validator Portal Implementation
+description: Concrete implementation forwarding portal requests to spec validator.
+contract: ivalidator_portal
+sourcePath: src/core/validation.ts
+simPath: tests/core/validation.test.ts
+methods:
+  - name: validateProject
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Forward validateProject to the validation memo, which answers the last identical run while
+          nothing the gate reads has changed and otherwise runs the spec validator
+        type: call
+        targetComponent: validation_memo
+        targetMethod: validateProject
+  - name: validateRegistry
+    narrative:
+      - stepNumber: 1
+        description: Forward validateRegistry call to spec validator
+        type: call
+        targetComponent: spec_validator
+        targetMethod: validateRegistry
+  - name: validateProjectConfig
+    narrative:
+      - stepNumber: 1
+        description: Forward validateProjectConfig call to spec validator
+        type: call
+        targetComponent: spec_validator
+        targetMethod: validateProjectConfig
+  - name: validateAsComplete
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Forward the as-complete validation to the validation memo, which answers the last
+          identical as-complete run while nothing the gate reads has changed and otherwise runs the
+          spec validator
+        type: call
+        targetComponent: validation_memo
+        targetMethod: validateAsComplete
+  - name: listRules
+    narrative:
+      - stepNumber: 1
+        description: Forward to the spec validator to compose and return the active rule set.
+        type: call
+        targetComponent: spec_validator
+        targetMethod: listRules
+  - name: validateComponentCandidate
+    narrative:
+      - stepNumber: 1
+        description: Forward the candidate check to the spec validator
+        type: call
+        targetComponent: spec_validator
+        targetMethod: validateComponentCandidate
+  - name: computeApprovalId
+    narrative:
+      - stepNumber: 1
+        description: Forward the gate identity computation to the spec validator
+        type: call
+        targetComponent: spec_validator
+        targetMethod: computeApprovalId
+    symbol: computeApprovalId
+  - name: findTestsReferencing
+    narrative:
+      - stepNumber: 1
+        description: Forward to the validator's test search
+        type: call
+        targetComponent: spec_validator
+        targetMethod: findTestsReferencing
+  - name: builtinProfileIds
+    narrative:
+      - stepNumber: 1
+        description: Forward to the spec validator
+        type: call
+        targetComponent: spec_validator
+        targetMethod: builtinProfileIds
+  - name: builtinProjectKinds
+    narrative:
+      - stepNumber: 1
+        description: Forward to the spec validator
+        type: call
+        targetComponent: spec_validator
+        targetMethod: builtinProjectKinds
+  - name: validateFamily
+    narrative:
+      - stepNumber: 1
+        description: Forward validateFamily to the family validator's run
+        type: call
+        targetComponent: family_validator
+        targetMethod: run
+  - name: measurePackImpact
+    narrative:
+      - stepNumber: 1
+        description: Forward measurePackImpact to the pack impact workflow
+        type: call
+        targetComponent: pack_impact
+        targetMethod: measure
+  - name: measurePackDoctrine
+    narrative:
+      - stepNumber: 1
+        description: Forward measurePackDoctrine to the pack impact workflow
+        type: call
+        targetComponent: pack_impact
+        targetMethod: doctrine
+  - name: familyApprovals
+    narrative:
+      - stepNumber: 1
+        description: Forward to the family validator's pin tree
+        type: call
+        targetComponent: family_validator
+        targetMethod: approvals
+  - name: familyRelations
+    narrative:
+      - stepNumber: 1
+        description: Forward to the family validator's relation health
+        type: call
+        targetComponent: family_validator
+        targetMethod: relations
+  - name: adviseExternals
+    narrative:
+      - stepNumber: 1
+        description: Forward adviseExternals to the family validator's advisory pass
+        type: call
+        targetComponent: family_validator
+        targetMethod: advise
+  - name: reachModel
+    narrative:
+      - stepNumber: 1
+        description: Forward to the family validator's reach model
+        type: call
+        targetComponent: family_validator
+        targetMethod: reachModel
+  - name: unpinnedExternals
+    narrative:
+      - stepNumber: 1
+        description: Forward to the family validator
+        type: call
+        targetComponent: family_validator
+        targetMethod: unpinned
+  - name: unrecordedExternalUses
+    narrative:
+      - stepNumber: 1
+        description: Forward to the family validator
+        type: call
+        targetComponent: family_validator
+        targetMethod: unrecorded
+  - name: implementsProblem
+    narrative:
+      - stepNumber: 1
+        description: Forward to the family validator
+        type: call
+        targetComponent: family_validator
+        targetMethod: implementsProblem
+  - name: introducedFindings
+    narrative:
+      - stepNumber: 1
+        description: Forward the in-tree candidate judgement to the spec validator
+        type: call
+        targetComponent: spec_validator
+        targetMethod: introducedFindings
+  - name: searchSpecs
+    narrative:
+      - stepNumber: 1
+        description: Forward searchSpecs to the spec search
+        type: call
+        targetComponent: spec_search
+        targetMethod: find
+  - name: findReferences
+    narrative:
+      - stepNumber: 1
+        description: Forward findReferences to the reference finder
+        type: call
+        targetComponent: reference_finder
+        targetMethod: collect
+  - name: adviseNetwork
+    sourcePath: src/core/validation.ts
+    narrative:
+      - stepNumber: 1
+        description: Forward adviseNetwork to the family validator's advisory network pass
+        type: call
+        targetComponent: family_validator
+        targetMethod: adviseNetwork
+    symbol: adviseNetwork
+  - name: validateProjectAsync
+    narrative:
+      - stepNumber: 1
+        description: Run the owner's gate on the validation thread
+        type: call
+        targetComponent: validation_runner
+        targetMethod: run
+      - stepNumber: 2
+        description: Answer its result
+        type: return
+        outcome: the gate's result
+  - name: validateAsCompleteAsync
+    narrative:
+      - stepNumber: 1
+        description: Run the as-complete gate on the validation thread
+        type: call
+        targetComponent: validation_runner
+        targetMethod: run
+      - stepNumber: 2
+        description: Answer its result
+        type: return
+        outcome: the gate's result
+  - name: warm
+    narrative:
+      - stepNumber: 1
+        description: Start the as-complete gate on the validation thread without waiting, ignoring a failure
+        type: call
+        targetComponent: validation_runner
+        targetMethod: run
+        detach: true
+      - stepNumber: 2
+        description: Start the owner's gate after it without waiting, ignoring a failure
+        type: call
+        targetComponent: validation_runner
+        targetMethod: run
+        detach: true
+      - stepNumber: 3
+        description: Answer at once
+        type: return
+        outcome: started
+  - name: stopBackground
+    narrative:
+      - stepNumber: 1
+        description: Stop the validation thread
+        type: call
+        targetComponent: validation_runner
+        targetMethod: stop
+      - stepNumber: 2
+        description: Answer
+        type: return
+        outcome: stopped
+  - name: resolvedPacks
+    narrative:
+      - stepNumber: 1
+        description: Forward to the spec validator
+        type: call
+        targetComponent: spec_validator
+        targetMethod: resolvedPacks
+  - name: stageCheck
+    narrative:
+      - stepNumber: 1
+        description: Forward to the promotion gate
+        type: call
+        targetComponent: promotion_gate
+        targetMethod: check
+  - name: stageVersions
+    narrative:
+      - stepNumber: 1
+        description: Forward to the stage gate
+        type: call
+        targetComponent: stage_gate
+        targetMethod: versions
+  - name: stageProducerVersions
+    narrative:
+      - stepNumber: 1
+        description: Forward to the stage gate, with `offline`
+        type: call
+        targetComponent: stage_gate
+        targetMethod: producerVersions
+  - name: stagePromote
+    narrative:
+      - stepNumber: 1
+        description: Forward to the promotion gate
+        type: call
+        targetComponent: promotion_gate
+        targetMethod: promote
+status: complete
+createdAt: '2026-06-19T12:00:00Z'
+updatedAt: '2026-12-19T02:44:21.144Z'

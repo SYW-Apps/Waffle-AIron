@@ -40,3 +40,39 @@ export class AdminAuthError extends Error {
     this.name = 'AdminAuthError';
   }
 }
+
+/** The identity provider refused a refresh (invalid_grant / unauthorized_client): it no
+ *  longer vouches for the user, which ends the session. Any other failure of a
+ *  refresh is a transient WaironError and does not. */
+export class ProviderGrantRefused extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ProviderGrantRefused';
+  }
+}
+
+/**
+ * The structured content of a staged-tree commit failure — { code:
+ * COMMIT_FAILED, cause, leftovers } — or undefined for any other error.
+ * Matched by name, as the web plane matches LockRefusedError, so a plane
+ * takes no edge onto the core's tree transfer.
+ */
+export function commitFailureContent(err: unknown): Record<string, unknown> | undefined {
+  if (!(err instanceof Error) || err.name !== 'CommitFailure') return undefined;
+  const failure = err as Error & { cause?: unknown; leftovers?: unknown };
+  const cause = failure.cause instanceof Error ? failure.cause.message : String(failure.cause ?? err.message);
+  const leftovers = Array.isArray(failure.leftovers) ? failure.leftovers.map(String) : [];
+  return { code: 'COMMIT_FAILED', cause, leftovers };
+}
+
+/**
+ * Raised when a transfer link cannot be redeemed because no such link stands
+ * (unknown, used or expired) or its project no longer binds (maps to 404). The
+ * message never says which.
+ */
+export class TransferLinkNotFoundError extends Error {
+  constructor() {
+    super('no such transfer link');
+    this.name = 'TransferLinkNotFoundError';
+  }
+}

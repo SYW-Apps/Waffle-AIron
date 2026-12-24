@@ -1,0 +1,83 @@
+id: host_http_portal_impl
+name: Host HTTP Portal Implementation
+description: >-
+  Data-plane HTTP boundary: routes /mcp to the request orchestrator, answers the health probes, the
+  signed diagram view and the transfer links.
+contract: ihost_http_portal
+sourcePath: src/server/http.ts
+router: routeData
+methods:
+  - name: handleMcpRequest
+    narrative:
+      - stepNumber: 1
+        description: Delegate the MCP request to the host request orchestrator
+        type: call
+        targetComponent: host_request_orchestrator
+        targetMethod: handle
+  - name: healthz
+    narrative:
+      - stepNumber: 1
+        description: Return a 200 liveness response
+        type: local
+    symbol: /healthz
+  - name: readyz
+    narrative:
+      - stepNumber: 1
+        description: Ask the host server whether the instance can serve
+        type: call
+        targetComponent: host_server
+        targetMethod: isReady
+      - stepNumber: 2
+        description: Report ready (200) when it can, else 503
+        type: local
+    symbol: /readyz
+  - name: viewDiagram
+    narrative:
+      - stepNumber: 1
+        description: Delegate the signed view request to the request orchestrator
+        type: call
+        targetComponent: host_request_orchestrator
+        targetMethod: viewDiagram
+    symbol: /view/diagram
+  - name: downloadTransfer
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Redeem the token from the path through the transfer link orchestrator; answer the kept
+          file as an attachment in the media type it answers, a not-found refusal as 404 and a
+          forbidden one as 403
+        type: call
+        targetComponent: transfer_link_orchestrator
+        targetMethod: redeemDownload
+    symbol: /transfer/{token}
+  - name: uploadTransfer
+    narrative:
+      - stepNumber: 1
+        description: Read the raw body under the data plane's body cap (413 above it)
+        type: local
+      - stepNumber: 2
+        description: >-
+          Redeem the token from the path with the body through the transfer link orchestrator;
+          answer the import result as JSON, a not-found refusal as 404, a forbidden one as 403, a
+          CommitFailure as 409 with its cause and leftovers, any other failure as 400
+        type: call
+        targetComponent: transfer_link_orchestrator
+        targetMethod: redeemUpload
+    symbol: /transfer/{token}
+  - name: uploadStageVersion
+    narrative:
+      - stepNumber: 1
+        description: Read the raw body under the data plane's body cap (413 above it)
+        type: local
+      - stepNumber: 2
+        description: >-
+          Redeem the token from the path with the body through the transfer link orchestrator;
+          answer the version's record as JSON, a not-found refusal as 404, a forbidden one as 403,
+          any other failure as 400
+        type: call
+        targetComponent: transfer_link_orchestrator
+        targetMethod: redeemStageUpload
+    symbol: /transfer/stage/{token}
+status: complete
+createdAt: '2026-07-04T12:53:08.334Z'
+updatedAt: '2026-12-19T11:18:21.219Z'

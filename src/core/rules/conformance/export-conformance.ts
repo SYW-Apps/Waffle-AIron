@@ -1,5 +1,7 @@
-import { defaultConformanceTier, importBindingOf, pathKey, resolveImport, routerLinkage, type ClassMemberFact, type FunctionBodyFact, type ResolvedCallFact, type SourceFileFacts } from '../../../models/index.js';
+import { defaultConformanceTier, importBindingOf, pathKey, resolveImport, routerLinkage, siblingIndex, type ClassMemberFact, type FunctionBodyFact, type ResolvedCallFact, type SourceFileFacts } from '../../../models/index.js';
 import { RuleContext, SddRule } from '../types.js';
+import { declaringShapeNames } from '../read-model.js';
+import { codeNamesAt, contractMethodsByCodeName, implementationTargetLanguage, methodAnchorAt, siblingsIn } from '../read-model.js';
 
 /** The bodies a file holds under a name, each with the class or object literal it is a member of. */
 function ownBodies(facts: SourceFileFacts, name: string): FunctionBodyFact[] {
@@ -143,7 +145,7 @@ export const exportConformanceRule: SddRule = {
   name: 'export-conformance',
   judges: 'code',
   description:
-    "Code-to-contract for the SURFACE: does this file publish anything the components it realizes never promised, that another component then takes? The rest of the conformance set reads contract-to-code (it asks whether the code holds what a spec claims), so a file could export whatever it liked under a component's name and nothing looked. That is one half of the same hole as a contract promising a parameter it never passes. A method's `exportedVia` names the export a consumer imports to REACH it: the value that composes it, which `symbol` cannot name because `symbol` names the function inside. A Portal implementation's `router` names the entry whatever serves the Portal calls to hand it its requests — in the Portal's own files, or, written `<module>#<name>`, in the module it names, which must export that name (a module named alone must be on disk); an entry that is a class's method is written `Class.method` (`<module>#Class.method` in another module), and the class is then the export, which must hold the method. Both are declared publication, and a declared handle the file does not actually export is itself a finding, so naming one can never become a free-text suppression. Both questions are asked only of a file read at exact grade, and a taker counts only when its own import specifier resolves to the file it is accused of taking from: below that nothing separates an export from a mention, or a shared word from a shared module. A taker inside the owns fence is no crossing: a pattern constructs the blocks it owns, so the owner's file, or another member of the same pattern, importing a member's class is the owns relation made real. Nor is a declared dependent taking a class that realizes the component it depends on (a class holding one of its modelled methods): constructing it, or receiving it injected under its class (a decorator-metadata token), is the dependsOn edge made real. Taken by a component with no such dependency it still crosses, an owned member's class above all. And the surface no taker reveals: a public method of a component's REALIZING class — a class holding one of its modelled methods — or a function its realizing file exports, that no contract of the components the file realizes declares (nor a `symbol`, `exportedVia`, `router` or type of it) and that NOTHING in the project uses — no call or reference in its own file, no use in another analyzed file, no use in a project file the run did not analyze (its tests, a composition root) — is UNDECLARED_PUBLIC_MEMBER: a verb the code added that no design, brief or caller explains. A use is a use of THAT declaration: where the type checker read the using file, a call or reference counts only when the checker lands it on the declaration itself (or on a class realizing it), or lands it nowhere it can name under its name, and an import of the name from its file counts — a same-named method of another class, the way a verb removed from the design survives beside the method it forwarded to, is no use; a file the run did not analyze is read the same way when the checker read it, by its calls, its references and the names it imports from the file, and adds nothing when its imports reach none of the run's files; where no checker read it, any name the file writes counts. A re-export, named or star, is publication, never a use: the name is used only when what the barrel publishes it as is. Used, it is the module's factoring (a helper the class calls, a facade forwarding to it, a function its tests import), or, taken by another component, UNDECLARED_EXPORT. Exempt: constructors, accessors and fields, static, private, protected, #private and underscore-prefixed members, an `override`, a computed name, a language protocol or framework lifecycle hook (toString, toJSON, then, render, connectedCallback, componentDidMount, ngOnInit, onModuleInit and their kin), a Python dunder, test files, and an implementation whose conformance dial is off. Read at exact grade, or by a reader that reads class members (Python, where a leading underscore is private). An exported CLASS is judged the same way: a top-level class the realizing file exports beside the classes realizing a component, that no contract or type declares and that nothing uses — its own file naming it nowhere outside its own declaration (constructed, extended, annotated with, tested by instanceof or isinstance, passed on: source_file_facts.classReferences), no other analyzed file naming it, no identifier of a file the run did not analyze, no re-export of it whose published name is used — is UNDECLARED_PUBLIC_MEMBER too; its own methods naming it (a static factory) are no use. The finding names the files that took each name as well as the one publishing it: an import that no declared relation justifies is UNDECLARED_DEPENDENCY on the importer besides, a different fact — who reached across, where this is what crossed.",
+    "Code-to-contract for the SURFACE: does this file publish anything the components it realizes never promised, that another component then takes? The rest of the conformance set reads contract-to-code (it asks whether the code holds what a spec claims), so a file could export whatever it liked under a component's name and nothing looked. That is one half of the same hole as a contract promising a parameter it never passes. A method's `exportedVia` names the export a consumer imports to REACH it: the value that composes it, which `symbol` cannot name because `symbol` names the function inside. A Portal implementation's `router` names the entry whatever serves the Portal calls to hand it its requests — in the Portal's own files, or, written `<module>#<name>`, in the module it names, which must export that name (a module named alone must be on disk); an entry that is a class's method is written `Class.method` (`<module>#Class.method` in another module), and the class is then the export, which must hold the method. Both are declared publication, and a declared handle the file does not actually export is itself a finding, so naming one can never become a free-text suppression. Both questions are asked only of a file read at exact grade, and a taker counts only when its own import specifier resolves to the file it is accused of taking from: below that nothing separates an export from a mention, or a shared word from a shared module. A taker inside the owns fence is no crossing: a pattern constructs the blocks it owns, so the owner's file, or another member of the same pattern, importing a member's class is the owns relation made real. Nor is a declared dependent taking a class that realizes the component it depends on (a class holding one of its modelled methods): constructing it, or receiving it injected under its class (a decorator-metadata token), is the dependsOn edge made real. Taken by a component with no such dependency it still crosses, an owned member's class above all. And the surface no taker reveals: a public method of a component's REALIZING class — a class holding one of its modelled methods — or a function its realizing file exports, that no contract of the components the file realizes declares (nor a `symbol`, `exportedVia`, `router` or type of it) and that NOTHING in the project uses — no call or reference in its own file, no use in another analyzed file, no use in a project file the run did not analyze (its tests, a composition root) — is UNDECLARED_PUBLIC_MEMBER: a verb the code added that no design, brief or caller explains. A use is a use of THAT declaration: where the type checker read the using file, a call or reference counts only when the checker lands it on the declaration itself (or on a class realizing it), or lands it nowhere it can name under its name, and an import of the name from its file counts — a same-named method of another class, the way a verb removed from the design survives beside the method it forwarded to, is no use; a file the run did not analyze is read the same way when the checker read it, by its calls, its references and the names it imports from the file, and adds nothing when its imports reach none of the run's files; where no checker read it, any name the file writes counts. A re-export, named or star, is publication, never a use: the name is used only when what the barrel publishes it as is. Used, it is the module's factoring (a helper the class calls, a facade forwarding to it, a function its tests import), or, taken by another component, UNDECLARED_EXPORT. Exempt: constructors, accessors and fields, static, private, protected, #private and underscore-prefixed members, an `override`, a computed name, a language protocol or framework lifecycle hook (toString, toJSON, then, render, connectedCallback, componentDidMount, ngOnInit, onModuleInit and their kin), a Python dunder, test files, and an implementation whose conformance dial is off. Read at exact grade, or by a reader that reads class members (Python, where a leading underscore is private). An exported CLASS is judged the same way: a top-level class the realizing file exports beside the classes realizing a component, that no contract or type declares and that nothing uses — its own file naming it nowhere outside its own declaration (constructed, extended, annotated with, tested by instanceof or isinstance, passed on: source_file_facts.classReferences), no other analyzed file naming it, no identifier of a file the run did not analyze, no re-export of it whose published name is used — is UNDECLARED_PUBLIC_MEMBER too; its own methods naming it (a static factory) are no use. The finding names the files that took each name as well as the one publishing it: an import that no declared relation justifies is UNDECLARED_DEPENDENCY on the importer besides, a different fact — who reached across, where this is what crossed. The declaration that realizes an abstraction — the interface, trait, Protocol or abstract class holding its methods, whatever constructor, helpers or default bodies the class also holds, the same shape param-conformance reads — is promised surface of that abstraction's file: never UNDECLARED_EXPORT or UNDECLARED_PUBLIC_MEMBER, whoever takes it (implementers, callers, a composition root); but a member of it every implementer owes (an interface, trait or Protocol member, an abstract method) that no contract method of the abstraction names is UNDECLARED_PUBLIC_MEMBER, used or not: surface every implementer must realize and no design names.",
   codes: [
     {
       code: 'UNDECLARED_PUBLIC_MEMBER',
@@ -188,14 +190,26 @@ export const exportConformanceRule: SddRule = {
 
     for (const file of realization.paths) {
       for (const component of realization.componentsAt(file)) {
-        // The contracts: every method the design declares on this component.
-        for (const method of ctx.interfaceMethodsOf(component.id)) promise(file, method.name);
+        // The contracts: every method the design declares on this component,
+        // under each of its code names (naming_rule_config.methodCodeNames).
+        for (const name of contractMethodsByCodeName(ctx, component.id).keys()) promise(file, name);
         // The implementations: each method's own name, and the per-method
         // `symbol` that binds a code-level name onto the contract name.
         for (const impl of realization.implementationsOf(component.id)) {
           for (const method of impl.methods ?? []) {
             promise(file, method.name);
             promise(file, method.symbol);
+          }
+        }
+        // An abstraction's own declaration — the interface, trait, Protocol or
+        // abstract class holding its methods (never a concrete class), selected as
+        // param-conformance reads the shape — is promised surface of its file,
+        // whoever takes it (an implementer extending it, a caller, a composition root).
+        if (component.abstract === true) {
+          const facts = code.factsAt(file);
+          if (facts && facts.status === 'analyzed') {
+            const symbols = new Set(contractMethodsByCodeName(ctx, component.id).keys());
+            for (const name of declaringShapeNames(facts, symbols, component)) promise(file, name);
           }
         }
       }
@@ -320,13 +334,16 @@ export const exportConformanceRule: SddRule = {
     for (const type of ctx.types) {
       if (!type.sourcePath) continue;
       promise(type.sourcePath, type.symbol ?? type.name);
+      const typeSiblings = siblingIndex(type.methods, type.methods, { defaultFile: type.sourcePath });
       for (const method of type.methods ?? []) {
         const at = pathKey(method.sourcePath ?? type.sourcePath);
-        const name = method.symbol ?? method.name;
-        promise(at, name);
         let names = typeMethodsAt.get(at);
         if (!names) typeMethodsAt.set(at, (names = new Set<string>()));
-        names.add(name);
+        // Under each of its code names (naming_rule_config.methodCodeNames in that file's language).
+        for (const name of codeNamesAt(code, at, method.name, method.symbol, ctx.targetLanguageFor(type.subsystem), typeSiblings.of(method.name))) {
+          promise(at, name);
+          names.add(name);
+        }
       }
     }
 
@@ -614,10 +631,10 @@ export const exportConformanceRule: SddRule = {
           judged = true;
           for (const m of impl.methods) {
             if (m.conformance === 'off') continue;
-            modelled.add(m.symbol ?? m.name);
+            for (const name of codeNamesAt(code, file, m.name, m.symbol, implementationTargetLanguage(ctx, impl), siblingsIn(ctx, { contract: impl.contract }, m.name, impl))) modelled.add(name);
           }
         }
-        for (const m of ctx.interfaceMethodsOf(component.id)) modelled.add(m.name);
+        for (const name of contractMethodsByCodeName(ctx, component.id).keys()) modelled.add(name);
       }
       if (!judged) continue;
       const declared = promised.get(file) ?? NOTHING_PROMISED;
@@ -661,6 +678,29 @@ export const exportConformanceRule: SddRule = {
           if (referenced!.has(name) || classUsed(file, facts, name)) continue;
           undeclared.push(name);
           unusedClasses.add(name);
+        }
+      }
+      // A declaration realizing an abstraction is read for what it owes as well: each member every
+      // implementer must realize (an interface member, an abstract method) that no contract method of the
+      // abstraction names is surface no design names, used or not. A member with a body keeps the use-based
+      // rule above. The reader marks each signature as owed (an interface, Protocol or abstract member, in
+      // TypeScript and Python alike), so only a member it marks owed is read here.
+      for (const component of components) {
+        if (component.abstract !== true) continue;
+        const impls = realization.implementationsOf(component.id).filter(impl => (impl.conformance ?? defaultConformanceTier(component)) !== 'off');
+        if (impls.length === 0 || !facts.typeShapes) continue;
+        const named = new Set(contractMethodsByCodeName(ctx, component.id).keys());
+        for (const impl of impls) for (const method of impl.methods ?? []) { named.add(method.name); if (method.symbol) named.add(method.symbol); }
+        for (const shapeName of [...declaringShapeNames(facts, named, component)].sort()) {
+          const shape = facts.typeShapes[shapeName];
+          if (!shape?.signatures) continue;
+          for (const member of Object.keys(shape.signatures)) {
+            if (named.has(member) || member.startsWith('_') || IMPOSED_MEMBERS.has(member)) continue;
+            // Only a member the reader marks as owed (interface, Protocol, abstract) is read here.
+            if (!shape.signatures[member].some(signature => signature.owed === true)) continue;
+            const label = `${shapeName}.${member}`;
+            if (!undeclared.includes(label)) undeclared.push(label);
+          }
         }
       }
       if (undeclared.length === 0) continue;
@@ -721,14 +761,16 @@ export const exportConformanceRule: SddRule = {
         const modelled = new Set<string>();
         for (const impl of realization.implementationsOf(id)) {
           for (const m of impl.methods ?? []) {
-            const symbol = m.symbol ?? m.name;
-            if (!m.exportedVia) { modelled.add(symbol); continue; }
+            // The function under the method's code names (naming_rule_config.methodCodeNames in this file's language).
+            const siblings = siblingsIn(ctx, { contract: impl.contract }, m.name, impl);
+            const symbol = methodAnchorAt(code, file, m.name, m.symbol, implementationTargetLanguage(ctx, impl), siblings);
+            if (!m.exportedVia) { for (const name of codeNamesAt(code, file, m.name, m.symbol, implementationTargetLanguage(ctx, impl), siblings)) modelled.add(name); continue; }
             named.add(m.name);
             if (!Object.prototype.hasOwnProperty.call(bodies, symbol)) continue;
             for (const body of bodies[symbol]) if (body.container === m.exportedVia && !body.nested) realize(body.container, id);
           }
         }
-        for (const m of ctx.interfaceMethodsOf(id)) if (!named.has(m.name)) modelled.add(m.name);
+        for (const [name, method] of contractMethodsByCodeName(ctx, id)) if (!named.has(method)) modelled.add(name);
         for (const name of modelled) {
           if (!Object.prototype.hasOwnProperty.call(bodies, name)) continue;
           for (const body of bodies[name]) {

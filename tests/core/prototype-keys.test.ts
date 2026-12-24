@@ -115,7 +115,7 @@ describe('prototype property names as every kind of id, through the writers and 
         expect(type.ok, type.text).toBe(true);
         const intf = await call('sdd_define_interface', { id: `i${name}`, name: 'I', description: 'A contract.', component: name, methods: [{ name: 'put', description: 'Put.', params: [{ name: 'key', type: 'string' }], returns: 'void', effect: 'write' }] });
         expect(intf.ok, intf.text).toBe(true);
-        const impl = await call('sdd_write_narrative', { id: `${name}_impl`, name: 'Impl', description: 'An implementation.', contract: `i${name}`, methods: [{ name: 'put', detail: 'intent', intent: 'Puts.' }] });
+        const impl = await call('sdd_write_narrative', { id: `${name}_impl`, name: 'Impl', description: 'An implementation.', contract: `i${name}`, methods: [{ name: 'put', intent: 'Puts.' }] });
         expect(impl.ok, impl.text).toBe(true);
         const read = await call('sdd_get_spec', { kind: 'component', id: name });
         expect(read.ok, read.text).toBe(true);

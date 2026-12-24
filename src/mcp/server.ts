@@ -31,13 +31,14 @@ import {
   TypeSpecSchema,
   storedMethodSignature,
 } from '../models/specs.js';
-import { EndpointSchema, transportKind, transportRequiresEndpoint, type Endpoint, type EndpointTransport, type Transport, type PublicInterface, type SubsystemSpec, type SystemSpec, type TypeSpec, type GroupSpec, type InterfaceSpec, type ImplementationSpec } from '../models/specs.js';
-import type { ComponentSpec, Technology } from '../models/specs.js';
+import { MethodEffectSchema, EndpointSchema, transportKind, transportRequiresEndpoint, type Endpoint, type EndpointTransport, type Transport, type PublicInterface, type SubsystemSpec, type SystemSpec, type TypeSpec, type GroupSpec, type InterfaceSpec, type ImplementationSpec } from '../models/specs.js';
+import type { ComponentSpec, DeadlineDeclaration, PortalGuard, SettingDeclaration, WireFormat } from '../models/specs.js';
+import { PortalAuthSchema } from '../models/specs.js';
+import { ExternalSystemSchema, type ExternalSystem } from '../models/external-systems.js';
 import type { SpecDeletion, SpecRestatement, SpecWriteReceipt } from '../core/authoring.js';
-import type { ProjectSystemRead, SpecChange, SpecChangeReport } from '../core/specs.js';
+import type { CallersToReview, ProjectSystemRead, SpecChange, SpecChangeReport } from '../core/specs.js';
 import * as pathsModule from '../config/paths.js';
-import { summarize } from '../models/execution.js';
-import type { AgentBrief } from '../models/agent.js';
+import type { ParamDerivationReport } from '../core/param-derivation.js';
 // The server's client adapters, one module per provider subsystem. Every name
 // this server takes from another subsystem lands on one of these modules, which
 // re-export the provider's portal by identity under the adapter's contract
@@ -51,6 +52,7 @@ import {
   loadComponentSpec,
   loadComponentSpecs,
   loadInterfaceSpec,
+  loadInterfaceSpecs,
   loadImplementationSpec,
   loadTypeSpec,
   loadGroupSpecs,
@@ -64,14 +66,21 @@ import {
   renameType,
   renameField,
   renameParam,
+  deriveParams,
+  setExternalSystem,
+  removeExternalSystem,
+  readCatalogue,
   loadProjectConfig,
+  practiceSelection,
   loadProjectExtensions,
-  requestReview as recordReviewRequest,
-  reviewStatus as readReviewRequest,
+  lockReadiness,
+  hostedRoutes,
+  changedSinceReview,
+  allowCensus,
+  fieldLines,
   getStatusReport,
   approvalVerdict,
   composeAgentBrief,
-  resolveAgentTopology,
   loadRegistry,
   resolveDomains,
   loadProjectVariants,
@@ -82,6 +91,8 @@ import {
   getLoaderIssues,
   readProjectSystem,
   publishedUsesOf,
+  ensureProjectInitialized,
+  diffOrigin,
 } from './adapters/core.js';
 import { unparsedSpecSentence } from '../models/unparsed-spec.js';
 import { standing as treeStanding } from './adapters/upgrade.js';
@@ -94,23 +105,36 @@ import { statusAnswer, type StatusDetail } from './status-summary.js';
 import { pinExternals, getExternalsStatus, declareExternal as addExternal } from './adapters/surfaces.js';
 // removeExternal as dropExternal / updateExternalUse as changeExternalUse:
 // sdd_remove_external's and sdd_update_external's workflows
-// (mcp_externals_orchestrator.remove and .updateUse).
+// (mcp_externals_orchestrator.remove and .update).
 import { removeExternal as dropExternal, updateExternalUse as changeExternalUse } from './adapters/surfaces.js';
 import { listConsumers as externalConsumers, diffSurface as surfaceDiff } from './adapters/surfaces.js';
 // The read-only network tools' workflows (mcp_network_orchestrator).
 import { flows as networkFlows, explain as explainNetworkFlow, declare as declareNetwork } from './network.js';
-import { reviseRules as reviseProjectRules, reviseDebt as reviseProjectDebt, reviseProject as reviseProjectSettings } from './configuration.js';
-import { PackSelectionSchema, TargetConfigSchema, CompositionConfigSchema, type PackSelection, type TargetConfig, type CompositionConfig } from '../models/project.js';
+import { reviseRules as reviseProjectRules, reviseDebt as reviseProjectDebt, reviseProject as reviseProjectSettings, reviseMember } from './configuration.js';
+import { PackSelectionSchema, TargetConfigSchema, CompositionConfigSchema, StageDeclarationSchema, HistorySettingsSchema, type PackSelection, type TargetConfig, type CompositionConfig, type StageDeclaration, type HistorySettings } from '../models/project.js';
 import type { NetworkFlow } from './adapters/network.js';
-import { relationHealth, type ExternalAddition, type ExternalRequest, type ExternalStatus } from '../models/specs.js';
-import { validateProject, validateRegistry, validateFamily, measurePackImpact, familyApprovals, adviseExternals, adviseNetwork, listRules } from './adapters/validator.js';
+import type { ExternalUseChange } from '../models/specs.js';
+import type { ProducerStageVersion } from '../models/stages.js';
+import { relationHealth, type ExternalPin, type ExternalAddition, type ExternalRequest, type ExternalStatus } from '../models/specs.js';
+import { validateProject, validateRegistry, validateFamily, measurePackImpact, familyApprovals, adviseExternals, adviseNetwork, stageVersions, stageProducerVersions } from './adapters/validator.js';
+import { promoteStage } from './agent-promote.js';
+import { checkpoint as takeAgentCheckpoint, resetDev as resetAgentDev } from './agent-history.js';
+import type { CheckpointAction } from '../models/history.js';
+import { releaseKeyId } from '../models/stages.js';
+import type { StageHolding } from '../validator/stages.js';
+import { advertiseHostedTools } from './hosting-portal.js';
+import { AWAIT_REVIEW_DEFAULT_SECONDS, awaitReview, reviewDesign, lockDesign, listPublishedResources, readPublishedResource, findingLine, ledgerLine, roundReads } from './orchestrator.js';
+import { of as validationPageOf, checkRequest as validationPageCheck, ValidationPageRefusal } from './validation-page.js';
+import { SKILL_RESOURCE_MIME, SERVER_SESSION_ID, structured, errText, errMessage, currentApprovalId, type ToolExtra } from './server-shared.js';
 import type { PackCandidate, PackImpact } from '../models/pack-impact.js';
-import type { MemberCreation } from '../core/index.js';
-import { declaredExternals, declaredMembers } from '../models/project.js';
-import { narrowedToUses, type ExternalConsumer } from '../models/project-family.js';
+import type { MemberCreation, OriginReport, ReviewReport, SeriesState } from '../core/index.js';
+import { declaredExternals, declaredMembers, effectiveProjectId } from '../models/project.js';
+import { consumerMethodLabels, narrowedToUses, type ExternalConsumer } from '../models/project-family.js';
 import type { ExportUse } from '../models/exports.js';
 import { selectsFamily } from '../models/validation-options.js';
 import { practiceSections, resolvePractices } from '../models/practices.js';
+import { pluginTargetTypes } from '../models/project.js';
+import { fillSlots, shippedSkillTemplates, slotsDiffering, slotsFilled } from '../core/skill-slots.js';
 import { SessionPracticeStore, type PracticeReport } from './session-practices.js';
 // The pending-transaction banner sdd_get_status and sdd_validate_tree lead
 // with: unfinished family migrations under the bound root (mcp_migration_orchestrator).
@@ -148,17 +172,17 @@ export function statusFamilyContext(): string {
       lines.push(
         `Family: this project is a member of ` +
           `${parentName ? `the parent project "${parentName}"` : 'its parent project'}, declared as "${parent.alias}"` +
-          `${parent.form === 'mount' ? ' by a legacy L1 mount' : ''} — ` +
+          ' — ' +
           'what it consumes is declared under `externals` (sdd_get_externals_status).',
       );
     }
-    // Step 2: the members this root declares, either form.
+    // Step 2: the members this root declares.
     const root = getProjectRoot();
     const members = listDirectChainedSubprojects(root);
     if (members.length > 0) {
       const described = members.map((m) => {
         const rel = path.relative(root, m.dir).split(path.sep).join('/') || '.';
-        return `${m.alias} (${rel}${m.form === 'mount' ? ', legacy L1 mount' : ''})`;
+        return `${m.alias} (${rel})`;
       });
       lines.push(`Family: member projects declared here — ${described.join(', ')}.`);
     }
@@ -231,7 +255,8 @@ function publicInterfacesReplacement(
   if (twice.length) {
     return `Refusing to set the public interfaces of subsystem "${subsystem}": the list names ${twice.join(', ')} more than once. `
       + 'An entry is identified by the component and interface it is bound to — or, not yet bound, by its type and '
-      + 'details — so two entries sharing one are the same entry stated twice. Drop the duplicate. Nothing was written.';
+      + 'details — so two entries sharing one are the same entry stated twice. Drop the duplicate. '
+      + 'An own entry is identified by component AND interface, so the same component published both for call and implement is legal when each entry narrows with `interface:`. Nothing was written.';
   }
   // Only an Adapter is published as shared (public-surface-shared); a component
   // not found yet is left to the validator, which names it.
@@ -245,26 +270,33 @@ function publicInterfacesReplacement(
       + 'but only an Adapter may be published as shared (PUBLIC_INTERFACE_SHARED_NOT_ADAPTER). Publish a Portal for anything else, '
       + 'or drop shared. Nothing was written.';
   }
+  const deleteMarker = (pi: PublicInterface): Record<string, unknown> => (pi.from || pi.typeDef
+    ? { from: pi.from, component: pi.component, interface: pi.interface, typeDef: pi.typeDef, as: pi.as, action: 'delete' }
+    : pi.component
+      ? { component: pi.component, interface: pi.interface, action: 'delete' }
+      : { type: pi.type, details: pi.details, action: 'delete' });
   const seen = new Map<string, number>();
   const deletes: Record<string, unknown>[] = [];
   for (const pi of stored) {
     const key = identity(pi);
     seen.set(key, (seen.get(key) ?? 0) + 1);
     if (seen.get(key)! > (restated.get(key) ?? 0)) {
-      deletes.push(pi.from || pi.typeDef
-        ? { from: pi.from, component: pi.component, interface: pi.interface, typeDef: pi.typeDef, as: pi.as, action: 'delete' }
-        : pi.component
-          ? { component: pi.component, interface: pi.interface, action: 'delete' }
-          : { type: pi.type, details: pi.details, action: 'delete' });
+      deletes.push(deleteMarker(pi));
     }
   }
   // A restated entry merges INTO the stored one by identity, so a field the
   // stored entry holds and the list no longer states (consumers above all)
   // would survive the "replacement" — each is unset explicitly instead.
-  const restatedEntries = list.map((pi) => {
+  // A list the entry restates (consumers above all) is merged by upsert too, so a
+  // shorter list would keep what it dropped: an entry whose stored twin holds a
+  // different list is deleted and written afresh, which REPLACES every list.
+  const sameValue = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+  const restatedEntries = list.flatMap((pi) => {
     const prev = stored.find((s) => identity(s) === identity(pi));
     const dropped = prev ? Object.keys(prev).filter((f) => (prev as Record<string, unknown>)[f] !== undefined && (pi as Record<string, unknown>)[f] === undefined) : [];
-    return dropped.length ? { ...pi, unset: dropped } : pi;
+    const listChanged = prev !== undefined && Object.entries(pi).some(([f, v]) => Array.isArray(v) && !sameValue((prev as Record<string, unknown>)[f], v));
+    if (listChanged) return [deleteMarker(prev!), pi as Record<string, unknown>];
+    return [dropped.length ? { ...pi, unset: dropped } : pi] as Record<string, unknown>[];
   });
   return { publicInterfaces: [...deletes, ...restatedEntries] };
 }
@@ -280,27 +312,6 @@ function text(content: string): CallToolResult {
 
 function json(value: unknown): CallToolResult {
   return text(JSON.stringify(value, null, 2));
-}
-
-/**
- * THE one rendering of a tool refusal: a single `Error: ` prefix, whatever the
- * handler caught. `String(e)` of an Error already reads "Error: …", and a
- * refusal wrapped by a layer below may carry its own, so every leading
- * "Error:" is folded into the one this adds — here, once, rather than tool by
- * tool, which is how the doubled prefix survived a fix on the create tools.
- */
-function errText(message: string): CallToolResult {
-  return { content: [{ type: 'text', text: `Error: ${message.replace(/^(?:\s*Error:\s*)+/, '')}` }], isError: true };
-}
-
-/**
- * A thrown refusal answered as its own sentence. The authoring seam's refusals
- * (a missing parent, a status a restatement would lower, an unresolved label)
- * are written to be read as they stand, so they are not wrapped a second time
- * in the error's own "Error:" prefix.
- */
-function errMessage(e: unknown): CallToolResult {
-  return errText(e instanceof Error ? e.message : String(e));
 }
 
 /**
@@ -360,11 +371,6 @@ const TYPE_REF_GRAMMAR = (what: string): string =>
 // "nothing happened, reported as something" this surface exists to end.
 // ---------------------------------------------------------------------------
 
-/** A result carrying both channels: the sentence, and the same outcome as data. */
-function structured(content: string, data: object): CallToolResult {
-  return { content: [{ type: 'text', text: content }], structuredContent: data as Record<string, unknown> };
-}
-
 /**
  * A family-migration tool's answer (mcp_portal's seven migration tools, each a
  * dispatch to mcp_migration_orchestrator.run): the report as structured
@@ -386,7 +392,38 @@ function migrationTool(request: MigrationRequest, dryRun?: boolean): CallToolRes
     const how = report.outcome.restored ? 'the family was restored exactly as before' : 'some files could not be restored: a person must run `wairon doctor --fix` in the project';
     return errText(`the ${request.verb} migration failed (${report.outcome.failure ?? 'unknown failure'}) and ${how}.\n${body}`);
   }
-  return structured(body, view);
+  // The text block of an externalize summarizes the per-file change list; the structured content keeps it whole.
+  return structured(request.verb === 'externalize' ? JSON.stringify(summarizedChanges(view), null, 2) : body, view);
+}
+
+/** The one sentence a rename answers with when no `search` folder was given: who was not looked for. */
+function unsearchedNote(search: string[] | undefined, dryRun: boolean | undefined): { searchNote?: string } {
+  return dryRun === true && (search === undefined || search.length === 0)
+    ? { searchNote: 'Consumers outside this family were not searched — pass `search: [<folder holding sibling checkouts>]` to name them.' }
+    : {};
+}
+
+/** The per-file change list as counts per project and action, the first few paths, then "N more". */
+function summarizedChanges(view: Record<string, unknown>): Record<string, unknown> {
+  const plan = view.plan as { changes?: { project: string; path: string; action: string }[] } | undefined;
+  const changes = plan?.changes ?? [];
+  if (!plan || changes.length <= 8) return view;
+  const counts = new Map<string, number>();
+  for (const c of changes) counts.set(`${c.project} ${c.action}`, (counts.get(`${c.project} ${c.action}`) ?? 0) + 1);
+  const shown = changes.slice(0, 5).map((c) => `${c.action} ${c.project}: ${c.path}`);
+  return {
+    ...view,
+    plan: {
+      ...plan,
+      changes: undefined,
+      changesSummary: {
+        total: changes.length,
+        counts: [...counts].map(([key, n]) => `${key}: ${n}`),
+        first: shown,
+        more: `${changes.length - shown.length} more (the full list is in the structured content)`,
+      },
+    },
+  };
 }
 
 /** A family-migration report as a tool answers it: the plan without its private rehearsal, the edits without their write calls. */
@@ -425,6 +462,26 @@ function migrationView(report: FamilyMigrationReport, dryRun: boolean): Record<s
   };
 }
 
+/** The readable text block of a deriveParams report: counts, derivable methods, blocked ones, unused keys. */
+function deriveParamsText(report: ParamDerivationReport, applied: boolean): string {
+  const lines = [
+    `${applied ? 'Wrote' : 'Planned (dry run, nothing written)'}: ${report.proseOnly} prose-only method(s), ${report.derivable} derivable, ${report.adopted} adopted.`,
+  ];
+  const derivable = report.methods.filter((m) => m.blocked.length === 0);
+  const blocked = report.methods.filter((m) => m.blocked.length > 0);
+  if (derivable.length > 0) {
+    lines.push('', 'Derivable:');
+    for (const m of derivable) lines.push(`- ${m.contract}.${m.method}(${m.params.map((p) => `${p.name}${p.optional ? '?' : ''}: ${p.type}`).join(', ')})${m.adopted ? ' [adopted]' : ''}`);
+  }
+  if (blocked.length > 0) {
+    lines.push('', 'Blocked:');
+    for (const m of blocked) lines.push(`- ${m.contract}.${m.method}`, ...m.blocked.map((b) => `    ${b}`));
+  }
+  if (report.unusedReplacements.length > 0) lines.push('', `Replacement keys no position used: ${report.unusedReplacements.join(', ')}`);
+  if (report.adopted > 0) lines.push('', 'The contracts written re-open their approval: the human re-locks (`wairon lock`).');
+  return lines.join('\n');
+}
+
 /** The same for a tool whose text block already IS the JSON of its answer. */
 function jsonStructured(value: object): CallToolResult {
   return structured(JSON.stringify(value, null, 2), value);
@@ -450,6 +507,12 @@ const staleServerOutput = {
   ),
 };
 
+/** The version skew as a FIELD (markOlderServer): the wairon this server runs, when a newer one last wrote the project. */
+const olderServerOutput = z.string().optional().describe(
+  'Present when this server is OLDER than the wairon that last wrote the bound project: the version this server runs. '
+  + 'The structured twin of the text answer\'s OLDER SERVER banner.',
+);
+
 /** sdd_pin_externals' structured answer: one outcome per alias. */
 const externalPinsOutput = {
   pins: z.array(z.object({
@@ -462,6 +525,12 @@ const externalPinsOutput = {
     unexported: z.array(z.record(z.string(), z.unknown())),
     detail: z.string().optional(),
   })).describe('One outcome per alias pinned, in declaration order, with its unexported references.'),
+  stages: z.array(z.object({
+    alias: z.string(),
+    stage: z.string(),
+    version: z.string().optional().describe('The version the stage held: its commit, or `v<number>` for a git-less producer.'),
+    problem: z.string().optional().describe('Why no version could be taken (an unknown stage, nothing released yet, a version failing its tests), naming the fix.'),
+  })).optional().describe('For each staged external pinned: its stage and the version it was pinned at, or the version\'s problem.'),
   ...staleServerOutput,
 };
 
@@ -500,10 +569,13 @@ const externalConsumersOutput = {
     names: z.array(z.string()),
     broken: z.array(z.string()).optional(),
     found: z.enum(['search']).optional(),
+    stage: z.string().optional().describe('The stage of this project the consumer pins, when its declaration names one other than dev.'),
+    audience: z.string().optional().describe('The audience the consumer reads this project at (absent for a member).'),
     uses: z.array(z.object({
       publicName: z.string(),
       kind: z.string(),
       members: z.array(z.string()),
+      implementedMembers: z.array(z.string()).optional().describe('Of members, the ones the consumer implements (an abstraction it realizes) rather than calls.'),
       specs: z.array(z.string()).optional(),
     })).optional().describe('Method-granular use: each public name with the contract methods (or `type`, `capability:<name>`) its references reach, and the specs that reach it.'),
   })).describe('Each consumer with the alias and section it declares this project under, the public names its specs use (and, in uses, the methods it calls on each), the names it still writes that this project no longer exports (broken), and found: search for one met in a searched folder outside the family.'),
@@ -533,8 +605,63 @@ const externalUseChangeOutput = {
   added: z.array(z.string()).describe('The names this change imports that were not imported before.'),
   removed: z.array(z.string()).describe('The names this change stops importing.'),
   refusal: z.string().optional().describe('Why nothing was written, in one sentence.'),
+  source: z.string().optional().describe('The location the declaration names after the change, when the change set one.'),
+  pin: z.string().optional().describe('What the location change did to the pin: dropped (a path producer, read live) or re-taken; absent when the location did not change.'),
   ...staleServerOutput,
 };
+
+/** A staged external's version, spelled: its commit, or `v<number>` for a git-less producer. */
+function stageVersionLabel(v: ProducerStageVersion): string | undefined {
+  return v.commit ?? (v.number !== undefined ? `v${v.number}` : undefined);
+}
+
+/** The stage and version one alias was pinned at, or the version's problem, as a line suffix; empty for an unstaged alias. */
+function describeStagePin(versions: ProducerStageVersion[], alias: string): string {
+  const v = versions.find((x) => x.alias === alias);
+  if (v === undefined) return '';
+  return v.problem ? ` [stage ${v.stage}: ${v.problem}]` : ` [stage ${v.stage}${stageVersionLabel(v) ? ` at ${stageVersionLabel(v)}` : ''}]`;
+}
+
+/** mcp_externals_orchestrator.pin, steps 1-2: the version each staged external's stage holds now, then the pin taken from them. */
+function pinResolved(aliases?: string[]): { versions: ProducerStageVersion[]; pins: ExternalPin[] } {
+  const versions = stageProducerVersions();
+  return { versions, pins: pinExternals(aliases, versions) };
+}
+
+/** mcp_externals_orchestrator.status, steps 1-2: each external's status, a staged one against the version its stage holds now. */
+function statusResolved(): ExternalStatus[] {
+  return getExternalsStatus(stageProducerVersions());
+}
+
+/**
+ * mcp_externals_orchestrator.declare, steps 2-5: a staged external the
+ * declaration left unpinned is pinned from the version its stage holds; a
+ * version problem leaves it declared and unpinned, carried with its fix.
+ */
+function pinStaged(addition: ExternalAddition): ExternalAddition {
+  const stage = addition.declaration?.stage;
+  if (!addition.written || stage === undefined || stage === 'dev') return addition;
+  const version = stageProducerVersions().find((v) => v.alias === addition.alias);
+  if (version === undefined || version.problem !== undefined) {
+    return { ...addition, unreachable: `${version?.problem ?? `no version of stage ${stage} could be resolved`}; nothing was pinned` };
+  }
+  return { ...addition, pin: pinExternals([addition.alias], [version])[0] ?? null };
+}
+
+/**
+ * mcp_externals_orchestrator.update, steps 2-5: an external moved to a stage is
+ * pinned from the version that stage holds; a version problem keeps the previous
+ * pin and is carried into the answer with its fix.
+ */
+function pinMoved(change: ExternalUseChange, stage: string): ExternalUseChange {
+  if (!change.written) return change;
+  const version = stageProducerVersions().find((v) => v.alias === change.alias);
+  if (version === undefined || version.problem !== undefined) {
+    return { ...change, pin: `not re-taken: ${version?.problem ?? `no version of stage ${stage} could be resolved`} (the previous pin stays)` };
+  }
+  const pin = pinExternals([change.alias], [version])[0];
+  return { ...change, pin: `${pin?.outcome ?? 'unresolved'} at stage ${stage}${stageVersionLabel(version) ? ` ${stageVersionLabel(version)}` : ''}${pin?.detail ? ` — ${pin.detail}` : ''}` };
+}
 
 /**
  * sdd_add_external's answer, shaped from the addition the surfaces adapter
@@ -629,6 +756,10 @@ const externalStatusesOutput = {
     ),
     pinnedDigest: z.string().optional().describe('The content digest the lock recorded; provenance, never compared here.'),
     pinnedCommit: z.string().optional().describe('The producer commit the lock recorded, for one in another repository; provenance only.'),
+    stage: z.string().optional().describe('The producer\'s stage a staged external pins.'),
+    pinnedVersion: z.string().optional().describe('For a staged external, the version the pin records: its commit, or `v<number>`.'),
+    liveVersion: z.string().optional().describe('For a staged external, the version its stage holds now; drifted when it differs from pinnedVersion.'),
+    overrideReason: z.string().optional().describe('The reason the producer promoted that live version past incompatible consumers.'),
   })).describe('One status per declared external, in declaration order; EXTERNAL_CHECK_UNAVAILABLE marks what could not be compared.'),
   ...staleServerOutput,
 };
@@ -641,7 +772,7 @@ const externalStatusesOutput = {
  * narrative or landed nowhere at all, so an edit that never happened read
  * exactly like one that did.
  */
-function renderChangeReport(report: SpecChangeReport): string {
+function renderChangeReport(report: SpecChangeReport, searched?: boolean): string {
   const lines = [report.dryRun ? `DRY RUN — nothing was written. ${report.summary}` : report.summary];
   for (const change of report.changes) {
     const to = change.after === undefined ? '' : `: ${JSON.stringify(change.after)}`;
@@ -653,6 +784,7 @@ function renderChangeReport(report: SpecChangeReport): string {
   if (report.ineffective.length) {
     lines.push('', 'NO EFFECT:', ...report.ineffective.map(i => `- ${i}`));
   }
+  if (report.warnings.length) lines.push('', 'WARNING:', ...report.warnings.map(n => `- ${n}`));
   if (report.notices.length) lines.push('', 'NOTICE:', ...report.notices.map(n => `- ${n}`));
   // Keys the stored file carried that the schema does not know: the write
   // re-serializes through the schema, so they are named rather than lost.
@@ -663,7 +795,17 @@ function renderChangeReport(report: SpecChangeReport): string {
   // is a field nobody reads, and the whole point is that the change which
   // creates the collision is the one that says so.
   lines.push(...renderRespellings(report.respellings));
-  lines.push(...renderBreaks(report.published ?? [], report.breaks ?? [], report.dryRun, report.rerouted === true));
+  lines.push(...renderBreaks(report.published ?? [], report.breaks ?? [], report.dryRun, report.rerouted === true, searched));
+  // A changed abstraction removes nothing published, yet breaks every consumer implementing it.
+  if (!(report.published ?? []).length && (report.breaks ?? []).length > 0) {
+    lines.push('', `BREAKS ${report.breaks!.length} consumer(s) implementing this abstraction: each reports IMPLEMENTS_MISMATCH until it restates the changed methods (this project never writes them):`);
+    for (const c of report.breaks!) {
+      const uses = (c.uses ?? []).map((u) => `${u.publicName}${u.members.length ? ` (changed: ${u.members.join(', ')})` : ''}, implemented in ${u.specs?.length ? u.specs.join(', ') : 'its specs'} (today: ${(u.implementedMembers ?? []).join('/')})`);
+      lines.push(`- ${c.project} (${c.section}.${c.alias})${c.found === 'search' ? ` [${c.directory}]` : ''}${uses.length ? `: ${uses.join('; ')}` : ''}`);
+    }
+  }
+  lines.push(...renderCallersToReview(report.callersToReview));
+  lines.push(...renderAbstractionFindings(report.findings, report.dryRun, report.findingsChecked));
   lines.push(...renderTestsToRevisit(report.testsToRevisit));
   return lines.join('\n');
 }
@@ -673,7 +815,7 @@ function renderChangeReport(report: SpecChangeReport): string {
  * breaks there — the block a rename's dry run has always carried, for a delete
  * and a method removal alike.
  */
-function renderBreaks(published: ReadonlyArray<ExportUse>, breaks: ReadonlyArray<ExternalConsumer>, dryRun: boolean, rerouted = false): string[] {
+function renderBreaks(published: ReadonlyArray<ExportUse>, breaks: ReadonlyArray<ExternalConsumer>, dryRun: boolean, rerouted = false, searched?: boolean): string[] {
   if (published.length === 0) return [];
   // A route moved (sdd_set_endpoints) takes nothing away: a client spelling the old route breaks.
   const loses = rerouted
@@ -681,7 +823,10 @@ function renderBreaks(published: ReadonlyArray<ExportUse>, breaks: ReadonlyArray
     : `— a consumer of these ${dryRun ? 'would lose' : 'lost'} what goes`;
   const lines = ['', `PUBLISHED as: ${published.map((u) => `${u.publicName}${u.members.length ? ` (${u.members.join(', ')})` : ''}`).join('; ')} ${loses}.`];
   if (breaks.length === 0) {
-    lines.push('No consumer in reach uses it (the family, and the searched folders when `search` names any).');
+    // Said once: an unsearched answer is about the family alone, and says how to look further.
+    lines.push(searched === false
+      ? 'No consumer in this family uses it; consumers outside it were not searched — pass `search: [<folder holding sibling checkouts>]` to name them.'
+      : 'No consumer in reach uses it (the family, and the searched folders when `search` names any).');
     return lines;
   }
   lines.push(`BREAKS ${breaks.length} consumer(s), whose specs still reach it:`);
@@ -692,8 +837,77 @@ function renderBreaks(published: ReadonlyArray<ExportUse>, breaks: ReadonlyArray
   return lines;
 }
 
+/**
+ * The L0 export entries a replaced subsystem table leaves naming nothing
+ * (mcp_orchestrator.setPublicInterfaces steps 6-7): a named re-export of a
+ * component or type the subsystem no longer publishes, or a wildcard
+ * re-export (`from` alone) of a subsystem that now publishes nothing.
+ */
+function danglingReExports(subsystem: string, after: PublicInterface[]): { publicName: string; item?: string; unconsumable?: string }[] {
+  const system = loadSystemSpec();
+  const entries = ((system as { publicInterfaces?: PublicInterface[] } | null)?.publicInterfaces ?? []).filter((e) => e.from === subsystem);
+  const published = new Set(after.flatMap((pi) => [pi.component, pi.typeDef, pi.as].filter((v): v is string => typeof v === 'string' && v !== '')));
+  const out: { publicName: string; item?: string; unconsumable?: string }[] = [];
+  for (const e of entries) {
+    const item = e.component ?? e.typeDef;
+    if (item) {
+      if (published.has(item)) continue;
+      // Step 6: the role the L0 entry itself declares decides what can serve it, once the subsystem's entry is gone.
+      const comp = e.component ? loadComponentSpec(e.component) : null;
+      let unconsumable: string | undefined;
+      if (comp) {
+        const implemented = e.role === 'implement';
+        const serves = implemented
+          ? ['Portal', 'Adapter'].includes(comp.componentType) || comp.abstract === true
+          : ['Portal', 'Observer'].includes(comp.componentType);
+        if (!serves) {
+          unconsumable = implemented
+            ? `${comp.componentType} "${comp.id}" cannot back an extension point (only a Portal, an Adapter or an abstract component can)`
+            : `${comp.componentType} "${comp.id}" cannot be called across the boundary (only a Portal or an Observer can)`;
+        }
+      }
+      out.push({ publicName: e.as ?? item, item, ...(unconsumable ? { unconsumable } : {}) });
+    } else if (after.length === 0) {
+      out.push({ publicName: e.as ?? subsystem });
+    }
+  }
+  return out;
+}
+
+/**
+ * The implementers a replaced export table leaves unpublished: for every
+ * abstraction the subsystem published with role implement, the components of
+ * OTHER subsystems whose contract lists it in `implements` and whose subsystem
+ * the old table served but the new one does not (an entry dropped entirely
+ * serves nobody; an entry without consumers serves every subsystem).
+ */
+function unpublishedImplementers(
+  subsystem: string,
+  before: PublicInterface[],
+  after: PublicInterface[],
+): { component: string; subsystem: string; abstraction: string }[] {
+  const serves = (list: PublicInterface[], abstraction: string, consumer: string): boolean =>
+    list.some((pi) => pi.role === 'implement' && !pi.from && pi.component === abstraction
+      && ((pi.consumers ?? []).length === 0 || (pi.consumers ?? []).includes(consumer)));
+  const abstractions = [...new Set(before.filter((pi) => pi.role === 'implement' && !pi.from && pi.component).map((pi) => pi.component!))];
+  if (abstractions.length === 0) return [];
+  const components = loadComponentSpecs();
+  const out: { component: string; subsystem: string; abstraction: string }[] = [];
+  for (const intf of loadInterfaceSpecs()) {
+    const owner = components.find((c) => c.id === intf.component);
+    if (!owner || owner.subsystem === subsystem) continue;
+    for (const abstraction of abstractions) {
+      if (!(intf.implements ?? []).includes(abstraction)) continue;
+      if (serves(before, abstraction, owner.subsystem) && !serves(after, abstraction, owner.subsystem)) {
+        out.push({ component: owner.id, subsystem: owner.subsystem, abstraction });
+      }
+    }
+  }
+  return out;
+}
+
 /** A deletion as one answer: what went (or would), what still references it, and the tests to revisit. */
-function renderDeletion(deletion: SpecDeletion): string {
+function renderDeletion(deletion: SpecDeletion, searched?: boolean): string {
   const others = deletion.removed.filter((r) => !(r.kind === deletion.kind && r.id === deletion.id));
   const lines = [deletion.dryRun
     ? `DRY RUN — nothing was deleted. Deleting ${deletion.kind} "${deletion.id}" would remove ${deletion.removed.length} spec${deletion.removed.length === 1 ? '' : 's'}.`
@@ -705,8 +919,19 @@ function renderDeletion(deletion: SpecDeletion): string {
       : 'LEFT DANGLING (forced) — validate reports each:');
     lines.push(...deletion.references.map((r) => `- ${r.kind} "${r.id}" (${r.position}) -> ${r.target.kind} "${r.target.id}"`));
   }
-  lines.push(...renderBreaks(deletion.published, deletion.breaks ?? [], deletion.dryRun));
+  lines.push(...renderBreaks(deletion.published, deletion.breaks ?? [], deletion.dryRun, false, searched));
+  if (deletion.released?.length) {
+    lines.push('', deletion.dryRun ? 'RELEASED — these owns entries would be dropped from their owners:' : 'RELEASED — these owns entries were dropped from their owners:');
+    lines.push(...deletion.released.map((r) => `- ${r.kind} "${r.id}" no longer owns ${r.target.kind} "${r.target.id}"`));
+  }
+  if (deletion.testsSearched === false) {
+    lines.push('', 'TESTS NOT SEARCHED — the project declares no test roots (rules.conformance.testRoots in .wai/project.yaml), so no tests were looked for; an empty list here is not "none found". To have them searched, declare the test folders with sdd_update_rules (add: {"conformance.testRoots": ["tests"]}); the rules are part of the approval, so the human re-locks after it.');
+  }
   lines.push(...renderTestsToRevisit(deletion.testsToRevisit));
+  if (deletion.findings?.length) {
+    lines.push('', `FINDINGS the deletion ${deletion.dryRun ? 'would leave' : 'left'} that the tree does not report now:`);
+    lines.push(...deletion.findings.map((f) => `- ${f}`));
+  }
   return lines.join('\n');
 }
 
@@ -772,6 +997,40 @@ function renderTestsToRevisit(entries: TestsToRevisit[]): string[] {
   return lines;
 }
 
+/**
+ * The callers of a method whose signature a write changed: information for
+ * whoever made the change, never a finding. Rendered after a delta, a
+ * restatement and a dry run alike.
+ */
+function renderCallersToReview(entries: CallersToReview[] | undefined): string[] {
+  if (!entries?.length) return [];
+  const lines = ['', 'CALLERS TO REVIEW:'];
+  for (const entry of entries) {
+    const capped = entry.total > entry.callers.length ? ` (${entry.callers.length} of ${entry.total}; sdd_find_references lists all)` : '';
+    lines.push(`- ${entry.method} (${entry.change}): ${entry.callers.join(', ')}${capped}`);
+    if (entry.implementers?.length) {
+      const later = new Set(entry.implementersLater ?? []);
+      const now = entry.implementers.filter((i) => !later.has(i));
+      if (now.length) lines.push(`  implementers to restate it (report IMPLEMENTS_MISMATCH now): ${now.join(', ')}`);
+      if (later.size) lines.push(`  implementers further down (report IMPLEMENTS_MISMATCH after the level above is restated): ${[...later].join(', ')}`);
+    }
+  }
+  return lines;
+}
+
+/** callers_to_review as data: the same entries the text lists. */
+const callersToReviewOutput = z.array(z.object({
+  method: z.string().describe('The changed contract method, as <component>.<method>.'),
+  change: z.string().describe('What changed in its signature, in one line.'),
+  callers: z.array(z.string()).describe('Up to ten callers: calling specs as <component>.<method>, then code sites as path:line.'),
+  total: z.number().describe('How many callers the lookup found; more than callers lists when it was capped.'),
+  implementers: z.array(z.string()).optional().describe('For a method of an abstraction: each contract implementing it, at any depth, that restates the old signature, as <contract>.<method>; each reports IMPLEMENTS_MISMATCH until edited.'),
+  implementersLater: z.array(z.string()).optional().describe('The part of implementers further down a chain (an implementer that is itself an abstraction implemented below): each reports IMPLEMENTS_MISMATCH only after the level above is restated.'),
+})).optional().describe(
+  'For each contract method whose signature this write changed (or, on a dry run, would change), the callers to review. '
+  + 'Information only: never a finding, never a gate. Absent when no signature changed or nothing calls it.',
+);
+
 /** One type position a write respelled, field for field as the authoring seam reports it. */
 const typeRespellingOutput = z.object({
   specId: z.string().describe('The interface or type holding the position.'),
@@ -790,11 +1049,31 @@ function renderRespellings(entries: ReadonlyArray<{ path: string; written: strin
   return ['', 'RESPELLED (stored canonical):', ...entries.map((r) => `- ${r.path}: "${r.written}" → "${r.stored}"`)];
 }
 
+/** The findings a write touching an abstraction brings, on a change report or a write receipt. */
+const abstractionFindingsOutput = z.array(z.string()).optional().describe(
+  'The design findings a write touching an abstraction brings, read off a rehearsal on a copy of the tree, as `<severity> <CODE> [spec] message` (an IMPLEMENTS_MISMATCH on an implementer, say). Information only: such a write is never refused for them. Absent when the write touches no abstraction.',
+);
+
+/** Whether the findings of a write were checked. */
+const findingsCheckedOutput = z.boolean().optional().describe(
+  'True when a rehearsal ran and `findings` (possibly empty) is its answer; false when the findings this write brings were not checked (a real write rehearses only when it touches an abstraction, or the rehearsal failed): run sdd_validate_tree.',
+);
+
+/** The findings a write touching an abstraction brings: information, never a refusal. */
+function renderAbstractionFindings(findings: string[] | undefined, dryRun: boolean, checked?: boolean): string[] {
+  if (checked === false) {
+    return ['', `FINDINGS not checked: the findings this write ${dryRun ? 'would bring' : 'brings'} in the tree were not checked (a real write rehearses only when it touches an abstraction); run sdd_validate_tree to see them.`];
+  }
+  if (!findings?.length) return [];
+  return ['', `FINDINGS this write ${dryRun ? 'would bring' : 'brought'} in the tree (information, not a refusal: an abstraction and its implementers mismatch until each is restated, and validate reports them until then):`, ...findings.map((f) => `- ${f}`)];
+}
+
 /** One public name a removal takes something away from: a delete's or a method removal's published list. */
 const exportUseOutput = z.object({
   publicName: z.string(),
   kind: z.string(),
   members: z.array(z.string()).describe('The contract methods (or `type`) a consumer reaches on it that the removal takes away.'),
+  implementedMembers: z.array(z.string()).optional().describe('Of members, the ones the consumer implements rather than calls.'),
   specs: z.array(z.string()).optional(),
   formerNames: z.array(z.string()).optional(),
   formerMembers: z.record(z.string(), z.array(z.string())).optional(),
@@ -810,6 +1089,8 @@ const breakingConsumerOutput = z.object({
   names: z.array(z.string()),
   broken: z.array(z.string()).optional(),
   found: z.enum(['search']).optional(),
+  stage: z.string().optional(),
+  audience: z.string().optional(),
   uses: z.array(exportUseOutput).optional(),
 });
 
@@ -826,7 +1107,12 @@ const specWriteReceiptOutput = {
   ),
   notices: z.array(z.string()).describe(
     'The notice lines the text answer lists, one per entry: what was carried forward, what a restatement '
-    + 'removed, what an omission cleared, and every gate warning the write raised. Empty for a clean create.',
+    + 'removed, what an omission cleared, and every notice-severity gate finding (`<CODE> (notice): <message>`). '
+    + 'Gate warnings are in `warnings`, never here. Empty for a clean create.',
+  ),
+  warnings: z.array(z.string()).describe(
+    'The gate\'s warning-severity findings the write raised, one per entry as `<CODE>: <message>`. '
+    + 'Empty when the gate raised none.',
   ),
   respellings: z.array(typeRespellingOutput).describe(
     'Each type position the write normalised: what the input wrote against the canonical spelling stored. '
@@ -838,6 +1124,9 @@ const specWriteReceiptOutput = {
   cascaded: z.array(z.string()).optional().describe(
     'Each implementation method entry a contract restatement removed with a method it dropped, as `<implementation>.<method>`.',
   ),
+  callersToReview: callersToReviewOutput,
+  findings: abstractionFindingsOutput,
+  findingsChecked: findingsCheckedOutput,
   ...staleServerOutput,
 } satisfies Record<keyof SpecWriteReceipt | keyof typeof staleServerOutput, z.ZodTypeAny>;
 
@@ -848,10 +1137,12 @@ const specWriteReceiptOutput = {
  * report a notice the data omits.
  */
 function writeReceipt(sentence: string, receipt: SpecWriteReceipt): CallToolResult {
+  const warningBlock = receipt.warnings.length ? `\n\nWARNING:\n- ${receipt.warnings.join('\n- ')}` : '';
   const noticeBlock = receipt.notices.length ? `\n\nNOTICE:\n- ${receipt.notices.join('\n- ')}` : '';
   const respelledBlock = renderRespellings(receipt.respellings).join('\n');
+  const callersBlock = [...renderCallersToReview(receipt.callersToReview), ...renderAbstractionFindings(receipt.findings, receipt.dryRun === true, receipt.findingsChecked)].join('\n');
   const testsBlock = renderTestsToRevisit(receipt.testsToRevisit).join('\n');
-  return structured(`${sentence}${noticeBlock}${respelledBlock ? `\n${respelledBlock}` : ''}${testsBlock ? `\n${testsBlock}` : ''}`, receipt);
+  return structured(`${sentence}${warningBlock}${noticeBlock}${respelledBlock ? `\n${respelledBlock}` : ''}${callersBlock ? `\n${callersBlock}` : ''}${testsBlock ? `\n${testsBlock}` : ''}`, receipt);
 }
 
 /** What sdd_delete_spec answers with as data. */
@@ -869,6 +1160,15 @@ const specDeletionOutput = {
   breaks: z.array(breakingConsumerOutput).optional().describe(
     'The consumers in reach (family members included, and checkouts in the searched folders) whose specs reach a published name on a member the deletion takes — the projects it breaks. Absent when none breaks.',
   ),
+  findings: z.array(z.string()).optional().describe(
+    'What the deletion leaves that the tree does not report now, rehearsed on a copy: `<severity> <CODE> [spec] message`, errors, warnings and notices.',
+  ),
+  testsSearched: z.boolean().optional().describe(
+    'False when the project declares no test roots (rules.conformance.testRoots, set with sdd_update_rules): an empty testsToRevisit then means tests were not searched, never that none were found. Absent when the deletion took away no contract, implementation or type.',
+  ),
+  released: z.array(z.object({ kind: z.string(), id: z.string(), position: z.string(), target: z.object({ kind: z.string(), id: z.string() }) })).optional().describe(
+    'Each `owns` entry naming a removed spec that the deletion dropped from its owner (would drop, on a dry run): never dangling, never a refusal.',
+  ),
   ...staleServerOutput,
 } satisfies Record<keyof SpecDeletion | keyof typeof staleServerOutput, z.ZodTypeAny>;
 
@@ -883,6 +1183,57 @@ const specChangeOutput = {
   before: z.string().optional().describe('The previous value, summarized; absent when there was none.'),
   after: z.string().optional().describe('The new value, summarized; absent when there is none.'),
 } satisfies Record<keyof SpecChange, z.ZodTypeAny>;
+
+/** A spec an origin diff names: its approval key, kind and id. */
+const originEntryOutput = z.object({ key: z.string(), kind: z.enum(SPEC_KINDS), id: z.string() });
+
+/** sdd_origin_diff's structured answer: the origin report as core answers it. */
+const originDiffOutput = {
+  clonedFrom: z.object({ project: z.string(), stateId: z.string(), at: z.string() }).describe('The clone\'s clonedFrom: the source project\'s id, the state cloned, and when.'),
+  source: z.string().describe('The source root folder the diff looked for, absolute.'),
+  sourceUnreached: z.string().nullable().describe('Why the source was not read, so only what moved in the clone is listed; null when it was read.'),
+  diff: z.object({
+    divergedHere: z.array(originEntryOutput),
+    movedAtSource: z.array(originEntryOutput),
+    removedAtSource: z.array(originEntryOutput),
+    both: z.array(originEntryOutput).describe('Moved on both sides: the specs to reconcile by hand.'),
+    addedHere: z.array(originEntryOutput),
+    removedHere: z.array(originEntryOutput),
+    addedAtSource: z.array(originEntryOutput),
+    droppedByDepth: z.array(originEntryOutput),
+    unchanged: z.number(),
+  }).describe('Each spec in exactly one list, each list sorted by approval key.'),
+  toReview: z.record(z.string(), z.array(z.string())).describe('The implementations the clone listed for review, with the libraries each reaches.'),
+  fields: z.record(z.string(), z.array(z.object(specChangeOutput))).nullable().describe('Asked for only: each moved spec\'s field changes from the source\'s design view to the clone\'s, by approval key; null when not asked for or the source was not read.'),
+  sourceProject: z.string().nullable().describe('The id a folder named with source holds now, when it is not the one clonedFrom names (the source was renamed); null otherwise.'),
+  ...staleServerOutput,
+} satisfies Record<keyof OriginReport | keyof typeof staleServerOutput, z.ZodTypeAny>;
+
+/** sdd_origin_diff's text: where the clone came from, the source read or why not, each non-empty list and the review list. */
+function originDiffText(report: OriginReport): string {
+  const lines = [`Origin of this clone: ${report.clonedFrom.project} at ${report.clonedFrom.stateId} (cloned ${report.clonedFrom.at}).`];
+  lines.push(report.sourceUnreached === null
+    ? `Source read: ${report.source}${report.sourceProject !== null ? ` (its project is "${report.sourceProject}" now, renamed since the clone)` : ''}.`
+    : `Source not read: ${report.sourceUnreached}. Only what moved in the clone is listed.`);
+  const lists: [keyof Omit<OriginReport['diff'], 'unchanged'>, string][] = [
+    ['divergedHere', 'Diverged here'], ['movedAtSource', 'Moved at the source'], ['removedAtSource', 'Removed at the source'],
+    ['both', 'Moved on both sides (reconcile by hand)'], ['addedHere', 'Added here'], ['removedHere', 'Removed here'],
+    ['addedAtSource', 'Added at the source'], ['droppedByDepth', 'Dropped by the depth'],
+  ];
+  for (const [list, heading] of lists) {
+    const entries = report.diff[list];
+    if (entries.length === 0) continue;
+    lines.push(`${heading} (${entries.length}):`);
+    for (const entry of entries) {
+      lines.push(`- ${entry.kind} ${entry.id} (${entry.key})`);
+      for (const c of report.fields?.[entry.key] ?? []) lines.push(`  ${c.path}: ${c.change}${c.before !== undefined ? ` ${c.before}` : ''}${c.after !== undefined ? ` -> ${c.after}` : ''}`);
+    }
+  }
+  lines.push(`${report.sourceUnreached === null ? 'Unchanged' : 'Unchanged in the clone'}: ${report.diff.unchanged}.`);
+  const toReview = Object.entries(report.toReview);
+  if (toReview.length > 0) lines.push(`Implementations listed for review (${toReview.length}): ${toReview.map(([id, libs]) => `${id} (${libs.join(', ')})`).join('; ')}.`);
+  return lines.join('\n');
+}
 
 const specChangeReportOutput = {
   kind: z.enum(SPEC_KINDS).describe('The spec kind written.'),
@@ -899,7 +1250,8 @@ const specChangeReportOutput = {
     'Every path the delta named that the write did not act on, each with why. Read it: a nested typo the '
     + 'permissive delta cannot refuse shows up here and nowhere else.',
   ),
-  notices: z.array(z.string()).describe('Store placement notices, gate warnings and delta notices.'),
+  notices: z.array(z.string()).describe('Store placement notices, the gate\'s notice-severity findings, step references a renumbering left pointing at a moved or removed step (a reference to check; the text is never rewritten) and delta notices.'),
+  warnings: z.array(z.string()).describe('The gate\'s warning-severity findings, one per entry as `<CODE>: <message>`. Empty when the gate raised none.'),
   respellings: z.array(typeRespellingOutput).describe(
     'Each type position the write normalised (or, on a dry run, would): what the delta or the stored file wrote '
     + 'against the canonical spelling stored. Aliases are accepted and respelled, never refused — this is how the '
@@ -923,6 +1275,9 @@ const specChangeReportOutput = {
   rerouted: z.boolean().optional().describe(
     'True on sdd_set_endpoints when published names the methods whose route moved, not methods removed.',
   ),
+  callersToReview: callersToReviewOutput,
+  findings: abstractionFindingsOutput,
+  findingsChecked: findingsCheckedOutput,
   ...staleServerOutput,
 } satisfies Record<keyof SpecChangeReport | keyof typeof staleServerOutput, z.ZodTypeAny>;
 
@@ -959,6 +1314,234 @@ function externalsSection(advised: ValidationIssue[]): string {
   return `\nExternals (compared live, advisory — the pin still gates):\n${lines.join('\n')}\n`;
 }
 
+/** One line per stage of the ladder, its versions beneath it newest first: what sdd_stage_versions and the status Stages section print. */
+function stageLines(holdings: StageHolding[]): string[] {
+  const lines: string[] = [];
+  for (const [index, stage] of holdings.entries()) {
+    const branch = stage.branch !== undefined ? ` (branch ${stage.branch})` : '';
+    if (index === 0) {
+      lines.push(`- ${stage.stage}${branch}: where specs are locked`);
+      continue;
+    }
+    const held = stage.holds !== undefined ? stage.versions.find((v) => v.version === stage.holds) : undefined;
+    const holds = stage.holds !== undefined ? `holds ${stage.holds}${held ? ` (key ${releaseKeyId(held.key).slice(0, 12)})` : ''}` : 'holds nothing';
+    lines.push(`- ${stage.stage}${branch}: ${holds}`);
+    for (const version of stage.versions) {
+      const when = version.at !== undefined ? ` ${version.at}` : '';
+      const by = version.by !== undefined ? ` by ${version.by}` : '';
+      lines.push(`    ${version.version}${version.version === stage.holds ? ' (held)' : ''} key ${releaseKeyId(version.key).slice(0, 12)}${when}${by}${version.passes ? '' : ` — FAILS: ${version.problems.join('; ')}`}`);
+    }
+    for (const problem of stage.problems) lines.push(`    ! ${problem}`);
+  }
+  return lines;
+}
+
+/**
+ * sdd_get_status' Stages section (mcp_orchestrator getStatus step 8): each stage
+ * of a declared ladder with its branch and the version it holds, read offline
+ * (full false). Nothing for a project with only dev, or when the stages cannot be read.
+ */
+function stagesSection(): string {
+  try {
+    const holdings = stageVersions(false);
+    if (holdings.length <= 1) return '';
+    return `\nStages:\n${stageLines(holdings).join('\n')}\n`;
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * sdd_get_status' Catalogue section (mcp_orchestrator getStatus step 7): the
+ * bound project\'s catalogue of external systems — each entry's id, kind and
+ * versions with the implementations reaching it, and each file that did not
+ * read. Nothing when the catalogue is empty and reads clean.
+ */
+function catalogueSection(): string {
+  try {
+    const read = readCatalogue();
+    if (read.entries.length === 0 && read.problems.length === 0) return '';
+    const lines = read.entries.map((entry) => {
+      const versions = entry.versions && entry.versions.length > 0
+        ? ` (${entry.versions.map((v) => (v.status && v.status !== 'current' ? `${v.id} ${v.status}` : v.id)).join(', ')})`
+        : '';
+      // The receipt of an unchanged write names who reaches the entry; a dry run writes nothing.
+      let reached: string[] = [];
+      try {
+        reached = setExternalSystem(entry, true).reachedBy;
+      } catch {
+        reached = [];
+      }
+      return `- ${entry.id} [${entry.kind}]${versions}${reached.length > 0 ? ` — reached by ${reached.join(', ')}` : ' — reached by nothing'}`;
+    });
+    for (const problem of read.problems) lines.push(`- [unreadable] ${problem.file}: ${problem.message}`);
+    return `\nCatalogue (${read.folder}):\n${lines.join('\n')}\n`;
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * sdd_get_status' Practices in force section (mcp_orchestrator getStatus steps
+ * 11-13): the slot texts an agent of this session must follow that the skill text
+ * it reads does not carry. When the project's skills reach a target through the
+ * wairon plugin (whose skills are the templates with their defaults) every
+ * resolved slot is listed; otherwise only the slots whose resolution differs from
+ * the project-level one the installed skills carry. Nothing when there is none,
+ * or when the packs cannot be loaded.
+ */
+function practicesSection(sessionEntries: readonly string[]): string {
+  try {
+    const config = loadProjectConfig();
+    // The selection with the entries the project's family passes down.
+    const selection = practiceSelection() ?? undefined;
+    const practices = loadProjectExtensions().practices ?? [];
+    // An inherited practice no pack here declares: the gate never sees the
+    // family, so this section is where it shows.
+    const declaredIds = new Set(practices.map((p) => p.id));
+    const unavailable = [...new Set((selection?.family ?? []).map((entry: string) => (entry.startsWith('!') ? entry.slice(1) : entry)))].filter((id) => !declaredIds.has(id));
+    const unavailableLines = unavailable.map((id) => `- practice "${id}" comes from the family, but no pack this project loads declares it: it contributes nothing here`);
+    const templates = shippedSkillTemplates();
+    const withSession = fillSlots(selection, { session: sessionEntries }, practices);
+    const viaPlugin = !!config && pluginTargetTypes(config).length > 0;
+    const listed = practices.length === 0 ? [] : viaPlugin
+      ? slotsFilled(templates, withSession)
+      : slotsDiffering(templates, withSession, fillSlots(selection, {}, practices));
+    if (listed.length === 0 && unavailableLines.length === 0) return '';
+    const lines = listed.map((s) => `- slot "${s.slot}" of ${s.skill} (${s.replaces ? 'replaces what the skill holds there' : 'adds to what the skill holds there'}):\n${s.text.split('\n').map((l) => `  ${l}`).join('\n')}`);
+    return `\nPractices in force (slot texts your skills do not carry; follow them):\n${[...lines, ...unavailableLines].join('\n')}\n`;
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * sdd_get_status' Review section (mcp_orchestrator getStatus steps 8-10): the
+ * project id and the identity under review, the approval settings, the baseline
+ * with the specs changed since it (the reviewer's work list), the agent review
+ * with its session, and what the lock still needs. Nothing when it cannot be read.
+ */
+/** The report sdd_review takes (the hosted data plane reads the same shape). */
+const reviewReportSchema = z.object({
+  // Strict, with the refusal a ruling earns: a reviewer never sends one (REVIEW_RULING_SENT).
+  findings: z.array(z.strictObject({
+    ref: z.string().min(1).describe('Where the wrong claim is: a spec reference (`<subsystem>/<component>`, `<implementation>.<method> step <n>`) or, for code, a file and line'),
+    spec: z.string().min(1).optional().describe('The id of the one spec the finding is about, whenever it is about one spec'),
+    text: z.string().min(1).describe('What is wrong and why it matters, in one sentence'),
+    severity: z.enum(['note', 'warning', 'error', 'critical']).describe('critical: the design would ship broken or unsafe (data loss, a security hole, a contract that cannot be met); error: a contradiction between specs, a broken contract or a doctrine rule broken; warning: a gap, an ambiguity or an unstated decision an implementer would have to guess; note: wording, naming or style'),
+    security: z.boolean().optional().describe('true when the finding concerns authentication, authorization, secrets, injection or data exposure, whatever its severity'),
+    origin: z.enum(['new', 'recurrence']).describe('new, or a recurrence of a claim an earlier round fixed'),
+    id: z.string().min(1).optional().describe('The series id (`R<round>.<n>`) of the ledger finding this one continues: an open one still standing, or a settled one found false again (then origin recurrence); each id once, and none on a new finding'),
+  }, {
+    error: (issue) => (issue.code === 'unrecognized_keys' && (issue.keys as string[]).includes('ruling')
+      ? 'REVIEW_RULING_SENT: a reviewer never sends a ruling: only the human rules (`wairon review ignore`, or the review page), and the server keeps the ruling of a finding repeated unchanged. Send the findings without the ruling field.'
+      : undefined),
+  })).describe('The known-false list; stored sorted, security first, then by severity'),
+  checked: z.array(z.object({
+    ref: z.string().min(1).describe('The claim\'s spec reference, or a file and line'),
+    claim: z.string().min(1).describe('The claim checked and found true'),
+    evidence: z.string().min(1).describe('What it was checked against: a file and line, or a search and its result; never a spec sentence or a comment'),
+  })).describe('The known-true list'),
+  unchecked: z.array(z.object({
+    ref: z.string().min(1).describe('The claim\'s spec reference, or a file and line'),
+    claim: z.string().min(1).describe('A claim of the changed specs nobody verified'),
+    reason: z.string().min(1).optional().describe('Why it was not checked'),
+  })).describe('The known-unchecked list'),
+  codeExamined: z.array(z.string().min(1)).optional().describe('After implementation: the component ids whose code you read'),
+  codeNotExamined: z.array(z.string().min(1)).optional().describe('After implementation: the component ids the change touches whose code you did not read'),
+});
+
+function reportLines(report: ReviewReport | undefined): string[] {
+  if (!report) return [];
+  const lines: string[] = [];
+  const indent = '  ';
+  lines.push(`${indent}Findings (${report.findings.length}; a finding repeated unchanged keeps the human's ruling, and a reviewer never sends one):`);
+  report.findings.forEach((f, i) => lines.push(`${indent}- ${findingLine(f, i)}`));
+  lines.push(`${indent}Checked (${report.checked.length}):`);
+  for (const c of report.checked) lines.push(`${indent}- ${c.ref}: ${c.claim} (evidence: ${c.evidence})`);
+  lines.push(`${indent}Unchecked (${report.unchecked.length}):`);
+  for (const u of report.unchecked) lines.push(`${indent}- ${u.ref}: ${u.claim}${u.reason ? ` (${u.reason})` : ''}`);
+  if (report.codeExamined?.length) lines.push(`${indent}Code examined: ${report.codeExamined.join(', ')}`);
+  if (report.codeNotExamined?.length) lines.push(`${indent}Code not examined: ${report.codeNotExamined.join(', ')}`);
+  return lines;
+}
+
+/**
+ * getStatus step 11: the review series with agent review on: the round owed and what it reads, the specs
+ * changed since the latest round, its rounds against the cap, why it stopped, and its ledger by id.
+ */
+function seriesLines(series: SeriesState | undefined): string[] {
+  if (!series) return [];
+  const lines = [`- Review series (since the last lock): ${series.rounds} of ${series.cap} round(s)`];
+  if (series.stopped !== undefined) {
+    lines.push(`  Stopped converging: ${series.stopped}. Start no other reviewer: bring the ledger to the human, who decides how to go on.`);
+  } else if (series.next !== undefined) {
+    lines.push(`  Round owed: ${roundReads(series.next)}.`);
+  }
+  if (series.changedSinceRound.length > 0) lines.push(`  Changed since the latest round: ${series.changedSinceRound.join(', ')}`);
+  if (series.ledger.length > 0) {
+    lines.push(`  Ledger (${series.ledger.length}; continue an open finding by its id, send a claim found false again with the id it had as a recurrence, never report a settled one anew):`);
+    for (const entry of series.ledger) lines.push(`  ${ledgerLine(entry)}`);
+  }
+  return lines;
+}
+
+export function reviewSection(withFields = true): string {
+  try {
+    const config = loadProjectConfig();
+    const id = config ? effectiveProjectId(config) : null;
+    const stateId = currentApprovalId();
+    const readiness = lockReadiness(stateId);
+    const since = changedSinceReview();
+    const s = readiness.settings;
+    const lines = [
+      'Review (what a reviewer reads; the sdd-review skill is the review itself):',
+      `- Project: ${id ?? 'unnamed'}`,
+      `- Under review: ${stateId}`,
+      `- Approval settings: approver ${s.approver} (from ${s.approverFrom}${s.approverRoot ? ` at ${s.approverRoot}` : ''}), agent review ${s.agentReview ? 'on' : 'off'} (from ${s.agentReviewFrom}${s.agentReviewRoot ? ` at ${s.agentReviewRoot}` : ''}), review gate ${s.reviewGate} (from ${s.reviewGateFrom}${s.reviewGateRoot ? ` at ${s.reviewGateRoot}` : ''}), review round cap ${s.reviewRounds} (from ${s.reviewRoundsFrom}${s.reviewRoundsRoot ? ` at ${s.reviewRoundsRoot}` : ''})${s.notify === undefined ? '' : `, desktop notification ${s.notify ? 'on' : 'off'} (from ${s.notifyFrom ?? 'default'}${s.notifyRoot ? ` at ${s.notifyRoot}` : ''})`}`,
+    ];
+    if (since.baseline && since.diff) {
+      const { added, changed, removed } = since.diff;
+      lines.push(`- Baseline: the ${since.baseline} of ${since.since}; changed since: ${added.length} added, ${changed.length} changed, ${removed.length} removed`);
+      if (added.length > 0) lines.push(`  added: ${added.join(', ')}`);
+      if (changed.length > 0 && !withFields) lines.push(`  changed: ${changed.join(', ')}`);
+      if (changed.length > 0 && withFields) {
+        lines.push('  changed:');
+        for (const spec of changed) {
+          lines.push(`  - ${spec}`, ...fieldLines(since, spec));
+        }
+      }
+      if (removed.length > 0) lines.push(`  removed: ${removed.join(', ')}`);
+      lines.push('  Read each with sdd_get_spec.');
+    } else {
+      lines.push('- Baseline: none (no human approval and no lock yet): the whole design is new to a reviewer.');
+    }
+    // getStatus step 11: a count beside the work list, never a finding.
+    const allows = allowCensus();
+    if (allows.withEvidence + allows.withoutEvidence > 0) {
+      lines.push(`- Allows: ${allows.withEvidence} with evidence, ${allows.withoutEvidence} without (an allow counts as checked only while its evidence holds; one without evidence is not a failure)`);
+    }
+    const review = readiness.lastAgentReview;
+    if (review) {
+      const moved = readiness.agentReview ? '' : ` (of an earlier design: the design moved after it, at ${review.at})`;
+      const round = review.round !== undefined ? `, round ${review.round}${review.kind ? ` (${review.kind})` : ''}` : '';
+      lines.push(`- Agent review: ${review.verdict} (derived against the review gate ${s.reviewGate}) by ${review.reviewer.id}, session ${review.session ?? 'unknown'}${round}${moved}`);
+      lines.push(...reportLines(review.report));
+    } else {
+      lines.push(`- Agent review: none for this design${s.agentReview ? '' : ' (not asked for)'}`);
+    }
+    lines.push(...seriesLines(readiness.series));
+    if (readiness.locked) {
+      lines.push(`- Locked: this design is locked, ${readiness.locked}; no review or approval is owed for it.`);
+    } else {
+      lines.push(readiness.ready ? '- The lock needs nothing more: sdd_lock may run.' : `- The lock still needs: ${readiness.missing.join(' ')}`);
+    }
+    return `\n${lines.join('\n')}\n`;
+  } catch {
+    return '';
+  }
+}
+
 /** One finding, field for field as the validator raises it. */
 const validationIssueOutput = {
   severity: z.enum(['error', 'warning', 'notice']).describe('The finding\'s severity after project overrides.'),
@@ -966,6 +1549,7 @@ const validationIssueOutput = {
   message: z.string().describe('What is wrong, named.'),
   agentId: z.string().optional().describe('The agent the finding concerns, when it concerns one.'),
   specId: z.string().optional().describe('The spec the finding concerns, when it concerns one.'),
+  at: z.string().optional().describe('The site inside the spec the finding reports, when its rule names one (a contract method, an import edge): the value a lint.allow `at` must name to cover it.'),
   draftContext: z.boolean().optional().describe(
     'True when the finding was raised against a draft/design spec — what the --ci gate waives.',
   ),
@@ -985,7 +1569,7 @@ const validationIssueOutput = {
   ),
   advisory: z.boolean().optional().describe(
     'True on a finding reported beside the gate rather than by it — the live comparison of an external with its '
-    + 'producer (EXTERNAL_LIVE_INCOMPATIBLE, EXTERNAL_DRIFTED, EXTERNAL_LIVE_UNCOMPARED). Counted with its severity, '
+    + 'producer (EXTERNAL_LIVE_INCOMPATIBLE, EXTERNAL_DRIFTED, EXTERNAL_LIVE_UNCOMPARED, EXTERNAL_STAGE_UNKNOWN). Counted with its severity, '
     + 'but never part of `valid` or `--ci`: the pin is the reproducible gate.',
   ),
 } satisfies Record<Exclude<keyof ValidationIssue, 'target' | 'unparsed'>, z.ZodTypeAny>; // target and unparsed are internal to the fold (foldUnparsedReferences), never in an answer
@@ -1142,6 +1726,7 @@ const findReferencesOutput = {
       agreement: z.enum(['confirmed', 'declared-only', 'observed-only', 'unjudged']),
       fromSpec: z.string().optional(), fromMember: z.string().optional(), file: z.string().optional(), line: z.number().optional(),
       place: lookupPlaceOutput, inTest: z.boolean(), linked: z.boolean(),
+      through: z.string().optional().describe('For a reference found on the same-named method of an abstraction below the target: that abstraction\'s component id. Absent for a direct reference.'),
     })),
     waivers: z.array(z.object({ kind: z.enum(['unclaimed', 'carried', 'lint-allow']), subject: z.string(), reason: z.string() })),
     impact: z.enum(['none', 'component', 'subsystem', 'project', 'family', 'public']),
@@ -1153,17 +1738,26 @@ const findReferencesOutput = {
 const getStatusOutput = {
   validatorVersion: z.string().describe('The wairon release of the running server process (StatusReport.validatorVersion), so a reading can be dated and a stale server told from a current one.'),
   detail: z.enum(['summary', 'full']).optional().describe('Which cut this answer is: summary (the default) or full'),
-  report: z.string().describe('The status answer of the detail asked for, exactly the text block: for full the tree with its completeness, the approval verdict, any banner and the Externals section; for summary the verdict, counts and findings by code. A client that reads only the structured content would otherwise see nothing but the release.'),
+  report: z.string().describe('The status answer of the detail asked for, exactly the text block: for full the tree with its completeness, the approval verdict, any banner and the Externals section; for summary the verdict, the counts and any finding the report itself carries (status does not validate: sdd_validate_tree lists the findings). A client that reads only the structured content would otherwise see nothing but the release.'),
+  olderServer: olderServerOutput,
   ...staleServerOutput,
 };
 
 const validateTreeOutput = {
   validatorVersion: z.string().describe('The wairon release of the running server process (ValidationResult.validatorVersion), so a verdict pasted into a thread can be dated.'),
   valid: z.boolean().describe('False when the tree holds at least one error; warnings and notices never make it false, and neither does an advisory finding of any severity.'),
-  errors: z.array(z.object(validationIssueOutput)).describe('Every finding of severity error (an advisory one is marked `advisory: true` and never makes the tree invalid).'),
-  warnings: z.array(z.object(validationIssueOutput)).describe('Every finding of severity warning.'),
+  totals: z.object({ errors: z.number(), warnings: z.number(), notices: z.number() }).describe("The WHOLE run's finding counts by severity, whatever the page shows."),
+  byCode: z.array(z.object({ code: z.string(), severity: z.enum(['error', 'warning', 'notice']), count: z.number() })).describe('One entry per code and severity in the WHOLE run with its count, most frequent first: the shape of the run without reading a finding.'),
+  page: z.object({
+    matched: z.number().describe('How many findings matched the filters'),
+    offset: z.number().describe("Position of this page's first finding among them"),
+    returned: z.number().describe('How many this page holds'),
+    nextCursor: z.string().optional().describe('Pass as `cursor` for the next page; absent on the last page and under all'),
+  }).describe('Where this page sits among the matching findings.'),
+  errors: z.array(z.object(validationIssueOutput)).describe("The page's findings of severity error (an advisory one is marked `advisory: true` and never makes the tree invalid)."),
+  warnings: z.array(z.object(validationIssueOutput)).describe("The page's findings of severity warning."),
   notices: z.array(z.object(validationIssueOutput)).describe(
-    'Every finding of severity notice: reported, never a failure — they never make the tree invalid and '
+    'The page\'s findings of severity notice: reported, never a failure — they never make the tree invalid and '
     + 'never fail `wairon validate --ci`.',
   ),
   hint: z.string().optional().describe(
@@ -1180,9 +1774,12 @@ const validateTreeOutput = {
     errors: z.number().describe("Its own gate's error count."),
     warnings: z.number().describe("Its own gate's warning count."),
     notices: z.number().describe("Its own gate's notice count."),
+    codeReading: z.string().optional().describe('How its own gate read its code: the weakest grade any file was read at, or that no source file the design names exists yet. Never a finding.'),
+    codeCompact: z.string().optional().describe('The same reading in a few words, per language.'),
   })).optional().describe(
     "A family run only: one line per selected project (the root first) with its own gate's totals. Absent on the owner's gate.",
   ),
+  olderServer: olderServerOutput,
   ...staleServerOutput,
 };
 
@@ -1619,6 +2216,24 @@ function underTreeLock(handler: () => CallToolResult): CallToolResult {
 }
 
 /**
+ * The command the human runs wairon with at a root: `npx wairon` when the
+ * project's package.json declares wairon as a dependency (a local install the
+ * human reaches through npx), else `wairon`. The server's own binary says
+ * nothing about it: the server may run from another checkout.
+ */
+function humanWaironCommand(root: string): string {
+  const file = path.join(root, 'package.json');
+  if (!ioFiles.exists(file)) return 'wairon';
+  try {
+    const pkg = JSON.parse(ioFiles.readText(file)) as Record<string, Record<string, string> | undefined>;
+    const declared = ['dependencies', 'devDependencies'].some((k) => pkg[k]?.['@wairon/cli'] !== undefined || pkg[k]?.wairon !== undefined);
+    return declared ? 'npx wairon' : 'wairon';
+  } catch {
+    return 'wairon';
+  }
+}
+
+/**
  * mcp_server.create step 4: the standing guard. The refusal for a tool call
  * whose bound tree was not written by the running wairon major, or null when it
  * may run. Judged per call, on the root the call is bound to (a hosted call
@@ -1644,9 +2259,27 @@ function standingRefusal(name: string): string | null {
       ? `was written by an older wairon major (${tree.writtenMajor}) than the one running (${tree.runningMajor})`
       : `carries no major stamp, so it is assumed to be written by wairon ${tree.writtenMajor} (the running major is ${tree.runningMajor}); if wairon 6.0.0 made it before the stamp existed, \`wairon upgrade\` only adds the stamp`;
     return `${name} refused — the project at ${root} ${written}. `
-      + 'Ask the human to run `wairon upgrade` there; the assistant never runs it. Nothing was read or written.';
+      + `Ask the human to run \`${humanWaironCommand(root)} upgrade\` there; the assistant never runs it. Nothing was read or written.`;
   }
   return `${name} refused — the project at ${root} cannot be served by this wairon (major ${tree.runningMajor}; the tree was written by major ${tree.writtenMajor}). ${tree.advice ?? ''}`.trim();
+}
+
+/**
+ * A handler's answer, with a throw or a rejection answered as the tool's error result, so the guard
+ * marks it like any other answer: a stale build is most often the cause of exactly those failures.
+ * As the SDK does, a URL elicitation is handed back as thrown.
+ */
+export function answerThrown(handler: () => CallToolResult | Promise<CallToolResult>): CallToolResult | Promise<CallToolResult> {
+  const thrown = (e: unknown): CallToolResult => {
+    if (e instanceof McpError && e.code === ErrorCode.UrlElicitationRequired) throw e;
+    return errText(e instanceof Error ? e.message : String(e));
+  };
+  try {
+    const answered = handler();
+    return answered instanceof Promise ? answered.catch(thrown) : answered;
+  } catch (e) {
+    return thrown(e);
+  }
 }
 
 function reg<Args extends Record<string, unknown>>(
@@ -1687,7 +2320,7 @@ function reg<Args extends Record<string, unknown>>(
     // A spec write is a read-modify-write of the tree: serialized across
     // processes by the tree's write lock (which also re-reads the tree), so two
     // sessions writing one spec land both writes instead of losing one.
-    const answered = SPEC_WRITE_TOOLS.has(name) ? underTreeLock(() => cb(args, extra) as CallToolResult) : cb(args, extra);
+    const answered = answerThrown(() => (SPEC_WRITE_TOOLS.has(name) ? underTreeLock(() => cb(args, extra) as CallToolResult) : cb(args, extra)));
     if (answered instanceof Promise) return answered.then((r) => finish(r, freshness));
     return finish(answered, freshness);
   };
@@ -1762,143 +2395,6 @@ const statusInput = z.enum(STATUS_VALUES).optional().describe(
 // cross-subsystem hop into the sdd_skills portal.
 // ---------------------------------------------------------------------------
 
-const SKILL_RESOURCE_MIME = 'text/markdown';
-
-/** What the SDK hands a tool handler beside its arguments: the cancel signal, the call's metadata and the way to notify the client. */
-interface ToolExtra {
-  signal?: AbortSignal;
-  _meta?: { progressToken?: string | number };
-  sendNotification?: (notification: { method: string; params?: Record<string, unknown> }) => Promise<void>;
-}
-
-/** How a review wait polls and reports; the defaults are the tool's, a test passes shorter ones. */
-export interface ReviewWaitTiming {
-  /** Milliseconds between two reads of the request. */
-  pollMs: number;
-  /** Milliseconds between two progress notifications. */
-  progressMs: number;
-}
-
-const REVIEW_WAIT_TIMING: ReviewWaitTiming = { pollMs: 2000, progressMs: 3 * 60 * 1000 };
-
-/**
- * mcp_orchestrator.awaitReview: wait for a review request to be decided and
- * answer it as it stands. While it is pending, read it every `pollMs`; every
- * `progressMs` send a progress notification on the call's progress token (when
- * the client sent one) so a long wait is never cut off as idle.
- */
-export async function awaitReview(
-  id: string,
-  timeoutSeconds: number,
-  extra: ToolExtra = {},
-  timing: ReviewWaitTiming = REVIEW_WAIT_TIMING,
-): Promise<CallToolResult> {
-  try {
-    const started = Date.now();
-    let lastProgress = started;
-    let request = readReviewRequest(id);
-    while (request.status === 'pending' && Date.now() - started < timeoutSeconds * 1000 && !extra.signal?.aborted) {
-      await new Promise((resolve) => setTimeout(resolve, timing.pollMs));
-      request = readReviewRequest(id);
-      const token = extra._meta?.progressToken;
-      if (request.status === 'pending' && token !== undefined && extra.sendNotification && Date.now() - lastProgress >= timing.progressMs) {
-        lastProgress = Date.now();
-        try {
-          await extra.sendNotification({
-            method: 'notifications/progress',
-            params: { progressToken: token, progress: Math.round((lastProgress - started) / 1000), message: `Still waiting for the human to answer review request ${id}` },
-          });
-        } catch { /* a notification that cannot be sent never ends the wait */ }
-      }
-    }
-    if (request.status === 'pending') {
-      return structured(`Review request ${id} is still pending after ${timeoutSeconds} seconds: the human has not answered. Call sdd_await_review again to keep waiting.`, { request, timedOut: true });
-    }
-    const d = request.decision;
-    const lines = [`Review request ${id} (${request.kind}) is ${request.status}${d ? `, decided by ${d.decidedBy} at ${d.decidedAt}` : ''}.`];
-    if (request.status === 'superseded') lines.push('The design changed after the request was made, so it no longer describes what the human would approve: ask again for the design as it stands.');
-    if (d?.comment) lines.push(`Comment: ${d.comment}`);
-    for (const n of d?.notes ?? []) lines.push(`Note on ${n.specId}: ${n.note}`);
-    return structured(lines.join('\n'), { request, timedOut: false });
-  } catch (e) {
-    return errMessage(e);
-  }
-}
-
-
-
-/** Resolve an MCP resource URI (wairon-skill://<id>) back to its skill id. */
-function skillIdFromResourceUri(uri: string): string {
-  try {
-    const u = new URL(uri);
-    return u.host || u.pathname.replace(/^\/+/, '') || uri;
-  } catch {
-    return uri;
-  }
-}
-
-// ── Live agent-brief resources (wairon-agent://) ────────────────────────────
-
-const AGENT_BRIEF_SCHEME = 'wairon-agent://';
-
-/**
- * One wairon-agent:// descriptor per record in the CURRENT topology, via the
- * core client adapter (statically imported like the other core hops — it reads
- * the request-scoped project root at call time, and a lazy require does not
- * resolve under the test runner). Recomputed on every list call (live, no
- * cache), so a re-lock is visible on the next list. A root with no resolvable
- * project contributes no entries: the skill surface stays listable regardless.
- */
-function listAgentBriefResources(): { uri: string; name: string; description: string; mimeType: string }[] {
-  try {
-    return resolveAgentTopology().map((a) => ({
-      uri: `${AGENT_BRIEF_SCHEME}${a.id}`,
-      name: a.name,
-      description: a.description,
-      mimeType: SKILL_RESOURCE_MIME,
-    }));
-  } catch {
-    return [];
-  }
-}
-
-/** Render an AgentBrief as the wairon-agent:// resource's markdown content. */
-function renderAgentBriefMarkdown(brief: AgentBrief): string {
-  const lines = [
-    `# Agent brief: ${brief.agentId}`,
-    '',
-    `- **Name**: ${brief.name}`,
-    `- **Template**: ${brief.template}`,
-    ...(brief.domainRoot ? [`- **Domain root**: ${brief.domainRoot}`] : []),
-    `- **Owned paths**: ${brief.ownedPaths.join(', ')}`,
-    ...(brief.codeFence?.length ? [`- **Code write fence**: ${brief.codeFence.join(', ')}`] : []),
-    ...(brief.sharedPaths?.length ? [`- **Shared paths**: ${brief.sharedPaths.join(', ')}`] : []),
-    ...(brief.readPaths?.length ? [`- **Read paths**: ${brief.readPaths.join(', ')}`] : []),
-    '',
-    '## Instructions',
-    '',
-    brief.instructions,
-  ];
-  // Variant guidance is normally folded into the rendered instructions by the
-  // template; carry it as its own section only when the template did not.
-  if (brief.variantGuidance && !brief.instructions.includes(brief.variantGuidance)) {
-    lines.push('', '## Variant guidance', '', brief.variantGuidance);
-  }
-  // Present only when the project opted into a budget tier. Advisory: the
-  // caller spawning from this brief is what actually applies it.
-  if (brief.budget && brief.profile) {
-    lines.push(
-      '',
-      '## Execution budget',
-      '',
-      ...summarize(brief.budget, brief.profile),
-      '',
-      'Advisory — apply these when spawning. Map the capability tier onto your host tool\'s models; a tool that cannot express a field should ignore it rather than approximate it.',
-    );
-  }
-  return `${lines.join('\n')}\n`;
-}
-
 /**
  * Register the resources/list + resources/read endpoints on the SDK server so
  * both the stdio server and the hosted per-project scoped server (which reuse
@@ -1922,51 +2418,11 @@ function registerSkillResources(server: McpServer, listChanged: boolean): void {
 }
 
 /**
- * mcp_orchestrator.listResources — everything the server publishes as a
- * read-only resource: the built-in SDD skills, then one live agent-brief
- * resource per agent in the current topology.
- */
-function listPublishedResources(): { uri: string; name: string; description: string; mimeType: string }[] {
-  return [
-    ...listResources().map((d) => ({
-      uri: d.resourceUri,
-      name: d.name,
-      description: d.description,
-      mimeType: SKILL_RESOURCE_MIME,
-    })),
-    ...listAgentBriefResources(),
-  ];
-}
-
-/**
  * mcp_portal.readResource — the MCP resources/read request for one resource id,
  * answered by the resource workflow. The SDK request handler above calls it.
  */
 function serveResourceRead(resourceId: string): string {
   return readPublishedResource(resourceId);
-}
-
-/**
- * Read one published resource by its URI, routing on the scheme: a
- * wairon-agent:// id composes that agent's live brief as markdown; anything
- * else is a skill resource. Either failure surfaces as an MCP InvalidParams
- * error carrying the underlying message (an unknown agent names the known ids).
- */
-function readPublishedResource(resourceId: string): string {
-  if (resourceId.startsWith(AGENT_BRIEF_SCHEME)) {
-    try {
-      return renderAgentBriefMarkdown(composeAgentBrief(resourceId.slice(AGENT_BRIEF_SCHEME.length)));
-    } catch (e) {
-      // UnknownAgentError names the known ids — surface that message as-is.
-      throw new McpError(ErrorCode.InvalidParams, e instanceof Error ? e.message : String(e));
-    }
-  }
-  try {
-    return readResource(skillIdFromResourceUri(resourceId));
-  } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
-    throw new McpError(ErrorCode.InvalidParams, message);
-  }
 }
 
 /**
@@ -2227,9 +2683,25 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
           } as unknown as SystemSpec,
           fields: systemInputFields,
         };
-        // Step 2: through the authoring seam. Step 3: the receipt — the L0 is a
+        // Step 5 (mcp_orchestrator.initializeSystem): a project started over MCP
+        // alone has no configuration; create the default one as `wairon init`
+        // would, and say so. A configuration that exists is left as it is. The L0
+        // the helper may bootstrap is the one step 6 then writes over, so it does
+        // not count as an existing system.
+        // The id as `wairon init` picks it: the name slugified, else `<slug>-project`
+        // when the id grammar refuses the slug (a device name, a reserved word).
+        const projectId = effectiveProjectId({ name }) ?? effectiveProjectId({ name: name + ' project' }) ?? 'project';
+        const bootstrapped = ensureProjectInitialized(name, projectId, vision);
+        // Step 6: through the authoring seam. Step 7: the receipt — the L0 is a
         // singleton, read back by the id "system", the handle sdd_get_spec takes.
         const receipt = writeSpec(restatement);
+        // Whether the L0 existed is decided by the bootstrap, before the write: an L0 it just wrote is this
+        // call's own, so the receipt says it was written, with no re-authoring or carried-forward notice.
+        if (bootstrapped.wroteSystem) {
+          receipt.replacedExisting = false;
+          receipt.notices = receipt.notices.filter((n) => !/already existed — re-authored in place|^Carried forward \(not expressible|^CLEARED by omission/.test(n));
+        }
+        if (bootstrapped.wroteConfig) receipt.notices.push('Created the default project configuration .wai/project.yaml (this folder had none), as `wairon init --yes` would; its id is ' + JSON.stringify(projectId) + '. Edit it with sdd_configure_project.');
         return writeReceipt(
           `Successfully ${receipt.replacedExisting ? 're-authored' : 'initialized'} L0 System Spec for "${name}".`,
           receipt,
@@ -2263,10 +2735,11 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         id: z.string().describe('Lowercase identifier for the subsystem'),
         name: z.string().describe('Human-readable display name'),
         description: z.string().describe('Purpose and details of the subsystem'),
+        group: z.string().optional().describe('A group holding subsystems (sdd_add_group) this subsystem sits in; its folder follows. Omitted, the subsystem is in no group'),
         publicInterfaces: z.array(publicInterfaceItemInput).optional().describe('The subsystem\'s export table: its own entrypoints, each bound to a realizing component, and re-exports of what other subsystems of this project export'),
         targetLanguage: z.string().optional().describe('Override of the system-level targetLanguage for this subsystem'),
         profile: z.string().optional().describe('Architectural profile override for this subsystem (built-ins: backend, frontend-reactive, frontend-controller, lowlevel-os, game-ecs, realtime-embedded, plc-cyclic; extension packs may add more — unknown names get UNKNOWN_PROFILE)'),
-        designDepth: z.enum(['components', 'interfaces', 'implementations', 'narratives']).optional().describe('How deep THIS subsystem commits to designing (overrides project rules.designDepth; default narratives = full depth). Expectation checks below the depth are gated — soundness of authored content always applies.'),
+        designDepth: z.enum(['components', 'interfaces', 'implementations']).optional().describe('Where the design of THIS subsystem is held to stop because it is designed elsewhere on purpose (overrides project rules.designDepth; default implementations). Expectation checks below the depth are gated — soundness of authored content always applies.'),
         trustedLinks: z.array(z.object({
           subsystem: z.string().describe('Peer subsystem id'),
           reason: z.string().describe('Why the coupling is sanctioned (e.g. "dispatch latency fast lane")'),
@@ -2281,14 +2754,14 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   };
   const subsystemInputFields = [...Object.keys(subsystemInput), 'parentSystem'];
 
-  reg<{ id: string; name: string; description: string; publicInterfaces?: { details?: string; component?: string; interface?: string; consumers?: string[]; from?: string; typeDef?: string; as?: string }[]; targetLanguage?: string; profile?: string; designDepth?: 'components' | 'interfaces' | 'implementations' | 'narratives'; trustedLinks?: { subsystem: string; reason: string }[]; lifecycle?: { phase: 'init' | 'shutdown' | 'cyclic' | 'interrupt' | 'scheduled'; component: string; method: string; description?: string }[]; status?: StatedStatus }>(server,
+  reg<{ id: string; name: string; description: string; group?: string; publicInterfaces?: { details?: string; component?: string; interface?: string; consumers?: string[]; from?: string; typeDef?: string; as?: string }[]; targetLanguage?: string; profile?: string; designDepth?: 'components' | 'interfaces' | 'implementations' | 'narratives'; trustedLinks?: { subsystem: string; reason: string }[]; lifecycle?: { phase: 'init' | 'shutdown' | 'cyclic' | 'interrupt' | 'scheduled'; component: string; method: string; description?: string }[]; status?: StatedStatus }>(server,
     'sdd_add_subsystem',
     {
       description: 'Add an L1 Subsystem / Service under the system boundary. publicInterfaces should bind each entry to the component that realizes it (the subsystem\'s published surface); if components do not exist yet, add them later with sdd_set_public_interfaces. Re-running it on an existing id RE-AUTHORS it: the fields above are replaced, lint/ext are carried forward, and the stored status is kept unless this input states a higher one. A member project is declared with sdd_add_member, in project.yaml `members`, never as a subsystem. The answer carries a write receipt as structured content beside the sentence — the status written and whether a spec already held the id.',
       inputSchema: subsystemInput,
       outputSchema: specWriteReceiptOutput,
     },
-    ({ id, name, description, publicInterfaces, targetLanguage, profile, designDepth, trustedLinks, lifecycle, status }) => {
+    ({ id, name, description, group, publicInterfaces, targetLanguage, profile, designDepth, trustedLinks, lifecycle, status }) => {
       try {
         // mcp_orchestrator.addSubsystem step 1: the restatement. parentSystem is
         // the seam's to derive from the L0; everything this input cannot say
@@ -2299,6 +2772,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
             id,
             name,
             description,
+            ...(group ? { group } : {}),
             publicInterfaces: publicInterfaces ?? [],
             ...(targetLanguage ? { targetLanguage } : {}),
             ...(profile ? { profile } : {}),
@@ -2318,17 +2792,18 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     },
   );
 
-  reg<{ subsystem: string; publicInterfaces: { role?: 'call' | 'implement'; details?: string; component?: string; interface?: string; consumers?: string[]; from?: string; typeDef?: string; as?: string; shared?: boolean }[] }>(server,
+  reg<{ subsystem: string; dryRun?: boolean; publicInterfaces: { role?: 'call' | 'implement'; details?: string; component?: string; interface?: string; consumers?: string[]; from?: string; typeDef?: string; as?: string; shared?: boolean }[] }>(server,
     'sdd_set_public_interfaces',
     {
       description: 'Set (replace) an existing subsystem\'s export table (its publicInterfaces). An OWN item binds details to the component (and optional interface) that realizes it, or exports a type the subsystem owns (typeDef). A RE-EXPORT names another subsystem of the project in `from` and one component (optionally narrowed with `interface`) or one typeDef from what it exports, optionally renamed with `as` — `from` alone re-exports everything it exports; details are optional on a re-export, which inherits its target\'s. An own Adapter item may say `shared: true` to publish the Adapter to every subsystem of the project. The export kind is derived from the backing Portal\'s transport, so `type` is no longer authored; `role: implement` exports an extension point consumers implement. Use this to backfill bindings once the subsystem\'s components exist — cross-subsystem dependencies may only target a component its owning subsystem publishes; a re-export is a name, not a licence. A replacement, not a merge: an entry left out is removed. An own entry\'s identity is its component and interface, a re-export\'s its source, item and name, so a list naming one identity twice is refused. Written through the authoring seam as one gated delta, and answered with the change report — every entry added, changed or removed, or that nothing changed — as structured content beside the sentence.',
       inputSchema: {
         subsystem: z.string().describe('The L1 subsystem id to update'),
         publicInterfaces: z.array(publicInterfaceItemInput).describe('The full replacement list of the subsystem\'s export table: own items and re-exports'),
+        dryRun: z.boolean().optional().describe('Answer what the replacement would change — and each implementer it would leave unpublished (ABSTRACTION_UNPUBLISHED) — and write nothing'),
       },
       outputSchema: specChangeReportOutput,
     },
-    ({ subsystem, publicInterfaces }) => {
+    ({ subsystem, publicInterfaces, dryRun }) => {
       try {
         // mcp_orchestrator.setPublicInterfaces step 1: the subsystem whose
         // published surface is being set.
@@ -2340,9 +2815,19 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         const delta = publicInterfacesReplacement(subsystem, sub.publicInterfaces ?? [], publicInterfaces);
         if (typeof delta === 'string') return errText(delta);
         // Step 3: through the authoring seam. Step 4: the change report.
-        const report = updateSpecGated('subsystem', subsystem, delta, undefined, 'sdd_set_public_interfaces');
+        const report = updateSpecGated('subsystem', subsystem, delta, dryRun === true ? true : undefined, 'sdd_set_public_interfaces');
+        // Step 5: each implementer the removed consumers leave without a publication to reach.
+        const unpublished = unpublishedImplementers(subsystem, sub.publicInterfaces ?? [], publicInterfaces as PublicInterface[]);
+        const unpublishedBlock = unpublished.length
+          ? `\n${unpublished.map((u) => `- ${u.component} (subsystem "${u.subsystem}") implements "${u.abstraction}": will report ABSTRACTION_UNPUBLISHED. Restore "${u.subsystem}" as a consumer of the role-implement entry for "${u.abstraction}", or drop the implements entry of "${u.component}".`).join('\n')}`
+          : '';
+        // Steps 6-7: the L0 entries re-exporting what the replacement no longer publishes.
+        const dangling = danglingReExports(subsystem, publicInterfaces as PublicInterface[]);
+        const danglingBlock = dangling.length
+          ? `\n${dangling.map((d) => `- L0 export "${d.publicName}" re-exports ${d.item ? `"${d.item}" ` : ''}from subsystem "${subsystem}", which ${d.item ? 'no longer publishes it' : 'publishes nothing now'}: will report EXPORT_INVALID${d.unconsumable ? `, and EXPORT_UNCONSUMABLE: ${d.unconsumable}` : ''}. Restore the subsystem entry, or drop the L0 entry (sdd_update_spec on the system).`).join('\n')}\nConsumers outside this family were not searched: sdd_list_consumers with search names them.`
+          : '';
         return structured(
-          `Updated public interfaces for subsystem "${subsystem}" (${publicInterfaces.length} ${publicInterfaces.length === 1 ? 'entry' : 'entries'}).\n${renderChangeReport(report)}`,
+          `${dryRun === true ? 'DRY RUN — nothing was written. Would update' : 'Updated'} public interfaces for subsystem "${subsystem}" (${publicInterfaces.length} ${publicInterfaces.length === 1 ? 'entry' : 'entries'}).\n${renderChangeReport(report)}${unpublishedBlock}${danglingBlock}`,
           report,
         );
       } catch (e) {
@@ -2435,7 +2920,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   reg<{ alias: string; newPath: string }>(server,
     'sdd_move_member',
     {
-      description: "Relocate a member's directory on disk and point its `members` entry there in one step (a member still declared in the legacy L1 form is moved into `members` first). Errors if the alias declares no member, or the new path escapes the project or already exists.",
+      description: "Relocate a member's directory on disk and point its `members` entry there in one step. Errors if the alias declares no member, or the new path escapes the project or already exists.",
       inputSchema: {
         alias: z.string().describe("The member's alias"),
         newPath: z.string().describe("The member's new root, relative to the bound project"),
@@ -2614,12 +3099,12 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   reg<{ id: string; method: string; newName: string; pinSymbol?: boolean; dryRun?: boolean; search?: string[] }>(server,
     'sdd_rename_method',
     {
-      description: 'Rename a contract method and retarget every reference to it in the bound tree. The method moves on every interface of the component that declares it — its name, and the name inside its signature — and on the implementations of those contracts, carrying narrative, sourcePath, symbol, detail, intent and findings unchanged; an implementation that declared no symbol is pinned to the old name when its code exists (the file realizing the method is on disk), so the function it already binds to keeps binding — with no code written yet nothing is pinned unless pinSymbol is true, and pinSymbol false never pins. Narrative call, register and dispatch steps naming this component and method, dispatch-table bindings and lifecycle entrypoints are retargeted, and so are the findings keyed on it: a lint allow at the method on a spec it moved in or covering `<component>.<method>`, and every debt-register entry (.wai/project.yaml rules.conformance.carried) keyed the same way — rewritten in place with every comment and all other formatting kept (a register that cannot be rewritten that precisely is refused before the first write). Prose is never rewritten and a gRPC endpoint binding keeps its wire method — renaming a contract method must not silently rename an RPC; both are reported as mentions. Refuses, writing nothing: a component no project in reach holds (spec-missing), one another project holds (chained-spec — by its alias, its key, or a bare id only a member holds; the refusal names that project and how it is changed there), a new name that is not an identifier in the method casing of the tree — the configured rules.naming.methods, else the convention of its targetLanguage: snake_case for Rust or Python, camelCase for TypeScript; for a component one of whose contracts implements another project\'s extension point, any identifier, since the producer names those methods (invalid-name), a method the component does not declare (method-missing), and a name a moving contract already declares (name-taken). Returns the specs the method moved in, the specs retargeted (lint allows included), the specs whose prose still names it, the pinned symbol when one was set, and `carried`: each register edit.',
+      description: 'Rename a contract method and retarget every reference to it in the bound tree. The method moves on every interface of the component that declares it — its name, and the name inside its signature — and on the implementations of those contracts, carrying narrative, sourcePath, symbol, detail, intent and findings unchanged; an implementation that declared no symbol is pinned to the old name when its code exists (the file realizing the method is on disk), so the function it already binds to keeps binding — with no code written yet nothing is pinned unless pinSymbol is true, and pinSymbol false never pins. Narrative call, register and dispatch steps naming this component and method, dispatch-table bindings and lifecycle entrypoints are retargeted, and so are the findings keyed on it: a lint allow at the method on a spec it moved in or covering `<component>.<method>`, and every debt-register entry (.wai/project.yaml rules.conformance.carried) keyed the same way — rewritten in place with every comment and all other formatting kept (a register that cannot be rewritten that precisely is refused before the first write). Renaming a method of an abstraction renames it on every implementer of this project too, directly or through a chain of abstractions, all or nothing: the implementer\'s contract with its own rename trace, its implementation, every call, register, dispatch, lifecycle and signatureFrom reference and every matching `omits` entry, the lint allows and the debt-register entries; the dry run and the report name each implementer method that follows (`followed`). Another project\'s implementers are never written: `breaks` names the consumers that implement the abstraction. Prose is never rewritten and a gRPC endpoint binding keeps its wire method — renaming a contract method must not silently rename an RPC; both are reported as mentions. Refuses, writing nothing: an implementer that already holds the new name (name-taken, name-retired), one in a subsystem whose language does not accept it (invalid-name), one that also implements, outside the chain, an abstraction or extension point declaring the old name (follow-conflict), a rename asked of an implementer for a method an abstraction it implements still declares (declared-above, naming the abstraction to rename instead; once that abstraction no longer declares it, a manual edit, renaming the implementer is the repair), a component no project in reach holds (spec-missing), one another project holds (chained-spec — by its alias, its key, or a bare id only a member holds; the refusal names that project and how it is changed there), a new name that is not an identifier in the method casing of the tree — the configured rules.naming.methods, else the convention of its targetLanguage: snake_case for Rust or Python, camelCase for TypeScript; for a component one of whose contracts implements another project\'s extension point, any identifier, since the producer names those methods (invalid-name), a method the component does not declare (method-missing), and a name a moving contract already declares (name-taken). Returns the specs the method moved in, the specs retargeted (lint allows included), the specs whose prose still names it, the pinned symbol when one was set, and `carried`: each register edit.',
       inputSchema: {
         id: z.string().describe('The component whose method is renamed (namespaced if needed)'),
         method: z.string().describe('The method name as it stands'),
-        newName: z.string().describe('Its new name: an identifier in the method casing of the tree (snake_case in a Rust or Python tree, camelCase in a TypeScript one)'),
-        pinSymbol: z.boolean().optional().describe('Whether an implementation that declares no symbol is pinned to the old name so its function still binds: omitted, only when the file realizing the method exists; true always pins, false never does'),
+        newName: z.string().describe('Its new name: an identifier in the project\'s method casing (rules.naming.methods, else the casing its own contract method names use; never its target language); any identifier for a component one of whose contracts implements another project\'s extension point (an `alias::name` entry), since the producer names those methods — a local abstraction\'s methods follow the casing'),
+        pinSymbol: z.boolean().optional().describe('Whether an implementation that declares no symbol is pinned to the old name as the spec stored it, which a lookup accepts as written and rendered in the file\'s language, so its function still binds: omitted, only when the file realizing the method exists; true always pins, false never does'),
         dryRun: z.boolean().optional().describe('Answer what the rename would move, retarget and break (the consumers that call the method through an export), and write nothing'),
         search: z.array(z.string()).optional().describe('Folders to scan for consumer checkouts outside the family (e.g. the folder holding sibling checkouts), relative to the bound project root or absolute'),
       },
@@ -2637,7 +3122,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         // A contract a consumer depends on as a whole counts too (external_consumer.narrowedToUses).
         const published = report.publishedIn.map((publicName) => ({ publicName, kind: 'component' as const, members: [method] }));
         const breaks = consumers.map((c) => narrowedToUses(c, published)).filter((c): c is ExternalConsumer => c !== null);
-        return json({ ...report, ...(breaks.length > 0 ? { breaks } : {}) });
+        return json({ ...report, ...(breaks.length > 0 ? { breaks } : {}), ...unsearchedNote(search, dryRun) });
       } catch (e) {
         return errMessage(e);
       }
@@ -2647,7 +3132,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   reg<{ id: string; newId: string; dryRun?: boolean; search?: string[]; allowShadowed?: boolean }>(server,
     'sdd_rename_type',
     {
-      description: 'Rename a type and rewrite every reference to it in the bound tree: every type position that resolves to it from where it is written (contract and type-method params and returns, fields, a signature type\'s params and returns), a signatureFrom naming it as a signature type, and an L1 or L0 export entry\'s typeDef. Only the named members of a type expression that resolve to this type are respelled, in the style they were written (`Invoice` → `Bill`, `invoice` → `bill`); the rest of the text stays as written. A bare name resolves in the referring subsystem first, so a same-named type of another subsystem is left alone. A contract method\'s stored signature text is re-derived from its params; a prose signature without params has only its result respelled. The type moves to the new id and file under the same owner, and its old id joins its rename trace (previousIds) so a consumer of the design export reads the rename as a rename; an export entry that derived its public name from the old id gets `as: <that name>` first, so the published name and every consumer\'s pin stay. Rename traces are never rewritten. Findings keyed on the type follow it: lint allows naming it, and every debt-register entry anchored on it, rewritten in place (a register that cannot be rewritten that precisely is refused before the first write). The display name is left as it is. Refuses, writing nothing: a type no project in reach holds (spec-missing), one another project holds (chained-spec — the refusal names that project and how it is changed there), a new id that is not a lowercase identifier (invalid-id), a new id another type of the same owner holds (id-taken) or retired (id-retired — unsetting the holder\'s previousIds releases it), a reference that matches several types including this one (ambiguous-ref — every such site is listed; qualify each as subsystem::name first), and a reference that binds to this type while another type carries that name and sits at least as close to where it is written (shadowed-ref — every such site is listed as `<file> <position>: "<token>" binds to <boundTo> while <shadowedBy> carries that name`; write which type is meant, the type\'s id or subsystem::name, in those specs, or pass allowShadowed to rename anyway and respell them). A `subsystem::id` also reaches the second half of a duplicate id (two types of different subsystems declaring one id): that half moves to the new id and only the references that resolve to it are respelled. With dryRun it answers what it would rewrite, keep and rekey, lists the shadowed sites separately (the real rename refuses them without allowShadowed), and writes nothing; an ambiguous site still refuses it. Returns from and to, the specs rewritten, `shadowed` (the shadowed sites respelled), keptPublicNames, `carried`: each register edit, `publishedIn` — every public name a consumer reaches the type through (an exported type that is or embeds it, member `type`; an exported contract whose methods name one in their signature closure, those methods) — and `breaks`: the consumers in reach (family members included, and checkouts in the `search` folders) whose specs reach one of those, a contract they depend on as a whole included, narrowed to what carries the type — as sdd_rename_field and sdd_rename_param name theirs.',
+      description: 'Rename a type and rewrite every reference to it in the bound tree: every type position that resolves to it from where it is written (contract and type-method params and returns, fields, a signature type\'s params and returns), a signatureFrom naming it as a signature type, and an L1 or L0 export entry\'s typeDef. Only the named members of a type expression that resolve to this type are respelled, in the style they were written (`Invoice` → `Bill`, `invoice` → `bill`); the rest of the text stays as written. A bare name resolves in the referring subsystem first, so a same-named type of another subsystem is left alone. A contract method\'s stored signature text is re-derived from its params; a prose signature without params has only its result respelled. The type moves to the new id and file under the same owner, and its old id joins its rename trace (previousIds) so a consumer of the design export reads the rename as a rename; an export entry that derived its public name from the old id gets `as: <that name>` first, so the published name and every consumer\'s pin stay. The exception is a name that is type vocabulary ignoring case (TYPE_NAME_SHADOWED_BY_VOCABULARY): no bare reference ever reached it, so the entry publishes the new id, the old name is reported in `droppedPublicNames` and its qualified consumers are among the `breaks`. Rename traces are never rewritten. Findings keyed on the type follow it: lint allows naming it, and every debt-register entry anchored on it, rewritten in place (a register that cannot be rewritten that precisely is refused before the first write). The display name is left as it is. Refuses, writing nothing: a type no project in reach holds (spec-missing), one another project holds (chained-spec — the refusal names that project and how it is changed there), a new id that is not a lowercase identifier (invalid-id), a new id another type of the same owner holds (id-taken) or retired (id-retired — unsetting the holder\'s previousIds releases it), a new id that is type vocabulary ignoring case (shadowed-by-vocabulary), a reference that matches several types including this one (ambiguous-ref — every such site is listed; qualify each as subsystem::name first), and a reference that binds to this type while another type carries that name and sits at least as close to where it is written (shadowed-ref — every such site is listed as `<file> <position>: "<token>" binds to <boundTo> while <shadowedBy> carries that name`; write which type is meant, the type\'s id or subsystem::name, in those specs, or pass allowShadowed to rename anyway and respell them). A `subsystem::id` also reaches the second half of a duplicate id (two types of different subsystems declaring one id): that half moves to the new id and only the references that resolve to it are respelled. With dryRun it answers what it would rewrite, keep and rekey, lists the shadowed sites separately (the real rename refuses them without allowShadowed), and writes nothing; an ambiguous site still refuses it. Returns from and to, the specs rewritten, `shadowed` (the shadowed sites respelled), keptPublicNames, `droppedPublicNames`, `carried`: each register edit, `publishedIn` — every public name a consumer reaches the type through (an exported type that is or embeds it, member `type`; an exported contract whose methods name one in their signature closure, those methods) — and `breaks`: the consumers in reach (family members included, and checkouts in the `search` folders) whose specs reach one of those, a contract they depend on as a whole included, narrowed to what carries the type — as sdd_rename_field and sdd_rename_param name theirs.',
       inputSchema: {
         id: z.string().describe('The type to rename, qualified by its owning subsystem (`subsystem::id`) — required to reach the second half of a duplicate id'),
         newId: z.string().describe('Its new id: a lowercase identifier with no namespace separator'),
@@ -2666,7 +3151,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         const consumers = externalConsumers(search?.map((d) => path.resolve(getProjectRoot(), d)));
         const report = renameType(resolved, newId, dryRun, allowShadowed);
         const breaks = consumers.map((c) => narrowedToUses(c, report.publishedIn)).filter((c): c is ExternalConsumer => c !== null);
-        return json({ ...report, ...(breaks.length > 0 ? { breaks } : {}) });
+        return json({ ...report, ...(breaks.length > 0 ? { breaks } : {}), ...unsearchedNote(search, dryRun) });
       } catch (e) {
         return errMessage(e);
       }
@@ -2695,7 +3180,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         const consumers = externalConsumers(search?.map((d) => path.resolve(getProjectRoot(), d)));
         const report = renameField(resolved, field, newName, dryRun);
         const breaks = consumers.map((c) => narrowedToUses(c, report.publishedIn)).filter((c): c is ExternalConsumer => c !== null);
-        return json({ ...report, ...(breaks.length > 0 ? { breaks } : {}) });
+        return json({ ...report, ...(breaks.length > 0 ? { breaks } : {}), ...unsearchedNote(search, dryRun) });
       } catch (e) {
         return errMessage(e);
       }
@@ -2705,7 +3190,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   reg<{ id: string; method: string; param: string; newName: string; dryRun?: boolean; search?: string[] }>(server,
     'sdd_rename_param',
     {
-      description: 'Rename a parameter of a contract method. The parameter moves on every interface of the component that declares the method, keeping its place, type, description and optionality, and its old name joins the parameter\'s rename trace (previousNames), which the design export shows as `formerly` so a generator or consumer can tell the rename from a signature change; each signature is re-derived from the params, a method whose signatureFrom names this one follows by itself, and an HTTP endpoint path placeholder `{old}` (or `/:old`) is respelled on the method\'s own binding and on every method whose signatureFrom takes its signature (the URL a caller sends is unchanged). Prose is never rewritten. Refuses, writing nothing: a component no project in reach holds (spec-missing), one another project holds (chained-spec — by its alias, its key, or a bare id only a member holds; the refusal names that project and how it is changed there), a method no contract of the component declares (method-missing), a parameter the method does not declare, or takes from another project\x27s method or a signature type (param-missing, naming that source), a new name that is not an identifier, or not in rules.naming.variables when that is set and the component implements no extension point (invalid-name), and a name another parameter of the method holds (name-taken) or retired (name-retired). Asked of a method that takes its signature from another of this project\x27s contract methods (a Portal verb with signatureFrom), the rename is made on that source and reaches the asked method through its signatureFrom; `routedFrom` names the method asked for. Returns the component, method, from and to, the interfaces it moved in, the placeholders respelled, `publishedIn` (the export entries carrying the method, and every published verb forwarding it), `published` (the same, method-granular, with former names) and `breaks`: the consumers in reach (family members included, and checkouts in the `search` folders) that call it there — a call by a former method name included. With dryRun it answers all of that and writes nothing. The approval reads the contract as changed until the next `wairon lock`, as with any edit.',
+      description: 'Rename a parameter of a contract method. The parameter moves on every interface of the component that declares the method, keeping its place, type, description and optionality, and its old name joins the parameter\'s rename trace (previousNames), which the design export shows as `formerly` so a generator or consumer can tell the rename from a signature change; each signature is re-derived from the params, a method whose signatureFrom names this one follows by itself, and an HTTP endpoint path placeholder `{old}` (or `/:old`) is respelled on the method\'s own binding and on every method whose signatureFrom takes its signature (the URL a caller sends is unchanged). Renaming a parameter of an abstraction\'s method renames the parameter at the same position on every implementer of this project that holds it under the old name, directly or through a chain of abstractions, all or nothing; the dry run and the report name each (`followed`), and another project\'s implementers are never written (`breaks` names the consumers that implement the abstraction). Prose is never rewritten. Refuses, writing nothing: a name another parameter of an implementer that would follow holds or retired (name-taken or name-retired, naming it), a name that is no identifier, or a reserved word, in the language of an implementer that would follow (invalid-name, naming it), a component no project in reach holds (spec-missing), one another project holds (chained-spec — by its alias, its key, or a bare id only a member holds; the refusal names that project and how it is changed there), a method no contract of the component declares (method-missing), a parameter the method does not declare, or takes from another project\x27s method or a signature type (param-missing, naming that source), a new name that is not an identifier, or not in rules.naming.variables when that is set and the component implements no extension point (an `alias::name` entry; invalid-name), and a name another parameter of the method holds (name-taken) or retired (name-retired). Asked of a method that takes its signature from another of this project\x27s contract methods (a Portal verb with signatureFrom), the rename is made on that source and reaches the asked method through its signatureFrom; `routedFrom` names the method asked for. Returns the component, method, from and to, the interfaces it moved in, the placeholders respelled, `publishedIn` (the export entries carrying the method, and every published verb forwarding it), `published` (the same, method-granular, with former names), `codeToRename` (the code that keeps the old name until someone edits it, `<file>: <symbol>` for each realizing function of each method the parameter moved on, an abstraction\x27s declaration included, from the recorded sourcePath and symbol of the implementations; the code itself is never read or written; absent when none names a file) and `breaks`: the consumers in reach (family members included, and checkouts in the `search` folders) that call it there — a call by a former method name included. With dryRun it answers all of that and writes nothing. The approval reads the contract as changed until the next `wairon lock`, as with any edit.',
       inputSchema: {
         id: z.string().describe('The component whose contract method\'s parameter is renamed (namespaced if needed)'),
         method: z.string().describe('The contract method'),
@@ -2725,7 +3210,68 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         // Every entry publishing the method or a follower verb forwarding it,
         // a call by a former name included: who must follow.
         const breaks = consumers.map((c) => narrowedToUses(c, report.published ?? [])).filter((c): c is ExternalConsumer => c !== null);
-        return json({ ...report, ...(breaks.length > 0 ? { breaks } : {}) });
+        return json({ ...report, ...(breaks.length > 0 ? { breaks } : {}), ...unsearchedNote(search, dryRun) });
+      } catch (e) {
+        return errMessage(e);
+      }
+    },
+  );
+
+  reg<{ replacements?: Record<string, string>; scope?: string[]; dryRun?: boolean }>(server,
+    'sdd_derive_params',
+    {
+      description: 'Derive structured params for contract methods that carry only a prose signature, from the param list in their prose (`name: type`, `name?: type`, a receiver such as `self` skipped). The type is read under the type grammar, aliases respelled; a legacy builtin with no neutral meaning (`Uuid`, `number`, ...) is replaced through `replacements` (`{"Uuid": "uuid-value"}`, matched ignoring case, inside generics too) or the method stays blocked. A method is adopted whole or not at all: an entry with no type, a type that does not read, a builtin the map does not name, a name that is no identifier in the tree\'s method casing, or a duplicate name blocks it, and the report names each position and why. The prose result part is never read: the method\'s `returns` is kept as stored. DRY RUN BY DEFAULT: the answer counts the prose-only methods, the derivable ones, lists every method with its derived params or why it is blocked, plus replacement keys nothing used, and writes nothing. With dryRun false every derivable method is written through the ordinary writer (one save per contract, the type gate included) — a design change: the approval of each contract written re-opens and the human re-locks. Only the bound project\'s own specs are read and written; implementations are untouched. Idempotent: an adopted method has params and is never prose-only again.',
+      inputSchema: {
+        replacements: z.record(z.string(), z.string()).optional().describe('Legacy builtin name to the type written in its place (`{"Uuid": "uuid-value"}`), matched ignoring case; each value must read under the type grammar. Omitted: no builtin is replaced'),
+        scope: z.array(z.string()).optional().describe('Subsystem or component ids whose contracts are read; omitted: the whole bound project'),
+        dryRun: z.boolean().optional().describe('Answer the plan and write nothing; true when omitted, so adopting is always asked for'),
+      },
+    },
+    ({ replacements, scope, dryRun }) => {
+      try {
+        // mcp_orchestrator.deriveParams: derive through the core adapter, apply = dryRun is false
+        // (dryRun defaults to true), and answer the report.
+        const apply = dryRun === false;
+        const report = deriveParams(apply, replacements, scope);
+        return structured(deriveParamsText(report, apply), report);
+      } catch (e) {
+        return errMessage(e);
+      }
+    },
+  );
+
+  reg<{ entry: ExternalSystem; dryRun?: boolean }>(server,
+    'sdd_set_external_system',
+    {
+      description: 'Add or replace one entry of the project\'s catalogue of external systems — something the design reaches but does not build (a library, a service, a partner\'s system, a program it runs, a runtime library the whole codebase uses). Its id is the name a reach declares; kind is library | api | partner | tool | runtime — a runtime entry (an async runtime, serialization, date and time, logging, a test framework: tokio, serde, async-trait) is never policed by the leakage, contract-name or binding checks and any component may reach it, so listing it in reaches documents the stack; docs is a link; matches are the distinctive tokens the leakage checks police, matched as whole words (consecutive parts of one identifier, split at _, -, case and letter/digit changes, must fuse to exactly the token or the token and a plural s, and a token of several parts also hits that many consecutive words; never a fusion across identifiers, so list every spelling the system goes by: postgres and postgresql; the id when omitted — never an intent word the design uses anyway); packages are the package names its code is imported by; versions are labels each with an optional status (current | deprecated | retired) and docs link, and when any is listed a reach names one (`postnl@v5`). Never the project\'s own code: an id naming one of its subsystems, members or externals is refused. For an entry of the project\'s own catalogue that an implementation reaches, a change of its tokens (a non-runtime entry\'s: a runtime entry polices none), or of its kind to or from runtime, re-opens the approval (they decide which design findings are raised, as tuning a design rule does); its name, docs, versions and packages never do, and neither does an entry nothing reaches or a shared catalogue. The answer is the receipt: added, updated or unchanged, the entry\'s file, and the implementations that reach it.',
+      inputSchema: {
+        entry: ExternalSystemSchema.describe('The entry to store: { id, name, kind, docs?, matches?, packages?, versions? }'),
+        dryRun: z.boolean().optional().describe('Answer the receipt and write nothing'),
+      },
+    },
+    ({ entry, dryRun }) => {
+      try {
+        // mcp_orchestrator.setExternalSystem: write through the core adapter, passing dryRun, answer the receipt.
+        return json(setExternalSystem(entry, dryRun === true));
+      } catch (e) {
+        return errMessage(e);
+      }
+    },
+  );
+
+  reg<{ id: string; dryRun?: boolean }>(server,
+    'sdd_remove_external_system',
+    {
+      description: 'Remove one entry of the project\'s catalogue of external systems. Refused while an implementation still reaches it, naming each (remove those reaches first through sdd_write_narrative or sdd_update_spec). An entry nothing reaches is in no approval. The answer is the receipt.',
+      inputSchema: {
+        id: z.string().describe('The entry\'s id'),
+        dryRun: z.boolean().optional().describe('Answer the receipt and write nothing'),
+      },
+    },
+    ({ id, dryRun }) => {
+      try {
+        // mcp_orchestrator.removeExternalSystem: remove through the core adapter, passing dryRun, answer the receipt.
+        return json(removeExternalSystem(id, dryRun === true));
       } catch (e) {
         return errMessage(e);
       }
@@ -2735,7 +3281,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   reg<{ from: string; to: string; methods: string[]; dryRun?: boolean }>(server,
     'sdd_move_methods',
     {
-      description: 'Move contract methods from one component to another, carrying each method\'s narrative, calls and bindings, and re-pointing every reference that named the old home: narrative call/register/dispatch steps, dispatch-table bindings, lifecycle entrypoints and `calls` entries. The target gains the dependencies the moved narratives call. Findings keyed on a moved method follow it: a lint allow anchored at it moves to the receiving spec, one covering `<from>.<method>` names `<to>.<method>`, and the debt register (.wai/project.yaml rules.conformance.carried) is rekeyed the same way in place, every comment and all other formatting kept — the report\'s `carried` lists each register edit, and a register that cannot be rewritten that precisely is refused before the first write. ONE all-or-nothing gated write: if a rule refuses the move nothing is written and the report names the rule plus where these methods could live instead, cheapest legal home first, with the requested target among them so its shortfall reads beside the others. Prose is never rewritten and a wire endpoint keeps its address — moving a method between components must not silently re-address an RPC; both are reported as mentions. A target that declares no contract yet receives one, i<target>, and when implementation entries travel and no implementation realizes the receiving contract, <target>_impl is created for them, inheriting the source implementation\'s sourcePath; the report\'s `created` names every spec the move created. Refuses before the first write (unmovable request): a component or method that does not exist, a method name already declared on the target, a source and target that are the same component, a target with several contracts none named i<target>, a contract or implementation to create whose id another spec already holds, and a component inside a chained subproject (move it from that project\'s own root). A dry run runs the whole move, gate included, and reports what it would have done.',
+      description: 'Move contract methods from one component to another, carrying each method\'s narrative, calls and bindings, and re-pointing every reference that named the old home: narrative call/register/dispatch steps, dispatch-table bindings, lifecycle entrypoints, `calls` entries and a Portal\'s guards (a guard naming a moved method names the target, and a moved Portal verb leaves its own guards\' verbs). Settings do not travel: the report\'s `strandedSettings` names each setting a moved method cites that the target does not declare and each source setting a moved method cited that no remaining method cites (with any settingBindings left on the source implementation); its `strandedErrors` names each source Portal failure-mapping entry a moved verb\'s own failure type held that no failure type this project owns, still on the source, holds (a heads-up of a likely ERROR_CODE_UNKNOWN; validate is the authority). Nothing is declared or removed automatically. The target gains the dependencies the moved narratives call. Findings keyed on a moved method follow it: a lint allow anchored at it moves to the receiving spec, one covering `<from>.<method>` names `<to>.<method>`, and the debt register (.wai/project.yaml rules.conformance.carried) is rekeyed the same way in place, every comment and all other formatting kept — the report\'s `carried` lists each register edit, and a register that cannot be rewritten that precisely is refused before the first write. ONE all-or-nothing gated write: if a rule refuses the move nothing is written and the report names the rule plus where these methods could live instead, cheapest legal home first, with the requested target among them so its shortfall reads beside the others. Prose is never rewritten and a wire endpoint keeps its address — moving a method between components must not silently re-address an RPC; both are reported as mentions. A target that declares no contract yet receives one, i<target>, and when implementation entries travel and no implementation realizes the receiving contract, <target>_impl is created for them, inheriting the source implementation\'s sourcePath; the report\'s `created` names every spec the move created. Refuses before the first write (unmovable request): a component or method that does not exist, a method name already declared on the target, a source and target that are the same component, a target with several contracts none named i<target>, a contract or implementation to create whose id another spec already holds, and a component inside a chained subproject (move it from that project\'s own root). A dry run runs the whole move, gate included, and reports what it would have done.',
       inputSchema: {
         from: z.string().describe('The component the methods belong to (namespaced if needed)'),
         to: z.string().describe('The component that should receive them (namespaced if needed)'),
@@ -2751,7 +3297,19 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         // tool answers with — so a mistyped id reads as a mistyped id rather than
         // as a rule refusing the design; then the move is judged as a whole and
         // writes all of it or none of it.
-        return json(moveMethods(qualifiedComponentId(from), qualifiedComponentId(to), methods, dryRun));
+        const report = moveMethods(qualifiedComponentId(from), qualifiedComponentId(to), methods, dryRun);
+        const found = report.findings?.length
+          ? `\n\nFINDINGS the move ${report.dryRun ? 'would bring' : report.moved ? 'brought' : 'would bring (refused)'}:\n${report.findings.map((f) => `- ${f}`).join('\n')}`
+          : '';
+        // Settings do not travel and a failure mapping stays put: both heads-ups
+        // are said beside the report, since nothing is declared or removed.
+        const settings = report.strandedSettings?.length
+          ? `\n\nSTRANDED SETTINGS (nothing was declared or removed; SETTING_UNDECLARED on the target or SETTING_UNUSED on the source may follow):\n${report.strandedSettings.map((s) => `- ${s}`).join('\n')}`
+          : '';
+        const errors = report.strandedErrors?.length
+          ? `\n\nSTRANDED FAILURE MAPPING (the entries stay on the source Portal; likely ERROR_CODE_UNKNOWN there — validate is the authority):\n${report.strandedErrors.map((s) => `- ${s}`).join('\n')}`
+          : '';
+        return text(`${JSON.stringify(report, null, 2)}${found}${settings}${errors}`);
       } catch (e) {
         return errMessage(e);
       }
@@ -2761,9 +3319,9 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   reg<{ kind: 'interface' | 'implementation' | 'group'; id: string; newId: string; dryRun?: boolean }>(server,
     'sdd_rename_spec',
     {
-      description: 'Rename ONE contract (kind interface), ONE implementation or ONE type group (kind group) on its own — the ids sdd_rename_component keeps when they are not derived from the component\'s (i<id>, <id>_impl) — and rewrite every reference to it in the bound tree: every implementation\'s contract and every L1 and L0 export entry\'s interface (an entry whose public name derived from the old id gets `as: <that name>` first, so the published surface and every consumer\'s pin stay), lint allows and debt-register entries keyed on it. A GROUP rename moves the group\'s folder to the new id and retargets the `group` of every type in it and the `parent` of every child group; type ids never change, and the answer\'s `renamed` entry records the old id. The spec moves to its new id and file beside its owner, its old id in its rename trace (previousIds). Refuses, writing nothing: another kind (invalid-kind, naming the tool that renames it), a spec that does not exist (spec-missing) or lives in another project (chained-spec), a new id outside the grammar — a contract id begins with i — (invalid-id), and one taken or retired (id-taken, id-retired). With dryRun it answers what it would move, rewrite and keep, and writes nothing.',
+      description: 'Rename ONE contract (kind interface), ONE implementation or ONE group of any kind (kind group) on its own — the ids sdd_rename_component keeps when they are not derived from the component\'s (i<id>, <id>_impl) — and rewrite every reference to it in the bound tree: every implementation\'s contract and every L1 and L0 export entry\'s interface (an entry whose public name derived from the old id gets `as: <that name>` first, so the published surface and every consumer\'s pin stay), lint allows and debt-register entries keyed on it. A GROUP rename moves the group\'s folder to the new id and retargets the `group` of every member in it (types, components or subsystems) and the `parent` of every child group; member ids never change, and the answer\'s `renamed` entry records the old id. The spec moves to its new id and file beside its owner, its old id in its rename trace (previousIds). Refuses, writing nothing: another kind (invalid-kind, naming the tool that renames it), a spec that does not exist (spec-missing) or lives in another project (chained-spec), a new id outside the grammar — a contract id begins with i — (invalid-id), and one taken or retired (id-taken, id-retired). With dryRun it answers what it would move, rewrite and keep, and writes nothing.',
       inputSchema: {
-        kind: z.enum(['interface', 'implementation', 'group']).describe('interface (a contract), implementation or group (a type group)'),
+        kind: z.enum(['interface', 'implementation', 'group']).describe('interface (a contract), implementation or group (of any kind)'),
         id: z.string().describe('The spec to rename'),
         newId: z.string().describe('Its new id: a lowercase identifier with no namespace separator (a contract\'s begins with i)'),
         dryRun: z.boolean().optional().describe('Answer what the rename would do — refused exactly as the real rename would be — and write nothing'),
@@ -2782,7 +3340,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   reg<{ kind: 'component' | 'type' | 'group'; id: string; subsystem?: string; dryRun?: boolean; together?: string[]; parent?: string }>(server,
     'sdd_move_spec',
     {
-      description: 'Move a component, a type or a type group to another subsystem of the bound project with everything that follows it. A component takes the members it owns, its contracts and their implementations (their files move to the new subsystem\'s folder in the nested layout); ids never change, so references by id stay, and what names the OLD subsystem follows: its export entries and lifecycle entrypoints for the moved components, and an L0 re-export from it. A type takes its file, its L1 export entries and every reference qualified by the old subsystem, in either spelling and wherever it stands in a type expression (`old::type` becomes `new::type`, `list<old.type>` becomes `list<new.type>`); omit subsystem to make a type system-level. A GROUP moves with its whole folder (its types and child groups) either to another subsystem\'s types folder (`subsystem`) or under another parent group (`parent`; omitted, it becomes top-level in the destination home); every type in it keeps its id, and a parent that does not exist, lives in another home or would close a loop is refused. Several specs of the same kind move as ONE move with `together` — a connected cluster (a subsystem split) whose edges no single move could keep inside one subsystem: every one is planned, the components are judged together in their new subsystem, and all are written or none. Gated like every write: a move that would create a forbidden doctrine edge, or a cross-subsystem edge into a non-Portal, is refused with the rule\'s own words — naming the collaborators left behind as the `together` list that takes them along — and a curable boundary finding (a direct cross-subsystem edge into a Portal, which a client Adapter or a trustedLink would license) is named among the notices. Refuses, writing nothing: a kind other than component, type or group, a spec that does not exist or lives in another project, a subsystem the bound tree does not have or the one it already lives in, a component a pattern owns (move its owner), a type id the target already holds. With dryRun it answers the plan and the notices, and writes nothing.',
+      description: 'Move a component, a type or a group (of any kind) to another subsystem of the bound project with everything that follows it. A component takes the members it owns, its contracts and their implementations (their files move to the new subsystem\'s folder in the nested layout); ids never change, so references by id stay, and what names the OLD subsystem follows: its export entries and lifecycle entrypoints for the moved components, and an L0 re-export from it. A type takes its file, its L1 export entries and every reference qualified by the old subsystem, in either spelling and wherever it stands in a type expression (`old::type` becomes `new::type`, `list<old.type>` becomes `list<new.type>`); omit subsystem to make a type system-level. A GROUP moves with its whole folder (its members and child groups) either to another subsystem (`subsystem`; a components group takes its components, their contracts and implementations; a subsystems group stays at the system) or under another parent group (`parent`; omitted, it becomes top-level in the destination home); every member keeps its id, and a parent that does not exist, lives in another home, holds another kind or would close a loop is refused. Several specs of the same kind move as ONE move with `together` — a connected cluster (a subsystem split) whose edges no single move could keep inside one subsystem: every one is planned, the components are judged together in their new subsystem, and all are written or none. Gated like every write: a move that would create a forbidden doctrine edge, or a cross-subsystem edge into a non-Portal, is refused with the rule\'s own words — naming the collaborators left behind as the `together` list that takes them along — and a curable boundary finding (a direct cross-subsystem edge into a Portal, which a client Adapter or a trustedLink would license) is named among the notices. Refuses, writing nothing: a kind other than component, type or group, a spec that does not exist or lives in another project, a subsystem the bound tree does not have or the one it already lives in, a component a pattern owns (move its owner), a type id the target already holds. With dryRun it answers the plan and the notices, and writes nothing.',
       inputSchema: {
         kind: z.enum(['component', 'type', 'group']).describe('component, type or group'),
         id: z.string().describe('The spec to move (a type by its bare id, or as <subsystem>::<id>)'),
@@ -2807,6 +3365,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         name: z.string().describe('Human-readable display name'),
         description: z.string().describe('Responsibility / internal architecture details'),
         subsystem: z.string().describe('The L1 subsystem ID this component belongs to'),
+        group: z.string().optional().describe('A group holding components (sdd_add_group), homed in this subsystem, this component sits in; its files follow. Omitted, the component is in no group'),
         componentType: z.enum(['Portal', 'Orchestrator', 'Supervisor', 'Actor', 'Store', 'Index', 'Query', 'Registry', 'Adapter', 'Observer', 'Repository']).describe('The building block, or the pattern Repository. Specialist and Gateway are retired and cannot be authored: logic is an Orchestrator with a dependencyClass, a gateway is a Portal with the gateway variant'),
         owns: z.array(z.string()).optional().describe('Member block ids privately owned by this component (patterns only)'),
         dependsOn: z.array(z.string()).optional().describe('IDs of other components this collaborates with (facades or standalone blocks)'),
@@ -2824,7 +3383,27 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
           component: z.string().describe('Component id serving this capability (must also appear under dependsOn/owns)'),
           method: z.string().describe('Method name on the serving component\'s interface'),
           description: z.string().optional(),
-        }).strict()).optional().describe('Portal-only: capability → component.method dispatch table for generic-handle portals. Gives the reachability walker real edges and is validated against target interfaces (UNSERVED_CAPABILITY).'),
+          scopes: z.array(z.string().min(1)).optional().describe('The scopes (or roles) a caller\'s credential must grant to reach this capability, as a verb\'s contract method states them; each must be one a scheme that runs for the capability lists (SCOPE_UNDECLARED, judged by validate)'),
+        }).strict()).optional().describe('Portal-only: capability → component.method dispatch table for generic-handle portals. Gives the reachability walker real edges and is validated against target interfaces (UNSERVED_CAPABILITY). Each entry may state the scopes its capability requires.'),
+        guards: z.array(z.object({
+          component: z.string().min(1).describe('The guard component: an Orchestrator of the guard variant this Portal names in dependsOn (GUARD_NOT_A_GUARD), in this Portal\'s subsystem'),
+          method: z.string().min(1).describe('The method on the guard\'s contract that runs for each request (GUARD_METHOD_UNKNOWN)'),
+          auth: PortalAuthSchema.optional().describe('When the guard authenticates: its scheme, OpenAPI-shaped as a Portal\'s auth (tokenAudience: the audience a token must carry; scopes: the scopes or roles it offers). A verb\'s security is the schemes of the authenticating guards that run for it, else the Portal\'s auth'),
+          verbs: z.array(z.string().min(1)).optional().describe('The Portal verbs (or, on a generic dispatch Portal, capabilities) this guard runs for; omitted, every one (GUARD_VERB_UNKNOWN)'),
+        }).strict()).optional().describe('Portal-only: the ordered request pipeline every request passes before dispatch, stored in the order given; each guard admits, rejects or annotates and never dispatches, and runs once (GUARD_DUPLICATE). An abstract Portal takes none (ABSTRACT_PORTAL_BINDS); on any other component it is refused (UNEXPECTED_PORTAL_FIELD). sdd_update_spec addresses a guard by component and method: restate the whole list to reorder it'),
+        errors: z.array(z.object({
+          code: z.string().min(1).describe('A value of the failure type E of a verb\'s (a capability\'s, a guard\'s) result<T, E>: an enum value, or a kinded value-object\'s discriminator value (ERROR_CODE_UNKNOWN)'),
+          status: z.union([z.string().min(1), z.number()]).describe('The status it answers with on the Portal\'s transport: an HTTP status 400-599, a gRPC status name, a JSON-RPC error code, a CLI exit code 1-255 (ERROR_MAPPING_TRANSPORT on any other transport); stored as text'),
+          description: z.string().optional().describe('What the failure means to a caller, carried into the exported response'),
+        }).strict()).optional().describe('Portal-only: the failure mapping, each failure value mapped once (ERROR_CODE_DUPLICATE); a value no entry maps answers the transport\'s default failure (ERROR_UNMAPPED, a notice). An abstract Portal takes none; on any other component it is refused (UNEXPECTED_PORTAL_FIELD). sdd_update_spec addresses an entry by code'),
+        settings: z.array(z.object({
+          name: z.string().min(1).describe('An identifier in the project\'s method casing, unique within the component — never the platform\'s spelling (DATABASE_URL), which is an implementation\'s settingBindings (SETTING_NAME_INVALID, SETTING_NAME_DUPLICATE)'),
+          type: z.string().min(1).describe('A primitive scalar (string, int, float, bool, bytes, date, datetime, duration), a named scalar or an enum; an own type that is anything else is refused (SETTING_TYPE_NOT_SCALAR)'),
+          default: z.string().optional().describe('The value when none is given, in the type\'s literal form (a duration as 500ms, 30s, 5m, 2h; an enum\'s value name) — SETTING_DEFAULT_INVALID otherwise. Omitted: the setting is required'),
+          check: z.string().optional().describe('Prose: what makes a value valid, checked at start-up'),
+          secret: z.boolean().optional().describe('The value is a secret: never logged, read through a secrets port when the project has one (a default beside it is SETTING_SECRET_DEFAULT)'),
+          description: z.string().optional().describe('What the setting is for'),
+        }).strict()).optional().describe('The settings this component receives when it is built: the composition root reads each value and hands it in, and only this component receives it. A setting many components need is declared once on a shared Adapter; pure logic takes none (SETTING_ON_PURE_LOGIC). Steps and step-less methods cite them by name; an unused one is SETTING_UNUSED'),
         durability: z.enum(['ram-projection', 'durable', 'read-through', 'cache']).optional().describe('Store-only — OMIT IT on any other componentType, where it is refused at the write (DURABILITY_ON_NON_STORE) and nothing is saved. Every Store should declare one (MISSING_DURABILITY): durable = persisted RAM projection (hydration read-back from a lifecycle init entrypoint required — MISSING_HYDRATION); read-through = persisted with no RAM copy (every read is the read-back, hydration exempt); ram-projection = rebuilt not restored; cache = evictable loss-safe memo state.'),
         dependencyClass: z.enum(['pure', 'read']).optional().describe('Orchestrator-only — OMIT IT on any other componentType, where it is refused at the write (DEPENDENCY_CLASS_ON_NON_ORCHESTRATOR) and nothing is saved. Declares what logic may depend on, enforced as a Store\'s durability is (DEPENDENCY_CLASS_VIOLATION): pure = depends only on pure Orchestrators (a computation over the values it is handed, e.g. an arbiter or codec); read = also on read Orchestrators, Repositories, Indexes and Adapters, never calling their write methods; unset = a workflow.'),
         emits: z.array(z.object({
@@ -2839,18 +3418,19 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         }).strict()).optional().describe('Topics this component consumes (typical on Observers) — every subscription needs an emitter somewhere in the tree (UNSOURCED_SUBSCRIPTION).'),
         ext: z.record(z.string(), z.unknown()).optional().describe('Opaque pack/tool extension data (namespaced keys, e.g. "mypack:priority") — preserved verbatim, never validated or interpreted by the core'),
         variant: z.string().optional().describe('A declared specialization of the componentType, e.g. "gateway" on a Portal that authenticates, authorizes, validates or rate-limits before it dispatches (UNKNOWN_VARIANT / VARIANT_BASE_MISMATCH). Omitted on a re-authoring, the stored variant is carried; sdd_update_spec {"unset": ["variant"]} removes it'),
+    abstract: z.boolean().optional().describe('true marks an ABSTRACTION: a component whose contract several OTHER components implement (their contracts declare `implements` on it) and callers depend on instead of an implementer. Abstractions chain (an abstraction\'s own contract may implement abstractions, each level a complete contract), a concrete component is never implemented, and one implemented from another subsystem is published with role implement (ABSTRACTION_UNPUBLISHED). Allowed on every block but an Observer, a pattern (Repository) and a UI block (ABSTRACT_NOT_ALLOWED). An abstract Portal states no transport, endpoints, auth, basePath, dispatch or entry (ABSTRACT_PORTAL_BINDS) and an abstract Store no durability: each implementer binds its own. Never defaulted; omitted on a re-authoring, the stored mark is carried, and sdd_update_spec {"unset": ["abstract"]} removes it'),
     status: statusInput,
   };
   const componentInputFields = Object.keys(componentInput);
 
-  reg<{ id: string; name: string; description: string; subsystem: string; componentType: 'Portal' | 'Orchestrator' | 'Supervisor' | 'Actor' | 'Store' | 'Index' | 'Query' | 'Registry' | 'Adapter' | 'Observer' | 'Repository'; owns?: string[]; dependsOn?: string[]; transport?: Transport; abi?: string; invokedBy?: { kind: 'entry'; caller?: string; scope?: 'outside' | 'network' }; basePath?: string; dispatch?: { capability: string; component: string; method: string; description?: string }[]; durability?: 'ram-projection' | 'durable' | 'read-through' | 'cache'; dependencyClass?: 'pure' | 'read'; emits?: { topic: string; event?: string; description?: string }[]; subscribesTo?: { topic: string; event?: string; description?: string }[]; ext?: Record<string, unknown>; variant?: string; status?: StatedStatus }>(server,
+  reg<{ id: string; name: string; description: string; subsystem: string; group?: string; componentType: 'Portal' | 'Orchestrator' | 'Supervisor' | 'Actor' | 'Store' | 'Index' | 'Query' | 'Registry' | 'Adapter' | 'Observer' | 'Repository'; owns?: string[]; dependsOn?: string[]; transport?: Transport; abi?: string; invokedBy?: { kind: 'entry'; caller?: string; scope?: 'outside' | 'network' }; basePath?: string; dispatch?: { capability: string; component: string; method: string; description?: string; scopes?: string[] }[]; guards?: PortalGuard[]; errors?: { code: string; status: string | number; description?: string }[]; settings?: SettingDeclaration[]; durability?: 'ram-projection' | 'durable' | 'read-through' | 'cache'; dependencyClass?: 'pure' | 'read'; emits?: { topic: string; event?: string; description?: string }[]; subscribesTo?: { topic: string; event?: string; description?: string }[]; ext?: Record<string, unknown>; variant?: string; abstract?: boolean; status?: StatedStatus }>(server,
     'sdd_add_component',
     {
-      description: 'Add an L2 Component under a subsystem. A Portal states its `transport` (the retired portalType and listener `mounts` are no longer accepted), an `abi` only when it is InProcess, and, only when callers outside the design reach it, a Portal-level `invokedBy` entry with its scope; the tool never defaults an entry, because a blanket entry the author did not decide would hide unreached verbs. componentType is a building block (Portal, Orchestrator, Supervisor, Actor, Store, Index, Query, Registry, Adapter, Observer) or the pattern Repository. Specialist and Gateway are retired (STEREOTYPE_RETIRED) and cannot be authored: logic is an Orchestrator with a dependencyClass (pure | read; unset = a workflow), and a gateway is a Portal with the gateway variant (state `variant: gateway` here). Patterns set "owns" (their private member blocks); all components set "dependsOn" (collaborators — facades or standalone blocks). Held/persisted state (configs, permissions, sessions, caches): the default is one Store (read logic and workflows may depend on it directly); add a Repository (owning the Store, optional Indexes kept in memory with no IO, Queries, a backend Adapter) only when lookups or a backend are worth keeping private behind one facade. Never hold state as fields inside an Orchestrator because a Store link was refused. Re-running it on an existing id RE-AUTHORS it: the fields above are replaced (an omitted array is CLEARED), while lint.allow, a Portal\'s auth, patterns and externalLinks — and a variant this input leaves out — are carried forward; edit those with sdd_update_spec. The stored status is kept unless this input states a higher one. The answer carries a write receipt as structured content beside the sentence — the status written, whether a spec already held the id, and every gate notice the write raised, each as its own entry.',
+      description: 'Add an L2 Component under a subsystem. A Portal states its `transport` (the retired portalType and listener `mounts` are no longer accepted), an `abi` only when it is InProcess, and, only when callers outside the design reach it, a Portal-level `invokedBy` entry with its scope; the tool never defaults an entry, because a blanket entry the author did not decide would hide unreached verbs. componentType is a building block (Portal, Orchestrator, Supervisor, Actor, Store, Index, Query, Registry, Adapter, Observer) or the pattern Repository. Specialist and Gateway are retired (STEREOTYPE_RETIRED) and cannot be authored: logic is an Orchestrator with a dependencyClass (pure | read; unset = a workflow), and a gateway is a Portal with the gateway variant (state `variant: gateway` here). Patterns set "owns" (their private member blocks); all components set "dependsOn" (collaborators — facades or standalone blocks). Held/persisted state (configs, permissions, sessions, caches): the default is one Store (read logic and workflows may depend on it directly); add a Repository (owning the Store, optional Indexes kept in memory with no IO, Queries, a backend Adapter) only when lookups or a backend are worth keeping private behind one facade. Never hold state as fields inside an Orchestrator because a Store link was refused. Re-running it on an existing id RE-AUTHORS it: the fields above are replaced (an omitted array is CLEARED), while lint.allow, a Portal\'s auth, patterns and externalLinks — and a variant this input leaves out — are carried forward; edit those with sdd_update_spec. A component may state `abstract: true` to be an abstraction several other components implement; abstractions chain, an abstraction\'s own contract implementing abstractions in turn (Animal, Dog, GoldenRetriever), each one a complete contract that declares every method of what it implements, and a concrete component is never implemented, so there is no class inheritance; an abstraction implemented from another subsystem is published by its own subsystem with role implement (ABSTRACTION_UNPUBLISHED otherwise). A component may declare the `settings` it receives when it is built (name, type, default, check, secret, description), each typed by a primitive scalar, a named scalar or an enum — an own type that is anything else is refused (SETTING_TYPE_NOT_SCALAR); another project\'s type is judged by its producer. A Portal may declare its `guards` (component, method, auth?, verbs?), the ordered request pipeline stored in the order given, each naming a guard-variant Orchestrator it depends on, and its `errors` (code, status, description?), its verbs\' and guards\' failure values mapped to transport statuses; both are Portal-only (UNEXPECTED_PORTAL_FIELD elsewhere). A dispatch entry may state the `scopes` its capability requires. The stored status is kept unless this input states a higher one. The answer carries a write receipt as structured content beside the sentence — the status written, whether a spec already held the id, and every gate notice the write raised, each as its own entry.',
       inputSchema: componentInput,
       outputSchema: specWriteReceiptOutput,
     },
-    ({ id, name, description, subsystem, componentType, owns, dependsOn, transport, abi, invokedBy, basePath, dispatch, durability, dependencyClass, emits, subscribesTo, ext, variant, status }) => {
+    ({ id, name, description, subsystem, group, componentType, owns, dependsOn, transport, abi, invokedBy, basePath, dispatch, guards, errors, settings, durability, dependencyClass, emits, subscribesTo, ext, variant, abstract, status }) => {
       try {
         // A scope says where a NETWORK verb's callers come from; on a local or
         // in-process transport no network is crossed, so it is refused here
@@ -2879,6 +3459,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
             name,
             description,
             subsystem,
+            ...(group ? { group } : {}),
             componentType,
             owns: owns ?? [],
             dependsOn: dependsOn ?? [],
@@ -2887,15 +3468,19 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
             ...(invokedBy ? { invokedBy } : {}),
             ...(basePath ? { basePath } : {}),
             ...(dispatch ? { dispatch } : {}),
+            ...(guards ? { guards } : {}),
+            ...(errors ? { errors: errors.map((e) => ({ ...e, status: String(e.status) })) } : {}),
+            ...(settings ? { settings } : {}),
             ...(durability ? { durability } : {}),
             ...(dependencyClass ? { dependencyClass } : {}),
             ...(emits ? { emits } : {}),
             ...(subscribesTo ? { subscribesTo } : {}),
             ...(ext ? { ext } : {}),
             ...(variant ? { variant } : {}),
+            ...(abstract ? { abstract } : {}),
           } as unknown as ComponentSpec,
-          // A variant left out is carried, as it always was; stated, it is replaced.
-          fields: variant === undefined ? componentInputFields.filter((field) => field !== 'variant') : componentInputFields,
+          // A variant or an abstract mark left out is carried, as a variant always was; stated, it is replaced.
+          fields: componentInputFields.filter((field) => (field !== 'variant' || variant !== undefined) && (field !== 'abstract' || abstract !== undefined)),
           status,
         };
         // Step 2: the seam requires the subsystem and judges the candidate —
@@ -2942,7 +3527,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
           ),
           params: z.array(methodParamItem).optional().describe('Structured parameters — authoritative for type checking, and the signature text is derived from them. Strongly preferred.'),
           guarantees: z.array(z.string().min(1)).optional().describe('Semantic guarantees the method promises (combinable); any guarantee a narrative step asserts must be declared here. Builtin tokens: idempotent | atomic | transactional | exactly-once; extension packs may declare more (any other token is UNKNOWN_GUARANTEE)'),
-          effect: z.enum(['none', 'read', 'write', 'lifecycle', 'io']).optional().describe('What the method does to the component\'s held state, and whether it reaches outside the process: none computes over its arguments only (the one effect pure logic may call on a library); io reaches files, the network, the clock or randomness; read observes held state; write modifies an entity\'s domain fields; lifecycle creates, destroys, or (un)registers an entity\'s existence or membership without modifying its fields, and calls only read and lifecycle methods (LIFECYCLE_CALLS_WRITE). Required on a durable Store\'s contract methods so the durability round-trip rule can pair mutations with hydration read-backs; a Supervisor may call a data component it does not own only through read and lifecycle methods (SUPERVISOR_WRITE_SHORTCUT)'),
+          effect: MethodEffectSchema.optional().describe('What the method does to the component\'s held state, and whether it reaches outside the process: none computes over its arguments only (the one effect pure logic may call on a library); io reaches files, the network, the clock or randomness; read observes held state; write modifies an entity\'s domain fields; lifecycle creates, destroys, or (un)registers an entity\'s existence or membership without modifying its fields, and calls only read and lifecycle methods (LIFECYCLE_CALLS_WRITE). Required on a durable Store\'s contract methods so the durability round-trip rule can pair mutations with hydration read-backs; a Supervisor may call a data component it does not own only through read and lifecycle methods (SUPERVISOR_WRITE_SHORTCUT)'),
           invokedBy: z.object({
             kind: z.enum(['entry', 'runtime']).describe('entry: callers outside the design reach this Portal verb over the Portal\'s transport (a Portal only; under a Portal-level entry, a verb\'s own overrides just the scope). runtime: the process\'s own runtime invokes it: a composition root, scheduler, signal or shutdown hook, framework callback. The retired kinds external and sibling-subsystem are no longer accepted'),
             caller: z.string().optional().describe('WHO invokes it and when, as reviewable prose — missing or placeholder-thin prose is INVOKED_BY_UNDESCRIBED'),
@@ -2955,6 +3540,11 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
             summary: z.string().describe('One line saying what the finding means'),
           }).strict()).optional().describe('The finding codes this method can report, each with its default severity and summary. Each declared code must be anchored in the method\'s source file, as a string literal or a property-access name (UNREALIZED_FINDING). A code is declared once per method; sdd_update_spec upserts and deletes findings by code.'),
           ext: z.record(z.string(), z.unknown()).optional().describe('Opaque pack/tool extension data for this method (namespaced keys) — preserved verbatim'),
+          scopes: z.array(z.string().min(1)).optional().describe('A Portal verb\'s required scopes (or roles): each must be one a scheme that runs for the verb lists — an authenticating guard\'s auth, else the Portal\'s auth (SCOPE_UNDECLARED, judged by validate, never refused here)'),
+          deadline: z.object({
+            policy: z.enum(['required', 'optional', 'none']).describe('required: every caller passes a deadline; optional: a caller may; none: the method takes none'),
+            limit: z.string().optional().describe('The longest deadline a caller may grant, a duration literal (500ms, 30s, 5m, 2h); refused unless a duration literal, and refused beside policy none'),
+          }).strict().optional().describe('The method\'s deadline, a property of the method never carried by a signatureFrom. How a language carries it is the code\'s business: never state a token, context or timeout parameter (RUNTIME_MECHANIC_IN_CONTRACT, DEADLINE_RESTATED)'),
   };
   const interfaceMethodInputFields = Object.keys(interfaceMethodShape);
   const interfaceInput = {
@@ -2962,20 +3552,24 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     name: z.string().describe('Human-readable contract name'),
     description: z.string().describe('Contract description and obligations'),
     component: z.string().describe('The L2 component ID this interface belongs to'),
-    implements: z.string().min(1).optional().describe('The exported extension point this contract realizes, as alias::name: another project\'s export entry with role implement (a trait, callback or webhook contract). Declare every method of the extension point here with the same signature (IMPLEMENTS_MISMATCH); the methods count as reached, because the producer calls them'),
+    implements: z.union([z.string().min(1), z.array(z.string().min(1))]).optional().describe('The abstractions this contract realizes: one entry or a list, each a local abstract component id (IMPLEMENTS_NOT_ABSTRACT when it names none; a concrete component is never implemented; a local entry is a component reference, followed by a rename of the abstraction) or alias::name, another project\'s export entry with role implement (a trait, callback or webhook contract). An abstraction\'s own contract may list implements too, so abstractions chain, each level declaring every method itself (a path returning to its start is ABSTRACTION_CYCLE). Declare every method of each here with the same signature (IMPLEMENTS_MISMATCH), with an effect and a dependencyClass no wider than theirs (IMPLEMENTS_EFFECT_WIDER); the methods count as reached when the abstraction\'s are. Implementing several is legal but the exception (ABSTRACTION_MULTIPLE)'),
+    omits: z.array(z.object({
+      method: z.string().min(1).describe('The name of a method the implemented Portal abstraction declares'),
+      reason: z.string().min(1).describe('Why this transport does not serve it, for example that streaming has no form on a command line'),
+    }).strict()).optional().describe('Only on a concrete Portal contract that implements a Portal abstraction, directly or through a chain: the verbs this transport deliberately does not serve, each with a reason (an abstract Portal never omits). A verb left out and not listed is IMPLEMENTS_MISMATCH; omits anywhere else is OMISSION_NOT_ALLOWED'),
     methods: z.array(z.object(interfaceMethodShape).strict()).optional().describe('List of method signature contracts'),
     status: statusInput,
   };
   const interfaceInputFields = Object.keys(interfaceInput);
 
-  reg<{ id: string; name: string; description: string; component: string; methods?: { name: string; description: string; signature?: string; returns?: string; signatureFrom?: string; params?: { name: string; type: string; description?: string; optional?: boolean }[]; guarantees?: string[]; effect?: 'none' | 'read' | 'write' | 'lifecycle' | 'io'; invokedBy?: { kind: 'entry' | 'runtime'; caller?: string; scope?: 'outside' | 'network' }; findings?: { code: string; severity: 'error' | 'warning'; summary: string }[]; ext?: Record<string, unknown> }[]; implements?: string; status?: StatedStatus }>(server,
+  reg<{ id: string; name: string; description: string; component: string; methods?: { name: string; description: string; signature?: string; returns?: string; signatureFrom?: string; params?: { name: string; type: string; description?: string; optional?: boolean }[]; guarantees?: string[]; effect?: 'none' | 'read' | 'write' | 'lifecycle' | 'io'; invokedBy?: { kind: 'entry' | 'runtime'; caller?: string; scope?: 'outside' | 'network' }; findings?: { code: string; severity: 'error' | 'warning'; summary: string }[]; ext?: Record<string, unknown>; scopes?: string[]; deadline?: DeadlineDeclaration }[]; implements?: string | string[]; omits?: { method: string; reason: string }[]; status?: StatedStatus }>(server,
     'sdd_define_interface',
     {
-      description: 'Define an L3 Contract / Interface with method signatures for a component. Each method states its signature ONE of three ways: structured `params` with `returns` (strongly preferred — authoritative for type checking, and the signature text is then DERIVED and written by the server; a text you pass is ignored and a notice names one that differed), a `signatureFrom` naming its source — a signature type, or `component.method` along a dependsOn/owns edge — with neither params nor returns (both together are refused, SIGNATURE_SOURCE_RESTATED), or, for a method without params, a prose `signature` with `returns`. A method declares the finding codes it reports in `findings` ({code, severity, summary}); each code must be anchored in the method\'s source file, as a string literal or a property-access name (UNREALIZED_FINDING). Re-defining an existing id REPLACES the method list: a method left out of the input is REMOVED (and reported); spec-level lint/ext and each method\'s endpoint binding are carried forward, and the stored status is kept unless this input states a higher one. The answer carries a write receipt as structured content beside the sentence — the status written, whether a spec already held the id, and the notices a restatement raised, each as its own entry.',
+      description: 'Define an L3 Contract / Interface with method signatures for a component. Each method states its signature ONE of three ways: structured `params` with `returns` (strongly preferred — authoritative for type checking, and the signature text is then DERIVED and written by the server; a text you pass is ignored and a notice names one that differed), a `signatureFrom` naming its source — a signature type, or `component.method` along a dependsOn/owns edge, or, on an implementer, a method of an abstraction it implements, directly or through a chain — with neither params nor returns (both together are refused, SIGNATURE_SOURCE_RESTATED; a source never chains: name the level that states the signature), or, for a method without params, a prose `signature` with `returns`. The contract may state `implements`, a list of the abstractions it realizes: each a local abstract component id, or `alias::name` for another project\'s extension point (a single string is read as a one-element list; a concrete component is never implemented). An abstraction\'s own contract may implement abstractions too, and is then exploded: it declares every method of each itself, so each abstraction is one complete contract and nothing inherits, and a path that returns to its start is ABSTRACTION_CYCLE. On a concrete Portal that implements a Portal abstraction, directly or through a chain, `omits` states the verbs this transport deliberately does not serve, each with a reason (an abstract Portal never omits). A method declares the finding codes it reports in `findings` ({code, severity, summary}); each code must be anchored in the method\'s source file, as a string literal or a property-access name (UNREALIZED_FINDING). A method may state its `deadline` ({policy: required | optional | none, limit?: a duration literal such as 30s}), which a signatureFrom never carries; a limit that is no duration literal is refused, and so is a limit beside policy none. A Portal verb may state its `scopes`, each one a scheme that runs for the verb lists (SCOPE_UNDECLARED, judged by validate). Re-defining an existing id REPLACES the method list: a method left out of the input is REMOVED (and reported); spec-level lint/ext and each method\'s endpoint binding are carried forward, and the stored status is kept unless this input states a higher one. The answer carries a write receipt as structured content beside the sentence — the status written, whether a spec already held the id, and the notices a restatement raised, each as its own entry.',
       inputSchema: interfaceInput,
       outputSchema: specWriteReceiptOutput,
     },
-    ({ id, name, description, component, implements: implementsPoint, methods, status }) => {
+    ({ id, name, description, component, implements: implementsPoint, omits, methods, status }) => {
       try {
         // mcp_orchestrator.defineInterface step 1: the restatement. The input
         // cannot express spec-level lint/ext or a method's endpoint binding
@@ -2983,7 +3577,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         // those at BOTH levels, keyed off this input's own field lists.
         const restatement: SpecRestatement = {
           kind: 'interface',
-          spec: { id, name, description, component, ...(implementsPoint ? { implements: implementsPoint } : {}), methods: methods ?? [] } as unknown as InterfaceSpec,
+          spec: { id, name, description, component, ...(implementsPoint ? { implements: typeof implementsPoint === 'string' ? [implementsPoint] : implementsPoint } : {}), ...(omits?.length ? { omits } : {}), methods: methods ?? [] } as unknown as InterfaceSpec,
           fields: interfaceInputFields,
           memberFields: interfaceMethodInputFields,
           status,
@@ -3129,6 +3723,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   const narrativeStepInput = z.object({
     stepNumber: stepNo().optional().describe('Defaults to the 1-based array position — jump fields reference these numbers'),
     label: labelRef().optional().describe('Optional symbolic anchor for this step (unique per narrative). Every jump-by-number field has a *Label twin resolved against these anchors at write time — prefer labels over hand-counted step numbers'),
+    title: z.string().max(80, 'A step title is at most 80 characters').regex(/^[^\r\n]*$/, 'A step title is one line: no line break').optional().describe('Optional one-line name for this step (at most 80 characters, no line break): the flowchart box shows it in place of the text of the step itself. A call step title says why the caller calls and what it does with the answer, never what the callee does (that is the description of the callee contract)'),
     description: z.string(),
     type: z.enum(['local', 'call', 'dispatch', 'register', 'branch', 'switch', 'loop', 'try', 'parallel', 'jump', 'return', 'throw']),
     targetComponent: z.string().optional().describe('call/register/dispatch: L2 component id (for dispatch, the Portal routed through)'),
@@ -3151,7 +3746,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     over: z.string().optional().describe('loop forEach/for: iteration source'),
     endStep: stepNo().optional().describe('loop/try: last step of the body region (required, or endLabel)'),
     endLabel: labelRef().optional().describe('loop/try: symbolic alternative to endStep'),
-    catches: z.array(z.object({ error: z.string(), step: stepNo().optional(), label: labelRef().optional() }).strict()).optional().describe('try: handler regions, each targeted by step number or label'),
+    catches: z.array(z.object({ error: z.string(), step: stepNo().optional(), label: labelRef().optional() }).strict()).optional().describe('try: handler regions, each targeted by step number or label; call: the catch edges of that one call (an error it raises continues at the step)'),
     finallyStep: stepNo().optional().describe('try: first step of the always-runs region'),
     finallyLabel: labelRef().optional().describe('try: symbolic alternative to finallyStep'),
     branches: z.array(z.object({ step: stepNo().optional(), label: labelRef().optional(), name: z.string().optional() }).strict()).optional().describe('parallel: >= 2 arm entries (step number or label), ascending, first = the step after the header; arms are contiguous sub-regions of body next..endStep, joining after endStep once ALL complete'),
@@ -3159,22 +3754,22 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     toLabel: labelRef().optional().describe('jump: symbolic alternative to toStep — resolves to the labeled step at write time'),
     outcome: z.string().optional().describe('return: e.g. "success", "not found"'),
     error: z.string().optional().describe('throw: the raised error'),
+    settings: z.array(z.string().min(1)).optional().describe('Any step type: the settings of its own component this step uses, by name (a branch reading a limit, a call passing a timeout); each must be one the component declares (SETTING_UNDECLARED). A citation keeps a setting from SETTING_UNUSED'),
   }).strict();
   type NarrativeStepIn = z.infer<typeof narrativeStepInput>;
-  const detailEnum = z.enum(['full', 'calls-only', 'intent']);
 
   const conformanceEnum = z.enum(['declared', 'anchored', 'off']);
   const implMethodShape = {
     name: z.string(),
     sourcePath: z.string().optional().describe('Optional: the source file realizing THIS method when it is not the implementation\'s sourcePath (e.g. a command whose body lives in its own file); the implementation\'s sourcePath is the default. Relative to project root — for a chained subproject\'s implementation (qualified id), relative to that subproject\'s root; a path given relative to this root that lands inside the subproject is re-expressed for you'),
-    detail: detailEnum.optional().describe('Detail level for this method (overrides the spec default)'),
-    intent: z.string().optional().describe('detail: intent — behavioral prose (what it does and how it fails); substitute for a narrative'),
+    intent: z.string().optional().describe('Behavioral prose (what it does and how it fails): what an open method — no narrative steps, no declared calls — is implemented against'),
     conformance: conformanceEnum.optional().describe('Conformance tier for this method (overrides the spec default)'),
     symbol: z.string().optional().describe('Code-level name realizing this contract method in the sourcePath file, when it legitimately differs from the intent-language contract name (e.g. put realized by saveSnapshot)'),
     exportedVia: z.string().optional().describe('The exported binding a consumer imports to REACH this method, when the realization is published as a value that composes it rather than exported in its own right (a rule module publishes callConformanceRule, and the method is the check inside it). Not symbol, which names the function itself: this names the route to it, so the surface check reads that export as promised. A handle the method\'s own source file does not actually export is reported (UNREALIZED_EXPORT_HANDLE) and allows nothing'),
     ext: z.record(z.string(), z.unknown()).optional().describe('Opaque pack/tool extension data for this method (namespaced keys) — preserved verbatim'),
     narrative: z.array(narrativeStepInput).optional(),
-    calls: z.array(z.string().min(1)).optional().describe('The calls this method makes, when its narrative does not show them (detail: intent, or calls-only with no steps authored) — each as "<component>.<method>", the spelling the debt register and lint allows name a unit with. The narrative walk takes exactly these edges and no others, so an undeclared collaborator is NOT reached: this is what keeps unused-detection honest at a lower detail dial. Each entry is validated like a call step (the component resolves, this component declares it, the method is on its contract). Refused beside a non-empty narrative — add the call step there instead'),
+    settings: z.array(z.string().min(1)).optional().describe('The settings this method uses, by name, when it has no narrative steps — beside its calls, and like them refused beside a non-empty narrative (cite them on the steps there); each must be one the component declares (SETTING_UNDECLARED)'),
+    calls: z.array(z.string().min(1)).optional().describe('The calls this method makes, when it has no narrative steps — each as "<component>.<method>", the spelling the debt register and lint allows name a unit with. The narrative walk takes exactly these edges and no others, so an undeclared collaborator is NOT reached: this is what keeps unused-detection honest for a method with no steps. Each entry is validated like a call step (the component resolves, this component declares it, the method is on its contract). Refused beside a non-empty narrative — add the call step there instead'),
   };
   const implMethodInputFields = Object.keys(implMethodShape);
   const implInput = {
@@ -3183,26 +3778,26 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     description: z.string().describe('Implementation details'),
     contract: z.string().describe('The L3 Interface contract ID this implements'),
     sourcePath: z.string().optional().describe('Optional: target source code file path relative to project root — for a chained subproject\'s implementation (qualified id), relative to that subproject\'s root; a path given relative to this root that lands inside the subproject is re-expressed for you'),
-    simPath: z.string().optional().describe('Optional: the committed integration-sim harness file (project-relative; N:1 sharing allowed). The validator proves it exists and its import graph wires the REAL modules (this component + each direct dependency; technology adapters may stay faked) — running it is CI\'s job. Declaring the first simPath in a subsystem activates MISSING_INTEGRATION_SIM for its other complete non-leaf implementations'),
+    simPath: z.string().optional().describe('Optional: the committed integration-sim harness file (project-relative; N:1 sharing allowed). The validator proves it exists and its import graph wires the REAL modules (this component + each direct dependency; external-system adapters may stay faked) — running it is CI\'s job. Declaring the first simPath in a subsystem activates MISSING_INTEGRATION_SIM for its other complete non-leaf implementations'),
     bindings: z.array(z.string()).optional().describe('Optional code linkage: the hand-written binding modules (project-relative; N:1 sharing allowed) through which this realization reaches another project\'s code — a typed binding to a native library, a client stub. Outside the approval, like sourcePath. Validate compares each with the pinned snapshots of the externals this component reaches (function and method names, parameter names and arity, type field names) and reports a name the pin renamed or no longer exports (BINDING_DRIFT)'),
     router: z.string().min(1).optional().describe('Portal-only code linkage: the router entry this Portal\'s own file exports, through which whatever process serves the Portal hands it its requests (replaces the retired listener mount\'s `via`). Route coverage reads the routes out of it and export conformance holds the file to it. Outside the approval, like sourcePath'),
-    technologies: z.array(z.union([z.string(), z.object({ name: z.string(), matches: z.array(z.string()).min(1).describe('The tokens the leakage and contract checks match INSTEAD of the name — for a technology whose name is also an ordinary word of the tree (the yaml package, the YAML format)') }).strict()])).optional().describe('External technologies this implementation binds to (e.g. ["mysql"], or [{ "name": "yaml", "matches": ["yaml package", "parseDocument"] }] when the bare name would match a common word) — declares this component\'s ownership tree as the technology\'s home; references outside it are flagged (TECH_LEAKAGE) and contract identifiers must stay intent-language. Only for Adapter/Store/Registry/Index components, and an Observer bound to a messaging technology.'),
+    reaches: z.array(z.string().min(1)).optional().describe('The external systems this implementation\'s code reaches (the manifest line of the realization, replacing wairon 6\'s technologies): each a catalogue entry id ("mysql"), written `<id>@<version>` ("postnl@v5") when the entry lists versions. Add the entry first with sdd_set_external_system; an unknown id is EXTERNAL_SYSTEM_UNKNOWN, an unlisted version EXTERNAL_VERSION_UNKNOWN, a missing one EXTERNAL_VERSION_MISSING. Declares this component\'s ownership tree as the system\'s home: references to its tokens outside it are flagged (EXTERNAL_LEAKAGE) and contract identifiers must stay intent-language. A non-runtime entry belongs on an Adapter, Store, Registry, Index or Observer (a seam; EXTERNAL_ON_LOGIC_COMPONENT on any other stereotype), or on a Portal for the framework that serves its endpoints, never a system a data-layer component of the project reaches too. A runtime entry (kind runtime: an async runtime, serialization) may be reached from any component and is never policed. Never the project\'s own code.'),
     injectedParams: z.array(z.string()).optional().describe('Code linkage, set by the implementer once the code exists — never at design time: leave it out while designing, and remove a name the code does not take. The parameter names this realization takes BEFORE the ones its contract declares — a config object, a data root, the transport handles a portal is handed. Supplied by whatever wires the component up, never by the caller the contract describes, which is why they belong here and not to the contract: another realization may hold them as fields instead. Declared rather than guessed, because a leading parameter the contract does not name cannot be told from one it named under a different name (`seed(config)` realized as `bootstrapInstance(cfg)`); a leading parameter this list does not name is reported (UNDECLARED_PARAM). A name matches with or without a leading `_` (`ctx` names `_ctx`). A LEADING run of these names is dropped, and so is a TRAILING run of names the contract does not declare (a handler\'s `res` after the contract\'s own parameters); one appearing in the middle of the contract\'s parameters is an argument of the caller\'s list, not wiring'),
-    detail: detailEnum.optional().describe('Spec-level narrative detail default for all methods'),
     conformance: conformanceEnum.optional().describe('Spec-level conformance tier default: declared | anchored | off (omitted = stereotype default: Portal → anchored, else declared)'),
+    settingBindings: z.record(z.string(), z.string().min(1)).optional().describe('Code linkage: the name each setting of the component is read under in code, by setting name ({ databaseUrl: "DATABASE_URL" }). Outside the approval, like sourcePath; it belongs to this implementation alone and is never a citation. A key the component does not declare is SETTING_BINDING_UNKNOWN; a name no analyzed source file holds is SETTING_BINDING_UNREALIZED'),
     methods: z.array(z.object(implMethodShape).strict()).optional().describe('Method implementations containing L5 narratives'),
     status: statusInput,
   };
   const implInputFields = Object.keys(implInput);
 
-  reg<{ id: string; name: string; description: string; contract: string; sourcePath?: string; simPath?: string; bindings?: string[]; router?: string; technologies?: Technology[]; injectedParams?: string[]; detail?: 'full' | 'calls-only' | 'intent'; conformance?: 'declared' | 'anchored' | 'off'; methods?: { name: string; sourcePath?: string; detail?: 'full' | 'calls-only' | 'intent'; intent?: string; conformance?: 'declared' | 'anchored' | 'off'; symbol?: string; exportedVia?: string; ext?: Record<string, unknown>; narrative?: NarrativeStepIn[]; calls?: string[] }[]; status?: StatedStatus }>(server,
+  reg<{ id: string; name: string; description: string; contract: string; sourcePath?: string; simPath?: string; bindings?: string[]; router?: string; reaches?: string[]; injectedParams?: string[]; conformance?: 'declared' | 'anchored' | 'off'; settingBindings?: Record<string, string>; methods?: { name: string; sourcePath?: string; intent?: string; conformance?: 'declared' | 'anchored' | 'off'; symbol?: string; exportedVia?: string; ext?: Record<string, unknown>; narrative?: NarrativeStepIn[]; settings?: string[]; calls?: string[] }[]; status?: StatedStatus }>(server,
     'sdd_write_narrative',
     {
-      description: 'Write L4 Concrete Implementation spec containing L5 method narratives. Narratives are a FLAT ordered step list; flow steps (branch/switch/loop/try/parallel/jump/return/throw) jump by step number — blocks are just skipped regions. Steps may declare a `label` anchor, and every jump field has a *Label twin (toLabel, onTrueLabel, endLabel, …) resolved to step numbers at write time — prefer labels over hand-counted numbers; an unresolvable label rejects the write. Detail dial per method: full (narrative required) | calls-only (call choreography suffices) | intent (prose instead of steps); omitted = stereotype default (Portal/Observer/Adapter: calls-only, Store/Index/Registry: intent, else full). A method whose narrative shows no steps declares the calls it makes in `calls` (one "<component>.<method>" each): the reachability walk takes exactly those edges and no others, so an intent-level method that reaches a collaborator must name it or that collaborator is reported unused. Conformance dial per method or spec: declared | anchored | off — how strictly structural conformance requires contract methods to be realized in their source file (omitted = Portal: anchored, else declared). A method whose body lives in its own file names it in the method\'s sourcePath; the implementation\'s sourcePath is the default for every method that names none. Parameters the realization takes BEFORE its contract\'s own — a config object, a data root, a portal\'s transport handles — or after them (a handler\'s response handle), are wiring, and are declared once for the spec in injectedParams (matched with or without a leading `_`); a leading or trailing parameter it does not name is reported against the contract (UNDECLARED_PARAM). injectedParams are code linkage, set when the code exists: do NOT declare them while designing — the implementer declares them once its code takes such a parameter, and removes a design-time guess its code does not take (UNUSED_INJECTED_PARAM); neither asks for a re-lock. Re-authoring an existing id REPLACES the method list: a method left out of the input is REMOVED together with its narrative (and reported); spec-level lint/ext are carried forward, and the stored status is kept unless this input states a higher one. The answer carries a write receipt as structured content beside the sentence — the status written, whether a spec already held the id, and the notices a restatement raised, each as its own entry.',
+      description: 'Write L4 Concrete Implementation spec containing L5 method narratives. Any narrative step may cite the settings of its own component it uses (`settings: [name, ...]`), a method with no steps cites them in its own `settings` (refused beside a non-empty narrative, as calls are), and a call step\'s auth.from may name one as `setting:<name>`; each must be one the component declares (SETTING_UNDECLARED). `settingBindings` binds each setting to the name its code reads it under ({ databaseUrl: DATABASE_URL }): code linkage, never a citation. Narratives are a FLAT ordered step list; flow steps (branch/switch/loop/try/parallel/jump/return/throw) jump by step number — blocks are just skipped regions. Steps may declare a `label` anchor, and every jump field has a *Label twin (toLabel, onTrueLabel, endLabel, …) resolved to step numbers at write time — prefer labels over hand-counted numbers; an unresolvable label rejects the write. How deep a method is designed is read from what is written, never declared: a method with narrative steps or declared calls is binding (they are the whole list of its calls; an unnamed call into another component is UNNARRATED_CALL), a method with neither is open and is implemented against its `intent`. A method whose narrative shows no steps declares the calls it makes in `calls` (one "<component>.<method>" each): the reachability walk takes exactly those edges and no others, so a method that reaches a collaborator must name it or that collaborator is reported unused. Conformance dial per method or spec: declared | anchored | off — how strictly structural conformance requires contract methods to be realized in their source file (omitted = Portal: anchored, else declared). A method whose body lives in its own file names it in the method\'s sourcePath; the implementation\'s sourcePath is the default for every method that names none. Parameters the realization takes BEFORE its contract\'s own — a config object, a data root, a portal\'s transport handles — or after them (a handler\'s response handle), are wiring, and are declared once for the spec in injectedParams (matched with or without a leading `_`); a leading or trailing parameter it does not name is reported against the contract (UNDECLARED_PARAM). injectedParams are code linkage, set when the code exists: do NOT declare them while designing — the implementer declares them once its code takes such a parameter, and removes a design-time guess its code does not take (UNUSED_INJECTED_PARAM); neither asks for a re-lock. Re-authoring an existing id REPLACES the method list: a method left out of the input is REMOVED together with its narrative (and reported); spec-level lint/ext are carried forward, and the stored status is kept unless this input states a higher one. The answer carries a write receipt as structured content beside the sentence — the status written, whether a spec already held the id, and the notices a restatement raised, each as its own entry.',
       inputSchema: implInput,
       outputSchema: specWriteReceiptOutput,
     },
-    ({ id, name, description, contract, sourcePath, simPath, bindings, router, technologies, injectedParams, detail, conformance, methods, status }) => {
+    ({ id, name, description, contract, sourcePath, simPath, bindings, router, reaches, injectedParams, conformance, settingBindings, methods, status }) => {
       try {
         // mcp_orchestrator.writeNarrative step 1: the restatement, each step
         // numbered by its position where the input left the number out. The
@@ -3219,10 +3814,10 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
             simPath,
             ...(bindings ? { bindings } : {}),
             ...(router ? { router } : {}),
-            technologies,
+            reaches,
             injectedParams,
-            detail,
             conformance,
+            ...(settingBindings ? { settingBindings } : {}),
             methods: (methods ?? []).map(m => ({
               ...m,
               narrative: (m.narrative ?? []).map((s, i) => ({ ...s, stepNumber: s.stepNumber ?? i + 1 })),
@@ -3261,6 +3856,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
           optional: z.boolean().optional(),
           key: z.enum(['primary', 'unique', 'foreign']).optional().describe('Identity marker (PK/unique/FK) for ERD and database schema derivation'),
           references: z.string().optional().describe('For foreign keys, the referenced type/table id and optional field, e.g. "invoice.id"'),
+          when: z.array(z.string()).optional().describe('On a kinded value-object (one naming a discriminator): the values of the discriminator\'s enum whose kinds carry this field; omit it on a field every kind carries. KINDED_TYPE_INVALID when the type names no discriminator, or a value is not one of the enum\'s'),
         }).strict()).optional().describe('Data fields (type is a primitive or a qualified type id, e.g. "billing.Invoice")'),
         methods: z.array(z.object({
           name: z.string(),
@@ -3286,23 +3882,35 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         values: z.array(z.object({
           name: z.string().min(1).describe('The value\'s name, exactly as data carries it ("stable", "local_only")'),
           description: z.string().optional().describe('What the value means'),
-        }).strict()).optional().describe('kind enum only, and required there: the values in declared order — the order is part of the design (a narrowest-first track list means something). Unique by name ignoring case and separators; no ordinals and no separate wire value'),
-        holds: z.string().optional().describe('kind value-object only: makes it a NAMED SCALAR — one primitive under a name (string, int, float, bool, bytes, date, datetime or duration), a newtype or type alias in every language (`type PackPath = string`), declared in place of fields. Not a union, not a named type, not any; fields beside it, or holds on another kind, is NAMED_SCALAR_MEMBERS. Aliases are respelled (boolean → bool) and number is refused ("int or float?")'),
+          wire: z.string().min(1).optional().describe('The value\'s spelling on this project\'s wire when it differs from its name ("SCAN-OK" for scan_ok); two values spelled alike on the wire is WIRE_FORMAT_INVALID'),
+        }).strict()).optional().describe('kind enum only, and required there: the values in declared order — the order is part of the design (a narrowest-first track list means something). Unique by name ignoring case and separators; no ordinals. A value may state its wire spelling'),
+        holds: z.string().optional().describe('kind value-object only: makes it a NAMED SCALAR — one primitive under a name (string, int, float, bool, bytes, date, datetime or duration), a newtype or type alias in every language (`type PackPath = string`), declared in place of fields. Not a union and not a named type. `any` makes it an OPEN VALUE: any value of the wire format its wire.format names (a MessagePack value), opaque to the design. Fields beside it, or holds on another kind, is NAMED_SCALAR_MEMBERS. Aliases are respelled (boolean → bool) and number is refused ("int or float?")'),
+        status: z.enum(['draft', 'design', 'complete']).optional().describe('Authoring readiness (draft, design or complete), as on every other spec: outside the approval, and no finding reads it'),
+        discriminator: z.string().optional().describe('kind value-object only: makes it a KINDED value-object — names one of its own fields, whose type is an enum type, as its kind. Fields that carry `when: [<enum values>]` are carried by those kinds only; a field without `when` is carried by every kind. Maps to a Rust enum with data, a TypeScript discriminated union, a class per kind. Never beside holds; the discriminator field carries no `when` (KINDED_TYPE_INVALID)'),
+        wire: z.object({
+          as: z.string().optional().describe('The primitive the wire carries: string, int, float or bool (string for a bool sent as "true"). Omitted: the held primitive'),
+          grammar: z.string().optional().describe('The format as readable text (YYYY-MM-DD)'),
+          regex: z.string().optional().describe('The format as a regular expression (must compile); exported as the OpenAPI pattern'),
+          timeZone: z.string().optional().describe('An IANA time zone; only on a named scalar holding date or datetime'),
+          spellings: z.object({ true: z.string(), false: z.string() }).strict().optional().describe('How the wire spells true and false ({ true: "Y", false: "N" }); only on a named scalar holding bool, with no as or as string'),
+          format: z.string().optional().describe('An open value only (holds any), and required there: the encoding whose every value it admits (msgpack, json, cbor). An open value states no as, grammar, regex, timeZone or spellings'),
+          example: z.string().optional().describe('One valid wire value, as the wire writes it'),
+        }).strict().optional().describe('Named scalar only: its representation on this project\'s wire (its Portals) where it differs from what it holds; anything else is WIRE_FORMAT_INVALID. Briefs and the OpenAPI export show it, so every language writes the same wire'),
   };
   const typeInputFields = Object.keys(typeInput);
 
   // The fields sdd_add_group expresses: a re-definition replaces these and carries the rest.
-  const groupInputFields = ['id', 'name', 'description', 'parent', 'subsystem'];
+  const groupInputFields = ['id', 'name', 'description', 'holds', 'intent', 'responsibility', 'parent', 'subsystem'];
 
   type ParamInput = { name: string; type: string; description?: string; optional?: boolean };
-  reg<{ kind: 'entity' | 'value-object' | 'signature' | 'enum'; id: string; name: string; description?: string; subsystem?: string; group?: string; fields?: { name: string; type: string; description?: string; optional?: boolean; key?: 'primary' | 'unique' | 'foreign'; references?: string }[]; methods?: { name: string; signature?: string; params?: ParamInput[]; returns: string; description?: string; sourcePath?: string; symbol?: string }[]; componentClass?: string; invariants?: { id: string; description: string }[]; database?: string; table?: string; linkedEntity?: string; sourcePath?: string; symbol?: string; params?: ParamInput[]; returns?: string; values?: { name: string; description?: string }[]; holds?: string; dryRun?: boolean }>(server,
+  reg<{ kind: 'entity' | 'value-object' | 'signature' | 'enum'; id: string; name: string; description?: string; subsystem?: string; group?: string; fields?: { name: string; type: string; description?: string; optional?: boolean; key?: 'primary' | 'unique' | 'foreign'; references?: string; when?: string[] }[]; methods?: { name: string; signature?: string; params?: ParamInput[]; returns: string; description?: string; sourcePath?: string; symbol?: string }[]; componentClass?: string; invariants?: { id: string; description: string }[]; database?: string; table?: string; linkedEntity?: string; sourcePath?: string; symbol?: string; params?: ParamInput[]; returns?: string; values?: { name: string; description?: string; wire?: string }[]; holds?: string; status?: 'draft' | 'design' | 'complete'; discriminator?: string; wire?: WireFormat; dryRun?: boolean }>(server,
     'sdd_add_type',
     {
-      description: 'Define a type: an entity or value-object (the data components operate on), a signature — a named function type — or an enum: a closed, ordered set of named `values` ({name, description?}, unique by name ignoring case and separators; the name is also the value as data carries it), with optional pure methods and nothing else (no fields, params or returns). A value-object may instead be a NAMED SCALAR: it `holds` one primitive in place of fields (a newtype or type alias in every language). Every type position (a field\'s type, a method\'s params and returns, a signature\'s params and returns, a named scalar\'s holds) is written in the neutral type grammar; aliases are respelled and listed in the receipt. Entities are owned by a subsystem; shared value objects and signatures omit subsystem (system-level). Fields are data; methods are PURE intrinsic behaviour only — anything needing a collaborator belongs on a component, taking the entity as an argument — and a type method may carry structured params, which then derive its signature text as a contract method\'s do. A signature carries top-level params and returns and nothing else (no fields, methods or invariants — SIGNATURE_TYPE_MEMBERS); a contract method takes it by naming it as its signatureFrom, and a param may be typed by one (a callback). A type may also CLAIM code: sourcePath names the file holding its declaration (and each method may name its own), symbol binds the code-level name when it differs — the file must then resolve and the declaration must be anchored in it. An owning subsystem the tree does not have is refused, writing nothing, exactly as a component under an unknown subsystem is. Re-defining an existing id REPLACES fields/methods/invariants and restates sourcePath/symbol (an omitted list or path is CLEARED, and a dropped member is reported); lint/ext are carried forward. The answer carries a write receipt as structured content beside the sentence — whether a spec already held the id, and the notices a restatement raised, each as its own entry. A type carries no lifecycle status, so the receipt states none.',
+      description: 'Define a type: an entity or value-object (the data components operate on), a signature — a named function type — or an enum: a closed, ordered set of named `values` ({name, description?}, unique by name ignoring case and separators; the name is also the value as data carries it), with optional pure methods and nothing else (no fields, params or returns). A value-object may instead be a NAMED SCALAR: it `holds` one primitive in place of fields (a newtype or type alias in every language), and may state its `wire` format (as, grammar, regex, timeZone, spellings, example) where this project\'s wire differs from what it holds; one holding `any` is an OPEN VALUE, any value of the wire format its `wire.format` names (msgpack, json), opaque to the design; an enum value may state its `wire` spelling. Every type position (a field\'s type, a method\'s params and returns, a signature\'s params and returns, a named scalar\'s holds) is written in the neutral type grammar; aliases are respelled and listed in the receipt. Entities are owned by a subsystem; shared value objects and signatures omit subsystem (system-level). Fields are data; methods are PURE intrinsic behaviour only — anything needing a collaborator belongs on a component, taking the entity as an argument — and a type method may carry structured params, which then derive its signature text as a contract method\'s do. A signature carries top-level params and returns and nothing else (no fields, methods or invariants — SIGNATURE_TYPE_MEMBERS); a contract method takes it by naming it as its signatureFrom, and a param may be typed by one (a callback). A type may also CLAIM code: sourcePath names the file holding its declaration (and each method may name its own), symbol binds the code-level name when it differs — the file must then resolve and the declaration must be anchored in it. An owning subsystem the tree does not have is refused, writing nothing, exactly as a component under an unknown subsystem is. Re-defining an existing id REPLACES fields/methods/invariants and restates sourcePath/symbol (an omitted list or path is CLEARED, and a dropped member is reported); lint/ext are carried forward. The answer carries a write receipt as structured content beside the sentence — whether a spec already held the id, and the notices a restatement raised, each as its own entry. A type may state its authoring status (draft, design or complete), readiness only and never part of the approval.',
       inputSchema: { ...typeInput, dryRun: z.boolean().optional().describe('Answer the receipt the write would give — every judgement run, a refusal exactly as the write would give it — and write nothing') },
       outputSchema: specWriteReceiptOutput,
     },
-    ({ kind, id, name, description, subsystem, group, fields, methods, componentClass, invariants, database, table, linkedEntity, sourcePath, symbol, params, returns, values, holds, dryRun }) => {
+    ({ kind, id, name, description, subsystem, group, fields, methods, componentClass, invariants, database, table, linkedEntity, sourcePath, symbol, params, returns, values, holds, status, discriminator, wire, dryRun }) => {
       try {
         // mcp_orchestrator.addType step 1: the restatement, each field's
         // optional flag defaulted to false.
@@ -3320,6 +3928,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
             optional: f.optional ?? false,
             ...(f.key ? { key: f.key } : {}),
             ...(f.references ? { references: f.references } : {}),
+            ...(f.when?.length ? { when: f.when } : {}),
           })),
           methods: methods ?? [],
           ...(componentClass ? { componentClass } : {}),
@@ -3333,12 +3942,14 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
           ...(returns ? { returns } : {}),
           ...(values ? { values } : {}),
           ...(holds ? { holds } : {}),
+          ...(discriminator ? { discriminator } : {}),
+          ...(wire ? { wire } : {}),
         } as unknown as TypeSpec;
         // Step 2: through the seam, which names every field or method the
         // restatement removed. Step 3: the receipt — `kind` here is the type's
         // OWN kind (entity | value-object); the receipt's kind is the spec
-        // level, always a type, which carries no lifecycle status.
-        const receipt = writeSpec({ kind: 'type', spec, fields: typeInputFields, ...(dryRun ? { dryRun: true } : {}) });
+        // level, always a type; its status follows the restatement rules (born draft, never lowered).
+        const receipt = writeSpec({ kind: 'type', spec, fields: typeInputFields, ...(status ? { status } : {}), ...(dryRun ? { dryRun: true } : {}) });
         return writeReceipt(
           `${dryRun ? 'DRY RUN — nothing was written. Would have ' : 'Successfully '}${receipt.replacedExisting ? 're-authored' : 'defined'} ${kind} type "${name}" (${id}).`,
           receipt,
@@ -3349,21 +3960,24 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     },
   );
 
-  reg<{ id: string; name: string; description?: string; parent?: string; subsystem?: string; dryRun?: boolean }>(server,
+  reg<{ id: string; name: string; description?: string; holds?: 'types' | 'subsystems' | 'components'; intent?: string; responsibility?: string; parent?: string; subsystem?: string; dryRun?: boolean }>(server,
     'sdd_add_group',
     {
-      description: 'Define a type group: a folder of types that organizes a large type surface (a shared contracts library holding hundreds of types) without changing any type\'s identity — type ids stay bare and project-global, and no reference resolves through a group. A group may name a `parent` group, making the groups a tree whose folders mirror the parent chain (types/<root>/<child>/); the parent must exist and share the group\'s home. `subsystem` places the group (and its parent chain) in that subsystem\'s types folder instead of the project\'s shared one; omit it for the shared folder. A type joins a group by naming it (`group` on sdd_add_type, or sdd_update_spec on the type) and moves between groups the same way — its file follows. A define is an UPSERT like every create tool: re-defining an id restates its name, description and parent (an omitted description or parent is CLEARED and reported); moving a group under another parent or subsystem is sdd_move_spec kind group, a rename is sdd_rename_spec kind group, a delete is sdd_delete_spec kind group (refused while types or child groups remain, unless forced). Gated like any write: a parent that does not exist, lives in another home or would close a loop is refused, writing nothing. The answer carries a write receipt as structured content beside the sentence. A group carries no lifecycle status.',
+      description: 'Define a group: a reasoned namespace holding ONE kind of member (`holds`: types, the default; subsystems, homed at the system; or components, homed in `subsystem`) under one name. A group has zero functional effect — member ids stay bare and project-global, no reference resolves through it, a regroup is never a rename — and exists only when it can be reasoned: `intent` (why these belong apart) and `responsibility` (what it holds together) are required by the rule, 40 characters or more each (GROUP_UNREASONED). A group may name a `parent` group holding the same kind, making a tree whose folders mirror the parent chain; the parent must exist and share the group\'s home. `subsystem` homes a components group in that subsystem, or a types group in that subsystem\'s types folder (omit it for the shared one); a subsystems group has none. A member joins a group by naming it (`group` on sdd_add_type, sdd_add_component, sdd_add_subsystem, or sdd_update_spec) and its files follow. A define is an UPSERT: re-defining an id restates its name, description, intent, responsibility and parent (an omitted one is CLEARED and reported); moving a group is sdd_move_spec kind group, a rename is sdd_rename_spec kind group, a delete is sdd_delete_spec kind group (refused while a member or child group names it, unless forced). Gated like any write: a parent that does not exist, lives in another home, holds another kind or would close a loop is refused, writing nothing. The answer carries a write receipt as structured content beside the sentence. A group carries no lifecycle status.',
       inputSchema: {
         id: z.string().describe('Lowercase identifier for the group; also its folder name'),
         name: z.string().describe('Human-readable display name'),
-        description: z.string().optional().describe('What the group\'s types have in common'),
-        parent: z.string().optional().describe('The id of the group this one sits under; omit for a top-level group. It must exist and share this group\'s home'),
-        subsystem: z.string().optional().describe('The subsystem whose types folder homes the group; omit for the project\'s shared types folder'),
+        description: z.string().optional().describe('What the group\'s members have in common'),
+        holds: z.enum(['types', 'subsystems', 'components']).optional().describe('What the group holds: types (the default), subsystems or components'),
+        intent: z.string().optional().describe('Why the segment exists: why these members belong apart from the rest (40+ characters)'),
+        responsibility: z.string().optional().describe('What the group holds together, so a member that does not serve it visibly does not belong (40+ characters)'),
+        parent: z.string().optional().describe('The id of the group this one sits under; omit for a top-level group. It must exist, hold the same kind and share this group\'s home'),
+        subsystem: z.string().optional().describe('The home subsystem: required for a components group, its types folder for a types group (omit for the shared one); none for a subsystems group'),
         dryRun: z.boolean().optional().describe('Answer the receipt the write would give — every judgement run, a refusal exactly as the write would give it — and write nothing'),
       },
       outputSchema: specWriteReceiptOutput,
     },
-    ({ id, name, description, parent, subsystem, dryRun }) => {
+    ({ id, name, description, holds, intent, responsibility, parent, subsystem, dryRun }) => {
       try {
         // mcp_orchestrator.addGroup step 1: the restatement of the group.
         const spec = {
@@ -3371,6 +3985,9 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
           id,
           name,
           ...(description ? { description } : {}),
+          ...(holds ? { holds } : {}),
+          ...(intent ? { intent } : {}),
+          ...(responsibility ? { responsibility } : {}),
           ...(parent ? { parent } : {}),
           ...(subsystem ? { subsystem } : {}),
         } as unknown as GroupSpec;
@@ -3378,7 +3995,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         const receipt = writeSpec({ kind: 'group', spec, fields: groupInputFields, ...(dryRun ? { dryRun: true } : {}) });
         // Step 3: the receipt.
         return writeReceipt(
-          `${dryRun ? 'DRY RUN — nothing was written. Would have ' : 'Successfully '}${receipt.replacedExisting ? 're-authored' : 'defined'} type group "${name}" (${id}).`,
+          `${dryRun ? 'DRY RUN — nothing was written. Would have ' : 'Successfully '}${receipt.replacedExisting ? 're-authored' : 'defined'} ${holds ?? 'types'} group "${name}" (${id}).`,
           receipt,
         );
       } catch (e) {
@@ -3387,22 +4004,30 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     },
   );
 
-  reg<{ subsystem?: string; recursive?: boolean; family?: boolean }>(server,
+  reg<{ subsystem?: string; recursive?: boolean; family?: boolean; codes?: string[]; severity?: 'error' | 'warning' | 'notice'; spec?: string; limit?: number; cursor?: string; all?: boolean }>(server,
     'sdd_validate_tree',
     {
-      description: 'Validate the SDD spec tree, checking parent references, contract compatibility, narratives, and component type boundaries. Supports scoping and recursion controls: a project that declares members or externals runs its family by default (every member\'s own gate, and its externals composed against their live producers within the bound root), `recursive: false` asks for the owner\'s gate alone, and `family: true` widens the reach of the walk to producers outside the bound root (a sibling checkout, a member\'s parents) within the request\'s reach. At a member judged by its owner\'s gate alone, the family root\'s network findings on it are listed too, marked advisory (never part of `valid`, whatever their severity), when the root is on disk and in the request\'s reach. Findings come back as structured content too, under the schema this tool declares — errors, warnings and notices already split into three lists (a notice never makes the tree invalid and never fails --ci), each with its code, severity, message and the spec it concerns — so a caller filters them as objects instead of parsing the JSON text block and hoping its shape holds. Externals the run did not compose are also compared with their LIVE producers, offline: those findings (EXTERNAL_LIVE_INCOMPATIBLE, EXTERNAL_DRIFTED, EXTERNAL_LIVE_UNCOMPARED) carry advisory: true and never make the tree invalid — the pin is the gate — and say what moved, who uses it and the fix.',
+      description: 'Validate the SDD spec tree, checking parent references, contract compatibility, narratives, and component type boundaries. Supports scoping and recursion controls: a project that declares members or externals runs its family by default (every member\'s own gate, and its externals composed against their live producers within the bound root), `recursive: false` asks for the owner\'s gate alone, and `family: true` widens the reach of the walk to producers outside the bound root (a sibling checkout, a member\'s parents) within the request\'s reach. At a member judged by its owner\'s gate alone, the family root\'s network findings on it are listed too, marked advisory (never part of `valid`, whatever their severity), when the root is on disk and in the request\'s reach. Findings come back as structured content too, under the schema this tool declares — errors, warnings and notices already split into three lists (a notice never makes the tree invalid and never fails --ci), each with its code, severity, message and the spec it concerns — so a caller filters them as objects instead of parsing the JSON text block and hoping its shape holds. Externals the run did not compose are also compared with their LIVE producers, offline: those findings (EXTERNAL_LIVE_INCOMPATIBLE, EXTERNAL_DRIFTED, EXTERNAL_LIVE_UNCOMPARED, and EXTERNAL_STAGE_UNKNOWN for a staged external whose producer has no such stage) carry advisory: true and never make the tree invalid — the pin is the gate — and say what moved, who uses it and the fix. The answer is PAGED: `valid`, `totals` and `byCode` describe the whole run, and errors, warnings and notices hold one page (25 findings by default, errors first, then warnings, then notices) with `page.nextCursor` for the next; narrow with `codes`, `severity` or `spec`, or pass `all: true` for every matching finding. Every page reruns the gate.',
       inputSchema: {
         subsystem: z.string().optional().describe('Only validate the specified subsystem (granular)'),
         recursive: z.boolean().optional().describe("At a project that declares members or externals: the family run (true, the default) or the owner's gate alone (false)"),
+        codes: z.array(z.string().min(1)).optional().describe('Only findings with one of these codes'),
+        severity: z.enum(['error', 'warning', 'notice']).optional().describe('Only findings of this severity'),
+        spec: z.string().optional().describe('Only findings about this spec id'),
+        limit: z.number().int().min(1).max(500).optional().describe('Findings per page, 1 to 500; default 25'),
+        cursor: z.string().optional().describe('The page.nextCursor of the page before; refused when the filters or the matching findings differ from the ones that made it (then ask again without a cursor)'),
+        all: z.boolean().optional().describe('Every matching finding, unpaged (large on a big tree); refused together with limit or cursor'),
         family: z.boolean().optional().describe("Ask for the family run explicitly, widening its reach: every member's own gate, and this project's externals composed against their live producers within the request's reach, producers outside the bound root included (`wairon validate --family`)"),
       },
       outputSchema: validateTreeOutput,
     },
-    async ({ subsystem, recursive, family }) => {
+    async ({ subsystem, recursive, family, codes, severity, spec, limit, cursor, all: askedAll }) => {
       // Step 1: the pending-transaction banner first — a crash mid-swap may
       // leave the tree below unreadable — each line a notice, never an error.
       const banner = pendingBanner();
       try {
+        // The request's own shape is refused before the gate runs.
+        validationPageCheck({ codes, severity, spec, limit, cursor, all: askedAll });
         const config = loadProjectConfig();
         // A missing config errored before (the loader's loadProjectConfig threw);
         // keep that outcome now that the adapter reads null instead of throwing.
@@ -3438,19 +4063,22 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         const hint = [result.hint, memberLine, (result as { codeReading?: string }).codeReading, `Validated by wairon ${result.validatorVersion}.`].filter((h): h is string => !!h).join(' ');
         // The text block is the same JSON it has always been; the structured
         // twin is that very object, so the two can never disagree.
-        return jsonStructured({
-          validatorVersion: result.validatorVersion,
-          valid: result.valid,
-          errors: all.filter((i) => i.severity === 'error'),
-          warnings: all.filter((i) => i.severity === 'warning'),
-          notices: [
-            ...banner.map((message) => ({ severity: 'notice' as const, code: 'TRANSACTION_PENDING', message })),
-            ...all.filter((i) => i.severity === 'notice'),
-          ],
-          ...(hint ? { hint } : {}),
-          ...(result.projects ? { projects: result.projects } : {}),
-        });
+        // Step 3: the page — the run's verdict, every finding (the banner's
+        // notices first among the notices) and the request's filters.
+        const findings = [
+          ...all.filter((i) => i.severity === 'error'),
+          ...all.filter((i) => i.severity === 'warning'),
+          ...banner.map((message) => ({ severity: 'notice' as const, code: 'TRANSACTION_PENDING', message })),
+          ...all.filter((i) => i.severity === 'notice'),
+        ];
+        const page = validationPageOf(
+          { validatorVersion: result.validatorVersion, valid: result.valid, ...(hint ? { hint } : {}), ...(result.projects ? { projects: result.projects } : {}) },
+          findings,
+          { codes, severity, spec, limit, cursor, all: askedAll },
+        );
+        return jsonStructured(page);
       } catch (e) {
+        if (e instanceof ValidationPageRefusal) return errText(e.message);
         return errText(`${banner.map((line) => `TRANSACTION_PENDING: ${line}
 `).join('')}${String(e)}`);
       }
@@ -3673,7 +4301,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         const breaks = consumers.map((c) => narrowedToUses(c, deletion.published)).filter((c): c is ExternalConsumer => c !== null);
         const answer = breaks.length > 0 ? { ...deletion, breaks } : deletion;
         // Step 4.
-        return structured(renderDeletion(answer), answer);
+        return structured(renderDeletion(answer, (search ?? []).length > 0), answer);
       } catch (e) {
         return errText(String(e));
       }
@@ -3685,9 +4313,9 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     {
       description: 'Patch an existing spec (system, subsystem, component, interface, implementation or type) with a granular delta, and answer with exactly what changed — and, under NO EFFECT, every path the delta named that the write did not act on. Type positions use the neutral type grammar: an alias (string[], T | null, Promise<T>) is stored canonical and listed under `respellings`; a position with no canonical spelling (number, an inline object, a literal union) is refused, naming the replacement. A delta edits what a spec says, never which spec it is: its id, createdAt, a component\'s or a type\'s subsystem, a contract\'s component and an implementation\'s contract are refused, naming the tool that owns the change. A component or contract write is judged in its tree too: a doctrine edge (a Portal depending on a Store) or a route another method binds is refused, as validate would report it. dryRun takes the same path as the write — the gate and the writer\'s parse included — and is refused exactly when the write would be; it only skips the disk.',
       inputSchema: {
-        kind: z.enum(['system', 'subsystem', 'component', 'interface', 'implementation', 'type', 'group']).describe('The spec kind to update (group = a type group: name, description, parent, subsystem; system = the singleton L0 — vision, boundaries, globalRequirements, databases, and publicInterfaces: the project export table, each entry a re-export {from, component, interface, typeDef, as, name, type, details, audience: project|department|instance|partner|external} — from alone re-exports everything a subsystem exports)'),
+        kind: z.enum(['system', 'subsystem', 'component', 'interface', 'implementation', 'type', 'group']).describe('The spec kind to update (group = a group: name, description, holds, intent, responsibility, parent, subsystem; system = the singleton L0 — vision, boundaries, globalRequirements, databases, and publicInterfaces: the project export table, each entry a re-export {from, component, interface, typeDef, as, name, type, details, audience: project|department|instance|partner|external} — from alone re-exports everything a subsystem exports)'),
         id: z.string().describe('The ID of the spec to update (namespaced if needed)'),
-        delta: z.record(z.string(), z.any()).describe('The fields to merge. LISTS UPSERT by identity at every depth: naming one element leaves the others, and a named element merges field by field — a field left out, or null, keeps its stored value (a method named without "narrative" keeps its steps). Identity is name or id by default; dispatch by capability, lifecycle by phase+component+method, emits/subscribesTo by topic+event, trustedLinks by subsystem, publicInterfaces by component+interface (a re-export by from+item+interface+as), lint.allow by code+at, findings by code, boundaries by name, globalRequirements by description, cases by value, catches by error. Plain-value lists (owns, dependsOn, guarantees, technologies, requirements written as text) append what they lack and keep what they hold. Restating a list with exactly its stored elements in another order REORDERS it. Remove an element with "action": "delete" (or "remove": true) beside its identity, a plain value as {"value": …, "action": "delete"}; [] clears a list; {"unset": ["basePath"]} removes an optional field (null means no change). NARRATIVE steps are addressed by stepNumber, applied in ascending order against the numbering earlier entries of the same delta left: "action": "insert" shifts later steps up, "delete" shifts them down — refused when a jump still targets the step, when a restated label or description does not match it, or for a loop/try/parallel header whose body stands. Stored jumps relocate; a jump the delta writes names the final numbering; "captureJumps": true on an insert lands entry jumps on the new step. Every jump field has a *Label twin (toLabel, onFalseLabel, endLabel, a case or catch "label") resolved after the merge. Retyping a step rebuilds it for its new type and names the fields dropped. lint: {"allow": [{code, at, covers, reason}]} silences a warning or notice on this spec: "at" is the site the finding reports and is required when it reports one, "covers" lists an aggregating finding\'s units; errors never silence. Local ids are qualified as the loader qualifies them. A key that is not a field at its depth is named back under NO EFFECT: read that list.'),
+        delta: z.record(z.string(), z.any()).describe('The fields to merge. LISTS UPSERT by identity at every depth: naming one element leaves the others, and a named element merges field by field — a field left out, or null, keeps its stored value (a method named without "narrative" keeps its steps). Identity is name or id by default; dispatch by capability, lifecycle by phase+component+method, emits/subscribesTo by topic+event, trustedLinks by subsystem, publicInterfaces by component+interface (a re-export by from+item+interface+as), lint.allow by code+at, findings by code, errors by code, guards by component+method, boundaries by name, globalRequirements by description, cases by value, catches by error. Plain-value lists (owns, dependsOn, guarantees, reaches, requirements written as text) append what they lack and keep what they hold. Restating a list with exactly its stored elements in another order REORDERS it. Remove an element with "action": "delete" beside its identity, a plain value as {"value": …, "action": "delete"}; [] clears a list; {"unset": ["basePath"]} removes an optional field (null means no change). NARRATIVE steps are addressed by stepNumber, applied in ascending order against the numbering earlier entries of the same delta left: "action": "insert" shifts later steps up, "delete" shifts them down — refused when a jump still targets the step, when a restated label or description does not match it, or for a loop/try/parallel header whose body stands. Stored jumps relocate; a jump the delta writes names the final numbering; "captureJumps": true on an insert lands entry jumps on the new step. An insert or delete names each prose "step N" in the method that now points at a moved or removed step (never rewritten); prose elsewhere is not checked. Every jump field has a *Label twin (toLabel, onFalseLabel, endLabel, a case or catch "label") resolved after the merge. Retyping a step names the fields it drops. lint: {"allow": [{code, at, covers, while, reason, evidence}]} silences a warning or notice on this spec: "at" is the site the finding reports (required when it reports one), "while" maps a declared measure to a limit (past it, the allow lapses), "covers" an aggregating finding\'s units, "evidence" what was measured (outside approval); errors never silence. Local ids are qualified as the loader qualifies them. Guards keep their order: restate all to reorder; new ones append. A key that is not a field at its depth is named back under NO EFFECT: read that list.'),
         dryRun: z.boolean().optional().describe('Ask what this delta WOULD do: the whole write runs — the gate and the writer\'s parse included — and answers the report it would produce, marked DRY RUN, with not one byte written.'),
         search: z.array(z.string()).optional().describe('Folders to scan for consumer checkouts outside the family, read when the delta removes contract methods: the removal names the consumers it breaks, as a rename does'),
       },
@@ -3700,14 +4328,44 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         const removes = kind === 'interface' && delta && typeof delta === 'object'
           && ((Array.isArray(delta.methods) && (delta.methods.length === 0 || delta.methods.some((m: any) => m?.action === 'delete' || m?.remove === true)))
             || (Array.isArray(delta.unset) && delta.unset.includes('methods')));
-        const consumers = removes ? externalConsumers(search?.map((d) => path.resolve(getProjectRoot(), d))) : [];
+        // ...or writes the methods of an abstraction's contract, which consumers may implement.
+        const abstractContract = kind === 'interface' && delta && typeof delta === 'object'
+          && (Array.isArray(delta.methods) || (Array.isArray(delta.unset) && delta.unset.includes('methods')))
+          && loadComponentSpec(loadInterfaceSpec(id)?.component ?? '')?.abstract === true;
+        const consumers = removes || abstractContract ? externalConsumers(search?.map((d) => path.resolve(getProjectRoot(), d))) : [];
         // Step 2: the gated write. The change report was ALREADY a structure;
         // only the rendering was prose. Both channels carry it, from the one report.
         const report = updateSpecGated(kind, id, delta, dryRun);
-        // Step 3: the consumers a removed published method breaks.
+        // Step 3: the public names a consumer reaches the abstraction's contract through.
+        // Only a method added or removed, or a signature changed, breaks an implementer: prose does not.
+        const changedMethods = [...new Set(report.changes.flatMap((c) => {
+          const m = /^methods\.([^.]+)(?:\.(params|returns|signature|signatureFrom|async)(?:\.|$))?/.exec(c.path);
+          if (!m) return c.path === 'methods' ? ['(all)'] : [];
+          return m[2] || c.path === `methods.${m[1]}` ? [m[1]] : [];
+        }))];
+        const methodsChanged = changedMethods.length > 0;
+        const implementedNames = abstractContract && methodsChanged
+          ? new Set(publishedUsesOf([{ kind: 'interface', id }], []).map((u) => u.publicName))
+          : new Set<string>();
+        // Step 4: the consumers a removed published method breaks, and those implementing a changed abstraction.
         const breaks = report.published ? consumers.map((c) => narrowedToUses(c, report.published!)).filter((c): c is ExternalConsumer => c !== null) : [];
+        for (const c of consumers) {
+          // Each use names the methods that changed (members) beside the ones it implements now.
+          const implemented = (c.uses ?? [])
+            .filter((u) => implementedNames.has(u.publicName) && (u.implementedMembers ?? []).length > 0)
+            .map((u) => ({ ...u, members: changedMethods.filter((m) => m !== '(all)') }));
+          if (implemented.length === 0) continue;
+          const held = breaks.find((b) => b.key === c.key && b.alias === c.alias);
+          if (held) held.uses = [...(held.uses ?? []), ...implemented.filter((u) => !(held.uses ?? []).some((h) => h.publicName === u.publicName))];
+          else breaks.push({ ...c, uses: implemented });
+        }
         if (breaks.length > 0) report.breaks = breaks;
-        return structured(renderChangeReport(report), report);
+        const searched = (search ?? []).length > 0;
+        // A removal's published block already says what was not searched: say it once.
+        if (implementedNames.size > 0 && !searched && !(report.published ?? []).length) {
+          report.notices.push(`Consumers implementing ${[...implementedNames].join(', ')} outside this family were not searched: pass search (a folder holding sibling checkouts) to name them.`);
+        }
+        return structured(renderChangeReport(report, removes ? searched : undefined), report);
       } catch (e) {
         return errText(String(e));
       }
@@ -3717,11 +4375,11 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   reg<{ subsystem?: string; recursive?: boolean; detail?: StatusDetail }>(server,
     'sdd_get_status',
     {
-      description: 'Get the status of the SDD spec tree. Answers a SUMMARY by default: the approval verdict, the counts per subsystem (members as projects), the findings counted by code, any Externals section and the Network line. Pass detail: full for the whole per-spec tree with its completeness, and sdd_search_specs to look one spec up. Supports scoping and recursion controls. The structured content carries the answer (the text block, as `report`), the `detail` it is, and validatorVersion, the wairon release of the running server; the text ends with `wairon <version>`.',
+      description: 'Get the status of the SDD spec tree. Answers a SUMMARY by default: the approval verdict, the counts per subsystem (members as projects), any Externals section and the Network line. Status does not validate: sdd_validate_tree lists the findings. Pass detail: full for the whole per-spec tree with its completeness, and sdd_search_specs to look one spec up. Supports scoping and recursion controls. The structured content carries the answer (the text block, as `report`), the `detail` it is, and validatorVersion, the wairon release of the running server; the text ends with `wairon <version>`.',
       inputSchema: {
         subsystem: z.string().optional().describe('Only show status for the specified subsystem'),
         recursive: z.boolean().optional().describe('Whether to descend into the members this project declares (default: true)'),
-        detail: z.enum(['summary', 'full']).optional().describe('summary (default): approval, counts per level and subsystem, findings by code, what to read next. full: the whole report, as `wairon status` prints it'),
+        detail: z.enum(['summary', 'full']).optional().describe('summary (default): approval, counts per level and subsystem, what to read next (sdd_validate_tree for the findings). full: the whole report, as `wairon status` prints it'),
       },
       outputSchema: getStatusOutput,
     },
@@ -3779,7 +4437,9 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         // and advisory — an Externals section only when one moved, drifted or
         // could not be compared; the pin still gates.
         // Step 7: the cut, unless the whole report was asked for.
-        const text = statusAnswer(asked, { banner, family, network, report: report.text, verdict: verdict.text, externals: externalsSection(adviseExternals()), version: report.validatorVersion });
+        const cut = statusAnswer(asked, { banner, family, network, report: report.text, verdict: verdict.text, externals: externalsSection(adviseExternals()), stages: stagesSection(), catalogue: catalogueSection(), practices: practicesSection(sessionPractices.entries()), review: reviewSection(asked === 'full'), version: report.validatorVersion, failed: report.failed === true });
+        // Step 18: on the hosted data plane, the hosted ways to approve and lock in place of the local CLI's.
+        const text = options.hostedTools ? hostedRoutes(cut) : cut;
         return structured(text, { validatorVersion: report.validatorVersion, report: text, detail: asked });
       } catch (e) {
         return errText(`${banner}${String(e)}`);
@@ -3790,7 +4450,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   reg<{ aliases?: string[] }>(server,
     'sdd_pin_externals',
     {
-      description: 'Pin the bound project\'s declared externals (.wai/project.yaml `externals`) — the named aliases, else all — into .wai/externals/<alias>.yaml and .wai/externals.lock.yaml, recording the signature digest of every member the project\'s references use. Answers one outcome per alias (pinned, unchanged, unresolved, unreachable) with the references that land on no public name of the producer (export them from its L0 to pin them). A tree-scoped write: a producer the request may not read is reported unreachable, never read.',
+      description: 'Pin the bound project\'s declared externals (.wai/project.yaml `externals`) — the named aliases, else all; a staged external from the version its producer\'s stage holds, which is resolved first (a version problem — an unknown stage, nothing released yet — is reported as the outcome and the previous pin stays) — into .wai/externals/<alias>.yaml and the inputs lock (.wai/inputs.lock.yaml), taking each pin from the producer\'s APPROVED state and recording the signature digest of every member the project\'s references use. A path external is read live and never pinned. Answers one outcome per alias (pinned, unchanged, unresolved, unreachable) with the references that land on no public name of the producer (export them from its L0 to pin them). A tree-scoped write: a producer the request may not read is reported unreachable, never read.',
       inputSchema: {
         aliases: z.array(z.string()).optional().describe('The aliases to pin; all declared externals when omitted'),
       },
@@ -3798,11 +4458,13 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     },
     ({ aliases }) => {
       try {
-        const pins = pinExternals(aliases);
+        // Steps 1-2: the version each staged external's stage holds, then the pin from them.
+        const { versions, pins } = pinResolved(aliases);
+        const staged = versions.filter((v) => !aliases?.length || aliases.includes(v.alias));
         const lines = pins.length
-          ? pins.map((p) => `${p.alias} → ${p.project ?? '?'}: ${p.outcome}${p.digest ? `, ${p.usedNames} used name(s)` : ''}${p.unexported.length ? `, ${p.unexported.length} unexported reference(s)` : ''}${p.detail ? ` — ${p.detail}` : ''}`)
+          ? pins.map((p) => `${p.alias} → ${p.project ?? '?'}: ${p.outcome}${p.digest ? `, ${p.usedNames} used name(s)` : ''}${p.unexported.length ? `, ${p.unexported.length} unexported reference(s)` : ''}${p.detail ? ` — ${p.detail}` : ''}${describeStagePin(versions, p.alias)}`)
           : ['This project declares no externals.'];
-        return structured(lines.join('\n'), { pins });
+        return structured(lines.join('\n'), { pins, ...(staged.length ? { stages: staged.map((v) => ({ alias: v.alias, stage: v.stage, ...(v.problem ? { problem: v.problem } : {}), ...(v.problem === undefined && (v.commit ?? v.number) !== undefined ? { version: v.commit ?? `v${v.number}` } : {}) })) } : {}) });
       } catch (e) {
         return errMessage(e);
       }
@@ -3812,16 +4474,17 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   reg<Record<string, never>>(server,
     'sdd_get_externals_status',
     {
-      description: 'Each declared external\'s pin compared with its live producer at signature level — per used member unchanged, changed, renamed (with renamedTo: the name the producer\'s rename trace carries it to), removed or unlocked (used now but not in the lock) — each external\'s health (incompatible | unavailable | drifted | ok), and EXTERNAL_CHECK_UNAVAILABLE for anything that cannot be compared (an unreachable producer, an unexported reference, a producer outside the family), never a pass. Stale only when a used member changed, was renamed or went away. Git producers are fetched: this is the live comparison `wairon externals status` gates on. A tree-scoped read: writes nothing.',
+      description: 'Each declared external\'s pin compared with its live producer at signature level — per used member unchanged, changed, renamed (with renamedTo: the name the producer\'s rename trace carries it to), removed or unlocked (used now but not in the lock) — each external\'s health (incompatible | unavailable | drifted | ok), and EXTERNAL_CHECK_UNAVAILABLE for anything that cannot be compared (an unreachable producer, an unexported reference, a producer outside the family), never a pass, and EXTERNAL_STAGE_UNKNOWN for a staged external whose producer\'s ladder has no such stage. A staged external is compared with the version its stage holds now (stage, pinnedVersion, liveVersion). Stale only when a used member changed, was renamed or went away. Git producers are fetched: this is the live comparison `wairon externals status` gates on. A tree-scoped read: writes nothing.',
       outputSchema: externalStatusesOutput,
     },
     () => {
       try {
-        const statuses = getExternalsStatus();
+        // Steps 1-2: the version each staged external's stage holds now, then the status against it.
+        const statuses = statusResolved();
         const renames = (s: ExternalStatus): string => s.uses.filter((u) => u.state === 'renamed')
           .map((u) => `; ${[u.publicName, u.member].filter(Boolean).join('.')} renamed to ${u.renamedTo}`).join('');
         const lines = statuses.length
-          ? statuses.map((s) => `${s.alias} → ${s.project}: ${s.sourceKind}, ${s.pinned ? 'pinned' : 'not pinned'}, ${s.reachable ? (s.stale ? 'stale' : 'current') : 'unreachable'}${s.drifted ? ', drifted' : ''}, ${relationHealth(s)}${s.detail ? ` — ${s.detail}` : ''}${renames(s)}`)
+          ? statuses.map((s) => `${s.alias} → ${s.project}: ${s.sourceKind}, ${s.pinned ? 'pinned' : 'not pinned'}, ${s.reachable ? (s.stale ? 'stale' : 'current') : 'unreachable'}${s.drifted ? ', drifted' : ''}, ${relationHealth(s)}${s.stage !== undefined ? `, stage ${s.stage} (pinned ${s.pinnedVersion ?? 'none'}, live ${s.liveVersion ?? 'unknown'})` : ''}${s.detail ? ` — ${s.detail}` : ''}${renames(s)}`)
           : ['This project declares no externals.'];
         return structured(lines.join('\n'), { statuses: statuses.map((s) => ({ ...s, health: relationHealth(s) })) });
       } catch (e) {
@@ -3830,15 +4493,16 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     },
   );
 
-  reg<{ alias: string; source?: string; project?: string; ref?: string; dir?: string; use?: string[]; description?: string; pin?: boolean; dryRun?: boolean }>(server,
+  reg<{ alias: string; source?: string; project?: string; ref?: string; stage?: string; dir?: string; use?: string[]; description?: string; pin?: boolean; dryRun?: boolean }>(server,
     'sdd_add_external',
     {
       description: 'Declare one external of the bound project in .wai/project.yaml — the alias its specs will reference as `alias::name` and where the producer is, in the one location grammar members use (`../sibling`, `hosted:<id>`, `<git url>`, `<git url>#<commit>`; a `#<commit>` fixes the ref the pin follows) — then check it against the producer it reaches (the id it answers to, the `use` names it exports to this project; a contradiction takes the declaration back out) and pin it unless pin is false. Refusals are one sentence naming the accepted form. A producer that cannot be read leaves it declared and unpinned, saying why. Use it instead of editing .wai/project.yaml by hand. A tree-scoped write.',
       inputSchema: {
         alias: z.string().describe('The alias specs will reference the producer by (`alias::name`): [a-z0-9-_]+, not already a member or external'),
-        source: z.string().optional().describe('Where the producer is: `../sibling`, `hosted:<id>`, `<git url>` or `<git url>#<commit>`; omit when the family provides it'),
+        source: z.string().optional().describe('Where the producer is: `../sibling`, `hosted:<id>`, `<git url>` or `<git url>#<commit>`; omitted, the relative path of the family project on disk that answers to the producer id is written for it'),
         project: z.string().optional().describe('The producer\'s project id when it differs from the alias'),
         ref: z.string().optional().describe('git only: the branch, tag or full commit the pin follows'),
+        stage: z.string().optional().describe('The producer\'s stage to pin (staging, prod), from the version that stage holds: its git branch, or its released version without git; dev, or none, reads its dev design. Refused beside a ref or a `#<ref>` source. An unknown stage or a stage nothing was released to yet leaves the external declared and unpinned, saying so'),
         dir: z.string().optional().describe('git only: the producer\'s root inside the repository'),
         use: z.array(z.string()).optional().describe('Public names to import bare (`*` for all)'),
         description: z.string().optional().describe('What the producer is to this project'),
@@ -3849,7 +4513,9 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     },
     (request) => {
       try {
-        return additionAnswer(request, addExternal(request));
+        // Step 1: declare; steps 2-5: a staged external is pinned from the version its stage holds.
+        const addition = addExternal(request);
+        return additionAnswer(request, request.pin === false ? addition : pinStaged(addition));
       } catch (e) {
         return errMessage(e);
       }
@@ -3880,30 +4546,36 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     },
   );
 
-  reg<{ alias: string; addUse?: string[]; removeUse?: string[]; dryRun?: boolean }>(server,
+  reg<{ alias: string; addUse?: string[]; removeUse?: string[]; source?: string; stage?: string; dryRun?: boolean }>(server,
     'sdd_update_external',
     {
-      description: 'Add and remove `use` imports of one declared external, so this project\'s specs may name the producer\'s public names bare — e.g. so an `implements` of another project\'s trait may spell the producer\'s types as the producer does. An added name is checked against what the producer exports to this project (refused naming the closest exported names, or the audience that keeps it out). The pin is untouched. Use it instead of editing .wai/project.yaml by hand. A tree-scoped write.',
+      description: 'Change one declared external field by field: add and remove `use` imports, so this project\'s specs may name the producer\'s public names bare (e.g. so an `implements` of another project\'s trait may spell the producer\'s types as the producer does), and give it a new location without removing and re-adding it. An added name is checked against what the producer exports to this project, a new location against the id its producer answers to; the pin follows a new location (dropped for a path producer, read live; re-taken for a git or hosted one). Refusals are one sentence naming the closest exported names, the audience, or the id. Use it instead of editing .wai/project.yaml by hand. A tree-scoped write.',
       inputSchema: {
         alias: z.string().describe('The declared external whose `use` changes'),
         addUse: z.array(z.string()).optional().describe('Public names to import bare (`*` for all)'),
         removeUse: z.array(z.string()).optional().describe('Names to stop importing'),
+        source: z.string().optional().describe('A new location: `../sibling`, `hosted:<id>`, `<git url>` or `<git url>#<commit>`; checked against the id its producer answers to, the pin following it'),
+        stage: z.string().optional().describe('Move the external to this stage of its producer (staging, prod), the pin following from the version that stage holds; `dev` removes the stage (the producer\'s dev design is read again). Refused while its source carries a git ref'),
         dryRun: z.boolean().optional().describe('Answer the resulting list, writing nothing'),
       },
       outputSchema: externalUseChangeOutput,
     },
-    ({ alias, addUse, removeUse, dryRun }) => {
+    ({ alias, addUse, removeUse, source, stage, dryRun }) => {
       try {
-        const change = changeExternalUse({
+        const written = changeExternalUse({
           alias,
           ...(addUse !== undefined ? { add: addUse } : {}),
           ...(removeUse !== undefined ? { remove: removeUse } : {}),
+          ...(source !== undefined ? { source } : {}),
+          ...(stage !== undefined ? { stage } : {}),
           ...(dryRun ? { dryRun: true } : {}),
         });
+        // Steps 2-5: an external moved to a stage is pinned from the version that stage holds.
+        const change = stage !== undefined && stage !== 'dev' ? pinMoved(written, stage) : written;
         if (change.refusal) return { ...structured(change.refusal, { ...change }), isError: true };
         const moved = [change.added.length ? `+ ${change.added.join(', ')}` : '', change.removed.length ? `- ${change.removed.join(', ')}` : ''].filter(Boolean).join('; ') || 'no change';
         const list = change.use.length ? change.use.join(', ') : '(none)';
-        return structured(`${dryRun ? 'Dry run: ' : ''}${alias}.use ${dryRun ? 'would be' : change.written ? 'is now' : 'is already'} [${list}] (${moved}).`, { ...change, ...(dryRun ? { dryRun: true } : {}) });
+        return structured(`${dryRun ? 'Dry run: ' : ''}${alias}.use ${dryRun ? 'would be' : change.written ? 'is now' : 'is already'} [${list}] (${moved})${change.source ? `; location ${change.source}${change.pin ? `, pin ${change.pin}` : ''}` : ''}.`, { ...change, ...(dryRun ? { dryRun: true } : {}) });
       } catch (e) {
         return errMessage(e);
       }
@@ -3913,9 +4585,9 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   reg<{ query: string; limit?: number }>(server,
     'sdd_search_specs',
     {
-      description: 'Answers "where is X designed?" and "which spec holds this file or symbol?". Finds design elements (subsystems, components, contracts, methods, types, fields, endpoints) from whatever you hold: a name, a fragment of one, an exact id, a project-relative source path or a symbol. One line per match: id, kind, place, evidence, approval state, sourcePath (or planned) and the brief id of the component that covers it. Matches are graded by evidence (id, declared, resolved, syntactic, text), strongest first; the closing line says what was searched and what was not. Take a returned id to sdd_find_references or sdd_get_spec. A read: writes nothing.',
+      description: 'Answers "where is X designed?" and "which spec holds this file or symbol?". Finds design elements (subsystems, components, contracts, methods, types, fields, endpoints) from whatever you hold: a name, a fragment of one, an exact id, a project-relative source path, a symbol, or a phrase the design\'s prose uses (a setting name, a header, a message text — descriptions, intents and narrative step text, matched as whole words in order without regard to case, so timeout finds "request timeout" and never timeouts or timeoutMs; a query of fewer than 3 letters or digits is not matched against prose, and a prose match ranks below a match on part of a name). One line per match: id, kind, place, evidence, approval state, sourcePath (or planned) and the brief id of the component that covers it. Matches are graded by evidence (id, declared, resolved, syntactic, text), strongest first; the closing line says what was searched and what was not. Take a returned id to sdd_find_references or sdd_get_spec. A read: writes nothing.',
       inputSchema: {
-        query: z.string().describe('A name, id, fragment, source path or symbol'),
+        query: z.string().describe('A name, id, fragment, source path, symbol or prose phrase'),
         limit: z.number().int().positive().optional().describe('The most matches to list (default 10); the answer says how many more there were'),
       },
       outputSchema: searchSpecsOutput,
@@ -3966,8 +4638,8 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         const consumers = externalConsumers(search?.map((d) => path.resolve(root, d)));
         const lines = consumers.length
           ? consumers.map((c) => {
-            const calls = (c.uses ?? []).flatMap((u) => u.members.filter((m) => m !== 'type').map((m) => `${u.publicName}.${m}`));
-            return `${c.project} (${c.section}.${c.alias})${c.found ? ` [${c.directory}]` : ''}: ${c.names.length ? c.names.join(', ') : 'declares it, uses no name yet'}${c.broken?.length ? ` — still writes ${c.broken.join(', ')} (no longer exported)` : ''}${calls.length ? `; calls ${calls.join(', ')}` : ''}`;
+            const { calls, implements: implemented } = consumerMethodLabels(c);
+            return `${c.project} (${c.section}.${c.alias})${c.found ? ` [${c.directory}]` : ''}: ${c.names.length ? c.names.join(', ') : 'declares it, uses no name yet'}${c.broken?.length ? ` — still writes ${c.broken.join(', ')} (no longer exported)` : ''}${calls.length ? `; calls ${calls.join(', ')}` : ''}${implemented.length ? `\n  implements: ${implemented.join(', ')}` : ''}`;
           })
           : [`No project ${search?.length ? 'of the family in reach, nor in the searched folders,' : 'of the family in reach'} consumes this project.${search?.length ? '' : ' Pass search with the folder holding sibling checkouts to look outside the family.'}`];
         return structured(lines.join('\n'), { consumers });
@@ -3998,6 +4670,35 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
       }
     },
   );
+
+  // Served locally and on the hosted data plane as a read: inside a hosted request the diff reads
+  // no path (the record's or a caller-named one) and reaches a source only as `hosted:<id>`
+  // through the request's record lookup, so a caller can never point it at a server folder.
+  {
+    reg<{ source?: string; fields?: boolean }>(server,
+      'sdd_origin_diff',
+      {
+        description: 'The bound clone\'s origin diff — how this clone and its source moved since the clone, spec by spec: diverged here, moved or removed at the source, moved on both sides (to reconcile by hand), added and removed on either side, dropped by the depth, and the implementations listed for review; with fields, each moved spec\'s field changes from the source to the clone. When the source is out of reach the answer says why and lists only what moved in the clone. Served locally and on the hosted data plane as a read (project:read over the bound clone); hosted, the source is reached only as `hosted:<id>`, through a record the caller may read, and no path is read. The structured content carries the report. A read: writes nothing. Refuses a project that is not a clone, or a clone without an origin record.',
+        inputSchema: {
+          source: z.string().optional().describe('The source\'s location read instead of the one the origin record names (the source was moved, renamed or is checked out elsewhere): a folder, absolute or relative to the project root, or `hosted:<id>`'),
+          fields: z.boolean().optional().describe('Add the field view: each moved spec\'s field changes from the source to the clone'),
+        },
+        outputSchema: originDiffOutput,
+      },
+      ({ source, fields }) => {
+        try {
+          // mcp_portal.diffOrigin: dispatch to the origin diff workflow; a refusal is answered as an error.
+          // mcp_orchestrator.diffOrigin step 1: the bound clone's origin diff through the core client adapter,
+          // the source location override passed as given (a folder the diff resolves against the project root, or hosted:<id>).
+          const report = diffOrigin(source, fields);
+          // Step 2: the report, as text and structured content.
+          return structured(originDiffText(report), { ...report });
+        } catch (e) {
+          return errMessage(e);
+        }
+      },
+    );
+  }
 
   reg<{ to?: string }>(server,
     'sdd_get_network_flows',
@@ -4047,7 +4748,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   reg<{ declared: boolean; description?: string }>(server,
     'sdd_set_network',
     {
-      description: 'Declare (declared: true, with an optional description) or remove (declared: false) the bound project\'s `network` in .wai/project.yaml: that this project and every member below it form one isolated network boundary. It changes which rules fire (GATEWAY_BYPASSED, ENTRY_UNPROVEN, ...), so run sdd_validate_tree after it; it is part of the gate identity, so the human re-locks. Use it instead of editing .wai/project.yaml by hand. A project-scoped write.',
+      description: 'Declare (declared: true, with an optional description) or remove (declared: false) the bound project\'s `network` in .wai/project.yaml: that this project and every member below it form one isolated network boundary. It changes which rules fire (GATEWAY_BYPASSED, ENTRY_UNPROVEN, ...), so run sdd_validate_tree after it; it is part of the approval identity, so the human re-locks. Use it instead of editing .wai/project.yaml by hand. A project-scoped write.',
       inputSchema: {
         declared: z.boolean().describe('true declares the network, false removes the declaration'),
         description: z.string().optional().describe('What the network encloses, in the project\'s words (shown on the network diagram); only with declared: true'),
@@ -4101,14 +4802,14 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     },
   );
 
-  reg<{ action: 'add' | 'extend' | 'revise' | 'remove'; group?: number; kind?: 'drift' | 'undecided' | 'unreadable'; why?: string; revisit?: string | null; findings?: { code: string; spec: string; at: string; covers?: string[] }[]; dryRun?: boolean }>(server,
+  reg<{ action: 'add' | 'extend' | 'revise' | 'remove'; group?: number; kind?: 'drift' | 'undecided' | 'owed' | 'unreadable'; why?: string; revisit?: string | null; findings?: { code: string; spec: string; at: string; covers?: string[] }[]; dryRun?: boolean }>(server,
     'sdd_carry_findings',
     {
-      description: 'Change the conformance debt register (`rules.conformance.carried`) in .wai/project.yaml — `add` a reason group (kind: drift | undecided | unreadable, why, optional revisit) with its findings ({code, spec, at, covers?}), `extend` a group with findings, `revise` a group\'s kind, why or revisit, or `remove` findings from a group (the whole group when none are named). Groups are addressed by position; dryRun shows which group that is. Only a code a rule declares carryable may be carried. An entry is the claim that a finding is right and unpaid, never that it is wrong — for that, fix the spec or the code. Run sdd_validate_tree after it: it names a unit a carried finding reports that the entry does not list, and an entry that stopped applying. Use it instead of editing .wai/project.yaml by hand. Answers the register before and after. A tree-scoped write.',
+      description: 'Change the conformance debt register (`rules.conformance.carried`) in .wai/project.yaml — `add` a reason group (kind: drift | undecided | owed | unreadable, why, optional revisit; owed is a design deliberately ahead of its code, for UNREALIZED_METHOD and METHOD_SOURCE_PATH_MISSING) with its findings ({code, spec, at, covers?}), `extend` a group with findings, `revise` a group\'s kind, why or revisit, or `remove` findings from a group (the whole group when none are named). Groups are addressed by position; dryRun shows which group that is. Only a code a rule declares carryable may be carried. An entry is the claim that a finding is right and unpaid, never that it is wrong — for that, fix the spec or the code. Run sdd_validate_tree after it: it names a unit a carried finding reports that the entry does not list, and an entry that stopped applying. Use it instead of editing .wai/project.yaml by hand. Answers the register before and after. A tree-scoped write.',
       inputSchema: {
         action: z.enum(['add', 'extend', 'revise', 'remove']).describe('What the change does'),
         group: z.number().int().min(0).optional().describe('The reason group\'s position (0-based); required for extend, revise and remove'),
-        kind: z.enum(['drift', 'undecided', 'unreadable']).optional().describe('The group\'s kind: required for add, optional for revise'),
+        kind: z.enum(['drift', 'undecided', 'owed', 'unreadable']).optional().describe('The group\'s kind: required for add, optional for revise'),
         why: z.string().optional().describe('The group\'s reason: required for add, optional for revise'),
         revisit: z.string().nullable().optional().describe('What would settle a provisional classification; null on revise removes it'),
         findings: z.array(z.object({
@@ -4139,10 +4840,10 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     },
   );
 
-  reg<{ name?: string; description?: string; projectType?: string; executionTier?: string; selectPacks?: PackSelection[]; deselectPacks?: string[]; useGlobalPacks?: boolean; targets?: TargetConfig[]; composition?: CompositionConfig; dryRun?: boolean }>(server,
+  reg<{ name?: string; description?: string; projectType?: string; executionTier?: string; selectPacks?: PackSelection[]; deselectPacks?: string[]; useGlobalPacks?: boolean; targets?: TargetConfig[]; composition?: CompositionConfig; usePractices?: string[]; stages?: StageDeclaration[]; history?: HistorySettings; search?: string[]; dryRun?: boolean }>(server,
     'sdd_configure_project',
     {
-      description: 'Change the bound project\'s own settings in .wai/project.yaml — name, description, projectType, execution tier, packs to select and deselect, useGlobalPacks, targets and composition; each only when stated. Members, externals, network, practices and rules have their own tools. Answers the configuration before and after and the parts of the approval the change moves (packs, composition, projectType), which the human re-locks. Use it instead of editing .wai/project.yaml by hand. dryRun writes nothing. A tree-scoped write.',
+      description: 'Change the bound project\'s own settings in .wai/project.yaml — name, description, projectType, execution tier, packs to select and deselect, useGlobalPacks, targets, composition, the stage ladder (stages; with search folders, a removed or renamed stage names the consumers there that pin it), the history settings of dev (history: log, logEntries and checkpoints, the last two at least 1; on a hosting server only checkpoints) and the practices selected for the whole project (usePractices; a session picks its own with sdd_use_practices); each only when stated. Members, externals, network and rules have their own tools. Answers the configuration before and after and the parts of the approval the change moves (packs, composition, projectType), which the human re-locks. Use it instead of editing .wai/project.yaml by hand. dryRun writes nothing. A tree-scoped write.',
       inputSchema: {
         name: z.string().optional().describe('The project\'s human-readable name'),
         description: z.string().optional().describe('The project\'s description'),
@@ -4153,12 +4854,16 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         useGlobalPacks: z.boolean().optional().describe('extensions.useGlobalPacks'),
         targets: z.array(TargetConfigSchema).optional().describe('The output targets, replacing the stored list'),
         composition: CompositionConfigSchema.optional().describe('The composition policy, replacing the stored one'),
+        usePractices: z.array(z.string().min(1)).optional().describe('Practice entries to add to practices.use (the whole project), each appended after the entries already there; one already present stays where it is; `!<id>` drops an inherited practice. A practice selection is process and moves nothing the lock approves'),
+        stages: z.array(StageDeclarationSchema).optional().describe('The stage ladder, lowest first (the first is dev), replacing the stored one; an empty list removes it. Every stage names its branch in a git repository. Refused for a reorder, a missing or moved dev, a duplicate name or branch, or a part. Configuration outside the approval: no re-lock'),
+        history: HistorySettingsSchema.optional().describe('Dev\'s history settings, each field stated replacing the stored one: log (a git-less local project appends its locks, checkpoints and resets to .wai/.local/history.jsonl; default true), logEntries (how many entries the log keeps; at least 1, default 200) and checkpoints (how many unkept checkpoints are kept; at least 1, default 10). On a hosting server only checkpoints may be stated. Configuration outside the approval: no re-lock'),
+        search: z.array(z.string()).optional().describe('Folders holding consumer checkouts (relative to the bound project root or absolute): a ladder change (stages) that removes or renames a stage names the consumers found there that pin it, which would read EXTERNAL_STAGE_UNKNOWN. Without it no consumer is looked for'),
         dryRun: z.boolean().optional().describe('Answer what the change would do and write nothing'),
       },
     },
-    ({ dryRun, ...change }) => {
+    ({ dryRun, search, ...change }) => {
       try {
-        const revision = reviseProjectSettings(change, dryRun ?? false);
+        const revision = reviseProjectSettings(change, dryRun ?? false, search);
         const head = !revision.wrote
           ? (dryRun ? 'Dry run: nothing was written.' : 'The configuration already reads that way: nothing was written.')
           : 'Wrote the project settings to .wai/project.yaml.';
@@ -4167,9 +4872,39 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
           revision.approvalMoves.length > 0
             ? `The change moves what the lock approves (${revision.approvalMoves.join(', ')}): the human re-locks.`
             : 'The change moves nothing the lock approves.',
+          ...(revision.stageNotes ?? []),
+          ...(revision.strandedConsumers?.length ? [`Stranded consumers (${revision.strandedConsumers.length}): ${revision.strandedConsumers.map((c) => `${c.project} (${c.alias}, stage ${c.stage}) at ${c.directory}`).join('; ')}.`] : []),
           JSON.stringify({ before: revision.before, after: revision.after }, null, 2),
         ].join('\n');
         return structured(text, { ...revision });
+      } catch (e) {
+        return errMessage(e);
+      }
+    },
+  );
+
+  reg<{ alias: string; description: string; dryRun?: boolean }>(server,
+    'sdd_update_member',
+    {
+      description: 'Set, or with an empty text clear, the description of one member the bound project declares in .wai/project.yaml `members`, keeping every other part of its entry. The text is stored exactly as given, line breaks and paragraphs included, and is refused, writing nothing, if it would not read back equal. A member\'s description documents the family; it is outside every approval, so nothing is re-locked. Use it instead of editing .wai/project.yaml by hand. Answers the description before and after. dryRun writes nothing. Moving a git member\'s pin is the human\'s `wairon member update`. A tree-scoped write.',
+      inputSchema: {
+        alias: z.string().min(1).describe('The member\'s alias'),
+        description: z.string().describe('The new description; empty clears it'),
+        dryRun: z.boolean().optional().describe('Answer the change and write nothing'),
+      },
+    },
+    ({ alias, description, dryRun }) => {
+      try {
+        const change = reviseMember(alias, description, dryRun ?? false);
+        const head = !change.written
+          ? (dryRun ? 'Dry run: nothing was written.' : 'The description already reads that way: nothing was written.')
+          : `Wrote the description of "${alias}" to .wai/project.yaml.`;
+        const text = [
+          head,
+          'A member\'s description is outside every approval: nothing re-opens, no re-lock is owed.',
+          JSON.stringify({ before: change.before ?? null, after: change.after ?? null }, null, 2),
+        ].join('\n');
+        return structured(text, { ...change, approvalMoves: [] });
       } catch (e) {
         return errMessage(e);
       }
@@ -4193,7 +4928,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
       try {
         // Steps 1-2: the declared practices and the project's selection.
         const declared = loadProjectExtensions().practices ?? [];
-        const selection = loadProjectConfig()?.practices;
+        const selection = practiceSelection() ?? undefined;
         // Steps 3-4: refuse an id no loaded pack declares, changing nothing.
         const ids = new Set(declared.map((p) => p.id));
         const unknown = [...(add ?? []), ...(drop ?? [])].filter((id) => !ids.has(id));
@@ -4248,66 +4983,127 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     },
   );
 
-  // ── The review handshake: the agent asks, the human decides ─────────────
-  reg<{ kind: 'review' | 'lock'; note: string; subsystem?: string }>(server,
-    'sdd_request_review',
+  // ── The approval handshake: the human approves, an agent may review and lock ──
+  reg<{ report: ReviewReport }>(server,
+    'sdd_review',
     {
-      description: 'Ask the human to review the design (kind "review": feedback only) or to approve it with a lock (kind "lock"; optionally one subsystem), with a note saying what changed and what to look at. Validates first and refuses, recording nothing, while the design has errors; otherwise records the request and answers where the human sees it (the running `wairon dev` page, or a line to ask the human to open it or run `wairon lock`). Never locks: only the human approves. Follow with sdd_await_review to hear the answer.',
+      description: 'Record an AGENT REVIEW of the design as it stands — your report, no verdict: the verdict follows from your findings against the review gate the human set (an open finding at or above it asks for changes; none approves). The report: the findings (known false), each with its reference, its severity (required: critical when the design would ship broken or unsafe — data loss, a security hole, a contract that cannot be met; error for a contradiction between specs, a broken contract or a doctrine rule broken; warning for a gap, an ambiguity or an unstated decision an implementer would have to guess; note for wording, naming or style), security true on anything about authentication, authorization, secrets, injection or data exposure whatever its severity, the spec id it is about whenever it is about one spec, new or a recurrence of a claim an earlier round fixed, and the series id of the ledger finding it continues when it does (an open one still standing, or a settled one found false again as a recurrence; never a settled finding reported anew, and each id once); the claims you checked and found true, each with what you checked it against (a file and line, or a search and its result; never a spec sentence or a comment); the claims of the change you did not check; and after implementation the components whose code you read for what the design never asked for and those you did not; a reference is a spec reference or, for code, a file and line. You never send a ruling: only the human ignores a finding, and a finding carrying one is refused (REVIEW_RULING_SENT). A finding the human ignored that you repeat unchanged (same ref, spec, text, severity and security as sdd_get_status shows it) keeps its ruling: the server carries it; a finding you change is open again. A finding naming an id the ledger does not hold, or an id another finding names too, is refused (REVIEW_FINDING_ID). The findings are stored sorted (security first, then by severity), and their stored numbers are the ones the human sees; a finding sent without an id that repeats a finding of the latest round word for word (same ref, spec, text, severity and security) keeps that finding\'s id, and any other gets a new one (`R<round>.<n>`). The review is the next round of the review series since the last lock, of the kind sdd_get_status names (full, delta or sweep). For the reviewer the sdd-review skill describes: a subagent the author started and handed only the review, or a fresh session opened in this project where the AI tool has no subagents — never the author reviewing its own work in its own context. Accepted only while the approval settings ask for an agent review; otherwise refused, naming the settings. Refused for a report naming no claim as checked and none as unchecked (REVIEW_UNACCOUNTED). It validates first: a design with errors is refused. It answers the review recorded, with its derived verdict, its round and kind, without the per-spec digests; its text names the review gate in force and marks each open finding at or above it as blocking. A review counts for the design exactly as it stands: any change after it needs a new review. The human sees the report, and which session recorded it, beside their Approve button, and may ignore a finding there or with `wairon review ignore`, which changes the verdict without a new review; the next reviewer reads it in sdd_get_status.',
       inputSchema: {
-        kind: z.enum(['review', 'lock']).describe('"review" for feedback only, "lock" to ask for approval'),
-        note: z.string().min(1).describe('What changed and what to review, shown to the human'),
-        subsystem: z.string().min(1).optional().describe('For a lock request: the one subsystem to re-approve'),
+        report: reviewReportSchema.describe('The findings (known false, each with its severity, its security tag where it concerns security, the spec it is about where it is about one, new or a recurrence, and the series id of the ledger finding it continues when it does; never a ruling), the claims checked with their evidence (known true), the claims left unchecked, and after implementation the components whose code was and was not examined'),
       },
     },
-    ({ kind, note, subsystem }) => {
+    ({ report }) => reviewDesign(server.server.getClientVersion()?.name ?? 'unknown agent', SERVER_SESSION_ID, report),
+  );
+
+  reg<Record<string, never>>(server,
+    'sdd_lock',
+    {
+      description: 'Lock the design as it stands once it is approved — the long mechanical run (validate as complete, write .wai/lock.json, refresh the generated outputs) carried out for the approver. The approval settings decide what must exist first: by default a human\'s approval of exactly this design (`wairon review approve`, or Approve in `wairon dev`); with agent review on, also an agent review of it (sdd_review, by a reviewer the sdd-review skill describes) with no open finding at or above the review gate; with the approver set to agent, the agent itself approves and the record reads unratified until a human locks the same design. Not approved yet: answers what is missing, each blocking finding named, and runs nothing. A design that moved after its approval needs a new one. Answers whether it locked, the approver recorded, and what the lock printed. Commit .wai/lock.json with the change.',
+      inputSchema: {},
+    },
+    () => lockDesign(server.server.getClientVersion()?.name ?? 'unknown agent', SERVER_SESSION_ID),
+  );
+
+  reg<{ timeoutSeconds?: number }>(server,
+    'sdd_await_review',
+    {
+      description: 'Wait until the design as it stands may be locked — the human approved it (and, when the settings ask, the agent review of it names no open finding at or above the review gate, from a full or sweep round). It blocks until then, until the review series stops converging, or until timeoutSeconds pass — 300 by default, at most 1800 locally (a longer one is cut to that), at most 300 on a hosted project — sending a progress notification every few minutes so a long wait stays alive. The wait is bounded so a session nobody watches is never stuck: a wait that ends unapproved is a normal outcome, and answers what is still missing, each blocking finding named; then make sure the human has your summary and how to approve, end your turn, and when they say it is approved call sdd_lock (or wait again with a longer timeoutSeconds while they review). Locally, once the human holds the next step (their approval is the one piece missing, or the series stopped), it shows one desktop notification per call naming the project (and opening the dev page where the platform allows), unless the human turned it off (`wairon approval --notify off`); the agent needs no notification of its own for the handoff. The design is read anew on every poll: editing it while waiting makes an earlier approval count for nothing, and a finding the human ignores meanwhile counts at once. BEFORE waiting, present your summary to the human in the conversation — what changed, what to look at, and how to approve — since nothing you write after the call reaches them until it returns. When an agent review is needed, start the reviewer yourself: the approval settings are the human\'s standing request for one, so never ask the human whether or how. Hand a subagent only the handoff (`Use the sdd-review skill to review the design of project <id>. Intent of this change: <one or two sentences>.`; a reviewer whose skill list lacks sdd-review reads `wairon-skill://sdd-review`). Reviews converge as a series since the last lock: the first round is full, later ones are delta rounds that read the ledger and the specs changed since, and an approving delta round leaves one sweep round owed, which reads the whole change cold; the answer names the round owed. When a round asks for changes (an open finding at or above the gate), fix those findings and start a new reviewer; bring a finding you dispute to the human, who may ignore it. When the series stops converging (it reached the round cap, `wairon approval --review-rounds`, 5 by default, or its blocking findings did not fall for two rounds), the wait answers at once: start no other reviewer; bring the ledger to the human, who decides how to go on (more rounds, fixing chosen findings, ignoring the rest and approving, or checking chosen findings by hand). A review records against the project the reviewer\'s wairon connection is rooted at, so a member project is reviewed from a session opened at that member\'s root. Only where the AI tool has no subagents, show the handoff to the human to paste into a fresh session opened in this project. The human approves, or tells you what to change. Claude Code moves a long call to the background, so the agent can keep working and is told when the answer arrives. Then call sdd_lock.',
+      inputSchema: {
+        timeoutSeconds: z.number().int().min(0).optional().describe('How long to wait at most, in seconds (default 300; at most 1800 locally and 300 on a hosted project, a longer one cut to that); 0 reads the readiness once'),
+      },
+    },
+    ({ timeoutSeconds }, extra) => awaitReview(timeoutSeconds ?? AWAIT_REVIEW_DEFAULT_SECONDS, SERVER_SESSION_ID, extra),
+  );
+
+  // ── Stages: an agent uses the same tools locally and hosted. On the hosted data plane the
+  // hosting request orchestrator serves them before a call reaches this server; on the local
+  // development server they run here, as the local CLI does. ──
+  reg<{ stage: string; version?: number; dryRun?: boolean; reason?: string }>(server,
+    'sdd_promote_stage',
+    {
+      description: 'Promote a stage — put dev\'s approved design into the next stage as a new version, move the version a stage holds up one stage, or with version put back a version the stage held before. Locally it runs `wairon promote` with this agent as the one running it: in a checkout with git it is refused (a stage is a branch: promote by a pull request gated with `wairon stage check`); without git it is refused unless dev\'s lock holds, is final under the approval setting and owes no input, and no path external reads dev live, and under approver human it answers its dry run and refuses the write (a human runs `wairon promote`); in a checkout attached to a hosted project it promotes on the instance as this agent. On a hosted project it promotes into the project\'s hosted stage store (stage:promote, the hosted approval settings, always as an agent), so an agent uses the same tool locally and hosted. dryRun writes nothing. Never locks or changes dev.',
+      inputSchema: {
+        stage: z.string().describe('The target stage'),
+        version: z.number().int().optional().describe('A revert: the number of a version the stage held before'),
+        dryRun: z.boolean().optional().describe('Answer the promotion and write nothing'),
+        reason: z.string().optional().describe('The override reason, kept with the promotion, to promote past consumers it breaks'),
+      },
+    },
+    async ({ stage, version, dryRun, reason }) => {
       try {
-        if (kind === 'review' && subsystem) return errText('sdd_request_review: a subsystem goes with kind "lock"; a review request covers the whole design.');
-        // Step 1: the validation gate. A lock request is judged as the lock will judge it.
-        const config = loadProjectConfig();
-        if (!config) throw new ProjectNotInitializedError();
-        const result = validateFamily({
-          rules: config.rules,
-          projectType: config.projectType,
-          ...(kind === 'lock' ? { treatAllAsComplete: true } : {}),
-          ...(subsystem ? { scopeSubsystem: subsystem } : {}),
-        });
-        // Step 2: the design half — a finding of a rule that judges code never refuses the request, as it never refuses the lock.
-        const codeCodes = new Set(listRules().filter((r) => r.judges === 'code').flatMap((r) => r.codes.map((c) => c.code)));
-        const design = result.issues.filter((i) => !codeCodes.has(i.code));
-        // Steps 3-4: every error is answered, nothing is recorded.
-        const errors = design.filter((i) => i.severity === 'error');
-        if (errors.length > 0) {
-          const listed = errors.map((i) => `- [${i.code}] ${i.message}`).join('\n');
-          return errText(`sdd_request_review refused: the design has ${errors.length} error(s), so the human is not asked yet. Fix them and ask again; nothing was recorded.\n${listed}`);
-        }
-        const warnings = design.filter((i) => i.severity === 'warning');
-        // Step 5: record.
-        const receipt = recordReviewRequest(kind, note, subsystem);
-        // Step 6: the answer.
-        const where = receipt.shownAt
-          ? `The \`wairon dev\` page at ${receipt.shownAt} shows it now.`
-          : 'No dev server runs for this project: ask the human to open `wairon dev` (it shows the request) or to run `wairon lock`.';
-        const warned = warnings.length > 0
-          ? ` ${warnings.length} warning(s) do not block the request (as they do not block \`wairon lock\`); fix them or explain them in the note:\n${warnings.map((i) => `- [${i.code}] ${i.message}`).join('\n')}\n`
-          : '';
-        const text = `Requested a ${kind}${subsystem ? ` of subsystem "${subsystem}"` : ''} (request ${receipt.request.id}).${warned} ${where} Call sdd_await_review with id "${receipt.request.id}" to wait for the answer.`;
-        return structured(text, { ...receipt, warnings: warnings.length });
+        const answer = await promoteStage(server.server.getClientVersion()?.name ?? 'unknown agent', SERVER_SESSION_ID, stage, version, dryRun, reason);
+        const head = answer.promoted ? 'Promoted.' : answer.dryRun ? 'Dry run only: nothing was written.' : 'Not promoted.';
+        return structured(answer.output ? `${head}\n${answer.output}` : head, answer);
       } catch (e) {
         return errMessage(e);
       }
     },
   );
 
-  reg<{ id: string; timeoutSeconds?: number }>(server,
-    'sdd_await_review',
+  reg<Record<string, never>>(server,
+    'sdd_stage_versions',
     {
-      description: 'Wait for the human to answer a review request made with sdd_request_review: blocks until it is decided (locked, approved or changes_requested, with the human\'s comment and the notes pinned to specs), superseded (the design changed after the request) or withdrawn, or until the timeout (default 3600 seconds), when it answers pending and you wait again. A lock made anywhere (the terminal included) that covers the requested design answers a lock request.',
+      description: 'Every stage of the ladder with the version it holds and its versions newest first (git: the stage branch commits where the release key changed, their tests recomputed, the last passing one held; git-less, and every hosted project: the stage store). A read: writes nothing, fetches nothing. On a hosted project it needs project:read.',
+      inputSchema: {},
+    },
+    () => {
+      try {
+        // Step 1: every stage with all its versions, each recomputed.
+        const holdings = stageVersions(true);
+        // Step 2.
+        return structured(stageLines(holdings).join('\n'), { stages: holdings });
+      } catch (e) {
+        return errMessage(e);
+      }
+    },
+  );
+
+  // ── Dev history: an agent's checkpoints and resets of dev, run through the CLI's own
+  // `wairon checkpoint` and `wairon reset` (the hosted data plane serves them itself). ──
+  reg<{ action: CheckpointAction; name?: string; keep?: boolean }>(server,
+    'sdd_checkpoint',
+    {
+      description: 'Dev\'s checkpoints. take: a named copy of dev\'s design to reset to (for a family root, every project member\'s design too), the name asked or the UTC time, keep to hold it outside the cap (history.checkpoints unkept ones are kept, the oldest dropped); list: every checkpoint, newest first; remove: one by name. Locally it runs `wairon checkpoint` with this agent as the one running it (--via): with git it is refused (a checkpoint is a commit), without git the checkpoints live in .wai/.local/checkpoints/. Never locks and never changes dev.',
       inputSchema: {
-        id: z.string().min(1).describe('The request id sdd_request_review answered'),
-        timeoutSeconds: z.number().int().positive().optional().describe('How long to wait; default 3600'),
+        action: z.enum(['take', 'list', 'remove']).describe('take, list or remove'),
+        name: z.string().optional().describe('take: the name (absent, the UTC time); remove: the checkpoint to remove (required there)'),
+        keep: z.boolean().optional().describe('take: keep it until removed, outside the cap'),
       },
     },
-    ({ id, timeoutSeconds }, extra) => awaitReview(id, timeoutSeconds ?? 3600, extra),
+    async ({ action, name, keep }) => {
+      try {
+        const answer = await takeAgentCheckpoint(server.server.getClientVersion()?.name ?? 'unknown agent', action, name, keep);
+        const head = !answer.succeeded ? 'Refused.' : answer.wrote ? (action === 'take' ? 'Checkpoint taken.' : 'Checkpoint removed.') : 'Nothing was written.';
+        return structured(answer.output ? `${head}\n${answer.output}` : head, answer);
+      } catch (e) {
+        return errMessage(e);
+      }
+    },
+  );
+
+  reg<{ source: string; discard?: boolean; dryRun?: boolean }>(server,
+    'sdd_reset_dev',
+    {
+      description: 'Reset dev to a checkpoint (its name) or a released version (<stage>@<number>): the specs, catalogue, lock record, inputs and the policy fields of project.yaml replaced by the source\'s, for a family root every project member\'s too, all or nothing; every other setting stays dev\'s. The lock comes with it, so no approval is owed. Refused while dev holds changes no checkpoint holds (take one, or pass discard), a dry run excepted (its discarded says the reset would drop them), when the source\'s project id or parts differ, when an alias the source uses is declared differently, and with git (cut a hotfix branch from the released version\'s stage-branch commit instead). Locally it runs `wairon reset` with this agent as the one running it (--via). dryRun writes nothing.',
+      inputSchema: {
+        source: z.string().min(1).describe('A checkpoint\'s name, or <stage>@<number>'),
+        discard: z.boolean().optional().describe('Reset even when dev holds changes no checkpoint holds, discarding them'),
+        dryRun: z.boolean().optional().describe('Answer the reset and write nothing'),
+      },
+    },
+    async ({ source, discard, dryRun }) => {
+      try {
+        // No tree lock here: the child `wairon reset` takes the family's tree locks itself.
+        const answer = await resetAgentDev(server.server.getClientVersion()?.name ?? 'unknown agent', source, discard, dryRun);
+        // Step 9 of mcp_server.create: dev's specs were rewritten by the child, which has answered
+        // and released its locks — the derived agent topology and briefs are stale.
+        if (answer.wrote) listChangedEmitters.get(server)?.();
+        const head = !answer.succeeded ? 'Not reset.' : answer.wrote ? 'Dev was reset.' : 'Dry run only: nothing was written.';
+        return structured(answer.output ? `${head}\n${answer.output}` : head, answer);
+      } catch (e) {
+        return errMessage(e);
+      }
+    },
   );
 
   // ── Chained-subproject bind-time announcement ─────────────────────────────
@@ -4344,122 +5140,9 @@ function mountMcpPortal(server: McpServer, options: McpServerOptions): McpServer
   registerSkillPrompts(server, !options.hostedTools);
 
   // ── Hosted data-plane tool ADVERTISEMENT (discovery only) ─────────────────
-  advertiseHostedTools(server, options);
+  advertiseHostedTools(server, options, reg);
 
   return server;
-}
-
-// ---------------------------------------------------------------------------
-// mcp_hosting_portal.advertiseHostedTools — ONE method for the seventeen sdd_host_* and
-// sdd_landscape_* entries, because publishing a discovery list is one job.
-// Execution is intercepted upstream by the hosting request orchestrator, which
-// owns their contracts; these registrations exist so an MCP client can FIND the
-// tools, and the stub handler only fires outside a hosted request, where they
-// are unsupported by design. The local stdio server advertises none of them.
-// ---------------------------------------------------------------------------
-function advertiseHostedTools(server: McpServer, options: McpServerOptions): void {
-  if (options.hostedTools) {
-    const hostedStub = (): CallToolResult =>
-      errText('This hosted tool is dispatched by the hosting data plane before reaching the MCP server; it is unavailable outside a hosted request.');
-
-    reg<Record<string, never>>(server, 'sdd_host_lock_project', {
-      description: 'Hosted project lifecycle (execute-primary): LOCK the bound project (validate-as-complete gate + commit-scoped lock record). A lock is the project\'s approval: it executes directly when your approval:decide over the project is yes and returns the completed outcome; when you may write the project but not approve it, a pending approval request is created instead for someone holding approval:decide (await it with sdd_host_await_approval).',
-      inputSchema: {},
-    }, hostedStub);
-    reg<{ id: string; ownerUnitId: string }>(server, 'sdd_host_initialize_project', {
-      description: 'Hosted project lifecycle (execute-primary): initialize a new hosted project into its REQUIRED owner organization unit (with an optional profile selection). Executes directly when your resolved permission is yes; when it is approval, a pending approval request is created instead.',
-      inputSchema: {
-        id: z.string().describe('Requested project id'),
-        displayName: z.string().optional().describe("Human-readable project name, written as `name` into the new project's .wai/project.yaml"),
-        description: z.string().optional().describe("Short project description, written into the new project's .wai/project.yaml"),
-        ownerUnitId: z.string().describe('REQUIRED organization unit that owns the new project (every project is placed at creation)'),
-      },
-    }, hostedStub);
-    reg<{ requestId: string }>(server, 'sdd_host_get_approval_status', {
-      description: 'Hosted project lifecycle: read the status of one of your approval requests.',
-      inputSchema: { requestId: z.string() },
-    }, hostedStub);
-    reg<{ requestId: string; timeoutSeconds?: number }>(server, 'sdd_host_await_approval', {
-      description: 'Hosted project lifecycle: long-poll one of YOUR approval requests until it is decided (approved requests auto-execute, so an approval resolves as completed) or the timeout elapses. Returns the request in its current state.',
-      inputSchema: {
-        requestId: z.string(),
-        timeoutSeconds: z.number().optional().describe('How long to wait server-side (clamped; 0 returns the current state immediately)'),
-      },
-    }, hostedStub);
-    reg<{ requestId: string; reason?: string }>(server, 'sdd_host_withdraw_request', {
-      description: 'Hosted project lifecycle: WITHDRAW one of YOUR approval requests while it is still pending (for example a lock requested about a tree you then changed). The request becomes cancelled and is never decided or executed; only its requester may withdraw it, and a request already decided, completed or expired is refused. Ask again for a fresh one.',
-      inputSchema: {
-        requestId: z.string(),
-        reason: z.string().optional().describe('Why you withdraw it; recorded on the cancelled request'),
-      },
-    }, hostedStub);
-    reg<Record<string, never>>(server, 'sdd_landscape_list_reachable_projects', {
-      description: 'Hosted landscape: the projects reachable from the BOUND project through ACTIVE cross-project relations (directional, relations-only), each with the relation ids/kinds and target public interface ids.',
-      inputSchema: {},
-    }, hostedStub);
-    reg<{ projectId: string }>(server, 'sdd_landscape_list_reachable_project_interfaces', {
-      description: 'Hosted landscape: redacted, audience-filtered public interface summaries of one reachable target project (Forbidden outside the reachable set; private by default).',
-      inputSchema: { projectId: z.string().describe('The reachable target project id') },
-    }, hostedStub);
-    reg<Record<string, never>>(server, 'sdd_landscape_list_visible_surfaces', {
-      description: 'Hosted landscape: the visibility-resolved discovery catalog for the BOUND project — every target the organization unit graph exposes to it (open-within-tenant, closed groups hidden, exposeTo grants honored), with audience distance and audience-filtered summaries. No relation required.',
-      inputSchema: {},
-    }, hostedStub);
-    reg<{ projectId: string }>(server, 'sdd_landscape_get_project_surface', {
-      description: 'Hosted landscape: fetch a visible target project\'s CONTRACT-GRADE surface snapshot (full method contracts, dispatch tables, type closure) at your audience-distance ceiling, origin "exchanged" — save it under .wai/surfaces/ (wairon surface import) so your adapters validate against the declared contract.',
-      inputSchema: { projectId: z.string().describe('The visible target project id') },
-    }, hostedStub);
-    reg<Record<string, never>>(server, 'sdd_host_pack_list', {
-      description: 'Hosted project ops: list the BOUND project\'s registered extension packs (requires project:read over it).',
-      inputSchema: {},
-    }, hostedStub);
-    reg<{ name: string; content: string }>(server, 'sdd_host_pack_install', {
-      description: 'Hosted project ops: install a DECLARATIVE extension pack (profiles + language/platform tables — never rule/code packs) into the BOUND project (requires project:admin over it).',
-      inputSchema: {
-        name: z.string().describe('Pack name (letters, digits, dot, underscore, hyphen)'),
-        content: z.string().describe('The declarative pack YAML content'),
-      },
-    }, hostedStub);
-    reg<{ name: string; content?: string }>(server, 'sdd_host_pack_impact', {
-      description: "Hosted project ops: measure, writing nothing, what installing a DECLARATIVE pack (content given) or adopting the server-global pack of that name (content omitted) would change on the BOUND project — the pack's doctrine against wairon's defaults (rules loosened, raised, turned off or added; profiles and concepts added, redefined or removed), which of its profiles would govern, and the findings that change. Show it to your human before sdd_host_pack_install, which applies without it. Nothing in it is a finding: packs exist to adjust wairon's checks. Requires project:read over the project.",
-      inputSchema: {
-        name: z.string().describe('Pack name (letters, digits, dot, underscore, hyphen); the server-global pack to adopt when content is omitted'),
-        content: z.string().optional().describe('The declarative pack YAML an install would upload; omitted, the server-global pack an adoption would vendor'),
-      },
-    }, hostedStub);
-    reg<Record<string, never>>(server, 'sdd_host_policy_evaluate', {
-      description: 'Hosted project ops: evaluate the BOUND project\'s packs and profile selection against the instance pack policy — compliance without side effects (requires project:write over it).',
-      inputSchema: {},
-    }, hostedStub);
-    reg<Record<string, never>>(server, 'sdd_host_policy_reconcile', {
-      description: 'Hosted project ops: reconcile the BOUND project against the instance pack policy — under auto_reconcile enforcement the missing required/default declarative packs are applied (requires project:write over it).',
-      inputSchema: {},
-    }, hostedStub);
-    reg<{ target: string }>(server, 'sdd_host_produce', {
-      description: 'Hosted project ops: run a configured producer projection (Notion/Miro) of the BOUND project to the named target (requires project:admin over it).',
-      inputSchema: { target: z.string().describe('The configured producer target (e.g. notion, miro)') },
-    }, hostedStub);
-    reg<{ subsystem?: string; message?: string }>(server, 'sdd_host_commit_project', {
-      description: 'Hosted project ops: publish a DELIBERATE, .wai/-scoped commit+push of the BOUND project\'s specs to its bound repository (commit = local save, push = the actual backup; a clean scope publishes nothing). The data plane binds ONE project, so there is no project argument. Requires project:write over it.',
-      inputSchema: {
-        subsystem: z.string().optional().describe('Narrow staging to .wai/specs/<subsystem>/ (a convenience — git history stays per-repo)'),
-        message: z.string().optional().describe('Commit message; defaults to a timestamped wairon message'),
-      },
-    }, hostedStub);
-    reg<{ allowPartial?: boolean }>(server, 'sdd_host_export_tree', {
-      description: 'Hosted spec-tree transfer: pack the BOUND project\'s WHOLE spec tree — its own .wai plus every chained subproject — into a .waitree archive, returned as base64 with its roots, file count and state id. The migration counterpart of an import: use it to take a hosted project local, or to move it to another instance. Requires project:read over the project. Bounded by the data-plane body cap; a very large tree exports through the web download route instead. Refuses when a chained mount cannot be packed (escaping, missing, cyclic, too deep, or holding no .wai), naming every one and why, unless allowPartial is set — then the archive is built anyway and the result lists what was skipped.',
-      inputSchema: {
-        allowPartial: z.boolean().optional().describe('Build the archive even when some members cannot be packed, listing them as skipped; default false (refuse and name them)'),
-      },
-    }, hostedStub);
-    reg<{ archiveBase64: string; replaceExisting?: boolean }>(server, 'sdd_host_import_tree', {
-      description: 'Hosted spec-tree transfer: REPLACE the BOUND project\'s spec tree from a base64 .waitree archive. Requires project:admin over the project (strictly above project:write — this replaces the whole design, not one spec). Refuses an occupied destination unless replaceExisting is set, always refuses executable entries (rule/code packs install only through the trusted filesystem), and moves the previous tree aside to a backup whose path is returned.',
-      inputSchema: {
-        archiveBase64: z.string().describe('The .waitree archive bytes, base64-encoded'),
-        replaceExisting: z.boolean().optional().describe('Replace a tree already present (backed up first); without it an occupied destination is refused'),
-      },
-    }, hostedStub);
-  }
 }
 
 // ---------------------------------------------------------------------------

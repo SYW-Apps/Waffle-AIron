@@ -8,7 +8,7 @@ import { withFileLock } from '../utils/file-lock.js';
 // ---------------------------------------------------------------------------
 // Share Access Repository (sdd_host): the per-link access log — the raw material
 // for spotting irregular access on the unauthenticated public surface. Store +
-// Registry (append-only) + Index (per-link listing). Persisted at
+// Store writes (append-only) + Index (per-link listing). Persisted at
 // <dataDir>/share-access.json.
 // ---------------------------------------------------------------------------
 

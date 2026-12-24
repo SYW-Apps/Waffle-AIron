@@ -127,16 +127,25 @@ describe('hosted operator journey (built server)', () => {
     expect(fs.existsSync(lockFile())).toBe(false);
   });
 
-  it('an author without approval:decide only requests the lock, even with it explicitly denied', async () => {
-    const first = JSON.parse((await tool(keys.alice, 'sdd_host_lock_project')).text);
-    expect(first.status).toBe('pending-approval');
+  it('an author without approval:decide is gated: the lock is refused until someone approved, even with it explicitly denied, and never becomes a request', async () => {
+    const first = await tool(keys.alice, 'sdd_host_lock_project');
+    expect(first.isError).toBe(true);
+    expect(first.text).toMatch(/not approved for the lock/);
     cli('host', 'permission', 'set', '--user', 'alice', '--capability', 'approval:decide', '--value', 'no', '--project', PROJECT);
-    const second = JSON.parse((await tool(keys.alice, 'sdd_host_lock_project')).text);
-    expect(second.status).toBe('pending-approval');
+    const second = await tool(keys.alice, 'sdd_host_lock_project');
+    expect(second.isError).toBe(true);
+    expect(second.text).toMatch(/not approved for the lock/);
     expect(fs.existsSync(lockFile())).toBe(false);
   });
 
-  it('a reviewer holding approval:decide locks, and the approval reads clean for everyone', async () => {
+  it('a reviewer holding approval:decide is gated as an agent (sdd_lock) until the design is approved', async () => {
+    const res = await tool(keys.dana, 'sdd_lock');
+    expect(res.isError).toBe(true);
+    expect(res.text).toMatch(/not approved for the lock/);
+    expect(fs.existsSync(lockFile())).toBe(false);
+  });
+
+  it('a reviewer holding approval:decide locks with no prior approval (approving as it locks), and the approval reads clean for everyone', async () => {
     const outcome = JSON.parse((await tool(keys.dana, 'sdd_host_lock_project')).text);
     expect(outcome.status).toBe('completed');
     expect(fs.existsSync(lockFile())).toBe(true);

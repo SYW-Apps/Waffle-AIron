@@ -18,7 +18,12 @@ publicInterfaces:
     consumers:
       - sdd_cli
       - sdd_host
+  - details: >-
+      The wairon build a running process was started from, as it stands on disk: its stamp and
+      whether it changed since, for the MCP server and the development server alike.
+    component: mcp_build_adapter
+    shared: true
 trustedLinks: []
 status: complete
 createdAt: '2026-06-10T19:28:00.000Z'
-updatedAt: '2026-10-06T19:01:54.811Z'
+updatedAt: '2026-12-23T07:45:45.405Z'

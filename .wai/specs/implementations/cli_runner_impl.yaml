@@ -165,9 +165,7 @@ methods:
         type: return
         outcome: this project's outputs generated
       - stepNumber: 16
-        description: >-
-          --family: list this project's direct members (declared in `members`, or, in the v5 reading
-          `wairon upgrade` binds, legacy mounts)
+        description: '--family: list this project''s direct members (declared in `members`)'
         type: call
         targetComponent: cli_core_adapter
         targetMethod: listDirectChainedSubprojects
@@ -299,6 +297,17 @@ methods:
         targetMethod: removeExisting
       - stepNumber: 15
         description: >-
+          Unpack the downloaded archive into a fresh folder: with `tar -xf` first (Windows 10 and
+          later ship a tar that reads zip), falling back to PowerShell's Expand-Archive for a zip,
+          each run without a shell and its own error output kept; the binary is looked for at the
+          archive's root and one folder down. When no extractor yields it, stop with an error naming
+          each extractor's output and where the downloaded archive is, so the person can unpack it
+          by hand
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 16
+        description: >-
           Download the asset for this platform and swap the running binary, keeping the previous one
           beside it so a bad release can be stepped back from. On Windows the running exe is renamed
           aside (an exe cannot be overwritten while it runs, but it can be renamed) after the
@@ -310,12 +319,12 @@ methods:
         type: call
         targetComponent: files_adapter
         targetMethod: copyFile
-      - stepNumber: 16
+      - stepNumber: 17
         description: Remove the downloaded archive and its checksum file
         type: call
         targetComponent: files_adapter
         targetMethod: removeFile
-      - stepNumber: 17
+      - stepNumber: 18
         description: Done
         type: return
         outcome: updated
@@ -632,10 +641,12 @@ methods:
           an id), the chosen targets (with --yes: claude only — a tool nobody chose gets no files),
           each marked `via: plugin` when --plugin named it or its tool reported the plugin enabled,
           and projectType, execution budgets off, component-implementer and agent-file generation
-          off, the store packs declaring applyByDefault seeded as selections, and machine-wide packs
-          recorded as off — and create it through the core adapter. --plugin naming a tool that is
-          not a chosen target, or one with no plugin (copilot), is refused before anything is
-          written.
+          off, the store packs declaring applyByDefault seeded as selections, machine-wide packs
+          recorded as off, and the built-in yagni-by-phase practice selected for the whole project
+          (practices.use), written out so the default is visible configuration the project removes
+          or drops (`!yagni-by-phase`) where it wants it off — and create it through the core
+          adapter. --plugin naming a tool that is not a chosen target, or one with no plugin
+          (copilot), is refused before anything is written.
         type: call
         targetComponent: cli_core_adapter
         targetMethod: createProjectConfig
@@ -792,13 +803,25 @@ methods:
           - value: export
             step: 2
           - value: import
-            step: 5
-          - value: list
             step: 7
-          - value: diff
+          - value: list
             step: 9
-        defaultStep: 11
+          - value: diff
+            step: 11
+        defaultStep: 13
       - stepNumber: 2
+        description: >-
+          For an export, ask whether the requested output path already exists, so a folder there is
+          refused before anything is rendered
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 3
+        description: Read what is at that path, to tell a folder from a file
+        type: call
+        targetComponent: files_adapter
+        targetMethod: stat
+      - stepNumber: 4
         description: >-
           Export the own surface (format/out/portal from options; the audience from --audience, else
           `project` for --format openapi — the project's own service document, every HTTP Portal it
@@ -809,14 +832,14 @@ methods:
         type: call
         targetComponent: cli_surfaces_client_adapter
         targetMethod: exportSurface
-      - stepNumber: 3
+      - stepNumber: 5
         description: >-
           Judge the bound project with the owner's gate, so an export of a design the gate refuses
           never reads as a success
         type: call
         targetComponent: cli_validator_adapter
         targetMethod: validateProject
-      - stepNumber: 4
+      - stepNumber: 6
         description: >-
           Report the export result. The status line (what was projected) goes to stderr, so a
           document printed to stdout is the document and nothing else; it is a warning, never a
@@ -838,25 +861,25 @@ methods:
           refused naming both (nothing written).
         type: return
         outcome: exported
-      - stepNumber: 5
+      - stepNumber: 7
         description: Import the foreign surface (source/origin from options)
         type: call
         targetComponent: cli_surfaces_client_adapter
         targetMethod: importSurface
-      - stepNumber: 6
+      - stepNumber: 8
         description: Print the imported snapshot summary
         type: return
         outcome: imported
-      - stepNumber: 7
+      - stepNumber: 9
         description: List the stored snapshots
         type: call
         targetComponent: cli_surfaces_client_adapter
         targetMethod: listSnapshots
-      - stepNumber: 8
+      - stepNumber: 10
         description: Print the snapshot table
         type: return
         outcome: listed
-      - stepNumber: 9
+      - stepNumber: 11
         description: >-
           Compare the public surface with the last committed approval, or with --against (a git
           revision or a saved native snapshot). A comparison that cannot be made — the project is in
@@ -866,14 +889,14 @@ methods:
         type: call
         targetComponent: cli_surfaces_client_adapter
         targetMethod: diffSurface
-      - stepNumber: 10
+      - stepNumber: 12
         description: >-
           Print what it was compared with, then one line per change grouped removed, renamed,
           changed, added, and how many a consumer may have to follow; or the JSON answer under
           --json
         type: return
         outcome: changelog printed
-      - stepNumber: 11
+      - stepNumber: 13
         description: >-
           Unknown surface action — for `externals` and `pin`, which stage 3 removed, the error names
           `wairon externals list|status|pin` instead
@@ -1121,10 +1144,11 @@ methods:
         targetMethod: lockAttached
       - stepNumber: 4
         description: >-
-          Report the outcome verbatim — an approval-gated instance answers that a REQUEST was
-          created, which must never be printed as a completed lock.
+          Report the outcome verbatim — an instance whose design is not approved yet refuses until
+          it is approved on the project's review page, naming what is missing; that refusal must
+          never be printed as a completed lock.
         type: return
-        outcome: locked or requested
+        outcome: locked or refused
       - stepNumber: 5
         description: >-
           Not attached: read the project configuration — its rule severities and projectType govern
@@ -1133,6 +1157,13 @@ methods:
         targetComponent: cli_core_adapter
         targetMethod: loadProjectConfig
       - stepNumber: 6
+        description: >-
+          Refuse before anything is written (inputs included) on a branch that a stage above dev is:
+          locking happens only in dev, and sdd_lock, which runs this lock, is refused alike
+        type: call
+        targetComponent: cli_lock_adapter
+        targetMethod: assertDevBranch
+      - stepNumber: 7
         label: empty-design
         description: >-
           Ask whether there is anything approvable: a tree that holds the L0 and nothing below it
@@ -1141,13 +1172,13 @@ methods:
         type: call
         targetComponent: cli_lock_adapter
         targetMethod: holdsNoDesign
-      - stepNumber: 7
+      - stepNumber: 8
         description: Nothing to approve?
         type: branch
         condition: the tree holds no design and no approval is on record
-        onTrueStep: 8
-        onFalseStep: 9
-      - stepNumber: 8
+        onTrueStep: 9
+        onFalseStep: 10
+      - stepNumber: 9
         label: nothing-to-approve
         description: >-
           Say there is nothing approvable yet — the tree holds the L0 and nothing below it, which
@@ -1156,73 +1187,86 @@ methods:
           design approves nothing) and exit 0: it is not a failure
         type: return
         outcome: nothing to approve
-      - stepNumber: 9
+      - stepNumber: 10
+        label: refresh-inputs
+        description: >-
+          Refresh the owed build inputs BEFORE anything is judged, so the gate validates against the
+          inputs being recorded: pin each external never pinned or used beyond its pin, from its
+          producer's approved state, and record the selected packs as they resolve. An up-to-date
+          pin is never advanced, and a refused pin does not stop the lock: inputs are never part of
+          the approval
+        type: call
+        targetComponent: cli_lock_adapter
+        targetMethod: refreshInputs
+      - stepNumber: 11
         label: capture
         description: >-
-          CAPTURE the gate identity before anything is judged — the identity the record will
-          certify. The lock adapter re-confirms it immediately before writing, so a lock never
-          certifies inputs that moved while it ran (the validation and the confirmation prompt
-          included)
+          CAPTURE the approval identity (own design and policy) before anything is judged: the
+          identity the record will certify. The lock adapter re-confirms it immediately before
+          writing, so a lock never certifies a design that moved while it ran (the validation and
+          the confirmation prompt included)
         type: call
         targetComponent: cli_validator_adapter
-        targetMethod: computeGateStateId
-      - stepNumber: 10
+        targetMethod: computeApprovalId
+      - stepNumber: 12
         description: >-
           Run the as-complete dry-run gate over the tree; the result carries its code half
           summarized with the analyzer identity
         type: call
         targetComponent: cli_validator_adapter
         targetMethod: validateAsComplete
-      - stepNumber: 11
+      - stepNumber: 13
         description: >-
           Take the design half (ValidationResult.designOnly): what the approval certifies and the
           only findings that may refuse it. Code-conformance findings are recorded beside the
           approval and never refuse it, so a design can be approved before its code exists — CI
           enforces code conformance (`wairon validate --ci`), not the lock
         type: local
-      - stepNumber: 12
+      - stepNumber: 14
         description: The design half found errors (an invalid design is never frozen)
         type: branch
         condition: the design half reported errors
-        onTrueStep: 13
-        onFalseStep: 14
-      - stepNumber: 13
+        onTrueStep: 15
+        onFalseStep: 16
+      - stepNumber: 15
         description: Refuse the lock, printing the blocking findings; nothing was changed
         type: return
         outcome: refused
-      - stepNumber: 14
+      - stepNumber: 16
         description: >-
-          Summarize, apply requireApprovedMembers, confirm with the human (skipped under --yes),
+          Summarize, apply requireApprovedMembers and, when an agent runs the lock, the approval its
+          settings require; confirm with the human (skipped under --yes and when an agent runs it),
           re-confirm the captured identity and write the record through the lock adapter
         type: call
         targetComponent: cli_lock_adapter
         targetMethod: lockTree
-      - stepNumber: 15
+      - stepNumber: 17
         description: Did the human decline?
         type: branch
         condition: the lock adapter answered no record
-        onTrueStep: 16
-        onFalseStep: 17
-      - stepNumber: 16
+        onTrueStep: 18
+        onFalseStep: 19
+      - stepNumber: 18
         description: 'Cancelled: nothing was changed'
         type: return
         outcome: cancelled
-      - stepNumber: 17
+      - stepNumber: 19
         description: >-
           Refresh THIS project's generated outputs only — never --family: a parent lock writes
           nothing below itself, generated outputs included
         type: call
         targetComponent: cli_runner
         targetMethod: runGenerate
-      - stepNumber: 18
+      - stepNumber: 20
         description: >-
-          Print the lock record — written, or, when this run re-recorded nothing (the same approval
-          on file, no evidence beside it to refresh), that this run left .wai/lock.json untouched,
-          as the summary promised: a difference from the committed record, if there is one, was
-          written by an earlier run — each direct member's state, and the code results plainly on
-          their own line — "code: N errors, M warnings recorded beside the claim (analyzer
-          <version>, grade <grade>)" — so an approval taken over failing code is never mistaken for
-          clean code; then return
+          Print the lock record (written, or, when this run re-recorded nothing, that it left
+          .wai/lock.json untouched, as the summary promised: a difference from the committed record,
+          if there is one, was written by an earlier run), each direct member's own state, the code
+          results plainly on their own line ("code: N errors, M warnings recorded beside the claim
+          (analyzer <version>, grade <grade>)") so an approval taken over failing code is never
+          mistaken for clean code, and the inputs the refresh pinned or recorded, each refused pin
+          with its reason and what stays owed ("approved; lock-check fails until: <debts>"); then
+          return
         type: return
         outcome: locked
     symbol: lockCommand
@@ -1281,7 +1325,7 @@ methods:
         type: throw
         error: unknown agent action (expected brief | customize)
   - name: runRemote
-    sourcePath: src/commands/remote.ts
+    sourcePath: src/commands/remote-run.ts
     narrative:
       - stepNumber: 1
         description: >-
@@ -1379,7 +1423,7 @@ methods:
           checkout now addresses and where that answer came from.
         type: local
   - name: runLogin
-    sourcePath: src/commands/remote.ts
+    sourcePath: src/commands/remote-run.ts
     narrative:
       - stepNumber: 1
         description: >-
@@ -1403,7 +1447,7 @@ methods:
         description: Confirm which instance is now reachable, without echoing the credential.
         type: local
   - name: runLogout
-    sourcePath: src/commands/remote.ts
+    sourcePath: src/commands/remote-run.ts
     narrative:
       - stepNumber: 1
         description: Was an instance named?
@@ -1489,6 +1533,21 @@ methods:
     sourcePath: src/commands/mcp.ts
     narrative:
       - stepNumber: 1
+        description: Read the project configuration, to know what the project registers
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: loadProjectConfig
+      - stepNumber: 2
+        description: Ask whether each place a wairon MCP server may be registered holds a settings file
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 3
+        description: Read each settings file found, for the server entry it holds
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 4
         description: Report where a wairon MCP server is registered and what it points at.
         type: call
         targetComponent: cli_mcp_adapter
@@ -1656,7 +1715,7 @@ methods:
         description: With --fix, apply the repairs before the report, so the report shows the repaired state
         type: branch
         condition: '--fix was given'
-        onFalseStep: 40
+        onFalseStep: 53
       - stepNumber: 2
         description: >-
           First, resolve any family migration a crash left unfinished under this root — roll back
@@ -1675,7 +1734,7 @@ methods:
         description: Skip the fixes otherwise, warning when the configuration is invalid; the report flags both
         type: branch
         condition: the project is initialized and its configuration is valid
-        onFalseStep: 40
+        onFalseStep: 53
       - stepNumber: 5
         description: Read where the tree stands against the running major
         type: call
@@ -1687,7 +1746,7 @@ methods:
           newer one the release to install; the report flags it
         type: branch
         condition: the tree is not current
-        onTrueStep: 40
+        onTrueStep: 53
         onFalseStep: 7
       - stepNumber: 7
         description: >-
@@ -1730,28 +1789,101 @@ methods:
         targetMethod: repairSignatures
       - stepNumber: 12
         description: >-
-          Rewrite the stored type spellings with apply true: every type position that is an alias is
-          re-saved in its canonical spelling, and the derived signature texts follow; print what was
-          rewritten, then the int proposals and the positions needing an author, none of which is
-          written. A mechanical spec repair like the ones above — one project, idempotent, outside
-          the family transaction
+          Rewrite the stored type spellings with apply true: every type position that is an alias —
+          in an interface, a type, or a component's settings (settings[].type) — is re-saved in its
+          canonical spelling, and the derived signature texts follow; print what was rewritten, then
+          the int proposals and the positions needing an author, none of which is written. A
+          mechanical spec repair like the ones above — one project, idempotent, outside the family
+          transaction
         type: call
         targetComponent: cli_core_adapter
         targetMethod: repairTypeSpellings
       - stepNumber: 13
         description: >-
-          Type groups: read the bound project's own groups, to find a group folder outside the
-          folder its parent chain places it in (TYPE_GROUP_MISPLACED); the same placement repair
-          runs for each member below, bound to its root
+          Retire wairon 6's `technologies` with apply true: each implementation declaring them is
+          re-saved without them, gaining a reach of the catalogue entry each moved technology
+          becomes; print every technology with its outcome — the entry written, kept or (for a
+          catalogue folder project.yaml names, which is its owner's to change) proposed with its
+          YAML, or why it was dropped — and that each entry's kind was proposed as library for its
+          author to confirm. Before the gate below, so the findings it reads are the retired tree's.
+          A mechanical spec repair like the ones above — one project, idempotent, outside the family
+          transaction; reaches are design, so it re-opens the approval of every implementation it
+          rewrites and the human re-locks
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: retireTechnologies
+      - stepNumber: 14
+        description: >-
+          Retire the narrative `detail` dial with apply true: each implementation declaring it is
+          re-saved without it, and each subsystem at designDepth `narratives` gets
+          `implementations`; print the implementations rewritten, the subsystems moved, a
+          rules.designDepth of `narratives` for its author to set (never written here), and each
+          method whose written steps are now binding — its steps are the whole list of what it
+          calls, for its author to confirm or delete. Before the gate below, so the findings it
+          reads are the retired tree's. A mechanical spec repair like the ones above — one project,
+          idempotent, outside the family transaction; it re-opens the approval of every
+          implementation it rewrites and the human re-locks
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: retireNarrativeDetail
+      - stepNumber: 15
+        description: >-
+          Fold every write-path Registry into its Store with apply true (the 7.0 retirement of the
+          Registry as a write path): print each Registry folded with its Store, the methods moved,
+          the dependencies joined, the specs deleted and the specs whose prose still names it (prose
+          is its author's to reword), and each Registry refused with why — it stays
+          REGISTRY_WRITE_PATH until its author resolves it. Before the gate below, so the findings
+          it reads are the folded tree's. A mechanical spec repair like the ones above — one
+          project, idempotent, outside the family transaction; it re-opens the approval of every
+          spec it touches and the human re-locks
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: foldWriteRegistries
+      - stepNumber: 16
+        description: >-
+          Run the bound project's own gate, to read where UNUSED_METHOD fires now (each finding
+          names a contract and a method) and which components it reports UNUSED_COMPONENT
+        type: call
+        targetComponent: cli_validator_adapter
+        targetMethod: validateProject
+      - stepNumber: 17
+        description: >-
+          Read the rule catalogue's recode transitions once, for every relocation below: an allow is
+          retargeted only along a transition a code declares
+        type: call
+        targetComponent: cli_rules_adapter
+        targetMethod: recodedCodes
+      - stepNumber: 18
+        description: >-
+          Move the allows whose finding a wairon release now reports elsewhere, with apply true,
+          each keeping its reason: the component allows of UNUSED_METHOD onto the contract methods
+          those findings fire at, and every allow whose code was recoded to a code that fires at its
+          site, retargeted in place to that code. Print every move and retarget, and every allow
+          left in place because none of its methods fires: one whose component is unreached is told
+          to model the component's caller or retarget the allow to UNUSED_COMPONENT, one merely
+          stale is told to go. A mechanical spec repair like the ones above — one project,
+          idempotent, outside the family transaction; lint.allow is part of the approved design, so
+          a move re-opens the approval of the specs it writes and the human re-locks
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: relocateAllows
+      - stepNumber: 19
+        description: >-
+          Groups: read the bound project's own groups, of every kind, to find a group folder outside
+          the folder its parent chain places it in (TYPE_GROUP_MISPLACED for a type group,
+          GROUP_MISPLACED for a group of components or subsystems); the same placement repair runs
+          for each member below, bound to its root
         type: call
         targetComponent: cli_core_adapter
         targetMethod: loadGroupSpecs
-      - stepNumber: 14
-        description: Read the scan's file of every group and type, the folders compared with where each belongs
+      - stepNumber: 20
+        description: >-
+          Read the scan's file of every group, type, component, contract, implementation and
+          subsystem, the folders compared with where each belongs
         type: call
         targetComponent: cli_core_adapter
         targetMethod: scanAllSpecs
-      - stepNumber: 15
+      - stepNumber: 21
         description: >-
           Read the bound project's own types, and move each misplaced group folder and each grouped
           type's file to the folder its group names, printing every move; ids and contents never
@@ -1759,7 +1891,25 @@ methods:
         type: call
         targetComponent: cli_core_adapter
         targetMethod: loadTypeSpecs
-      - stepNumber: 16
+      - stepNumber: 22
+        description: >-
+          Read the bound project's own components, and move each misplaced component
+          (GROUP_MISPLACED) with its contract and implementation files together to the folder
+          GROUP_MISPLACED names (its group's, or for a pattern's owned member its owner's), a flat
+          pattern taking the owned members that sat beside it along in the same run, printing every
+          move; ids and contents never change
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: loadComponentSpecs
+      - stepNumber: 23
+        description: >-
+          Read the bound project's own subsystems, and move each misplaced subsystem's whole folder
+          (GROUP_MISPLACED) to the folder its group names, printing every move; ids and contents
+          never change
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: loadSubsystemSpecs
+      - stepNumber: 24
         description: >-
           Members: read the project graph the bound root's tree forms now and take every member
           project below the bound root with its directory. The per-project repairs above wrote the
@@ -1767,56 +1917,94 @@ methods:
         type: call
         targetComponent: cli_core_adapter
         targetMethod: projectFamily
-      - stepNumber: 17
+      - stepNumber: 25
         description: For each member project below the bound root
         type: loop
         loopKind: forEach
         over: the member projects below the bound root, nearest first
-        endStep: 29
-      - stepNumber: 18
+        endStep: 42
+      - stepNumber: 26
         description: Does the member lie inside the bound root?
         type: branch
         condition: the member's directory lies inside the bound root
-        onFalseStep: 28
-      - stepNumber: 19
+        onFalseStep: 41
+      - stepNumber: 27
         description: Bound to the member's root, drop the foreign narrative-step fields of its own specs
         type: call
         targetComponent: cli_core_adapter
         targetMethod: repairForeignStepFields
-      - stepNumber: 20
+      - stepNumber: 28
         description: Bound to the member's root, regenerate its stored signatures
         type: call
         targetComponent: cli_core_adapter
         targetMethod: repairSignatures
-      - stepNumber: 21
+      - stepNumber: 29
+        description: >-
+          Bound to the member's root, retire its `technologies` the same way, printing the same
+          report under its alias
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: retireTechnologies
+      - stepNumber: 30
+        description: >-
+          Bound to the member's root, retire its narrative `detail` dial the same way, printing the
+          same report under its alias
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: retireNarrativeDetail
+      - stepNumber: 31
+        description: >-
+          Bound to the member's root, fold its write-path Registries the same way, printing the same
+          report under its alias
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: foldWriteRegistries
+      - stepNumber: 32
         description: >-
           Bound to the member's root, rewrite its stored type spellings, printing its int and enum
           proposals and the positions needing an author, none of which is written
         type: call
         targetComponent: cli_core_adapter
         targetMethod: repairTypeSpellings
-      - stepNumber: 22
+      - stepNumber: 33
+        description: >-
+          Bound to the member's root, run its own gate, to read where UNUSED_METHOD fires in it and
+          which components it reports UNUSED_COMPONENT
+        type: call
+        targetComponent: cli_validator_adapter
+        targetMethod: validateProject
+      - stepNumber: 34
+        description: >-
+          Bound to the member's root, move its allows the same way — component allows of
+          UNUSED_METHOD onto the contract methods that fire, recoded allows retargeted to their new
+          code — printing each move, each retarget and each allow left: one whose component is
+          unreached is told to model the component's caller or retarget the allow to
+          UNUSED_COMPONENT, one merely stale is told to go
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: relocateAllows
+      - stepNumber: 35
         description: >-
           Bound to the member's root, rebuild its derived context documents, so an assistant opened
           in the member's own folder reads current ones
         type: call
         targetComponent: cli_core_adapter
         targetMethod: syncContextFiles
-      - stepNumber: 23
+      - stepNumber: 36
         description: >-
           Bound to the member's root, re-export the SDD skills for its active targets (a part has no
           surfaces of its own: its parent's serve it, and this member step is skipped for one)
         type: call
         targetComponent: cli_skills_adapter
         targetMethod: exportSddSkills
-      - stepNumber: 24
+      - stepNumber: 37
         description: >-
           Bound to the member's root, re-inject its local AI guides for its active targets, printed
           under the member's alias
         type: call
         targetComponent: cli_core_adapter
         targetMethod: reinjectLocalGuides
-      - stepNumber: 25
+      - stepNumber: 38
         description: >-
           Bound to the member's root, plan the Claude registration in the member's own project
           .mcp.json; a plan that would write outside the member's project is not applied from here
@@ -1825,7 +2013,7 @@ methods:
         type: call
         targetComponent: cli_mcp_adapter
         targetMethod: planInstall
-      - stepNumber: 26
+      - stepNumber: 39
         description: >-
           Register or repair the member's project .mcp.json when its entry is missing or differs,
           printed under the member's alias, so an assistant opened in the member's folder has the
@@ -1833,26 +2021,26 @@ methods:
         type: call
         targetComponent: cli_mcp_adapter
         targetMethod: installMcpServer
-      - stepNumber: 27
+      - stepNumber: 40
         description: Done with this member
         type: jump
-        toStep: 29
-      - stepNumber: 28
+        toStep: 42
+      - stepNumber: 41
         description: >-
           A member outside the bound root (a sibling checkout) is not written from here: name it
           with the command to run in its own directory — `wairon doctor --fix` there
         type: local
-      - stepNumber: 29
+      - stepNumber: 42
         description: On to the next member
         type: local
-      - stepNumber: 30
+      - stepNumber: 43
         description: >-
           Parts: give the .wai/.gitignore of every part inside the bound root — the bound project's
           and each member project's below it — the spec write lock line when it lacks it, printed
           under the part's alias; a part fetched from git is the fetch cache's and is not written,
           and one outside the bound root is its own checkout's
         type: local
-      - stepNumber: 31
+      - stepNumber: 44
         description: >-
           Rebuild the bound project's derived context documents once more, last: they describe the
           tree as it stands NOW, and the first rebuild ran before the spec repairs and the members'
@@ -1860,7 +2048,7 @@ methods:
         type: call
         targetComponent: cli_core_adapter
         targetMethod: syncContextFiles
-      - stepNumber: 32
+      - stepNumber: 45
         description: >-
           Plan the MCP registration for each active backend without writing anything — Claude in the
           project's .mcp.json; Gemini in the project's settings, or, for an Antigravity target, the
@@ -1870,26 +2058,26 @@ methods:
         type: call
         targetComponent: cli_mcp_adapter
         targetMethod: planInstall
-      - stepNumber: 33
+      - stepNumber: 46
         description: >-
           Register or repair every backend whose planned writes stay inside the project root (or are
           already up to date); a write inside the project needs no further consent, as before
         type: call
         targetComponent: cli_mcp_adapter
         targetMethod: installMcpServer
-      - stepNumber: 34
+      - stepNumber: 47
         description: >-
           For a Gemini or Antigravity target, look for the legacy global Antigravity plugin, whose
           name collides with the MCP server
         type: call
         targetComponent: cli_mcp_adapter
         targetMethod: findLegacyPlugin
-      - stepNumber: 35
+      - stepNumber: 48
         description: Anything to write outside the project root?
         type: branch
         condition: a planned MCP write outside the project root is pending, or the legacy plugin is present
-        onFalseStep: 40
-      - stepNumber: 36
+        onFalseStep: 53
+      - stepNumber: 49
         description: >-
           Print every write outside the project root as its own plan — for each MCP configuration
           the file, the wairon entry it holds and the one it would get (a large entry summarised, a
@@ -1898,12 +2086,12 @@ methods:
           run with neither skips every one of these writes and says so, naming `wairon doctor --fix
           --yes --global`. Nothing outside the project has been touched up to here
         type: local
-      - stepNumber: 37
+      - stepNumber: 50
         description: Only confirmed writes outside the project root are made
         type: branch
         condition: '--yes was given together with --global, or the person said yes at the terminal'
-        onFalseStep: 40
-      - stepNumber: 38
+        onFalseStep: 53
+      - stepNumber: 51
         description: >-
           Apply each confirmed MCP registration outside the project root through the install, which
           first copies the file it replaces beside itself as <file>.wairon-backup-<timestamp> and
@@ -1911,31 +2099,31 @@ methods:
         type: call
         targetComponent: cli_mcp_adapter
         targetMethod: installMcpServer
-      - stepNumber: 39
+      - stepNumber: 52
         description: Move a present legacy plugin aside instead of deleting it, and print where it went
         type: call
         targetComponent: cli_mcp_adapter
         targetMethod: retireLegacyPlugin
-      - stepNumber: 40
+      - stepNumber: 53
         description: 'Project: is this an initialized wairon project?'
         type: call
         targetComponent: cli_core_adapter
         targetMethod: projectConfigExists
-      - stepNumber: 41
+      - stepNumber: 54
         description: Stop at a folder that is not a wairon project
         type: branch
         condition: the project is not initialized
-        onFalseStep: 43
-      - stepNumber: 42
+        onFalseStep: 56
+      - stepNumber: 55
         description: Report it, naming `wairon init`, print the summary and exit non-zero
         type: return
         outcome: not a wairon project
-      - stepNumber: 43
+      - stepNumber: 56
         description: Report whether the configuration is valid, and read its active targets
         type: call
         targetComponent: cli_core_adapter
         targetMethod: loadProjectConfig
-      - stepNumber: 44
+      - stepNumber: 57
         description: >-
           Major: report where the tree stands — current; older, naming `wairon upgrade` (an error:
           the fixes and the commands wait for it); newer or out of the window, naming the release to
@@ -1943,7 +2131,7 @@ methods:
         type: call
         targetComponent: cli_upgrade_adapter
         targetMethod: standing
-      - stepNumber: 45
+      - stepNumber: 58
         description: >-
           Transactions: report each unfinished family migration under this root — its verb, its
           owners and its coordinator's phase — as an error pointing at `wairon doctor --fix`; silent
@@ -1951,7 +2139,7 @@ methods:
         type: call
         targetComponent: cli_migration_adapter
         targetMethod: recover
-      - stepNumber: 46
+      - stepNumber: 59
         description: >-
           Write lock: report a .wai/.spec-write.lock that is present — the process it names and
           whether that process is live, gone, or cannot be read from the file, how old it is, and
@@ -1960,10 +2148,10 @@ methods:
         type: call
         targetComponent: cli_core_adapter
         targetMethod: inspectLock
-      - stepNumber: 47
+      - stepNumber: 60
         description: Report whether the system spec is present
         type: local
-      - stepNumber: 48
+      - stepNumber: 61
         description: >-
           Spec tree: with a system spec and a valid configuration, run the family gate — the bound
           project's own gate and every member's — and report its error, warning and notice counts,
@@ -1972,7 +2160,7 @@ methods:
         type: call
         targetComponent: cli_validator_adapter
         targetMethod: validateFamily
-      - stepNumber: 49
+      - stepNumber: 62
         description: >-
           Narrative steps: plan the foreign-field repair with apply false and report each step
           carrying a field its own type cannot have — the implementation, the method, the step and
@@ -1980,7 +2168,36 @@ methods:
         type: call
         targetComponent: cli_core_adapter
         targetMethod: repairForeignStepFields
-      - stepNumber: 50
+      - stepNumber: 63
+        description: >-
+          Technologies: plan the retirement of wairon 6's `technologies` with apply false and report
+          each technology an implementation still declares with what `wairon doctor --fix` would do
+          with it — the reach and catalogue entry it becomes (written, already there, or proposed
+          for a shared catalogue's owner), or why it is dropped (own code, a language, a platform
+          capability) — pointing at `wairon doctor --fix`; silent when no implementation declares
+          technologies
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: retireTechnologies
+      - stepNumber: 64
+        description: >-
+          Narrative detail: plan the retirement of the `detail` dial with apply false and report
+          each implementation still declaring it, each subsystem at designDepth `narratives` and a
+          rules.designDepth of `narratives`, and each method whose written steps would become
+          binding, pointing at `wairon doctor --fix`; silent when the tree declares no detail and no
+          narratives depth
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: retireNarrativeDetail
+      - stepNumber: 65
+        description: >-
+          Write-path Registries: plan the fold with apply false and report each write-path Registry
+          with the Store it would fold into, and each one the fold would refuse with why, pointing
+          at `wairon doctor --fix`; silent when the tree holds none
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: foldWriteRegistries
+      - stepNumber: 66
         description: >-
           Signatures: plan the signature repair with apply false and report each interface or type
           whose stored signature text its params contradict, and each method restating its source's
@@ -1989,30 +2206,31 @@ methods:
         type: call
         targetComponent: cli_core_adapter
         targetMethod: repairSignatures
-      - stepNumber: 51
+      - stepNumber: 67
         description: >-
-          Type spellings: plan the type-spelling repair with apply false and report each interface
-          or type holding a type position that is an alias of its canonical spelling, pointing at
-          `wairon doctor --fix`; then list, apart, each number position with int proposed (an author
+          Type spellings: plan the type-spelling repair with apply false and report each interface,
+          type or component holding a type position that is an alias of its canonical spelling (a
+          component's positions are its settings' types, settings[].type), pointing at `wairon
+          doctor --fix`; then list, apart, each number position with int proposed (an author
           confirms by writing int, or writes float), each string-literal union with an enum proposed
           (an author defines the enum and writes its id), and each position only an author can
           settle, with its replacement; silent when every stored type position is canonical
         type: call
         targetComponent: cli_core_adapter
         targetMethod: repairTypeSpellings
-      - stepNumber: 52
+      - stepNumber: 68
         description: >-
           Members: for each member project below the bound root, bound to its root, plan the same
           repairs with apply false and report them under its alias
         type: local
-      - stepNumber: 53
+      - stepNumber: 69
         description: >-
           Ask where the derived context documents live, so the staleness check reports on the
           generated pair and never on the two a person wrote
         type: call
         targetComponent: cli_core_adapter
         targetMethod: derivedDocPaths
-      - stepNumber: 54
+      - stepNumber: 70
         description: >-
           Generated files and skills: read the version each one was stamped with and compare it
           against the running build, so a file written by an older wairon is reported as stale
@@ -2020,7 +2238,7 @@ methods:
         type: call
         targetComponent: cli_core_adapter
         targetMethod: readStampVersion
-      - stepNumber: 55
+      - stepNumber: 71
         description: >-
           Ask which derived context documents a regenerate would change in CONTENT (the project
           context they embed, the domain map): each is reported `stale — its content differs from
@@ -2029,14 +2247,14 @@ methods:
         type: call
         targetComponent: cli_core_adapter
         targetMethod: staleDerivedDocs
-      - stepNumber: 56
+      - stepNumber: 72
         description: >-
           Ask where each active target keeps its injected local guide, so the guide check reads the
           right file
         type: call
         targetComponent: cli_core_adapter
         targetMethod: localGuideFilePath
-      - stepNumber: 57
+      - stepNumber: 73
         description: >-
           Skills: for each active target, compare the installed SDD skills with what an export would
           write now, reporting the missing and stale ones, and for a target the wairon plugin serves
@@ -2045,12 +2263,12 @@ methods:
         type: call
         targetComponent: cli_skills_adapter
         targetMethod: checkSkillFreshness
-      - stepNumber: 58
+      - stepNumber: 74
         description: 'Lock: compute the gate identity as it stands now'
         type: call
         targetComponent: cli_validator_adapter
-        targetMethod: computeGateStateId
-      - stepNumber: 59
+        targetMethod: computeApprovalId
+      - stepNumber: 75
         description: >-
           Resolve the lock against that identity: a locked lock reports when and by whom it was
           approved (lock_record.approvalStamp), warning when it predates per-spec approval; a stale
@@ -2062,7 +2280,7 @@ methods:
         type: call
         targetComponent: cli_core_adapter
         targetMethod: readLockState
-      - stepNumber: 60
+      - stepNumber: 76
         description: >-
           Lock, when stale: ask the lock adapter for lock-check's own verdict (without printing) and
           report it word for word beneath the Lock heading - ok when a release change carried the
@@ -2070,31 +2288,31 @@ methods:
         type: call
         targetComponent: cli_lock_adapter
         targetMethod: checkApproval
-      - stepNumber: 61
+      - stepNumber: 77
         description: >-
           Extension packs: diagnose the project's pack situation — unresolved selections, installed
           packs not applied, packs applied from the machine-wide store
         type: call
         targetComponent: cli_core_adapter
         targetMethod: diagnoseProjectPacks
-      - stepNumber: 62
+      - stepNumber: 78
         description: Does the legacy approval baselines folder in the home directory exist?
         type: call
         targetComponent: files_adapter
         targetMethod: exists
-      - stepNumber: 63
+      - stepNumber: 79
         description: List the leftover approval baseline files in it
         type: call
         targetComponent: files_adapter
         targetMethod: list
-      - stepNumber: 64
+      - stepNumber: 80
         description: >-
           Is each backend's MCP registration file (the Antigravity home, the project's Gemini
           settings) present?
         type: call
         targetComponent: files_adapter
         targetMethod: exists
-      - stepNumber: 65
+      - stepNumber: 81
         description: >-
           Report leftover approval baselines outside the project, never deleting them, and the
           extension packs: those unresolved, those installed on this machine but not applied (only
@@ -2102,14 +2320,14 @@ methods:
           developer's home store is never doctrine, so --fix never selects it into a project), and
           those applied from the machine-wide store
         type: local
-      - stepNumber: 66
+      - stepNumber: 82
         description: >-
           Plugins: for each active target whose tool lists its plugins (Claude Code, Codex), ask
           whether the wairon plugin is installed and enabled
         type: call
         targetComponent: agent_plugin_adapter
         targetMethod: detectPlugin
-      - stepNumber: 67
+      - stepNumber: 83
         description: >-
           MCP server: check that each active backend's registration points at a launchable server,
           and which build it would start against the running CLI — `wairon --version` for a bare
@@ -2123,11 +2341,10 @@ methods:
           absent for a target marked `via: plugin` is a warning that the tool gets no wairon server
           at all; an unknown listing reports nothing
         type: local
-      - stepNumber: 68
+      - stepNumber: 84
         description: Print the summary, exiting non-zero when any check reported an error
         type: return
         outcome: reported
-    detail: calls-only
   - name: runLockCheck
     narrative:
       - stepNumber: 1
@@ -2401,17 +2618,22 @@ methods:
         targetComponent: process_adapter
         targetMethod: runShell
       - stepNumber: 4
+        description: Ask whether each alias's binary is present in the install directory
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 5
         description: >-
           For each supported alias, report which of five states it is in: registered by npm and
           unchangeable from here, opted out, shadowed by a different program already on PATH,
           present, or missing with the command that would create it
         type: local
-      - stepNumber: 5
+      - stepNumber: 6
         description: >-
           Close with the install directory when there is one to name, and say plainly when there is
           not — an npm install has no directory of ours to manage
         type: local
-      - stepNumber: 6
+      - stepNumber: 7
         description: Done
         type: return
         outcome: listed
@@ -2608,6 +2830,19 @@ methods:
           current, and the exit code is unchanged
         type: local
       - stepNumber: 12
+        description: >-
+          Read every stage with the version it holds, offline (nothing is fetched), with full false:
+          each stage's version commits judged newest first until the first that passes
+        type: call
+        targetComponent: cli_validator_adapter
+        targetMethod: stageVersions
+      - stepNumber: 13
+        description: >-
+          When the project declares a ladder, print a Stages section: each stage with its branch and
+          the version it holds (a commit or a number, with its release key), a version failing its
+          recomputed tests marked with its problems; a project with only dev prints none
+        type: local
+      - stepNumber: 14
         description: Done
         type: return
         outcome: printed
@@ -2722,7 +2957,6 @@ methods:
         description: Refuse an unknown action
         type: throw
         error: WaironError
-    detail: full
   - name: runHostSecret
     sourcePath: src/commands/host.ts
     narrative:
@@ -2764,7 +2998,6 @@ methods:
         description: Refuse an unknown action
         type: throw
         error: WaironError
-    detail: full
   - name: runHostPermission
     sourcePath: src/commands/host.ts
     narrative:
@@ -2850,7 +3083,6 @@ methods:
         description: Refuse an unknown action
         type: throw
         error: WaironError
-    detail: full
   - name: runHostPacks
     sourcePath: src/commands/host.ts
     narrative:
@@ -3008,7 +3240,6 @@ methods:
         description: Refuse an unknown action
         type: throw
         error: WaironError
-    detail: full
   - name: runHostGit
     sourcePath: src/commands/host.ts
     narrative:
@@ -3098,7 +3329,6 @@ methods:
         description: Refuse an unknown action
         type: throw
         error: WaironError
-    detail: full
   - name: runServe
     sourcePath: src/commands/host.ts
     narrative:
@@ -3142,7 +3372,6 @@ methods:
         description: Return on shutdown
         type: return
         outcome: stopped
-    detail: full
   - name: runDev
     sourcePath: src/commands/host.ts
     narrative:
@@ -3185,6 +3414,13 @@ methods:
         type: local
       - stepNumber: 5
         description: >-
+          Stamp the build this process was started from (the entry file the CLI runs) into the host
+          configuration as buildStamp, so the page can say when the build on disk has moved on
+        type: call
+        targetComponent: mcp_build_adapter
+        targetMethod: captureBuildStamp
+      - stepNumber: 6
+        description: >-
           Register the bound project root as the single dev project via the host adapter, which also
           registers the readable part of its family; announce it as `project <id> at <root>`, say
           when the data dir was reset, and print one line per member that could not be registered
@@ -3192,35 +3428,34 @@ methods:
         type: call
         targetComponent: cli_host_adapter
         targetMethod: registerLocalDevProject
-      - stepNumber: 6
+      - stepNumber: 7
         description: >-
           Start the server via the host adapter; the web UI shows the same member problems in its
           banner and every validation finding in its Findings panel
         type: call
         targetComponent: cli_host_adapter
         targetMethod: startHostServer
-      - stepNumber: 7
+      - stepNumber: 8
         description: >-
-          Announce the page's URL in the project, so an agent's review request says where it is
-          shown
+          Announce the page's URL in the project, so an agent told an approval is missing learns
+          where the human gives it
         type: call
         targetComponent: cli_core_adapter
         targetMethod: announceDevServer
-      - stepNumber: 8
+      - stepNumber: 9
         description: Optionally open the browser, and run until signalled
         type: call
         targetComponent: process_adapter
         targetMethod: start
-      - stepNumber: 9
+      - stepNumber: 10
         description: On shutdown, withdraw the announcement before stopping the server
         type: call
         targetComponent: cli_core_adapter
         targetMethod: withdrawDevServer
-      - stepNumber: 10
+      - stepNumber: 11
         description: Return on shutdown
         type: return
         outcome: stopped
-    detail: full
   - name: runHostDemo
     sourcePath: src/commands/host.ts
     narrative:
@@ -3283,7 +3518,6 @@ methods:
           print it
         type: return
         outcome: seeded
-    detail: full
   - name: runHostKey
     sourcePath: src/commands/host.ts
     narrative:
@@ -3364,7 +3598,6 @@ methods:
         description: Refuse an unknown action
         type: throw
         error: WaironError
-    detail: full
   - name: runHostUnit
     sourcePath: src/commands/host.ts
     narrative:
@@ -3400,7 +3633,6 @@ methods:
         description: Refuse an unknown action
         type: throw
         error: WaironError
-    detail: full
   - name: runExternals
     sourcePath: src/commands/externals.ts
     narrative:
@@ -3412,18 +3644,18 @@ methods:
           - value: add
             step: 2
           - value: pin
-            step: 4
+            step: 7
           - value: status
-            step: 6
-          - value: list
-            step: 8
-          - value: remove
             step: 10
+          - value: list
+            step: 13
+          - value: remove
+            step: 15
           - value: use
-            step: 12
+            step: 17
           - value: consumers
-            step: 14
-        defaultStep: 16
+            step: 22
+        defaultStep: 24
       - stepNumber: 2
         label: add
         description: >-
@@ -3434,6 +3666,24 @@ methods:
         targetComponent: cli_surfaces_client_adapter
         targetMethod: declareExternal
       - stepNumber: 3
+        description: 'A staged external is left unpinned by the declaration: pin it here?'
+        type: branch
+        condition: the external was written, --stage named a stage other than dev, and --no-pin was not given
+        onFalseStep: 6
+      - stepNumber: 4
+        description: Resolve the version its producer holds at the stage (a git source's mirror fetched)
+        type: call
+        targetComponent: cli_validator_adapter
+        targetMethod: stageProducerVersions
+      - stepNumber: 5
+        description: >-
+          Pin the new alias from that version; a version problem (an unknown stage, nothing released
+          yet) leaves it declared and unpinned, printed with its fix and exit 2
+        type: call
+        targetComponent: cli_surfaces_client_adapter
+        targetMethod: pinExternals
+      - stepNumber: 6
+        label: printAdded
         description: >-
           Print what was declared (the normalized declaration, the producer id it answers to, the
           pin) or what a dry run would declare — the producer checked in both; on a refusal print
@@ -3443,13 +3693,20 @@ methods:
           — or the JSON answer
         type: return
         outcome: added
-      - stepNumber: 4
+      - stepNumber: 7
+        description: >-
+          Resolve the version each staged external's producer holds at its stage now (a git source's
+          mirror fetched): the pin cannot judge a release itself
+        type: call
+        targetComponent: cli_validator_adapter
+        targetMethod: stageProducerVersions
+      - stepNumber: 8
         label: pin
         description: Pin the named aliases, else every declared external
         type: call
         targetComponent: cli_surfaces_client_adapter
         targetMethod: pinExternals
-      - stepNumber: 5
+      - stepNumber: 9
         description: >-
           Print one line per alias — pinned, unchanged, unresolved, unreachable or refused, with the
           used-name count and each unexported reference (export it from the producer's L0 to pin
@@ -3458,7 +3715,14 @@ methods:
           alias could not be pinned (its previous pin stays)
         type: return
         outcome: pinned
-      - stepNumber: 6
+      - stepNumber: 10
+        description: >-
+          Resolve the version each staged external's producer holds at its stage now: what such an
+          external is compared with
+        type: call
+        targetComponent: cli_validator_adapter
+        targetMethod: stageProducerVersions
+      - stepNumber: 11
         label: status
         description: >-
           Read each external's status against its live producer, fetching git producers (not
@@ -3466,7 +3730,7 @@ methods:
         type: call
         targetComponent: cli_surfaces_client_adapter
         targetMethod: getExternalsStatus
-      - stepNumber: 7
+      - stepNumber: 12
         description: >-
           Print the status table — per alias: source, pinned, reachable, then its health
           (incompatible | not compared | drifted | ok — never `current` beside `unreachable`), the
@@ -3480,20 +3744,20 @@ methods:
           otherwise
         type: return
         outcome: status reported
-      - stepNumber: 8
+      - stepNumber: 13
         label: list
         description: List the declared externals
         type: call
         targetComponent: cli_surfaces_client_adapter
         targetMethod: listExternals
-      - stepNumber: 9
+      - stepNumber: 14
         description: >-
           Print the table — alias, producer id, source kind and relation, audience, pinned digest or
           the problem (a malformed declaration is listed with its problem, never hidden) — or the
           JSON answer
         type: return
         outcome: listed
-      - stepNumber: 10
+      - stepNumber: 15
         label: remove
         description: >-
           Remove the external named by the first argument — its declaration and its pin together
@@ -3501,27 +3765,46 @@ methods:
         type: call
         targetComponent: cli_surfaces_client_adapter
         targetMethod: removeExternal
-      - stepNumber: 11
+      - stepNumber: 16
         description: >-
           Print what was removed (the declaration, the pin) or the one-sentence refusal, exiting 1 —
           or the JSON answer
         type: return
         outcome: removed
-      - stepNumber: 12
+      - stepNumber: 17
         label: use
         description: >-
-          Change the `use` imports of the external named by the first argument: --add and --remove
-          (comma-separated), --dry-run writes nothing
+          Change the external named by the first argument field by field, as sdd_update_external
+          does: --add and --remove (comma-separated) its `use` imports, --source a new location (the
+          pin following it), --stage a move to that stage of its producer (`dev` removes the stage;
+          refused while its source carries a git ref); --dry-run writes nothing
         type: call
         targetComponent: cli_surfaces_client_adapter
         targetMethod: updateExternalUse
-      - stepNumber: 13
+      - stepNumber: 18
+        description: Moved to a stage, and left for this caller to pin?
+        type: branch
+        condition: the change was written and moved the external to a stage other than dev
+        onFalseStep: 21
+      - stepNumber: 19
+        description: Resolve the version its producer holds at the new stage (a git source's mirror fetched)
+        type: call
+        targetComponent: cli_validator_adapter
+        targetMethod: stageProducerVersions
+      - stepNumber: 20
         description: >-
-          Print the resulting `use` list and what moved, or the one-sentence refusal, exiting 1 — or
-          the JSON answer
+          Pin the alias from that version; a version problem (an unknown stage, nothing released
+          yet) keeps its previous pin, printed with its fix and exit 2
+        type: call
+        targetComponent: cli_surfaces_client_adapter
+        targetMethod: pinExternals
+      - stepNumber: 21
+        description: >-
+          Print the resulting `use` list and what moved, the new location and stage with the pin
+          taken, or the one-sentence refusal, exiting 1 — or the JSON answer
         type: return
         outcome: use changed
-      - stepNumber: 14
+      - stepNumber: 22
         label: consumers
         description: >-
           List the projects that consume this project: the family in reach, and with --search the
@@ -3529,7 +3812,7 @@ methods:
         type: call
         targetComponent: cli_surfaces_client_adapter
         targetMethod: listConsumers
-      - stepNumber: 15
+      - stepNumber: 23
         description: >-
           Print one line per consumer — its project, the alias and section it declares this project
           under, the root of one found by the search, the names it uses and the names it still
@@ -3539,12 +3822,11 @@ methods:
           hosted one declares its dependency on its own side); or the JSON answer, `uses` included
         type: return
         outcome: consumers listed
-      - stepNumber: 16
+      - stepNumber: 24
         label: unknown
         description: 'Unknown externals action (supported: add, pin, status, list, remove, use, consumers)'
         type: throw
         error: UnknownExternalsActionError
-    detail: full
   - name: runMigration
     sourcePath: src/commands/subsystem.ts
     narrative:
@@ -3793,15 +4075,37 @@ methods:
         targetComponent: cli_core_adapter
         targetMethod: projectConfigExists
       - stepNumber: 2
+        description: Was a description given?
+        type: branch
+        condition: '--description was given'
+        onFalseStep: 5
+      - stepNumber: 3
+        description: >-
+          Set the member's description through the core adapter — a dry run with --report — and
+          print it before and after, and whether it was written
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: describeMember
+      - stepNumber: 4
+        description: Is the pin to move too?
+        type: branch
+        condition: '--ref or --commit was given'
+        onFalseStep: 7
+      - stepNumber: 5
+        label: pin
         description: Move the member's pin through the core adapter — a dry run with --report
         type: call
         targetComponent: cli_core_adapter
         targetMethod: advanceMember
-      - stepNumber: 3
+      - stepNumber: 6
         description: >-
           Print the commits (from → to, the ref resolved), the spec files added, changed and
           removed, and, when it wrote and content moved, that this project's lock reads stale until
           `wairon lock`
+        type: local
+      - stepNumber: 7
+        label: done
+        description: Done
         type: local
   - name: runExport
     sourcePath: src/commands/surface.ts
@@ -3844,13 +4148,20 @@ methods:
         description: Only a resolved executable has leftovers to sweep.
         type: branch
         condition: an executable resolved
-        onFalseStep: 4
+        onFalseStep: 5
       - stepNumber: 3
+        description: List the executable's folder, to find its leftover siblings
+        type: call
+        targetComponent: files_adapter
+        targetMethod: list
+      - stepNumber: 4
         description: >-
           Unlink each of its .old and .old-<time> siblings, swallowing the error a file a process
           still runs from raises, so a later sweep retries.
-        type: local
-      - stepNumber: 4
+        type: call
+        targetComponent: files_adapter
+        targetMethod: removeFile
+      - stepNumber: 5
         description: Return; the cleanup never throws.
         type: return
         outcome: done
@@ -4184,9 +4495,12 @@ methods:
       - stepNumber: 6
         label: print
         description: >-
-          Print the plan: each project's standing; per project and spec every rewrite, the design
-          changes marked; what only an author can decide; then the short account of what the new
-          major changes. A stamp-only plan prints one line
+          Print the plan: each project's standing; per project the record of the new major in
+          project.yaml (`waironMajor: <old> becomes <new>`), then, under the headings the report
+          file uses (Rewritten, To decide), every rewrite per spec with the design changes marked,
+          and what only an author can decide; then the findings the new major's design rules report
+          once upgraded, per project, with the note that `wairon validate --ci` fails on them; then
+          the short account of what the new major changes. A stamp-only plan prints one line
         type: local
       - stepNumber: 7
         description: Only a report?
@@ -4227,10 +4541,12 @@ methods:
       - stepNumber: 14
         label: done
         description: >-
-          Print the projects now on the running major, and each project whose design moved with
-          `wairon lock` to run at its root; a plan that rewrote anything is also written whole to
-          .wai/upgrade-report.md at the family root (every rewrite and every decision verbatim, one
-          per line), so an author works from the file and never copies text off a wrapped console
+          Print the projects now on the running major, each project whose design moved with `wairon
+          lock` to run at its root, and that the generated guides still carry the old major's text
+          until `wairon generate` (or the next `wairon lock`) refreshes them; a plan that rewrote
+          anything is also written whole to .wai/upgrade-report.md at the family root (every
+          rewrite, every decision and every foretold finding verbatim, one per line), so an author
+          works from the file and never copies text off a wrapped console
         type: local
       - stepNumber: 15
         description: Upgraded
@@ -4243,7 +4559,11 @@ methods:
         targetComponent: cli_upgrade_adapter
         targetMethod: discard
       - stepNumber: 17
-        description: Say nothing was written, naming `wairon upgrade --yes` for a non-interactive run
+        description: >-
+          Say nothing was written and why: the run was declined, or — with no terminal to ask in —
+          it could not ask for a confirmation; name the upgrade with --yes for a non-interactive
+          run, spelled as the lock names its own command (`npx wairon` when the project declares
+          wairon as a dependency, `wairon` otherwise)
         type: return
         outcome: declined
   - name: runWhatsNew
@@ -4497,20 +4817,740 @@ methods:
         description: Refuse an unknown action
         type: throw
         error: WaironError
-    detail: full
+  - name: runReview
+    sourcePath: src/commands/approval.ts
+    narrative:
+      - stepNumber: 1
+        description: An action other than approve or ignore?
+        type: branch
+        condition: an action is given and it is neither approve nor ignore
+        onFalseStep: 3
+      - stepNumber: 2
+        description: >-
+          Refuse, naming the two actions (`approve`, `ignore <n...>`) and that without one the
+          command shows the review
+        type: throw
+        error: unknown review action
+      - stepNumber: 3
+        description: >-
+          Compute the approval identity of the design as it stands (design and policy), the one a
+          lock would certify
+        type: call
+        targetComponent: cli_validator_adapter
+        targetMethod: computeApprovalId
+      - stepNumber: 4
+        description: Approving?
+        type: branch
+        condition: the action is approve
+        onFalseStep: 8
+      - stepNumber: 5
+        description: >-
+          Record the human's approval of that identity (refused, naming each blocking finding and
+          `wairon review ignore <n> --review <at>`, while agent review is on and the agent review of
+          this identity names an open finding at or above the review gate)
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: approveDesign
+      - stepNumber: 6
+        description: Read whether the lock may run now
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: lockReadiness
+      - stepNumber: 7
+        description: >-
+          Print what was approved (the identity, by whom, when) and either that the agent may lock
+          it now (sdd_lock; or `wairon lock` to lock it yourself) or what is still missing; a design
+          that moves after this approval needs a new one
+        type: return
+        outcome: approved
+      - stepNumber: 8
+        label: ignoring
+        description: Ignoring (or restoring) findings?
+        type: branch
+        condition: the action is ignore
+        onFalseStep: 14
+      - stepNumber: 9
+        description: No finding numbers, or no --review?
+        type: branch
+        condition: no finding number is given, or --review is not given
+        onFalseStep: 11
+      - stepNumber: 10
+        description: >-
+          Refuse: name the findings by the numbers `wairon review` shows and the review they belong
+          to by --review, with the exact command `wairon review` prints (`wairon review ignore 2 3
+          --review <at> --reason "false positive"`, or `--undo 2` to restore one)
+        type: throw
+        error: 'name the findings and the review: wairon review ignore <n...> --review <at>'
+      - stepNumber: 11
+        description: >-
+          Rule on the findings of the agent review recorded at --review (passed as reviewedAt) for
+          that identity: each number less one as its position, with the --reason given, or with
+          --undo clearing their rulings (refused, writing nothing, when no agent review is stored,
+          when it is of an earlier design or a newer review replaced the one named, or for a number
+          it does not hold)
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: ruleFindings
+      - stepNumber: 12
+        description: Read whether the lock may run now
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: lockReadiness
+      - stepNumber: 13
+        description: >-
+          Print each finding ruled on (its number, severity and reference, and who ignored it, when
+          and why, or that it is open again), the review's verdict now under the review gate, and
+          whether the design may be approved and locked or what is still missing
+        type: return
+        outcome: ruled
+      - stepNumber: 14
+        label: show
+        description: Read what changed since the human last approved or locked
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: changedSinceReview
+      - stepNumber: 15
+        description: Read whether the lock may run now, with the settings and the reviews of this identity
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: lockReadiness
+      - stepNumber: 16
+        description: >-
+          Print the baseline and the specs added, changed and removed since it (past a dozen per
+          kind the first few and a count), the settings with where each came from (the review gate
+          and the review round cap among them), the agent review with its recorded time, its round
+          and kind, its verdict derived against the gate and its report when there is one (each
+          finding numbered by its stored position, from 1: the stored order already puts security
+          findings first, then by severity; with its series id, severity, security tag, reference,
+          new or recurrence, and, when ignored, who ignored it, when and why, marked ignored while
+          keeping its number; how many claims were checked and left unchecked; the components whose
+          code was and was not examined), the open findings that block approval with the exact
+          command to ignore them (`wairon review ignore <n...> --review <that recorded time>
+          [--reason <text>]`), the review series when agent review is on (its rounds against the
+          cap, what the next round reads, why it stopped when it did, and its ledger, each entry
+          with its id, first and latest round, status, severity and reference), and whether this
+          design is approved already or how to approve it (`wairon review approve`, or the dev page)
+        type: return
+        outcome: shown
+  - name: runApproval
+    sourcePath: src/commands/approval.ts
+    narrative:
+      - stepNumber: 1
+        description: Any setting to change?
+        type: branch
+        condition: >-
+          neither --by, --agent-review, --review-gate, --review-rounds, --notify nor --reset is
+          given
+        onFalseStep: 4
+      - stepNumber: 2
+        description: Read the settings in force
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: approvalSettings
+      - stepNumber: 3
+        description: >-
+          Print each setting with the level it came from (this project, this machine, or the
+          default) and the flags that change it
+        type: return
+        outcome: shown
+      - stepNumber: 4
+        label: change
+        description: >-
+          Refuse a --by other than human or agent, an --agent-review or a --notify other than on or
+          off, a --review-gate other than warning, error or critical, and a --review-rounds that is
+          not a whole number of at least 1, naming the values
+        type: local
+      - stepNumber: 5
+        description: Change the settings at the machine level under --machine, else at this project's
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: configureApproval
+      - stepNumber: 6
+        description: >-
+          Print the settings now in force with their levels, and that a running agent session reads
+          them on its next call; under approver agent, that its locks read unratified until a human
+          locks the same design and that `wairon lock-check --require-human` holds them in CI
+        type: return
+        outcome: changed
+  - name: runClone
+    sourcePath: src/commands/clone-run.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the flags into a clone request: the id, the depth (interfaces or implementations,
+          default implementations), the language from --language, keepLinkage, and dryRun from
+          --report
+        type: local
+      - stepNumber: 2
+        description: Is the depth neither interfaces nor implementations?
+        type: branch
+        condition: '--depth names another value'
+        onTrueStep: 3
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Refuse, naming the two depths, before anything is read
+        type: throw
+        error: 'unknown depth: --depth takes interfaces or implementations'
+      - stepNumber: 4
+        description: >-
+          Read the active rule set; the codes of every rule that judges code become the request's
+          codeFindingCodes, so a clone without linkage drops its allows of code findings
+        type: call
+        targetComponent: cli_validator_adapter
+        targetMethod: listRules
+      - stepNumber: 5
+        description: >-
+          Clone this project into the destination, or under --report derive the plan alone. A
+          refusal raises a WaironError the portal prints, exiting 1, with nothing written in the
+          source or the destination
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: cloneProject
+      - stepNumber: 6
+        description: Was only the plan asked for?
+        type: branch
+        condition: '--report was given'
+        onTrueStep: 7
+        onFalseStep: 9
+      - stepNumber: 7
+        description: >-
+          Print the plan: the clone's id and clonedFrom, the depth with the rules.designDepth it
+          sets and each L1 it gives its own designDepth (with that depth), the language it is
+          realized in when it changes and each L1 language override that clears (with the language
+          it overrode), the implementations it would leave out, whether code linkage, the allows of
+          code findings and the debt register would go, the contained project members it would leave
+          out, the parts it would copy in, every relocation the plan holds, by field — members,
+          externals, extensions.packs path entries and catalogue — each from its old location to its
+          new one, and the implementations to review when the clone moves to another stack, each
+          with the libraries it reaches
+        type: local
+      - stepNumber: 8
+        description: Done; nothing was written in the source or the destination
+        type: return
+        outcome: reported
+      - stepNumber: 9
+        description: Bind the destination as the project root for the validation
+        type: local
+      - stepNumber: 10
+        description: Validate the new project with the owner's gate
+        type: call
+        targetComponent: cli_validator_adapter
+        targetMethod: validateProject
+      - stepNumber: 11
+        description: >-
+          Print what the clone did, read from the report — where it is, its id and clonedFrom, the
+          language it is realized in when it changed and the L1 language overrides cleared, the
+          roots it carries and the parts it copied in, what was dropped (implementations, code
+          linkage, allow evidence, allows of code findings, the debt register, locks) and the
+          project members it left out, what was relocated, the implementations to review when the
+          clone moves to another stack (each with the libraries it reaches), the backup path when
+          the import set an unauthored tree aside, and the staging directory when the commit could
+          not remove it — and then the findings, grouped by code, as the clone's to-do list: its
+          errors and warnings (a name the new language reserves and cannot escape among them,
+          RESERVED_IDENTIFIER), and, when the language changed, its RESERVED_IDENTIFIER_ESCAPED
+          notices too, the names its code now spells escaped, which the author may prefer to rename.
+          The findings never change the exit code: the clone was made
+        type: local
+      - stepNumber: 12
+        description: Done
+        type: return
+        outcome: cloned
+  - name: runOriginDiff
+    sourcePath: src/commands/origin-run.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the flags: --source when given, a folder resolved against the working directory or a
+          `hosted:<id>` location passed as written, and --fields
+        type: local
+      - stepNumber: 2
+        description: >-
+          Ask core for the bound clone's origin diff; a refusal (not a clone, no origin record)
+          raises a WaironError the portal prints, exiting 1
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: diffOrigin
+      - stepNumber: 3
+        description: >-
+          Print clonedFrom and the source folder read (with the id its project carries now when it
+          was renamed since the clone), or why it was not read and that only what moved in the clone
+          is listed; then each non-empty list with its specs by kind and id — diverged here, moved
+          at the source, removed at the source, moved on both sides (to reconcile by hand), added
+          here, removed here, added at the source, dropped by the depth — the count of unchanged
+          specs (labelled unchanged in the clone when the source was not read), and the
+          implementations listed for review with the libraries each reaches; with --fields, under
+          each moved spec its field changes from the source to the clone, each before and after
+          value whole
+        type: local
+      - stepNumber: 4
+        description: Done; nothing was written
+        type: return
+        outcome: diffed
+  - name: runStageCheck
+    sourcePath: src/commands/stages.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Ask the validator for the stage check of the checkout's HEAD, with --by (human when
+          omitted) and --search
+        type: call
+        targetComponent: cli_validator_adapter
+        targetMethod: stageCheck
+      - stepNumber: 2
+        description: >-
+          Print the report: the stage and commit, the release key, what held it below, each problem
+          with its fix, the .wai files a hotfix merge left over (to remove in the pull request), and
+          the impact note when the check judged one
+        type: local
+      - stepNumber: 3
+        description: Passed?
+        type: branch
+        condition: the check passed
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Exit zero
+        type: return
+        outcome: passed
+      - stepNumber: 5
+        description: >-
+          Exit non-zero so the job fails; branch protection (the check required, admin bypass off)
+          is what makes a failing check block the merge
+        type: return
+        outcome: failed
+  - name: runStageVersions
+    sourcePath: src/commands/stages.ts
+    narrative:
+      - stepNumber: 1
+        description: Is this checkout ATTACHED to a hosted project?
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: resolveTarget
+      - stepNumber: 2
+        description: Attached?
+        type: branch
+        condition: a hosted target resolved
+        onFalseStep: 5
+      - stepNumber: 3
+        description: Read the ATTACHED project's stages on the instance
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: stageVersionsAttached
+      - stepNumber: 4
+        description: Print them
+        type: return
+        outcome: printed
+      - stepNumber: 5
+        label: local
+        description: >-
+          Ask the validator for every stage with what it holds and all its versions, full true
+          (every version's tests recomputed)
+        type: call
+        targetComponent: cli_validator_adapter
+        targetMethod: stageVersions
+      - stepNumber: 6
+        description: >-
+          Print each stage with its branch, the version it holds and its versions newest first (key,
+          when, by), marking a version that fails its recomputed tests with its problems
+        type: return
+        outcome: printed
+  - name: runStagePrune
+    sourcePath: src/commands/stages.ts
+    narrative:
+      - stepNumber: 1
+        description: Is this checkout ATTACHED to a hosted project?
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: resolveTarget
+      - stepNumber: 2
+        description: Attached?
+        type: branch
+        condition: a hosted target resolved
+        onFalseStep: 5
+      - stepNumber: 3
+        description: Prune the ATTACHED project's stage on the instance
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: pruneAttached
+      - stepNumber: 4
+        description: Report the outcome verbatim
+        type: return
+        outcome: pruned or refused
+      - stepNumber: 5
+        label: local
+        description: Is the project a git checkout?
+        type: call
+        targetComponent: git_head_adapter
+        targetMethod: head
+      - stepNumber: 6
+        description: With git?
+        type: branch
+        condition: it is
+        onFalseStep: 8
+      - stepNumber: 7
+        description: 'Refuse: a version is a stage branch commit, and its history is git''s to keep or rewrite'
+        type: throw
+        error: git projects prune with git
+      - stepNumber: 8
+        description: Remove the versions
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: pruneStage
+      - stepNumber: 9
+        description: Print the numbers removed and each skipped
+        type: return
+        outcome: pruned
+  - name: runStageExport
+    sourcePath: src/commands/stages.ts
+    narrative:
+      - stepNumber: 1
+        description: Is this checkout ATTACHED to a hosted project?
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: resolveTarget
+      - stepNumber: 2
+        description: Attached?
+        type: branch
+        condition: a hosted target resolved
+        onFalseStep: 5
+      - stepNumber: 3
+        description: Export the ATTACHED project's version from the instance to the file
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: exportAttached
+      - stepNumber: 4
+        description: Print where it was written
+        type: return
+        outcome: exported from the instance
+      - stepNumber: 5
+        description: Is the project a git checkout?
+        type: call
+        targetComponent: git_head_adapter
+        targetMethod: head
+      - stepNumber: 6
+        description: With git?
+        type: branch
+        condition: it is
+        onFalseStep: 8
+      - stepNumber: 7
+        description: 'Refuse: a git version is its stage branch commit'
+        type: throw
+        error: with git a version is a commit
+      - stepNumber: 8
+        description: Write the version to the file
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: exportStageVersion
+      - stepNumber: 9
+        description: Print where it was written
+        type: return
+        outcome: exported
+  - name: runStageImport
+    sourcePath: src/commands/stages.ts
+    narrative:
+      - stepNumber: 1
+        description: Is this checkout ATTACHED to a hosted project?
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: resolveTarget
+      - stepNumber: 2
+        description: Attached?
+        type: branch
+        condition: a hosted target resolved
+        onFalseStep: 5
+      - stepNumber: 3
+        description: Put the version back into the ATTACHED project's stage store on the instance
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: importAttached
+      - stepNumber: 4
+        description: >-
+          Print the stage and number, and that `wairon promote <stage> --revert <n>` puts it back
+          into the stage
+        type: return
+        outcome: imported on the instance
+      - stepNumber: 5
+        description: Is the project a git checkout?
+        type: call
+        targetComponent: git_head_adapter
+        targetMethod: head
+      - stepNumber: 6
+        description: With git?
+        type: branch
+        condition: it is
+        onFalseStep: 8
+      - stepNumber: 7
+        description: 'Refuse: a git version is its stage branch commit'
+        type: throw
+        error: with git a version is a commit
+      - stepNumber: 8
+        description: Put the version back into its stage's folder
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: importStageVersion
+      - stepNumber: 9
+        description: >-
+          Print the stage and number, and that `wairon promote <stage> --revert <n>` puts it back
+          into the stage
+        type: return
+        outcome: imported
+  - name: runPromote
+    sourcePath: src/commands/stages.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Is this checkout ATTACHED to a hosted project? A hosted project's stages live in its
+          hosted stage store
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: resolveTarget
+      - stepNumber: 2
+        description: Attached?
+        type: branch
+        condition: a hosted target resolved
+        onFalseStep: 5
+      - stepNumber: 3
+        description: >-
+          Promote the ATTACHED project's stage on the instance (stage, --revert, --dry-run,
+          --reason, and --via as the agent, so an agent's promotion stays an agent's there; --search
+          is not used: the instance reads its own records)
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: promoteAttached
+      - stepNumber: 4
+        description: 'Report the outcome verbatim: a refusal is never printed as a promotion'
+        type: return
+        outcome: promoted, dry run or refused
+      - stepNumber: 5
+        label: local
+        description: Is the project a git checkout?
+        type: call
+        targetComponent: git_head_adapter
+        targetMethod: head
+      - stepNumber: 6
+        description: With git?
+        type: branch
+        condition: it is a git checkout
+        onFalseStep: 8
+      - stepNumber: 7
+        description: >-
+          Refuse, writing nothing: with git, promotion is a merge into the stage's branch through a
+          pull request, gated in CI with `wairon stage check <stage> --by human|agent`; wairon
+          writes nothing, it gates
+        type: throw
+        error: with git a stage is a branch
+      - stepNumber: 8
+        label: settings
+        description: 'Read the approval settings in force on this machine: who promotes follows them'
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: approvalSettings
+      - stepNumber: 9
+        description: 'Resolve who promotes: the git author identity, else user@host'
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: localApprover
+      - stepNumber: 10
+        description: >-
+          Carry out the gated promotion: the stage, --revert as the version, the promoter, --via,
+          --reason, --dry-run, requireHuman when the settings name a human approver, and --search
+        type: call
+        targetComponent: cli_validator_adapter
+        targetMethod: stagePromote
+      - stepNumber: 11
+        description: Refused?
+        type: branch
+        condition: the outcome carries a refusal
+        onFalseStep: 13
+      - stepNumber: 12
+        description: Refuse with the outcome's refusal and its fix (exit non-zero)
+        type: throw
+        error: the promotion is refused
+      - stepNumber: 13
+        label: held
+        description: Already released there?
+        type: branch
+        condition: the stage already holds the key (StagePromotion.held)
+        onFalseStep: 15
+      - stepNumber: 14
+        description: Print that the stage already holds this release, naming its version; nothing to do
+        type: return
+        outcome: nothing to do
+      - stepNumber: 15
+        label: only
+        description: Answered only?
+        type: branch
+        condition: the outcome answered only the dry run (PromotionOutcome.answeredOnly)
+        onFalseStep: 17
+      - stepNumber: 16
+        description: >-
+          Print the promotion that would be made, the impact note and why it was not written (for an
+          agent under approver human: a human runs `wairon promote <stage>`)
+        type: return
+        outcome: dry run
+      - stepNumber: 17
+        label: done
+        description: >-
+          Print the stage, the version it holds now and the one it replaced, who promoted it, and
+          the impact note
+        type: return
+        outcome: promoted
+  - name: runCheckpoint
+    sourcePath: src/commands/history.ts
+    narrative:
+      - stepNumber: 1
+        description: Is this checkout ATTACHED to a hosted project?
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: resolveTarget
+      - stepNumber: 2
+        description: Attached?
+        type: branch
+        condition: a hosted target resolved
+        onFalseStep: 5
+      - stepNumber: 3
+        description: >-
+          Take the checkpoint of the ATTACHED project on the instance, passing --via on as the agent
+          running it
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: checkpointAttached
+      - stepNumber: 4
+        description: Report the outcome verbatim
+        type: return
+        outcome: taken or refused
+      - stepNumber: 5
+        description: 'Resolve who takes it: the git author identity, else user@host'
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: localApprover
+      - stepNumber: 6
+        description: >-
+          Take the checkpoint with that identity as who took it and --via as the agent (with git it
+          refuses, naming that a checkpoint is a commit)
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: takeCheckpoint
+      - stepNumber: 7
+        description: Print the checkpoint, the projects it holds and the names the cap dropped
+        type: return
+        outcome: taken
+  - name: runCheckpointList
+    sourcePath: src/commands/history.ts
+    narrative:
+      - stepNumber: 1
+        description: Is this checkout ATTACHED to a hosted project?
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: resolveTarget
+      - stepNumber: 2
+        description: Attached?
+        type: branch
+        condition: a hosted target resolved
+        onFalseStep: 5
+      - stepNumber: 3
+        description: List the ATTACHED project's checkpoints on the instance
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: checkpointsAttached
+      - stepNumber: 4
+        description: Print them verbatim
+        type: return
+        outcome: listed
+      - stepNumber: 5
+        description: Read the checkpoints
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: listCheckpoints
+      - stepNumber: 6
+        description: 'Print each, newest first: name, when, by whom, kept, its projects; or that there are none'
+        type: return
+        outcome: listed
+  - name: runCheckpointRemove
+    sourcePath: src/commands/history.ts
+    narrative:
+      - stepNumber: 1
+        description: Is this checkout ATTACHED to a hosted project?
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: resolveTarget
+      - stepNumber: 2
+        description: Attached?
+        type: branch
+        condition: a hosted target resolved
+        onFalseStep: 5
+      - stepNumber: 3
+        description: >-
+          Remove the checkpoint of the ATTACHED project on the instance, passing --via on as the
+          agent running it
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: removeCheckpointAttached
+      - stepNumber: 4
+        description: Report the outcome verbatim
+        type: return
+        outcome: removed or refused
+      - stepNumber: 5
+        description: 'Resolve who removes it: the git author identity, else user@host'
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: localApprover
+      - stepNumber: 6
+        description: >-
+          Remove it with that identity and --via as the agent (no such checkpoint refuses, naming
+          the ones there are)
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: removeCheckpoint
+      - stepNumber: 7
+        description: Print the checkpoint removed
+        type: return
+        outcome: removed
+  - name: runReset
+    sourcePath: src/commands/history.ts
+    narrative:
+      - stepNumber: 1
+        description: Is this checkout ATTACHED to a hosted project?
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: resolveTarget
+      - stepNumber: 2
+        description: Attached?
+        type: branch
+        condition: a hosted target resolved
+        onFalseStep: 5
+      - stepNumber: 3
+        description: Reset the ATTACHED project's dev on the instance, passing --via on as the agent running it
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: resetAttached
+      - stepNumber: 4
+        description: >-
+          Report the outcome as the local reset prints it (a dry run's changes per project
+          included): a refusal is never printed as a reset (exit non-zero)
+        type: return
+        outcome: reset or refused
+      - stepNumber: 5
+        description: 'Resolve who resets: the git author identity, else user@host'
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: localApprover
+      - stepNumber: 6
+        description: >-
+          Reset dev with the source, --discard and --dry-run, that identity as who reset and --via
+          as the agent (with git it refuses naming the hotfix-branch flow; every refusal names its
+          fix and exits non-zero)
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: resetDev
+      - stepNumber: 7
+        description: >-
+          Print what each project was, or would be, reset to, and whether changes no checkpoint held
+          were discarded; on a dry run also each project's changes: the specs the reset would add,
+          change, remove and move, by path
+        type: return
+        outcome: reset
 lint:
   allow:
-    - code: EXCESSIVE_NARRATIVE_STEPS
-      reason: >-
-        runPack is the `wairon pack` family's action dispatcher: a flat twelve-arm if-chain in
-        src/cli/runner.ts, one adapter call per subcommand, cognitive score 1. Its 26 steps are two
-        per subcommand (the call and its return) plus the switch and the unknown-action refusal, so
-        the count tracks how many subcommands `pack` has, not what the method does — the same shape
-        sits at every size in this runner: runPacks (8), runAgent (9), runSurface (12), runRemote
-        (14). There is no seam to split on: all twelve arms call one module (src/commands/packs.ts),
-        and every `pack` subcommand's endpoint dispatches to runPack directly, so scope-based
-        sub-dispatchers would be invented here rather than named in the code. Adding a pack
-        subcommand adds two steps, which is the point.
     - code: PARAM_TYPE_MISMATCH
       at: runMcpInstall
       covers:
@@ -4521,11 +5561,92 @@ lint:
         them one-to-one onto mcp_install_options (hostedUrl, hostedProject, hostedToken) before the
         command adapter runs — the CLI counterpart of a router unpacking a request, with the flag
         names as the wire names.
+      evidence:
+        - >-
+          src/cli/runner.ts:442 mcpInstallCommand takes an inline opts object {global, configDir,
+          backend, hosted, project, token}; src/cli/program.ts:578 passes it as the commander
+          .action handler.
+        - >-
+          src/cli/runner.ts:456-462 calls runMcpInstall with hostedUrl: opts.hosted, hostedProject:
+          opts.project, hostedToken (from opts.token or the stored credential).
     - code: HIDDEN_STATE
       reason: >-
         src/commands/host.ts holds the dev commands' capture guard: a process-local flag set while
         one handed command's console output is captured and cleared when it ends, so two runs never
         interleave their output. No domain state: nothing to store, list or recover.
+      evidence:
+        - >-
+          src/commands/host.ts:403 `let capturing = false`; :411 throws 'another command is running'
+          if set, :412 sets it, :440 clears it (in the end of the run).
+        - 'grep capturing in src/commands/host.ts: only that guard; it holds no domain data.'
+    - code: EXCESSIVE_NARRATIVE_STEPS
+      at: runPack
+      reason: >-
+        runPack is the `wairon pack` family's action dispatcher: a flat fourteen-arm switch in
+        src/cli/runner.ts, one adapter call per subcommand. Its steps are two per subcommand (the
+        call and its return) plus the switch and the unknown-action refusal, so the count tracks how
+        many subcommands `pack` has, not what the method does — the same shape sits at every size in
+        this runner: runAgent (10), runSurface (13), runRemote (15). There is no seam to split on:
+        every arm calls one module (src/commands/packs.ts), and every `pack` subcommand's endpoint
+        dispatches to runPack directly, so scope-based sub-dispatchers would be invented here rather
+        than named in the code. Adding a pack subcommand adds two steps, which is the point.
+      evidence:
+        - >-
+          runPack narrative: 30 steps = 1 switch with 14 case values (init, build, add, list,
+          remove, install, uninstall, which, use, unuse, bundle, sync, impact, publish), 14 calls,
+          14 returns, 1 throw
+        - 'sibling dispatchers in cli_runner_impl: runAgent 10 steps, runSurface 13, runRemote 15'
+    - code: EXCESSIVE_NARRATIVE_STEPS
+      at: runHostPacks
+      reason: >-
+        runHostPacks is the `wairon host packs` action dispatcher, the same shape as runPack: a
+        switch over list, install and remove, each with a project arm and an instance arm, one host
+        adapter call each. The project arms of install and remove add the preview-and-confirm step a
+        pack change asks for (measure the impact, print it, ask, or skip the question on an
+        unattended run). The count is three actions times two scopes plus that confirmation, not a
+        job to split: each arm is one call and its return.
+      evidence:
+        - >-
+          runHostPacks narrative: 29 steps (9 calls, 7 branches, 8 returns, 3 locals, 1 switch, 1
+          throw); switch over list, install, remove at step 2
+        - >-
+          install (steps 8-18) and remove (steps 19-28) each hold a project arm with preview call
+          (11 / 21), printed impact plus ask (12 / 22), confirm branch (13 / 23) and an instance arm
+          (17 / 27); list is steps 3-7
+    - code: EXCESSIVE_NARRATIVE_STEPS
+      at: runInit
+      reason: >-
+        runInit is two paths of one command: a folder a parent project binds becomes that parent's
+        member (refuse, ask, or create it from the parent's root), and any other folder gets the
+        bootstrap. The bootstrap's steps are one call each for what init writes — the .wai
+        structure, the configuration with its default packs, the context files, the L0 system spec,
+        the skills, the MCP registration and the guides — each through the adapter that owns that
+        file. The count tracks how many artifacts a new project gets; folding the calls into prose
+        would hide the adapter hops the narrative exists to show.
+      evidence:
+        - 'runInit narrative: 29 steps (15 calls, 5 branches, 4 returns, 4 locals, 1 throw)'
+        - >-
+          Bootstrap path steps 15-29: one adapter call each for the .wai structure (local, 15),
+          configuration (19-20), context files (21), L0 system spec (22), skills (23), MCP
+          registration (24), guides (25-28), then the report (29); member path is steps 4-14
+    - code: EXCESSIVE_NARRATIVE_STEPS
+      at: runDoctor
+      reason: >-
+        runDoctor is the command's two passes in order: with --fix, the repairs (unfinished
+        migrations, context, skills, guides, the three stored-form repairs, group folders, each
+        member below the root, the MCP registrations inside and outside the project), then the
+        report, one check per step (configuration, major, transactions, write lock, spec tree, the
+        three repair plans, generated files, skills, lock state, packs, leftover baselines, plugins,
+        the MCP server). Every repair and check is one call on the adapter that owns it, so the
+        count is the number of things doctor checks and repairs; folding them into prose would hide
+        the adapter hops, and each new check adds a step, which is the point.
+      evidence:
+        - 'runDoctor narrative: 81 steps (62 calls, 8 locals, 7 branches, 2 returns, 1 loop, 1 jump)'
+        - >-
+          Repairs are steps 1-50 (migration recover, context, skills, guides, 5 stored-form repairs,
+          allow relocation, group folders, per-member loop 24-40, MCP registrations); the report is
+          steps 51-81, one check per step (config, major, transactions, write lock, spec tree, 5
+          repair plans, generated files, skills, lock, packs, baselines, plugins, MCP)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-11-15T02:15:14.380Z'
+updatedAt: '2026-12-23T20:20:51.282Z'

@@ -1,0 +1,15 @@
+kind: signature
+id: review_notices_update
+name: ReviewNoticesUpdate
+description: What the notices read fresh under the write lock become; one that throws writes nothing.
+subsystem: sdd_host
+fields: []
+methods: []
+sourcePath: src/server/review-notices.ts
+params:
+  - name: notices
+    type: list<ReviewNotice>
+    description: The notices as stored, expired ones already dropped
+returns: list<ReviewNotice>
+createdAt: '2026-12-21T22:54:38.198Z'
+updatedAt: '2026-12-21T22:54:38.809Z'

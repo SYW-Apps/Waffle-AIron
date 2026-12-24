@@ -19,18 +19,19 @@ import {
   DESIGN_FORMAT,
   DESIGN_FORMAT_VERSION,
   canonicalTypeText,
-  effectiveDetail,
+  statesCalls,
   effectiveProjectId,
   parseTypeExpression,
   qualifiedTypeId,
-  technologyName,
   typeMatchesRef,
+  typeVocabulary,
   type BoundaryItem,
   type ComponentSpec,
   type DesignApproval,
   type DesignComponent,
   type DesignDependency,
   type DesignExport,
+  type DesignExternalSystem,
   type DesignExportEntry,
   type DesignImplementation,
   type DesignInterface,
@@ -42,7 +43,7 @@ import {
   type DesignTypeGroup,
   type DesignTypeRef,
   type ExternalBinding,
-  type ExternalsLock,
+  type PinnedExternal,
   type GroupSpec,
   type ImplementationSpec,
   type ProjectFamily,
@@ -59,6 +60,7 @@ import {
 } from '../models/index.js';
 import {
   loadSystemSpec,
+  readCatalogue,
   loadSubsystemSpecs,
   loadComponentSpecs,
   loadInterfaceSpecs,
@@ -71,10 +73,9 @@ import {
   resolveExternals,
   computeStateId,
   projectFamily,
+  // The pinned inputs, as the one reference resolver decides them: each dependency's pinned digest.
+  pinnedInputs,
 } from './adapters/surfaces-core.js';
-// externals_repository: the pinned digest of each dependency (the externals lock).
-import { externalsRepository } from './externals.js';
-import { ownGet } from '../utils/own.js';
 
 /** Refusal raised when the tree has no L0 to export (`no-system`). */
 export class NoSystemSpecError extends Error {
@@ -270,10 +271,10 @@ function projectSection(system: SystemSpec, table: ResolvedExport[], keys: KeyTa
   };
 }
 
-/** Step 23: one externals binding as a DesignDependency, with the digest its lock entry pins. */
-function dependency(binding: ExternalBinding, lock: ExternalsLock | null, used: ReadonlyMap<string, ReadonlySet<string>>): DesignDependency {
+/** Step 23: one externals binding as a DesignDependency, with the digest its pin holds. */
+function dependency(binding: ExternalBinding, digests: ReadonlyMap<string, string>, used: ReadonlyMap<string, ReadonlySet<string>>): DesignDependency {
   const alias = binding.external.alias;
-  const digest = ownGet(lock?.externals, alias)?.digest;
+  const digest = digests.get(alias);
   return {
     alias,
     projectId: binding.external.project,
@@ -284,8 +285,8 @@ function dependency(binding: ExternalBinding, lock: ExternalsLock | null, used: 
 }
 
 /** Step 23: one direct project member not among the externals, as a DesignDependency (role member). */
-function memberDependency(member: MemberPublicNames, lock: ExternalsLock | null, used: ReadonlyMap<string, ReadonlySet<string>>): DesignDependency {
-  const digest = ownGet(lock?.externals, member.alias)?.digest;
+function memberDependency(member: MemberPublicNames, digests: ReadonlyMap<string, string>, used: ReadonlyMap<string, ReadonlySet<string>>): DesignDependency {
+  const digest = digests.get(member.alias);
   return {
     alias: member.alias,
     projectId: member.projectId,
@@ -298,8 +299,8 @@ function memberDependency(member: MemberPublicNames, lock: ExternalsLock | null,
 
 /**
  * Steps 14-16: the bound project's direct project members — each node of the
- * graph whose parent is the bound root, an in-tree subdirectory member and a
- * legacy mount included (a part is no node: its subsystems are this
+ * graph whose parent is the bound root, an in-tree subdirectory member
+ * included (a part is no node: its subsystems are this
  * project's own) — each with its L0 table's bound keys mapped to
  * `alias::publicName`.
  */
@@ -346,6 +347,7 @@ function subsystemSection(s: SubsystemSpec, table: ResolvedExport[], keys: KeyTa
     lifecycle: (s.lifecycle ?? []).map((l) => ({ ...l, component: keys.componentRef(l.component) })),
     exports: exportRows(table, keys),
     trustedLinks: s.trustedLinks.map((t) => t.subsystem),
+    ...(s.group !== undefined && s.group !== '' ? { group: s.group } : {}),
     ...(s.ext !== undefined ? { ext: s.ext } : {}),
   };
 }
@@ -358,8 +360,10 @@ function componentSection(c: ComponentSpec, keys: KeyTable): DesignComponent {
     description: c.description,
     status: c.status,
     subsystem: c.subsystem,
+    ...(c.group !== undefined && c.group !== '' ? { group: c.group } : {}),
     stereotype: c.componentType,
     ...(c.variant !== undefined ? { variant: c.variant } : {}),
+    ...(c.abstract === true ? { abstract: true } : {}),
     ...(c.dependencyClass !== undefined ? { dependencyClass: c.dependencyClass } : {}),
     ...(c.durability !== undefined ? { durability: c.durability } : {}),
     ...(c.transport !== undefined ? { transport: c.transport } : {}),
@@ -420,6 +424,8 @@ function interfaceSection(intf: InterfaceSpec, keys: KeyTable, owner?: string): 
     description: intf.description,
     status: intf.status,
     methods: intf.methods.map((m) => contractMethod(intf, m, keys, owner)),
+    ...(intf.implements !== undefined && intf.implements.length > 0 ? { implements: intf.implements.map((e) => keys.componentRef(e)) } : {}),
+    ...(intf.omits !== undefined && intf.omits.length > 0 ? { omits: intf.omits.map((o) => ({ method: o.method, reason: o.reason })) } : {}),
     formerly: [...(intf.previousIds ?? [])],
     ...(intf.ext !== undefined ? { ext: intf.ext } : {}),
   };
@@ -453,12 +459,10 @@ function implementationSection(
   keys: KeyTable,
 ): DesignImplementation {
   const methods: DesignMethodBody[] = impl.methods.map((m) => {
-    const resolved = effectiveDetail(m, impl, component);
     return {
       method: `${impl.contract}.${m.name}`,
-      detail: resolved.level,
-      // Stated detail is binding; unstated, the level is the component type's default and what the method calls beyond its narrative is open.
-      detailStated: resolved.explicit || (m.calls?.length ?? 0) > 0,
+      // Written steps or declared calls bind: they are the whole list. With neither the method is open.
+      binding: statesCalls(m),
       ...(m.intent !== undefined ? { intent: m.intent } : {}),
       calls: (m.calls ?? []).map((c) => callKey(c, keys)),
       narrative: m.narrative.map((s) => stepWithKeys(s, keys)),
@@ -471,7 +475,7 @@ function implementationSection(
     name: impl.name,
     description: impl.description,
     status: impl.status,
-    technologies: (impl.technologies ?? []).map(technologyName),
+    reaches: [...(impl.reaches ?? [])],
     ...(impl.sourcePath !== undefined ? { sourcePath: impl.sourcePath } : {}),
     methods,
     formerly: [...(impl.previousIds ?? [])],
@@ -498,6 +502,7 @@ function typeSection(t: TypeSpec, keys: KeyTable): DesignType {
       // The field's rename trace, only when it was renamed: an export of a
       // never-renamed field reads exactly as before.
       ...(f.previousNames && f.previousNames.length > 0 ? { formerly: [...f.previousNames] } : {}),
+      ...(f.when && f.when.length > 0 ? { when: [...f.when] } : {}),
     })),
     methods: t.methods.map((m) => ({
       key: `${key}.${m.name}`,
@@ -513,6 +518,8 @@ function typeSection(t: TypeSpec, keys: KeyTable): DesignType {
     ...(t.kind === 'signature' && t.returns !== undefined ? { returns: typeRef(t.returns, 'signature-returns', keys, owner) } : {}),
     values: (t.values ?? []).map((v) => ({ ...v })),
     ...(t.holds !== undefined ? { holds: t.holds } : {}),
+    ...(t.wire !== undefined ? { wire: { ...t.wire } } : {}),
+    ...(t.discriminator !== undefined ? { discriminator: t.discriminator } : {}),
     invariants: (t.invariants ?? []).map((i) => ({ ...i })),
     ...(t.componentClass !== undefined ? { componentClass: keys.componentRef(t.componentClass) } : {}),
     ...(t.database !== undefined ? { database: t.database } : {}),
@@ -524,7 +531,7 @@ function typeSection(t: TypeSpec, keys: KeyTable): DesignType {
   };
 }
 
-/** One type group as DesignTypeGroup: layout only, its parent named by key. */
+/** One group as DesignTypeGroup: what it holds and why, its parent named by key. */
 function typeGroupSection(g: GroupSpec): DesignTypeGroup {
   return {
     key: g.id,
@@ -532,6 +539,9 @@ function typeGroupSection(g: GroupSpec): DesignTypeGroup {
     ...(g.description !== undefined ? { description: g.description } : {}),
     ...(g.parent !== undefined ? { parent: g.parent } : {}),
     ...(g.subsystem !== undefined ? { subsystem: g.subsystem } : {}),
+    holds: g.holds ?? 'types',
+    ...(g.intent !== undefined ? { intent: g.intent } : {}),
+    ...(g.responsibility !== undefined ? { responsibility: g.responsibility } : {}),
   };
 }
 
@@ -560,26 +570,28 @@ function projectIdOf(system: SystemSpec): string {
   }
 }
 
-/** The externals lock, for each dependency's pinned digest; one that is absent or cannot be read pins nothing. */
-function readLockOrNull(): ExternalsLock | null {
-  try {
-    return externalsRepository.readLock();
-  } catch {
-    return null;
-  }
+/**
+ * Each pinned dependency's digest, from the pinned inputs: an alias holding no
+ * pin (never pinned, or its snapshot file missing or unreadable) has none, as
+ * the gate calls it unpinned.
+ */
+function pinnedDigests(pinned: PinnedExternal[]): Map<string, string> {
+  const digests = new Map<string, string>();
+  for (const p of pinned) if (p.entry && p.snapshot && !p.problem) digests.set(p.alias, p.entry.digest);
+  return digests;
 }
 
 /** The dependency list: each externals binding, then each direct member not among them, sorted by alias. */
 function composeDependencies(
   bindings: ExternalBinding[],
   members: MemberPublicNames[],
-  lock: ExternalsLock | null,
+  digests: ReadonlyMap<string, string>,
   used: ReadonlyMap<string, ReadonlySet<string>>,
 ): DesignDependency[] {
   const externalAliases = new Set(bindings.map((b) => b.external.alias));
   return [
-    ...bindings.map((b) => dependency(b, lock, used)),
-    ...members.filter((m) => !externalAliases.has(m.alias)).map((m) => memberDependency(m, lock, used)),
+    ...bindings.map((b) => dependency(b, digests, used)),
+    ...members.filter((m) => !externalAliases.has(m.alias)).map((m) => memberDependency(m, digests, used)),
   ].sort((a, b) => compareOrdinal(a.alias, b.alias));
 }
 
@@ -593,14 +605,21 @@ function foldUsedNames(listed: DesignDependency[], used: ReadonlyMap<string, Rea
 
 /**
  * idesign_exporter.dependencies — the project's dependencies as the export lists
- * them, sorted by alias: each externals binding bound to the digest the externals
- * lock pins for it, then each direct project member with the public names it
+ * them, sorted by alias: each externals binding bound to the digest its pin
+ * holds (the pinned inputs, lock-gated), then each direct project member with the public names it
  * publishes. Read-only; no other section of the export depends on it. The names
  * are the ones the project graph and the externals usage report; exportDesign
  * additionally folds in the names its own projection wrote.
  */
 export function dependencies(): DesignDependency[] {
-  return composeDependencies(resolveExternals(), directMembers(projectFamily()), readLockOrNull(), new Map());
+  // Step 1: the externals, each bound to its producer.
+  const bindings = resolveExternals();
+  // Steps 2-4: the direct project members, with the names each publishes.
+  const members = directMembers(projectFamily());
+  // Step 5: the pinned inputs, for each dependency's pinned digest.
+  const digests = pinnedDigests(pinnedInputs());
+  // Steps 6-7: the dependency list.
+  return composeDependencies(bindings, members, digests, new Map());
 }
 
 /**
@@ -620,7 +639,7 @@ export function exportDesign(approval?: DesignApproval): DesignExport {
   const interfaces = loadInterfaceSpecs().filter(isOwn);
   const implementations = loadImplementationSpecs().filter(isOwn);
   const types = loadTypeSpecs().filter(isOwn);
-  // Step 9: the type groups, the layout tree the types sit in.
+  // Step 9: the groups of every kind, the namespace tree the members sit in.
   const groups = loadGroupSpecs().filter(isOwn);
 
   // Steps 9-11: the resolved project table and each subsystem's own.
@@ -665,7 +684,7 @@ export function exportDesign(approval?: DesignApproval): DesignExport {
   const typeSections = types.map((t) => typeSection(t, keys)).sort(byKey);
   // Step 13: the dependency section, with the public names the projection above wrote.
   const dependencySection = foldUsedNames(dependencies(), keys.used);
-  const typeGroups = groups.map(typeGroupSection).sort(byKey);
+  const groupSections = groups.map(typeGroupSection).sort(byKey);
 
   const design: DesignExport = {
     format: DESIGN_FORMAT,
@@ -679,7 +698,13 @@ export function exportDesign(approval?: DesignApproval): DesignExport {
     interfaces: interfaceSections,
     implementations: implementationSections,
     types: typeSections,
-    ...(typeGroups.length > 0 ? { typeGroups } : {}),
+    ...(groupSections.length > 0 ? { groups: groupSections } : {}),
+    // Step 20: the grammar's reading table, from the grammar the positions were parsed with.
+    typeVocabulary: typeVocabulary(),
+    // Step 21: the catalogue of external systems as it reads now, ordered by id.
+    externalSystems: readCatalogue().entries
+      .map((entry): DesignExternalSystem => ({ ...entry, ...(entry.versions ? { versions: entry.versions.map((v) => ({ ...v })) } : {}) }))
+      .sort((a, b) => compareOrdinal(a.id, b.id)),
   };
 
   // Steps 24-25: what is left out was never projected; sorted keys throughout, and the export.

@@ -1,0 +1,17 @@
+id: web_session_repository
+name: Web Session Repository
+description: >-
+  Facade for durable browser-session state. Coordinates the private store and read index while
+  exposing a single dependency target to the authentication component and web orchestrators. Every
+  method is pure 1:1 forwarding — reads go to the index, writes go to the store; no logic lives
+  here.
+subsystem: sdd_host
+group: host_identity
+componentType: Repository
+owns:
+  - web_session_store
+  - web_session_index
+dependsOn: []
+status: complete
+createdAt: '2026-07-11T11:31:39.009Z'
+updatedAt: '2026-12-23T20:53:42.080Z'

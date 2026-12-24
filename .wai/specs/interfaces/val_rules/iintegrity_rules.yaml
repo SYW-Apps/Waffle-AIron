@@ -1,0 +1,1286 @@
+id: iintegrity_rules
+name: Integrity Rules Interface
+description: >-
+  One method per rule, named after it, in run order. Each takes the run's RuleContext, reports
+  through its addIssue, and declares the codes it reports as findings. These rules judge whether the
+  spec tree holds together: references, the namespace grammar, the project's identity, the writer
+  round-trip, published surfaces, export tables and lint allows.
+component: integrity_rules
+methods:
+  - name: hierarchyIntegrity
+    description: >-
+      Rule hierarchy-integrity. Every subsystem references the system, every component an existing
+      subsystem, every interface an existing component, and every implementation an existing
+      interface contract. Draft/design specs are reported informationally.
+    signature: 'hierarchyIntegrity(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: DRAFT_SUBSYSTEM_WARNING
+        severity: warning
+        summary: Subsystem is in draft/design status
+      - code: DRAFT_COMPONENT_WARNING
+        severity: warning
+        summary: Component is in draft/design status
+      - code: ORPHANED_SUBSYSTEM
+        severity: warning
+        summary: Subsystem does not reference the L0 system
+      - code: INVALID_SUBSYSTEM_REFERENCE
+        severity: error
+        summary: Reference to a non-existent subsystem
+      - code: INVALID_COMPONENT_REFERENCE
+        severity: error
+        summary: Interface references a non-existent component
+      - code: INVALID_INTERFACE_REFERENCE
+        severity: error
+        summary: Implementation references a non-existent interface contract
+  - name: reservedIdSegments
+    description: >-
+      Rule reserved-id-segments. No segment of a spec id may be the reserved namespace keyword
+      "super" — the :: grammar consumes it as a namespace hop, so a stored reference to such an id
+      resolves to a different spec.
+    signature: 'reservedIdSegments(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: RESERVED_ID_SEGMENT
+        severity: error
+        summary: Id uses the reserved namespace keyword "super"
+  - name: roundtripSerialization
+    description: >-
+      Rule roundtrip-serialization. Every loaded spec must re-serialize through the exact writer
+      pipeline (same relativization, same schema, no I/O) — validate must predict every refusal that
+      lock's status promotion or any later save would otherwise raise mid-write.
+    signature: 'roundtripSerialization(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: ROUNDTRIP_SERIALIZATION
+        severity: error
+        summary: Spec cannot be re-serialized through the writer schema (any save or lock would refuse it)
+  - name: typeDeclarations
+    description: >-
+      Rule type-declarations. A type owned by a subsystem must reference an existing one, and a type
+      declaring neither fields nor methods (nor, for an enum, values, nor, for a signature type,
+      returns, nor, for a named scalar, the primitive it holds) is a placeholder that can inform
+      neither implementers nor the ERD.
+    signature: 'typeDeclarations(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: INVALID_SUBSYSTEM_REFERENCE
+        severity: error
+        summary: Type references a non-existent owning subsystem
+      - code: HOLLOW_TYPE
+        severity: warning
+        summary: >-
+          Type declares no fields and no methods — a placeholder that informs neither implementers
+          nor the ERD
+  - name: fieldTypeReferences
+    description: >-
+      Rule field-type-references. Every type identifier a type field's declared type names must
+      resolve to a builtin or a defined entity/value-object type — the type's own generic parameters
+      are not field references.
+    signature: 'fieldTypeReferences(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: UNDEFINED_TYPE_REFERENCE
+        severity: error
+        summary: Reference to a type that is not defined anywhere
+  - name: signatureTypeReferences
+    description: >-
+      Rule signature-type-references. Every type identifier a method signature names must resolve to
+      a builtin, a generic parameter in scope on the interface or the method, or a defined type: an
+      interface method's params and returns, a type method's params when it has them, and a
+      signature type's params and returns. A method that takes its signature from a source is
+      skipped — its params are its source's, judged once where the source declares them.
+    signature: 'signatureTypeReferences(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: UNDEFINED_TYPE_REFERENCE
+        severity: error
+        summary: Reference to a type that is not defined anywhere
+  - name: publicSurfaceBinding
+    description: >-
+      Rule public-surface-binding. Every declared publicInterface names a backing component, that
+      component exists, and the subsystem owns it — a subsystem may only publish its own components.
+      A published component that is not a Portal is reported: nothing can use it, since a hop from
+      another subsystem enters through a published Portal and another project consumes only a
+      Portal's verbs — except an Adapter its subsystem publishes as shared, which every subsystem of
+      the project may call directly, and which public-surface-shared judges, and an extension point
+      published with role implement, an Adapter or an abstract component whose realization consumers
+      supply rather than call.
+    signature: 'publicSurfaceBinding(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: PUBLIC_INTERFACE_UNBOUND
+        severity: error
+        summary: Public interface with no backing component
+      - code: PUBLIC_INTERFACE_INVALID_COMPONENT
+        severity: error
+        summary: Public interface references a non-existent component
+      - code: PUBLIC_INTERFACE_FOREIGN_COMPONENT
+        severity: error
+        summary: Subsystem publishing a component it does not own
+      - code: PUBLIC_INTERFACE_NOT_PORTAL
+        severity: warning
+        summary: Subsystem publishing a component that is not a Portal, which nothing can use
+  - name: publicSurfaceBoundContract
+    description: >-
+      Rule public-surface-bound-contract. A publicInterface entry that binds an L3 interface must
+      bind one that exists and that belongs to the component the entry publishes.
+    signature: 'publicSurfaceBoundContract(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: PUBLIC_INTERFACE_INVALID_INTERFACE
+        severity: error
+        summary: Bound L3 interface missing or belonging to another component
+  - name: lintAllows
+    description: >-
+      Rule lint-allows. Per-spec lint suppressions (lint.allow) must name real issue codes and
+      actually suppress a finding — unknown codes and stale allows are flagged. An allow covers
+      exactly the occurrence it names: a finding that reports a site is silenced only by an allow
+      whose `at` is that site, a finding that reports none only by an allow that names none, and an
+      aggregating finding only by an allow whose `covers` lists every unit it reports — a unit
+      nobody listed is named back as new instead of inheriting a decision taken about its
+      neighbours. So a coarse allow left on a rule that names sites, and an allow whose site the run
+      no longer reports, are both UNUSED_LINT_ALLOW, and the finding names the sites that did fire,
+      leading with what to do. A finding a wairon release moved to another code keeps its site (the
+      findings contract): when a code whose catalogue entry declares a recode transition from the
+      allowed code (recodedFrom) fires at the allow's site, the finding says to retarget the allow
+      to that code, keeping its reason, and that `wairon doctor --fix` retargets it — only declared
+      transitions are paired, never two codes that merely fire at one site. An allow whose code
+      could not be judged at its site is UNJUDGED_LINT_ALLOW, a notice: keep it until the code is
+      judged there again, never remove it. A code is not judged at a site when a code its catalogue
+      entry names in unjudgedBy fires there (a type position that does not parse cannot be judged
+      neutral), when the depth gate skips it at the spec's effective design depth (UNUSED_METHOD
+      needs implementations), or when it is judged only from narratives (judgedFromNarratives) and
+      the spec's component has no implementation with narrative steps — so a design cut back to its
+      contracts keeps its decisions for when it is taken deeper again. A component's allow of
+      UNUSED_METHOD is one left behind when wairon 6.0.0 moved that code onto the contract, at the
+      method: its finding says to move it to the contract, naming the contracts and the methods that
+      fire there, and that `wairon doctor --fix` moves it — never to remove it, since its reason is
+      a decision still wanted. When none of those methods fires because the component is itself
+      unreached (UNUSED_COMPONENT reports an unreached component once and never its methods), the
+      finding says so: model the component's caller, or retarget the allow to UNUSED_COMPONENT with
+      its reason — and when an allow of UNUSED_COMPONENT on the component already covers that
+      finding, that the UNUSED_METHOD allow adds nothing and can go. Allows silence warnings and
+      notices; errors always surface — so an allow naming a code that is an error on its spec (it
+      fired there as one, or its resolved severity is error) covers nothing, and the finding says
+      plainly that an error cannot be allowed rather than that the code never fired. A code the
+      family run judges over every member (network_arbiter.familyCodes, ENTRY_UNPROVEN among them)
+      is a known code on any spec, and an allow of one this gate saw no finding of is the family
+      run's to judge stale, not this gate's. A code a rule has retired is not unknown: an allow of
+      one is RETIRED_LINT_ALLOW_CODE, a notice, so a project upgraded across the retirement keeps
+      passing --ci while it is told to remove the allow. An allow that states a `while` (a proven
+      shortcut, lint_allow.while) must name only measures its code declares (rule_code.measures),
+      each with a limit from zero to that measure's cap: an allow of a code that declares none, a
+      measure the code does not declare, or a limit past the cap is LINT_ALLOW_CONDITION_INVALID,
+      and covers nothing until it is corrected — a shortcut is proven by the rule's own measures,
+      never by a number the author picked. An allow whose condition stopped holding is not reported
+      here: its finding fires again, naming the measure that grew (rule_context.addIssue).
+    signature: 'lintAllows(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: UNKNOWN_LINT_ALLOW_CODE
+        severity: warning
+        summary: lint.allow names an issue code no registered rule emits
+      - code: UNUSED_LINT_ALLOW
+        severity: warning
+        summary: >-
+          lint.allow entry covers nothing this run — the code never fired, it fired at sites this
+          allow does not name, it was recoded to another code at the same site, or it is an error,
+          which no allow can cover
+      - code: RETIRED_LINT_ALLOW_CODE
+        severity: notice
+        summary: >-
+          lint.allow names a code a rule has retired: the finding is no longer reported, so the
+          allow can be removed
+      - code: UNJUDGED_LINT_ALLOW
+        severity: notice
+        summary: >-
+          lint.allow names a code that could not be judged at its site this run — a finding that
+          blocks it fires there, the design depth in force skips it, or it is judged from narratives
+          the component does not have: keep the allow until the code is judged there again
+      - code: LINT_ALLOW_CONDITION_INVALID
+        severity: warning
+        summary: >-
+          lint.allow states a `while` its code cannot prove: the code declares no measures, the
+          allow names a measure the code does not declare, or a limit below zero or past the
+          measure's cap; such an allow covers nothing
+  - name: publicSurfaceConsumers
+    description: >-
+      Rule public-surface-consumers. Every subsystem a published surface names as its consumer must
+      exist in the tree. A consumers list restricts who may depend on the surface, so an id that
+      names nothing locks the surface against a caller nobody can be — and a typo there silently
+      locks out the caller that was meant, which the boundary rule would then report against the
+      wrong party.
+    signature: 'publicSurfaceConsumers(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: PUBLIC_INTERFACE_UNKNOWN_CONSUMER
+        severity: error
+        summary: A published surface names as its consumer a subsystem the tree does not have
+  - name: projectIdentity
+    description: >-
+      Rule project-identity. The bound project is keyed on its id, so the id must be declared,
+      well-formed, stable and its own: a project that declares none answers to its display name
+      slugified until it writes one (PROJECT_ID_DEFAULTED), a project whose name yields no id or
+      whose declared id breaks the grammar has nothing reliable to key on (PROJECT_ID_AMBIGUOUS), an
+      id the rename migration moved from the one the lock approved is owed a re-lock and nothing
+      more (PROJECT_ID_RENAMED: the approved id is one of the configuration's previousIds), and any
+      other id that differs from the one the lock approved has moved under everything that keyed on
+      it (PROJECT_ID_CHANGED). It judges the bound project's own identity only. The family half — a
+      member with a defaulted id (named with its alias as the id to declare), a member with no id,
+      and two members resolving to one id — is a family check (family_validator.checkMembers), which
+      reads the family root's graph.
+    signature: 'projectIdentity(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: PROJECT_ID_AMBIGUOUS
+        severity: warning
+        summary: 'Project has no usable id: its name yields no slug, or its declared id breaks the grammar'
+      - code: PROJECT_ID_CHANGED
+        severity: error
+        summary: Project id differs from the id the lock approved
+      - code: PROJECT_ID_DEFAULTED
+        severity: notice
+        summary: Project declares no id; it answers to one derived from its display name
+      - code: PROJECT_ID_RENAMED
+        severity: notice
+        summary: Project id was renamed from the id the lock approved; re-lock to approve the new id
+  - name: exportTables
+    description: >-
+      Rule export-tables. Every level's export table must resolve the way a module resolver resolves
+      `export … from`. One public name binds one target: EXPORT_ID_DUPLICATE when two wildcards (or
+      two explicit entries) bind a name to different targets, or two public names share one nameKey,
+      since a bare import could not tell them apart; the name is left out. No chain leads back to
+      itself: EXPORT_CYCLE, an error for a named chain that never reaches a component or type, a
+      warning for a wildcard cycle, which resolves to its union. Every entry names a source and an
+      item that exist, that the source exports and, for an own type, that the level owns (a
+      subsystem-owned type at L1, a project-level type with no subsystem for an L0 `{ typeDef }`
+      without `from`), under a public name of [a-z0-9-_]+, and an L0 wildcard re-export reaches at
+      least one name — a subsystem or project that exports nothing publishes nothing through it
+      (EXPORT_INVALID) — a named re-export whose source renamed the item names the new name. Every
+      exported component can serve what its role promises (EXPORT_UNCONSUMABLE, at L0 and for L1
+      re-exports): an entry consumers call must be a Portal (a gateway being a Portal variant) or an
+      Observer for events, and an entry consumers implement (role implement, an extension point) may
+      also be an Adapter whose realization consumers supply, or an abstract component (an
+      abstraction) that consumers implement. An L0 entry that re-exports a member's or an external's
+      export never declares a wider audience than that export has (EXPORT_WIDENS_AUDIENCE): a
+      re-export can narrow reach, never widen it. An own L0 entry exported to `department` is a
+      notice (EXPORT_AUDIENCE_NARROW): outside a hosted instance only the project's family sees it,
+      and a sibling checkout or git consumer — read at `instance` — is refused; whether its
+      consumers are hosted cannot be told from the tree, so it never fails the gate. An entry's
+      export kind is derived from its backing Portal's transport and no longer authored, so no rule
+      compares an authored kind with the stereotype; the retired public-surface-declared-type rule
+      and its codes are gone. The rule judges the facts the export resolver recorded in the scan,
+      for the bound root's table and every contained member's, and resolves nothing itself.
+    signature: 'exportTables(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: EXPORT_ID_DUPLICATE
+        severity: error
+        summary: >-
+          One public name bound to different targets by two wildcard re-exports or two explicit
+          entries
+      - code: EXPORT_CYCLE
+        severity: error
+        summary: >-
+          A re-export chain leads back to itself (a warning for a wildcard cycle, which resolves to
+          its union)
+      - code: EXPORT_INVALID
+        severity: error
+        summary: >-
+          An export entry names a missing source or item, an item its source does not export or its
+          level does not own, or a malformed public name
+      - code: EXPORT_UNCONSUMABLE
+        severity: error
+        summary: >-
+          An exported component that cannot serve its role: called but neither a Portal nor an
+          Observer, or implemented but neither a Portal, an Adapter nor an abstract component
+      - code: EXPORT_WIDENS_AUDIENCE
+        severity: error
+        summary: An L0 entry declares a wider audience than the member or external export it re-exports
+      - code: EXPORT_AUDIENCE_NARROW
+        severity: notice
+        summary: >-
+          An L0 entry is exported to `department`: outside a hosted instance only this project's
+          family sees it, and a path or git consumer is refused
+  - name: externalDeclarations
+    description: >-
+      Rule external-declarations. Every external a project declares in project.yaml must be usable:
+      its alias fits [a-z0-9-_]+ (a dotted producer id needs an explicit alias) and is not also a
+      `members` key (one alias names one project), its producer id fits the project-id grammar, and
+      it has something to be judged against — a project of the scan answers to the id, source.path
+      names a directory (whose project, when it is in the scan, answers to the declared id), or the
+      project holds a pin for the alias. A declaration that fails is reported (EXTERNAL_UNRESOLVED)
+      with its reason, so a misspelled declaration never passes as declared. A member validated from
+      its own root that declares its parent or a sibling is not reported when it has pinned it: the
+      pin is what its gate judges against, and nothing is climbed to find the producer. Every name
+      an external's or a member's `use` lists by name must be a public name the producer exports to
+      this project — a contained member's live L0 table, an external's pin — compared by nameKey
+      (IMPORT_UNRESOLVED, naming the closest public names; a `use` on an external holding no pin is
+      left to EXTERNAL_UNPINNED, which project-boundaries reports once per alias), and must not
+      share its nameKey with a spec of the project itself (IMPORT_SHADOWED_BY_LOCAL: the local spec
+      wins every bare reference, so the named import can never take effect and says something false
+      — rename one or drop the import). A `*` import shadowed by locals is no fault of the
+      declaration, as a glob import yields to a local in Rust: this rule reports nothing for it, and
+      type-ref-scope tells it at each reference that resolves to the local (LOCAL_SHADOWS_IMPORT, a
+      notice). One code, one meaning: IMPORT_UNRESOLVED is only a name the producer does not export,
+      IMPORT_SHADOWED_BY_LOCAL only a named import a local spec hides. A malformed `use` entry is
+      the declaration's problem (EXTERNAL_UNRESOLVED for an external, the member's for a member).
+      The findings name no spec: externals and members live in configuration. It reads the bound
+      root's node of the project graph, its alias-conflict problems, the members' export tables, the
+      project's own spec ids and ctx.pinnedExternals.
+    signature: 'externalDeclarations(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: EXTERNAL_UNRESOLVED
+        severity: notice
+        summary: >-
+          A declared external whose alias is malformed or taken by a member, whose producer id is
+          malformed, or whose producer the family and its source.path do not provide
+      - code: IMPORT_UNRESOLVED
+        severity: error
+        summary: A `use` entry names a public name its producer does not export to this project
+      - code: IMPORT_SHADOWED_BY_LOCAL
+        severity: error
+        summary: >-
+          A named `use` import shares its name with a spec of the importing project, so the local
+          spec always wins and the import never takes effect
+  - name: localIds
+    description: >-
+      Rule local-ids. Inside one project an id names one spec, and an id without `::` is always
+      local. Two spec files of one project declaring one key are DUPLICATE_SPEC_ID: whichever the
+      loader kept, every reference to that key — local, or `alias::name` from another project —
+      could mean either, so the tree has no single reading. For two types of different subsystems
+      the message names both halves by their qualified ids (`subsystem::id`), each of which the type
+      rename tool reaches; any other duplicate is renamed through the kept one, after which the
+      other loads. A local id equal to one of the project's aliases (a `members` or `externals` key)
+      is LOCAL_ID_SHADOWS_PROJECT: the grammar keeps them apart (a bare id is local, `alias::name`
+      crosses), but a reader seeing `billing` beside `billing::invoice_portal` cannot tell a local
+      subsystem from a member, so the shadow is made visible. It reads the project graph's owners,
+      alias tables and duplicate-spec problems.
+    signature: 'localIds(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: DUPLICATE_SPEC_ID
+        severity: error
+        summary: Two spec files of one project declare the same id
+      - code: LOCAL_ID_SHADOWS_PROJECT
+        severity: warning
+        summary: >-
+          A local spec id equals one of the project's aliases (a member or external), so a bare id
+          and the alias read alike
+  - name: memberDeclarations
+    description: >-
+      Rule member-declarations. A project declares its members in project.yaml `members`, each by
+      one source in one grammar. It judges what each member of the bound project IS against what is
+      declared or written about it, from the scan's problems at the bound root (a member's own
+      members are that member's gate's): what a member is follows from its content — an id, an L0 or
+      a lock make it a project, anything else a part — and every contradiction is ONE finding,
+      MEMBER_KIND_MISMATCH (error), naming the alias and the contradiction: an asserted `as` the
+      content contradicts (a hosted source asserted `as: part` included); a part whose configuration
+      declares project fields (members, externals, rules, extensions, composition, targets) without
+      the id that would make it a project (add the id, or move them to the parent); a non-contained
+      part with no PartOf, or one naming another project (opened alone it could not say what it
+      belongs to); a contained member declaring PartOf; a `use` on a member whose content is a part
+      (its names are already this project's own). A part whose files could not be read — its
+      directory absent, or its pinned git commit not cached and not fetchable (offline, refused,
+      unknown) — is PART_UNAVAILABLE (error): the project's own subsystems are missing, so its
+      verdict cannot be a pass; a declaration problem is never one. Every other problem of a member
+      declaration itself, which no other ERROR finding covers (its member-refused problem's cause is
+      declaration, recognised from the problem's structure, never its message text), is
+      MEMBER_DECLARATION_INVALID (error), naming the alias and the declaration's own problem with
+      its fix: a malformed `use`, an alias outside the alias grammar, an `as` that is neither part
+      nor project, a git source without its pinned commit, a source missing, unparseable or naming
+      both `path` and `source`, an absolute path, a deprecated long-form `path` (wairon 5: run
+      `wairon upgrade`), an alias also declared under `externals` (whose external side is only the
+      EXTERNAL_UNRESOLVED notice, while the member goes missing). Each such declaration is also
+      recorded as a member-refused family problem, so validate fails, the lock (which refuses a tree
+      with validation errors) refuses, and the promotion gate refuses the family as members
+      unreadable. A declaration the loader refuses (cause loader: an inner `..` as
+      PROJECTPATH_ESCAPE, a containment loop as CIRCULAR_SUBPROJECT_REFERENCE) is the loader
+      issue's, and one routed to kind-mismatch (cause routed: only a hosted source asserted `as:
+      part`) is MEMBER_KIND_MISMATCH's, never reported twice; an `as` the member's content
+      contradicts is found on the followed member as MEMBER_KIND_MISMATCH and is never
+      member-refused. The member findings name no spec: members live in configuration. It reads the
+      project graph's nodes and the bound root's problems.
+    signature: 'memberDeclarations(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: MEMBER_KIND_MISMATCH
+        severity: error
+        summary: >-
+          What a member's content makes it (an id, L0 or lock: a project; else a part) contradicts
+          what is declared or written about it: an asserted `as`, project fields in a part, a
+          missing or wrong PartOf, a `use` on a part.
+      - code: PART_UNAVAILABLE
+        severity: error
+        summary: >-
+          A part's files could not be read (absent directory, or its pinned git commit not cached
+          and not fetchable): the project's own subsystems are missing. A declaration problem (a git
+          source without its commit) is never this finding but MEMBER_DECLARATION_INVALID.
+      - code: MEMBER_DECLARATION_INVALID
+        severity: error
+        summary: >-
+          A member declaration in project.yaml `members` is itself invalid in a way no other error
+          finding covers (a malformed `use`, an alias outside the grammar, an unknown `as`, a git
+          source without its commit, a missing, unparseable or doubled source, an absolute path, a
+          deprecated long-form `path`, an alias also declared under `externals`): the member is not
+          followed, so the family cannot be composed or promoted.
+  - name: signatureSources
+    description: >-
+      Rule signature-sources. Judges every signatureFrom the loader met, from ctx.signatureFacts
+      (the loaded specs are already resolved). The value is read both ways, as a contract method and
+      as a signature type: neither resolving — or only a type that is an entity or value-object — is
+      unresolved; both resolving is ambiguous, and the finding names both candidates and asks the
+      author to qualify the reference; a source that itself names a signatureFrom is a chain, which
+      is never followed (when that source's own source is a signature type, the finding names it as
+      the one to take directly); a method source in the method's own project whose component the
+      method's component does not name in dependsOn or owns, and is not an implementer of (an
+      implementer, abstract or concrete, may take a signature from a method of an abstraction it
+      implements, directly or through a chain, read through ctx.abstractionsOf) is off the design's
+      edges — another project's export (`alias::name.method`) is licensed by the declared relation
+      to that project, an external or a member alike; a stored method that names a source and also
+      states params or returns that differ from the source's restates it, and the source's are in
+      force. Every finding sits at the method.
+    signature: 'signatureSources(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: SIGNATURE_SOURCE_UNRESOLVED
+        severity: error
+        summary: A method's signatureFrom names no contract method and no signature type
+      - code: SIGNATURE_SOURCE_CHAINED
+        severity: error
+        summary: A method's signature source takes its own signature from a source; sources do not chain
+      - code: SIGNATURE_SOURCE_OFF_EDGE
+        severity: error
+        summary: >-
+          A method takes its signature from a method of a component its own component neither
+          dependsOn nor owns nor implements, directly or through a chain
+      - code: SIGNATURE_SOURCE_RESTATED
+        severity: error
+        summary: >-
+          A method names a signature source and also states params or returns that differ from the
+          source's
+      - code: SIGNATURE_SOURCE_AMBIGUOUS
+        severity: error
+        summary: >-
+          A method's signatureFrom resolves both as a contract method and as a signature type;
+          qualify it
+  - name: signatureText
+    description: >-
+      Rule signature-text. A stored signature text that differs from the text its method's params
+      derive is stale: every reader is shown the derived text, but the file says something else, and
+      a file read on its own (a diff, a review, a lock approval) is misled. Reported per method,
+      from ctx.signatureFacts, for contract and type methods alike; `wairon doctor --fix`
+      regenerates the stored text, and any save of the spec writes the derived text too.
+    signature: 'signatureText(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: SIGNATURE_TEXT_STALE
+        severity: warning
+        summary: >-
+          A stored signature text differs from the text its params derive; doctor --fix regenerates
+          it
+  - name: signatureTypes
+    description: >-
+      Rule signature-types. A type of kind signature is a named function type and carries params and
+      one returns, nothing else: fields, methods, invariants, componentClass, database, table or
+      linkedEntity on it — or a returns missing from it — are reported; so are params or returns on
+      an entity or a value-object, where they mean nothing.
+    signature: 'signatureTypes(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: SIGNATURE_TYPE_MEMBERS
+        severity: error
+        summary: >-
+          A signature type carries a member other than params and returns, or lacks returns; or a
+          data type carries params or returns
+  - name: typeExpressions
+    description: >-
+      Rule type-expressions. Reports what the scan's type canonicalisation recorded
+      (ctx.typeSpellingFacts), one finding per position, located by spec and path: a stored text
+      that does not parse (TYPE_EXPRESSION_INVALID); one that breaks a position rule — void, async
+      or result out of place, a map key that is not string, int or an enum, a named scalar's holds
+      that is not one primitive other than void (any is an open value), `T??`
+      (TYPE_POSITION_INVALID); one using a form the grammar leaves out — an inline object shape, an
+      inline function type, a string-literal union, a union mixing in a primitive or a collection,
+      an intersection, a utility type or a tuple (TYPE_FORM_UNSUPPORTED); one naming `number` or a
+      legacy builtin with no neutral meaning (TYPE_NOT_NEUTRAL); and one that is an alias of its
+      canonical spelling (TYPE_SPELLING_STALE, which any save or doctor --fix repairs). Every
+      message names the replacement: `number` asks "int or float?" (and says when the doctor repair
+      proposes int), a function type names a signature type, a literal union an enum (which the
+      doctor repair proposes), an inline object, a mixed union or a tuple a named value-object. A
+      tuple is recognised in both spellings, TypeScript's `[A, B]` and Rust's `(A, B)`, and so is
+      the unit `()` (void); when its elements name legacy builtins with no neutral meaning (Uuid,
+      Arc), the tuple's message names each with the replacement TYPE_NOT_NEUTRAL would name for it,
+      so the value-object it asks for is written neutral the first time. A one-element bracket `[T]`
+      is no tuple: it is a slice or sequence spelling, and its replacement is `list<T>`, named with
+      T as written. A generic named bare, without its type arguments, names its canonical form with
+      a placeholder for them: `Promise` advises `async T` (async is a returns prefix, never a
+      generic: `async<T>` is not in the grammar), `Option` advises `T?`, and any other generic its
+      form with `<...>`. When that bare name is also, ignoring case, the id of a type of this
+      project or a name an external or member exports (imported or not), the text most likely means
+      that type, which type vocabulary shadows: the message names it and says to rename it
+      (sdd_rename_type) and reference the new id, and never advises the generic form, which would
+      write a different, validating shape. A text that is a valid type followed by a trailing note —
+      the longest prefix that parses, followed by a remainder starting with `(`, an em or en dash, `
+      - ` or `;`, which is never parsed itself — is still TYPE_EXPRESSION_INVALID, and its message
+      names the type that precedes the note in its canonical spelling, exactly as `returns` would
+      store it, and says to move the note into the description; when that type names a legacy
+      builtin with no neutral meaning, it is still shown canonical around that name — `Result<Uuid,
+      E>` reads `result<Uuid, E>`, the builtin kept as written, never the raw prefix — and the
+      message adds the replacement TYPE_NOT_NEUTRAL would name for it, so every fix the position
+      needs is in one finding. A type whose id, or an export's public name for it (`as`), is type
+      vocabulary ignoring case — a primitive, an alias, a generic head such as promise or list, or a
+      legacy builtin such as uuid or error — can never be named by a bare reference, which the
+      grammar reads as that vocabulary first: TYPE_NAME_SHADOWED_BY_VOCABULARY on the type spec or
+      the export table naming it, saying a qualified `alias::name` still reaches it and to rename it
+      (sdd_rename_type). The writer refuses all but the stale spelling at write time; on load every
+      one of them is a warning — these findings are how a tree that held them before the grammar
+      existed is told, while it still loads, stays lockable with its debt in view, and its consumers
+      read the position as opaque any, which never invents a shape. The catalogue declares the
+      findings contract these codes keep: TYPE_FORM_UNSUPPORTED is recoded from
+      TYPE_EXPRESSION_INVALID since 7.0.0 (the Rust tuple), at the same site; TYPE_NOT_NEUTRAL and
+      TYPE_SPELLING_STALE are unjudged at a site where TYPE_EXPRESSION_INVALID,
+      TYPE_POSITION_INVALID or TYPE_FORM_UNSUPPORTED fires, since a position that does not read
+      cannot be judged neutral or stale. No finding when the run carries no facts (a candidate run).
+    signature: 'typeExpressions(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: TYPE_EXPRESSION_INVALID
+        severity: warning
+        summary: A structured type position does not parse under the type grammar
+      - code: TYPE_POSITION_INVALID
+        severity: warning
+        summary: >-
+          A type position breaks a position rule: void, async or result out of place, a non-scalar
+          map key, or T??
+      - code: TYPE_FORM_UNSUPPORTED
+        severity: warning
+        summary: >-
+          A type position uses a form the grammar leaves out — inline object, inline function type,
+          string-literal union, union mixing in a primitive or collection, intersection, utility
+          type or tuple — and the message names its named replacement
+      - code: TYPE_NOT_NEUTRAL
+        severity: warning
+        summary: >-
+          A type position names number (int or float?), a legacy builtin with no neutral meaning, or
+          a runtime mechanic (a cancellation token, a context handle, a DI container, an HTTP
+          request or response handle), and the message names the replacement
+      - code: TYPE_SPELLING_STALE
+        severity: warning
+        summary: >-
+          A stored type position — a param, returns or field, or a component setting's type — is an
+          alias of its canonical spelling; any save or doctor --fix rewrites it (the doctor re-saves
+          the holding interface, type or component)
+      - code: TYPE_NAME_SHADOWED_BY_VOCABULARY
+        severity: warning
+        summary: >-
+          A type id, or an export's public name for a type, is type vocabulary ignoring case, so no
+          bare reference can name it; a qualified alias::name still reaches it
+  - name: enumTypes
+    description: >-
+      Rule enum-types. An enum is a closed, ordered set of named values with optional pure methods,
+      nothing else: an enum without values, with two values equal by reference_resolution.nameKey
+      (every language derives one identifier from both), or carrying fields, params, returns,
+      invariants, componentClass, database, table or linkedEntity is reported; so are values on a
+      type of any other kind, where they mean nothing.
+    signature: 'enumTypes(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: ENUM_MEMBERS
+        severity: error
+        summary: >-
+          An enum has no values, two values equal by nameKey, or a member it cannot carry; or a type
+          of another kind carries values
+  - name: namedScalarTypes
+    description: >-
+      Rule named-scalar-types. A named scalar is a value-object that declares `holds: <primitive>`
+      in place of fields — a newtype or type alias in every language. It models its value and
+      nothing else beside its pure methods and invariants: holds beside fields, componentClass,
+      database, table or linkedEntity is reported, and so is holds on an entity, an enum or a
+      signature type, where it means nothing. Whether holds names one of the primitives is the
+      type-expressions rule's question (TYPE_POSITION_INVALID on the holds position), never a second
+      voice here. Mirrors enum-types and signature-types: judged at validate time, on the type's own
+      fields.
+    signature: 'namedScalarTypes(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: NAMED_SCALAR_MEMBERS
+        severity: error
+        summary: >-
+          A named scalar (a value-object holding a primitive) carries fields or a member it cannot
+          carry; or a type of another kind declares holds
+  - name: renameTraces
+    description: >-
+      Rule rename-traces. A rename trace (a spec's previousIds, a contract method's previousNames)
+      names keys that no longer exist, and is what lets a consumer of the design export tell a
+      rename from a delete plus an add; it must therefore be unambiguous. Reported: a trace entry
+      equal to a live key of the same kind (a component, interface or implementation id; a type id
+      within the same owner; `<interface>.<method>` of a declared method) — its holder's own current
+      key included, which a trace of former names can never hold — and one former key claimed by two
+      elements of the same kind. The rename tools and the gated write refuse both (id-retired,
+      name-retired), so a finding means a hand edit; the message names both holders and the way out
+      — rename the newcomer, or unset the trace entry and accept the delete plus an add a consumer
+      will read.
+    signature: 'renameTraces(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: RENAME_TRACE_CONFLICT
+        severity: warning
+        summary: >-
+          A rename-trace entry equals a live key of the same kind, or two elements claim one former
+          key
+  - name: implementsContracts
+    description: >-
+      Rule implements-contracts. A contract's `implements` lists what it realizes, each entry either
+      a local abstract component or another project's extension point (`alias::name`). A local entry
+      resolves to that abstract component's contract; an `alias::name` entry resolves to the export
+      it names (a contained member's live table, or a declared external's pin). The contract must
+      declare every method of each with the same params and returns, types compared semantically,
+      never by spelling: the producer's own bare name and the consumer's `alias::name` (or the bare
+      name its `use` imports) are one type. This holds at every level of a chain of abstractions: an
+      abstraction's own contract that implements abstractions is exploded, declaring every method of
+      each of them itself, so each abstraction is one complete contract and nothing inherits, and a
+      manual edit that renames a method on an abstraction and not on what implements it is the
+      mismatch reported here. A Portal that implements a Portal abstraction may leave a verb out by
+      listing it in `omits` with a reason; any other missing verb is the mismatch. Whether an
+      `alias::name` reference resolves and names an entry exported with role implement is
+      project-boundaries' finding (EXTERNAL_NOT_EXPORTED); this rule judges the shape once it
+      resolves. A method whose abstraction side or implementer side states only a prose signature
+      (no structured params) has no params to compare: its params are left uncompared and reported
+      as a notice (IMPLEMENTS_PARAMS_UNCOMPARED) that names the prose-only side and suggests
+      sdd_derive_params, while its returns are still compared and a returns mismatch is still
+      IMPLEMENTS_MISMATCH. The deadline policy is part of the shape: an implementer's method whose
+      deadline policy differs from its abstraction's (an absent deadline read as none, on either
+      side) is IMPLEMENTS_MISMATCH, naming both policies; the limit is not compared, and an
+      implementer that takes its signature from the abstraction with signatureFrom still states its
+      own deadline, since signatureFrom never carries one. A method's scopes are part of the shape
+      too: an implementer restating a method must carry the same scopes as its abstraction's
+      (compared as sets of names, order and repeats ignored, an absent list read as empty on either
+      side; an extension point's read from its pinned or live contract entry), else
+      IMPLEMENTS_MISMATCH naming the scopes each side states — so an abstract Portal's verb scopes
+      reach every implementer Portal, where verb-scopes judges them against that Portal's schemes.
+      Extra methods are the implementer's own and are not reported. Effects and dependency class are
+      implements-compatibility's; conflicts between entries and where omits may stand are
+      implements-consistency's.
+    signature: 'implementsContracts(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: IMPLEMENTS_MISMATCH
+        severity: error
+        summary: >-
+          An interface implementing an abstraction or extension point lacks one of its methods (and
+          does not list it in omits, where a Portal may), or declares one with different params,
+          returns, deadline policy or scopes
+      - code: IMPLEMENTS_PARAMS_UNCOMPARED
+        severity: notice
+        summary: >-
+          An implemented method whose params could not be compared because the abstraction's or the
+          implementer's side states only a prose signature; derive params with sdd_derive_params
+          (returns are still compared)
+  - name: memberNames
+    description: >-
+      Rule member-names. The names inside a spec — a contract's methods and each method's
+      parameters, a type's fields and methods and each type method's parameters — must be unique
+      where they live (DUPLICATE_MEMBER_NAME: two methods of one contract, two parameters of one
+      method, two fields of one type; a loaded spec otherwise binds one of them at random wherever a
+      name is looked up), and never a word the spec's effective target language reserves for that
+      kind of identifier (RESERVED_IDENTIFIER, identifier.reservedIn: TypeScript and JavaScript
+      forbid a keyword as a parameter and constructor as a method, Rust its keywords, and so on per
+      language), because the implementation the brief asks for could not be written. The message
+      names the language and offers an alternative. A reserved word the language can spell as an
+      ordinary identifier (Rust `r#type`, C# `@class`, a Kotlin backtick) is only a notice,
+      RESERVED_IDENTIFIER_ESCAPED, naming the spelling and suggesting no rename; a word no escape
+      reaches (Rust crate, self, Self, super) stays RESERVED_IDENTIFIER.
+    signature: 'memberNames(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: DUPLICATE_MEMBER_NAME
+        severity: error
+        summary: >-
+          Two methods of one contract or type, two parameters of one method, or two fields of one
+          type share a name
+      - code: RESERVED_IDENTIFIER
+        severity: error
+        summary: >-
+          A method, parameter or field name is a word the target language reserves for that kind of
+          identifier and cannot be escaped
+      - code: RESERVED_IDENTIFIER_ESCAPED
+        severity: notice
+        summary: >-
+          A method, parameter or field name is a reserved word the target language can escape (Rust
+          r#type, C# @class, Kotlin backticks); the code spells it so
+  - name: typeRefScope
+    description: >-
+      Rule type-ref-scope. A bare type reference resolves in the referring spec's own subsystem
+      first (type_ref_resolution.resolve). Two readings are reported, once per spec and written
+      reference (never per type, so a type having other referents never masks it), naming every
+      position in that spec where the reference is written: a reference that matches several types
+      and nothing in its own subsystem settles which is meant (ambiguous), and a reference that
+      silently lands on one type while another type carries that display name and sits at least as
+      close to the referrer — the referrer's own subsystem nearest, a project-level type in the
+      middle, another subsystem far (shadowed). A third reading is a notice: a bare name that
+      resolves to the bound project's own type while a `*` import of a member or external also
+      supplies that name (rule_context.importOfName) — the local type wins, as a glob import yields
+      to a local in Rust, and the notice names both and which one won, at each reference, because
+      the winner is otherwise invisible. Never a warning or an error: hiding a glob-imported name is
+      legitimate. A NAMED import a local hides is IMPORT_SHADOWED_BY_LOCAL's, an error, on the
+      declaration. Judged for every type position — contract method params and returns, type fields,
+      type-method signatures, signature-type params and returns, and a component's setting types
+      (setting_declaration.type) — and for every L1 and L0 export entry's typeDef, in the draft
+      context of the referring spec, whether or not the referring spec is reached or the type used.
+      An unresolved reference is UNDEFINED_TYPE_REFERENCE's to report, never this rule's.
+    signature: 'typeRefScope(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: AMBIGUOUS_TYPE_REF
+        severity: warning
+        summary: >-
+          A written type reference matches several types, or binds to a type while another type
+          carries that name and sits at least as close to the referrer
+      - code: LOCAL_SHADOWS_IMPORT
+        severity: notice
+        summary: >-
+          A bare type name resolves to the project's own type while a `*` import also supplies that
+          name, which the local type hides there
+  - name: groups
+    description: >-
+      Rule groups. Groups are a tree of reasoned namespaces (group_spec.parent) over a project's
+      types, subsystems or components; a group holds one kind (group_spec.holds, types when absent)
+      and has zero functional effect, so no rule here concerns an id or a reference. A type,
+      component or subsystem naming a group that no group spec declares is reported
+      (TYPE_GROUP_UNKNOWN for a type, GROUP_UNKNOWN for a component or subsystem); a member in a
+      group that holds another kind, or a component whose group is homed in another subsystem, is
+      GROUP_HOLDS_MISMATCH. A group naming a parent that does not exist is GROUP_PARENT_UNKNOWN, and
+      a parent chain that leads back to its own group is GROUP_CYCLE (once per cycle, naming the
+      groups in it). A group and its parent share one home (the shared types folder or one
+      subsystem's, or the system) and hold the same kind: a parent that exists but lives in another
+      home or holds another kind is its own error, GROUP_PARENT_CROSS_HOME, separate from
+      GROUP_PARENT_UNKNOWN because the fix differs (move one of the two, not create a group) and the
+      message can name both. Every group of every kind, existing type groups included, states why it
+      exists: an intent or a responsibility that is missing or under 40 characters is
+      GROUP_UNREASONED (a warning), and its message says why the reasoning is required: a group
+      exists only when it can be reasoned, and where no honest reason can be written the
+      decomposition is reconsidered instead of the members being forced under a name. Layout is
+      judged last and softer: a type group, or a type whose file does not sit in its group's folder,
+      is TYPE_GROUP_MISPLACED; a component's, contract's, implementation's or subsystem's file, or
+      the file of a group holding components or subsystems, that does not sit inside the folder its
+      group chain names — a pattern's owned member's, the place its owner's files sit — is
+      GROUP_MISPLACED (both warnings that `wairon doctor --fix` repairs by moving the file; nothing
+      resolves through the folder, so the design is unaffected). Ids stay global and bare, so no
+      rule here concerns an id.
+    signature: 'groups(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: TYPE_GROUP_UNKNOWN
+        severity: error
+        summary: A type names a group that no group spec declares
+      - code: GROUP_PARENT_UNKNOWN
+        severity: error
+        summary: A group names a parent group that does not exist
+      - code: GROUP_CYCLE
+        severity: error
+        summary: A group's parent chain leads back to the group itself
+      - code: TYPE_GROUP_MISPLACED
+        severity: warning
+        summary: >-
+          A type group or type file does not sit in the folder its parent chain or group names;
+          doctor --fix moves it
+      - code: GROUP_PARENT_CROSS_HOME
+        severity: error
+        summary: >-
+          A group's parent exists but lives in another home (shared folder vs a subsystem's, or two
+          subsystems'), or holds another kind; a group and its parent share one home and one kind
+      - code: GROUP_UNKNOWN
+        severity: error
+        summary: A component or subsystem names a group that no group spec declares
+      - code: GROUP_HOLDS_MISMATCH
+        severity: error
+        summary: >-
+          A member sits in a group that holds another kind, or a component's group is homed in
+          another subsystem
+      - code: GROUP_MISPLACED
+        severity: warning
+        summary: >-
+          A component, contract, implementation or subsystem file, or the file of a group holding
+          components or subsystems, does not sit in the folder its group chain names (an owned
+          member: beside its owner); doctor --fix moves it
+      - code: GROUP_UNREASONED
+        severity: warning
+        summary: >-
+          A group of any kind lacks an intent or a responsibility, or states one under 40
+          characters; a group exists only when it can be reasoned
+    previousNames:
+      - iintegrity_rules.typeGroups
+  - name: publicSurfaceShared
+    description: >-
+      Rule public-surface-shared. Every own component entry that publishes its component as shared
+      (shared: true) must publish what a shared Adapter is: generic I/O every subsystem of the
+      project calls directly, deployment-neutral because each deployable runs its own copy
+      in-process. So the component is an Adapter (PUBLIC_INTERFACE_SHARED_NOT_ADAPTER); no pattern
+      or Supervisor owns it, since a member is private to its owner (SHARED_ADAPTER_OWNED); and it
+      depends only on pure Orchestrators and other shared Adapters, so it holds no state and reaches
+      nothing a deployable would have to share (SHARED_ADAPTER_DEPENDENCY). An entry whose component
+      is missing or foreign is public-surface-binding's, never judged here.
+    signature: 'publicSurfaceShared(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: PUBLIC_INTERFACE_SHARED_NOT_ADAPTER
+        severity: error
+        summary: A public interface entry publishes a component that is not an Adapter as shared
+      - code: SHARED_ADAPTER_OWNED
+        severity: error
+        summary: An Adapter published as shared is a member a pattern or a Supervisor owns
+      - code: SHARED_ADAPTER_DEPENDENCY
+        severity: error
+        summary: >-
+          An Adapter published as shared depends on something other than a pure Orchestrator or
+          another shared Adapter
+  - name: loweredSeverities
+    description: >-
+      Rule lowered-severities. A rule code the project sets below its default severity
+      (rules.sddRuleSeverity) is never silent: every run reports it with the project's reason from
+      rules.severityReasons, so the lowering stays as visible as the debt register's total. A
+      lowering without a reason is RULE_LOWERED_WITHOUT_REASON; a reason for a code the project does
+      not lower is STALE_SEVERITY_REASON.
+    signature: 'loweredSeverities(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: RULE_LOWERED
+        severity: notice
+        summary: >-
+          A rule code is set below its default severity; the finding names both severities and the
+          project's reason
+      - code: RULE_LOWERED_WITHOUT_REASON
+        severity: warning
+        summary: >-
+          A rule code is set below its default severity and rules.severityReasons gives no reason
+          for it
+      - code: STALE_SEVERITY_REASON
+        severity: warning
+        summary: >-
+          rules.severityReasons gives a reason for a code the project does not set below its default
+          severity
+    previousNames:
+      - iintegrity_rules.loweredRules
+  - name: implementsCompatibility
+    description: >-
+      Rule implements-compatibility. What an implementing contract promises beyond its shape. A
+      local implements entry names an abstract component (IMPLEMENTS_NOT_ABSTRACT otherwise: a
+      concrete component is never implemented, so there is no class inheritance). Each implemented
+      method's effect, and the implementer's dependencyClass, are no wider than the abstraction's or
+      extension point's (IMPLEMENTS_EFFECT_WIDER), since callers rely on the narrower promise: none,
+      read, lifecycle, write in that order, io matching only io or none, and pure, read, workflow
+      for the class; an effect is judged only where both sides state one, for a cross-project
+      extension point as for a local abstraction. It is judged on each direct implements edge, and
+      so on every edge of a chain of abstractions: a concrete implementer is no wider than the
+      abstraction it names, which is no wider than the one it names in turn.
+    signature: 'implementsCompatibility(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: IMPLEMENTS_NOT_ABSTRACT
+        severity: error
+        summary: A local implements entry names a component that is not abstract, or none at all
+      - code: IMPLEMENTS_EFFECT_WIDER
+        severity: error
+        summary: >-
+          An implemented method's effect, or the implementer's dependencyClass, is wider than the
+          abstraction's or extension point's
+  - name: implementsConsistency
+    description: >-
+      Rule implements-consistency. What a contract's several implements entries and its omissions
+      ask of it together. Two entries asking one method name to differ in params, returns or effect
+      cannot both be served (IMPLEMENTS_CONFLICT); the params and returns are compared semantically
+      exactly as implements-contracts compares them, every type expression in canonical form and the
+      producer's own name and the consumer's alias::name one type, never by a name's last segment.
+      `omits` stands only on a concrete Portal implementing a Portal abstraction, directly or
+      through a chain of abstractions (an abstract Portal never omits: its own contract is
+      complete), and names only verbs of a Portal abstraction it implements transitively, read
+      through ctx.abstractionsOf (OMISSION_NOT_ALLOWED).
+    signature: 'implementsConsistency(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: IMPLEMENTS_CONFLICT
+        severity: error
+        summary: >-
+          Two abstractions or extension points one contract implements declare a method of the same
+          name with different params, returns (compared semantically, never by a name's last
+          segment) or effect: one method cannot serve both
+      - code: OMISSION_NOT_ALLOWED
+        severity: error
+        summary: >-
+          omits on a contract that is not a concrete Portal implementing a Portal abstraction, or
+          naming a method no Portal abstraction it implements, directly or through the chain,
+          declares
+  - name: projectUseCycles
+    description: >-
+      Rule project-use-cycles. Projects of one family use each other through `alias::name`
+      references: a dependsOn, a call, register or dispatch step, an implements entry, a type
+      position or a re-export naming another project's public name (project_family.references,
+      consumer to producer). Membership is containment and a part is its parent's own subsystems, so
+      neither is a use: a member that uses its parent (a plugin implementing its host's abstraction)
+      is the ordinary one-way shape. When the uses loop — the bound project uses a project that,
+      directly or through others, uses it back — neither side can be built, versioned or approved
+      before the other, as a crate, module or package cycle is refused in the languages the code is
+      written in: PROJECT_USE_CYCLE (error), once, naming the projects around the loop in order and
+      one reference that makes each edge, with the fix: move what both sides use (an abstraction and
+      its types, say) into a project of its own that each uses, or make the member a part again
+      (member demote), whose names are its parent's own. It reads the project graph's nodes and
+      references; a candidate run with no graph reports nothing. A family migration's dry run
+      validates the planned family, so it foretells the finding.
+    signature: 'projectUseCycles(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: PROJECT_USE_CYCLE
+        severity: error
+        summary: >-
+          The bound project uses a project that, directly or through others, uses it back: no side
+          can be built, versioned or approved before the other. Move what both use into a project of
+          its own, or make the member a part again.
+  - name: externalLinks
+    description: >-
+      Rule external-links. A component's external link is rendered as a link a reader clicks — on
+      the canvas, the dev page and a shared page — so its url must be an absolute https URL (http
+      only for localhost or 127.0.0.1); any other scheme (`javascript:`, `data:`, `file:`), a
+      relative or malformed URL, or one carrying credentials is refused, naming the component and
+      the link. The canvas never renders such a link as clickable either, so a tree written before
+      this rule cannot be used against its viewers.
+    signature: 'externalLinks(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: EXTERNAL_LINK_UNSAFE
+        severity: error
+        summary: >-
+          A component's external link is not an absolute https URL (http only for localhost), or
+          carries credentials — it would be rendered as a clickable link
+  - name: externalReaches
+    description: >-
+      Rule external-reaches. Every reach an implementation declares resolves in the catalogue of the
+      implementation's own project (ctx.catalogueOf; a part reads its project's): its entry id names
+      an entry there (EXTERNAL_SYSTEM_UNKNOWN, an error naming the catalogue folder, the nearest
+      entry ids, and sdd_set_external_system to add the entry; an empty id or version counts as
+      unknown); a version it names is one the entry lists (EXTERNAL_VERSION_UNKNOWN, an error naming
+      the versions listed); and when the entry lists versions, the reach names one
+      (EXTERNAL_VERSION_MISSING, a warning naming the versions listed, since which version the code
+      reaches is part of the decision). Each catalogue file of a project that does not read is
+      EXTERNAL_CATALOGUE_INVALID (an error on that project's L0, naming the file and what to write),
+      once per project per file. A catalogue entry this project reaches whose id is, ignoring case
+      and separators (nameKey), the id of one of the project's own subsystems, a member's alias or a
+      declared external's alias is EXTERNAL_SYSTEM_IS_OWN_CODE (a warning on the implementation): an
+      external system is something the design reaches but does not build, and the project's own code
+      is a subsystem, a part or a project, reached by dependsOn or `alias::name`, never declared as
+      reached. No finding when no implementation declares a reach and every catalogue reads.
+    signature: 'externalReaches(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: EXTERNAL_SYSTEM_UNKNOWN
+        severity: error
+        summary: A reach names an external system the project's catalogue does not hold
+      - code: EXTERNAL_VERSION_UNKNOWN
+        severity: error
+        summary: A reach names a version its catalogue entry does not list
+      - code: EXTERNAL_VERSION_MISSING
+        severity: warning
+        summary: A reach names no version of an entry that lists versions
+      - code: EXTERNAL_CATALOGUE_INVALID
+        severity: error
+        summary: A catalogue file does not read as an external system entry
+      - code: EXTERNAL_SYSTEM_IS_OWN_CODE
+        severity: warning
+        summary: A reached catalogue entry names the project's own subsystem, member or external
+  - name: kindedTypes
+    description: >-
+      Rule kinded-types. A kinded value-object names one of its own fields as its discriminator,
+      whose type is an enum, and gives the fields only some kinds carry a `when` listing those
+      kinds: the enum stays plain and the data rides beside it, which maps one to one onto a Rust
+      enum with data, a TypeScript discriminated union and a class per kind. Reported: a
+      discriminator on a type that is not a value-object, or beside holds; a discriminator naming no
+      field of the type, or a field whose type is not an enum type the tree declares; a `when` on
+      the discriminator field itself; a `when` on a type that names no discriminator; and a `when`
+      value that is not a value of the discriminator's enum. A kind no field names carries only the
+      shared fields, which is legal (a unit variant). Mirrors named-scalar-types: judged at validate
+      time, on the type's own fields.
+    signature: 'kindedTypes(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: KINDED_TYPE_INVALID
+        severity: error
+        summary: >-
+          A kinded value-object's discriminator or a field's `when` cannot stand: the discriminator
+          is not an enum field of a value-object, sits beside holds or carries `when` itself, or a
+          `when` names no kind of it or stands on a type with no discriminator
+  - name: settingDeclarations
+    description: >-
+      Rule setting-declarations. Judges each component's settings (component_spec.settings) by name
+      and secrecy: a name that is not an identifier in the project's method casing
+      (rule_context.methodCasingOf: the configured `methods` casing, else the casing the project's
+      own contract and type methods already use), such as DATABASE_URL or ConnectionStrings__X,
+      whose platform spelling belongs in an implementation's settingBindings (SETTING_NAME_INVALID,
+      naming the casing); two settings of one component sharing a name, compared by
+      reference_resolution.nameKey so databaseUrl and database_url are one setting
+      (SETTING_NAME_DUPLICATE); and a secret that carries a default, which puts a secret's fallback
+      in the tree (SETTING_SECRET_DEFAULT, a notice). A setting's type and its default are
+      setting-types', run right after it. Judged at validate time on the component's own fields, so
+      it holds at every design depth.
+    signature: 'settingDeclarations(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: SETTING_NAME_DUPLICATE
+        severity: error
+        summary: Two settings of one component share a name, compared by name key
+      - code: SETTING_SECRET_DEFAULT
+        severity: notice
+        summary: A secret setting carries a default
+      - code: SETTING_NAME_INVALID
+        severity: warning
+        summary: A setting's name is not an identifier in the project's method casing
+  - name: settingBindings
+    description: >-
+      Rule setting-bindings. Judges each implementation's settingBindings (code linkage) against its
+      component's declarations: a key that names no setting the component declares
+      (SETTING_BINDING_UNKNOWN). A binding belongs to its own implementation: several
+      implementations of one contract are sanctioned (one engine per deployment, a Postgres and a
+      MySQL realization), and each binds a setting for its own realization, so different names
+      across them are legitimate and never compared. Whether the code holds the bound name is
+      conformance's question (SETTING_BINDING_UNREALIZED), never a second voice here.
+    signature: 'settingBindings(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: SETTING_BINDING_UNKNOWN
+        severity: warning
+        summary: A setting binding names a setting the implementation's component does not declare
+  - name: wireFormats
+    description: >-
+      Rule wire-formats. A type's `wire` says how a named scalar travels on this project's own wire,
+      and an enum value's `wire` how the wire spells it; this rule judges that each is one a reader
+      can honour. WIRE_FORMAT_INVALID (error), one finding per fault, located on the type and the
+      field at fault: `wire` on anything but a named scalar (an entity, an enum, a signature, a
+      value-object with fields); `timeZone` on a named scalar that holds no date or datetime;
+      `spellings` on one that holds no bool; `spellings` whose true and false spellings are the same
+      (compared exactly), so a reader could not tell true from false; `spellings` beside an `as`
+      other than string (int, float or bool), since spellings travel as strings; an `as` that is not
+      one of the primitives string, int, float or bool; a `regex` that does not compile as a regular
+      expression (it is exported as the OpenAPI pattern, which every client compiles); an open value
+      (a named scalar holding any) that names no `format`, or one that is no format name (lower-case
+      letters, digits, `.`, `+` and `-`, starting with a letter), or that states `as`, `grammar`,
+      `regex`, `timeZone` or `spellings` (it is opaque: only its format says how it travels); a
+      `format` on any other named scalar; and two values of one enum whose wire spellings — a
+      value's wire, else its name — are the same, judged only among the values that state `wire` and
+      the values whose name a stated wire spelling would collide with, so a reader could not tell
+      them apart. Two values sharing a name where no wire is stated are no wire fault: a duplicated
+      value name is the enum rule's business. The time zone's name is not checked against the IANA
+      list: the list differs per runtime, and a wrong zone is the implementer's to catch where the
+      code reads it. Judged on every type of the project whatever its status: a wire format a reader
+      cannot honour is unsound, not unfinished. Pure.
+    signature: 'wireFormats(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: WIRE_FORMAT_INVALID
+        severity: error
+        summary: >-
+          A wire format no reader can honour: wire on anything but a named scalar, a time zone on a
+          type holding no date or datetime, bool spellings on a type holding no bool, spelling true
+          and false alike, or beside an `as` other than string, an `as` that is not a primitive, a
+          regex that does not compile, an open value naming no format, one that is no format name,
+          or narrowing it, a format on another named scalar, or two enum values sharing one wire
+          spelling
+  - name: settingTypes
+    description: >-
+      Rule setting-types. Run right after setting-declarations. Judges each component setting's type
+      and default: a type that resolves to nothing, read from the component's own subsystem first as
+      a field's type is (UNDEFINED_TYPE_REFERENCE: setting_declaration.type is a type position like
+      any other, which type-ref-scope, unused-types, the type rename and the spec index's references
+      read too); a type that resolves, in this project, to something that is neither a primitive
+      scalar (string, int, float, bool, bytes, date, datetime, duration), a named scalar nor an enum
+      — any or void, an alias spelling that canonicalises to any (json, object, unknown), a legacy
+      builtin with no neutral meaning (read as any), an open value (a named scalar holding any), an
+      entity, a record (a value-object with fields), a kinded value-object, a signature type, or a
+      collection, map or union expression — since a setting is handed in as one value
+      (SETTING_TYPE_NOT_SCALAR, an error: the rule the component writer refuses at the write also
+      holds at the gate, for a spec stored by hand or by an older build; another project's type,
+      `alias::name` or imported, is not judged here, its shape being the producer's); and a default
+      that does not read as a value of its type (SETTING_DEFAULT_INVALID): for a primitive or a
+      named scalar, a literal of the primitive it holds, read by its canonical spelling so an alias
+      spelling such as boolean is judged as bool (setting_declaration.defaultFault); for an enum,
+      one of the enum's value names. The type is classified by its canonical expression, an alias
+      spelling respelled first. An ambiguous bare name — several own types match and nothing in the
+      component's subsystem settles which is meant, which counts as resolved here, so it is no
+      UNDEFINED_TYPE_REFERENCE — is classified ambiguous and judged no further: neither its kind nor
+      its default, since there is no one type to judge, and type-ref-scope reports it once
+      (AMBIGUOUS_TYPE_REF). A default is never judged when the type is undefined, ambiguous, no
+      scalar, or another project's. Judged at validate time on the component's own fields, so it
+      holds at every design depth.
+    signature: 'settingTypes(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: UNDEFINED_TYPE_REFERENCE
+        severity: error
+        summary: A setting's type names a type that is not defined anywhere
+      - code: SETTING_TYPE_NOT_SCALAR
+        severity: error
+        summary: >-
+          A setting's type resolves, in this project, to something that is neither a primitive
+          scalar, a named scalar holding one nor an enum (any, void, an alias of any such as json,
+          an open value, an entity, a record, a kinded value-object, a signature, a collection or
+          union): a setting is handed in as one value
+      - code: SETTING_DEFAULT_INVALID
+        severity: error
+        summary: >-
+          A setting's default does not read as a value of its type: a literal of the primitive it
+          holds, or one of its enum's values
+status: complete
+createdAt: '2026-09-14T06:05:51.190Z'
+updatedAt: '2026-12-23T07:19:57.374Z'

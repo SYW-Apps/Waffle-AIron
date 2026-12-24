@@ -2,16 +2,29 @@ kind: entity
 id: group_spec
 name: GroupSpec
 description: >-
-  A type group: a named folder of types that organizes a large type surface (a shared contracts
-  library holding hundreds of types) without changing any type's identity. Groups form a TREE: a
-  group may name a parent group, and the folder chain on disk mirrors the parent chain
-  (types/<root>/<child>/.index.yaml holds the child group; the types of a group live beside its
-  index). Type ids stay bare and project-global (index.paths.type[id]) whatever group they sit in,
-  so grouping, moving a type between groups and re-parenting a group never change what any reference
-  spells. A group lives either in the project's shared types folder or in a subsystem's types folder
-  (its home is derived from where the folder sits, never stored); a group and its parent share one
-  home. Group files are spec files like any other (the lock record covers them); no reference
-  resolves through a group's name, and a group is layout and presentation, never design.
+  A group: a reasoned namespace that holds subsystems, components or types under one name, so a
+  large system reads as many small scopes at many depths. One group spec serves all three, and a
+  group holds ONE kind of member (`holds`), so a member's files and its group's folder sit in one
+  place. A group has ZERO FUNCTIONAL EFFECT: member ids stay bare and project-global
+  (index.paths.*[id]) whatever group they sit in, every reference resolves exactly as before, and a
+  group publishes nothing, hides nothing and is never a boundary; regrouping a member or
+  re-parenting a group is never a rename. A group is design, though: its name, intent,
+  responsibility and parent are inside the approval (the lock record covers group files), and a
+  group exists only when it can be reasoned: where no honest intent and responsibility can be
+  written, the decomposition is reconsidered instead. Groups form a TREE: a group may name a parent
+  group holding the same kind, and the folder chain on disk mirrors the parent chain. Folder layout
+  by `holds`. types: types/<root>/<child>/.index.yaml holds the child group and its types live
+  beside it, in the shared types folder or a subsystem's types folder. subsystems (homed at the
+  system): nested layout .wai/specs/<chain>/.index.yaml with each member subsystem's folder inside;
+  flat layout subsystems/<chain>/.index.yaml with subsystems/<chain>/<id>.yaml. components (homed in
+  one subsystem, the `subsystem` field): nested layout <subsystem folder>/<chain>/.index.yaml with
+  each member component's folder (component, contract and implementation) inside; flat layout
+  components/<chain>/.index.yaml with components/<chain>/<id>.yaml, and the contract and
+  implementation at interfaces/<chain>/<id>.yaml and implementations/<chain>/<id>.yaml. A member of
+  an owner still nests in its owner's folder. A type group lives either in the project's shared
+  types folder or in a subsystem's types folder (its home is derived from where the folder sits,
+  never stored for types); a group and its parent share one home and hold the same kind. No
+  reference resolves through a group's name.
 subsystem: sdd_core
 fields:
   - name: id
@@ -24,14 +37,14 @@ fields:
     optional: false
   - name: description
     type: string
-    description: What the group's types have in common
+    description: What the group's members have in common
     optional: true
   - name: parent
     type: string
     description: >-
       The id of the group this one sits under, making the groups a tree; absent for a top-level
-      group. It must exist, must not lead back to this group, and names a group in the same home.
-      The folder of this group sits inside its parent's folder.
+      group. It must exist, must not lead back to this group, names a group in the same home and
+      holding the same kind. The folder of this group sits inside its parent's folder.
     optional: true
   - name: createdAt
     type: datetime
@@ -44,9 +57,10 @@ fields:
   - name: subsystem
     type: string
     description: >-
-      The subsystem whose types folder holds the group (its home); absent for the project's shared
-      types folder. Like a type's subsystem it is an ownership label, and a group and its parent
-      share one home.
+      The home: the subsystem that holds the group (a types group in its types folder, a components
+      group among its components); absent for a group homed at the system (a subsystems group, or a
+      types group of the shared types folder). Like a type's subsystem it is an ownership label, and
+      a group and its parent share one home.
     optional: true
   - name: kind
     type: string
@@ -54,6 +68,29 @@ fields:
       The document discriminator, always `group`: how the loader tells a group's .index.yaml from a
       type document
     optional: false
+  - name: holds
+    type: group_member_kind
+    description: >-
+      What the group holds: types (the default when absent, today's groups), subsystems (homed at
+      the system) or components (homed in the subsystem named by `subsystem`). One kind per group,
+      because mixed members would need one folder in two places. A group's parent holds the same
+      kind (GROUP_PARENT_CROSS_HOME otherwise), and a member sits only in a group holding its kind
+      (GROUP_HOLDS_MISMATCH otherwise).
+    optional: true
+  - name: intent
+    type: string
+    description: >-
+      Why the segment exists: why these members belong apart from the rest. Optional in the schema,
+      required by the rule: missing or under 40 characters is GROUP_UNREASONED. It is design, inside
+      the approval.
+    optional: true
+  - name: responsibility
+    type: string
+    description: >-
+      What the group holds together, stated so a member that does not serve it visibly does not
+      belong. Optional in the schema, required by the rule: missing or under 40 characters is
+      GROUP_UNREASONED. It is design, inside the approval.
+    optional: true
 methods:
   - name: chain
     signature: 'chain(all: list<group_spec>): list<string>'
@@ -66,8 +103,9 @@ methods:
       The ids from the top-level group down to this one, following parent through `all`; a parent
       that is not in `all` ends the walk at the last known group, and a walk that meets a group
       twice ends where it would have repeated, so a cycle is cut rather than followed. Pure over the
-      groups handed in; the folder of a group is the chain's ids joined under the home's types
-      folder, which is what the validator compares the stored file with.
+      groups handed in; the folder of a group is the chain's ids joined under its home's folder for
+      what it holds (the types folder, the system's specs folder for subsystems, the subsystem's
+      folder for components), which is what the validator compares the stored file with.
     sourcePath: src/core/specs.ts
     symbol: groupChain
   - name: cycles
@@ -85,4 +123,4 @@ methods:
 sourcePath: src/models/specs.ts
 symbol: GroupSpec
 createdAt: '2026-10-23T22:18:38.794Z'
-updatedAt: '2026-10-23T22:21:42.265Z'
+updatedAt: '2026-12-08T18:04:26.210Z'

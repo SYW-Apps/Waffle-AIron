@@ -8,12 +8,16 @@ import { ProjectNotInitializedError } from '../utils/errors.js';
 import { loadProjectConfig, loadRegistry, findLegacySpecFiles, findOrphanedSpecFiles, resolveChainingParent, holdsDesign, readLockRecord } from '../core/index.js';
 import { declaredExternals, declaredMembers, isPart, type CarriedDebt, type ProjectConfig, type RulesConfig } from '../models/project.js';
 import type { Registry } from '../models/registry.js';
+import type { ApprovalApprover } from '../core/approval-settings.js';
+import type { StageCheck, StageHolding } from '../validator/stages.js';
+import type { ProducerStageVersion, PromotionOutcome, PromotionRun } from '../models/stages.js';
 import { selectsFamily } from '../models/validation-options.js';
-import { isCiDraftWaivable as waivable, missingTreeSentence, sameRulesNotice } from '../models/lock.js';
+import { isCiDraftWaivable as waivable, missingTreeSentence } from '../models/lock.js';
 import { WAIRON_VERSION } from '../config/defaults.js';
 import {
-  validateRegistry as registryRules, validateProjectConfig as configRules, validateAsComplete, validateProject as ownersGate, validateFamily as familyRun, computeGateStateId, familyApprovals, familyRelations,
-  adviseExternals as adviseLive, adviseNetwork as adviseNetworkLive,
+  validateRegistry as registryRules, validateProjectConfig as configRules, validateAsComplete, validateProject as ownersGate, validateFamily as familyRun, computeApprovalId, familyApprovals, familyRelations,
+  adviseExternals as adviseLive, adviseNetwork as adviseNetworkLive, listRules as activeRules,
+  stageCheck as stageCheckGate, stageVersions as stageVersionsGate, stageProducerVersions as stageProducerVersionsGate, stagePromote as stagePromoteGate,
   type ValidationIssue, type ValidationResult, type ValidationOptions,
 } from '../core/validation.js';
 
@@ -31,7 +35,7 @@ import {
 // changes). Republished here as the adapter's forward to the validator portal;
 // `wairon lock` gates its dry-run on this and refuses to approve on errors.
 //
-// cli_validator_adapter.computeGateStateId — the gate identity a lock records
+// cli_validator_adapter.computeApprovalId — the gate identity a lock records
 // and every staleness check compares, republished as the adapter's forward to
 // the validator portal.
 //
@@ -48,10 +52,19 @@ import {
 // approval state and each member's, each computed at that project's own root),
 // republished as the adapter's forward to the validator portal: the local lock
 // asks with depth 1, `wairon status` for every level.
-export { validateAsComplete, computeGateStateId, familyApprovals };
+export { validateAsComplete, computeApprovalId, familyApprovals };
 // cli_validator_adapter.familyRelations — the bound family's relation health,
 // for `wairon diagram` to colour the canvas's consumption edges.
 export { familyRelations };
+
+/**
+ * cli_validator_adapter.listRules — the active rule set (built-ins plus loaded
+ * pack rules), forwarded to the validator portal: `wairon clone` reads which
+ * codes the rules that judge code report.
+ */
+export function listRules(): ReturnType<typeof activeRules> {
+  return activeRules();
+}
 
 /** cli_validator_adapter.validateProject — the owner's gate, forwarded to the validator portal. */
 export function validateProject(options?: ValidationOptions, projectType?: string): ValidationResult {
@@ -82,8 +95,42 @@ export function adviseNetwork(options: ValidationOptions, already?: ValidationIs
   return adviseNetworkLive(options, already);
 }
 
+/**
+ * cli_validator_adapter.stageCheck — the verdict of `wairon stage check <stage>`
+ * on the checkout's HEAD, forwarded to the validator portal.
+ */
+export function stageCheck(stage: string, by: ApprovalApprover, search?: string[]): StageCheck {
+  return stageCheckGate(stage, by, search);
+}
+
+/**
+ * cli_validator_adapter.stageVersions — every stage with what it holds and, with
+ * full, all its versions (each recomputed), forwarded to the validator portal.
+ * Offline: nothing is fetched.
+ */
+export function stageVersions(full: boolean): StageHolding[] {
+  return stageVersionsGate(full);
+}
+
+/**
+ * cli_validator_adapter.stageProducerVersions — the version each staged
+ * external's producer holds at its stage now, forwarded to the validator portal,
+ * for `externals add`, `pin` and `status`.
+ */
+export function stageProducerVersions(offline?: boolean): ProducerStageVersion[] {
+  return stageProducerVersionsGate(offline);
+}
+
+/**
+ * cli_validator_adapter.stagePromote — one gated git-less promotion, forwarded
+ * to the validator portal.
+ */
+export function stagePromote(run: PromotionRun): PromotionOutcome {
+  return stagePromoteGate(run);
+}
+
 /** The heading the advisory live comparison is printed under, by `validate` and `status` alike. */
-const ADVISORY_HEADING = 'Externals, compared live (advisory: the pin gates)';
+const ADVISORY_HEADING = 'Externals, compared live (advisory where pinned: the pin gates)';
 
 /** The heading a member's family-root network findings are printed under. */
 const NETWORK_HEADING = 'Network proofs, judged at the family root (advisory: the root gates)';
@@ -186,8 +233,8 @@ export function carriedDebtSummary(
   return {
     line:
       `Conformance debt register: ${findings.length} finding(s) over ${units} unit(s) carried — `
-      + `${perKind('drift')} drift, ${perKind('undecided')} undecided, ${perKind('unreadable')} unreadable `
-      + '(`rules.conformance.carried`). Drift and undecided are owed; unreadable is what the analysis cannot follow.'
+      + `${perKind('drift')} drift, ${perKind('undecided')} undecided, ${perKind('owed')} owed, ${perKind('unreadable')} unreadable `
+      + '(`rules.conformance.carried`). Drift, undecided and owed are owed; unreadable is what the analysis cannot follow.'
       + (unsettled > 0
         ? ` ${unsettled} finding(s) in ${provisional.length} group(s) are marked for re-evaluation — the classification is provisional, not the debt.`
         : ''),
@@ -420,10 +467,10 @@ export async function runValidate(options: ValidateOptions = {}): Promise<void> 
     // at the root, so a green member run is never read as a proven one.
     const parent = resolveChainingParent();
     if (parent) logger.info(chalk.gray(memberNetworkLine(parent.alias, parent.parentRoot, network.length > 0)));
-    // Step 12: the approval line, when the approval was taken under another
-    // release — the verdict lock-check exits on, never part of this decision.
-    const releaseLine = approvalReleaseLine();
-    if (releaseLine) logger.info(releaseLine);
+    // Step 12: what the build inputs owe beside the approval — the verdict
+    // lock-check exits on, never part of this decision.
+    const inputsLine = approvalInputsLine();
+    if (inputsLine) logger.info(inputsLine);
   }
 
   else {
@@ -509,36 +556,20 @@ export async function runValidate(options: ValidateOptions = {}): Promise<void> 
 }
 
 /**
- * The approval line `validate` prints when the bound project's approval was
- * taken under another wairon release: carried (re-validated clean: still
- * approved) or not (the new release's findings). Null otherwise, and when the
+ * The line `validate` prints when the bound project's build inputs owe
+ * something beside its approval (an external to pin, a pack to sync, a member
+ * to lock): each debt's sentence. Null when they owe nothing, and when the
  * approval cannot be read — `lock-check` and `status` own that refusal.
  */
-function approvalReleaseLine(): string | null {
+function approvalInputsLine(): string | null {
   let own;
   try {
     own = familyApprovals(0).find((a) => a.key === '');
   } catch {
     return null;
   }
-  const release = own?.release;
-  // A release stamp this wairon cannot stand behind is said here too: every surface names it.
-  const stamp = own?.stampProblem !== undefined
-    ? `Approval notice: ${own.stampProblem} — \`wairon lock\` replaces the stamp with this release.`
-    : null;
-  if (!release) {
-    if (stamp !== null) return chalk.blue(stamp);
-    // An approval an older release took, carried over with no rule moved: said once, as a notice.
-    let record;
-    try { record = readLockRecord(); } catch { record = null; }
-    const carried = record ? sameRulesNotice(record, own, WAIRON_VERSION).trim().replace(/^Notice: /, '') : '';
-    return carried ? chalk.blue(`Approval notice: ${carried}`) : null;
-  }
-  return release.carried
-    ? chalk.green(`Approval: approved under wairon ${release.from}, re-validated under ${release.to}: still approved. (\`wairon lock\` refreshes the record's release stamp without a re-approval.)`)
-    : release.reason
-      ? chalk.yellow(`Approval: ${release.reason} \`wairon lock-check\` fails until it is re-locked.`)
-      : chalk.yellow(`Approval: approved under wairon ${release.from}, and the new release (${release.to}) finds ${release.count ?? 0} issue(s) in the approved design — \`wairon lock-check\` fails until they are resolved and the design re-locked.`);
+  const debts = own?.inputs ?? [];
+  return debts.length > 0 ? chalk.yellow(`Build inputs owe: ${debts.map((d) => d.sentence).join('; ')}`) : null;
 }
 
 /**

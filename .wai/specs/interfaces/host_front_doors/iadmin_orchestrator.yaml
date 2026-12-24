@@ -1,0 +1,361 @@
+id: iadmin_orchestrator
+name: Admin Orchestrator Interface
+description: >-
+  Contract for the control-plane workflows behind the admin portal: authenticate a bootstrap/admin
+  (master) credential and, only for an admin principal, perform the requested project, API-key,
+  direct-lock, diagram, producer, secret, or git action. The lock workflow itself is hosted_lock's.
+component: admin_orchestrator
+methods:
+  - name: createProject
+    description: >-
+      Authenticate the caller (bootstrap master or a user token). Validate the REQUIRED target
+      unitId (every project is placed at creation so permission rules can always enumerate it — a
+      fresh instance must create its first organization unit before creating projects; wairon dev
+      provisions a synthetic local unit at boot). Resolve the caller's project:create permission
+      over the target unit via the authorization seam (must be yes; an approval-valued caller must
+      use the execute-primary project-lifecycle path). Allocate the project, bootstrap its isolated
+      spec tree, and place it in the target unit.
+    signature: 'createProject(credential: string, id: string, unitId: string): HostedProjectRecord'
+    returns: HostedProjectRecord
+    params:
+      - name: credential
+        type: string
+      - name: id
+        type: string
+      - name: unitId
+        type: string
+        description: >-
+          REQUIRED target organization unit that owns the new project; the caller's project:create
+          permission is resolved over it and the project is auto-placed there.
+  - name: destroyProject
+    description: >-
+      Authenticate the caller (bootstrap master or a user token), resolve the caller's project:admin
+      permission over the target project via the authorization seam (must be yes; an instance-admin
+      permits any), and deregister the project and its tree.
+    signature: 'destroyProject(credential: string, id: string): void'
+    returns: void
+  - name: listProjects
+    description: Authenticate and list hosted projects.
+    signature: 'listProjects(credential: string): HostedProjectRecord[]'
+    returns: list<HostedProjectRecord>
+  - name: mintKey
+    description: >-
+      Authenticate the master credential and mint a project-scoped API key. REFUSES any request that
+      would produce an instance-wide super-admin credential: the legacy role 'admin' and the '*'
+      project wildcard are instance-wide and both are rejected — only project-scoped,
+      non-super-admin keys are mintable. The env-anchored built-in admin account (the
+      WAIRON_ADMIN_TOKEN master credential and the WAIRON_ADMIN_USER web login) is the only
+      instance-wide super-admin; those principals are not minted keys and their authentication paths
+      are unaffected.
+    signature: 'mintKey(credential: string, project: string, role: string): string'
+    returns: string
+  - name: revokeKey
+    description: Authenticate and revoke an API key.
+    signature: 'revokeKey(credential: string, id: string): void'
+    returns: void
+  - name: listKeys
+    description: Authenticate and list a project's API keys.
+    signature: 'listKeys(credential: string, project: string): ApiKeyRecord[]'
+    returns: list<ApiKeyRecord>
+  - name: lockProject
+    description: >-
+      Authenticate the caller (bootstrap master or a user token) and require approval:decide over
+      the target project (the admin plane's lock is the approver's; a writer locks through the
+      project lifecycle). The tree is validated as the lock would validate it (errors refuse). The
+      admin plane's lock is a human approver's, so it approves the design as it stands as it locks,
+      as a local `wairon lock` does: no review is required. It locks through the same pre-authorized
+      workflow the lifecycle's lock runs (hosted_lock.execute), with the caller as approver. The
+      spec tree itself is never rewritten, and nothing is written below the project.
+    signature: 'lockProject(credential: string, project: string): LockRecord'
+    returns: LockRecord
+  - name: generateDiagram
+    description: >-
+      Authenticate, bind the project scope, and return the rendered diagram artifact for the format;
+      a canvas carries the family's relation health, read with the master credential's
+      whole-instance reach.
+    signature: 'generateDiagram(credential: string, project: string, format: string): string'
+    returns: string
+  - name: downloadDiagram
+    description: >-
+      Authenticate and return the diagram artifact for download (attachment); a canvas carries the
+      family's relation health, read with the master credential's whole-instance reach.
+    signature: 'downloadDiagram(credential: string, project: string, format: string): string'
+    returns: string
+  - name: diagramViewLink
+    description: Authenticate and mint a short-lived signed link to view the project's canvas in a browser.
+    signature: 'diagramViewLink(credential: string, project: string): string'
+    returns: string
+  - name: enableGit
+    description: >-
+      Authenticate, require project:admin over the project, ensure it exists, and bind it to its
+      REAL repository (clone the remote into it on an isolated working branch). Wairon manages ONLY
+      the .wai/ tree inside the repo — commits are .wai/-scoped, so the repository can be shared
+      with the project's own codebase.
+    signature: >-
+      enableGit(credential: string, project: string, remote: string, branch: string, pat?: string):
+      HostedProjectRecord
+    returns: HostedProjectRecord
+    params:
+      - name: credential
+        type: string
+      - name: project
+        type: string
+      - name: remote
+        type: string
+      - name: branch
+        type: string
+      - name: pat
+        type: string
+        description: >-
+          A personal access token for the remote, when reaching it needs one. Stored as a secret
+          under the binding's credential reference, never kept on the binding.
+        optional: true
+  - name: disableGit
+    description: >-
+      Authenticate, require project:admin over the project, and disable its git backing (the
+      repository binding; the working tree is untouched).
+    signature: 'disableGit(credential: string, project: string): void'
+    returns: void
+    params:
+      - name: credential
+        type: string
+      - name: project
+        type: string
+  - name: syncGit
+    description: >-
+      Authenticate, require project:write over the project, and sync the project's default branch
+      into its working branch.
+    signature: 'syncGit(credential: string, project: string): void'
+    returns: void
+    params:
+      - name: credential
+        type: string
+      - name: project
+        type: string
+  - name: setSecret
+    description: Authenticate and set an integration secret at runtime (no restart).
+    signature: 'setSecret(credential: string, key: string, value: string): void'
+    returns: void
+  - name: listSecrets
+    description: Authenticate and list configured secret keys (names only).
+    signature: 'listSecrets(credential: string): string[]'
+    returns: list<string>
+  - name: executeApprovedCreate
+    description: >-
+      Pre-authorized entry for the approval workflow: performs the same privileged action as
+      createProject but WITHOUT credential authentication — the caller
+      (project_lifecycle_orchestrator) has already enforced permission-based authorization. Creates
+      the project and places it in the REQUIRED owner unit. Never exposed on any portal.
+    signature: >-
+      executeApprovedCreate(id: string, unitId: string, placedBy?: PrincipalSubject):
+      HostedProjectRecord
+    returns: HostedProjectRecord
+    params:
+      - name: id
+        type: string
+      - name: unitId
+        type: string
+        description: >-
+          REQUIRED owner organization unit the new project is placed in (from
+          ProjectInitRequest.ownerUnitId).
+      - name: placedBy
+        type: PrincipalSubject
+        description: >-
+          The subject recorded as having placed the project (the acting principal of the approval);
+          omitted records the system
+        optional: true
+  - name: commitProject
+    description: >-
+      Authenticate, require project:write over the project's OWN record, and publish a DELIBERATE,
+      SCOPED backup through the project's family repository: a family root stages ONLY its .wai/, a
+      member ONLY its own <path>/.wai/ at its family root's repository root (or the finer
+      .../specs/<subsystem>/ when given) — commit, then push. Pathspec-confined staging and a
+      pathspec-confined commit: never `git add -A`, never a parent's or sibling member's tree, never
+      source code. A member's own history is the family log filtered to its pathspec. A no-op when
+      nothing under the scoped path changed. Returns the publish outcome (commit id or clean).
+    signature: >-
+      commitProject(credential: string, project: string, subsystem?: string, message?: string):
+      GitPublish
+    returns: GitPublish
+    params:
+      - name: credential
+        type: string
+      - name: project
+        type: string
+      - name: subsystem
+        type: string
+        optional: true
+      - name: message
+        type: string
+        optional: true
+  - name: getGitBinding
+    description: >-
+      Authenticate, require project:admin over the project, and return its git-backing status:
+      whether a repository is bound, the remote/branch, the periodic-sync setting, and whether the
+      .wai/ tree is dirty (unpublished changes). A read; not audited.
+    signature: 'getGitBinding(credential: string, project: string): GitBackingStatus'
+    returns: GitBackingStatus
+    params:
+      - name: credential
+        type: string
+      - name: project
+        type: string
+  - name: runPeriodicGitSync
+    description: >-
+      Pre-authorized internal entry for the host supervisor's periodic backup timer — performs NO
+      authentication and is never exposed on any portal. Iterates the git-bound FAMILY ROOT records
+      whose binding enables periodic sync, and for each publishes one commit+push covering the
+      family's pathspecs (its own .wai/ and every member record's <path>/.wai/), skipping clean
+      families (skip-if-clean) so a quiet family never commits noise. A member record has no
+      repository of its own and is never iterated alone. Failures are recorded per family and never
+      abort the sweep.
+    signature: 'runPeriodicGitSync(): void'
+    returns: void
+    params: []
+  - name: configureGitSync
+    description: >-
+      Authenticate, require project:admin over the project, and persist its periodic-sync setting
+      (interval minutes + skip-if-clean; an absent interval disables periodic sync). Configuring the
+      backup cadence is repository-binding administration, distinct from the project:write commit
+      itself.
+    signature: >-
+      configureGitSync(credential: string, project: string, periodicSyncMinutes?: int, skipIfClean?:
+      bool): void
+    returns: void
+    params:
+      - name: credential
+        type: string
+      - name: project
+        type: string
+      - name: periodicSyncMinutes
+        type: int
+        optional: true
+      - name: skipIfClean
+        type: bool
+        optional: true
+  - name: exportProjectTree
+    description: >-
+      Pack a hosted project's spec tree into a .waitree archive. Requires project:read over the
+      project's own record — the same grant that already reads every spec individually, so bulk
+      export grants nothing new. A member is exported by its own record id; no qualifier exists
+      since stage 7.
+    signature: >-
+      exportProjectTree(credential: string, project: string, includeDerived?: bool, allowPartial?:
+      bool): TreeExportResult
+    returns: TreeExportResult
+    params:
+      - name: credential
+        type: string
+      - name: project
+        type: string
+      - name: includeDerived
+        type: bool
+        optional: true
+      - name: allowPartial
+        type: bool
+        description: >-
+          Pack whatever CAN be packed when a member cannot be, and list the members left out in the
+          result, instead of refusing the whole export.
+        optional: true
+  - name: importProjectTree
+    description: >-
+      Replace a hosted project's spec tree from a .waitree archive. Requires project:admin over the
+      project's own record — strictly above project:write, because this replaces the entire design
+      rather than editing one spec. Refuses an occupied destination unless replaceExisting is set,
+      always refuses executable entries (the archive arrived over the wire, and executable doctrine
+      installs only through the trusted filesystem), and moves the previous tree aside to a backup.
+      The imported top root answers to the project's record id: when its effective id (declared,
+      else defaulted from its name) differs, the record's id is written, that root's approval record
+      is left out and the answer names renamedFrom; when it already equals the record's id, nothing
+      is written and its approval stands. A failed import reports the CommitFailure: its cause, and
+      its leftovers — the paths the commit could not undo and a staging directory not removed — as
+      data. Every path the answer names, on success or failure (destDir as `.`, the backup path, a
+      staging directory left behind, each leftover, and each path inside the cause's text), is
+      stated relative to the project's root, so no client of any door (MCP, admin or web) learns the
+      instance's folder layout. A member is imported into by its own record id.
+    signature: >-
+      importProjectTree(credential: string, project: string, archive: bytes, replaceExisting?:
+      bool): result<TreeImportResult, commit_failure>
+    returns: result<TreeImportResult, commit_failure>
+    params:
+      - name: credential
+        type: string
+      - name: project
+        type: string
+      - name: archive
+        type: bytes
+      - name: replaceExisting
+        type: bool
+        optional: true
+  - name: executeApprovedAllocate
+    description: >-
+      Pre-authorized entry for the clone workflow: creates the project record with an empty isolated
+      root and places it in the REQUIRED owner unit, WITHOUT bootstrapping a spec tree, so the
+      caller fills the root (a hosted clone copies a design into it). Like executeApprovedCreate it
+      performs no authentication (the caller enforced permission-based authorization) and is never
+      exposed on any portal. The record reserves its id from the start; the caller removes it when
+      filling the root fails.
+    signature: >-
+      executeApprovedAllocate(id: string, unitId: string, placedBy?: PrincipalSubject):
+      HostedProjectRecord
+    returns: HostedProjectRecord
+    params:
+      - name: id
+        type: string
+      - name: unitId
+        type: string
+        description: >-
+          REQUIRED owner organization unit the new project is placed in (from
+          ProjectCloneRequest.ownerUnitId).
+      - name: placedBy
+        type: PrincipalSubject
+        description: Who placed it, recorded on the placement
+        optional: true
+    effect: write
+  - name: executeApprovedRelease
+    description: >-
+      Pre-authorized undo of executeApprovedAllocate, for a clone that failed to fill the reserved
+      root: removes the record's owner placement and deregisters the record with its folder, so a
+      project later registered under the same id inherits nothing. Performs no authentication; never
+      exposed on any portal. Best effort and never raises, so it can run inside a failure handler
+      without replacing that failure: each part is tried whatever happened to the other, and the
+      answer names each part that could not be removed (empty when both were).
+    signature: 'executeApprovedRelease(id: string): list<string>'
+    returns: list<string>
+    params:
+      - name: id
+        type: string
+        description: The record executeApprovedAllocate reserved
+    effect: write
+  - name: executeApprovedImport
+    description: >-
+      Pre-authorized import of a .waitree archive into a hosted project, for a caller that already
+      decided the authority (a redeemed upload link): exactly importProjectTree after its permission
+      checks. Performs no authentication; never exposed on any portal. The imported top root answers
+      to the project's record id: when its effective id (declared, else defaulted from its name)
+      differs, the record's id is written, its approval record left out and the answer names
+      renamedFrom; when it already equals the record's id, nothing is written and its approval
+      stands. Executable entries are always refused; approval records ride in only when mayApprove;
+      every path in the answer or the failure is stated relative to the project's root.
+    signature: >-
+      executeApprovedImport(project: string, archive: bytes, replaceExisting: bool, mayApprove:
+      bool): result<TreeImportResult, commit_failure>
+    returns: result<TreeImportResult, commit_failure>
+    params:
+      - name: project
+        type: string
+        description: The hosted record imported into; a member by its own record id
+      - name: archive
+        type: bytes
+      - name: replaceExisting
+        type: bool
+        description: Replace an authored tree already present (backed up first)
+      - name: mayApprove
+        type: bool
+        description: >-
+          Whether the archive's approval records may ride in: the caller's approval:decide over the
+          project
+    effect: write
+status: complete
+createdAt: '2026-07-04T12:50:13.046Z'
+updatedAt: '2026-12-14T19:32:42.630Z'

@@ -1,0 +1,24 @@
+kind: value-object
+id: hosted_lock_approval
+name: HostedLockApproval
+description: >-
+  The approval a hosted lock carries out, once the design is approved as the project's hosted
+  settings require: the identity it was approved for and the approver the lock record names.
+subsystem: sdd_host
+fields:
+  - name: identity
+    type: string
+    description: >-
+      The approval identity (`<algorithm>:<digest>`) the readiness was read for: the lock expects
+      exactly this identity
+    optional: false
+  - name: approver
+    type: ApproverIdentity
+    description: >-
+      The human whose approval the review recorded (source hosted) under approver human; the agent's
+      own label with source agent under approver agent
+    optional: false
+methods: []
+sourcePath: src/server/hosted-lock.ts
+createdAt: '2026-12-03T20:17:34.448Z'
+updatedAt: '2026-12-03T20:17:35.207Z'

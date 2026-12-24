@@ -11,10 +11,10 @@
  *  - PORTAL_CALL_UNRESOLVED (warning): a call in a Portal's file the analysis
  *    cannot resolve (any/unknown/untyped receiver) under the name of a data
  *    component's write: it fails closed.
- *  - TECH_LEAKAGE_IN_CODE (warning): a file imports a technology's package — a
- *    bare specifier whose package name is one of the technology's declared
- *    tokens, compared exactly — while no component it realizes is that
- *    technology's home. The code twin of TECH_LEAKAGE.
+ *  - EXTERNAL_LEAKAGE_IN_CODE (warning): a file imports an external system's
+ *    package — a bare specifier whose package name is one of its catalogue
+ *    entry's tokens or packages, compared exactly — while no component it
+ *    realizes is that system's home. The code twin of EXTERNAL_LEAKAGE.
  */
 import { defineRuleFixture } from '../harness.js';
 
@@ -108,7 +108,7 @@ function storeTree(portalImport: string) {
         id: 'link_store_impl',
         contract: 'ilink_store',
         sourcePath: 'src/store.ts',
-        technologies: [{ name: 'postgres', matches: ['pg', 'postgres'] }],
+        reaches: ['postgres'],
         methods: [{ name: 'save', detail: 'intent', intent: 'Inserts the link row; a duplicate short code is refused with an error.' }],
       },
       {
@@ -119,6 +119,7 @@ function storeTree(portalImport: string) {
       },
     ],
     files: {
+      '.wai/catalogue/postgres.yaml': 'id: postgres\nname: PostgreSQL\nkind: library\nmatches: [pg, postgres]\n',
       'src/store.ts': "import { Pool } from 'pg';\nexport function save(): void { void Pool; }\n",
       'src/portal.ts': `${portalImport}\nexport function resolve(): void {}\n`,
     },
@@ -143,26 +144,26 @@ export default [
     tree: habitTree('this.checkins.find(id);'),
   }),
   defineRuleFixture({
-    code: 'TECH_LEAKAGE_IN_CODE',
+    code: 'EXTERNAL_LEAKAGE_IN_CODE',
     severity: 'warning',
     anchoredTo: 'link_portal_impl',
     expectFire: true,
-    scenario: 'The link Portal imports `pg`, the package of the postgres technology the link store binds.',
+    scenario: 'The link Portal imports `pg`, the package of the postgres system the link store reaches.',
     tree: storeTree("import { Pool } from 'pg';\nvoid Pool;"),
   }),
   defineRuleFixture({
-    code: 'TECH_LEAKAGE_IN_CODE',
+    code: 'EXTERNAL_LEAKAGE_IN_CODE',
     expectFire: false,
-    reason: 'A package is a technology\'s only when its tokens, the curated built-in table or a pack name it: a query builder that speaks to many databases is no postgres package, and an HTTP client is never a technology.',
-    scenario: 'The link Portal imports `kysely`, a query builder neither the postgres binding nor the built-in table names.',
+    reason: 'A package is an external system\'s only when its catalogue entry, the curated built-in table or a pack names it: a query builder that speaks to many databases is no postgres package, and an HTTP client is never an external system.',
+    scenario: 'The link Portal imports `kysely`, a query builder neither the postgres entry nor the built-in table names.',
     tree: storeTree("import { Kysely } from 'kysely';\nvoid Kysely;"),
   }),
   defineRuleFixture({
-    code: 'TECH_LEAKAGE_IN_CODE',
+    code: 'EXTERNAL_LEAKAGE_IN_CODE',
     severity: 'warning',
     anchoredTo: 'link_portal_impl',
     expectFire: true,
-    scenario: 'The link Portal imports `ioredis`, the package of the redis technology, which no implementation of the tree binds — the design never says where redis lives.',
+    scenario: 'The link Portal imports `ioredis`, the package of the redis system, which no implementation of the tree reaches — the design never says where redis lives.',
     tree: storeTree("import Redis from 'ioredis';\nvoid Redis;"),
   }),
   defineRuleFixture({

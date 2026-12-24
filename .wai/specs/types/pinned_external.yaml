@@ -2,11 +2,12 @@ kind: value-object
 id: pinned_external
 name: PinnedExternal
 description: >-
-  One declared external as the owner's gate judges against it: its lock entry and the snapshot that
-  entry names, read from the bound project's own .wai/externals.lock.yaml and .wai/externals/ and
-  nothing else. The producer is never read: this is what the project pinned, not what the producer
-  holds now (that comparison is the family run's composition).
-subsystem: sdd_surfaces
+  One declared hosted or git external as the owner's gate judges against it: its lock entry and the
+  snapshot that entry names, read from the bound project's own .wai/inputs.lock.yaml and
+  .wai/externals/ and nothing else. The producer is never read: this is what the project pinned, not
+  what the producer holds now (that comparison is the family run's composition). A path external is
+  read live and has no entry.
+subsystem: sdd_core
 fields:
   - name: alias
     type: string
@@ -15,7 +16,9 @@ fields:
     key: primary
   - name: project
     type: string
-    description: The producer's project id the lock recorded
+    description: >-
+      The producer's project id: the one the lock recorded, else the one the declaration names (a
+      never-pinned alias); empty when neither names one
     optional: false
   - name: entry
     type: ExternalLockEntry
@@ -38,4 +41,4 @@ fields:
 methods: []
 sourcePath: src/models/specs.ts
 createdAt: '2026-09-28T06:01:54.841Z'
-updatedAt: '2026-09-28T17:16:24.975Z'
+updatedAt: '2026-12-17T22:06:01.666Z'

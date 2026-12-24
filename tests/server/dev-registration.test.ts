@@ -2,17 +2,20 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { registerLocalDevProject } from '../../src/server/admin.js';
+import { registerLocalDevProject } from '../../src/server/local-dev-registration.js';
 import { bootstrapInstance } from '../../src/server/instance-bootstrap.js';
-import { discardDataDir, readVersion, resetDevDataDir, run as runUpgrade, writeVersion } from '../../src/server/upgrade.js';
+import { resetDevDataDir, run as runUpgrade } from '../../src/server/upgrade.js';
+import { discardDataDir } from '../../src/server/instance-backup.js';
+import { readVersion, writeVersion } from '../../src/server/instance-version-store.js';
 import { listProjectRecords, isValidProjectId } from '../../src/server/projects.js';
 import { createProjectRecord } from '../../src/server/projects.js';
 import { devStatus } from '../../src/server/webproject.js';
-import { startDevSession } from '../../src/server/web.js';
+import { captureBuildStamp } from '../../src/mcp/build.js';
+import { startDevSession } from '../../src/server/web-session.js';
 import { buildCanvasDataModel } from '../../src/server/adapters/core.js';
 import { runWithProjectRoot } from '../../src/utils/fs.js';
 import { invalidateSpecCache } from '../../src/core/specs.js';
-import { WAIRON_MAJOR } from '../../src/config/defaults.js';
+import { WAIRON_MAJOR, WAIRON_VERSION } from '../../src/config/defaults.js';
 import type { HostConfig } from '../../src/server/types.js';
 
 // ---------------------------------------------------------------------------
@@ -99,6 +102,20 @@ describe('wairon dev registration (sdd_host)', () => {
     expect(backups()).toEqual([]);
   });
 
+  // ── The developer's checkout is never upgraded by the dev server ──────────
+
+  it('starts on a tree an older major wrote, upgrades nothing, and reports it behind', () => {
+    fs.mkdirSync(path.join(root, '.wai'), { recursive: true });
+    const yaml = `schemaVersion: 1.0.0\nid: oldfam\nwaironMajor: ${WAIRON_MAJOR - 1}\nname: oldfam\ncreatedAt: '2026-01-01T00:00:00.000Z'\nupdatedAt: '2026-01-01T00:00:00.000Z'\n`;
+    fs.writeFileSync(path.join(root, '.wai', 'project.yaml'), yaml);
+    registerLocalDevProject(cfg, 'local', root);
+    bootstrapInstance(cfg);
+    const report = runUpgrade(cfg);
+    expect(report.trees).toEqual([]);
+    expect(report.behind).toEqual([{ root: path.resolve(root), writtenMajor: WAIRON_MAJOR - 1 }]);
+    expect(fs.readFileSync(path.join(root, '.wai', 'project.yaml'), 'utf8')).toBe(yaml);
+  });
+
   // ── H4: the reset ─────────────────────────────────────────────────────────
 
   it('resets an unversioned, other-major or unparseable-version dir with its backups; keeps one at the running major', () => {
@@ -169,6 +186,8 @@ describe('wairon dev registration (sdd_host)', () => {
     const session = startDevSession(cfg);
     const status = devStatus(cfg, session);
     expect(status.devMode).toBe(true);
+    // The page shows which wairon this server process runs.
+    expect(status.version).toBe(WAIRON_VERSION);
     expect(status.problems.map((p) => p.member).sort()).toEqual(['local::broken', 'local::gone']);
     expect(status.problems.find((p) => p.member === 'local::gone')).toMatchObject({ path: 'pkgs/gone' });
     // Fixing the member clears it without a restart.
@@ -176,6 +195,13 @@ describe('wairon dev registration (sdd_host)', () => {
     expect(devStatus(cfg, session).problems.map((p) => p.member)).toEqual(['local::broken']);
     // A hosted instance has no dev status to show.
     expect(devStatus({ ...cfg, devMode: false }, session)).toEqual({ devMode: false, problems: [] });
+    // The build the server started from: unchanged says nothing; rebuilt says the server is stale.
+    const entry = path.join(base, 'entry.js');
+    fs.writeFileSync(entry, 'one build');
+    const stamped = { ...cfg, buildStamp: captureBuildStamp(entry)! };
+    expect(devStatus(stamped, session).staleBuild).toBeUndefined();
+    fs.writeFileSync(entry, 'another, longer build');
+    expect(devStatus(stamped, session).staleBuild).toBe(true);
   });
 
   // ── H4: a tree that cannot be built still answers ─────────────────────────

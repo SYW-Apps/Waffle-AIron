@@ -145,6 +145,34 @@ export interface CallSiteFact {
    */
   receiverPath?: string[];
   /**
+   * Rust: the module path a lowercase-first path call was written with —
+   * `util::helpers::run()` → ["util", "helpers"]. Resolved to the module file
+   * declaring the function, by the module resolver, into `lands`.
+   */
+  modulePath?: string[];
+  /**
+   * Rust: the full type path the receiver is — declared (a parameter, a let, the
+   * field of the struct the method is implemented for) or settled by a
+   * constructor initializer — with wrappers read through
+   * (`Arc<dyn crate::ports::Store>` → ["crate", "ports", "Store"]). A
+   * `Type::f()` call written with a module path carries it too.
+   */
+  receiverType?: string[];
+  /**
+   * Rust: the receiver's type was settled by `Type::fn(…)` rather than by a
+   * constructor the language names (`new`, `default`, a struct literal): kept
+   * only where `fn` is declared in Type's own impl to return it — `unwrap` when
+   * the call is followed by `?`, so a `Result`/`Option` of it.
+   */
+  inferredBy?: ReceiverInference;
+  /**
+   * Rust: the files (project-relative) this site lands in, resolved from its
+   * receiver type, its module path or a function-local `use`, where the file
+   * says so; empty where it says and nothing resolves. Absent: nothing was
+   * resolved here, and the file-level reading stands.
+   */
+  lands?: string[];
+  /**
    * The file this site was READ in, set only when it is not the file these
    * facts describe — a pure re-export barrel carries the sites of the function
    * it publishes. A carried site's bare names and receivers resolve in that
@@ -199,6 +227,10 @@ export interface FunctionBodyFact {
   nested?: boolean;
   /** The call sites written inside this body alone. */
   sites: CallSiteFact[];
+  /** Rust: how a fn in an impl returns its own type — `-> Self`/`-> Type` ('plain'), `Result<Self, _>` or `Option<Self>`. */
+  returnsSelf?: SelfReturn;
+  /** Rust: `use` items written inside this body, binding within it only. */
+  importBindings?: Record<string, ImportBindingFact>;
 }
 
 /**
@@ -423,6 +455,55 @@ export interface TypeShapeFact {
    * cannot.
    */
   inherited?: boolean;
+  /**
+   * The signature of each method-style member by member name, one entry per
+   * overload, function-typed properties included. Filled by the exact reader,
+   * and by the Python reader for a Protocol's methods; absent where the grade
+   * cannot read member signatures, and a check then compares nothing, as it
+   * guesses none. Read by own name only: a member may be called
+   * `constructor` or `toString`.
+   */
+  signatures?: Record<string, MemberSignatureFact[]>;
+  /**
+   * True when the shape DECLARES what a caller holds rather than implementing
+   * it: an interface, a type literal, a trait, a Protocol, or an abstract class
+   * (TypeScript abstract, a Python ABC with at least one @abstractmethod),
+   * whatever constructor, helpers or default bodies the class also holds. A
+   * concrete class is false. Where it is true the signatures are what an
+   * abstraction declares; recorded where signatures are.
+   */
+  declaration?: boolean;
+}
+
+/**
+ * One signature of a method-style member of a shape a file declares (an
+ * interface, trait or Protocol, a class, a type literal): the parameters it
+ * declares, the return annotation it states and whether it completes later.
+ * One entry is one overload, so a member written with several overloads
+ * records one of these per overload, and a function-typed property records
+ * its function type as one. What lets the signature of an abstraction, which
+ * has no body to read, be compared with the contract that declares it, the
+ * way functionParams and functionReturns let a body be.
+ */
+export interface MemberSignatureFact {
+  /**
+   * The parameters the signature declares, in order, as the code declares them
+   * (the receiver of a Python method set aside); the reading-based facts a
+   * body would add (reads, members, unused) stay unset, since a declaration
+   * has no body.
+   */
+  params: ParameterFact[];
+  /** The return annotation as written and whitespace-normalized; absent when the signature states none. */
+  returns?: string;
+  /**
+   * Whether every implementer must realize the member: an interface, trait or Protocol member, or an
+   * abstract method (a TypeScript `abstract` member, a Python method marked @abstractmethod). False for a
+   * member with a body an implementer inherits. Absent where the reader cannot tell, which the rules read
+   * as not owed.
+   */
+  owed?: boolean;
+  /** Whether the signature completes later: declared async, or annotated to return a Promise (an `async def` in Python). */
+  completesLater: boolean;
 }
 
 export interface SourceFileFacts {
@@ -491,9 +572,16 @@ export interface SourceFileFacts {
    * Cyclomatic complexity per named function-like (function/method/accessor
    * declarations, and function/arrow initializers of named slots). EXACT grade
    * only — lower grades omit the map rather than guess. Same-named functions
-   * in one file record their maximum. Fuel for the detail-sufficiency lint.
+   * in one file record their maximum. Fuel for the open-complexity lint.
    */
   functionComplexity?: Record<string, number>;
+  /**
+   * Statements per named function-like, keyed like functionComplexity,
+   * counted deeply: every statement in the body, nested blocks included, and
+   * an expression-bodied arrow counted as one. EXACT grade only; same-named
+   * functions record their maximum. Fuel for the colocation lint.
+   */
+  functionStatements?: Record<string, number>;
   /**
    * Direct call sites per named function-like: every call written inside the
    * function body, with its shape (see CallSiteFact) — nested NAMED functions
@@ -519,6 +607,15 @@ export interface SourceFileFacts {
    * where the code itself settles it.
    */
   functionBodies?: Record<string, FunctionBodyFact[]>;
+  /**
+   * The clock reads the file writes as a construction rather than a call, by
+   * named function-like: the line of each no-argument `new Date()` its body
+   * writes (anonymous callbacks counted toward their enclosing function, as
+   * call sites are), where `Date` is bound by no import of the file. EXACT
+   * grade only, filled by the TypeScript reader; read by PLATFORM_CALL_IN_LOGIC
+   * beside functionCallSites.
+   */
+  clockConstructions?: Record<string, number[]>;
   /**
    * Runtime (value) import bindings by local name (see ImportBindingFact).
    * EXACT grade only — a weaker grade sees module specifiers but never which
@@ -712,9 +809,20 @@ export interface SourceFileFacts {
    * Module-scope mutable bindings (`let`/`var` at the top level of the file).
    * EXACT grade only. The static approximation of held state a logic
    * component may be hiding — fuel for the HIDDEN_STATE lint. (Mutation of
-   * const-bound containers is invisible to this collection; the lint says so.)
+   * const-bound containers lives in topLevelMutatedContainers.)
    */
   topLevelMutableBindings?: string[];
+  /**
+   * Module-scope const bindings initialized with a container (new Map, Set,
+   * WeakMap or WeakSet, an array literal or an object literal) that a
+   * function, method or accessor body in the same file mutates by that name:
+   * a mutating method call (set, add, delete, clear, push, pop, shift,
+   * unshift, splice, sort, reverse, fill), an element or property assignment,
+   * or a delete of a member. Writes at module scope (wiring) do not count.
+   * EXACT grade only — fuel for the HIDDEN_STATE lint beside
+   * topLevelMutableBindings.
+   */
+  topLevelMutatedContainers?: string[];
   /**
    * True when the file declared nothing of its own and only re-exported —
    * a pure re-export barrel, which has no code to claim. Measured BEFORE the
@@ -1229,6 +1337,8 @@ export function resolveImport(
   packages?: Readonly<Record<string, string>>,
 ): string | undefined {
   if (/\.pyi?$/.test(fromFile)) return resolvePythonImport(fromFile, specifier, knownPaths);
+  // A Rust binding the module resolver settled is the file it lands in, already; one it did not stays a path no file is.
+  if (/\.rs$/.test(fromFile)) return knownPaths.has(specifier) ? specifier : undefined;
   if (!specifier.startsWith('.')) {
     const mapped = ownEntry(packages, specifier);
     return mapped !== undefined && knownPaths.has(mapped) ? mapped : undefined;
@@ -1275,3 +1385,16 @@ function resolvePythonImport(fromFile: string, specifier: string, knownPaths: Se
     dir = parent;
   }
 }
+
+/**
+ * How a Rust receiver's type was settled by a `Type::f(…)` initializer rather
+ * than by a constructor the language names; kept only where f is declared in
+ * Type's own impl to return Self or Type. `unwrap`: the call is followed by `?`.
+ */
+export interface ReceiverInference {
+  fn: string;
+  unwrap: boolean;
+}
+
+/** How a Rust fn in an impl returns the impl's own type. */
+export type SelfReturn = 'plain' | 'result' | 'option';

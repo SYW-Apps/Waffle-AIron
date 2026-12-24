@@ -141,6 +141,20 @@ function labelDeskTree(allow: unknown): FixtureTree {
   };
 }
 
+/** One parcel-rating contract, allowing TYPE_NOT_NEUTRAL on its only method, whose service level param is written as given. */
+function parcelRatesTree(paramType: string): FixtureTree {
+  return {
+    subsystems: [{ id: 'parcel-shipping', description: 'Parcel rating and dispatch for the warehouse outbound dock.' }],
+    components: [{ id: 'parcel-rate-calculator', componentType: 'Orchestrator', dependencyClass: 'pure', subsystem: 'parcel-shipping', description: 'Prices one outbound parcel against the carrier rate card.' }],
+    interfaces: [{
+      id: 'iparcel_rates',
+      component: 'parcel-rate-calculator',
+      lint: { allow: [{ code: 'TYPE_NOT_NEUTRAL', at: 'quoteParcel', reason: 'The rate card still quotes in the carrier legacy unit.' }] },
+      methods: [{ name: 'quoteParcel', description: 'Price one parcel for its service level.', params: [{ name: 'serviceLevel', type: paramType }], returns: 'string' }],
+    }],
+  };
+}
+
 export default [
   // -------------------------------------------------------------------------
   // UNKNOWN_LINT_ALLOW_CODE — the unknown-code path
@@ -391,5 +405,25 @@ export default [
         { id: 'picker-robot-actor', componentType: 'Actor', subsystem: 'picking', description: 'One live picker robot session.' },
       ],
     },
+  }),
+
+  // -------------------------------------------------------------------------
+  // UNJUDGED_LINT_ALLOW — the allowed code cannot be judged at its site
+  // -------------------------------------------------------------------------
+  defineRuleFixture({
+    code: 'UNJUDGED_LINT_ALLOW',
+    severity: 'notice',
+    anchoredTo: 'iparcel_rates',
+    expectFire: true,
+    scenario:
+      'The parcel rating contract allows TYPE_NOT_NEUTRAL on quoteParcel, but its service level is written with prose the grammar cannot read, so the position cannot be judged neutral at all.',
+    tree: parcelRatesTree('string (standard or express)'),
+  }),
+  defineRuleFixture({
+    code: 'UNJUDGED_LINT_ALLOW',
+    expectFire: false,
+    reason: 'The position parses and is judged: it names number, so the allow is USED and is neither unjudged nor stale.',
+    scenario: 'The parcel rating contract allows TYPE_NOT_NEUTRAL on quoteParcel and its weight is a readable number the allow covers.',
+    tree: parcelRatesTree('number'),
   }),
 ];

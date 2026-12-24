@@ -39,6 +39,40 @@ function customsTree(narrative: object[]) {
   };
 }
 
+/** A pickup-booking orchestrator whose one guarded call returns result<void, slot-failure> (a closed enum error) and whose catch names `label`. */
+function pickupCatchTree(label: string, returns = 'result<void, slot-failure>') {
+  return {
+    subsystems: [{ id: 'parcel-booking', description: 'Books carrier pickup slots for outbound parcels.' }],
+    components: [
+      { id: 'pickup-booking-orchestrator', componentType: 'Orchestrator', description: 'Books pickup slots for outbound parcels.', dependsOn: ['carrier-slot-gateway'] },
+      { id: 'carrier-slot-gateway', componentType: 'Adapter', description: 'Reserves pickup slots with the carrier.' },
+    ],
+    interfaces: [
+      { id: 'icarrier_slot_gateway', component: 'carrier-slot-gateway', methods: [{ name: 'reserveSlot', description: 'Reserve one pickup slot.', returns }] },
+      { id: 'ipickup_booking_orchestrator', component: 'pickup-booking-orchestrator', methods: [{ name: 'bookPickup', description: 'Book the pickup for one outbound parcel.' }] },
+    ],
+    implementations: [
+      {
+        id: 'pickup_booking_orchestrator_impl',
+        contract: 'ipickup_booking_orchestrator',
+        methods: [{
+          name: 'bookPickup',
+          narrative: [
+            { stepNumber: 1, type: 'call', description: 'Reserve the pickup slot.', targetComponent: 'carrier-slot-gateway', targetMethod: 'reserveSlot', catches: [{ error: label, step: 3 }] },
+            { stepNumber: 2, type: 'return', description: 'Report the pickup booked.', outcome: 'success' },
+            { stepNumber: 3, type: 'local', description: 'Record that the carrier had no slot.' },
+            { stepNumber: 4, type: 'return', description: 'Report the pickup not booked.', outcome: 'failure' },
+          ],
+        }],
+      },
+    ],
+    types: [
+      { id: 'slot-failure', kind: 'enum', subsystem: 'parcel-booking', description: 'Why a pickup slot could not be reserved.', values: [{ name: 'full' }, { name: 'closed' }] },
+      { id: 'carrier-fault', kind: 'value-object', subsystem: 'parcel-booking', description: 'An open carrier fault.', fields: [{ name: 'message', type: 'string', description: 'What went wrong.' }] },
+    ],
+  };
+}
+
 export default [
   // -------------------------------------------------------------------------
   // MALFORMED_FLOW_STEP
@@ -341,5 +375,31 @@ export default [
       { stepNumber: 3, type: 'jump', description: 'Continue with the next staleness check.', toStep: 1 },
       { stepNumber: 4, type: 'return', description: 'Report the duty quote accepted.', outcome: 'success' },
     ]),
+  }),
+  // -------------------------------------------------------------------------
+  // CATCH_ERROR_UNDECLARED
+  // -------------------------------------------------------------------------
+  defineRuleFixture({
+    code: 'CATCH_ERROR_UNDECLARED',
+    severity: 'warning',
+    anchoredTo: 'pickup_booking_orchestrator_impl',
+    expectFire: true,
+    scenario:
+      'The pickup booking catches "overbooked" around a slot reservation whose result error is the slot-failure enum (full, closed), so no guarded call can raise it.',
+    tree: pickupCatchTree('overbooked'),
+  }),
+  defineRuleFixture({
+    code: 'CATCH_ERROR_UNDECLARED',
+    expectFire: false,
+    reason: 'The catch names "full", one of the values of the slot-failure enum the guarded reservation declares.',
+    scenario: 'The pickup booking catches the carrier having no slot left, a value of the declared error enum of the reservation.',
+    tree: pickupCatchTree('full'),
+  }),
+  defineRuleFixture({
+    code: 'CATCH_ERROR_UNDECLARED',
+    expectFire: false,
+    reason: 'The error of the reservation is an open value-object, so the descriptive label stays prose and is never judged.',
+    scenario: 'The pickup booking catches a descriptive label around a reservation whose error is the open carrier-fault value-object.',
+    tree: pickupCatchTree('carrier unreachable', 'result<void, carrier-fault>'),
   }),
 ];

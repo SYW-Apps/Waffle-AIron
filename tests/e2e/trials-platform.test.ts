@@ -348,7 +348,7 @@ describe('platform: a family with a declared network — unbound names, member r
 // ---------------------------------------------------------------------------
 
 const intent = (name: string): Record<string, unknown> => ({
-  name, detail: 'intent', intent: 'Performs its one thing against held state; failures surface as thrown errors.',
+  name, intent: 'Performs its one thing against held state; failures surface as thrown errors.',
 });
 
 function remoteHop(transport: 'HTTP' | 'InProcess'): FixtureTree {

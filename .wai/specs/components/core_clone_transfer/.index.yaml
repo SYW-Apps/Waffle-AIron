@@ -1,0 +1,17 @@
+kind: group
+id: core_clone_transfer
+name: Clone, transfer and origin
+description: >-
+  Making a whole design exist somewhere else: the spec-tree archive and transfer, cloning a project
+  from another's design, the clone's origin record and diff, and seeding the demo tree.
+holds: components
+intent: >-
+  Each of these produces or moves a whole design at once (a local-to-hosted transfer, a clone, the
+  demo seed) rather than editing one spec, and a clone keeps where it came from.
+responsibility: >-
+  Producing and moving whole designs: archiving and transferring spec trees, planning and running
+  clones, recording and comparing a clone's origin, and authoring the demo example tree into a
+  project.
+subsystem: sdd_core
+createdAt: '2026-12-22T01:36:24.881Z'
+updatedAt: '2026-12-22T02:01:19.741Z'

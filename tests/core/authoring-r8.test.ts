@@ -19,6 +19,7 @@ import {
 import { deleteSpec, moveMethods, moveSpec, updateSpecGated, writeSpec } from '../../src/core/authoring.js';
 import { createMember, provisionProject, renameComponent, renameSpecId, publishedUsesOf } from '../../src/core/provision.js';
 import { specIndexMethodReferences } from '../../src/models/specs.js';
+import { validateProject } from '../../src/core/validation.js';
 
 // ---------------------------------------------------------------------------
 // Round-8 trial findings on the authoring tools (platform BLOCKER, tinkerer,
@@ -203,7 +204,7 @@ describe('the write gate refuses a cross-subsystem edge into a non-Portal (tinke
     twoSubsystems();
     const report = updateSpecGated('component', 'links_flow', { dependsOn: ['stats_portal'] });
     expect(report.written).toBe(true);
-    expect(report.notices.some((n) => n.startsWith('CROSS_SUBSYSTEM_NON_ADAPTER'))).toBe(true);
+    expect(report.warnings.some((n) => n.startsWith('CROSS_SUBSYSTEM_NON_ADAPTER'))).toBe(true);
   });
 });
 
@@ -264,6 +265,34 @@ describe('removing a contract method takes its implementation entry with it (sol
     expect(real.cascaded).toEqual(['links_portal_http.clearReminder']);
     invalidateSpecCache();
     expect((loadSpec('implementation', 'links_portal_http') as { methods: { name: string }[] }).methods.map((m) => m.name)).toEqual(['shorten']);
+  });
+
+  it('the dry run judges the tree the cascade leaves: no finding on an entry it removes', () => {
+    contractTree();
+    const dry = updateSpecGated('interface', 'ilinks_flow', { methods: [{ name: 'idle', action: 'delete' }] }, true);
+    expect(dry.cascaded).toEqual(['links_flow_impl.idle']);
+    expect(dry.findingsChecked).toBe(true);
+    expect((dry.findings ?? []).filter((f) => f.includes('UNEXPECTED_IMPLEMENTATION_METHOD'))).toEqual([]);
+    invalidateSpecCache();
+    expect((loadSpec('implementation', 'links_flow_impl') as { methods: { name: string }[] }).methods.map((m) => m.name)).toEqual(['run', 'idle']);
+  });
+
+  it('the findings name the new finding, never an older one of the same code on the same spec', () => {
+    contractTree();
+    // `run` comes first and is narrated; `idle` already has no narrative.
+    saveSpec('implementation', {
+      id: 'links_flow_impl', name: 'Impl', description: 'i', contract: 'ilinks_flow',
+      methods: [{ name: 'run', narrative: [{ stepNumber: 1, description: 'work', type: 'local' }] }, { name: 'idle', narrative: [] }],
+      status: 'complete', createdAt: now, updatedAt: now,
+    } as never);
+    invalidateSpecCache();
+    const missing = (fs: string[] | undefined) => (fs ?? []).filter((f) => f.includes('INTENT_FLOOR'));
+    const before = validateProject().issues.filter((i) => i.code === 'INTENT_FLOOR' && i.specId === 'links_flow_impl').map((i) => i.message);
+    expect(before).toHaveLength(1);
+    expect(before[0]).toContain('"idle"');
+    const dry = updateSpecGated('implementation', 'links_flow_impl', { methods: [{ name: 'run', narrative: [] }] }, true);
+    expect(missing(dry.findings)).toHaveLength(1);
+    expect(missing(dry.findings)[0]).toContain('"run"');
   });
 
   it('is refused while another spec still calls the method, naming the step', () => {

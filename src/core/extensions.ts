@@ -1,17 +1,11 @@
 import { files } from '../io/index.js';
-import * as os from 'os';
 import * as path from 'path';
-import { createRequire } from 'module';
-import { z } from 'zod';
-import { readYamlFile } from '../utils/yaml.js';
 import { getProjectRoot } from '../utils/fs.js';
 import { projectConfigRepository } from '../config/project-config.js';
 import { isNewerVersion } from '../utils/version.js';
-import { compareOrdinal } from '../utils/canonical-json.js';
 import type { SddRule } from './rules/types.js';
-import { RulesConfigSchema, type PackSelection, type ProjectConfig } from '../models/project.js';
+import { type PackSelection, type ProjectConfig } from '../models/project.js';
 import type { PackCandidate } from '../models/pack-impact.js';
-import { INSTRUCTION_CHANNELS, type InstructionChannel } from '../models/pack-instructions.js';
 // The store is a sibling adapter; both modules reach each other only inside
 // function bodies, so the import cycle never runs at module-init time.
 import { resolveInstalledPack, packStoreDir, listInstalledPacks, computePackDigest } from './packstore.js';
@@ -22,6 +16,61 @@ import { resolveInstalledPack, packStoreDir, listInstalledPacks, computePackDige
 // portal must be able to forward it without reaching an Adapter itself —
 // `wairon packs add|remove` comes through here, never through ./packstore.js.
 import { installPackFromDirectory, uninstallPack } from './packstore.js';
+// The pack sources the orchestrator reads through (pack_source_adapter).
+import { builtinPacksDir, globalPacksDir, discoverPacks, packInstallLockFile, resolvePackRef, readManifest } from './pack-sources.js';
+import * as packSources from './pack-sources.js';
+// The pack manifest schemas and the entry lookup shared with pack_source_adapter, re-exported by their old names.
+import {
+  ProfileFamilySchema,
+  ProfileDefSchema,
+  LanguagePackDefSchema,
+  PackSkillSchema,
+  PackInstructionBlockSchema,
+  PatternDefSchema,
+  SlotFillSchema,
+  PracticeDefSchema,
+  AssertionSelectorSchema,
+  PackAssertionSchema,
+  DeclarativePackSchema,
+  packDirEntry,
+  type ProfileFamily,
+  type ProfileDef,
+  type LanguagePackDef,
+  type PackSkill,
+  type PackInstructionBlock,
+  type PatternDef,
+  type SlotFill,
+  type PracticeDef,
+  type AssertionSelector,
+  type PackAssertion,
+  type DeclarativePack,
+} from './packs-shared.js';
+export {
+  ProfileFamilySchema,
+  ProfileDefSchema,
+  LanguagePackDefSchema,
+  PackSkillSchema,
+  PackInstructionBlockSchema,
+  PatternDefSchema,
+  SlotFillSchema,
+  PracticeDefSchema,
+  AssertionSelectorSchema,
+  PackAssertionSchema,
+  DeclarativePackSchema,
+};
+export type {
+  ProfileFamily,
+  ProfileDef,
+  LanguagePackDef,
+  PackSkill,
+  PackInstructionBlock,
+  PatternDef,
+  SlotFill,
+  PracticeDef,
+  AssertionSelector,
+  PackAssertion,
+  DeclarativePack,
+};
 export { installPackFromDirectory, uninstallPack };
 // The store listing, published for the core orchestrator's member scaffolding
 // (createMember picks each required pack's highest installed version), so the
@@ -30,6 +79,10 @@ export { listInstalledPacks };
 // The two remaining reads iextension_orchestrator forwards (packStoreDir,
 // resolveInstalledPack), published so the core portal forwards all five from here.
 export { packStoreDir, resolveInstalledPack };
+// The pack sources iextension_orchestrator binds from pack_source_adapter and
+// publishes, so the core portal forwards them from here (same shape as the store
+// functions above) and never reaches the Adapter itself.
+export { globalPacksDir, discoverPacks, packDirEntry, packInstallLockFile };
 
 // ---------------------------------------------------------------------------
 // Extension packs — wairon's plugin surface.
@@ -53,214 +106,6 @@ export { packStoreDir, resolveInstalledPack };
 // load becomes an EXTENSION_LOAD_ERROR issue — never a silent skip.
 // ---------------------------------------------------------------------------
 
-/** A profile's doctrine family, which opts it into the built-in stereotype fencing. */
-export const ProfileFamilySchema = z.enum(['backend-like', 'frontend-like', 'neutral']);
-export type ProfileFamily = z.infer<typeof ProfileFamilySchema>;
-
-/**
- * A pack-defined architectural profile. `family` opts into the built-in
- * stereotype fencing (backend-like ⇒ frontend stereotypes are violations,
- * frontend-like ⇒ backend runtime stereotypes are warned); the explicit
- * stereotype lists carry the profile's own doctrine with a stated reason.
- */
-export const ProfileDefSchema = z.object({
-  family: ProfileFamilySchema.default('neutral'),
-  forbiddenStereotypes: z.array(z.object({ types: z.array(z.string()).min(1), reason: z.string().min(1) })).default([]),
-  discouragedStereotypes: z.array(z.object({ types: z.array(z.string()).min(1), reason: z.string().min(1) })).default([]),
-  /**
-   * Edge deltas — the ALLOW half of the profile-scoped dependency matrix. An
-   * entry LICENSES intra-subsystem dependsOn edges the builtin stereotype
-   * matrix refuses, for components governed by this profile (the platform's
-   * own idiom, e.g. an ECS system reading component Stores directly), with
-   * the stated reason. Scoped to the stereotype matrix only: cross-subsystem
-   * boundary rules and pattern containment are never relaxable. The DENY
-   * half is a `forbid-edge` declarative assertion.
-   */
-  allowedEdges: z.array(z.object({
-    from: z.array(z.string().min(1)).min(1),
-    to: z.array(z.string().min(1)).min(1),
-    reason: z.string().min(1),
-  })).default([]),
-  rules: RulesConfigSchema.partial().optional(),
-});
-export type ProfileDef = z.infer<typeof ProfileDefSchema>;
-
-/**
- * A pack-defined target language/platform. `unsupportedFlow` maps a narrative
- * flow construct (branch | switch | forEach | for | while | doWhile | try |
- * throw | jump | parallel | detach) to remodeling guidance — merged over the
- * built-in table, so a
- * pack can gate constructs for its platform (warning severity: "possible but
- * not clean" is guidance, not prohibition).
- *
- * `foreignBuiltins` was removed: contracts are written in the neutral type
- * grammar and a language is chosen at L4. A pack still declaring it fails to
- * load with an error naming the field.
- */
-export const LanguagePackDefSchema = z.preprocess((value, ctx) => {
-  if (typeof value === 'object' && value !== null && 'foreignBuiltins' in value) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['foreignBuiltins'], message: '`foreignBuiltins` was removed — contracts are written in the neutral type grammar and a language is chosen at L4; delete the field' });
-  }
-  return value;
-}, z.object({
-  unsupportedFlow: z.record(z.string(), z.string()).default({}),
-}));
-export type LanguagePackDef = z.infer<typeof LanguagePackDefSchema>;
-
-/**
- * A declarative AI-agent skill shipped by a pack: a SKILL.md discovered relative
- * to the pack directory and installed (namespaced `<pack-id>-<skill-id>`) into
- * supported client targets and the MCP resource mirror. Not an MCP tool.
- */
-export const PackSkillSchema = z.object({
-  /** A NEW skill, installed namespaced as `<pack-id>-<id>`. Mutually exclusive with `extends`. */
-  id: z.string().min(1).optional(),
-  /**
-   * EXTEND a builtin skill (`sdd-architect` | `sdd-narrative` | `sdd-auditor` |
-   * `sdd-implement`) instead of standing beside it.
-   *
-   * Without this, a platform delta could only exist as a PARALLEL skill
-   * (`appenser-make-implementer` next to `sdd-implement`), leaving the agent to
-   * notice both and reconcile them — and tempting every wrapper to fork the
-   * builtin wholesale, which is worse for everyone. The pack's section is
-   * appended under `## Platform: <pack>`; the builtin stays wairon's, so an
-   * upgrade still updates it.
-   */
-  extends: z.string().min(1).optional(),
-  source: z.string().min(1),
-  targets: z.array(z.string()).default([]),
-}).refine((s) => (s.id === undefined) !== (s.extends === undefined), {
-  message: 'a pack skill declares either `id` (a new skill) or `extends` (a section appended to a builtin), not both and not neither',
-});
-export type PackSkill = z.infer<typeof PackSkillSchema>;
-
-/**
- * One block of agent guidance contributed by a pack, delivered under an
- * attributed heading through the channels it names (wairon's OWN MCP
- * `initialize` instructions by default, the generated guide, live briefs).
- *
- * The split is deliberate and load-bearing: wairon owns the SDD model, so
- * wairon teaches it by default (see core/instructions.ts). A pack states its
- * platform DELTA only — "and here is what each of those means on my platform" —
- * and never restates the model, which would drift on every wairon release.
- * `profile` scopes a block to the governing profile exactly as declarative
- * assertions scope their doctrine.
- */
-export interface PackInstructionBlock {
-  /** The guidance itself — the pack's platform delta, never a restatement of wairon's model. */
-  text: string;
-  /** Optional scope: deliver only where the governing profile is one of these. */
-  profile?: string[];
-  /** Optional: the channels this block reaches. Absent = the server instructions only. */
-  channels?: InstructionChannel[];
-}
-
-// Annotated rather than inferred: the string arm normalizes to the SAME shape as
-// the object arm, so consumers see one block type instead of a union they have to
-// narrow before reading `profile`.
-export const PackInstructionBlockSchema: z.ZodType<PackInstructionBlock, unknown> = z.union([
-  // Scalar shorthand: `instructions: >- …` — the common case, unscoped.
-  z.string().min(1).transform((text) => ({ text })),
-  z.object({
-    text: z.string().min(1),
-    profile: z.array(z.string().min(1)).min(1).optional(),
-    channels: z.array(z.enum(INSTRUCTION_CHANNELS)).min(1).optional(),
-  }),
-]);
-
-/**
- * A pack's `instructions` field, normalized to a list. Accepts a bare string, a
- * single block, or a list of either — so the simple case stays one line of YAML
- * while a pack that needs profile scoping can spell blocks out.
- */
-const PackInstructionsSchema = z.preprocess(
-  (raw) => (raw === undefined || raw === null ? [] : Array.isArray(raw) ? raw : [raw]),
-  z.array(PackInstructionBlockSchema),
-);
-
-/**
- * A named, versioned reusable architecture pattern declared by a pack. Core
- * resolves references to it and surfaces it in tooling; the actual pattern
- * constraints are enforced by the pack's own programmatic rules.
- */
-export const PatternDefSchema = z.object({
-  id: z.string().min(1),
-  version: z.string().min(1),
-  description: z.string().optional(),
-  metadata: z.record(z.string(), z.unknown()).optional(),
-});
-export type PatternDef = z.infer<typeof PatternDefSchema>;
-
-/**
- * practice_def — a practice a pack declares: a way of working or a priority a
- * project selects per scope in its project.yaml `practices` section. Process,
- * never architecture doctrine: it carries only guidance, delivered to the
- * agents working where it is selected. Declaring one applies it nowhere.
- */
-export const PracticeDefSchema = z.object({
-  id: z.string().min(1),
-  description: z.string().min(1),
-  guidance: z.string().min(1),
-});
-export type PracticeDef = z.infer<typeof PracticeDefSchema>;
-
-/**
- * Selector for declarative assertions (closed, v1): absent keys match all,
- * present keys AND together. `profile` matches the component's governing
- * profile — how a platform pack scopes doctrine to its own subsystems.
- * `id` is a simple glob (`*` wildcard only).
- */
-export const AssertionSelectorSchema = z.object({
-  componentType: z.array(z.string().min(1)).optional(),
-  profile: z.array(z.string().min(1)).optional(),
-  id: z.string().min(1).optional(),
-});
-export type AssertionSelector = z.infer<typeof AssertionSelectorSchema>;
-
-const assertionBase = {
-  /** Pack-local code; surfaced namespaced as <PACK_NAME>_<CODE>. */
-  code: z.string().min(1),
-  severity: z.enum(['warning', 'error']).default('warning'),
-  /** The doctrine, stated for the finding message. */
-  reason: z.string().min(1),
-};
-
-/**
- * Declarative rule assertions (docs/design/declarative-rule-dsl.md): packs
- * add INSTANCES of closed assertion kinds, never rule logic — the hosted-safe
- * doctrine channel. An unknown `kind` fails the pack load loudly (an old
- * wairon must never silently not-enforce a newer pack's doctrine).
- */
-export const PackAssertionSchema = z.discriminatedUnion('kind', [
-  z.object({
-    kind: z.literal('forbid-edge'),
-    ...assertionBase,
-    from: AssertionSelectorSchema,
-    to: AssertionSelectorSchema,
-    relation: z.array(z.enum(['dependsOn', 'owns'])).default(['dependsOn', 'owns']),
-  }),
-  z.object({
-    kind: z.literal('require-field'),
-    ...assertionBase,
-    on: AssertionSelectorSchema,
-    level: z.enum(['component', 'interface', 'implementation']).default('component'),
-    /** A top-level spec field name, or one `ext.*` path — nothing else is addressable. */
-    field: z.string().min(1),
-    /** Optional closed value set (string equality). */
-    values: z.array(z.string()).optional(),
-  }),
-  z.object({
-    kind: z.literal('endpoint-shape'),
-    ...assertionBase,
-    on: AssertionSelectorSchema,
-    /** Optional transport allowlist. */
-    transport: z.array(z.string().min(1)).optional(),
-    /** Optional anchored regex over the transport's address field (path/topic/command/…). */
-    pathPattern: z.string().min(1).optional(),
-  }),
-]);
-export type PackAssertion = z.infer<typeof PackAssertionSchema>;
-
 /** A pack assertion tagged with provenance and its namespaced finding code. */
 export type LoadedAssertion = PackAssertion & { pack: string; fullCode: string };
 
@@ -277,60 +122,6 @@ export function assertionFullCode(packName: string, code: string): string {
   return `${prefix}_${norm(code)}`;
 }
 
-export const DeclarativePackSchema = z.object({
-  name: z.string().min(1),
-  version: z.string().optional(),
-  /** One line saying what the pack is for, shown where packs are listed. */
-  description: z.string().min(1).optional(),
-  /** The pack's home page URL. */
-  homepage: z.string().min(1).optional(),
-  /** The URL of the pack's source repository. */
-  repository: z.string().min(1).optional(),
-  /** The pack's license, as an SPDX identifier. */
-  license: z.string().min(1).optional(),
-  profiles: z.record(z.string(), ProfileDefSchema).default({}),
-  languages: z.record(z.string(), LanguagePackDefSchema).default({}),
-  skills: z.array(PackSkillSchema).default([]),
-  patterns: z.array(PatternDefSchema).default([]),
-  /** Practices this pack declares; a project selects them in project.yaml `practices`. */
-  practices: z.array(PracticeDefSchema).default([]).refine(
-    (list) => new Set(list.map((p) => p.id)).size === list.length,
-    { message: 'a practice id is declared twice in this pack' },
-  ),
-  /** Declarative rule assertions — instances of closed kinds, hosted-safe. */
-  assertions: z.array(PackAssertionSchema).default([]),
-  /**
-   * Semantic guarantee tokens this pack adds to the builtin vocabulary
-   * (SEMANTIC_GUARANTEES). Declaring a token makes it legal on L3 method
-   * `guarantees` and narrative `assertsGuarantees`; referenced tokens outside
-   * builtin + declared are flagged UNKNOWN_GUARANTEE by the validator.
-   */
-  guarantees: z.array(z.string().min(1)).default([]),
-  /**
-   * Package names a technology's code is imported by, keyed by the
-   * technology's name — extending the built-in table the code twin of the
-   * leakage rule (TECH_LEAKAGE_IN_CODE) compares imports with, for a driver or
-   * SDK the table does not know. Data only.
-   */
-  technologyPackages: z.record(z.string(), z.array(z.string().min(1))).default({}),
-  /**
-   * Connecting-agent guidance appended to wairon's own MCP `initialize`
-   * instructions, attributed to this pack, in pack load order.
-   */
-  instructions: PackInstructionsSchema,
-  /**
-   * Seed this pack into the selections of projects created from now on
-   * (`wairon init`), rather than applying it retroactively to every project on
-   * the machine.
-   *
-   * This is what a machine-wide install *should* mean: a default for new work,
-   * explicit in the new project's `project.yaml` where it is visible in review
-   * and removable — never silent authority over projects that never mentioned it.
-   */
-  applyByDefault: z.boolean().default(false),
-});
-export type DeclarativePack = z.infer<typeof DeclarativePackSchema>;
-
 /**
  * extension_pack — a parsed pack manifest as the loader reads it: the
  * declarative document with any programmatic rules attached (empty for a
@@ -341,19 +132,6 @@ export type ExtensionPack = DeclarativePack & { rules: SddRule[] };
 /** A pack skill tagged with the pack that ships it (provenance for install + `skills list`) and the absolute path to its SKILL.md. */
 export type LoadedPackSkill = PackSkill & { pack: string; packVersion?: string; sourcePath: string };
 
-/** The builtin skills a pack may extend. Kept here so the pack loader can reject an unknown target without importing the skills subsystem. */
-const EXTENDABLE_BUILTIN_SKILLS = ['sdd-architect', 'sdd-narrative', 'sdd-auditor', 'sdd-implement', 'sdd-delegate'];
-
-/**
- * Load errors for pack skills that extend a builtin which does not exist.
- * Surfaced as EXTENSION_LOAD_ERROR rather than dropped, so a pack written against
- * a newer wairon fails visibly instead of losing its platform section in silence.
- */
-export function skillExtendErrors(skills: LoadedPackSkill[]): string[] {
-  return skills
-    .filter((s) => s.extends !== undefined && !EXTENDABLE_BUILTIN_SKILLS.includes(s.extends))
-    .map((s) => `Extension pack "${s.pack}" declares a skill extending "${s.extends}", which is not a builtin skill (extendable: ${EXTENDABLE_BUILTIN_SKILLS.join(', ')}).`);
-}
 /** loaded_practice — a pack practice tagged with the pack that declares it. */
 export type LoadedPractice = PracticeDef & { pack: string };
 /** A pack pattern definition tagged with the pack that declares it. */
@@ -428,15 +206,21 @@ export interface PackSelectionFailure {
 /** Where a pack came from — global installs load before (and lose to) project packs. */
 export type PackScope = 'global' | 'project';
 
+/** A loaded pack's origin: the packs wairon ships (builtin, loaded first), or an installed one. */
+export type LoadedPackScope = PackScope | 'builtin';
+
+/** The name reserved for the packs wairon ships; no project or global pack may take it. */
+export const BUILTIN_PACK_NAME = 'wairon';
+
 export interface PackRef {
   ref: string;
-  scope: PackScope;
+  scope: LoadedPackScope;
 }
 
 export interface LoadedExtensions {
   packNames: string[];
   /** Per-pack provenance (name, resolved ref, scope). */
-  packs: { name: string; ref: string; scope: PackScope; version?: string }[];
+  packs: { name: string; ref: string; scope: LoadedPackScope; version?: string }[];
   /** Programmatic rules, run after the built-in registry. */
   rules: SddRule[];
   /** Pack-registered profiles, keyed by profile id. */
@@ -451,8 +235,8 @@ export interface LoadedExtensions {
   practices: LoadedPractice[];
   /** Pack-declared semantic guarantee tokens (merged, deduped) — the extension half of the guarantee vocabulary. */
   guarantees: string[];
-  /** Pack-contributed package names per technology name (lower-cased, deduped across packs). */
-  technologyPackages: Record<string, string[]>;
+  /** Pack-contributed package names per catalogue entry id (lower-cased, deduped across packs). */
+  externalSystemPackages: Record<string, string[]>;
   /** Declarative rule assertions across all loaded packs (with provenance + namespaced codes). */
   assertions: LoadedAssertion[];
   /**
@@ -461,6 +245,13 @@ export interface LoadedExtensions {
    * is the order they are appended to wairon's own instructions.
    */
   instructions: LoadedInstructionBlock[];
+  /**
+   * Provenance of the merged doctrine: what each pack contributed by itself —
+   * the profiles, languages, guarantee tokens and rules the merged fields above
+   * fold across packs — keyed by pack name. What a pack's own digest covers
+   * (approval_identity.packContents).
+   */
+  contributions: Record<string, PackContribution>;
   /** Pack loading failures — surfaced as EXTENSION_LOAD_ERROR (error). */
   errors: string[];
   /**
@@ -472,8 +263,21 @@ export interface LoadedExtensions {
   selectionFailures: PackSelectionFailure[];
 }
 
+/** What one pack contributed to the merged doctrine by itself. */
+export interface PackContribution {
+  profiles: Record<string, ProfileDef>;
+  languages: Record<string, LanguagePackDef>;
+  guarantees: string[];
+  rules: SddRule[];
+}
+
+/** The contribution a pack's own record holds, created on first use. */
+function contributionOf(out: LoadedExtensions, pack: string): PackContribution {
+  return (out.contributions[pack] ??= { profiles: {}, languages: {}, guarantees: [], rules: [] });
+}
+
 export function emptyExtensions(): LoadedExtensions {
-  return { packNames: [], packs: [], rules: [], profiles: {}, languages: {}, skills: [], patterns: [], practices: [], guarantees: [], technologyPackages: {}, assertions: [], instructions: [], errors: [], selectionFailures: [] };
+  return { packNames: [], packs: [], rules: [], profiles: {}, languages: {}, skills: [], patterns: [], practices: [], guarantees: [], externalSystemPackages: {}, assertions: [], instructions: [], contributions: {}, errors: [], selectionFailures: [] };
 }
 
 // ---------------------------------------------------------------------------
@@ -481,150 +285,29 @@ export function emptyExtensions(): LoadedExtensions {
 // ---------------------------------------------------------------------------
 
 /**
- * The global packs directory: WAIRON_PACKS_DIR or ~/.wairon/packs (same
- * convention as global templates). Every pack found here is loaded for every
- * project on this machine, BEFORE the project's own packs (so project packs
- * win on collision). A project can opt out via
- * `extensions.useGlobalPacks: false`. Note: repo-defining doctrine belongs
- * in project packs (committed, so CI and every clone enforce it); the global
- * folder is for personal/org-wide additions on this machine.
- */
-export function globalPacksDir(): string {
-  return process.env.WAIRON_PACKS_DIR ?? path.join(os.homedir(), '.wairon', 'packs');
-}
-
-/** Entry-file names that make a directory a pack. */
-export const PACK_DIR_ENTRIES = ['pack.yaml', 'pack.yml', 'pack.cjs', 'pack.js', 'index.cjs', 'index.js'];
-
-/** The entry file of a directory pack, or null if the directory isn't one. */
-export function packDirEntry(dir: string): string | null {
-  for (const name of PACK_DIR_ENTRIES) {
-    const p = path.join(dir, name);
-    if (files.exists(p)) return p;
-  }
-  return null;
-}
-
-/**
- * The newest `<name>/<version>/` subdirectory of a versioned store entry, or null
- * when the directory holds no version subdirectory with a pack entry file.
- */
-function latestVersionDir(nameDir: string): string | null {
-  let versions: files.DirEntry[];
-  try {
-    versions = files.listEntries(nameDir);
-  } catch {
-    return null;
-  }
-  let best: { version: string; dir: string } | null = null;
-  for (const v of versions) {
-    if (!v.isDirectory()) continue;
-    const dir = path.join(nameDir, v.name);
-    if (!packDirEntry(dir)) continue;
-    if (!best || isNewerVersion(best.version, v.name)) best = { version: v.name, dir };
-  }
-  return best?.dir ?? null;
-}
-
-/**
- * Pack refs discovered in a directory (used for the global packs folder):
- * *.yaml/*.yml/*.cjs/*.js files, and subdirectories containing a pack entry
- * file. Sorted for deterministic load order.
- *
- * Also understands the pack store's VERSIONED layout (`<name>/<version>/`,
- * see core/packstore.ts), resolving such an entry to its newest installed
- * version. Without this, a pack installed through `wairon pack install` would be
- * invisible to the legacy auto-load path — the doctrine would silently stop
- * applying, which is the one failure direction that must never happen quietly.
- *
- * The sort is ORDINAL, because this order is load order and load order decides
- * which pack wins a collision — so it reaches both the verdict and the gate
- * identity that digests the merged doctrine. A locale-aware comparison here
- * would make the winner a property of the machine.
- */
-export function discoverPacks(dir: string): string[] {
-  let entries: files.DirEntry[];
-  try {
-    entries = files.listEntries(dir);
-  } catch {
-    return [];
-  }
-  const refs: string[] = [];
-  for (const e of entries.sort((a, b) => compareOrdinal(a.name, b.name))) {
-    const full = path.join(dir, e.name);
-    if (e.isDirectory() && e.name.startsWith('@')) {
-      // A scope folder (`@scope/pack/<version>/`): each pack in it, latest version.
-      refs.push(...discoverPacks(full).filter((ref) => !/\.(ya?ml|cjs|js)$/i.test(ref)));
-    } else if (e.isDirectory()) {
-      if (packDirEntry(full)) refs.push(full);
-      else {
-        const latest = latestVersionDir(full);
-        if (latest) refs.push(latest);
-      }
-    } else if (/\.(ya?ml|cjs|js)$/i.test(e.name)) {
-      refs.push(full);
-    }
-  }
-  return refs;
-}
-
-/**
- * The lock file every install into one packs folder holds from its name check
- * through its write, whoever installs (the hosted server, `wairon host packs`,
- * `wairon pack add`/`install`): inside the folder for a machine-wide packs
- * folder, and for a project's .wai/packs inside the project's lock folder,
- * which its .wai/.gitignore already keeps out of git. Hold it with the shared
- * generation lock primitive (src/utils/file-lock.ts).
- */
-export function packInstallLockFile(packsDir: string, scope: PackScope): string {
-  return scope === 'project'
-    ? path.join(path.dirname(packsDir), '.spec-write.lock', 'packs-install')
-    : path.join(packsDir, '.install');
-}
-
-/** The name the pack at a discovered ref declares, or undefined when it does not load. */
-function declaredPackName(ref: string): string | undefined {
-  try {
-    const entry = files.stat(ref).isDirectory() ? packDirEntry(ref) : ref;
-    if (!entry) return undefined;
-    return readManifest(entry, path.dirname(entry)).name;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
  * The install entry (the file or folder directly in `packsDir`) of a pack there
- * that declares `name`, or null when none does. A ref at or under one of
- * `except` (the install's own target, its staging folder) is skipped, so a
- * reinstall over the same file or folder, a versioned folder's versions
- * included, is a refresh and not a clash.
+ * that declares `name`, or null when none does: asked of the pack source.
  */
 export function findPackDeclaring(packsDir: string, name: string, except: string[]): string | null {
-  const skipped = except.map((p) => path.resolve(p));
-  for (const ref of discoverPacks(packsDir)) {
-    const at = path.resolve(ref);
-    if (skipped.some((s) => at === s || at.startsWith(s + path.sep))) continue;
-    if (declaredPackName(ref) === name) return path.relative(packsDir, ref).split(path.sep)[0];
+  return packSources.findPackDeclaring(packsDir, name, except);
+}
+
+function mergePack(out: LoadedExtensions, pack: DeclarativePack, ref: string, scope: LoadedPackScope, packDir: string): void {
+  // The built-in pack's name is reserved: a project or global pack never takes it.
+  if (scope !== 'builtin' && pack.name === BUILTIN_PACK_NAME) {
+    throw new Error(`the pack name "${BUILTIN_PACK_NAME}" is reserved for the packs wairon ships; rename this pack`);
   }
-  return null;
-}
-
-function isRuleShaped(r: unknown): r is SddRule {
-  if (!r || typeof r !== 'object') return false;
-  const c = r as Record<string, unknown>;
-  return typeof c.name === 'string' && Array.isArray(c.codes) && typeof c.check === 'function';
-}
-
-function mergePack(out: LoadedExtensions, pack: DeclarativePack, ref: string, scope: PackScope, packDir: string): void {
   out.packNames.push(pack.name);
   out.packs.push({ name: pack.name, ref, scope, version: pack.version });
   // Later packs win on collision — pack order in project.yaml is precedence.
+  const own = contributionOf(out, pack.name);
   Object.assign(out.profiles, pack.profiles);
+  Object.assign(own.profiles, pack.profiles);
   for (const [lang, def] of Object.entries(pack.languages)) {
     const key = lang.toLowerCase();
     const existing = out.languages[key];
     out.languages[key] = { unsupportedFlow: { ...existing?.unsupportedFlow, ...def.unsupportedFlow } };
+    own.languages[key] = { unsupportedFlow: { ...own.languages[key]?.unsupportedFlow, ...def.unsupportedFlow } };
   }
   // Skills and patterns are namespaced by pack id (skills at install time, pattern
   // ids by convention), so they accumulate across packs with their provenance.
@@ -642,10 +325,11 @@ function mergePack(out: LoadedExtensions, pack: DeclarativePack, ref: string, sc
   }
   // Guarantee tokens are a flat vocabulary — same token from two packs is one token.
   out.guarantees = [...new Set([...out.guarantees, ...pack.guarantees])];
-  // Technology packages accumulate per technology name, lower-cased and deduped.
-  for (const [tech, packages] of Object.entries(pack.technologyPackages ?? {})) {
-    const key = tech.toLowerCase();
-    out.technologyPackages[key] = [...new Set([...(out.technologyPackages[key] ?? []), ...packages.map((p) => p.toLowerCase())])];
+  own.guarantees = [...new Set([...own.guarantees, ...pack.guarantees])];
+  // External-system packages accumulate per catalogue entry id, lower-cased and deduped.
+  for (const [id, packages] of Object.entries(pack.externalSystemPackages ?? {})) {
+    const key = id.toLowerCase();
+    out.externalSystemPackages[key] = [...new Set([...(out.externalSystemPackages[key] ?? []), ...packages.map((p) => p.toLowerCase())])];
   }
   // Assertions accumulate with provenance; the namespaced code keeps packs collision-free.
   for (const a of pack.assertions) out.assertions.push({ ...a, pack: pack.name, fullCode: assertionFullCode(pack.name, a.code) });
@@ -653,75 +337,6 @@ function mergePack(out: LoadedExtensions, pack: DeclarativePack, ref: string, sc
   // field, order is meaning here (it is append order in the composed
   // instructions), so blocks are never deduped or overwritten on collision.
   for (const b of pack.instructions) out.instructions.push({ ...b, pack: pack.name });
-}
-
-/**
- * Load extension packs from scoped refs. Path-like refs (relative, absolute,
- * or *.yaml) resolve against the project root; a directory ref loads its
- * pack entry file; anything else resolves as a module id from the project
- * root (Node semantics).
- */
-const isYamlPath = (p: string): boolean => /\.ya?ml$/i.test(p);
-
-/**
- * Resolve a ref to a concrete load target: a path-like ref (relative, absolute,
- * or *.yaml) against the project root — a directory resolving to its pack entry
- * file (throwing when it has none) — otherwise a Node module id returned as-is
- * for resolution from the project root.
- */
-export function resolvePackRef(ref: string, projectRoot: string): string {
-  const pathLike = ref.startsWith('.') || path.isAbsolute(ref) || isYamlPath(ref);
-  if (!pathLike) return ref;
-  const resolved = path.resolve(projectRoot, ref);
-  if (files.exists(resolved) && files.stat(resolved).isDirectory()) {
-    const entry = packDirEntry(resolved);
-    if (!entry) throw new Error(`directory pack has no entry file (${PACK_DIR_ENTRIES.join(' | ')})`);
-    return entry;
-  }
-  return resolved;
-}
-
-/**
- * Read a resolved target's pack manifest, deserializing it into a DeclarativePack
- * (with any programmatic rules attached): a *.yaml/*.yml target is parsed as YAML
- * (throwing on a missing/empty file); any other target is required as a CommonJS
- * module resolved from `resolveFrom` (the directory a relative module target is
- * resolved against) and its default/module export used. A read/require/
- * parse failure propagates to the caller, which records an EXTENSION_LOAD_ERROR.
- */
-export function readManifest(target: string, resolveFrom: string): ExtensionPack {
-  if (isYamlPath(target)) {
-    const raw = readYamlFile(target);
-    if (raw == null) throw new Error('file not found or empty');
-    return { ...DeclarativePackSchema.parse(raw), rules: [] };
-  }
-  const req = createRequire(path.join(resolveFrom, 'package.json'));
-  const modRaw: unknown = req(target);
-  const mod = ((modRaw as { default?: unknown })?.default ?? modRaw) as Record<string, unknown>;
-  const parsed = DeclarativePackSchema.parse({
-    name: mod.name ?? target,
-    version: mod.version,
-    description: mod.description,
-    homepage: mod.homepage,
-    repository: mod.repository,
-    license: mod.license,
-    profiles: mod.profiles ?? {},
-    languages: mod.languages ?? {},
-    skills: mod.skills ?? [],
-    patterns: mod.patterns ?? [],
-    practices: mod.practices ?? [],
-    guarantees: mod.guarantees ?? [],
-    technologyPackages: mod.technologyPackages ?? {},
-    assertions: mod.assertions ?? [],
-    instructions: mod.instructions ?? [],
-    applyByDefault: mod.applyByDefault ?? false,
-  });
-  const rules: SddRule[] = [];
-  for (const r of (mod.rules as unknown[] | undefined) ?? []) {
-    if (!isRuleShaped(r)) throw new Error('each entry of `rules` must be an SddRule ({ name, description, codes, check })');
-    rules.push(r);
-  }
-  return { ...parsed, rules };
 }
 
 export function loadExtensionPacks(refs: PackRef[], projectRoot: string): LoadedExtensions {
@@ -735,19 +350,25 @@ interface LoadItem extends PackRef {
   manifest?: ExtensionPack;
 }
 
+/** A programmatic rule, merged and recorded with the pack it came from. */
+function pushRule(out: LoadedExtensions, pack: string, rule: SddRule): void {
+  out.rules.push(rule);
+  contributionOf(out, pack).rules.push(rule);
+}
+
 /** Load one ref into the accumulated result; a failure is recorded as a load error, never thrown. */
 function loadRefInto(out: LoadedExtensions, { ref, scope, manifest: supplied }: LoadItem, projectRoot: string): void {
   try {
     if (supplied) {
       // A manifest supplied with a candidate (not on disk yet) is merged at its entry's position.
       mergePack(out, supplied, ref, scope, path.resolve(projectRoot, ref));
-      for (const r of supplied.rules) out.rules.push(r);
+      for (const r of supplied.rules) pushRule(out, supplied.name, r);
       return;
     }
     const target = resolvePackRef(ref, projectRoot);
     const manifest = readManifest(target, projectRoot);
     mergePack(out, manifest, ref, scope, path.dirname(target));
-    for (const r of manifest.rules) out.rules.push(r);
+    for (const r of manifest.rules) pushRule(out, manifest.name, r);
   } catch (e) {
     out.errors.push(`Extension pack "${ref}" failed to load: ${e instanceof Error ? e.message : String(e)}`);
   }
@@ -807,7 +428,11 @@ export function loadFor(config: ProjectConfig, candidate?: PackCandidate): Loade
     const unresolved: PackSelectionFailure[] = [];
     const supplied = candidate?.manifest && !candidate.remove ? candidate.manifest : undefined;
 
-    // Steps 2-3: machine-wide packs first — off by default, a project's doctrine is what it declares.
+    // Steps 3-5: the packs wairon ships come first, for every project; they apply nowhere
+    // until a project's practices selection names one of their practices.
+    for (const ref of discoverPacks(builtinPacksDir())) refs.push({ ref, scope: 'builtin' });
+
+    // Machine-wide packs next — off by default, a project's doctrine is what it declares.
     if (globalPacksEnabled(config)) {
       for (const ref of discoverPacks(globalPacksDir())) refs.push({ ref, scope: 'global' });
     }
@@ -830,14 +455,9 @@ export function loadFor(config: ProjectConfig, candidate?: PackCandidate): Loade
       if (resolution.failure) unresolved.push(resolution.failure);
     }
 
-    if (refs.length === 0 && unresolved.length === 0) return emptyExtensions();
     // Steps 4-5: each ref resolved, read, parsed and merged.
     const loaded = emptyExtensions();
     for (const item of refs) loadRefInto(loaded, item, projectRoot);
-    // A pack extending a builtin skill that does not exist is a LOUD failure, not
-    // a silently-dropped section: an older wairon must never quietly not-apply a
-    // newer pack's doctrine (the same rule the assertion kinds follow).
-    for (const problem of skillExtendErrors(loaded.skills)) loaded.errors.push(problem);
     // A declared-but-unresolvable pack is reported under its OWN code (absent /
     // wrong version / wrong content) rather than as a generic load error, because
     // the remedies differ. Never a silent skip: validation must not appear clean

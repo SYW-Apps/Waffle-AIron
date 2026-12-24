@@ -64,11 +64,11 @@ describe('MCP type group tools', () => {
   });
 
   it('defines a tree of groups, files a type in the innermost, and reads a group back', async () => {
-    await call('sdd_add_group', { id: 'platform', name: 'Platform', description: 'The platform contracts' });
-    const out = await raw('sdd_add_group', { id: 'runtime', name: 'Runtime', parent: 'platform' });
+    await call('sdd_add_group', { id: 'platform', name: 'Platform', description: 'The platform contracts', intent: 'These contracts belong apart from the rest of the shared surface', responsibility: 'Everything that one platform concern needs, so a stray type does not belong' });
+    const out = await raw('sdd_add_group', { id: 'runtime', name: 'Runtime', parent: 'platform', intent: 'These contracts belong apart from the rest of the shared surface', responsibility: 'Everything that one platform concern needs, so a stray type does not belong' });
     expect(out.isError, out.text).toBe(false);
     expect(out.structured).toMatchObject({ kind: 'group', id: 'runtime', replacedExisting: false });
-    await call('sdd_add_group', { id: 'vm', name: 'VM', parent: 'runtime' });
+    await call('sdd_add_group', { id: 'vm', name: 'VM', parent: 'runtime', intent: 'These contracts belong apart from the rest of the shared surface', responsibility: 'Everything that one platform concern needs, so a stray type does not belong' });
     await call('sdd_add_type', { kind: 'value-object', id: 'heap-snapshot', name: 'HeapSnapshot', group: 'vm', fields: [{ name: 'bytes', type: 'int' }] });
     expect(fs.existsSync(types('platform', 'runtime', 'vm', '.index.yaml'))).toBe(true);
     expect(fs.existsSync(types('platform', 'runtime', 'vm', 'heap-snapshot.yaml'))).toBe(true);
@@ -154,5 +154,33 @@ describe('MCP type group tools', () => {
     const parentRefused = await raw('sdd_delete_spec', { kind: 'group', id: 'transport' });
     expect(parentRefused.isError).toBe(true);
     expect(parentRefused.text).toMatch(/runtime/);
+  }, 60_000);
+
+  it('defines a components group and a subsystems group; members join by group, and regroup moves their files', async () => {
+    const reason = { intent: 'These components write and render invoices, apart from the rest of billing', responsibility: 'Everything that turns an order into an invoice document a customer receives' };
+    const bad = await raw('sdd_add_group', { id: 'invoicing', name: 'Invoicing', holds: 'components', ...reason });
+    expect(bad.isError).toBe(true);
+    expect(bad.text).toMatch(/group-home/);
+    await call('sdd_add_group', { id: 'invoicing', name: 'Invoicing', holds: 'components', subsystem: 'billing', ...reason });
+    await call('sdd_add_group', { id: 'domains', name: 'Domains', holds: 'subsystems', ...reason });
+    await call('sdd_add_component', { id: 'invoice-writer', name: 'InvoiceWriter', description: 'Writes invoices', subsystem: 'billing', componentType: 'Orchestrator', group: 'invoicing' });
+    const specs = (...rest: string[]): string => path.join(projDir, '.wai', 'specs', ...rest);
+    expect(fs.existsSync(specs('billing', 'invoicing', 'invoice-writer', '.index.yaml'))).toBe(true);
+    expect(JSON.parse(await call('sdd_get_spec', { kind: 'component', id: 'invoice-writer' })).group).toBe('invoicing');
+    const wrongKind = await raw('sdd_add_component', { id: 'stray', name: 'Stray', description: 'd', subsystem: 'billing', componentType: 'Orchestrator', group: 'domains' });
+    expect(wrongKind.isError).toBe(true);
+    expect(wrongKind.text).toMatch(/group-holds-mismatch/);
+    await call('sdd_add_subsystem', { id: 'ledger', name: 'Ledger', description: 'The ledger', group: 'domains' });
+    expect(fs.existsSync(specs('domains', 'ledger', '.index.yaml'))).toBe(true);
+    // Ungroup by re-stating without the group: the files return.
+    await call('sdd_add_component', { id: 'invoice-writer', name: 'InvoiceWriter', description: 'Writes invoices', subsystem: 'billing', componentType: 'Orchestrator' });
+    expect(fs.existsSync(specs('billing', 'invoice-writer', '.index.yaml'))).toBe(true);
+    expect(fs.existsSync(specs('billing', 'invoicing', 'invoice-writer'))).toBe(false);
+    // A group naming members is refused its deletion; empty, it goes.
+    await call('sdd_update_spec', { kind: 'component', id: 'invoice-writer', delta: { group: 'invoicing' } });
+    const refused = await raw('sdd_delete_spec', { kind: 'group', id: 'invoicing' });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toMatch(/invoice-writer/);
+    expect(fs.existsSync(specs('billing', 'invoicing', 'invoice-writer', '.index.yaml'))).toBe(true);
   }, 60_000);
 });

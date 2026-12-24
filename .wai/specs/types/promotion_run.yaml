@@ -1,0 +1,44 @@
+kind: value-object
+id: promotion_run
+name: PromotionRun
+description: >-
+  One promotion as a caller asks the promotion gate to carry it out, from wherever it runs (the
+  CLI's `wairon promote`, the hosted promotion): the request, whether only the dry run is wanted,
+  the approval setting in force where it runs, and the folders to search for consumers.
+subsystem: sdd_core
+fields:
+  - name: request
+    type: PromotionRequest
+    description: >-
+      The target stage, a revert's version, who promotes, the agent running it (via) and the
+      override reason; its surface is left out, the gate takes dev's snapshot itself
+    optional: false
+  - name: dryRun
+    type: bool
+    description: Answer the promotion and its impact, writing nothing
+    optional: false
+  - name: requireHuman
+    type: bool
+    description: >-
+      The approval setting in force names a human approver: dev's lock must be ratified (an agent's
+      unratified lock is refused), and an agent's promotion (one whose request names via) answers
+      its dry run and is not written
+    optional: false
+  - name: search
+    type: list<string>
+    description: >-
+      Folders holding consumer checkouts (a local promotion's --search); on a hosted request the
+      consumers are the hosting server's records, never folders
+    optional: true
+  - name: members
+    type: list<string>
+    description: >-
+      On a hosted request: the project ids of every project member below the promoted root, at every
+      depth, that the caller was authorized for (stage:promote) and whose tree write locks are held;
+      the gate refuses a family whose members differ from them, so it never moves a project nobody
+      authorized or locked. Absent locally
+    optional: true
+methods: []
+sourcePath: src/models/stages.ts
+createdAt: '2026-12-19T02:43:11.835Z'
+updatedAt: '2026-12-19T13:29:35.487Z'

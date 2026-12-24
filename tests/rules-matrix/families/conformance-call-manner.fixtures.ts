@@ -8,11 +8,9 @@
  *  - CALL_NOT_CAUGHT (warning): a call step inside the body of a try step that
  *    catches, whose call no writing catches (no try/catch around it, no
  *    rejection handler chained on it).
- *  - CALL_NOT_AWAITED (warning): a call step not marked detach, in a method that
- *    states its detail, whose target completes later and whose call no writing
- *    waits for.
- *  - OPEN_CALL_NOT_AWAITED (notice): the same where the method leaves its detail
- *    open, so the design does not say whether it waits.
+ *  - CALL_NOT_AWAITED (warning): a call step not marked detach, whose target
+ *    completes later and whose call no writing waits for (a call step exists only
+ *    in a written narrative, which is the whole flow).
  *  - CALL_MANNER_UNJUDGED (notice): a step whose manner the narrative states
  *    (detach, or inside a catching try) whose call is written only in a helper
  *    the method calls, or whose target plans no code yet — said, not judged.
@@ -75,8 +73,6 @@ export interface MannerTreeOptions {
   members: string[];
   /** The narrative of the dispatch verb. */
   steps: MannerStep[];
-  /** Whether the implementation states its detail (full). */
-  stated?: boolean;
   /** Whether the tracking store's record completes later (async). Default true. */
   asyncStore?: boolean;
   /** Lines after the class. */
@@ -88,7 +84,6 @@ export function mannerTree(python: boolean, opts: MannerTreeOptions): FixtureTre
   const tree = dispatchTree(python ? py(opts.members, opts.after) : ts(opts.members, opts.after), python);
   const impl = tree.implementations!.find(i => i.id === 'dispatch_orchestrator_impl')!;
   (impl.methods as { narrative: MannerStep[] }[])[0].narrative = opts.steps;
-  if (opts.stated) impl.detail = 'full';
   if (opts.asyncStore !== false) {
     const storeFile = python ? 'src/dispatch/tracking_store.py' : 'src/dispatch/tracking-store.ts';
     tree.files![storeFile] = python ? PY_ASYNC_STORE : TS_ASYNC_STORE;
@@ -134,7 +129,7 @@ export default [
     expectFire: true,
     scenario:
       'The dispatch narrative says the booking is recorded fire-and-forget (the step is marked detach), but the orchestrator awaits the tracking store before it answers the route.',
-    tree: mannerTree(false, { members: tsBody('await this.store.record(parcelId, routeId);'), steps: DETACH_STEPS, stated: true }),
+    tree: mannerTree(false, { members: tsBody('await this.store.record(parcelId, routeId);'), steps: DETACH_STEPS }),
   }),
   defineRuleFixture({
     code: 'DETACHED_CALL_AWAITED',
@@ -142,7 +137,7 @@ export default [
     reason: 'The orchestrator issues the record call without waiting for it, as the detach step says.',
     scenario:
       'The dispatch narrative says the booking is recorded fire-and-forget, and the orchestrator starts the recording and answers the route at once.',
-    tree: mannerTree(false, { members: tsBody('void this.store.record(parcelId, routeId);'), steps: DETACH_STEPS, stated: true }),
+    tree: mannerTree(false, { members: tsBody('void this.store.record(parcelId, routeId);'), steps: DETACH_STEPS }),
   }),
 
   // -------------------------------------------------------------------------
@@ -155,7 +150,7 @@ export default [
     expectFire: true,
     scenario:
       'The dispatch narrative records the booking inside a try step that catches a failed booking and goes on, but the orchestrator awaits the store with nothing around it, so a failed booking escapes.',
-    tree: mannerTree(false, { members: tsBody('await this.store.record(parcelId, routeId);'), steps: TRY_STEPS, stated: true }),
+    tree: mannerTree(false, { members: tsBody('await this.store.record(parcelId, routeId);'), steps: TRY_STEPS }),
   }),
   defineRuleFixture({
     code: 'CALL_NOT_CAUGHT',
@@ -166,7 +161,6 @@ export default [
     tree: mannerTree(false, {
       members: tsBody('try {', '  await this.store.record(parcelId, routeId);', '} catch {', '  // the booking failed: go on without it', '}'),
       steps: TRY_STEPS,
-      stated: true,
     }),
   }),
 
@@ -179,36 +173,15 @@ export default [
     anchoredTo: 'dispatch_orchestrator_impl',
     expectFire: true,
     scenario:
-      'The dispatch narrative (stated in full) records the booking and then answers the route, and the tracking store records asynchronously, but the orchestrator never waits for the recording.',
-    tree: mannerTree(false, { members: tsBody('this.store.record(parcelId, routeId);'), steps: PLAIN_STEPS, stated: true }),
+      'The dispatch narrative records the booking and then answers the route, and the tracking store records asynchronously, but the orchestrator never waits for the recording.',
+    tree: mannerTree(false, { members: tsBody('this.store.record(parcelId, routeId);'), steps: PLAIN_STEPS }),
   }),
   defineRuleFixture({
     code: 'CALL_NOT_AWAITED',
     expectFire: false,
     reason: 'The orchestrator awaits the asynchronous record call before it answers the route.',
     scenario:
-      'The dispatch narrative (stated in full) records the booking and then answers the route, and the orchestrator awaits the asynchronous recording first.',
-    tree: mannerTree(false, { members: tsBody('await this.store.record(parcelId, routeId);'), steps: PLAIN_STEPS, stated: true }),
-  }),
-
-  // -------------------------------------------------------------------------
-  // OPEN_CALL_NOT_AWAITED
-  // -------------------------------------------------------------------------
-  defineRuleFixture({
-    code: 'OPEN_CALL_NOT_AWAITED',
-    severity: 'notice',
-    anchoredTo: 'dispatch_orchestrator_impl',
-    expectFire: true,
-    scenario:
-      'The dispatch narrative leaves its detail open, the tracking store records asynchronously, and the orchestrator never waits for the recording: the design does not say whether it waits, and the notice says the code does not.',
-    tree: mannerTree(false, { members: tsBody('this.store.record(parcelId, routeId);'), steps: PLAIN_STEPS }),
-  }),
-  defineRuleFixture({
-    code: 'OPEN_CALL_NOT_AWAITED',
-    expectFire: false,
-    reason: 'The orchestrator awaits the asynchronous record call, so there is nothing left open.',
-    scenario:
-      'The dispatch narrative leaves its detail open, and the orchestrator awaits the asynchronous recording before it answers the route.',
+      'The dispatch narrative records the booking and then answers the route, and the orchestrator awaits the asynchronous recording first.',
     tree: mannerTree(false, { members: tsBody('await this.store.record(parcelId, routeId);'), steps: PLAIN_STEPS }),
   }),
 
@@ -222,7 +195,7 @@ export default [
     expectFire: true,
     scenario:
       'The dispatch narrative says the booking is recorded fire-and-forget, but the orchestrator makes the call in a private helper it calls, so the manner of the call is not judged and the notice says so.',
-    tree: mannerTree(false, { members: [...tsBody('await this.persist(parcelId, routeId);'), '', ...TS_PERSIST_HELPER], steps: DETACH_STEPS, stated: true }),
+    tree: mannerTree(false, { members: [...tsBody('await this.persist(parcelId, routeId);'), '', ...TS_PERSIST_HELPER], steps: DETACH_STEPS }),
   }),
   defineRuleFixture({
     code: 'CALL_MANNER_UNJUDGED',
@@ -230,6 +203,6 @@ export default [
     reason: "The call is written in the orchestrator's own function, so its manner is judged (and honoured here) rather than left unjudged.",
     scenario:
       'The dispatch narrative says the booking is recorded fire-and-forget, and the orchestrator starts the recording itself and answers the route at once.',
-    tree: mannerTree(false, { members: tsBody('void this.store.record(parcelId, routeId);'), steps: DETACH_STEPS, stated: true }),
+    tree: mannerTree(false, { members: tsBody('void this.store.record(parcelId, routeId);'), steps: DETACH_STEPS }),
   }),
 ];

@@ -1,0 +1,226 @@
+id: project_config_portal_impl
+name: Project Config Portal Implementation
+description: >-
+  Realized by src/core/index.ts, the module that republishes core's portals, alongside core's other
+  portals (N:1). Each method is an identity re-export or a one-call forward to the project
+  configuration Repository or the workflow that edits it.
+contract: iproject_config_portal
+sourcePath: src/core/index.ts
+methods:
+  - name: loadProjectConfig
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read straight through the project config Repository: the project's own file, nothing above
+          it
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: load
+  - name: projectConfigExists
+    narrative:
+      - stepNumber: 1
+        description: Read straight through the project config Repository
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: exists
+  - name: declaresGlobalPacks
+    narrative:
+      - stepNumber: 1
+        description: Read straight through the project config Repository
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: declaresGlobalPacks
+  - name: createProjectConfig
+    narrative:
+      - stepNumber: 1
+        description: Route the write through the core orchestrator
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: createProjectConfig
+  - name: upsertPackSelection
+    narrative:
+      - stepNumber: 1
+        description: Route the write through the core orchestrator
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: upsertPackSelection
+  - name: removePackSelection
+    narrative:
+      - stepNumber: 1
+        description: Route the write through the core orchestrator
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: removePackSelection
+  - name: setProjectType
+    narrative:
+      - stepNumber: 1
+        description: Route the write through the core orchestrator
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: setProjectType
+  - name: recordProfileSelection
+    narrative:
+      - stepNumber: 1
+        description: Route the write through the core orchestrator
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: recordProfileSelection
+  - name: setExecutionTier
+    narrative:
+      - stepNumber: 1
+        description: Route the write through the core orchestrator
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: setExecutionTier
+  - name: registerPackRef
+    narrative:
+      - stepNumber: 1
+        description: Route the write through the core orchestrator
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: registerPackRef
+  - name: deregisterPackRef
+    narrative:
+      - stepNumber: 1
+        description: Route the write through the core orchestrator
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: deregisterPackRef
+  - name: markSelectionsBundled
+    narrative:
+      - stepNumber: 1
+        description: Route the write through the core orchestrator
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: markSelectionsBundled
+  - name: setId
+    narrative:
+      - stepNumber: 1
+        description: Route the write through the core orchestrator
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: setProjectId
+  - name: declareExternal
+    narrative:
+      - stepNumber: 1
+        description: Route the write through the core orchestrator
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: declareExternal
+  - name: importNames
+    narrative:
+      - stepNumber: 1
+        description: Route the write through the core orchestrator
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: importNames
+  - name: renameId
+    narrative:
+      - stepNumber: 1
+        description: Route the write through the core orchestrator
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: renameProjectId
+  - name: renameAlias
+    narrative:
+      - stepNumber: 1
+        description: Route the write through the core orchestrator
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: renameAlias
+  - name: repointExternal
+    narrative:
+      - stepNumber: 1
+        description: Route the write through the core orchestrator
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: repointExternal
+  - name: removeExternal
+    narrative:
+      - stepNumber: 1
+        description: Route the write through the core orchestrator
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: removeExternal
+  - name: declareMember
+    narrative:
+      - stepNumber: 1
+        description: Route the write through the core orchestrator
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: declareMember
+  - name: removeMember
+    narrative:
+      - stepNumber: 1
+        description: Route the write through the core orchestrator
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: removeMember
+  - name: describeProject
+    narrative:
+      - stepNumber: 1
+        description: Route the write through the core orchestrator
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: describeProject
+  - name: setNetwork
+    narrative:
+      - stepNumber: 1
+        description: Route the write through the core orchestrator
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: setNetwork
+  - name: reviseRules
+    narrative:
+      - stepNumber: 1
+        description: Route the write through the core orchestrator
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: reviseRules
+  - name: reviseDebt
+    narrative:
+      - stepNumber: 1
+        description: Route the write through the core orchestrator
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: reviseDebt
+  - name: reviseProject
+    narrative:
+      - stepNumber: 1
+        description: Route the write through the core orchestrator
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: reviseProject
+  - name: readCatalogue
+    narrative:
+      - stepNumber: 1
+        description: Forward the read to the catalogue workflows
+        type: call
+        targetComponent: external_catalogue
+        targetMethod: read
+  - name: setExternalSystem
+    narrative:
+      - stepNumber: 1
+        description: Forward the write to the catalogue workflows
+        type: call
+        targetComponent: external_catalogue
+        targetMethod: setExternalSystem
+  - name: removeExternalSystem
+    narrative:
+      - stepNumber: 1
+        description: Forward the removal to the catalogue workflows
+        type: call
+        targetComponent: external_catalogue
+        targetMethod: removeExternalSystem
+  - name: practiceSelection
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Forward to the core orchestrator, which adds the practice entries the project's family
+          passes down
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: practiceSelection
+status: complete
+createdAt: '2026-09-25T17:33:08.848Z'
+updatedAt: '2026-12-06T19:38:41.559Z'

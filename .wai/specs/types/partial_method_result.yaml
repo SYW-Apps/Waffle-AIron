@@ -28,5 +28,9 @@ lint:
         No named declaration: the marker is the inline zod object of getSpecOutput.partialResult
         (the sdd_get_spec output schema) in src/mcp/server.ts, so there is no symbol a sourcePath
         could bind.
+      evidence:
+        - >-
+          src/mcp/server.ts:1544 `const getSpecOutput = {` with :1551 `partialResult: z.object({` is
+          an inline zod object; no named type.
 createdAt: '2026-09-19T23:05:27.992Z'
-updatedAt: '2026-10-07T06:30:24.011Z'
+updatedAt: '2026-12-11T12:03:09.971Z'

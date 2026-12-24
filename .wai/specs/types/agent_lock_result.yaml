@@ -1,0 +1,38 @@
+kind: value-object
+id: agent_lock_result
+name: AgentLockResult
+description: >-
+  What sdd_lock answers: whether the lock ran and was recorded, what it printed, and when it could
+  not run, what the approval settings still require.
+subsystem: sdd_mcp
+fields:
+  - name: locked
+    type: bool
+    description: True when the lock ran and .wai/lock.json records the design as it stands
+    optional: false
+  - name: approver
+    type: ApproverIdentity?
+    description: >-
+      Who the record names as the approver, when locked: the human whose approval it carried out, or
+      the agent (unratified)
+    optional: false
+  - name: ratified
+    type: bool
+    description: Whether a human stands behind the recorded approval; false when an agent approved
+    optional: false
+  - name: missing
+    type: list<string>
+    description: >-
+      When the lock could not run for want of an approval: what the settings still require, each
+      with how to supply it; empty otherwise
+    optional: false
+  - name: output
+    type: string
+    description: >-
+      What the lock printed (its summary, or its refusal), colour codes removed; empty when it never
+      ran
+    optional: false
+methods: []
+sourcePath: src/mcp/agent-lock.ts
+createdAt: '2026-12-03T16:59:14.189Z'
+updatedAt: '2026-12-03T16:59:14.946Z'

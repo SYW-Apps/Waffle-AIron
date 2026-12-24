@@ -48,6 +48,23 @@ const docOf = (root: string): Record<string, any> => yaml.load(textOf(root)) as 
 const DEFAULTS = { UNUSED_COMPONENT: 'warning', CIRCULAR_DEPENDENCY: 'error', ORPHAN_NOTE: 'notice' };
 
 describe('reviseRules', () => {
+  it('never writes down a default the document leaves unstated', () => {
+    // No projectType, packs, paths or execution on disk: a rules change must not add them.
+    const text = lines("schemaVersion: '1.0.0'", 'name: ledger', 'targets: []', "createdAt: '2026-01-01T00:00:00.000Z'", "updatedAt: '2026-01-01T00:00:00.000Z'");
+    const root = tempProject(text);
+    const repo = projectConfigRepositoryAt(root);
+    expect(repo.reviseRules({ set: { 'conformance.unclaimed': ['web/x.tsx'] } }, DEFAULTS, false).wrote).toBe(true);
+    const doc = docOf(root);
+    expect(doc.rules.conformance.unclaimed).toEqual(['web/x.tsx']);
+    for (const key of ['projectType', 'packs', 'paths', 'execution']) expect(doc, key).not.toHaveProperty(key);
+    expect(doc.rules).not.toHaveProperty('materializeAgentFiles');
+    // A setting the document states is kept even where it equals the default.
+    const stated = tempProject(project('packs: []'));
+    projectConfigRepositoryAt(stated).reviseRules({ set: { designDepth: 'interfaces' } }, DEFAULTS, false);
+    expect(docOf(stated).projectType).toBe('backend');
+    expect(docOf(stated).packs).toEqual([]);
+  });
+
   it('sets, unsets, adds to and removes from the paths it names', () => {
     const root = tempProject(project('rules:\n  conformance:\n    sourceRoots:\n      - src\n'));
     const repo = projectConfigRepositoryAt(root);

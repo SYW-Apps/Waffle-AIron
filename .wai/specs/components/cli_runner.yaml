@@ -29,24 +29,44 @@ dependsOn:
   - http_client_adapter
   - process_adapter
   - agent_plugin_adapter
+  - remote_binding_store
+  - git_head_adapter
+  - mcp_build_adapter
 lint:
   allow:
     - code: GOD_COMPONENT
       reason: >-
         The runner is the terminal's workflow layer behind the one CLI portal, by design: almost
-        every dependency is a thin per-concern CLI adapter, one per subsystem or command family,
-        with no domain logic of its own. The two that are not — `remote_orchestrator` and
-        `user_config_store` — are sdd_cli's own workflows and its own held state, which belong to
-        this subsystem rather than behind an adapter onto another (the chaining migration moved to
-        sdd_migrations in stage 6 and is reached through `cli_migration_adapter`). Splitting the
-        workflows by command family, or hiding adapters behind a synthetic facade, would add a hop
-        without separating any real responsibility.
+        every dependency is a thin per-concern CLI adapter, one per subsystem or command family, or
+        a shared I/O adapter, with no domain logic of its own. The three that are not —
+        `remote_orchestrator`, `user_config_store` and `remote_binding_store` (the stored remote
+        credential the login report reads) — are sdd_cli's own workflows and its own held state,
+        which belong to this subsystem rather than behind an adapter onto another (the family
+        migrations live in sdd_migrations and are reached through `cli_migration_adapter`).
+        Splitting the workflows by command family, or hiding adapters behind a synthetic facade,
+        would add a hop without separating any real responsibility.
+      evidence:
+        - >-
+          cli_runner dependsOn has 24 entries: 16 per-concern cli_*/agent_plugin adapters, 5 shared
+          adapters (files_adapter, http_client_adapter, process_adapter, git_head_adapter,
+          mcp_build_adapter), and 3 own workflow/state components (remote_orchestrator,
+          user_config_store, remote_binding_store)
     - code: EXCESSIVE_DEPENDENCIES
       reason: >-
-        Same deliberate shape as the GOD_COMPONENT allow: seventeen dependencies fanned out from the
-        one workflow layer cli_portal dispatches to, of which fifteen are thin command adapters and
-        two are sdd_cli's own workflow and held state. The count tracks how many command families
-        and subsystem hops the terminal exposes, not how much this component knows.
+        Same deliberate shape as the GOD_COMPONENT allow: twenty-four dependencies fanned out from
+        the one workflow layer cli_portal dispatches to, of which sixteen are thin per-concern
+        command adapters, five are shared adapters (the file, HTTP and process adapters, the
+        checkout's git HEAD, and the running wairon build `wairon dev` stamps), and three are
+        sdd_cli's own workflow and held state. The count tracks how many command families and
+        subsystem hops the terminal exposes, not how much this component knows.
+      evidence:
+        - 'cli_runner dependsOn: 24 entries'
+        - >-
+          16 per-concern adapters (cli_core, cli_validator, cli_lock, cli_host, cli_producer,
+          cli_packs, cli_skills, cli_rules, cli_patterns, cli_variants, cli_surfaces_client,
+          cli_mcp, cli_migration, cli_network, cli_upgrade, agent_plugin); 5 shared (files_adapter,
+          http_client_adapter, process_adapter, git_head_adapter, mcp_build_adapter); 3 own
+          (remote_orchestrator, user_config_store, remote_binding_store)
     - code: INCOHESIVE_METHODS
       reason: >-
         NOT the pure forwarder the rule now exempts, and this allow does not claim to be one: most
@@ -56,6 +76,14 @@ lint:
         one portal, and its dependencies are thin per-concern command adapters. Splitting it along
         the call groups would mint one workflow component per command family and separate no
         responsibility.
+      evidence:
+        - >-
+          cli_runner_impl narrates 82 methods; 49 hold flow of their own (branch, switch, loop, try,
+          jump or throw) and 33 are flow-free, so single hand-offs are a minority
+        - >-
+          Only 12 methods are 2 steps or fewer (runList, runShow, runRules, runPatterns,
+          runVariants, runDomainsList, runDomainsAdd, runNetworkFlows, runNetworkDiagram,
+          runNetworkWhy, runNetworkUndeclare, runMcpInstall)
 status: complete
 createdAt: '2026-06-10T19:28:00.000Z'
-updatedAt: '2026-11-15T02:13:14.604Z'
+updatedAt: '2026-12-23T07:51:46.386Z'

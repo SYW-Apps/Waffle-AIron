@@ -1,0 +1,35 @@
+id: share_access_store_impl
+name: Share Access Store Implementation
+description: >-
+  Disk-backed append-only access log at <dataDir>/share-access.json, loaded fresh per call; each
+  append is one locked read-modify-write.
+contract: ishare_access_store
+sourcePath: src/server/shareaccesslog.ts
+methods:
+  - name: load
+    narrative: []
+    intent: >-
+      Reads share-access.json under the data dir and returns the parsed ShareAccessEntry array; a
+      missing file yields an empty set.
+  - name: rewrite
+    narrative: []
+    intent: >-
+      Under share-access.json's write lock (file_write_lock.run): read the current entries fresh (an
+      absent file is empty; a file that exists but cannot be read or parsed throws and nothing is
+      written), apply the change, and swap the file via write-temp-then-rename (atomic), releasing
+      the lock also when the change throws; two appends in different processes both survive. Answers
+      the log written.
+    calls:
+      - file_write_lock.run
+      - files_adapter.ensureDir
+    symbol: update
+  - name: append
+    narrative: []
+    intent: >-
+      Stamps a fresh id + timestamp on the entry and appends it through the store; returns the
+      stored entry. Append-only.
+    calls:
+      - share_access_store.rewrite
+status: complete
+createdAt: '2026-07-18T09:26:06.104Z'
+updatedAt: '2026-12-23T20:48:57.232Z'

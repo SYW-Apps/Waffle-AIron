@@ -1,4 +1,17 @@
-import { loadImplementationSpecs, saveImplementationSpec, invalidateSpecCache } from './specs.js';
+import * as path from 'path';
+import { files } from '../io/index.js';
+import { projectConfigRepository } from '../config/project-config.js';
+import { getProjectRoot } from '../utils/fs.js';
+import { parseYaml } from '../utils/yaml.js';
+import {
+  getImplementationPath,
+  getSubsystemPath,
+  loadImplementationSpecs,
+  loadSubsystemSpecs,
+  saveImplementationSpec,
+  saveSpec,
+  invalidateSpecCache,
+} from './specs.js';
 import { narrativeStepForeignFields } from '../models/index.js';
 import type { ImplementationSpec, NarrativeStep } from '../models/index.js';
 
@@ -80,4 +93,166 @@ export function repairForeignStepFields(apply: boolean): ForeignFieldRepair[] {
 
   // Step 11: the repairs, planned or written, in tree order.
   return repairs;
+}
+
+// ---------------------------------------------------------------------------
+// Narrative detail retirement (sdd_core, behind `wairon doctor` and the v6 to
+// v7 upgrade)
+//
+// How far a method's design goes is read from what is written, so the stored
+// `detail` dial (on an implementation and on each of its methods) is gone, and
+// a subsystem's designDepth of `narratives` is now `implementations`. The
+// loader no longer knows either, so the keys are read from the stored text.
+// ---------------------------------------------------------------------------
+
+/** detail_retirement — the plan, or the result, of retiring the narrative detail dial. */
+export interface DetailRetirement {
+  /** True when the rewrite was written; false for a plan. */
+  applied: boolean;
+  /** The implementations whose `detail` was removed, by id. */
+  rewritten: string[];
+  /** Each method, "<implementation>.<method>", whose written steps are now binding. */
+  nowBinding: string[];
+  /** Each subsystem, by id, whose designDepth of `narratives` became `implementations`. */
+  depthsMoved: string[];
+  /** True when project.yaml's rules.designDepth still says `narratives` (reported, never written). */
+  rulesDepthNarratives: boolean;
+}
+
+/** A parsed stored document as a plain record, or null for anything else. */
+function recordOf(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+}
+
+/** Whether a stored `detail` value binds the method to its steps: full or calls-only. */
+function bindsSteps(detail: unknown): boolean {
+  return detail === 'full' || detail === 'calls-only';
+}
+
+/**
+ * What a stored implementation file says about the dial: whether it holds the
+ * key anywhere, and each method that has written steps and was not binding.
+ */
+function readStoredDetail(document: unknown, implementationId: string): { holds: boolean; nowBinding: string[] } {
+  const doc = recordOf(document);
+  if (doc === null) return { holds: false, nowBinding: [] };
+  const methods = Array.isArray(doc.methods) ? doc.methods : [];
+  let holds = doc.detail !== undefined;
+  const nowBinding: string[] = [];
+  for (const raw of methods) {
+    const method = recordOf(raw);
+    if (method === null) continue;
+    if (method.detail !== undefined) holds = true;
+    const steps = Array.isArray(method.narrative) ? method.narrative : [];
+    if (steps.length > 0 && !bindsSteps(method.detail) && !bindsSteps(doc.detail) && typeof method.name === 'string') {
+      nowBinding.push(`${implementationId}.${method.name}`);
+    }
+  }
+  return { holds, nowBinding };
+}
+
+/** An implementation without the retired keys: the spec the ordinary writer saves. */
+function withoutDetail(impl: ImplementationSpec): ImplementationSpec {
+  const { detail: _detail, ...rest } = impl as ImplementationSpec & { detail?: unknown };
+  return {
+    ...rest,
+    methods: impl.methods.map((m) => {
+      const { detail: _methodDetail, ...method } = m as typeof m & { detail?: unknown };
+      return method;
+    }),
+  } as ImplementationSpec;
+}
+
+/** The ids of the bound project's own subsystems: the loaded ones, and every stored subsystem file the loader would refuse. */
+function subsystemIds(): string[] {
+  const ids = new Set(loadSubsystemSpecs().filter((s) => !s.id.includes('::')).map((s) => s.id));
+  const specs = path.join(getProjectRoot(), '.wai', 'specs');
+  try {
+    const flat = path.join(specs, 'subsystems');
+    for (const name of files.list(flat)) if (name.endsWith('.yaml')) ids.add(name.slice(0, -'.yaml'.length));
+  } catch { /* no flat subsystem folder */ }
+  try {
+    // The nested layout: a folder per subsystem holding its `.index.yaml`.
+    for (const entry of files.listEntries(specs)) {
+      if (entry.isDirectory() && files.exists(path.join(specs, entry.name, '.index.yaml'))) ids.add(entry.name);
+    }
+  } catch { /* no specs folder */ }
+  return [...ids].sort();
+}
+
+/** Whether project.yaml's rules.designDepth reads `narratives`: through the configuration, else from its stored text. */
+function rulesDepthIsNarratives(): boolean {
+  try {
+    const config = projectConfigRepository.load();
+    if (config !== null) return (config.rules?.designDepth as string | undefined) === 'narratives';
+  } catch { /* a configuration that no longer parses is read as stored, below */ }
+  try {
+    const document = recordOf(parseYaml(files.readText(path.join(getProjectRoot(), '.wai', 'project.yaml')), 'project.yaml'));
+    return recordOf(document?.rules)?.designDepth === 'narratives';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Plan, and with apply write, the retirement of the narrative `detail` dial
+ * from the bound project's own tree. Each implementation whose stored file
+ * holds `detail` (on it, on a method, or both) is re-saved through the
+ * ordinary writer without it; each subsystem whose stored designDepth is
+ * `narratives` gets `implementations`. A rules.designDepth of `narratives` is
+ * reported, never written. Each method with written steps that was not
+ * binding before is listed, never rewritten. Idempotent; without apply nothing
+ * is written.
+ */
+export function retireNarrativeDetail(apply: boolean): DetailRetirement {
+  // Step 1: every implementation spec in the bound tree.
+  const implementations = loadImplementationSpecs().filter((impl) => !impl.id.includes('::'));
+  const rewritten: string[] = [];
+  const nowBinding: string[] = [];
+
+  // Steps 2–7: each implementation's stored file, read raw, since the loader no longer knows `detail`.
+  for (const impl of implementations) {
+    const file = getImplementationPath(impl.id, impl.contract);
+    let stored: { holds: boolean; nowBinding: string[] };
+    try {
+      stored = readStoredDetail(parseYaml(files.readText(file), file), impl.id);
+    } catch {
+      continue;
+    }
+    if (!stored.holds) continue;
+    rewritten.push(impl.id);
+    nowBinding.push(...stored.nowBinding);
+    if (apply) saveImplementationSpec(withoutDetail(impl));
+  }
+
+  // Step 8: whether the project's own rules still say `narratives`.
+  const rulesDepthNarratives = rulesDepthIsNarratives();
+
+  // Steps 9–13: each subsystem whose stored depth is `narratives`.
+  const depthsMoved: string[] = [];
+  for (const id of subsystemIds()) {
+    const file = getSubsystemPath(id);
+    let document: Record<string, unknown> | null;
+    try {
+      document = recordOf(parseYaml(files.readText(file), file));
+    } catch {
+      continue;
+    }
+    if (document === null || document.designDepth !== 'narratives') continue;
+    depthsMoved.push(id);
+    // A subsystem the loader still reads is saved from the loaded spec; one it refuses, from its stored text.
+    const loaded = loadSubsystemSpecs().find((s) => s.id === id);
+    if (apply) saveSpec('subsystem', { ...(loaded ?? document), designDepth: 'implementations' } as never);
+  }
+
+  if (apply && (rewritten.length > 0 || depthsMoved.length > 0)) invalidateSpecCache();
+
+  // Step 14: the retirement, planned or written.
+  return {
+    applied: apply,
+    rewritten: rewritten.sort(),
+    nowBinding: nowBinding.sort(),
+    depthsMoved,
+    rulesDepthNarratives,
+  };
 }

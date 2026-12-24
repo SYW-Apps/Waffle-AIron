@@ -23,7 +23,7 @@ import { buildDelta, listDelta, type SpecKind } from '../../web/src/views/specDe
 const now = '2026-10-08T10:00:00Z';
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 
-function project(boundaries: unknown[] = [], technologies: unknown[] = ['mysql', 'redis', 'sendgrid']): string {
+function project(boundaries: unknown[] = [], reaches: unknown[] = ['mysql', 'redis', 'sendgrid']): string {
   invalidateSpecCache();
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-editor-'));
   fs.mkdirSync(path.join(root, '.wai', 'specs'), { recursive: true });
@@ -54,7 +54,7 @@ function project(boundaries: unknown[] = [], technologies: unknown[] = ['mysql',
   } as unknown as InterfaceSpec);
   saveImplementationSpec({
     id: 'worker_impl', name: 'WorkerImpl', description: 'impl', contract: 'iworker', status: 'draft',
-    technologies: technologies as never,
+    reaches: reaches as never,
     methods: [{ name: 'run', narrative: [] } as never], createdAt: now, updatedAt: now,
   } as ImplementationSpec);
   invalidateSpecCache();
@@ -137,17 +137,17 @@ describe('the Specs value-editor round-trips list edits through the merging upda
     }
   });
 
-  it('removes and reorders an implementation\'s technologies, by name and as { name, matches }', () => {
-    for (const technologies of [
+  it('removes and reorders an implementation\'s reaches, by name and as { name, matches }', () => {
+    for (const reaches of [
       ['mysql', 'redis', 'sendgrid'],
-      [{ name: 'mysql', matches: ['mysql2'] }, { name: 'redis', matches: ['ioredis'] }, { name: 'sendgrid', matches: ['@sendgrid/mail'] }],
+      ['mysql@v8', 'redis@7', 'sendgrid'],
     ]) {
-      root = project([], technologies);
+      root = project([], reaches);
       const loaded = loadImplementationSpec('worker_impl')!;
       const edited = clone(loaded);
-      edited.technologies = [technologies[2], technologies[0]] as never;
+      edited.reaches = [reaches[2], reaches[0]] as never;
       save('implementation', 'worker_impl', loaded, edited);
-      expect(loadImplementationSpec('worker_impl')!.technologies).toEqual(edited.technologies);
+      expect(loadImplementationSpec('worker_impl')!.reaches).toEqual(edited.reaches);
       setProjectRoot(null);
       fs.rmSync(root, { recursive: true, force: true });
     }

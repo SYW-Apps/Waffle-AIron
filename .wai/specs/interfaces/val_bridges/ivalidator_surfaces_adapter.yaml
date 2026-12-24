@@ -1,0 +1,94 @@
+id: ivalidator_surfaces_adapter
+name: Validator Surfaces Adapter Interface
+description: >-
+  The validator's hop into sdd_surfaces: the bound root's own foreign surface snapshots and its
+  pinned externals for the owner's gate, and the externals status a family run composes from.
+component: validator_surfaces_adapter
+methods:
+  - name: listPinnedExternals
+    description: >-
+      The bound project's declared externals with their inputs-lock entries and pinned snapshots,
+      via the surface portal — the owner's gate judges references into a hosted or git producer
+      against these alone; a path external carries no entry and is read live.
+    signature: 'listPinnedExternals(): list<PinnedExternal>'
+    returns: list<PinnedExternal>
+    params: []
+  - name: getExternalsStatus
+    description: >-
+      Each declared external of the bound project compared at signature level with its live
+      producer, via the surface portal — what a family run turns into EXTERNAL_INCOMPATIBLE,
+      EXTERNAL_DRIFTED and EXTERNAL_CHECK_UNAVAILABLE, and the advisory pass
+      (family_validator.advise) into EXTERNAL_LIVE_INCOMPATIBLE, EXTERNAL_DRIFTED and
+      EXTERNAL_LIVE_UNCOMPARED. The caller must gate on reach itself: a producer outside the
+      request's reach comes back outOfReach, unread.
+    signature: >-
+      getExternalsStatus(offline?: bool, versions?: list<ProducerStageVersion>):
+      list<ExternalStatus>
+    returns: list<ExternalStatus>
+    params:
+      - name: offline
+        type: bool
+        description: Read no producer over the network
+        optional: true
+      - name: versions
+        type: list<ProducerStageVersion>
+        description: The version each staged external's stage holds now, as the stage gate resolved it
+        optional: true
+  - name: pinnedParent
+    description: >-
+      A part's pinned parent, via the surface portal — what the owner's gate opened at a part judges
+      it against alone (stage 8); null at a project.
+    signature: 'pinnedParent(): PinnedParent?'
+    returns: PinnedParent?
+    params: []
+  - name: unrecordedUses
+    description: >-
+      The uses of each pinned external of the bound project its pin does not record, keyed by alias,
+      via the surface portal — what the build inputs owe (family_validator.inputs, InputDebtKind
+      unrecorded).
+    signature: 'unrecordedUses(): map<string, list<string>>'
+    returns: map<string, list<string>>
+    params: []
+    effect: read
+  - name: memberApprovedSurfaces
+    description: >-
+      Each live member of the bound project projected at the approval it is judged against, keyed by
+      alias, via the surface portal — what binding conformance names a name a member dropped since
+      its approval against.
+    signature: 'memberApprovedSurfaces(): map<string, SurfaceSnapshot>'
+    returns: map<string, SurfaceSnapshot>
+    params: []
+    effect: io
+  - name: memberStatuses
+    description: >-
+      Each live member of the bound project compared with the approval it is judged against, via the
+      surface portal — what a member's relation health reads beyond the gate's resolution failures.
+    signature: 'memberStatuses(): list<ExternalStatus>'
+    returns: list<ExternalStatus>
+    params: []
+    effect: io
+  - name: lockedPacks
+    description: >-
+      The pack entries of the bound project's inputs lock (.wai/inputs.lock.yaml `packs`), by pack
+      name, via the surface portal: each selected pack's resolved version and the doctrine digest
+      recorded when it was last synced — what family_validator.inputs compares the loaded packs
+      against.
+    signature: 'lockedPacks(): map<string, LockedPack>'
+    returns: map<string, LockedPack>
+    params: []
+    effect: read
+  - name: stageConsumers
+    description: >-
+      The consumers in the searched folders pinning the bound project at a stage, judged against
+      what a promotion releases, via the surface portal: the stage gate's impact step.
+    signatureFrom: surface_portal.stageConsumers
+    effect: read
+  - name: exportSurface
+    description: >-
+      Forward to surface_portal.exportSurface: the bound project's surface snapshot at an audience
+      ceiling, which a new version from dev releases at project audience.
+    signatureFrom: surface_portal.exportSurface
+    effect: read
+status: complete
+createdAt: '2026-07-10T23:14:09.299Z'
+updatedAt: '2026-12-19T02:43:29.229Z'

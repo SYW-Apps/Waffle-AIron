@@ -1,5 +1,4 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { v5it } from '../helpers/v5-reading.js';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -7,7 +6,7 @@ import { setProjectRoot, runWithProjectBinding } from '../../src/utils/fs.js';
 import { invalidateSpecCache } from '../../src/core/specs.js';
 import {
   validateProject, validateFamily, validateAsComplete, type ValidationIssue, type ValidationResult,
-  computeGateStateId,
+  computeApprovalId, unpinnedExternals,
 } from '../../src/core/validation.js';
 import { pinExternals } from '../../src/core/surfaces.js';
 import { readLockRecord } from '../../src/core/lockfile.js';
@@ -50,8 +49,9 @@ function referenceFamily(): ReferenceFamily {
   return f;
 }
 
-function contractFamily(): ContractFamily {
-  const f = buildContractFamily();
+/** The contract family; with `git`, billing's external for ledger is a git one (ledger released through a local repository), the kind a pin judges. */
+function contractFamily(git = false): ContractFamily {
+  const f = buildContractFamily({ git });
   cleanups.push(() => f.cleanup());
   return f;
 }
@@ -100,11 +100,11 @@ async function lock(dir: string): Promise<void> {
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
   const config = projectConfigRepositoryAt(dir).load();
   const gate = validateAsComplete({ rules: config?.rules, projectType: config?.projectType });
-  await runLock({ yes: true }, gate, computeGateStateId());
+  await runLock({ yes: true }, gate, computeApprovalId());
 }
 
 describe('the family run — what it carries', () => {
-  v5it('property: one-judge — a member\'s findings in the family run are its own gate\'s, verbatim', () => {
+  it('property: one-judge — a member\'s findings in the family run are its own gate\'s, verbatim', () => {
     const f = referenceFamily();
     const run = familyAt(f.top);
     expect(run.projects!.map((p) => p.key)).toEqual(['', 'core', 'transpiler', 'shared']);
@@ -126,7 +126,7 @@ describe('the family run — what it carries', () => {
     expect(run.issues.filter((i) => i.project === '').map(line).sort()).toEqual(expect.arrayContaining(rootOwn.issues.map(line)));
   });
 
-  v5it('property: unrelated-failure-changes-nothing — breaking one member leaves every other member\'s verdict as it was', () => {
+  it('property: unrelated-failure-changes-nothing — breaking one member leaves every other member\'s verdict as it was', () => {
     const f = referenceFamily();
     const before = familyAt(f.top);
     // shared grows an error of its own: a component depending on nothing that exists.
@@ -206,7 +206,7 @@ describe('family codes — fire and control', () => {
   });
 
   it('EXTERNAL_DRIFTED fires when only an unused member changed; quiet when nothing changed', () => {
-    const f = contractFamily();
+    const f = contractFamily(true);
     pin(f.billing);
     expect(family(familyAt(f.top), 'EXTERNAL_DRIFTED')).toEqual([]);
     f.setLedgerContract('post', 'string');
@@ -215,12 +215,30 @@ describe('family codes — fire and control', () => {
     expect(family(run, 'EXTERNAL_INCOMPATIBLE')).toEqual([]);
   });
 
-  it('EXTERNAL_UNPINNED fires on a use of an external never pinned (an error: never a pass); quiet once pinned', () => {
-    const f = contractFamily();
-    expect(family(familyAt(f.top), 'EXTERNAL_UNPINNED').map((i) => [i.project, i.severity])).toEqual([['billing', 'error']]);
-    expect(family(familyAt(f.top), 'EXTERNAL_CHECK_UNAVAILABLE')).toEqual([]);
+  it('a git external never pinned is never a pass: EXTERNAL_UNPINNED names it once, `unpinned` names it, and both clear once pinned', () => {
+    const f = contractFamily(true);
+    const unavailable = (run: ValidationResult): string[] =>
+      run.issues.filter((i) => i.code === 'EXTERNAL_CHECK_UNAVAILABLE' && i.project === 'billing').map((i) => i.severity);
+    const unpinnedOnce = (run: ValidationResult): string[] =>
+      run.issues.filter((i) => i.code === 'EXTERNAL_UNPINNED' && i.project === 'billing').map((i) => i.severity);
+    const first = familyAt(f.top);
+    // Its references are not reported one by one: the owner's gate says the alias once.
+    expect(unavailable(first)).toEqual([]);
+    expect(unpinnedOnce(first)).toEqual(['error']);
+    bind(f.billing);
+    expect(unpinnedExternals().map((p) => p.alias)).toEqual(['ledger']);
     pin(f.billing);
-    expect(family(familyAt(f.top), 'EXTERNAL_UNPINNED')).toEqual([]);
+    const pinned = familyAt(f.top);
+    expect(unavailable(pinned)).toEqual([]);
+    expect(unpinnedOnce(pinned)).toEqual([]);
+    bind(f.billing);
+    expect(unpinnedExternals()).toEqual([]);
+  });
+
+  it('a sibling found by its id is read live: it owes no pin, so nothing is unpinned', () => {
+    const f = contractFamily();
+    bind(f.billing);
+    expect(unpinnedExternals()).toEqual([]);
   });
 
   it('MEMBER_NOT_FOUND fires on a declared member with no project on disk; quiet when it is there', () => {
@@ -239,11 +257,13 @@ describe('family codes — fire and control', () => {
     expect(family(familyAt(f.top), 'PROJECT_ID_COLLISION').map((i) => i.severity)).toEqual(['error']);
   });
 
-  v5it('PROJECT_DEPENDENCY_CYCLE fires on each project of a loop; quiet on a one-way dependency', () => {
+  it('PROJECT_DEPENDENCY_CYCLE fires on each project of a loop; quiet on a one-way dependency', () => {
     expect(family(familyAt(contractFamily().top), 'PROJECT_DEPENDENCY_CYCLE')).toEqual([]);
     const f = referenceFamily();
     const loops = family(familyAt(f.top), 'PROJECT_DEPENDENCY_CYCLE');
-    expect(loops.map((i) => i.project).sort()).toEqual(['core', 'shared', 'transpiler']);
+    // core's own gate reports its use loop (PROJECT_USE_CYCLE), so it is not told the same loop again.
+    expect(loops.map((i) => i.project).sort()).toEqual(['shared', 'transpiler']);
+    expect(family(familyAt(f.top), 'PROJECT_USE_CYCLE').map((i) => i.project)).toContain('core');
     expect(loops.every((i) => i.severity === 'warning')).toBe(true);
   });
 
@@ -282,16 +302,17 @@ describe('family codes — fire and control', () => {
   });
 
   it('a family code is tuned by the owning project\'s sddRuleSeverity', () => {
-    const f = contractFamily();
+    const f = contractFamily(true);
     // The root owns the member checks.
     f.setConfig(f.top, ['id: house', 'name: House', 'members:', '  ledger: ledger', '  billing: billing',
       'rules:', '  sddRuleSeverity:', '    MEMBER_UNAPPROVED: error', '    PROJECT_DEPENDENCY_CYCLE: "off"']);
-    expect(family(familyAt(f.top), 'MEMBER_UNAPPROVED').map((i) => i.severity)).toEqual(['error', 'error']);
+    // Ledger is released through its repository, so it is approved: only billing is not.
+    expect(family(familyAt(f.top), 'MEMBER_UNAPPROVED').map((i) => i.severity)).toEqual(['error']);
     // The consumer owns the composition of its externals; the root's word does not reach it.
     f.setConfig(f.top, ['id: house', 'name: House', 'members:', '  ledger: ledger', '  billing: billing',
       'rules:', '  sddRuleSeverity:', '    EXTERNAL_UNPINNED: "off"']);
     expect(family(familyAt(f.top), 'EXTERNAL_UNPINNED')).toHaveLength(1);
-    f.setConfig(f.billing, ['id: billing', 'name: Billing', 'externals:', '  ledger: {}',
+    f.setConfig(f.billing, ['id: billing', 'name: Billing', ...f.externalLines,
       'rules:', '  sddRuleSeverity:', '    EXTERNAL_UNPINNED: "off"']);
     expect(family(familyAt(f.top), 'EXTERNAL_UNPINNED')).toEqual([]);
   });
@@ -313,7 +334,7 @@ describe('approval context', () => {
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
     await runWithProjectBinding(f.ledger, { topRoot: f.top, parentReach: true }, async () => {
       const config = projectConfigRepositoryAt(f.ledger).load();
-      await runLock({ yes: true }, validateAsComplete({ rules: config?.rules, projectType: config?.projectType }), computeGateStateId());
+      await runLock({ yes: true }, validateAsComplete({ rules: config?.rules, projectType: config?.projectType }), computeApprovalId());
     });
     bind(f.ledger);
     expect(fields()).toEqual(atOwnRoot);

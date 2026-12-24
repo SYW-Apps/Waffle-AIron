@@ -18,7 +18,13 @@ fields:
       Absolute box per subsystem container, keyed by subsystem id, each also carrying whether it is
       collapsed.
     optional: false
+  - name: groups
+    type: map<string, LayoutBox>
+    description: >-
+      Absolute box per closed group node the view draws, keyed by group id. Absent when it draws
+      none.
+    optional: true
 methods: []
 sourcePath: src/core/canvas-layout.ts
 createdAt: '2026-09-20T16:40:42.601Z'
-updatedAt: '2026-10-04T10:20:22.254Z'
+updatedAt: '2026-12-09T06:44:41.854Z'

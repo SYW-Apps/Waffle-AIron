@@ -1,0 +1,25 @@
+kind: value-object
+id: external_system_version
+name: ExternalSystemVersion
+description: >-
+  One named version of an external system, as its catalogue entry lists it: a label (v4, v5,
+  2024-06) that needs no contract. An implementation reaching an entry that lists versions names one
+  of them (`postnl@v5`).
+fields:
+  - name: id
+    type: string
+    description: The version's label, unique within the entry, matched exactly
+    optional: false
+  - name: status
+    type: external_system_version_status
+    description: Where the version stands; absent reads as current
+    optional: true
+  - name: docs
+    type: string
+    description: A link to this version's documentation
+    optional: true
+methods: []
+sourcePath: src/models/external-systems.ts
+symbol: ExternalSystemVersion
+createdAt: '2026-12-02T17:32:54.465Z'
+updatedAt: '2026-12-02T17:32:55.129Z'

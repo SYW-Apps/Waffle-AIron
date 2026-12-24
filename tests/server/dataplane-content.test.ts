@@ -336,11 +336,10 @@ describe('hosted data-plane spec-content round-trip (end-to-end)', () => {
       description: 'durable session persistence',
       contract: 'isession-store',
       sourcePath: 'src/session/store.ts',
-      detail: 'full',
       conformance: 'declared',
       methods: [
         { name: 'put', symbol: 'saveSession', narrative: PUT_NARRATIVE_INPUT },
-        { name: 'get', detail: 'intent', intent: 'Read the session by id; a missing id returns null, never throws.' },
+        { name: 'get', intent: 'Read the session by id; a missing id returns null, never throws.' },
       ],
     });
     await write('proj-a', 'sdd_update_spec', {
@@ -413,11 +412,10 @@ describe('hosted data-plane spec-content round-trip (end-to-end)', () => {
       description: 'durable session persistence',
       contract: 'isession-store',
       sourcePath: 'src/session/store.ts',
-      detail: 'full',
       conformance: 'declared',
       methods: [
         { name: 'put', symbol: 'saveSession', narrative: PUT_NARRATIVE_STORED },
-        { name: 'get', detail: 'intent', intent: 'Read the session by id; a missing id returns null, never throws.', narrative: [] },
+        { name: 'get', intent: 'Read the session by id; a missing id returns null, never throws.', narrative: [] },
       ],
       lint: IMPL_LINT,
       ext: IMPL_EXT,
@@ -442,13 +440,11 @@ describe('hosted data-plane spec-content round-trip (end-to-end)', () => {
     // The merge re-save kept every sibling field of the spec…
     expect(implAfterDelta.lint).toStrictEqual(IMPL_LINT);
     expect(implAfterDelta.ext).toStrictEqual(IMPL_EXT);
-    expect(implAfterDelta.detail).toBe('full');
     expect(implAfterDelta.conformance).toBe('declared');
     expect(implAfterDelta.methods[0].symbol).toBe('saveSession');
     // …and of the sibling method.
     expect(implAfterDelta.methods[1]).toStrictEqual({
       name: 'get',
-      detail: 'intent',
       intent: 'Read the session by id; a missing id returns null, never throws.',
       narrative: [],
     });

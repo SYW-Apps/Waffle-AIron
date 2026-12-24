@@ -9,15 +9,15 @@ import { setSecret } from '../../src/utils/secrets.js';
 import {
   startSignIn,
   completeSignIn,
+  signInWithPassword,
+  renewDueSessions,
+  renew,
   signOut,
   signOutEverywhere,
   getCurrentContext,
-  getGraph,
-  getProjectCanvas,
-  getWebProjectCanvasModel,
-  serveApp,
-  serveLegacyApp,
-} from '../../src/server/web.js';
+} from '../../src/server/web-session.js';
+import { getGraph, getProjectCanvas, getWebProjectCanvasModel } from '../../src/server/web-graph.js';
+import { serveApp, serveLegacyApp } from '../../src/server/web.js';
 import { allow, seedUnit } from './helpers.js';
 import { ensureInstanceIdentity } from '../../src/server/instance.js';
 import { signSsoState, verifySsoState, authenticate } from '../../src/server/auth.js';
@@ -29,9 +29,12 @@ import {
   createWebSession,
   getWebSessionById,
   listWebSessionsBySubject,
+  renewWebSession,
 } from '../../src/server/websessions.js';
 import { createProjectRecord, listProjectRecords } from '../../src/server/projects.js';
 import * as webproject from '../../src/server/webproject.js';
+import { recordAgentReview as recordHostedAgentReview } from '../../src/server/projectlifecycle.js';
+import { configureProject as configureHostedApproval } from '../../src/server/approval-policy.js';
 import { createCredential, hashToken, findByTokenHash } from '../../src/server/credentials.js';
 import { queryAuditEvents as auditQuery } from '../../src/server/audit.js';
 import { createUnit as createOrgUnit, placeProject, listProjectPlacements } from '../../src/server/organization.js';
@@ -48,7 +51,7 @@ import {
   saveTypeSpec,
   invalidateSpecCache,
 } from '../../src/core/specs.js';
-import { routeData } from '../../src/server/http.js';
+import { routeData, startSessionRenewal } from '../../src/server/http.js';
 import type {
   ApiKeyRecord,
   OwnTokenSummary,
@@ -82,6 +85,13 @@ const KID = 'test-key-1';
 const JWK = { ...(SIGN_PUB.export({ format: 'jwk' }) as crypto.JsonWebKey), kid: KID, use: 'sig', alg: 'RS256' };
 
 let tokenResponse: () => { status: number; json: unknown } = () => ({ status: 200, json: {} });
+// What the stub /token endpoint last received, how long it takes to answer, and how many
+// requests it had in flight at once (the one-at-a-time proof).
+let lastTokenForm: Record<string, string> = {};
+let tokenDelayMs = 0;
+let inFlight = 0;
+let maxInFlight = 0;
+let userinfoResponse: () => { status: number; json: unknown } = () => ({ status: 404, json: {} });
 let oidcServer: http.Server;
 let issuerUrl: string;
 
@@ -109,10 +119,22 @@ beforeAll(async () => {
         res.end(JSON.stringify({ keys: [JWK] }));
         return;
       }
-      if (req.method === 'POST' && url.pathname === '/token') {
-        const r = tokenResponse();
+      if (req.method === 'GET' && url.pathname === '/userinfo') {
+        const r = userinfoResponse();
         res.writeHead(r.status, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify(r.json));
+        return;
+      }
+      if (req.method === 'POST' && url.pathname === '/token') {
+        lastTokenForm = Object.fromEntries(new URLSearchParams(raw));
+        const r = tokenResponse();
+        inFlight++;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        setTimeout(() => {
+          inFlight--;
+          res.writeHead(r.status, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(r.json));
+        }, tokenDelayMs);
         return;
       }
       res.writeHead(404);
@@ -370,7 +392,8 @@ describe('web orchestrator session lifecycle + context (sdd_host)', () => {
   }
 
   it('getCurrentContext returns the slim context and touches lastSeenAt', () => {
-    const s = mkSession({ lastSeenAt: '2000-01-01T00:00:00.000Z' });
+    const seeded = new Date(Date.now() - 5 * 60_000).toISOString();
+    const s = mkSession({ lastSeenAt: seeded });
 
     const ctx = getCurrentContext(cfg, s.id);
     expect(ctx.subject.userId).toBe('u-1');
@@ -383,8 +406,8 @@ describe('web orchestrator session lifecycle + context (sdd_host)', () => {
 
     // lastSeenAt was advanced away from the seeded (old) value.
     const after = getWebSessionById(dataDir, s.id)!.lastSeenAt!;
-    expect(after).not.toBe('2000-01-01T00:00:00.000Z');
-    expect(Date.parse(after)).toBeGreaterThan(Date.parse('2000-01-01T00:00:00.000Z'));
+    expect(after).not.toBe(seeded);
+    expect(Date.parse(after)).toBeGreaterThan(Date.parse(seeded));
   });
 
   it('getCurrentContext: the built-in super-admin session is isAdmin, and the project selector source (listProjects) sees all', () => {
@@ -1992,7 +2015,7 @@ describe('web project routes over HTTP (sdd_host)', () => {
     expect(listProjectPlacements(dataDir, 'made-here').map((p) => p.unitId)).toEqual([unit.id]);
   }, 20_000);
 
-  it('the Lock route answers a writer with a pending approval request (200), a decider with a completed lock, and a reader with 403', async () => {
+  it('the Lock route refuses a writer until the design is approved (409), a reader with 403, and locks for a decider once approved on the review page', async () => {
     enableWebUi();
     const unit = seedUnit(dataDir, 'lock-team');
     const cookieOf = (userId: string): string => {
@@ -2002,23 +2025,138 @@ describe('web project routes over HTTP (sdd_host)', () => {
       });
       return `wairon_session=${s.id}`;
     };
-    const lockAs = (cookie: string): Promise<{ status: number; body: string }> =>
-      raw({ method: 'POST', path: '/web/projects/lock', headers: { cookie, 'content-type': 'application/json', 'x-wairon-web': '1' }, body: JSON.stringify({ projectId: 'lockable' }) });
+    const postAs = (cookie: string, p: string, body: unknown): Promise<{ status: number; body: string }> =>
+      raw({ method: 'POST', path: p, headers: { cookie, 'content-type': 'application/json', 'x-wairon-web': '1' }, body: JSON.stringify(body) });
+    const getAs = (cookie: string, p: string): Promise<{ status: number; body: string }> =>
+      raw({ method: 'GET', path: p, headers: { cookie } });
+    const lockAs = (cookie: string): Promise<{ status: number; body: string }> => postAs(cookie, '/web/projects/lock', { projectId: 'lockable' });
     webproject.createProject(cfg, adminCookie().slice('wairon_session='.length), 'lockable', unit.id);
     allow(dataDir, 'route-writer', 'project:write', 'project', 'lockable');
     allow(dataDir, 'route-decider', 'approval:decide', 'project', 'lockable');
     allow(dataDir, 'route-reader', 'project:read', 'project', 'lockable');
+    allow(dataDir, 'route-decider', 'project:read', 'project', 'lockable');
 
+    // The lock is an action: refused, naming what is missing, until the design is approved.
     const writer = await lockAs(cookieOf('route-writer'));
-    expect(writer.status).toBe(200);
-    expect(JSON.parse(writer.body)).toMatchObject({ status: 'pending-approval', action: 'project:lock' });
+    expect(writer.status).toBe(409);
+    expect(JSON.parse(writer.body).error).toContain('not approved for the lock');
 
     const reader = await lockAs(cookieOf('route-reader'));
     expect(reader.status).toBe(403);
 
-    const decider = await lockAs(cookieOf('route-decider'));
-    expect(decider.status).toBe(200);
-    expect(JSON.parse(decider.body)).toMatchObject({ status: 'completed', action: 'project:lock' });
+    // The review page: what is shown, then the human's Approve (approval:decide only).
+    const decider = cookieOf('route-decider');
+    const review = await getAs(decider, '/web/projects/review?projectId=lockable');
+    expect(review.status).toBe(200);
+    expect(JSON.parse(review.body)).toMatchObject({ member: null, readiness: { ready: false, settings: { approver: 'human', approverFrom: 'default' } } });
+    expect((await postAs(cookieOf('route-writer'), '/web/projects/review/approve', { projectId: 'lockable' })).status).toBe(403);
+    const approved = await postAs(decider, '/web/projects/review/approve', { projectId: 'lockable' });
+    expect(approved.status).toBe(200);
+    expect(JSON.parse(approved.body)).toMatchObject({ by: 'human', verdict: 'approved', reviewer: { id: 'route-decider', source: 'hosted' } });
+    expect(JSON.parse((await getAs(decider, '/web/projects/review?projectId=lockable')).body).readiness.ready).toBe(true);
+
+    const locked = await lockAs(decider);
+    expect(locked.status).toBe(200);
+    expect(JSON.parse(locked.body)).toMatchObject({ status: 'completed', action: 'project:lock' });
+  }, 30_000);
+
+  it('the approval settings routes: a project administrator sets the override, an enforced instance default refuses it, the instance default is administered at instance level', async () => {
+    enableWebUi();
+    const unit = seedUnit(dataDir, 'settings-team');
+    const cookieOf = (userId: string): string => {
+      const s = createWebSession(dataDir, {
+        id: '', subject: { userId, kind: 'human', issuer: 'local' },
+        projects: ['*'], createdAt: '', expiresAt: FUTURE(),
+      });
+      return `wairon_session=${s.id}`;
+    };
+    const postAs = (cookie: string, p: string, body: unknown): Promise<{ status: number; body: string }> =>
+      raw({ method: 'POST', path: p, headers: { cookie, 'content-type': 'application/json', 'x-wairon-web': '1' }, body: JSON.stringify(body) });
+    const getAs = (cookie: string, p: string): Promise<{ status: number; body: string }> =>
+      raw({ method: 'GET', path: p, headers: { cookie } });
+    webproject.createProject(cfg, adminCookie().slice('wairon_session='.length), 'configurable', unit.id);
+    allow(dataDir, 'set-admin', 'project:admin', 'project', 'configurable');
+    allow(dataDir, 'set-admin', 'project:read', 'project', 'configurable');
+    allow(dataDir, 'set-reader', 'project:read', 'project', 'configurable');
+    const admin = cookieOf('set-admin');
+
+    // Defaults: a human approves, no agent review, each from the built-in default.
+    const initial = await getAs(cookieOf('set-reader'), '/web/projects/approval-settings?projectId=configurable');
+    expect(JSON.parse(initial.body)).toEqual({ approver: 'human', approverFrom: 'default', agentReview: false, agentReviewFrom: 'default', reviewGate: 'error', reviewGateFrom: 'default', reviewRounds: 5, reviewRoundsFrom: 'default' });
+
+    // A reader cannot change them; the project administrator can.
+    expect((await postAs(cookieOf('set-reader'), '/web/projects/approval-settings', { projectId: 'configurable', change: { agentReview: true } })).status).toBe(403);
+    const set = await postAs(admin, '/web/projects/approval-settings', { projectId: 'configurable', change: { agentReview: true } });
+    expect(set.status).toBe(200);
+    expect(JSON.parse(set.body)).toMatchObject({ agentReview: true, agentReviewFrom: 'project' });
+
+    // The instance default is the instance administrator's: another user is refused.
+    expect((await getAs(admin, '/web/admin/approval-default')).status).toBe(403);
+    const adminSession = adminCookie();
+    expect(JSON.parse((await getAs(adminSession, '/web/admin/approval-default')).body)).toEqual({});
+    const enforced = await postAs(adminSession, '/web/admin/approval-default', { change: { approver: 'agent', agentReview: false, enforced: true } });
+    expect(enforced.status).toBe(200);
+    expect(JSON.parse(enforced.body)).toEqual({ approver: 'agent', agentReview: false, enforced: true });
+
+    // Enforced fields override the project's own, and the project cannot set them any more.
+    const now = await getAs(admin, '/web/projects/approval-settings?projectId=configurable');
+    expect(JSON.parse(now.body)).toEqual({ approver: 'agent', approverFrom: 'instance', agentReview: false, agentReviewFrom: 'instance', reviewGate: 'error', reviewGateFrom: 'default', reviewRounds: 5, reviewRoundsFrom: 'default' });
+    const refused = await postAs(admin, '/web/projects/approval-settings', { projectId: 'configurable', change: { approver: 'human' } });
+    expect(refused.status).toBe(403);
+  }, 30_000);
+
+  it('the review rule route: a decider ignores findings in bulk and restores them, a writer is refused, a stale review is a 409, and each ruling is audited', async () => {
+    enableWebUi();
+    const unit = seedUnit(dataDir, 'rule-team');
+    const sessionOf = (userId: string): string => createWebSession(dataDir, {
+      id: '', subject: { userId, kind: 'human', issuer: 'local' },
+      projects: ['*'], createdAt: '', expiresAt: FUTURE(),
+    }).id;
+    const postAs = (session: string, p: string, body: unknown): Promise<{ status: number; body: string }> =>
+      raw({ method: 'POST', path: p, headers: { cookie: `wairon_session=${session}`, 'content-type': 'application/json', 'x-wairon-web': '1' }, body: JSON.stringify(body) });
+    webproject.createProject(cfg, adminCookie().slice('wairon_session='.length), 'ruled', unit.id);
+    configureHostedApproval(cfg, adminCookie().slice('wairon_session='.length), 'ruled', { agentReview: true });
+    for (const c of ['project:read', 'project:write'] as const) allow(dataDir, 'rule-writer', c, 'project', 'ruled');
+    for (const c of ['project:read', 'approval:decide'] as const) allow(dataDir, 'rule-decider', c, 'project', 'ruled');
+    const writer = sessionOf('rule-writer');
+    const decider = sessionOf('rule-decider');
+    const review = recordHostedAgentReview(cfg, writer, 'ruled', {
+      findings: [
+        { ref: 'ruled/a', text: 'First.', origin: 'new', severity: 'error' },
+        { ref: 'ruled/b', text: 'Second.', origin: 'new', severity: 'critical' },
+      ],
+      checked: [{ ref: 'ruled/c', claim: 'c holds', evidence: 'specs' }],
+      unchecked: [],
+    }, 'reviewer-agent', 's-1').review;
+    expect(review.verdict).toBe('changes');
+    const rule = (session: string, body: unknown) => postAs(session, '/web/projects/review/rule', body);
+
+    // The writer (whom an agent reviewer acts for) may not ignore its findings.
+    expect((await rule(writer, { projectId: 'ruled', reviewedAt: review.at, rulings: [{ index: 0, reason: 'x' }] })).status).toBe(403);
+    // A malformed body is a 400; a stale review is a 409 naming its code.
+    expect((await rule(decider, { projectId: 'ruled', reviewedAt: review.at, rulings: [] })).status).toBe(400);
+    const stale = await rule(decider, { projectId: 'ruled', reviewedAt: '2026-01-01T00:00:00.000Z', rulings: [{ index: 0 }] });
+    expect(stale.status).toBe(409);
+    expect(JSON.parse(stale.body)).toMatchObject({ code: 'RULING_REVIEW_STALE' });
+    const unknown = await rule(decider, { projectId: 'ruled', reviewedAt: review.at, rulings: [{ index: 7 }] });
+    expect(unknown.status).toBe(409);
+    expect(JSON.parse(unknown.body)).toMatchObject({ code: 'RULING_FINDING_UNKNOWN' });
+
+    // Ignore both at once: the verdict derives to approved.
+    const ignored = await rule(decider, { projectId: 'ruled', reviewedAt: review.at, rulings: [{ index: 0, reason: 'accepted' }, { index: 1, reason: 'later' }] });
+    expect(ignored.status).toBe(200);
+    const ignoredBody = JSON.parse(ignored.body);
+    expect(ignoredBody.verdict).toBe('approved');
+    expect(ignoredBody.report.findings.map((f: { ruling?: { reason?: string } }) => f.ruling?.reason)).toEqual(['accepted', 'later']);
+
+    // Undo restores one.
+    const restored = await rule(decider, { projectId: 'ruled', reviewedAt: review.at, rulings: [{ index: 1 }], undo: true });
+    expect(restored.status).toBe(200);
+    expect(JSON.parse(restored.body)).toMatchObject({ verdict: 'changes' });
+
+    const events = auditQuery(dataDir, { action: 'review.findings.ruled' });
+    expect(events).toHaveLength(2);
+    expect(events.every((e) => e.level === 'security' && e.projectId === 'ruled')).toBe(true);
   }, 30_000);
 
   it('a viewer is refused create/lock/destroy over HTTP (403, resolver denial) but can still read the scoped list', async () => {
@@ -2043,4 +2181,378 @@ describe('web project routes over HTTP (sdd_host)', () => {
     expect(list.status).toBe(200);
     expect((JSON.parse(list.body).projects as { id: string }[]).map((p) => p.id)).toEqual(['demo']);
   }, 20_000);
+});
+
+// ── Session renewal: an SSO session follows the identity provider ────────────
+
+describe('web session renewal (sdd_host)', () => {
+  let dataDir: string;
+  let cfg: HostConfig;
+  const savedEnv = { ...process.env };
+  const MIN = 60_000;
+  const DAY = 24 * 60 * MIN;
+  const ext = 'ext-1';
+  const userId = `sso:${PROVIDER_ID}:${ext}`;
+
+  /** The token answer to the authorization-code exchange: tokens beside an id_token. */
+  function codeAnswer(claims: Record<string, unknown> = {}, extra: Record<string, unknown> = {}): void {
+    const full = { aud: CLIENT_ID, exp: Math.floor(Date.now() / 1000) + 3600, iss: issuerUrl, sub: ext, ...claims };
+    tokenResponse = () => ({
+      status: 200,
+      json: { access_token: 'ACCESS-1', refresh_token: 'R1', expires_in: 600, id_token: signIdToken(full), token_type: 'Bearer', ...extra },
+    });
+  }
+
+  beforeEach(() => {
+    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-web-renew-'));
+    process.env.WAIRON_ADMIN_TOKEN = MASTER;
+    process.env.WAIRON_DATA_DIR = dataDir;
+    setSecret(SECRET_REF, SECRET_VALUE);
+    cfg = { host: '127.0.0.1', port: 0, adminHost: '127.0.0.1', adminPort: 0, dataDir, authEnabled: true };
+    tokenDelayMs = 0;
+    inFlight = 0;
+    maxInFlight = 0;
+    userinfoResponse = () => ({ status: 404, json: {} });
+    codeAnswer({ email: 'alice@corp.example', name: 'Alice' });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    process.env = { ...savedEnv };
+    try {
+      fs.rmSync(dataDir, { recursive: true, force: true });
+    } catch {
+      /* windows file locks */
+    }
+  });
+
+  async function signIn(): Promise<WebSession> {
+    upsertIdentityProviderRecord(dataDir, providerConfig());
+    const f = started(await startSignIn(cfg, PROVIDER_ID, 'https://app.example/cb'));
+    return getWebSessionById(dataDir, await completeSignIn(cfg, f.state, 'code', f.nonce))!;
+  }
+  /** Make the session due: its renewAt moves to `msAgo` in the past. */
+  function makeDue(s: WebSession, msAgo = 1000): WebSession {
+    renewWebSession(dataDir, s.id, { renewAt: new Date(Date.now() - msAgo).toISOString(), subject: s.subject });
+    return getWebSessionById(dataDir, s.id)!;
+  }
+  /** The refresh answer: a rotated token and a short access-token lifetime. */
+  function refreshAnswer(json: Record<string, unknown> = {}): void {
+    tokenResponse = () => ({ status: 200, json: { access_token: 'ACCESS-2', refresh_token: 'R2', expires_in: 120, token_type: 'Bearer', ...json } });
+  }
+  const ended = (): { metadata?: string; level: string }[] => auditQuery(dataDir, { action: 'web.session.ended' });
+
+  it('startSignIn silent adds prompt=none; the default asks for offline_access without it', async () => {
+    upsertIdentityProviderRecord(dataDir, providerConfig());
+    const loud = new URL((await startSignIn(cfg, PROVIDER_ID, 'https://app.example/cb')).url);
+    expect(loud.searchParams.get('scope')).toContain('offline_access');
+    expect(loud.searchParams.has('prompt')).toBe(false);
+    const quiet = new URL((await startSignIn(cfg, PROVIDER_ID, 'https://app.example/cb', true)).url);
+    expect(quiet.searchParams.get('prompt')).toBe('none');
+  });
+
+  it('completeSignIn: a 30-day session with renewAt and the provider refresh token; the tokens are not audited', async () => {
+    const s = await signIn();
+    expect(s.providerRefreshToken).toBe('R1');
+    expect(Date.parse(s.expiresAt) - Date.now()).toBeGreaterThan(29.9 * DAY);
+    expect(Date.parse(s.expiresAt) - Date.now()).toBeLessThan(30.1 * DAY);
+    // expires_in 600s → renewAt about ten minutes out.
+    expect(Date.parse(s.renewAt!) - Date.now()).toBeGreaterThan(9 * MIN);
+    expect(Date.parse(s.renewAt!) - Date.now()).toBeLessThan(11 * MIN);
+    expect(JSON.stringify(auditQuery(dataDir, {}))).not.toMatch(/R1|ACCESS-1/);
+  });
+
+  it('completeSignIn bounds renewAt to 1 minute..1 hour, 15 minutes when the provider states none, and holds no token when none is granted', async () => {
+    codeAnswer({}, { expires_in: 5, refresh_token: undefined });
+    let s = await signIn();
+    expect(s.providerRefreshToken).toBeUndefined();
+    expect(Date.parse(s.renewAt!) - Date.now()).toBeGreaterThan(0.9 * MIN);
+    expect(Date.parse(s.renewAt!) - Date.now()).toBeLessThan(1.1 * MIN);
+    codeAnswer({}, { expires_in: 86400 });
+    s = await signIn();
+    expect(Date.parse(s.renewAt!) - Date.now()).toBeLessThan(61 * MIN);
+    expect(Date.parse(s.renewAt!) - Date.now()).toBeGreaterThan(59 * MIN);
+    codeAnswer({}, { expires_in: undefined });
+    s = await signIn();
+    expect(Date.parse(s.renewAt!) - Date.now()).toBeGreaterThan(14 * MIN);
+    expect(Date.parse(s.renewAt!) - Date.now()).toBeLessThan(16 * MIN);
+  });
+
+  it('completeSignIn completes a name the id_token left out from userinfo, onto the session subject and the user record', async () => {
+    codeAnswer({ email: undefined, name: undefined });
+    userinfoResponse = () => ({ status: 200, json: { sub: ext, name: 'Alice From Userinfo', email: 'alice@corp.example' } });
+    const s = await signIn();
+    expect(s.subject.displayName).toBe('Alice From Userinfo');
+    const user = findUserByExternalSubject(dataDir, PROVIDER_ID, ext)!;
+    expect(user.displayName).toBe('Alice From Userinfo');
+    expect(user.email).toBe('alice@corp.example');
+  });
+
+  it('completeSignIn refreshes a returning user\'s display name and email', async () => {
+    await signIn();
+    codeAnswer({ email: 'alice@new.example', name: 'Alice Renamed' });
+    const s = await signIn();
+    expect(s.subject.displayName).toBe('Alice Renamed');
+    expect(findUserByExternalSubject(dataDir, PROVIDER_ID, ext)!.email).toBe('alice@new.example');
+  });
+
+  it('signInWithPassword mints a 7-day session without a provider or refresh token', () => {
+    const identity = ensureInstanceIdentity(dataDir);
+    void identity;
+    const pw = { ...cfg, builtinAdminUser: 'root', builtinAdminPassword: 'hunter2-hunter2' };
+    const id = signInWithPassword(pw, 'root', 'hunter2-hunter2');
+    const s = getWebSessionById(dataDir, id)!;
+    expect(Date.parse(s.expiresAt) - Date.now()).toBeGreaterThan(6.9 * DAY);
+    expect(Date.parse(s.expiresAt) - Date.now()).toBeLessThan(7.1 * DAY);
+    expect(s.providerId).toBeUndefined();
+    expect(s.renewAt).toBeUndefined();
+    expect(s.providerRefreshToken).toBeUndefined();
+  });
+
+  it('renew (success): rotates the token, moves renewAt, and refreshes the subject and user record', async () => {
+    const due = makeDue(await signIn());
+    refreshAnswer({ id_token: signIdToken({ aud: CLIENT_ID, exp: Math.floor(Date.now() / 1000) + 3600, iss: issuerUrl, sub: ext, email: 'alice@corp.example', name: 'Alice Refreshed' }) });
+
+    expect(await renew(cfg, due)).toBe(true);
+    expect(lastTokenForm.grant_type).toBe('refresh_token');
+    expect(lastTokenForm.refresh_token).toBe('R1');
+    const after = getWebSessionById(dataDir, due.id)!;
+    expect(after.providerRefreshToken).toBe('R2');
+    expect(Date.parse(after.renewAt!) - Date.now()).toBeGreaterThan(1.5 * MIN);
+    expect(Date.parse(after.renewAt!) - Date.now()).toBeLessThan(2.5 * MIN);
+    expect(after.subject.displayName).toBe('Alice Refreshed');
+    expect(findUserByExternalSubject(dataDir, PROVIDER_ID, ext)!.displayName).toBe('Alice Refreshed');
+    expect(after.expiresAt).toBe(due.expiresAt);
+    expect(ended()).toHaveLength(0);
+  });
+
+  it('renew (success, no rotation): keeps the held token', async () => {
+    const due = makeDue(await signIn());
+    refreshAnswer({ refresh_token: undefined });
+    expect(await renew(cfg, due)).toBe(true);
+    expect(getWebSessionById(dataDir, due.id)!.providerRefreshToken).toBe('R1');
+  });
+
+  it('renew (success): sso-admin membership follows a fresh id_token with groups', async () => {
+    upsertIdentityProviderRecord(dataDir, providerConfig({ adminGroupClaims: ['admins'] }));
+    const f = started(await startSignIn(cfg, PROVIDER_ID, 'https://app.example/cb'));
+    const signedIn = getWebSessionById(dataDir, await completeSignIn(cfg, f.state, 'code', f.nonce))!;
+    expect(findUserByExternalSubject(dataDir, PROVIDER_ID, ext)!.roleBindings ?? []).toEqual([]);
+    refreshAnswer({ id_token: signIdToken({ aud: CLIENT_ID, exp: Math.floor(Date.now() / 1000) + 3600, iss: issuerUrl, sub: ext, email: 'alice@corp.example', name: 'Alice', groups: ['admins'] }) });
+    expect(await renew(cfg, makeDue(signedIn))).toBe(true);
+    expect((findUserByExternalSubject(dataDir, PROVIDER_ID, ext)!.roleBindings ?? []).map((b) => b.roleId)).toContain('sso-admin');
+  });
+
+  it('renew: the provider refusing (invalid_grant) ends the session and audits why', async () => {
+    const due = makeDue(await signIn());
+    tokenResponse = () => ({ status: 400, json: { error: 'invalid_grant' } });
+    expect(await renew(cfg, due)).toBe(false);
+    expect(getWebSessionById(dataDir, due.id)).toBeNull();
+    const events = ended();
+    expect(events).toHaveLength(1);
+    expect(events[0].level).toBe('security');
+    expect(JSON.parse(events[0].metadata ?? '{}')).toEqual({ reason: 'refused-by-provider' });
+    expect(JSON.stringify(auditQuery(dataDir, {}))).not.toMatch(/R1/);
+  });
+
+  it('renew: a fresh id_token for another subject is a refusal', async () => {
+    const due = makeDue(await signIn());
+    refreshAnswer({ id_token: signIdToken({ aud: CLIENT_ID, exp: Math.floor(Date.now() / 1000) + 3600, iss: issuerUrl, sub: 'someone-else' }) });
+    expect(await renew(cfg, due)).toBe(false);
+    expect(getWebSessionById(dataDir, due.id)).toBeNull();
+  });
+
+  it('renew: a transient failure within 15 minutes of renewAt keeps the session untouched; past it, the session ends', async () => {
+    const due = makeDue(await signIn(), 5 * MIN);
+    tokenResponse = () => ({ status: 503, json: {} });
+    expect(await renew(cfg, due)).toBe(true);
+    const kept = getWebSessionById(dataDir, due.id)!;
+    expect(kept.providerRefreshToken).toBe('R1');
+    expect(kept.renewAt).toBe(due.renewAt);
+    expect(ended()).toHaveLength(0);
+
+    const late = makeDue(due, 16 * MIN);
+    expect(await renew(cfg, late)).toBe(false);
+    expect(getWebSessionById(dataDir, due.id)).toBeNull();
+    expect(JSON.parse(ended()[0].metadata ?? '{}')).toEqual({ reason: 'provider-unreachable' });
+  });
+
+  it('renew: a deactivated hosted user ends the session', async () => {
+    const due = makeDue(await signIn());
+    setUserStatus(dataDir, userId, 'inactive');
+    refreshAnswer();
+    expect(await renew(cfg, due)).toBe(false);
+    expect(getWebSessionById(dataDir, due.id)).toBeNull();
+    expect(JSON.parse(ended()[0].metadata ?? '{}')).toEqual({ reason: 'user-deactivated' });
+  });
+
+  it('renew: a provider no longer enabled ends the session without calling it', async () => {
+    const due = makeDue(await signIn());
+    upsertIdentityProviderRecord(dataDir, providerConfig({ enabled: false }));
+    lastTokenForm = {};
+    expect(await renew(cfg, due)).toBe(false);
+    expect(lastTokenForm).toEqual({});
+    expect(JSON.parse(ended()[0].metadata ?? '{}')).toEqual({ reason: 'provider-disabled' });
+  });
+
+  it('renew: a session holding no refresh token ends', async () => {
+    codeAnswer({}, { refresh_token: undefined });
+    const due = makeDue(await signIn());
+    expect(due.providerRefreshToken).toBeUndefined();
+    lastTokenForm = {};
+    expect(await renew(cfg, due)).toBe(false);
+    expect(lastTokenForm).toEqual({});
+    expect(getWebSessionById(dataDir, due.id)).toBeNull();
+    expect(JSON.parse(ended()[0].metadata ?? '{}')).toEqual({ reason: 'no-refresh-token' });
+  });
+
+  it('renewDueSessions renews the due sessions ONE AT A TIME, leaves the rest, and answers how many ended', async () => {
+    const a = makeDue(await signIn());
+    const b = makeDue(await signIn());
+    const later = await signIn(); // renewAt ten minutes out: not due
+    const gone = makeDue(await signIn());
+    refreshAnswer();
+    tokenDelayMs = 40;
+    maxInFlight = 0;
+    // The third due session is refused by the provider.
+    let calls = 0;
+    tokenResponse = () => (++calls === 3 ? { status: 400, json: { error: 'invalid_grant' } } : { status: 200, json: { access_token: 'A', refresh_token: `R-${calls}`, expires_in: 120 } });
+
+    expect(await renewDueSessions(cfg)).toBe(1);
+    expect(calls).toBe(3);
+    expect(maxInFlight).toBe(1);
+    expect(getWebSessionById(dataDir, a.id)!.providerRefreshToken).toBe('R-1');
+    expect(getWebSessionById(dataDir, b.id)!.providerRefreshToken).toBe('R-2');
+    expect(getWebSessionById(dataDir, later.id)!.providerRefreshToken).toBe('R1');
+    expect(getWebSessionById(dataDir, gone.id)).toBeNull();
+  });
+
+  it('renewDueSessions prunes expired and idle-expired sessions', async () => {
+    const idle = await signIn();
+    renewWebSession(dataDir, idle.id, { renewAt: new Date(Date.now() + DAY).toISOString(), subject: idle.subject });
+    // Age the session: idle for 8 days.
+    const file = path.join(dataDir, 'web-sessions.json');
+    const all = JSON.parse(fs.readFileSync(file, 'utf8')) as WebSession[];
+    all[0].lastSeenAt = new Date(Date.now() - 8 * DAY).toISOString();
+    fs.writeFileSync(file, JSON.stringify(all));
+    expect(await renewDueSessions(cfg)).toBe(0);
+    expect(getWebSessionById(dataDir, idle.id)).toBeNull();
+  });
+
+  it('startSessionRenewal ticks renewDueSessions on its timer, never overlapping, and stops', async () => {
+    const due = makeDue(await signIn());
+    refreshAnswer();
+    const stop = startSessionRenewal(cfg, 25);
+    try {
+      const deadline = Date.now() + 3000;
+      while (Date.now() < deadline && getWebSessionById(dataDir, due.id)?.providerRefreshToken !== 'R2') {
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      expect(getWebSessionById(dataDir, due.id)!.providerRefreshToken).toBe('R2');
+    } finally {
+      stop();
+    }
+  });
+
+  it('startSessionRenewal logs an error in a tick as a diagnostic and keeps ticking', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    // An unreadable store makes every tick throw.
+    fs.writeFileSync(path.join(dataDir, 'web-sessions.json'), '{ not json');
+    const stop = startSessionRenewal(cfg, 20);
+    try {
+      await new Promise((r) => setTimeout(r, 120));
+    } finally {
+      stop();
+    }
+    expect(errSpy.mock.calls.filter((c) => String(c[0]).includes('renewal tick failed')).length).toBeGreaterThan(1);
+  });
+
+  describe('the refresh token never leaves the session', () => {
+    it('is not in the context projection, the audit log, or the HTTP context answer', async () => {
+      fs.writeFileSync(path.join(dataDir, 'exposure-policy.json'), JSON.stringify({ webUiEnabled: true, requireTls: false }));
+      const s = await signIn();
+      expect(s.providerRefreshToken).toBe('R1');
+      expect(JSON.stringify(getCurrentContext(cfg, s.id))).not.toMatch(/R1|refresh/i);
+      expect(JSON.stringify(auditQuery(dataDir, {}))).not.toMatch(/R1|ACCESS-1/);
+
+      const server = http.createServer((req, res) => routeData(cfg, req, res));
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+      const port = (server.address() as AddressInfo).port;
+      try {
+        const body = await new Promise<string>((resolve, reject) => {
+          http
+            .get({ host: '127.0.0.1', port, path: '/web/context', headers: { cookie: `wairon_session=${s.id}` } }, (res) => {
+              let data = '';
+              res.on('data', (c) => (data += c));
+              res.on('end', () => resolve(data));
+            })
+            .on('error', reject);
+        });
+        expect(JSON.parse(body).subject.userId).toBe(userId);
+        expect(body).not.toMatch(/R1|refresh/i);
+      } finally {
+        server.closeAllConnections?.();
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+      }
+    });
+  });
+
+  describe('the callback over HTTP', () => {
+    let server: http.Server;
+    let port: number;
+    beforeEach(async () => {
+      fs.writeFileSync(path.join(dataDir, 'exposure-policy.json'), JSON.stringify({ webUiEnabled: true, requireTls: false }));
+      server = http.createServer((req, res) => routeData(cfg, req, res));
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+      port = (server.address() as AddressInfo).port;
+    });
+    afterEach(async () => {
+      server.closeAllConnections?.();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    });
+    function get(pathAndQuery: string): Promise<{ status: number; headers: http.IncomingHttpHeaders }> {
+      return new Promise((resolve, reject) => {
+        http
+          .get({ host: '127.0.0.1', port, path: pathAndQuery }, (res) => {
+            res.resume();
+            res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers }));
+          })
+          .on('error', reject);
+      });
+    }
+
+    it('POST /web/sso/start with silent=true answers a prompt=none URL', async () => {
+      upsertIdentityProviderRecord(dataDir, providerConfig());
+      const res = await new Promise<string>((resolve, reject) => {
+        const req = http.request(
+          { host: '127.0.0.1', port, method: 'POST', path: '/web/sso/start', headers: { 'content-type': 'application/json' } },
+          (r) => {
+            let data = '';
+            r.on('data', (c) => (data += c));
+            r.on('end', () => resolve(data));
+          },
+        );
+        req.on('error', reject);
+        req.end(JSON.stringify({ providerId: PROVIDER_ID, redirectUri: 'https://app/cb', silent: true }));
+      });
+      expect(new URL(JSON.parse(res).url).searchParams.get('prompt')).toBe('none');
+    });
+
+    it('a provider error instead of a code (login_required) creates no session and returns to the login screen with the reason', async () => {
+      upsertIdentityProviderRecord(dataDir, providerConfig());
+      const cb = await get('/web/sso/callback?error=login_required&error_description=nope&state=x');
+      expect(cb.status).toBe(302);
+      expect(cb.headers['location']).toBe('/?sso_error=login_required');
+      const cookies = (cb.headers['set-cookie'] ?? []).join(';');
+      expect(cookies).not.toMatch(/wairon_session=ws_/);
+      expect(cookies).toMatch(/wairon_sso_nonce=;|wairon_sso_nonce=.*Max-Age=0/);
+      expect(listWebSessionsBySubject(dataDir, userId)).toHaveLength(0);
+    });
+
+    it('an odd provider error value is reduced to a generic reason', async () => {
+      const cb = await get(`/web/sso/callback?error=${encodeURIComponent('<script>x</script>')}`);
+      expect(cb.status).toBe(302);
+      expect(cb.headers['location']).toBe('/?sso_error=sign_in_failed');
+    });
+  });
 });

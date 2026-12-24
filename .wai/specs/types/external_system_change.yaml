@@ -1,0 +1,43 @@
+kind: value-object
+id: external_system_change
+name: ExternalSystemChange
+description: >-
+  The receipt of one catalogue write: which entry, what happened to it, the file, and the
+  implementations of the bound project that reach it. The catalogue is outside every approval, so a
+  write never re-opens one.
+fields:
+  - name: id
+    type: string
+    description: The entry's id
+    optional: false
+  - name: action
+    type: external_system_change_action
+    description: What the write did (or, on a dry run, would do)
+    optional: false
+  - name: file
+    type: string
+    description: The entry's file, relative to the project root
+    optional: false
+  - name: dryRun
+    type: bool
+    description: True when nothing was written
+    optional: false
+  - name: entry
+    type: external_system?
+    description: The entry as stored after the write; none after a removal
+    optional: false
+  - name: before
+    type: external_system?
+    description: The entry as stored before the write; none when there was none
+    optional: false
+  - name: reachedBy
+    type: list<string>
+    description: >-
+      The implementations of the bound project whose reaches name the entry, each as
+      `<implementation id>: <reach as written>`
+    optional: false
+methods: []
+sourcePath: src/models/external-systems.ts
+symbol: ExternalSystemChange
+createdAt: '2026-12-02T17:39:05.596Z'
+updatedAt: '2026-12-02T17:39:06.220Z'

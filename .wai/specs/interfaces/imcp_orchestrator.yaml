@@ -18,32 +18,56 @@ methods:
   - name: addSubsystem
     description: >-
       Persist an L1 subsystem specification and answer with the receipt for it: which spec was
-      written, at what status, and whether one already held that id. A subsystem naming a
-      projectPath is refused by the authoring seam: a member is created with addMember.
+      written, at what status, and whether one already held that id. The subsystem may name a group
+      (a group holding subsystems); the authoring seam refuses an unknown group or one of another
+      kind. A subsystem naming a projectPath is refused by the authoring seam: a member is created
+      with addMember.
     signature: 'addSubsystem(spec: SubsystemSpec): SpecWriteReceipt'
     returns: SpecWriteReceipt
   - name: addComponent
     description: >-
-      Verify the parent subsystem exists, then persist an L2 component specification and answer with
-      the receipt for it: which spec was written, at what status, and whether one already held that
-      id.
+      Verify the parent subsystem exists, then persist an L2 component specification, its abstract
+      mark included, and answer with the receipt for it: which spec was written, at what status, and
+      whether one already held that id. The component may name a group (a group holding components,
+      homed in its own subsystem); the authoring seam refuses an unknown group, one of another kind
+      or another home, and a regroup moves the component's files together. Its settings are carried
+      through as declared; the authoring seam refuses a setting whose type is this project's own —
+      the one own type its name resolves to from the component's subsystem first, as the gate
+      resolves it — and is not a primitive scalar, a named scalar holding one or an enum the tree
+      holds (never an open value), naming the replacement, and stores its type in canonical
+      spelling. Another project's type (`alias::name`, or a bare name a `use` import supplies, which
+      the tree does not hold) is not judged, exactly as the gate's setting-types rule does not judge
+      it: its shape is the producer's; nor is an ambiguous bare name (several own types match and
+      nothing in the component's subsystem settles which is meant), which is not refused but left to
+      the gate's AMBIGUOUS_TYPE_REF, as setting-types leaves it. A Portal's dispatch table is
+      carried through entry by entry, each entry's `scopes` (dispatch_binding.scopes) with it, as
+      declared. A Portal's guards are carried through in the order given and its errors as declared;
+      the authoring seam refuses either on a component that is not a Portal
+      (UNEXPECTED_PORTAL_FIELD), as it refuses a basePath there.
     signature: 'addComponent(spec: ComponentSpec): SpecWriteReceipt'
     returns: SpecWriteReceipt
   - name: defineInterface
     description: >-
-      Verify the owning component exists, then persist an L3 interface specification and answer with
-      the receipt for it: which spec was written, at what status, and whether one already held that
-      id. The tool's method items take params, returns, signatureFrom and an optional prose
-      signature: a method states params with returns, or a signatureFrom alone, or a prose signature
-      with returns — the authoring seam refuses a signatureFrom stated beside params or returns
-      (SIGNATURE_SOURCE_RESTATED), and the writer stores the text params derive.
+      Verify the owning component exists, then persist an L3 interface specification, its implements
+      list and omits included, and answer with the receipt for it: which spec was written, at what
+      status, and whether one already held that id. The tool's method items take params, returns,
+      signatureFrom, an optional prose signature, an optional deadline and optional scopes: a method
+      states params with returns, or a signatureFrom alone, or a prose signature with returns — the
+      authoring seam refuses a signatureFrom stated beside params or returns
+      (SIGNATURE_SOURCE_RESTATED), and the writer stores the text params derive. A deadline is
+      stored as stated, its limit refused unless it is a duration literal, a limit beside policy
+      none refused (a method that takes no deadline has no bound to state), and is never resolved
+      from a signatureFrom source. Scopes are stored as stated; whether a scheme that runs for the
+      verb lists each is validate's SCOPE_UNDECLARED, never a refusal here.
     signature: 'defineInterface(spec: InterfaceSpec): SpecWriteReceipt'
     returns: SpecWriteReceipt
   - name: writeNarrative
     description: >-
       Verify the contract interface exists, then persist an L4 implementation specification and
       answer with the receipt for it: which spec was written, at what status, and whether one
-      already held that id.
+      already held that id. Steps and methods carry their cited settings and the implementation its
+      settingBindings through as written; the authoring seam refuses a method's own settings beside
+      a non-empty narrative, as it refuses its calls there.
     signature: 'writeNarrative(spec: ImplementationSpec): SpecWriteReceipt'
     returns: SpecWriteReceipt
   - name: validateTree
@@ -62,7 +86,8 @@ methods:
       declared under by its parent and the parent project's name (only within the request's reach),
       and the members this root declares with their paths. Members print as projects, not
       subsystems. By default the answer is the summary an agent's context can hold (approval
-      verdict, counts per level and subsystem, findings by code, what to read next); detail full
+      verdict, counts per level and subsystem, any finding the report itself carries, what to read
+      next — sdd_validate_tree for the findings, since status does not validate); detail full
       answers the whole report.
     signature: 'getStatus(subsystem?: string, recursive?: bool, detail?: StatusDetail): string'
     returns: string
@@ -142,9 +167,10 @@ methods:
     description: >-
       Resolve the namespaced component id against the bound tree, read the projects that consume the
       bound project (the family in reach, and the searched folders' consumer checkouts), then rename
-      its contract method through the core adapter — or, with dryRun, answer what the rename would
-      do and write nothing — and name every consumer whose specs call the method through an export
-      publishing it: the ones the rename breaks
+      its contract method through the core adapter, an abstraction's method following onto every
+      implementer of this project — or, with dryRun, answer what the rename would do and write
+      nothing — and name every consumer whose specs call the method, or a method that followed it,
+      through an export publishing it: the ones the rename breaks
     signature: >-
       renameMethod(id: string, method: string, newName: string, pinSymbol?: bool, dryRun?: bool,
       search?: list<string>): MethodRename
@@ -159,14 +185,20 @@ methods:
       - name: newName
         type: string
         description: >-
-          Its new name, an identifier in the tree's method casing
-          (naming_rule_config.methodCasingFor its targetLanguage)
+          Its new name, an identifier in the project's method casing
+          (naming_rule_config.methodCasingFor over its own contract and type method names, the
+          method being renamed left out; the target language plays no part) — any identifier when
+          the method is one an `alias::name` entry of the component's `implements` declares, since
+          the producer names that method; the contract's other methods, and a local abstraction's
+          methods, are this project's own and follow the casing
       - name: pinSymbol
         type: bool
         description: >-
-          Whether an implementation that declares no symbol is pinned to the old name so its
-          function still binds: omitted, it is pinned only when the file realizing the method exists
-          (no code, nothing to keep binding); true always pins, false never does
+          Whether an implementation that declares no symbol is pinned to the old name as the spec
+          stored it, which a lookup accepts as written and rendered in the file's language
+          (naming_rule_config.methodCodeNames), so its function still binds: omitted, it is pinned
+          only when the file realizing the method exists (no code, nothing to keep binding); true
+          always pins, false never does
         optional: true
       - name: dryRun
         type: bool
@@ -182,8 +214,21 @@ methods:
     description: >-
       The sdd_update_spec workflow: patch a stored spec at any level through the authoring gate, and
       answer with the change report — what changed, every path the delta named that the write did
-      not act on, or that nothing changed and nothing was written. A dry run runs the whole write,
-      gate included, and writes nothing.
+      not act on, or that nothing changed and nothing was written. The gate refuses in a delta what
+      addComponent and defineInterface refuse: a setting typed by an own type (resolved from the
+      component's subsystem first) that is not a primitive scalar, a named scalar holding one or an
+      enum the tree holds (never an open value) (another project's type, `alias::name` or a bare
+      name a `use` import supplies, which the tree does not hold, is not judged, as at the gate's
+      setting-types rule, and an ambiguous bare name is not refused but left to the gate's
+      AMBIGUOUS_TYPE_REF), a deadline limit that is no duration literal, and a deadline whose merged
+      policy is none beside a limit (whether the delta wrote the limit or the policy). A Portal's
+      guards follow the delta's order: a delta restating EVERY stored guard, with or without new
+      ones, sets the pipeline to its order exactly, each new guard where it places it (stored [A, B]
+      with [B, A, C] gives [B, A, C]); one restating SOME stored guards in their stored relative
+      order, with every new guard after them, appends its new guards; any other partial delta (out
+      of order, or a new guard before or between stored ones) is refused, `restate the whole guards
+      list to place or reorder guards`. A dry run runs the whole write, gate included, and writes
+      nothing.
     signature: >-
       updateSpec(kind: WritableSpecKind, id: string, delta: SpecDelta, dryRun?: bool, search?:
       list<string>): SpecChangeReport
@@ -250,10 +295,13 @@ methods:
       type that realizes them, and re-exports naming a source subsystem in `from` with an optional
       component, interface, typeDef and `as` — and restamp updatedAt. A replacement, not a merge: an
       entry left out is gone. An own component item still needs its type and details; a re-export
-      may omit both.
+      may omit both. `dryRun` judges and answers the same change report and writes nothing. The
+      answer names what the replacement breaks that validate will report: a consumer subsystem taken
+      off an implement-role entry while one of its components implements that abstraction
+      (ABSTRACTION_UNPUBLISHED).
     signature: >-
-      setPublicInterfaces(subsystemId: string, publicInterfaces: list<PublicInterface>):
-      SpecChangeReport
+      setPublicInterfaces(subsystemId: string, publicInterfaces: list<PublicInterface>, dryRun?:
+      bool): SpecChangeReport
     returns: SpecChangeReport
     params:
       - name: subsystemId
@@ -264,6 +312,10 @@ methods:
         description: >-
           The full replacement list: type, details, and the realizing component and optional
           interface
+      - name: dryRun
+        type: bool
+        description: Answer what the replacement would change and break, writing nothing
+        optional: true
   - name: getSpec
     description: >-
       The sdd_get_spec workflow: read one stored spec by kind and id through the core client
@@ -305,12 +357,14 @@ methods:
     description: >-
       The sdd_add_type workflow: define an entity, a value-object, a signature or an enum through
       the core client adapter and answer with the receipt for it. The tool takes the kind signature
-      with top-level params and returns, the kind enum with its values, a named scalar's holds, and
-      a type method's optional params. A define is an UPSERT, so re-defining an id REPLACES its
-      fields, methods, invariants, params, returns, values and holds and restates its code claim —
-      the notices name what was carried forward, what a dropped member removed and what an omission
-      cleared, and the respellings each type position stored canonical. A type carries no lifecycle
-      status, so the receipt states none.
+      with top-level params and returns, the kind enum with its values (each with an optional wire
+      spelling), a named scalar's holds and its optional wire format, and a type method's optional
+      params. A define is an UPSERT, so re-defining an id REPLACES its fields, methods, invariants,
+      params, returns, values, holds and wire and restates its code claim — the notices name what
+      was carried forward, what a dropped member removed and what an omission cleared, and the
+      respellings each type position stored canonical. A type may state its authoring status (draft,
+      design or complete), which the receipt names; it is readiness only, never part of the
+      approval.
     signature: 'addType(spec: TypeSpec, dryRun?: bool): SpecWriteReceipt'
     returns: SpecWriteReceipt
     params:
@@ -507,7 +561,8 @@ methods:
     description: >-
       Resolve the component id against the bound tree, read the projects that consume the bound
       project (the family in reach — members included — and the searched folders' consumer
-      checkouts), then rename the parameter of its contract method through the core adapter — or,
+      checkouts), then rename the parameter of its contract method through the core adapter, an
+      abstraction's parameter following onto every implementer of this project that holds it — or,
       with dryRun, answer what the rename would do and write nothing — and name every consumer whose
       specs call the method through an export publishing it
     signature: >-
@@ -539,10 +594,10 @@ methods:
         optional: true
   - name: renameSpec
     description: >-
-      The sdd_rename_spec workflow: rename one contract, one implementation or one type group on its
-      own through the core client adapter and answer with what moved and what was rewritten (a
-      group's rename retargets its types' group and its children's parent); a dry run answers the
-      plan and writes nothing
+      The sdd_rename_spec workflow: rename one contract, one implementation or one group on its own
+      through the core client adapter and answer with what moved and what was rewritten (a group's
+      rename retargets its types' group and its children's parent); a dry run answers the plan and
+      writes nothing
     signature: 'renameSpec(kind: WritableSpecKind, id: string, newId: string, dryRun?: bool): SpecIdRename'
     returns: SpecIdRename
     params:
@@ -561,8 +616,8 @@ methods:
         optional: true
   - name: moveSpec
     description: >-
-      The sdd_move_spec workflow: move a component, a type or a type group — and, with `together`,
-      more specs of the same kind as one move, a connected cluster no single move could take without
+      The sdd_move_spec workflow: move a component, a type or a group — and, with `together`, more
+      specs of the same kind as one move, a connected cluster no single move could take without
       crossing an edge — to another subsystem through the authoring client adapter, gated, and
       answer with what moved, what was rewritten and the gate's notices; a dry run answers the plan
       for all of them and writes nothing. A group moves with its folder (types and child groups) to
@@ -599,12 +654,13 @@ methods:
         optional: true
   - name: addGroup
     description: >-
-      The sdd_add_group workflow: define a type group (id, name, description, parent, home
-      subsystem) through the authoring client adapter and answer with the receipt. An UPSERT:
-      re-defining an id restates name, description and parent, an omitted description or parent
-      clears it and is reported. The parent, the shared home of a group and its parent, and the
-      absence of a parent loop are judged by the gate before anything reaches disk. A group carries
-      no lifecycle status, so the receipt states none.
+      The sdd_add_group workflow: define a group of types, subsystems or components (id, name,
+      holds, intent, responsibility, description, parent, home subsystem for a group of components
+      or of a subsystem's types) through the authoring client adapter and answer with the receipt.
+      An UPSERT: re-defining an id restates name, holds, intent, responsibility, description and
+      parent, an omitted optional field clears it and is reported. The parent, the shared home and
+      kind of a group and its parent, and the absence of a parent loop are judged by the gate before
+      anything reaches disk. A group carries no lifecycle status, so the receipt states none.
     signature: 'addGroup(spec: GroupSpec, dryRun?: bool): SpecWriteReceipt'
     returns: SpecWriteReceipt
     params:
@@ -632,38 +688,216 @@ methods:
         type: list<string>
         description: Practice ids to take out of force for this session, the project's own included
         optional: true
-  - name: requestReview
-    description: >-
-      The sdd_request_review tool workflow: record the request through the core client adapter and
-      shape the answer — the request id, and where it is shown (the dev page's URL, or that no dev
-      server runs).
-    signature: 'requestReview(kind: string, note: string, subsystem?: string): ReviewReceipt'
-    returns: ReviewReceipt
-    params:
-      - name: kind
-        type: string
-        description: '`review` or `lock`'
-      - name: note
-        type: string
-        description: What to review and why
-      - name: subsystem
-        type: string
-        description: For a lock request, the one subsystem to re-approve
-        optional: true
   - name: awaitReview
     description: >-
-      The sdd_await_review tool workflow: poll the request's up-to-date status until it is decided
-      or the timeout passes, sending progress notifications while waiting.
-    signature: 'awaitReview(id: string, timeoutSeconds?: int): ReviewRequest'
-    returns: ReviewRequest
+      The sdd_await_review tool workflow: poll the lock readiness of the design as it stands
+      (recomputing its identity on every poll, and judging the agent review against the review gate
+      in force each time, so a finding the human ignores while it waits counts at once) until it is
+      ready, the review series stopped converging (the human decides then), or the timeout passes
+      (300 seconds by default, at most 1800, so a session nobody watches is never stuck), sending
+      progress notifications while waiting, and one desktop notification per call once the human
+      holds the next step (their approval is the one piece missing, or the series stopped) and the
+      settings carry notify on.
+    signature: 'awaitReview(timeoutSeconds?: int): LockReadiness'
+    returns: LockReadiness
+    params:
+      - name: timeoutSeconds
+        type: int
+        description: >-
+          How long to wait at most, in seconds (default 300, at most 1800; a longer one is cut to
+          1800); 0 reads the readiness once. A hosted project answers the wait through its project
+          lifecycle instead, with its own cap
+        optional: true
+  - name: deriveParams
+    description: >-
+      Derive structured params from the prose param list of contract methods that carry only a prose
+      signature, through the core adapter: with dryRun (the default) answer the plan — the
+      prose-only count, the derivable count, every method with its derivation or blocks, the unused
+      replacement keys — and write nothing; without it write every derivable method, whose
+      contracts' approval re-opens.
+    signature: >-
+      deriveParams(replacements?: map<string, string>, scope?: list<string>, dryRun?: bool):
+      ParamDerivationReport
+    returns: ParamDerivationReport
+    params:
+      - name: replacements
+        type: map<string, string>
+        description: Legacy builtin name to the type written in its place, matched ignoring case
+        optional: true
+      - name: scope
+        type: list<string>
+        description: 'Subsystem or component ids whose contracts are read; omitted: the whole bound project'
+        optional: true
+      - name: dryRun
+        type: bool
+        description: Answer the plan and write nothing; true when omitted, so adopting is always asked for
+        optional: true
+  - name: setExternalSystem
+    description: >-
+      Add or replace one catalogue entry through the core adapter and answer its receipt; with
+      dryRun, the receipt the write would give, writing nothing.
+    signature: 'setExternalSystem(entry: external_system, dryRun?: bool): external_system_change'
+    returns: external_system_change
+    params:
+      - name: entry
+        type: external_system
+        description: The entry to store
+      - name: dryRun
+        type: bool
+        description: Answer the receipt and write nothing
+        optional: true
+  - name: removeExternalSystem
+    description: >-
+      Remove one catalogue entry through the core adapter and answer its receipt; refused while an
+      implementation reaches it.
+    signature: 'removeExternalSystem(id: string, dryRun?: bool): external_system_change'
+    returns: external_system_change
     params:
       - name: id
         type: string
-        description: The request id
-      - name: timeoutSeconds
-        type: int
-        description: How long to wait at most (default 3600)
+        description: The entry's id
+      - name: dryRun
+        type: bool
+        description: Answer the receipt and write nothing
         optional: true
+  - name: review
+    description: >-
+      The sdd_review tool workflow: validate the design as the lock will, refuse one with design
+      errors, and record this session's report on the design as it stands as the agent review
+      (refused for a report naming no claim as checked and none as unchecked, and for a finding that
+      carries a ruling: a reviewer never sends one; the core carries the human's rulings onto
+      findings repeated unchanged), answering the review recorded without the per-spec digests the
+      store keeps, its findings in stored order and its verdict derived from them against the review
+      gate in force: the reviewer gives none. The answer's text names the gate in force and marks
+      each open finding at or above it as blocking (ReviewReport.blocking); the structured
+      ReviewSummary carries the verdict, and the readiness tools carry the blocking findings.
+    signature: 'review(report: ReviewReport): ReviewSummary'
+    returns: ReviewSummary
+    params:
+      - name: report
+        type: ReviewReport
+        description: >-
+          The findings (known false, each with its severity, its security tag where it concerns
+          security, the spec it is about where it is about one, and new or a recurrence; never a
+          ruling), the claims checked with their evidence (known true), the claims left unchecked,
+          and after implementation the components whose code was and was not examined
+    effect: write
+  - name: lock
+    description: >-
+      The sdd_lock tool workflow: read whether the approval settings are satisfied for the design as
+      it stands, and when they are, run the CLI's own lock unattended with this agent as the one
+      running it, answering what it recorded and printed.
+    signature: 'lock(): async AgentLockResult'
+    returns: async AgentLockResult
+    params: []
+    effect: write
+  - name: diffOrigin
+    description: >-
+      The bound clone's origin diff, read through the core client adapter: the source location
+      override passed as given (a folder resolved against the project root by the diff, or
+      `hosted:<id>`), the report answered as it is (the tool shapes its text). A refusal (not a
+      clone, no origin record) is raised for the tool to answer as an error. Served locally and on
+      the hosted data plane, where the diff reads no path and reaches a source only as `hosted:<id>`
+      through the request's record lookup.
+    signature: 'diffOrigin(source?: string, fields?: bool): origin_report'
+    returns: origin_report
+    params:
+      - name: source
+        type: string
+        description: >-
+          The source's location read instead of the one the origin record names: a folder, absolute
+          or relative to the project root, or `hosted:<id>`
+        optional: true
+      - name: fields
+        type: bool
+        description: Add the field view
+        optional: true
+    guarantees:
+      - idempotent
+    effect: read
+  - name: promoteStage
+    description: >-
+      The sdd_promote_stage tool workflow: run the CLI's own `wairon promote <stage>` at the bound
+      root, unattended, with this agent as the one running it (--via, --session), so the gates, the
+      dry run, the approval setting and the refusal with git are the CLI's one path; answer what it
+      recorded and printed. Under approver human the CLI answers an agent's promotion as its dry run
+      and refuses the write.
+    signature: >-
+      promoteStage(stage: string, version?: int, dryRun?: bool, reason?: string): async
+      AgentPromotionResult
+    returns: async AgentPromotionResult
+    params:
+      - name: stage
+        type: string
+        description: The target stage
+      - name: version
+        type: int
+        description: 'A revert: the number of a version the stage held before'
+        optional: true
+      - name: dryRun
+        type: bool
+        description: Answer the promotion and write nothing
+        optional: true
+      - name: reason
+        type: string
+        description: The override reason, kept with the promotion
+        optional: true
+    effect: write
+  - name: stageVersions
+    description: >-
+      The sdd_stage_versions tool workflow: every stage with the version it holds and its versions,
+      read through the validator client adapter (offline; nothing is fetched).
+    signature: 'stageVersions(): list<StageHolding>'
+    returns: list<StageHolding>
+    params: []
+    effect: read
+  - name: checkpoint
+    description: >-
+      The sdd_checkpoint tool workflow: run the CLI's own `wairon checkpoint [name] [--keep]`,
+      `wairon checkpoint list` or `wairon checkpoint remove <name>` at the bound root, unattended,
+      with this agent as the one running it (--via), so the refusal with git, the family, the cap
+      and the forwarding of an attached checkout to its instance are the CLI's one path; answer
+      whether it succeeded, whether it wrote, and what it printed.
+    signature: 'checkpoint(action: CheckpointAction, name?: string, keep?: bool): async AgentHistoryResult'
+    returns: async AgentHistoryResult
+    params:
+      - name: action
+        type: CheckpointAction
+        description: take, list or remove
+      - name: name
+        type: string
+        description: 'take: the name (absent, the default); remove: the checkpoint to remove (required there)'
+        optional: true
+      - name: keep
+        type: bool
+        description: 'take: keep it until removed'
+        optional: true
+    effect: write
+  - name: resetDev
+    description: >-
+      The sdd_reset_dev tool workflow: run the CLI's own `wairon reset <source> [--discard]
+      [--dry-run]` at the bound root, unattended, with this agent as the one running it (--via), so
+      every refusal, the family's tree locks and the forwarding of an attached checkout to its
+      instance are the CLI's one path; answer whether it succeeded, whether dev was written, and
+      what it printed. The server takes no tree lock around it (the child takes the family's; one
+      held by the server would make the child wait and time out), and when dev was written the
+      server tells the session its resources and prompts lists changed after the child has answered
+      (mcp_server.create).
+    signature: 'resetDev(source: string, discard?: bool, dryRun?: bool): async AgentHistoryResult'
+    returns: async AgentHistoryResult
+    params:
+      - name: source
+        type: string
+        description: A checkpoint's name, or <stage>@<number>
+      - name: discard
+        type: bool
+        description: Reset even when dev holds changes no checkpoint holds
+        optional: true
+      - name: dryRun
+        type: bool
+        description: Answer the reset and write nothing
+        optional: true
+    effect: write
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-11-07T02:39:40.470Z'
+updatedAt: '2026-12-24T01:53:49.251Z'

@@ -1,0 +1,29 @@
+id: idesktop_notice_adapter
+name: Desktop Notice Adapter Interface
+description: >-
+  Desktop notifications, one call per notice. Never throws and never waits for the notice to be
+  seen.
+component: desktop_notice_adapter
+methods:
+  - name: notify
+    description: >-
+      Show a desktop notification with the title and message; where the platform can open a link
+      from a notification (Windows), clicking it opens the link. Fire-and-forget: a platform with no
+      notification service, or a program that cannot be started, shows nothing and is not an error.
+      The title and message reach the operating system as program arguments or escaped text, never
+      as a command line a shell reads.
+    signature: 'notify(title: string, message: string, link?: string): void'
+    returns: void
+    params:
+      - name: title
+        type: string
+      - name: message
+        type: string
+      - name: link
+        type: string
+        description: A URL clicking the notice opens, where the platform supports it
+        optional: true
+    effect: io
+status: complete
+createdAt: '2026-12-21T07:30:30.964Z'
+updatedAt: '2026-12-21T07:30:31.505Z'

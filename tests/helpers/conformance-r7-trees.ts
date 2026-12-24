@@ -9,7 +9,7 @@ import { projectYaml } from './conformance-r6-trees.js';
 // ---------------------------------------------------------------------------
 
 const INTENT = 'Performs its one thing; failures surface as thrown errors.';
-const intent = (name: string): Record<string, unknown> => ({ name, detail: 'intent', intent: INTENT });
+const intent = (name: string): Record<string, unknown> => ({ name, intent: INTENT });
 
 /** Habitly's Store written the closure way: an interface a factory realizes, no class. */
 export const CLOSURE_STORE_FILE = [

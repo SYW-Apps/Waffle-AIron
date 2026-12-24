@@ -497,8 +497,8 @@ methods:
   });
 });
 
-describe('narrative detail dial', () => {
-  it('stereotype defaults: Store falls to intent — thin description trips the INTENT_FLOOR as a warning', () => {
+describe('open methods and the intent floor', () => {
+  it('an open Store method with a thin description trips the INTENT_FLOOR as a warning', () => {
     const proj = createTempProject();
     proj.component('portal-d', 'Portal', 'transport: HTTP\ninvokedBy: {kind: entry, caller: Clients outside the design call it over its transport}\ndependsOn: [store-d]');
     proj.component('store-d', 'Store');
@@ -543,7 +543,7 @@ methods:
       const res = validateProject();
       const floor = res.issues.filter(i => i.code === 'INTENT_FLOOR');
       expect(floor).toHaveLength(1);
-      expect(floor[0].severity).toBe('warning'); // stereotype-defaulted, not declared
+      expect(floor[0].severity).toBe('warning'); // one severity
       expect(res.issues.filter(i => i.code === 'MISSING_NARRATIVE')).toHaveLength(0);
     } finally { proj.cleanup(); }
   });
@@ -596,7 +596,7 @@ methods:
     } finally { proj.cleanup(); }
   });
 
-  it('explicit detail declarations are held to their promise as errors', () => {
+  it('INTENT_FLOOR is one severity: a thin open method on an Orchestrator warns, and written steps are not judged by it', () => {
     const proj = createTempProject();
     proj.component('orch-f', 'Orchestrator');
     proj.writeSpec('interface', 'iorch-f', `schemaVersion: 1.0.0
@@ -612,6 +612,10 @@ methods:
   - name: ping
     description: ping
     signature: "ping(): void"
+    returns: "void"
+  - name: pong
+    description: pong
+    signature: "pong(): void"
     returns: "void"`);
     proj.writeSpec('implementation', 'impl-orch-f', `schemaVersion: 1.0.0
 id: impl-orch-f
@@ -620,18 +624,20 @@ description: d
 contract: iorch-f
 methods:
   - name: run
-    detail: full
   - name: ping
-    detail: intent`);
+  - name: pong
+    narrative:
+      - { stepNumber: 1, description: answer the probe, type: local }`);
     proj.activate();
     try {
       const res = validateProject();
-      const missing = res.issues.filter(i => i.code === 'MISSING_NARRATIVE');
       const floor = res.issues.filter(i => i.code === 'INTENT_FLOOR');
-      expect(missing).toHaveLength(1);
-      expect(missing[0].severity).toBe('error');
+      // run states a substantive L3 description; ping is thin and open; pong has steps and is binding.
       expect(floor).toHaveLength(1);
-      expect(floor[0].severity).toBe('error');
+      expect(floor[0].severity).toBe('warning');
+      expect(floor[0].message).toContain('"ping"');
+      expect(floor[0].message).toContain('open');
+      expect(res.issues.filter(i => i.code === 'MISSING_NARRATIVE')).toHaveLength(0);
     } finally { proj.cleanup(); }
   });
 
@@ -685,7 +691,7 @@ methods:
   - name: handle
     narrative:
       - { stepNumber: 1, description: forward through the adapter, type: call, targetComponent: adapter-g, targetMethod: forward }`);
-    // Adapter: calls-only stereotype default, EMPTY narrative. Its declared
+    // Adapter: EMPTY narrative. Its declared
     // calls - when it declares any - are the only edges it contributes.
     proj.writeSpec('implementation', 'impl-adapter-g', `schemaVersion: 1.0.0
 id: impl-adapter-g
@@ -717,7 +723,7 @@ methods:
     } finally { proj.cleanup(); }
   });
 
-  it('an empty-narrative method that declares NO calls reaches nothing - the detail dial does not vouch for its collaborators', () => {
+  it('an empty-narrative method that declares NO calls reaches nothing - an open method does not vouch for its collaborators', () => {
     const proj = declaredCallTree();
     proj.activate();
     try {
@@ -737,6 +743,94 @@ methods:
       // "stranger" is no component of this tree: that is cross-tree-references'
       // subject, exactly as it is for a call step.
       expect(res.issues.filter(i => i.code === 'UNDECLARED_DEPENDENCY_CALL')).toHaveLength(0);
+    } finally { proj.cleanup(); }
+  });
+});
+
+describe('a call step that catches', () => {
+  /** An orchestrator whose `run` narrative is the given steps, calling a store it depends on. */
+  function withNarrative(steps: string[]) {
+    const proj = createTempProject();
+    proj.component('store-c', 'Store');
+    proj.component('orch-c', 'Orchestrator', 'dependsOn: [store-c]');
+    proj.writeSpec('interface', 'istore-c', `schemaVersion: 1.0.0
+id: istore-c
+name: IStoreC
+description: d
+component: store-c
+methods:
+  - name: save
+    description: Saves the record.
+    signature: "save(): void"
+    returns: "void"`);
+    proj.writeSpec('interface', 'iorch-c', `schemaVersion: 1.0.0
+id: iorch-c
+name: IOrchC
+description: d
+component: orch-c
+methods:
+  - name: run
+    description: Saves, guarding the save with the call's own catch.
+    signature: "run(): void"
+    returns: "void"`);
+    proj.writeSpec('implementation', 'impl-orch-c', `schemaVersion: 1.0.0
+id: impl-orch-c
+name: ImplOrchC
+description: d
+contract: iorch-c
+methods:
+  - name: run
+    narrative:
+${steps.map(s => `      - ${s}`).join('\n')}`);
+    proj.activate();
+    return proj;
+  }
+  const save = (extra: string) => `{ stepNumber: 1, description: save the record, type: call, targetComponent: store-c, targetMethod: save${extra} }`;
+
+  it('is legal: catches on a call raise no MALFORMED_FLOW_STEP, FOREIGN_STEP_FIELD or fall-through', () => {
+    const proj = withNarrative([
+      save(', catches: [{ error: SaveFailure, step: 3 }]'),
+      '{ stepNumber: 2, description: done, type: return, outcome: saved }',
+      '{ stepNumber: 3, description: report the failure, type: throw, error: SaveFailure }',
+    ]);
+    try {
+      const cs = codes(validateProject());
+      for (const c of ['MALFORMED_FLOW_STEP', 'FOREIGN_STEP_FIELD', 'INVALID_STEP_JUMP', 'FALLTHROUGH_INTO_HANDLER', 'BACKWARD_JUMP']) expect(cs).not.toContain(c);
+    } finally { proj.cleanup(); }
+  });
+
+  it('is still refused on a local step', () => {
+    const proj = withNarrative([
+      '{ stepNumber: 1, description: just work, type: local, catches: [{ error: Boom, step: 2 }] }',
+      '{ stepNumber: 2, description: done, type: return, outcome: ok }',
+    ]);
+    try {
+      expect(codes(validateProject())).toContain('MALFORMED_FLOW_STEP');
+    } finally { proj.cleanup(); }
+  });
+
+  it('warns FALLTHROUGH_INTO_HANDLER when its own handler is the step right after it', () => {
+    const proj = withNarrative([
+      save(', catches: [{ error: SaveFailure, step: 2 }]'),
+      '{ stepNumber: 2, description: report the failure, type: throw, error: SaveFailure }',
+    ]);
+    try {
+      const hits = validateProject().issues.filter(i => i.code === 'FALLTHROUGH_INTO_HANDLER');
+      expect(hits).toHaveLength(1);
+      expect(hits[0].message).toContain('step 1');
+    } finally { proj.cleanup(); }
+  });
+
+  it('warns BACKWARD_JUMP when its catch edge lands on an earlier step', () => {
+    const proj = withNarrative([
+      '{ stepNumber: 1, description: prepare, type: local }',
+      '{ stepNumber: 2, description: save the record, type: call, targetComponent: store-c, targetMethod: save, catches: [{ error: SaveFailure, step: 1 }] }',
+      '{ stepNumber: 3, description: done, type: return, outcome: saved }',
+    ]);
+    try {
+      const hits = validateProject().issues.filter(i => i.code === 'BACKWARD_JUMP');
+      expect(hits).toHaveLength(1);
+      expect(hits[0].message).toContain('catches[0].step');
     } finally { proj.cleanup(); }
   });
 });

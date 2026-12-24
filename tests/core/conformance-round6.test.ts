@@ -27,7 +27,7 @@ import type { ImplementationSpec } from '../../src/models/index.js';
 //      UNDECLARED_PARAM, and its request was silently paired with `id`.
 //   3. A rename of a parameter typed by an EXTERNAL type went unreported.
 //   4. A technology import moved into a helper module escaped
-//      TECH_LEAKAGE_IN_CODE.
+//      EXTERNAL_LEAKAGE_IN_CODE.
 // ---------------------------------------------------------------------------
 
 const roots: string[] = [];
@@ -251,7 +251,7 @@ describe('3. a rename is a rename whatever project declared the parameter\'s typ
   });
 });
 
-describe('4. a technology import moved into a helper module is the importer\'s', () => {
+describe('4. an external system import moved into a helper module is the importer\'s', () => {
   const DB = "import { Client } from 'pg';\nexport const db = new Client();\n";
   const withHelper = (helper: string, files: Record<string, string>): ValidationIssue[] => habits({
     postgres: true,
@@ -259,22 +259,22 @@ describe('4. a technology import moved into a helper module is the importer\'s',
     files,
   });
 
-  it('the Portal imports src/db.ts, which imports pg → TECH_LEAKAGE_IN_CODE naming the hop', () => {
+  it('the Portal imports src/db.ts, which imports pg → EXTERNAL_LEAKAGE_IN_CODE naming the hop', () => {
     const issues = withHelper('./db.js', { 'src/db.ts': DB });
-    const found = byCode(issues, 'TECH_LEAKAGE_IN_CODE');
+    const found = byCode(issues, 'EXTERNAL_LEAKAGE_IN_CODE');
     expect(found, said(issues)).toHaveLength(1);
     expect(found[0].message).toContain('src/habit-portal.ts');
     expect(found[0].message).toContain('"src/db.ts"');
   });
 
-  it('two unowned hops (src/infra/index.ts → src/infra/db.ts) → TECH_LEAKAGE_IN_CODE', () => {
+  it('two unowned hops (src/infra/index.ts → src/infra/db.ts) → EXTERNAL_LEAKAGE_IN_CODE', () => {
     const issues = withHelper('./infra/index.js', { 'src/infra/index.ts': "export { db } from './db.js';\n", 'src/infra/db.ts': DB });
-    expect(byCode(issues, 'TECH_LEAKAGE_IN_CODE'), said(issues)).toHaveLength(1);
+    expect(byCode(issues, 'EXTERNAL_LEAKAGE_IN_CODE'), said(issues)).toHaveLength(1);
   });
 
-  it('control: the helper imports no technology → nothing', () => {
+  it('control: the helper imports no external system → nothing', () => {
     const issues = withHelper('./db.js', { 'src/db.ts': 'export const db = { query: (q: string) => q };\n' });
-    expect(byCode(issues, 'TECH_LEAKAGE_IN_CODE'), said(issues)).toEqual([]);
+    expect(byCode(issues, 'EXTERNAL_LEAKAGE_IN_CODE'), said(issues)).toEqual([]);
   });
 
   it('control: the Store (the home) imports the same helper → nothing', () => {
@@ -283,7 +283,7 @@ describe('4. a technology import moved into a helper module is the importer\'s',
       store: `import { db } from './db.js';\nexport class HabitStore {\n  addCheckIn(id: string): string { void db; return id; }\n  find(id: string): string { return id; }\n}\n`,
       files: { 'src/db.ts': DB },
     });
-    expect(byCode(issues, 'TECH_LEAKAGE_IN_CODE'), said(issues)).toEqual([]);
+    expect(byCode(issues, 'EXTERNAL_LEAKAGE_IN_CODE'), said(issues)).toEqual([]);
   });
 
   it('the model records what each own file imports (reachedImports), helpers included', () => {

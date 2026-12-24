@@ -12,7 +12,7 @@ import { withFileLock } from '../utils/file-lock.js';
 // Composition mirrors the spec tree:
 //   - AuditStore    : authoritative in-memory holder of the event set, loaded
 //                     from disk (missing file -> empty; corrupt -> storage error).
-//   - AuditRegistry : the write path — policy-filtered append and retention
+//   - AuditRegistry : the store's writes (the write path folded into the store in 7.0) — policy-filtered append and retention
 //                     pruning; owns redaction enforcement so no event carrying a
 //                     raw secret ever reaches disk.
 //   - AuditIndex    : the admin-only read path — filtered, newest-first queries
@@ -175,7 +175,7 @@ class AuditStore {
   }
 }
 
-// ── registry: policy-filtered write path ───────────────────────────────────
+// ── store writes (policy-filtered write path, folded into the store in 7.0) ───────────────────────────────────
 
 class AuditRegistry {
   constructor(private readonly store: AuditStore) {}
@@ -291,8 +291,8 @@ function matchesQuery(event: AuditEvent, q: AuditQuery): boolean {
 //
 // Pure 1:1 forwarding. Each call materializes the authoritative set from disk
 // (mirroring the rest of the server's read-fresh-per-call storage style), wires
-// the store/registry/index over it, and forwards. Appends and prunes go to the
-// registry; queries and counts to the index.
+// the store/index over it, and forwards. Appends and prunes go to the
+// store; queries and counts to the index.
 
 /**
  * Append one redacted audit event if the policy says it should be persisted.

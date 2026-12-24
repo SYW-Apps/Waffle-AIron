@@ -452,4 +452,5 @@ export const CAPABILITIES: Capability[] = [
   'project:admin',
   'approval:decide',
   'share:create',
+  'stage:promote',
 ];

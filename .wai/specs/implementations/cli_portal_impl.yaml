@@ -61,6 +61,7 @@ methods:
         type: call
         targetComponent: cli_runner
         targetMethod: runLock
+    symbol: lock
   - name: validate
     sourcePath: src/cli/program.ts
     narrative:
@@ -77,6 +78,7 @@ methods:
         type: call
         targetComponent: cli_runner
         targetMethod: runStatus
+    symbol: status
   - name: doctor
     sourcePath: src/cli/program.ts
     narrative:
@@ -154,6 +156,7 @@ methods:
         type: call
         targetComponent: cli_runner
         targetMethod: runDiagram
+    symbol: diagram
   - name: list
     sourcePath: src/cli/program.ts
     narrative:
@@ -162,6 +165,7 @@ methods:
         type: call
         targetComponent: cli_runner
         targetMethod: runList
+    symbol: list
   - name: show
     sourcePath: src/cli/program.ts
     narrative:
@@ -327,6 +331,7 @@ methods:
         type: call
         targetComponent: cli_runner
         targetMethod: runServe
+    symbol: serve
   - name: dev
     sourcePath: src/cli/program.ts
     narrative:
@@ -591,7 +596,6 @@ methods:
         type: call
         targetComponent: cli_runner
         targetMethod: runDomainsList
-    symbol: list
   - name: domainsScan
     sourcePath: src/cli/program.ts
     narrative:
@@ -770,6 +774,144 @@ methods:
         targetComponent: cli_runner
         targetMethod: runHostUser
     symbol: user <action>
+  - name: review
+    sourcePath: src/cli/program.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Dispatch `wairon review` with its optional action, the finding numbers after it and the
+          --review, --reason and --undo flags to cli_runner.runReview.
+        type: call
+        targetComponent: cli_runner
+        targetMethod: runReview
+    symbol: review [action] [findings...]
+  - name: approval
+    sourcePath: src/cli/program.ts
+    narrative:
+      - stepNumber: 1
+        description: Dispatch `wairon approval` with its parsed flags to cli_runner.runApproval.
+        type: call
+        targetComponent: cli_runner
+        targetMethod: runApproval
+    symbol: approval
+  - name: clone
+    sourcePath: src/cli/program.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Dispatch `wairon clone <destination>` with its parsed arguments and flags to
+          cli_runner.runClone.
+        type: call
+        targetComponent: cli_runner
+        targetMethod: runClone
+    symbol: clone <destination>
+  - name: diffOrigin
+    sourcePath: src/cli/program.ts
+    narrative:
+      - stepNumber: 1
+        description: Dispatch `wairon origin diff` with its parsed flags to cli_runner.runOriginDiff.
+        type: call
+        targetComponent: cli_runner
+        targetMethod: runOriginDiff
+    symbol: diff
+  - name: stageCheck
+    sourcePath: src/cli/program.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Dispatch `wairon stage check` with its stage and its --by and --search flags to
+          cli_runner.runStageCheck.
+        type: call
+        targetComponent: cli_runner
+        targetMethod: runStageCheck
+    symbol: check <stage>
+  - name: promote
+    sourcePath: src/cli/program.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Dispatch `wairon promote` with its stage and its --revert, --dry-run, --reason, --search,
+          --via and --session flags to cli_runner.runPromote (--revert, not --version: the root
+          program's --version flag is read after a subcommand too).
+        type: call
+        targetComponent: cli_runner
+        targetMethod: runPromote
+    symbol: promote <stage>
+  - name: stageVersions
+    sourcePath: src/cli/program.ts
+    narrative:
+      - stepNumber: 1
+        description: Dispatch `wairon stage versions` to cli_runner.runStageVersions.
+        type: call
+        targetComponent: cli_runner
+        targetMethod: runStageVersions
+    symbol: versions
+  - name: stagePrune
+    sourcePath: src/cli/program.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Dispatch `wairon stage prune` with its stage and version numbers to
+          cli_runner.runStagePrune.
+        type: call
+        targetComponent: cli_runner
+        targetMethod: runStagePrune
+    symbol: prune <stage> <version...>
+  - name: stageExport
+    sourcePath: src/cli/program.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Dispatch `wairon stage export` with its stage, version and file to
+          cli_runner.runStageExport.
+        type: call
+        targetComponent: cli_runner
+        targetMethod: runStageExport
+    symbol: export <stage> <version> <file>
+  - name: stageImport
+    sourcePath: src/cli/program.ts
+    narrative:
+      - stepNumber: 1
+        description: Dispatch `wairon stage import` with its file to cli_runner.runStageImport.
+        type: call
+        targetComponent: cli_runner
+        targetMethod: runStageImport
+    symbol: import <file>
+  - name: checkpoint
+    sourcePath: src/cli/program.ts
+    narrative:
+      - stepNumber: 1
+        description: Dispatch `wairon checkpoint` with its name and --keep to cli_runner.runCheckpoint.
+        type: call
+        targetComponent: cli_runner
+        targetMethod: runCheckpoint
+    symbol: checkpoint [name]
+  - name: checkpointList
+    sourcePath: src/cli/program.ts
+    narrative:
+      - stepNumber: 1
+        description: Dispatch `wairon checkpoint list` to cli_runner.runCheckpointList.
+        type: call
+        targetComponent: cli_runner
+        targetMethod: runCheckpointList
+  - name: checkpointRemove
+    sourcePath: src/cli/program.ts
+    narrative:
+      - stepNumber: 1
+        description: Dispatch `wairon checkpoint remove` with its name to cli_runner.runCheckpointRemove.
+        type: call
+        targetComponent: cli_runner
+        targetMethod: runCheckpointRemove
+    symbol: remove <name>
+  - name: reset
+    sourcePath: src/cli/program.ts
+    narrative:
+      - stepNumber: 1
+        description: Dispatch `wairon reset` with its source, --discard and --dry-run to cli_runner.runReset.
+        type: call
+        targetComponent: cli_runner
+        targetMethod: runReset
+    symbol: reset <source>
 status: complete
 createdAt: '2026-10-04T18:14:22.930Z'
-updatedAt: '2026-11-10T11:04:01.992Z'
+updatedAt: '2026-12-21T19:06:42.200Z'

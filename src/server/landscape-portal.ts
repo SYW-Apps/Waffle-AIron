@@ -10,6 +10,7 @@
 // ---------------------------------------------------------------------------
 import type { IncomingMessage, ServerResponse } from 'http';
 import * as landscapeOrchestrator from './landscape.js';
+import * as surfaceExchange from './surface-exchange.js';
 import { sendJson, errorText } from './httpio.js';
 import { UnauthenticatedError, ForbiddenError } from './errors.js';
 import type { HostConfig, OrganizationUnitRecord, ProjectPlacement, ProjectRelationRecord } from './types.js';
@@ -58,13 +59,13 @@ export function handleLandscapeRequest(
       }
       // GET /landscape/projects/{id}/visible-surfaces
       if (req.method === 'GET' && parts.length === 4 && parts[3] === 'visible-surfaces') {
-        return sendJson(res, 200, landscapeOrchestrator.listVisibleSurfaces(cfg, credential, parts[2]));
+        return sendJson(res, 200, surfaceExchange.listVisibleSurfaces(cfg, credential, parts[2]));
       }
       // GET /landscape/projects/{id}/surface?format=native|openapi&audience=<level>&spec=<portalId>
       // Generate-and-download (the diagram pattern) — never a served UI. `spec`
       // picks ONE of a multi-portal project's per-portal OpenAPI documents.
       if (req.method === 'GET' && parts.length === 4 && parts[3] === 'surface') {
-        const artifact = landscapeOrchestrator.exportProjectSurface(
+        const artifact = surfaceExchange.exportProjectSurface(
           cfg,
           credential,
           parts[2],

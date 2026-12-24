@@ -1,0 +1,42 @@
+id: iapproved_view_store
+name: Approved View Store Interface
+description: Keep, read and prune the design views of approved specs, each under its design digest.
+component: approved_view_store
+methods:
+  - name: keep
+    description: >-
+      Keep each design view under its digest, writing only those not held yet (a view's content
+      never changes under its digest). Creates the folder, and the .wai/.gitignore line that keeps
+      .local/ out of git, when absent.
+    signature: 'keep(views: map<string, any>): void'
+    returns: void
+    params:
+      - name: views
+        type: map<string, any>
+        description: Design views by their design digest
+    effect: write
+  - name: view
+    description: >-
+      The design view kept under a digest, or none when this checkout keeps none (never approved
+      here, pruned, or unreadable).
+    signature: 'view(digest: string): any'
+    returns: any
+    params:
+      - name: digest
+        type: string
+        description: A spec's design digest, as an approval record or a review carries it
+    effect: read
+  - name: prune
+    description: >-
+      Drop every kept view whose digest is not in the given set: the views no baseline names any
+      more.
+    signature: 'prune(keep: set<string>): void'
+    returns: void
+    params:
+      - name: keep
+        type: set<string>
+        description: The digests still named by a baseline
+    effect: write
+status: complete
+createdAt: '2026-12-04T00:26:29.285Z'
+updatedAt: '2026-12-04T00:26:30.763Z'

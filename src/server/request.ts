@@ -4,6 +4,7 @@ import * as path from 'path';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { runWithProjectRoot, runWithProjectBinding, type HostedRecordLookup, type WriteReach } from '../utils/fs.js';
 import { authenticate, authenticateSession, verifyViewToken } from './auth.js';
+import { commitFailureContent } from './errors.js';
 import { authorize, resolveFamilyReach, narrowingNote } from './authorization.js';
 import { WEB_SESSION_PREFIX, describeDecision } from './types.js';
 import {
@@ -21,18 +22,29 @@ import * as hostCore from './adapters/core.js';
 import { appendAuditEvent, effectiveAuditPolicy } from './audit.js';
 import {
   initializeProject,
+  cloneProject,
   lockProject,
   getApprovalStatus,
   awaitApproval,
   withdrawRequest,
+  recordAgentReview,
+  readiness,
+  promoteStage,
+  checkpoint,
+  resetDev,
+  stageVersions,
+  pruneStage,
+  importStageVersion,
 } from './projectlifecycle.js';
+import type { CheckpointAction } from '../models/history.js';
+import type { LockReadiness } from '../core/index.js';
 import * as projectops from './projectops.js';
 import {
   listReachableProjectsForMcp,
   listReachableProjectInterfacesForMcp,
   listVisibleSurfaces,
   getProjectSurfaceForMcp,
-} from './landscape.js';
+} from './surface-exchange.js';
 import type {
   AuditEvent,
   AuditOutcome,
@@ -40,6 +52,7 @@ import type {
   HostConfig,
   Principal,
   PrincipalSubject,
+  ProjectCloneRequest,
   ProjectInitRequest,
 } from './types.js';
 
@@ -153,21 +166,24 @@ export function auditToolCall(
 
 // ── Data-plane project-lifecycle + surface-exchange dispatch (steps 10–28) ───
 
-/** The five execute-primary project-lifecycle tools (initialize, lock, approval status, await approval, withdraw request) the data plane handles
+/** The six execute-primary project-lifecycle tools (initialize, clone, lock, approval status, await approval, withdraw request) the data plane handles
  *  directly, bypassing the scoped sdd_* MCP server. Every other tool falls
  *  through to it. */
 const PROJECT_LIFECYCLE_TOOLS = new Set<string>([
   'sdd_host_initialize_project',
+  'sdd_host_clone_project',
   'sdd_host_lock_project',
   'sdd_host_get_approval_status',
   'sdd_host_await_approval',
   'sdd_host_withdraw_request',
 ]);
 
-/** The two review tools: on the hosted data plane an agent's lock request is the hosted lock request
- *  and its wait is the wait on the approval request, so an agent uses the same two tools everywhere. */
+/** The three approval tools: on the hosted data plane an agent's sdd_lock is the hosted lock (an action,
+ *  refused until the design is approved on its review page), its sdd_await_review waits until the lock may
+ *  run and its sdd_review records an agent reviewer's verdict, so an agent uses the same tools everywhere. */
 const REVIEW_TOOLS = new Set<string>([
-  'sdd_request_review',
+  'sdd_lock',
+  'sdd_review',
   'sdd_await_review',
 ]);
 
@@ -204,16 +220,45 @@ const TREE_TRANSFER_TOOLS = new Set<string>([
   'sdd_host_import_tree',
 ]);
 
+/** The six stage tools the hosting data plane serves on the BOUND record's stage store: the
+ *  agent's sdd_promote_stage and the human's sdd_host_promote_stage (one arm), the listing, the
+ *  prune, and the export and import of one version's bundle file. On the local development server
+ *  they fall through to the scoped server, which runs them as the local CLI does. */
+const STAGE_TOOLS = new Set<string>([
+  'sdd_promote_stage',
+  'sdd_host_promote_stage',
+  'sdd_stage_versions',
+  'sdd_host_stage_prune',
+  'sdd_host_stage_export',
+  'sdd_host_stage_import',
+]);
+
+/** The two dev history tools the hosting data plane serves on the BOUND record: sdd_checkpoint
+ *  (take, list or remove a checkpoint in the record's checkpoint store, outside its tree) and
+ *  sdd_reset_dev (dev, and its family's, reset to a checkpoint or a released version). Each is
+ *  gated by the project lifecycle (project:read to list, project:write to take, remove or reset,
+ *  and the family's members by the naming rule). On the local development server they fall
+ *  through to the scoped server, which runs them as the local CLI does. */
+const DEV_HISTORY_TOOLS = new Set<string>([
+  'sdd_checkpoint',
+  'sdd_reset_dev',
+]);
+
 /** The RECORD-level hosted tools: they act on the hosted project RECORD (or its
  *  repository), or answer for that project's relations to other projects. Since
  *  stage 7 a credential bound to a member reaches the member's OWN record-level
  *  tools — within the member only, never its parent's. */
 const PROJECT_RECORD_TOOLS = new Set<string>([
   'sdd_host_initialize_project',
+  'sdd_host_clone_project',
   'sdd_host_get_approval_status',
   'sdd_host_await_approval',
   'sdd_host_withdraw_request',
   'sdd_await_review',
+  // The stage store is the record's, outside its tree.
+  ...STAGE_TOOLS,
+  // The checkpoint store is the record's too, and a checkpoint and a reset act on the record's family, as a promotion does.
+  ...DEV_HISTORY_TOOLS,
   ...PROJECT_OPS_TOOLS,
   ...LANDSCAPE_DISCOVERY_TOOLS,
 ]);
@@ -223,6 +268,7 @@ const PROJECT_RECORD_TOOLS = new Set<string>([
 interface McpToolResult {
   content: { type: 'text'; text: string }[];
   isError?: boolean;
+  structuredContent?: Record<string, unknown>;
 }
 
 /** The fields the data plane reads off a JSON-RPC request to route a `tools/call`. */
@@ -244,6 +290,18 @@ function jsonRpcRequests(body: unknown): JsonRpcRequest[] {
  *  first reject multi-request batches (see handleMcpRequest) — the transport
  *  dispatches EVERY message, so a second request would ride past a gate that
  *  inspected only this one. */
+/** sdd_host_clone_project's arguments as a ProjectCloneRequest: sourceProjectId, id, ownerUnitId, depth and language, nothing else. */
+function cloneRequestOf(args: Record<string, unknown>): ProjectCloneRequest {
+  const request: ProjectCloneRequest = {
+    sourceProjectId: String(args.sourceProjectId ?? ''),
+    id: String(args.id ?? ''),
+    ownerUnitId: String(args.ownerUnitId ?? ''),
+  };
+  if (typeof args.depth === 'string') request.depth = args.depth as ProjectCloneRequest['depth'] & string;
+  if (typeof args.language === 'string') request.language = args.language;
+  return request;
+}
+
 function jsonRpcRequest(body: unknown): JsonRpcRequest | undefined {
   return jsonRpcRequests(body)[0];
 }
@@ -252,10 +310,15 @@ function jsonRpcRequest(body: unknown): JsonRpcRequest | undefined {
  *  (UnauthenticatedError / ForbiddenError / not-found all read clearly) — never a
  *  stack trace. */
 function toolErrorResult(err: unknown): McpToolResult {
-  return {
+  const result: McpToolResult = {
     content: [{ type: 'text', text: err instanceof Error ? err.message : String(err) }],
     isError: true,
   };
+  // A failed import's CommitFailure carries its cause and leftovers as data
+  // beside the text, so a client reads them without parsing the message.
+  const commitFailure = commitFailureContent(err);
+  if (commitFailure) result.structuredContent = commitFailure;
+  return result;
 }
 
 // ── Granular data-plane permission gate (step 25–27 of handleRequest) ────────
@@ -283,7 +346,9 @@ const WRITE_TOOL_PREFIXES = [
   'sdd_internalize_',
   'sdd_move_',
   'sdd_rename_',
-  // sdd_pin_externals writes the externals lock and snapshots of the bound tree.
+  // sdd_derive_params writes contracts across subsystems when asked to adopt: a project-wide write.
+  'sdd_derive_',
+  // sdd_pin_externals writes the inputs lock and snapshots of the bound tree.
   'sdd_pin_',
   // sdd_remove_external takes an external's declaration and its pin out.
   'sdd_remove_',
@@ -353,6 +418,11 @@ const READ_TOOL_NAMES = new Set<string>([
   // Lists the declared practices and picks this session's own: it writes no spec
   // and no configuration, only the per-server session store.
   'sdd_use_practices',
+  // The origin diff: a read of the bound clone; its source is reached only through the
+  // request's hosted record lookup, which gates that record's own project:read.
+  'sdd_origin_diff',
+  // Every stage with the version it holds: a read of the bound record's stage store.
+  'sdd_stage_versions',
 ]);
 
 /**
@@ -378,7 +448,8 @@ export type ToolScope = 'tree' | 'record';
 /** The TREE-scoped hosted tools the data plane dispatches itself. */
 const TREE_SCOPED_HOST_TOOLS = new Set<string>([
   'sdd_host_lock_project',
-  'sdd_request_review',
+  'sdd_lock',
+  'sdd_review', // records an agent review on the bound record's design
   ...TREE_TRANSFER_TOOLS,
 ]);
 
@@ -418,13 +489,18 @@ export function isExplicitlyClassifiedTool(toolName: string): boolean {
  *  ones (produce, commit — the spec tree itself is unchanged). */
 const MUTATING_HOST_TOOLS = new Set([
   'sdd_host_initialize_project',
+  'sdd_host_clone_project', // a new project, or a pending request
   'sdd_host_lock_project',
-  'sdd_request_review', // a lock request executes or requests the hosted lock
+  'sdd_lock', // a lock executes or requests the hosted lock
   'sdd_await_review',
   'sdd_host_await_approval', // a decided approval may have executed the action
   'sdd_host_withdraw_request', // a withdrawn request leaves the pending lists
   'sdd_host_policy_reconcile',
   'sdd_host_import_tree', // replaces the whole spec tree — every open view is stale
+  'sdd_host_promote_stage', // a stage holds a new version
+  'sdd_host_stage_prune',
+  'sdd_host_stage_import', // a version is back in the stage store
+  'sdd_reset_dev', // dev's design replaced, the family's with it — every open view is stale
 ]);
 
 /**
@@ -443,6 +519,11 @@ export function mcpChangeChannels(body: unknown, projectId: string, response: un
   if (typeof name !== 'string') return [];
   if (WRITE_TOOL_PREFIXES.some((p) => name.startsWith(p))) return [`project:${projectId}`];
   if (MUTATING_HOST_TOOLS.has(name)) return [`project:${projectId}`, 'projects'];
+  // A checkpoint taken or removed changes what an open Stages tab lists; the projects list is unchanged and a list reads only.
+  if (name === 'sdd_checkpoint') {
+    const action = (msg.params?.arguments as { action?: unknown } | undefined)?.action;
+    return action === 'take' || action === 'remove' ? [`project:${projectId}`] : [];
+  }
   return [];
 }
 
@@ -483,10 +564,10 @@ function dataPlanePermissionError(
   }
 
   // Step 19. A write held only as `approval` is not a refusal of the person but of
-  // the write: say what the grant does allow (requesting the lock) and what lets them write.
+  // the write: say that it is no yes, and what lets them write (and run the lock).
   const text = decided.value === 'approval' && needed === 'project:write'
-    ? `Forbidden — permission ${needed} required for ${name}: you hold \`approval\` here, which lets you request the lock `
-      + `(sdd_host_lock_project) but not write; \`project:write = yes\` lets you write (decided at ${describeDecision(decided)})`
+    ? `Forbidden — permission ${needed} required for ${name}: you hold \`approval\` here, which is no yes: it neither writes nor runs the lock `
+      + `(sdd_host_lock_project); \`project:write = yes\` lets you write (decided at ${describeDecision(decided)})`
     : `Forbidden — permission ${needed} required for ${name}, decided at ${describeDecision(decided)}`;
   return {
     jsonrpc: '2.0',
@@ -533,7 +614,9 @@ export async function dispatchProjectLifecycleTool(
       REVIEW_TOOLS.has(name) ||
       LANDSCAPE_DISCOVERY_TOOLS.has(name) ||
       PROJECT_OPS_TOOLS.has(name) ||
-      TREE_TRANSFER_TOOLS.has(name)
+      TREE_TRANSFER_TOOLS.has(name) ||
+      // On the local development server the stage and dev history tools fall through to the scoped server.
+      ((STAGE_TOOLS.has(name) || DEV_HISTORY_TOOLS.has(name)) && cfg.devMode !== true)
     )
   ) {
     return undefined;
@@ -548,28 +631,57 @@ export async function dispatchProjectLifecycleTool(
       case 'sdd_host_initialize_project':
         value = initializeProject(cfg, credential, args as unknown as ProjectInitRequest);
         break;
+      case 'sdd_host_clone_project':
+        // Step 43: the SOURCE record from arguments, gated by the caller's own
+        // project:read over it; the bound record plays no part.
+        value = cloneProject(cfg, credential, cloneRequestOf(args));
+        break;
       case 'sdd_host_lock_project':
-        // The BOUND record (args ignored): a member's own lock request,
-        // approval page and status when a member is bound.
+        // The BOUND record (args ignored): a member's own lock, review page
+        // and status when a member is bound.
         value = lockProject(cfg, credential, projectId);
         break;
-      case 'sdd_request_review':
-        // A review-only request is local: hosted approval is a lock decision. A lock
-        // request is the hosted lock request on the BOUND record; the agent's note is
-        // not part of a hosted request.
-        if (args.kind !== 'lock') {
-          throw new Error('sdd_request_review: kind "review" is local only; on the hosted data plane request a lock (kind: "lock"), which is sdd_host_lock_project');
+      case 'sdd_lock':
+        // The agent's lock on the BOUND record: its label (the one it names, else agent token
+        // <id>, or agent without a token) runs it, and it is refused naming what is missing until the design is approved
+        // as the project's settings require. sdd_host_lock_project above is the human CLI's
+        // remote `wairon lock`: a credential holding approval:decide approves as it locks.
+        value = lockProject(cfg, credential, projectId, typeof args.agent === 'string' ? args.agent : '');
+        break;
+      case 'sdd_review':
+        // An agent reviewer's report on the BOUND record's design as it stands: no verdict (the core
+        // derives it against the review gate), no label and no session, so the lifecycle takes both
+        // from the caller's token (the hosted data plane carries no MCP client name); refused
+        // with AGENT_REVIEW_NOT_ENABLED when the hosted settings ask for no agent review.
+        // Step 44: the report read through ReviewReport.fromInput (a malformed one refused, naming the
+        // field; a finding carrying a ruling refused with REVIEW_RULING_SENT).
+        // Step 68: answered as the review's summary, without the per-spec digests the store keeps,
+        // with the gate it was judged against and the 1-based numbers of the findings that block.
+        {
+          const recorded = recordAgentReview(
+            cfg,
+            credential,
+            projectId,
+            hostCore.reviewReportFromInput(args.report),
+            '',
+            '',
+          );
+          value = {
+            ...hostCore.summarizeReview(recorded.review),
+            gate: recorded.gate,
+            blocking: (recorded.review.report ? hostCore.blockingFindings(recorded.review.report, recorded.gate) : []).map((i) => i + 1),
+          };
         }
-        value = lockProject(cfg, credential, projectId);
         break;
       case 'sdd_await_review':
-        // The request id is the hosted approval request's id.
-        value = await awaitApproval(
-          cfg,
-          credential,
-          String(args.id ?? ''),
-          Number(args.timeoutSeconds ?? 3600),
-        );
+        // Waits until the lock may run for the BOUND record's design as it stands, or the timeout
+        // elapses; the readiness names what is still missing. A wait that ran out unready answers the
+        // readiness with the next step beside it (the readiness itself keeps its shape for its other callers).
+        {
+          const waited = Number(args.timeoutSeconds ?? 300);
+          const ready = await readiness(cfg, credential, projectId, undefined, waited);
+          value = waitEndedUnready(ready, waited) ? { ...ready, next: HOSTED_WAIT_ENDED } : ready;
+        }
         break;
       case 'sdd_host_await_approval':
         // Long-poll for a decision on the caller's own approval request.
@@ -657,43 +769,118 @@ export async function dispatchProjectLifecycleTool(
           typeof args.message === 'string' && args.message ? args.message : undefined,
         );
         break;
-      case 'sdd_host_export_tree': {
-        // The BOUND record's tree. The archive rides the
-        // JSON-RPC result as base64 and is therefore bounded by the same body
-        // cap as every other data-plane response — a tree too large for that is
-        // an honest failure pointing at the raw-upload route, never a truncation.
-        const exported = projectops.exportProjectTree(
+      case 'sdd_host_export_tree':
+        // Step 35: the BOUND record's tree, delivered as the `delivery` argument
+        // asks: inline as base64, or a single-use download link; unset, inline up
+        // to the inline limit and a link above it, the answer naming which and why.
+        value = projectops.deliverProjectTree(
           cfg,
           credential,
           projectId,
-          undefined,
           args.allowPartial === true,
+          args.delivery === 'inline' || args.delivery === 'link' ? args.delivery : undefined,
         );
-        value = {
-          projectName: exported.projectName,
-          roots: exported.roots,
-          fileCount: exported.fileCount,
-          stateId: exported.stateId,
-          suggestedFileName: exported.suggestedFileName,
-          archiveBase64: Buffer.from(exported.archive).toString('base64'),
-          skipped: exported.skipped,
-        };
         break;
-      }
-      case 'sdd_host_import_tree': {
-        // TREE-scoped like export. The base64 argument is decoded here (a
-        // transport concern); the orchestrator takes bytes and always refuses
-        // executable entries.
-        const decoded = Buffer.from(String(args.archiveBase64 ?? ''), 'base64');
-        value = projectops.importProjectTree(
+      case 'sdd_host_import_tree':
+        // Step 37: does the call carry the archive inline? An archiveBase64 that
+        // is present but no string is a malformed call, never a request for a link.
+        if (args.archiveBase64 !== undefined && typeof args.archiveBase64 !== 'string') {
+          throw new Error('archiveBase64 must be a base64 string — omit it to be handed an upload link instead');
+        }
+        if (typeof args.archiveBase64 === 'string') {
+          // Step 38: TREE-scoped like export. The base64 argument is decoded here
+          // (a transport concern); the orchestrator takes bytes and always refuses
+          // executable entries.
+          value = projectops.importProjectTree(
+            cfg,
+            credential,
+            projectId,
+            Buffer.from(args.archiveBase64, 'base64'),
+            args.replaceExisting === true,
+          );
+        } else {
+          // Step 40: no archive in the call — a single-use upload link for the BOUND record instead.
+          value = projectops.openTreeUpload(cfg, credential, projectId, args.replaceExisting === true);
+        }
+        break;
+      case 'sdd_promote_stage':
+      case 'sdd_host_promote_stage':
+        // Step 48: the BOUND record's stage. sdd_promote_stage is the agent's tool: its label is the
+        // one the call names, else the caller's token, and it always counts as an agent's.
+        // sdd_host_promote_stage is the human CLI's attached `wairon promote` (and a CI job's) and
+        // passes no agent, so a credential holding approval:decide promotes as the human approver.
+        value = promoteStage(
           cfg,
           credential,
           projectId,
-          decoded,
-          args.replaceExisting === true,
+          String(args.stage ?? ''),
+          typeof args.version === 'number' ? args.version : undefined,
+          args.dryRun === true,
+          typeof args.reason === 'string' && args.reason ? args.reason : undefined,
+          name === 'sdd_promote_stage' ? (typeof args.agent === 'string' ? args.agent : '') : undefined,
         );
         break;
-      }
+      case 'sdd_stage_versions':
+        // Step 50: every stage of the BOUND record with what its stage store holds.
+        value = { stages: stageVersions(cfg, credential, projectId) };
+        break;
+      case 'sdd_host_stage_prune':
+        // Step 52: the BOUND record's stage folder, the stage and the numbers from arguments.
+        value = { removed: pruneStage(cfg, credential, projectId, String(args.stage ?? ''), numbersOf(args.numbers)) };
+        break;
+      case 'sdd_host_stage_export':
+        // Step 54: one version of the BOUND record's stage as its bundle file, delivered as the
+        // `delivery` argument and its size decide (project:read resolved there).
+        value = projectops.deliverStageVersion(
+          cfg,
+          credential,
+          projectId,
+          String(args.stage ?? ''),
+          numberOf(args.number),
+          args.delivery === 'inline' || args.delivery === 'link' ? args.delivery : undefined,
+        );
+        break;
+      case 'sdd_host_stage_import':
+        // Step 56: does the call carry the bundle inline? A bundleBase64 that is present but no
+        // string is a malformed call, never a request for a link.
+        if (args.bundleBase64 !== undefined && typeof args.bundleBase64 !== 'string') {
+          throw new Error('bundleBase64 must be a base64 string — omit it to be handed an upload link instead');
+        }
+        if (typeof args.bundleBase64 === 'string') {
+          // Step 57: the decoded bundle into the BOUND record's stage store (stage:promote resolved there).
+          value = importStageVersion(cfg, credential, projectId, new Uint8Array(Buffer.from(args.bundleBase64, 'base64')));
+        } else {
+          // Step 59: no bundle in the call — a single-use stage upload link for the BOUND record instead.
+          value = projectops.openStageUpload(cfg, credential, projectId);
+        }
+        break;
+      case 'sdd_checkpoint':
+        // Step 61: take, list or remove a checkpoint of the BOUND record's dev; the permissions (project:read
+        // to list, project:write to take or remove, project:read over each family member to take) are
+        // resolved there.
+        value = checkpoint(
+          cfg,
+          credential,
+          projectId,
+          checkpointActionOf(args.action),
+          typeof args.name === 'string' && args.name !== '' ? args.name : undefined,
+          args.keep === true,
+          typeof args.agent === 'string' ? args.agent : undefined,
+        );
+        break;
+      case 'sdd_reset_dev':
+        // Step 63: reset the BOUND record's dev, and its family's, or answer the dry run; project:write over
+        // the record and each family member is resolved there.
+        value = resetDev(
+          cfg,
+          credential,
+          projectId,
+          String(args.source ?? ''),
+          args.discard === true,
+          args.dryRun === true,
+          typeof args.agent === 'string' ? args.agent : undefined,
+        );
+        break;
       default: // 'sdd_host_get_approval_status'
         value = getApprovalStatus(cfg, credential, String(args.requestId ?? ''));
         break;
@@ -703,6 +890,40 @@ export async function dispatchProjectLifecycleTool(
     result = toolErrorResult(err);
   }
   return { jsonrpc: '2.0', id, result };
+}
+
+/**
+ * What a hosted sdd_await_review that ran out unready tells the agent, as the local timeout answer
+ * does (mcp_orchestrator awaitReview), worded for the hosted server: the wait is bounded so a session
+ * nobody watches is never stuck, and the next step is the human's.
+ */
+const HOSTED_WAIT_ENDED = 'Not approved yet: the wait ended unapproved, which is a normal outcome — it is bounded (at most 300 seconds on a hosted project) so this session is never stuck. '
+  + "Now make sure the human has your summary — what changed and what to look at — and that an approver approves it on the project's review page (`missing` names each piece still owed), then end your turn. "
+  + 'When they say it is approved, call sdd_lock. To keep waiting while they review, call sdd_await_review again.';
+
+/** Whether a hosted wait ran (a timeout above 0) and ended unready, other than on a stopped review series (answered at once: the human decides). */
+function waitEndedUnready(readiness: LockReadiness, waited: number): boolean {
+  return !readiness.ready && waited > 0 && !hostCore.seriesStoppedOnChanges(readiness);
+}
+
+/** The action sdd_checkpoint names: take, list or remove; anything else, or none, is a malformed call. */
+function checkpointActionOf(value: unknown): CheckpointAction {
+  if (value === 'take' || value === 'list' || value === 'remove') return value;
+  throw new Error('action must be take, list or remove');
+}
+
+/** The version number an export names: a whole number (anything else is a malformed call). */
+function numberOf(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isInteger(value)) throw new Error('number must be a whole version number');
+  return value;
+}
+
+/** The version numbers a prune names: whole numbers only (anything else is a malformed call). */
+function numbersOf(value: unknown): number[] {
+  if (!Array.isArray(value) || value.some((n) => typeof n !== 'number' || !Number.isInteger(n))) {
+    throw new Error('numbers must be a list of whole version numbers');
+  }
+  return value as number[];
 }
 
 /** Authenticate → resolve+bind project scope → dispatch the sdd_* call.
@@ -1070,7 +1291,11 @@ function familyReachOf(
     return [{ root, subsystemId: s.subsystemId, writable: s.permission.value === 'yes' && covered(s.projectId), decidedBy: describeDecision(s.permission) }];
   });
   const writeReach: WriteReach = { unwritableRoots, subsystems };
-  return { topRoot, parentReach, unwritableRoots, hostedLookup: hostedRecordLookup(cfg, principal), writeReach, family: reach };
+  // Step 16: the lookup answering each readable record's root. Where a root's stages live is
+  // no part of the request: the hosting server's stage placement (set at its start) places
+  // them; the local development server places nothing.
+  const hostedLookup = hostedRecordLookup(cfg, principal);
+  return { topRoot, parentReach, unwritableRoots, hostedLookup, writeReach, family: reach };
 }
 
 /**

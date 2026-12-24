@@ -23,6 +23,6 @@ values:
   - name: signature-returns
     description: A signature type's returns
   - name: holds
-    description: A named scalar's one primitive
+    description: A named scalar's one primitive, or any for an open value
 createdAt: '2026-10-04T23:13:36.122Z'
-updatedAt: '2026-10-04T23:13:36.506Z'
+updatedAt: '2026-12-22T23:10:40.239Z'

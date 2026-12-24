@@ -1,8 +1,10 @@
 schemaVersion: 1.0.0
 id: waffle-airon
-waironMajor: 6
+waironMajor: 7
 name: Waffle-AIron
+projectType: backend
 extensions:
+  packs: []
   # wairon's own doctrine is wairon's own — nothing from a developer's global
   # packs folder (~/.wairon/packs) may govern this repo. Without this, whatever a
   # contributor happens to have installed machine-wide silently injects profiles,
@@ -10,6 +12,8 @@ extensions:
   # instructions/resources then differ per developer, and CI (which has no global
   # packs) disagrees with every local run.
   useGlobalPacks: false
+paths:
+  specsDir: .wai/specs
 targets:
   - type: claude
     outputDir: .claude/agents
@@ -236,6 +240,36 @@ rules:
       - web/src/views/Tokens.tsx
       - web/src/views/Units.tsx
       - web/src/views/Users.tsx
+      - web/src/views/UpgradeGate.tsx
+      - web/src/components/CopyId.tsx
+      - web/src/providerNames.ts
+      - web/src/signin.ts
+      - src/core/rust-reader.ts
+      - src/core/rust-modules.ts
+      # Helpers two components share after a colocated guest got its own file:
+      # each holds plain functions or schemas both halves use, no state and no
+      # decision. Raw JSON read/write of the two hosted migrations.
+      - src/server/migration-raw.ts
+      # The empty export table and the local-name helper of the export resolver
+      # and the export index.
+      - src/core/exports-shared.ts
+      # Name helpers of the surface orchestrator and the surface projector.
+      - src/core/surfaces-shared.ts
+      # The MCP result helpers, session id and tool-extra type the server, its
+      # orchestrator and its hosting portal all use.
+      - src/mcp/server-shared.ts
+      # The pack manifest schemas and the pack entry-file lookup the extension
+      # orchestrator, the pack source and the pack store share.
+      - src/core/packs-shared.ts
+      - web/src/views/OriginPanel.tsx
+      - web/src/views/originLogic.ts
+      - src/server/project-relative.ts
+      - web/src/views/StagesPanel.tsx
+      - web/src/views/stagesPanelLogic.ts
+      - web/src/views/reviewLogic.ts
+      - web/src/views/ReviewCards.tsx
+      - web/src/views/canvasReviewOverlay.tsx
+      - web/src/views/ReviewNotices.tsx
     # The conformance debt register: the code-vs-spec findings this tree carries
     # as DECLARED debt, grouped by the reason that explains them. `unclaimed`'s
     # one-way shape, for findings about code a spec does name.
@@ -271,5 +305,92 @@ rules:
             at: 'src/server/projects.ts'
             covers:
               - 'SUBPROJECT_SEPARATOR'
+      - kind: owed
+        why: "Owed: route clock reads through a clock port; service platform phase 1 measured these on
+          wairon itself"
+        findings:
+          - code: PLATFORM_CALL_IN_LOGIC
+            spec: architecture_diagrams_impl
+            at: src/core/diagram.ts#buildGraphModel
+            covers:
+              - new Date()
+          - code: PLATFORM_CALL_IN_LOGIC
+            spec: authentication_impl
+            at: src/server/auth.ts#isExpired
+            covers:
+              - Date.now
+          - code: PLATFORM_CALL_IN_LOGIC
+            spec: authentication_impl
+            at: src/server/auth.ts#resolveSessionPrincipal
+            covers:
+              - Date.now
+          - code: PLATFORM_CALL_IN_LOGIC
+            spec: authentication_impl
+            at: src/server/auth.ts#signSsoState
+            covers:
+              - Date.now
+          - code: PLATFORM_CALL_IN_LOGIC
+            spec: authentication_impl
+            at: src/server/auth.ts#signViewToken
+            covers:
+              - Date.now
+          - code: PLATFORM_CALL_IN_LOGIC
+            spec: authentication_impl
+            at: src/server/auth.ts#verifySsoState
+            covers:
+              - Date.now
+          - code: PLATFORM_CALL_IN_LOGIC
+            spec: authentication_impl
+            at: src/server/auth.ts#verifyViewToken
+            covers:
+              - Date.now
+          - code: PLATFORM_CALL_IN_LOGIC
+            spec: diagnostics_impl
+            at: src/server/operations.ts#buildHealthReport
+            covers:
+              - new Date()
+          - code: PLATFORM_CALL_IN_LOGIC
+            spec: diagnostics_impl
+            at: src/server/operations.ts#collectUsage
+            covers:
+              - new Date()
+          - code: PLATFORM_CALL_IN_LOGIC
+            spec: diagnostics_impl
+            at: src/server/operations.ts#runChecks
+            covers:
+              - new Date()
+          - code: PLATFORM_CALL_IN_LOGIC
+            spec: landscape_graph_impl
+            at: src/server/landscape-graph.ts#buildLandscapeGraph
+            covers:
+              - new Date()
+          - code: PLATFORM_CALL_IN_LOGIC
+            spec: openapi_codec_impl
+            at: src/core/openapi.ts#fromOpenApi
+            covers:
+              - new Date()
+          - code: PLATFORM_CALL_IN_LOGIC
+            spec: share_snapshots_impl
+            at: src/server/sharesnapshotcapture.ts#captureSnapshot
+            covers:
+              - new Date()
+          - code: PLATFORM_CALL_IN_LOGIC
+            spec: spec_canvas_impl
+            at: src/core/canvas.ts#buildCanvasModel
+            covers:
+              - new Date()
+          - code: PLATFORM_CALL_IN_LOGIC
+            spec: spec_canvas_impl
+            at: src/core/canvas.ts#nameRelations
+            covers:
+              - new Date()
+          - code: PLATFORM_CALL_IN_LOGIC
+            spec: surface_projector_impl
+            at: src/core/surface-projector.ts#projectOwnSurface
+            covers:
+              - new Date()
+execution:
+  tier: off
+  overrides: {}
 createdAt: '2026-06-10T20:23:10.714Z'
 updatedAt: '2026-06-10T20:23:10.714Z'

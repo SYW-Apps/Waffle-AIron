@@ -9,6 +9,10 @@ description: >-
   src/mcp/server.ts tool handlers (pending the code-side split).
 contract: imcp_orchestrator
 sourcePath: src/mcp/server.ts
+injectedParams:
+  - client
+  - session
+  - options
 methods:
   - name: initializeSystem
     narrative:
@@ -42,13 +46,24 @@ methods:
         type: local
       - stepNumber: 5
         description: >-
-          Write it through the authoring client adapter, which re-authors an existing L0 in place
-          and carries what this input cannot express (databases, the project gateway
+          When the bound root holds no project configuration (a project started over MCP alone, with
+          no `wairon init`), create the default one, as `wairon init` would, declaring the L0 name
+          slugified as its id, and add a notice to the receipt naming the file written; a
+          configuration that exists is left exactly as it is
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: ensureProjectInitialized
+      - stepNumber: 6
+        description: >-
+          Write it through the authoring client adapter, which re-authors an existing L0 in place —
+          one the root held before this call (step 1); an L0 the bootstrap of step 5 has just
+          written is this call's own, and the receipt says the system spec was written, never
+          re-authored — and carries what this input cannot express (databases, the project gateway
           publicInterfaces, diagram defaults)
         type: call
         targetComponent: mcp_authoring_adapter
         targetMethod: writeSpec
-      - stepNumber: 6
+      - stepNumber: 7
         description: >-
           Answer with the receipt: the sentence and its notices as text, the receipt itself as
           structured content
@@ -70,8 +85,8 @@ methods:
         type: local
       - stepNumber: 3
         description: >-
-          State the restatement: the component as the tool's arguments give it, the fields this
-          tool's input can express, and the status stated, if any
+          State the restatement: the component as the tool's arguments give it (its group argument
+          included), the fields this tool's input can express, and the status stated, if any
         type: local
       - stepNumber: 4
         description: >-
@@ -130,8 +145,8 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          State the restatement: the subsystem as the tool's arguments give it, the fields this
-          tool's input can express, and the status stated, if any
+          State the restatement: the subsystem as the tool's arguments give it (its group argument
+          included), the fields this tool's input can express, and the status stated, if any
         type: local
       - stepNumber: 2
         description: >-
@@ -154,6 +169,7 @@ methods:
         targetMethod: moveMember
     symbol: sdd_move_member
   - name: listResources
+    sourcePath: src/mcp/orchestrator.ts
     narrative:
       - stepNumber: 1
         description: List the built-in SDD skill resources via the skills client adapter.
@@ -170,6 +186,7 @@ methods:
         targetMethod: resolveAgentTopology
     symbol: listPublishedResources
   - name: readResource
+    sourcePath: src/mcp/orchestrator.ts
     narrative:
       - stepNumber: 1
         description: Route on the resource URI scheme
@@ -257,21 +274,24 @@ methods:
         targetMethod: renameMethod
       - stepNumber: 4
         description: >-
-          Shape the tool response from the report: the specs the method moved in (or would), the
-          specs whose references were retargeted, the specs whose prose still names it, the pinned
-          symbol when one was set, and `breaks` — every consumer read above whose specs reach the
-          old method on a public name the report says publishes it, a contract they depend on as a
-          whole included, each narrowed to what breaks (external_consumer.narrowedToUses: those
-          public names, with that one method), as the CLI dry run names it
+          Shape the tool response from the report: the specs the method moved in (or would), on the
+          component and on every implementer that followed it, the implementer methods that followed
+          (followed), the specs whose references were retargeted, the specs whose prose still names
+          it, the pinned symbol when one was set, and `breaks` — every consumer read above whose
+          specs reach the old method, or the old name of a followed method, on a public name the
+          report says publishes it, a contract they depend on as a whole included, each narrowed to
+          what breaks (external_consumer.narrowedToUses: those public names, with that one method),
+          as the CLI dry run names it, for each renamed method as for the first
         type: return
         outcome: MethodRename
   - name: updateSpec
     narrative:
       - stepNumber: 1
         description: >-
-          When the delta removes contract methods, read the projects that consume the bound project
-          before anything moves — the family in reach and the searched folders — each with what its
-          specs use
+          When the delta removes contract methods, or writes the methods of a contract that belongs
+          to an abstract component (an extension point a consumer may implement), read the projects
+          that consume the bound project before anything moves — the family in reach and the
+          searched folders — each with what its specs use
         type: call
         targetComponent: mcp_surfaces_adapter
         targetMethod: listConsumers
@@ -285,11 +305,21 @@ methods:
         targetMethod: updateSpecGated
       - stepNumber: 3
         description: >-
+          When the write changed the methods of an abstraction's contract — a method added, removed
+          or its signature changed — read every public name a consumer reaches that contract through
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: publishedUsesOf
+      - stepNumber: 4
+        description: >-
           When the write removed published methods, name the consumers it breaks: each consumer read
           above narrowed to the published names and members it reaches
-          (external_consumer.narrowedToUses)
+          (external_consumer.narrowedToUses). When it changed the methods of an abstraction
+          published under a public name, name too each consumer whose specs implement that public
+          name (export_use.implementedMembers): each reports IMPLEMENTS_MISMATCH until it restates
+          the methods, which this project never writes
         type: local
-      - stepNumber: 4
+      - stepNumber: 5
         description: >-
           Render the change report as the text answer and carry that same report as the structured
           twin, so the sentence and the data are two renderings of one object and can never disagree
@@ -385,12 +415,50 @@ methods:
       - stepNumber: 3
         description: >-
           Apply it through the authoring client adapter, answering for sdd_set_public_interfaces, so
-          a subsystem of another project is refused naming this tool
+          a subsystem of another project is refused naming this tool; with dryRun the same write is
+          judged and answered, and nothing is written
         type: call
         targetComponent: mcp_authoring_adapter
         targetMethod: updateSpecGated
       - stepNumber: 4
-        description: 'Answer with the change report: every entry added, changed or removed'
+        description: >-
+          Read the bound tree's contracts: an abstraction's implementers are named on their
+          contracts (implements), so these tell which consumer the replacement takes off an
+          implement-role entry still has a component implementing that abstraction
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: loadInterfaceSpecs
+      - stepNumber: 5
+        description: >-
+          Name what the replacement breaks: for each consumer subsystem removed from an entry with
+          role implement (an entry left out entirely removes all of its consumers), each of its
+          components that lists the published abstraction in implements will report
+          ABSTRACTION_UNPUBLISHED, named with the fix (restore the consumer, or drop the implements
+          entry)
+        type: local
+      - stepNumber: 6
+        description: >-
+          Read the L0 export table and the components it names: an entry re-exporting from this
+          subsystem a component the replacement no longer publishes (by component, or every one with
+          `from` alone when none is left) is left naming nothing, which validate reports as
+          EXPORT_INVALID; and a named one whose component cannot serve the role the L0 entry itself
+          declares — called (no role) but neither a Portal nor an Observer, or implemented but
+          neither a Portal, an Adapter nor an abstract component — validate reports as
+          EXPORT_UNCONSUMABLE too
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: loadSystemSpec
+      - stepNumber: 7
+        description: >-
+          Name each such L0 entry with its public name, the findings validate will report of it and
+          the fix (restore the subsystem entry, or drop the L0 entry with sdd_update_spec on the
+          system), and say that consumers outside the family were not searched: sdd_list_consumers
+          with search names them
+        type: local
+      - stepNumber: 8
+        description: >-
+          Answer with the change report: every entry added, changed or removed, marked dry run when
+          nothing was written, and what it breaks
         type: return
         outcome: reported
     symbol: sdd_set_public_interfaces
@@ -506,7 +574,7 @@ methods:
         type: jump
         toStep: 19
       - stepNumber: 18
-        description: Read the type group by id, from the group tree
+        description: Read the group by id, from the group tree
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: loadGroupSpecs
@@ -595,7 +663,8 @@ methods:
       - stepNumber: 2
         description: >-
           Write it through the authoring client adapter, which names every field or method a
-          restatement removed; a type carries no lifecycle status, so the receipt states none
+          restatement removed; a type's authoring status, when stated, is written as given and named
+          in the receipt
         type: call
         targetComponent: mcp_authoring_adapter
         targetMethod: writeSpec
@@ -652,10 +721,10 @@ methods:
         targetMethod: getStatusReport
       - stepNumber: 3
         description: >-
-          Read the members the bound root declares — its project.yaml `members` entries and, in the
-          v5 reading `wairon upgrade` binds, its legacy L1 mounts, each with its alias, path and
-          form — so the context line can name which projects this answer spans; a report that
-          silently covered three projects would read exactly like one that covered this one
+          Read the members the bound root declares — its project.yaml `members` entries, each with
+          its alias, path and form — so the context line can name which projects this answer spans;
+          a report that silently covered three projects would read exactly like one that covered
+          this one
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: listDirectChainedSubprojects
@@ -671,10 +740,10 @@ methods:
         targetMethod: loadProjectConfig
       - stepNumber: 5
         description: >-
-          Ask what the lock says about the tree as it stands, passing the pin tree so the verdict
-          names members whose pin moved and the stage-5 upgrade. An agent reading this tool is
+          Ask what the lock says about the tree as it stands, passing the approvals so the verdict
+          names each member's own state and the inputs the build owes. An agent reading this tool is
           deciding whether it may write code against these specs, so a tree that has drifted from
-          its approval is the single most important thing this answer can carry — and silence would
+          its approval is the single most important thing this answer can carry, and silence would
           read exactly like being current
         type: call
         targetComponent: mcp_core_adapter
@@ -689,18 +758,138 @@ methods:
         targetMethod: adviseExternals
       - stepNumber: 7
         description: >-
+          Read the bound project's catalogue of external systems through the core adapter, for a
+          Catalogue section: each entry's id, kind and versions with the implementations reaching
+          it, and each file that did not read; no section when the catalogue is empty and reads
+          clean
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: readCatalogue
+      - stepNumber: 8
+        description: >-
+          Read every stage with the version it holds, offline, with full false (each stage's version
+          commits judged newest first until the first that passes), for a Stages section when the
+          project declares a ladder: each stage with its branch and the version it holds (a commit
+          or a number, with its release key); none for a project with only dev
+        type: call
+        targetComponent: mcp_validator_adapter
+        targetMethod: stageVersions
+      - stepNumber: 9
+        description: Compute the approval identity of the design as it stands, for the Review section
+        type: call
+        targetComponent: mcp_validator_adapter
+        targetMethod: computeApprovalId
+      - stepNumber: 10
+        description: >-
+          Read what changed since a human last approved or locked the design: the baseline, the
+          specs added, changed and removed since it, and the fields that changed in each changed
+          spec whose approved view this checkout keeps
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: changedSinceReview
+      - stepNumber: 11
+        description: >-
+          Read the lock readiness of that identity, for a Review section: the project id and the
+          identity under review, the approval settings (the review gate and the review round cap
+          among them), the baseline with the changed specs (the reviewer's work list, each spec read
+          with sdd_get_spec), under each changed spec the paths of its changed fields with their
+          change (a long list cut with a count of the rest; a spec without kept fields says it
+          changed as a whole), the latest agent review whatever identity it names (saying when the
+          design moved after it) with its round and kind, its verdict derived against the review
+          gate and its whole report: each finding numbered with its series id, severity, security
+          tag, spec, reference, new or recurrence, and, when the human ignored it, its ruling (who,
+          when, why, and carried when the server carried it from an earlier review), so the next
+          reviewer knows that repeating the finding unchanged keeps the ruling and never sends one
+          itself; each claim checked with its evidence; each claim left unchecked with its reason;
+          the components whose code was and was not examined, so the next reviewer reads it as
+          information and not as ground already covered; with agent review on, the review series:
+          the round owed next and what it reads (full: the whole change; delta: the ledger and the
+          specs changed since the latest round, listed; sweep: the whole change cold once more), its
+          rounds against the cap, why it stopped when it did, and its ledger, each entry with its
+          id, first and latest round, status, severity, reference and text, so the next reviewer
+          continues an open finding by its id, sends a claim found false again with the id it had,
+          and never reports a settled one anew; and what the lock still needs, each blocking finding
+          named, or, when the lock already certifies this identity, that the design is locked (when
+          and by whom, an agent's unratified lock naming `wairon lock` to ratify it) and nothing is
+          owed. In the summary too, without the field lines; the report's lists appear in the
+          summary as well, since the reviewer reads the summary
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: lockReadiness
+      - stepNumber: 12
+        description: >-
+          Count the bound project's lint.allow entries with evidence and without, for one Allows
+          line in the Review section (a count beside the reviewer's work list, never a finding:
+          whether an allow's evidence holds is the reviewer's judgement, and an allow without
+          evidence is not a failure); no line when the project holds no allow
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: allowCensus
+      - stepNumber: 13
+        description: >-
+          Load the governing packs through the core adapter, for the practices they declare; a load
+          that fails leaves the answer without a Practices section rather than failing it
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: loadProjectExtensions
+      - stepNumber: 14
+        description: Read the practice entries this session picked (sdd_use_practices)
+        type: call
+        targetComponent: session_practice_store
+        targetMethod: entries
+      - stepNumber: 15
+        description: >-
+          Read the practice selection with the entries the project's family passes down
+          (practices.family)
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: practiceSelection
+      - stepNumber: 16
+        description: >-
+          Compose the Practices in force section: the slot texts an agent of this session must
+          follow that the skill text it reads does not carry. Resolve the slots for the project and
+          this session (practice_selection.fillSlots of the selection read above, the family's
+          entries first, with no subsystem, component or role and the session's entries). When the
+          project's skills reach some enabled target through the wairon plugin
+          (project_config.pluginTargetTypes) — whose skills are the templates with their defaults —
+          list every resolved slot; otherwise list only the slots whose resolution differs from the
+          project-level one the installed skills carry (fillSlots with no session entries). Each
+          listed slot is named by skill and slot, with the text in force (the replacement or the
+          default, then the appended texts, each attributed) and whether it replaces what the skill
+          holds there. Also name each practice the family passes down that no pack this project
+          loads declares, saying it contributes nothing here (the owner's gate reads nothing above
+          the project, so this section is where that shows). Nothing to list: no section
+        type: local
+      - stepNumber: 17
+        description: >-
           Unless detail full was asked for, cut the composed report to its summary: the leading
           staleness and transaction lines, the approval verdict, one count line per level and
-          subsystem (members as projects), the findings counted by code, the Externals section when
-          present, and one line naming detail full and sdd_search_specs for more. The whole report
-          stays the CLI's: only this answer is cut
+          subsystem (members as projects), any finding line the report itself carries counted by
+          code, the Externals section when present, the Practices in force section whole (an agent
+          that misses it misses instructions), the Review section without its field lines (the agent
+          review's report whole, since the next reviewer reads the summary), and one line naming
+          detail full, sdd_search_specs and sdd_validate_tree (status does not validate, so the
+          findings are validate's to list). A report that failed to load is the explanation and is
+          never cut. The whole report stays the CLI's: only this answer is cut
         type: local
-      - stepNumber: 8
+      - stepNumber: 18
+        description: >-
+          On the hosted data plane (a server built with the hosted tools advertised), write the
+          composed answer in its hosted form through the one mapping the hosted readiness and lock
+          use too: wherever it names the local CLI's or the dev page's way to approve, rule on a
+          finding, review or lock, the project's review page and an approver's own lock
+          (sdd_host_lock_project) take its place. `wairon lock` and `wairon review` exist only in a
+          local checkout, so a hosted session told to run them is told nothing it can do
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: hostedRoutes
+      - stepNumber: 19
         description: >-
           Answer it behind the tool-family context line, so a client reading one tool's output knows
           which family of tools it belongs to — with an Externals section when any external moved
           live, drifted or could not be compared (what moved, who uses it, the fix; the pin still
-          gates)
+          gates), the Catalogue section when the catalogue holds an entry or a file that did not
+          read (in the summary too), and the Practices in force section when it has a slot to list
         type: return
         outcome: status
     symbol: sdd_get_status
@@ -945,11 +1134,12 @@ methods:
         description: >-
           Shape the tool response from the report: the component, method, from and to (and
           routedFrom, when the request named a method forwarding its signature and the rename was
-          made on its source), the interfaces it moved in, the placeholders respelled (its
-          followers' through signatureFrom included), publishedIn — the entries publishing the
-          method and every follower's verb — and `breaks`: every consumer read above that the
-          report's published list reaches, each narrowed to what it calls there, a call by a former
-          method name and a broken former public name included (external_consumer.narrowedToUses)
+          made on its source), the interfaces it moved in, the implementer methods it followed onto
+          (followed), the placeholders respelled (its followers' through signatureFrom included),
+          publishedIn — the entries publishing the method and every follower's verb — and `breaks`:
+          every consumer read above that the report's published list reaches, each narrowed to what
+          it calls there, a call by a former method name and a broken former public name included
+          (external_consumer.narrowedToUses)
         type: return
         outcome: ParamRename
   - name: renameSpec
@@ -1020,16 +1210,16 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          State the restatement: the group as the tool's arguments give it (id, name, description,
-          parent, home subsystem), the fields this tool's input can express, and the caller's dry
-          run
+          State the restatement: the group as the tool's arguments give it (id, name, holds, intent,
+          responsibility, description, parent, home subsystem for a group of components), the fields
+          this tool's input can express, and the caller's dry run
         type: local
       - stepNumber: 2
         description: >-
           Write it through the authoring client adapter as a spec of kind group; the gate refuses an
-          unknown parent, a parent of another home and a loop before anything reaches disk, and
-          names what an omission cleared; a group carries no lifecycle status, so the receipt states
-          none
+          unknown parent, a parent of another home or holding another kind, a home subsystem a
+          components group lacks, and a loop before anything reaches disk, and names what an
+          omission cleared; a group carries no lifecycle status, so the receipt states none
         type: call
         targetComponent: mcp_authoring_adapter
         targetMethod: writeSpec
@@ -1046,10 +1236,10 @@ methods:
         targetComponent: mcp_core_adapter
         targetMethod: loadProjectExtensions
       - stepNumber: 2
-        description: Read the project's configuration for its practice selection
+        description: Read the project's practice selection, with the entries its family passes down
         type: call
         targetComponent: mcp_core_adapter
-        targetMethod: loadProjectConfig
+        targetMethod: practiceSelection
       - stepNumber: 3
         description: Does add or drop name a practice no loaded pack declares?
         type: branch
@@ -1090,21 +1280,135 @@ methods:
         type: return
         outcome: the practice report
     symbol: sdd_use_practices
-  - name: requestReview
+  - name: awaitReview
     narrative:
       - stepNumber: 1
         description: >-
-          Gate the request on validation first, so the human is only ever asked to review a design
-          that validates: a lock request validates as the lock will (treatAllAsComplete, the bound
-          project's family), a review request as the tree stands
+          Wait until the lock may run, or the review series stopped converging while its latest
+          agent review asks for changes (only the human can say how to go on then, so the wait
+          answers at once)
+        type: loop
+        condition: >-
+          the readiness is not ready, its series has not stopped with the latest agent review asking
+          for changes, and the timeout (the one asked for, 300 seconds by default, cut to at most
+          1800) has not passed
+        loopKind: while
+        over: >-
+          the readiness is not ready, its series has not stopped with the latest agent review asking
+          for changes, and the timeout (the one asked for, 300 seconds by default, cut to at most
+          1800) has not passed
+        endStep: 7
+      - stepNumber: 2
+        description: Compute the approval identity of the design as it stands now
+        type: call
+        targetComponent: mcp_validator_adapter
+        targetMethod: computeApprovalId
+      - stepNumber: 3
+        description: Read the lock readiness of that identity, as this session asks
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: lockReadiness
+      - stepNumber: 4
+        description: >-
+          Does the human now hold the next step, with the desktop notification on and none shown yet
+          in this call? Either the human's approval is the one piece missing (not ready; no human
+          approval of this identity; with agent review on, the agent review of this identity
+          approves and counts), or the review series stopped converging with its latest agent review
+          asking for changes; the settings in force carry notify on; the call waits at all, its
+          timeout above 0
+        type: branch
+        condition: >-
+          only the human's approval is missing, or the series stopped with the latest agent review
+          asking for changes; notify is on, no notice was shown in this call and the timeout is
+          above 0
+        onFalseStep: 7
+      - stepNumber: 5
+        description: Read the bound project's configuration, for the project's id the notice names
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: loadProjectConfig
+      - stepNumber: 6
+        description: >-
+          Show one desktop notification, without waiting for it: for a missing approval, title
+          `wairon: <project id> waits for your approval`, message how to approve (the dev page's
+          Approve, or `wairon review approve`) and the project's root; for a stopped series, title
+          `wairon: <project id> review stopped`, message why it stopped and that the agent brings
+          you its ledger to decide how to go on, and the project's root; either links the dev page's
+          URL when the readiness names one; it is shown once per call, so an agent that waits again
+          shows it again
+        type: call
+        targetComponent: desktop_notice_adapter
+        targetMethod: notify
+        detach: true
+      - stepNumber: 7
+        description: >-
+          While not ready, wait two seconds; every three minutes of waiting, send a progress
+          notification on the call's progress token (when the client sent one) so a long wait is
+          never cut off as idle
+        type: local
+      - stepNumber: 8
+        description: >-
+          Answer the readiness: ready (call sdd_lock now), or what is still missing, each blocking
+          finding of the agent review named with its number, series id, severity and reference and
+          the two ways out (fix it and start a new reviewer, or the human ignores it), the round
+          owed (delta, or the sweep after an approving delta round) when another reviewer should
+          start, and, when the series stopped, why, and that the agent brings the ledger to the
+          human instead of starting another reviewer; a wait that ends unapproved says it is a
+          normal outcome (bounded so the session is never stuck), names the wait and the cap when a
+          longer one was cut, and tells the agent to make sure the human has its summary and how to
+          approve, then end its turn, calling sdd_lock when the human says it is approved or waiting
+          again while they review; a timeout of 0 answers the readiness alone
+        type: return
+        outcome: the readiness
+    symbol: sdd_await_review
+  - name: deriveParams
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Derive through the core adapter, apply = dryRun is false (dryRun defaults to true),
+          passing the replacements and the scope
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: deriveParams
+      - stepNumber: 2
+        description: Answer the report
+        type: return
+        outcome: ParamDerivationReport
+  - name: setExternalSystem
+    narrative:
+      - stepNumber: 1
+        description: Write the entry through the core adapter, passing dryRun
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: setExternalSystem
+      - stepNumber: 2
+        description: Answer the receipt
+        type: return
+        outcome: ExternalSystemChange
+  - name: removeExternalSystem
+    narrative:
+      - stepNumber: 1
+        description: Remove the entry through the core adapter, passing dryRun
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: removeExternalSystem
+      - stepNumber: 2
+        description: Answer the receipt
+        type: return
+        outcome: ExternalSystemChange
+  - name: review
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Validate as the lock will (treatAllAsComplete, the bound project's family), so a design
+          with errors is never reviewed as lockable
         type: call
         targetComponent: mcp_validator_adapter
         targetMethod: validateFamily
       - stepNumber: 2
         description: >-
           Read the active rules, to keep the design half: a finding of a rule that judges code never
-          refuses the request, as it never refuses the lock — a design is reviewed and approved
-          before its code follows it
+          refuses a review, as it never refuses the lock
         type: call
         targetComponent: mcp_validator_adapter
         targetMethod: listRules
@@ -1114,64 +1418,186 @@ methods:
         condition: the validation reports any error from a rule that judges the design
         onFalseStep: 5
       - stepNumber: 4
-        description: >-
-          Refuse without recording or showing anything: answer every error, so the agent fixes them
-          and asks again
-        type: return
-        outcome: refused; nothing recorded
+        description: Refuse without recording anything, answering every error
+        type: throw
+        error: the design has errors
       - stepNumber: 5
-        description: Record the request through the core client adapter
+        description: Compute the approval identity of the design as it stands
         type: call
-        targetComponent: mcp_core_adapter
-        targetMethod: requestReview
+        targetComponent: mcp_validator_adapter
+        targetMethod: computeApprovalId
       - stepNumber: 6
         description: >-
-          Shape the answer: the request id and kind; the warnings the validation reported, which do
-          not block (as they do not block `wairon lock`) but should be fixed or explained in the
-          note; when a dev server runs, its URL and that the page shows the request now; otherwise
-          that no dev server runs for this project, so the agent should ask the human to open
-          `wairon dev` or run `wairon lock`; and that sdd_await_review waits for the answer
-        type: return
-        outcome: the receipt
-    symbol: sdd_request_review
-  - name: awaitReview
-    narrative:
-      - stepNumber: 1
-        description: Wait for the decision
-        type: loop
-        condition: the request is pending and the timeout (default 3600 seconds) has not passed
-        loopKind: while
-        over: the request is pending and the timeout (default 3600 seconds) has not passed
-        endStep: 3
-      - stepNumber: 2
-        description: Read the request brought up to date
+          Record the report as the agent review, with this client's name as the reviewer's label and
+          this server session's id (refused, naming the settings, while they ask for no agent
+          review; refused for a report naming no claim as checked and none as unchecked); the tool's
+          input schema already requires each finding's severity and takes no verdict
         type: call
         targetComponent: mcp_core_adapter
-        targetMethod: reviewStatus
-      - stepNumber: 3
+        targetMethod: recordAgentReview
+      - stepNumber: 7
         description: >-
-          While still pending, wait two seconds; every three minutes of waiting, send a progress
-          notification on the call's progress token (when the client sent one) so a long wait is
-          never cut off as idle
-        type: local
+          Read the lock readiness of that identity, for the review gate in force (its settings) the
+          answer marks the findings against
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: lockReadiness
+      - stepNumber: 8
+        description: >-
+          Answer the review recorded as its summary (DesignReview.summary: identity, verdict derived
+          against the review gate in force, reviewer, session, its round and kind, report and time,
+          never the per-spec digests the store keeps beside it, which would swamp the answer),
+          naming the gate and marking each finding at or above it that is open as blocking
+          (ReviewReport.blocking), each finding with its series id, so the reviewer's own answer
+          says which findings ask for changes, and that it counts only for the design as it stands:
+          a change after it needs a new review
+        type: return
+        outcome: the review
+    symbol: sdd_review
+  - name: lock
+    narrative:
+      - stepNumber: 1
+        description: Compute the approval identity of the design as it stands
+        type: call
+        targetComponent: mcp_validator_adapter
+        targetMethod: computeApprovalId
+      - stepNumber: 2
+        description: Read whether the settings are satisfied for that identity, as this session asks
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: lockReadiness
+      - stepNumber: 3
+        description: Not ready?
+        type: branch
+        condition: the readiness is not ready
+        onFalseStep: 5
       - stepNumber: 4
         description: >-
-          Answer the request: its status and, when decided, the decision with its comment and every
-          note pinned to a spec; a timeout answers pending and says to wait again
+          Answer not locked, with what is missing and how each is supplied (each blocking finding of
+          the agent review named with its number, severity and reference), without running anything
         type: return
-        outcome: the request as it stands
-    symbol: sdd_await_review
+        outcome: not approved
+      - stepNumber: 5
+        description: >-
+          Run the CLI's own lock at the bound root, unattended, with this client's name as --via and
+          this session's id as --session, as the invocation this server was started with spells it
+          (no shell); the lock re-checks the approval for the identity it captures and records it
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 6
+        description: >-
+          Answer whether it locked, the approver it recorded and whether a human stands behind it,
+          and what it printed with colour codes removed (a refusal, such as design errors or a
+          design that moved after the approval, answers not locked with its output)
+        type: return
+        outcome: the lock's result
+    symbol: sdd_lock
+  - name: diffOrigin
+    narrative:
+      - stepNumber: 1
+        description: Ask core for the bound clone's origin diff, the source override as given
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: diffOrigin
+      - stepNumber: 2
+        description: The report
+        type: return
+        outcome: diffed
+    symbol: sdd_origin_diff
+  - name: promoteStage
+    sourcePath: src/mcp/agent-promote.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Run the CLI's own `wairon promote <stage>` at the bound root, unattended, with --revert
+          (the version asked), --dry-run and --reason as asked and this client's name as --via and
+          this session's id as --session, as the invocation this server was started with spells it
+          (no shell); the CLI refuses with git (naming the pull request and stage check flow), gates
+          the promotion and, under approver human, answers an agent's promotion as its dry run
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 2
+        description: >-
+          Answer whether it promoted or only answered its dry run, and what it printed with colour
+          codes removed (a refusal answers not promoted with its output)
+        type: return
+        outcome: the promotion's result
+  - name: stageVersions
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read every stage with the version it holds and all its versions, full true (every
+          version's tests recomputed)
+        type: call
+        targetComponent: mcp_validator_adapter
+        targetMethod: stageVersions
+      - stepNumber: 2
+        description: Answer them, as text and structured content
+        type: return
+        outcome: holdings
+  - name: checkpoint
+    sourcePath: src/mcp/agent-history.ts
+    narrative:
+      - stepNumber: 1
+        description: A remove without a name?
+        type: branch
+        condition: the action is remove and no name is given
+        onFalseStep: 3
+      - stepNumber: 2
+        description: Refuse naming the missing name, running nothing
+        type: throw
+        error: remove needs the checkpoint's name
+      - stepNumber: 3
+        description: >-
+          Run the CLI's own `wairon checkpoint` for the action (take: [name] [--keep]; list; remove
+          <name>) at the bound root, unattended, with this client's name as --via, as the invocation
+          this server was started with spells it (no shell)
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 4
+        description: >-
+          Answer whether it exited zero, whether it wrote (a take or a remove that succeeded), and
+          what it printed with colour codes removed
+        type: return
+        outcome: the command's result
+  - name: resetDev
+    sourcePath: src/mcp/agent-history.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Run the CLI's own `wairon reset <source>` at the bound root, unattended, with --discard
+          and --dry-run as asked and this client's name as --via, as the invocation this server was
+          started with spells it (no shell)
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 2
+        description: >-
+          Answer whether it exited zero, whether dev was written (not on a dry run or a refusal),
+          and what it printed with colour codes removed
+        type: return
+        outcome: the reset's result
 conformance: anchored
 lint:
   allow:
     - code: EXCESSIVE_NARRATIVE_STEPS
+      at: getSpec
       reason: >-
         getSpec is the read tool's kind table: one inference block (three steps), one switch, and
         seven arms of two steps each — the level's own loader on the core client adapter, then the
         jump back to the one found-check — followed by the shared not-found, variant and narrowing
-        answer path. Its 27 steps are that table plus one shared tail; every arm is the same
-        two-step shape, so splitting it would only move the switch into a helper that the tool calls
-        once.
+        answer path. Its steps are that table plus one shared tail; every arm is the same two-step
+        shape, so splitting it would only move the switch into a helper that the tool calls once.
+      evidence:
+        - 'getSpec narrative: 27 steps (12 calls, 4 branches, 3 returns, 6 jumps, 1 switch, 1 local)'
+        - >-
+          Inference is steps 1-4 (kind asked, local infer, exactly-one branch, refusal); switch at
+          step 5 has 7 arms (system, subsystem, component, interface, implementation, type, group)
+          at steps 6-18, each a loader call and a jump to the shared found-check at step 19 (the
+          group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-11-07T11:59:57.552Z'
+updatedAt: '2026-12-24T01:29:41.067Z'

@@ -166,7 +166,12 @@ export function project(ctx: RuleContext, network: NetworkDeclaration | undefine
         const evidence = `${impl.id}.${method.name}#${step.stepNumber}`;
         if (step.type === 'call' || step.type === 'register') intoPortal(from, step.targetComponent, step.targetMethod, evidence);
         // A dispatch routed through a Portal's table reaches that Portal's served surface.
-        if (step.type === 'dispatch' && step.capability) intoPortal(from, step.targetComponent, `capability:${step.capability}`, evidence);
+        // A named capability reaches only its own binding; "*" routes through the whole table.
+        if (step.type === 'dispatch' && step.capability) {
+          const table = step.targetComponent ? ctx.componentMap.get(step.targetComponent)?.dispatch : undefined;
+          if (step.capability === '*') for (const b of table ?? []) intoPortal(from, step.targetComponent, `capability:${b.capability}`, evidence);
+          else intoPortal(from, step.targetComponent, `capability:${step.capability}`, evidence);
+        }
       }
       for (const entry of method.calls ?? []) {
         const call = parseDeclaredCall(entry);

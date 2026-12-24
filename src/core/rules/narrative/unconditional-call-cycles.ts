@@ -1,5 +1,6 @@
 import { ImplementationSpec } from '../../../models/index.js';
 import { SddRule } from '../types.js';
+import { dispatchBindingsOf } from '../../../models/index.js';
 import { isUnavoidable, stronglyConnected } from './completed-step-graph.js';
 
 // ---------------------------------------------------------------------------
@@ -33,7 +34,7 @@ export const unconditionalCallCyclesRule: SddRule = {
   description:
     'A method-level call cycle across components in which every call edge is unavoidable on every entry-to-exit path of its narrative is unbounded recursion, by construction. Dispatch steps are resolved through their portal\'s table; register steps are never edges (a handoff defers the invocation to the runtime, so it cannot recurse). A cycle with even one guarded edge is NOT flagged, since prose conditions are never judged. Structure-only — a warning, lint.allow-suppressible, anchored on the member edge that sorts first so one allow covers the cycle.',
   codes: [
-    { code: 'UNCONDITIONAL_CALL_CYCLE', defaultSeverity: 'warning', summary: 'Cross-component call cycle in which every call edge is unavoidable — unbounded recursion by construction' },
+    { code: 'UNCONDITIONAL_CALL_CYCLE', defaultSeverity: 'warning', judgedFromNarratives: true, summary: 'Cross-component call cycle in which every call edge is unavoidable — unbounded recursion by construction' },
   ],
   check(ctx) {
     // 1. Every call edge the narratives make, with the verdict that decides
@@ -50,26 +51,25 @@ export const unconditionalCallCyclesRule: SddRule = {
         if (!steps.length) continue;
         const fromKey = `${component.id}::${implMethod.name}`;
         for (const s of steps) {
-          let toComponent: string | undefined;
-          let toMethod: string | undefined;
+          const targets: { component: string; method: string }[] = [];
           if (s.type === 'call' && s.targetComponent && s.targetMethod) {
-            toComponent = s.targetComponent;
-            toMethod = s.targetMethod;
+            targets.push({ component: s.targetComponent, method: s.targetMethod });
           } else if (s.type === 'dispatch' && s.targetComponent && s.capability) {
             const portal = ctx.componentMap.get(s.targetComponent);
-            const binding = portal?.dispatch?.find(b => b.capability === s.capability);
-            if (binding) { toComponent = binding.component; toMethod = binding.method; }
+            for (const binding of dispatchBindingsOf(portal?.dispatch, s.capability)) targets.push({ component: binding.component, method: binding.method });
           }
-          if (!toComponent || !toMethod || !ctx.componentMap.has(toComponent)) continue;
-          callEdges.push({
-            fromKey,
-            toKey: `${toComponent}::${toMethod}`,
-            unconditional: isUnavoidable(steps, s.stepNumber),
-            impl,
-            methodName: implMethod.name,
-            stepNumber: s.stepNumber,
-            toLabel: `${toComponent}.${toMethod}`,
-          });
+          for (const { component: toComponent, method: toMethod } of targets) {
+            if (!ctx.componentMap.has(toComponent)) continue;
+            callEdges.push({
+              fromKey,
+              toKey: `${toComponent}::${toMethod}`,
+              unconditional: isUnavoidable(steps, s.stepNumber),
+              impl,
+              methodName: implMethod.name,
+              stepNumber: s.stepNumber,
+              toLabel: `${toComponent}.${toMethod}`,
+            });
+          }
         }
       }
     }

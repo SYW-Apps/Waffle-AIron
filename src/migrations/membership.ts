@@ -12,6 +12,7 @@ import {
   memberDeclarationOf,
   memberLocationOf,
   requiredPolicies,
+  stageLadder,
   EXTERNAL_ALIAS_RE,
   aliasGrammarProblem,
   type ExternalDeclaration,
@@ -170,25 +171,26 @@ export function planAttach(family: ProjectFamily, bound: string, request: Migrat
   return attachEdits(plan, family, bound, dir!, alias, config);
 }
 
-/** Steps 5-9 of planAttach: read the project, judge it, plan its edits. */
+/** Steps 5-10 of planAttach: read the project, judge it, plan its edits. */
 function attachEdits(plan: MigrationPlan, family: ProjectFamily, bound: string, dir: string, alias: string, bindingConfig: ProjectConfig): MigrationPlan {
   // Step 5: its configuration.
   const attached = configAt(dir);
-  // Step 6: the id its lock approved.
+  // Step 6: the bound root's configuration (read at step 2, `bindingConfig`), for its stage ladder.
+  // Step 7: the id its lock approved.
   const approved = core.approvalRecord(dir)?.projectId;
-  // Step 7: judge it.
+  // Step 8: judge it.
   if (!attached && !hasSystemAt(dir)) {
     refuse(plan, 'not-a-project', dir, `${dir} holds no project: no .wai/project.yaml and no L0`);
     return plan;
   }
   const effective = attached ? effectiveProjectId(attached) ?? undefined : undefined;
   const id = attached?.id ?? approved ?? effective;
-  const colliding = id !== undefined ? family.nodes.find((n) => n.id === id) : undefined;
+  const colliding = id !== undefined ? family.nodes.find((n) => n.id === id && path.resolve(n.directory) !== path.resolve(dir)) : undefined;
   if (colliding) {
     refuse(plan, 'id-collision', colliding.namespace, `the project at ${dir} answers to "${id}", which ${label(colliding.namespace)} (${colliding.directory}) answers to as well (PROJECT_ID_COLLISION)`);
     return plan;
   }
-  // Step 8: its id declared only when it declares none; then the member.
+  // Step 9: its id declared only when it declares none; then the member.
   const key = id ?? alias;
   if (attached && attached.id === undefined && id !== undefined) {
     edit(plan, key, 'id', `id: ${id} (declared${approved !== undefined ? ', the id its lock approved' : ''})`, { root: dir, call: 'setId', args: [id] });
@@ -203,8 +205,25 @@ function attachEdits(plan: MigrationPlan, family: ProjectFamily, bound: string, 
       plan.notes.push(`${label(bound)} requires the pack ${requirement.pack}@${requirement.version}, which the attached project does not select — the family run reports it (POLICY_NOT_ADOPTED); nothing is scaffolded into it`);
     }
   }
-  // Step 9.
+  const ladderNote = ladderDifference(bound, alias, bindingConfig, attached);
+  if (ladderNote !== null) plan.notes.push(ladderNote);
+  // Step 10.
   return plan;
+}
+
+/**
+ * Step 9 of planAttach: when the attached project's stage ladder differs from
+ * the bound project's (other stages, or another order), a note naming both —
+ * the root's promotion promotes its project members into each of its stages,
+ * and refuses for a member whose ladder lacks one. Null when they agree.
+ */
+function ladderDifference(bound: string, alias: string, boundConfig: ProjectConfig, attached: ProjectConfig | null): string | null {
+  if (!attached) return null;
+  const mine = stageLadder(boundConfig).map((s) => s.name);
+  const theirs = stageLadder(attached).map((s) => s.name);
+  if (mine.join(' ') === theirs.join(' ')) return null;
+  return `"${alias}"'s stage ladder (${theirs.join(' → ')}) differs from ${label(bound)}'s (${mine.join(' → ')}): `
+    + `${label(bound)}'s promotion promotes its project members into each of its stages, and refuses for a member whose ladder lacks one`;
 }
 
 // ── detach ──────────────────────────────────────────────────────────────────
@@ -250,7 +269,6 @@ export function planDetach(family: ProjectFamily, bound: string, request: Migrat
     .filter((e) => e.sourceKind === 'family' && e.producer === member.namespace && !(n.namespace === bound && e.alias === alias))
     .map((e) => ({ node: n, alias: e.alias }))));
   const outward = member.externals.filter((e) => e.sourceKind === 'family' && e.producer !== undefined && !leaving(e.producer));
-  if (member.mountForm === 'mount') refuse(plan, 'not-a-member', bound, `${label(bound)} declares "${alias}" in the legacy L1 mount form — run \`wairon upgrade\` first, which moves it into \`members\``);
   if (!plan.whole) refuse(plan, 'family-partial', '', 'the family\'s top is out of this request\'s reach, and a consumer of the member could live there — run from the top project');
   const narrow = familyOnlyUses(family, member, table);
   if (!plan.request.widen) refuseNarrow(plan, member, narrow);
@@ -278,8 +296,8 @@ interface NarrowExport {
 /**
  * Step 5: every public name a family project reaches in the member that the
  * member exports below the instance audience, with its users. Outside the
- * family, a pin taken by path sees instance and above, so each such use would
- * stop resolving.
+ * family, an external read by path or hosted id sees instance and above, so each
+ * such use would stop resolving.
  */
 function familyOnlyUses(family: ProjectFamily, member: ProjectNode, table: ResolvedExportTable): NarrowExport[] {
   const floor = SURFACE_AUDIENCES.indexOf('instance');
@@ -299,7 +317,7 @@ function familyOnlyUses(family: ProjectFamily, member: ProjectNode, table: Resol
 /** Without --widen: one audience-too-narrow per export, naming every project that uses it — widening is a design decision, never a silent side effect. */
 function refuseNarrow(plan: MigrationPlan, member: ProjectNode, narrow: NarrowExport[]): void {
   for (const e of narrow) {
-    refuse(plan, 'audience-too-narrow', member.namespace, `${label(member.namespace)} exports "${e.name}" to audience "${e.audience}" only, and ${e.users.map(label).join(', ')} use${e.users.length === 1 ? 's' : ''} it — outside the family a pin sees "instance" and above, so the use would stop resolving; it needs audience "instance" (detach --widen widens exactly the used exports)`);
+    refuse(plan, 'audience-too-narrow', member.namespace, `${label(member.namespace)} exports "${e.name}" to audience "${e.audience}" only, and ${e.users.map(label).join(', ')} use${e.users.length === 1 ? 's' : ''} it — outside the family an external sees "instance" and above, so the use would stop resolving; it needs audience "instance" (detach --widen widens exactly the used exports)`);
   }
 }
 
@@ -350,6 +368,15 @@ function detachEdits(
     ...(declared.description !== undefined ? { description: declared.description } : {}),
   };
   edit(plan, bound, 'external', `externals: ${alias} → ${member.id ?? alias} at ${where(boundSource)}`, { root: boundDir, call: 'declareExternal', args: [alias, external] });
+  // The member's entry dropped from the release keys the bound project's lock keeps beside its approval: evidence, no re-lock owed.
+  // The lock keys each member by its effective project id: its node's id, or the one its own configuration derives.
+  const memberConfig = member.id === undefined ? configAt(member.directory) : null;
+  const lockId = member.id ?? (memberConfig ? effectiveProjectId(memberConfig) ?? undefined : undefined);
+  const recorded = lockId !== undefined ? core.approvalRecord(boundDir)?.members : undefined;
+  if (lockId !== undefined && recorded !== undefined && ownGet(recorded, lockId) !== undefined) {
+    edit(plan, bound, 'member', `lock members: ${lockId} dropped from the release keys ${label(bound)}'s lock keeps beside its approval (evidence: no re-lock is owed for it; the member keeps its own stages)`,
+      { root: boundDir, call: 'dropLockMember', args: [lockId] });
+  }
   for (const c of consumers) {
     const held = ownGet(configAt(c.node.directory)?.externals, c.alias);
     const source = sourceTo(c.node.directory, member);
@@ -364,7 +391,8 @@ function detachEdits(
   if (relocation) {
     edit(plan, member.namespace, 'move', `${member.directory} moved to ${relocation.to} (its own isolated root), its own members with it`, { root: member.directory, call: 'move', args: [relocation.to] });
   }
-  edit(plan, bound, 'pin', `pin ${alias} (the detached project's surface, read last)`, { root: boundDir, call: 'pinExternals', args: [[alias]] });
+  // A hosted external (a relocation) is pinned when owed; a path external is read live and never pinned.
+  if (relocation) edit(plan, bound, 'pin', `pin ${alias} (the detached project's surface, read last)`, { root: boundDir, call: 'pinExternals', args: [[alias]] });
   plan.notes.push(`Consumers outside the family are not affected: they already name ${member.id ?? alias} by ${relocation ? 'hosted record id' : 'path'}, or not at all.`);
 }
 
@@ -393,7 +421,8 @@ export function planAdopt(family: ProjectFamily, bound: string, request: Migrati
     dir = located !== null && 'dir' in located ? located.dir : null;
     if (located === null) refuse(plan, 'not-contained', bound, `the external "${alias}" names no source.path`);
     else if ('refused' in located) refuse(plan, 'not-contained', bound, `the external "${alias}" is found at "${written}": ${located.refused.replace('{bound}', label(bound))}`);
-    else if (nodeAt(family, located.dir)) refuse(plan, 'already-member', nodeAt(family, located.dir)!.namespace, `${located.dir} is already the family project ${label(nodeAt(family, located.dir)!.namespace)}`);
+    // The external's own folder is a node of the scan (a path external is read live): only another project there is in the way.
+    else if (nodeAt(family, located.dir) && !(nodeAt(family, located.dir)!.parent === bound && nodeAt(family, located.dir)!.mountAlias === alias)) refuse(plan, 'already-member', nodeAt(family, located.dir)!.namespace, `${located.dir} is already the family project ${label(nodeAt(family, located.dir)!.namespace)}`);
   }
   // Steps 3-4.
   if (plan.refusals.length > 0) return plan;
@@ -437,14 +466,17 @@ function adoptEdits(plan: MigrationPlan, family: ProjectFamily, bound: string, a
     return plan;
   }
   const id = adoptee ? effectiveProjectId(adoptee) ?? undefined : undefined;
-  const colliding = id !== undefined ? family.nodes.find((n) => n.id === id) : undefined;
+  // The adoptee itself is a node when its external is read live (a path external): only another project answering to its id collides.
+  const colliding = id !== undefined ? family.nodes.find((n) => n.id === id && path.resolve(n.directory) !== path.resolve(dir)) : undefined;
   if (colliding) {
     refuse(plan, 'id-collision', colliding.namespace, `the project at ${dir} answers to "${id}", which ${label(colliding.namespace)} answers to as well`);
     return plan;
   }
   // Step 7: the edits.
   const key = id ?? alias;
-  edit(plan, bound, 'pin', `pin ${alias} removed (the family supplies it now)`, { root: boundDir, call: 'unpin', args: [alias] });
+  // Only a git or hosted external holds a pin to drop; a path external is read live.
+  const written = externalSourceOf(external);
+  if (written?.git !== undefined || written?.hosted !== undefined) edit(plan, bound, 'pin', `pin ${alias} removed (the family supplies it now)`, { root: boundDir, call: 'unpin', args: [alias] });
   edit(plan, bound, 'external', `externals: ${alias} removed`, { root: boundDir, call: 'removeExternal', args: [alias] });
   const declaration = {
     source: posix(path.relative(boundDir, at)),
@@ -495,22 +527,38 @@ export function write(plan: MigrationPlan, rehearsal: Rehearsal): void {
     case 'detach':
       // Step 6: the member's widened exports first (--widen), through the gated seam.
       for (const e of planned.filter((x) => x.write.call === 'updateSpecGated')) writeOne(rehearsal, e.write);
-      // Steps 7-9: the member removed, the external declared, the sources given.
+      // Steps 7-11: the member removed, the external declared, its lock entry dropped, the sources given.
       for (const e of planned.filter((x) => !['pinExternals', 'updateSpecGated', 'move'].includes(x.write.call))) writeOne(rehearsal, e.write);
-      // Step 10: with a relocation, the member moved after its edits; step 11: the pin last, reading it there.
+      // Step 12: with a relocation, the member moved after its edits; step 13: the pin last, reading it there.
       for (const e of planned.filter((x) => x.write.call === 'move')) writeOne(rehearsal, e.write);
       for (const e of planned.filter((x) => x.write.call === 'pinExternals')) writeOne(rehearsal, e.write);
       break;
     case 'adopt':
-      // Steps 13-16: the pin and the external removed, the member declared, the redundant sources removed.
+      // Steps 15-18: the pin and the external removed, the member declared, the redundant sources removed.
       for (const e of planned.filter((x) => x.write.call !== 'move')) writeOne(rehearsal, e.write);
-      // Step 17: with a relocation, last, the adoptee moved to the member path.
+      // Step 19: with a relocation, last, the adoptee moved to the member path.
       for (const e of planned.filter((x) => x.write.call === 'move')) writeOne(rehearsal, e.write);
       break;
     default:
       throw new Error(`membership_migration writes attach, detach and adopt, not "${plan.request.verb}"`);
   }
-  // Step 15: the caller's binding is back.
+  // Step 20: the caller's binding is back.
+}
+
+/**
+ * Steps 9-10 of write (detach): with the bound project's rehearsal root bound,
+ * its lock record written back without the member's `members` entry, every
+ * other field kept — evidence beside the approval, so the approval is
+ * unchanged. Nothing is written when it records no such entry.
+ */
+function dropLockMember(projectId: string): void {
+  // Step 9: the bound project's lock record in its rehearsal root.
+  const record = core.approvalRecord();
+  if (!record?.members || ownGet(record.members, projectId) === undefined) return;
+  // Step 10: written back without that entry.
+  const { [projectId]: _dropped, ...rest } = record.members;
+  const { members: _old, ...kept } = record;
+  core.writeLockRecord(Object.keys(rest).length > 0 ? { ...kept, members: rest } : kept);
 }
 
 /** One planned write, under its owner's rehearsal root. */
@@ -528,6 +576,7 @@ function writeOne(rehearsal: Rehearsal, w: PlannedWrite): void {
       case 'removeExternal': return core.removeExternal(args[0]);
       case 'pinExternals': return surfaces.pinExternals(args[0]);
       case 'unpin': return surfaces.unpin(args[0]);
+      case 'dropLockMember': return dropLockMember(args[0]);
       case 'updateSpecGated': return authoring.updateSpecGated(args[0], args[1], args[2]);
       default: throw new Error(`membership_migration makes no "${w.call}" write`);
     }

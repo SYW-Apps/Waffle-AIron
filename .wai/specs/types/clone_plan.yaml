@@ -1,0 +1,106 @@
+kind: value-object
+id: clone_plan
+name: ClonePlan
+description: >-
+  What a clone does, derived from the source before anything is staged: the configuration write, the
+  implementations it drops, the contained project members it leaves out of the copy, whether code
+  linkage is dropped, and the kept implementations to review when the clone moves to another stack.
+  The same plan is what --report prints; deriving it is pure and writes nothing (preparing its
+  inputs writes nothing in the source or the destination).
+fields:
+  - name: config
+    type: clone_config_change
+    description: The write that makes the staged project.yaml the clone's
+    optional: false
+  - name: depth
+    type: clone_depth
+    description: The depth the clone is cut at
+    optional: false
+  - name: droppedImplementations
+    type: list<string>
+    description: >-
+      The implementation ids (L4, with their L5 narratives) the clone leaves out: every one at depth
+      interfaces, none at implementations
+    optional: false
+  - name: dropLinkage
+    type: bool
+    description: >-
+      Whether every kept spec is written without its code linkage, every lint allow without its
+      evidence, and every allow of a droppedAllowCodes code left out: true unless the request asked
+      to keep linkage
+    optional: false
+  - name: leftOutRoots
+    type: list<string>
+    description: >-
+      The project-relative roots of the source's contained project members (each with its own id and
+      lock), nested ones included: the clone never copies them. Each directly declared one is
+      relocated in the configuration write to point at the source's member folder, or at
+      `hosted:<its member record id>` for a hosted clone, so the clone keeps the same producer; a
+      nested one goes with its member. Contained parts are not listed: they are the project's own
+      subsystems and travel with the copy
+    optional: false
+  - name: copiedParts
+    type: list<clone_part_copy>
+    description: >-
+      The non-contained parts (`../` siblings and git parts) the clone brings into its copy as
+      contained parts at `<alias>/`; the configuration write points each member entry at that
+      contained path. Contained parts are not listed: they travel with the export
+    optional: false
+  - name: createsDestination
+    type: bool
+    description: >-
+      True when the destination folder did not exist before the clone (from
+      clone_source.destinationExists): a real clone creates it, and a failed one removes it again
+    optional: false
+  - name: subsystemDepths
+    type: map<string, design_depth>
+    description: >-
+      At depth interfaces, each L1 whose effective design depth in the clone would differ from its
+      target, by id, with the designDepth the clone writes on it. The target is the shallower of the
+      L1's effective depth in the SOURCE and interfaces, so no L1 ever goes deeper than it was (one
+      at components through its profile keeps components, though the clone's rules.designDepth now
+      outranks that profile) and none stays deeper than interfaces. Effective depth: the L1's own
+      designDepth, else rules.designDepth, else its profile's, else the project type's, else
+      implementations. Empty at depth implementations
+    optional: false
+  - name: droppedAllowCodes
+    type: set<string>
+    description: >-
+      The issue codes whose lint allows the clone leaves out of every kept spec: the request's
+      codeFindingCodes when linkage is dropped (an allow of a code finding judged code the clone
+      does not carry, and would silence a finding about code written later), empty when linkage is
+      kept. Allows of design codes always travel
+    optional: false
+  - name: implementationsToReview
+    type: map<string, list<string>>
+    description: >-
+      The implementations the clone keeps that reach a catalogue system of kind library, by id, each
+      with the ids of those libraries (without a version), ordered by implementation id and then by
+      library id: their steps may name a mechanism of the source's stack, so they are the ones to
+      review when the clone moves to another one. The clone keeps them as they are, their reaches
+      included. Empty at depth interfaces (no implementation is kept) and when linkage is kept (that
+      clone shares the source's code, and so its stack). An api, partner, tool or runtime entry
+      never puts an implementation on the list, nor does a reach the catalogue does not hold
+    optional: false
+  - name: language
+    type: string?
+    description: >-
+      The L0 targetLanguage the clone writes, trimmed as the request gave it; none when the request
+      names no language or the source's own (compared trimmed and case-folded, a source L0 naming
+      none read as typescript, the language the validator judges it in)
+    optional: false
+  - name: subsystemLanguagesCleared
+    type: map<string, string>
+    description: >-
+      When the clone changes the language, each of the project's own L1s (its parts' included) whose
+      targetLanguage override names another language than the new one, by id, with the language it
+      overrode: the clone clears the override, so the whole clone is realized in the one language
+      asked for, and the list says what to restore by hand where an L1 really is another stack. An
+      override already naming the new language stays and is not listed. Empty when the language does
+      not change
+    optional: false
+methods: []
+componentClass: clone_plan_orchestrator
+sourcePath: src/core/clone-plan.ts
+createdAt: '2026-12-12T01:12:29.169Z'
+updatedAt: '2026-12-14T07:19:31.984Z'

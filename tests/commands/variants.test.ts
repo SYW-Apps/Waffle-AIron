@@ -39,8 +39,8 @@ describe('wairon variants list', () => {
     await listVariants();
     const output = printed.join('\n');
 
-    expect(output).toContain('Component variants (6)');
-    for (const id of ['arbiter', 'projector', 'composer', 'codec', 'gateway', 'publisher']) {
+    expect(output).toContain('Component variants (11)');
+    for (const id of ['arbiter', 'projector', 'composer', 'codec', 'guard', 'gateway', 'clock', 'work-lane', 'secrets', 'log', 'publisher']) {
       expect(output).toContain(`■ ${id}`);
     }
     expect(output).toContain('(a kind of Portal)');

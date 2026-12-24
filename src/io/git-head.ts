@@ -99,9 +99,3 @@ export function headFile(root: string): string | undefined {
   return git ? path.join(git, 'HEAD') : undefined;
 }
 
-/** Whether refs/heads/<branch> exists as a loose ref or a packed-refs line. */
-export function hasBranch(root: string, branch: string): boolean {
-  const git = gitFolder(root);
-  if (!git) return false;
-  return refCommit(git, `refs/heads/${branch}`) !== undefined;
-}

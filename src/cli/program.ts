@@ -1,5 +1,5 @@
 
-import { Command } from 'commander';
+import { Command, Option } from 'commander';
 import { WAIRON_VERSION } from '../config/defaults.js';
 import { setLogLevel } from '../utils/logger.js';
 // cli_portal — the `wairon` binary's inbound surface. This file defines the commands
@@ -25,9 +25,16 @@ import {
   runNetworkWhy,
   runNetworkDeclare,
   runNetworkUndeclare,
+  runReview,
+  runApproval,
 } from './runner.js';
 import { runAliasesList, runAliasesEnable, runAliasesDisable } from '../commands/aliases.js';
 import { runInit } from '../commands/init.js';
+import { runClone } from '../commands/clone-run.js';
+import { runOriginDiff } from '../commands/origin-run.js';
+import { runStageCheck, runPromote, runStageVersions, runStagePrune, runStageExport, runStageImport } from '../commands/stages.js';
+import { runCheckpoint, runCheckpointList, runCheckpointRemove, runReset } from '../commands/history.js';
+import { WaironError } from '../utils/errors.js';
 import { runGenerate } from '../commands/generate.js';
 import { runList } from '../commands/list.js';
 import { runShow } from '../commands/show.js';
@@ -56,7 +63,7 @@ import {
 import { runProduce } from '../commands/produce.js';
 import { runSurface, runExport } from '../commands/surface.js';
 import { runExternals } from '../commands/externals.js';
-import { runRemote, runLogin, runLogout } from '../commands/remote.js';
+import { runRemote, runLogin, runLogout } from '../commands/remote-run.js';
 import {
   runMemberAdd,
   runMemberMove,
@@ -78,6 +85,23 @@ import { runMethodRename, runMethodRenameParam } from '../commands/method.js';
 // ---------------------------------------------------------------------------
 // CLI definition
 // ---------------------------------------------------------------------------
+
+/**
+ * cli_portal.domainsList — `wairon domains list`, dispatched to cli_runner.runDomainsList.
+ * A handler of its own: its command word `list` is also `wairon list`'s.
+ */
+async function domainsList(): Promise<void> {
+  await runDomainsList();
+}
+
+/**
+ * cli_portal.checkpointList — `wairon checkpoint list`, dispatched to cli_runner.runCheckpointList.
+ * A handler of its own: its command word `list` is also `wairon list`'s.
+ */
+async function checkpointList(): Promise<void> {
+  // Step 1: dispatch `wairon checkpoint list` to cli_runner.runCheckpointList.
+  await runCheckpointList();
+}
 
 /**
  * The `wairon` command tree, built fresh on each call: the binary parses argv with one, and the
@@ -162,6 +186,7 @@ export function buildProgram(): Command {
     .command('lock-check')
     .description('Merge gate: is the design in this working tree the design that was approved? Compares the tree\'s gate identity against .wai/lock.json as it is in the working tree (in CI, the file committed in the checked-out revision; locally, an uncommitted record counts too). Exits 1 when the design moved past its approval; passes with a notice when the project never locked, unless --strict.')
     .option('--strict', 'also fail when nothing was ever approved, or when there is no spec tree at all')
+    .option('--require-human', 'also fail an approval no human stands behind (an agent approved it); `wairon lock` on the same design ratifies it')
     .action(async (opts) => {
       await lockCheckCommand(opts);
     });
@@ -170,9 +195,9 @@ export function buildProgram(): Command {
     .command('lock')
     .description('Record human approval of the design: validate the spec tree, judging draft specs as strictly as finished ones (a design error refuses the lock; warnings, DRAFT_* ones included, and code findings do not), write the approval to .wai/lock.json (one digest per spec; spec files are not rewritten), and refresh this project\'s generated outputs — only if the design validates. Commit .wai/lock.json; `wairon lock-check` gates on it. In an attached checkout, locks the hosted project instead.')
     .option('-y, --yes', 'skip the confirmation prompt (for scripts / CI)')
-    .option('--subsystem <id>', 'only lock specs in the specified subsystem')
     .option('--all', 'list every changed spec in the summary instead of summarizing a long list')
-    .option('--force', 'lock although a pending lock request was made on another branch than this checkout has')
+    .addOption(new Option('--via <agent>', 'the agent running this lock on the approver\'s behalf (sdd_lock passes it): the lock carries out an approval instead of being one').hideHelp())
+    .addOption(new Option('--session <id>', 'with --via: the MCP session running the lock').hideHelp())
     .action(async (opts) => {
       await lockCommand(opts);
     });
@@ -641,17 +666,19 @@ export function buildProgram(): Command {
 
   program
     .command('externals <action> [aliases...]')
-    .description('declared externals: add <alias> [<source>] | pin [alias…] | status (exit 1 incompatible, 2 not compared) | list | remove <alias> | use <alias> --add/--remove | consumers')
+    .description('declared externals: add <alias> [<source>] | pin [alias…] | status (exit 1 incompatible, 2 not compared) | list | remove <alias> | use <alias> --add/--remove/--source/--stage | consumers')
     .option('--json', 'print the structured answer instead of the table')
     .option('--project <id>', "add: the producer's project id when it differs from the alias")
     .option('--ref <ref>', 'add: git only — the branch, tag or full commit the pin follows')
     .option('--dir <dir>', "add: git only — the producer's root inside the repository")
+    .option('--stage <stage>', "add: the producer's stage to pin (staging, prod), from the version it holds; dev reads its dev design. use: move the external to that stage, pinned from the version it holds (dev removes the stage)")
     .option('--use <names>', "add: public names to import bare, comma-separated ('*' for all)")
     .option('--description <text>', 'add: what the producer is to this project')
     .option('--no-pin', 'add: declare only, without pinning')
     .option('--dry-run', 'add, use, remove: say what would change, write nothing (add still reads the producer)')
     .option('--add <names>', "use: public names to import bare, comma-separated ('*' for all)")
     .option('--remove <names>', 'use: names to stop importing, comma-separated')
+    .option('--source <location>', 'use: a new location for the producer (`../sibling`, `hosted:<id>`, `<git url>[#<commit>]`), the pin following it')
     .option('--search <dirs...>', 'consumers: also scan these folders (and the project roots directly under them) for projects declaring this one as an external')
     .action(async (action: string, aliases: string[] | undefined, opts) => {
       await runExternals(action, aliases ?? [], {
@@ -660,12 +687,14 @@ export function buildProgram(): Command {
         project: opts.project,
         ref: opts.ref,
         dir: opts.dir,
+        ...(opts.stage !== undefined ? { stage: String(opts.stage) } : {}),
         ...(opts.use !== undefined ? { use: String(opts.use).split(',').map((u: string) => u.trim()).filter(Boolean) } : {}),
         description: opts.description,
         pin: opts.pin,
         dryRun: opts.dryRun,
         ...(opts.add !== undefined ? { add: String(opts.add).split(',').map((u: string) => u.trim()).filter(Boolean) } : {}),
         ...(opts.remove !== undefined ? { remove: String(opts.remove).split(',').map((u: string) => u.trim()).filter(Boolean) } : {}),
+        ...(opts.source !== undefined ? { source: String(opts.source) } : {}),
       });
     });
 
@@ -801,7 +830,7 @@ export function buildProgram(): Command {
     .command('permission <action>')
     .description('set | list | remove a permission assignment (the subject×scope×capability grid)')
     .option('--user <userId>', 'the subject user id (for set; optional filter for list)')
-    .option('--capability <capability>', 'project:read | project:create | project:write | project:admin | approval:decide')
+    .option('--capability <capability>', 'project:read | project:create | project:write | project:admin | approval:decide | share:create | stage:promote')
     .option('--value <value>', 'yes | approval | no | inherit', 'yes')
     .option('--project <id>', 'anchor the assignment at a project scope')
     .option('--subsystem <id>', 'with --project: anchor at a subsystem of that project (project:write only, yes | no | inherit)')
@@ -942,17 +971,18 @@ export function buildProgram(): Command {
 
   memberCmd
     .command('update <alias>')
-    .description("Move a git member's pinned commit to its ref's head (or --ref / --commit), printing the spec files it adds, changes and removes; never locks")
+    .description("Set a member's description (--description; empty clears it), and/or move a git member's pinned commit to its ref's head (or --ref / --commit), printing the spec files it adds, changes and removes; never locks")
+    .option('--description <text>', "set the member's description, any member, kept exactly as given; empty text clears it; alone, only the description changes")
     .option('--ref <ref>', 'the branch or tag to follow this time')
     .option('--commit <sha>', 'an exact commit to pin')
     .option('--report', 'print what would change and write nothing')
     .action(async (alias: string, opts) => {
-      await runMemberUpdate(alias, { ref: opts.ref, commit: opts.commit, report: opts.report });
+      await runMemberUpdate(alias, { description: opts.description, ref: opts.ref, commit: opts.commit, report: opts.report });
     });
 
   memberCmd
     .command('move <alias> <path>')
-    .description('Relocate a member: move its directory and point its `members` entry there (a legacy L1 mount is moved into `members` first)')
+    .description('Relocate a member: move its directory and point its `members` entry there')
     .action(async (alias: string, memberPath: string) => {
       await runMemberMove(alias, memberPath);
     });
@@ -1140,9 +1170,7 @@ export function buildProgram(): Command {
     .command('list')
     .alias('ls')
     .description('List all tracked domains')
-    .action(async () => {
-      await runDomainsList();
-    });
+    .action(domainsList);
 
   domainsCmd
     .command('scan')
@@ -1265,6 +1293,168 @@ export function buildProgram(): Command {
     .description("Remove this project's network declaration from .wai/project.yaml")
     .action(async (opts) => {
       await runNetworkUndeclare(opts);
+    });
+
+  program
+    .command('review [action] [findings...]')
+    .description('Review the design: without an action, show what changed since you last approved or locked it, the numbered findings of the agent review and whether it is approved; `approve` records your approval of the design as it stands, so the agent may lock it; `ignore <n...> --review <at>` ignores findings of the agent review recorded at <at> (`--undo` restores them)')
+    .option('--review <at>', 'ignore: the recorded time of the agent review the numbers refer to, exactly as `wairon review` prints it')
+    .option('--reason <text>', 'ignore: why the findings are ignored (for example: a false positive); recorded on each ruling')
+    .option('--undo', 'ignore: clear the rulings of the findings named, so they are open again')
+    .action(async (action: string | undefined, findings: string[], opts: { review?: string; reason?: string; undo?: boolean }) => {
+      await runReview(action, findings, opts);
+    });
+
+  program
+    .command('approval')
+    .description('Show or change who approves before an agent may lock (human or agent), whether an agent review comes first, the review gate, the review round cap and the desktop notification; per project on this machine, or for every project on it with --machine')
+    .option('--by <who>', 'who approves before an agent may lock: human or agent')
+    .option('--agent-review <state>', 'whether an agent review is required before the lock: on or off')
+    .option('--review-gate <severity>', 'the lowest severity whose open findings in the agent review block approval: warning, error or critical')
+    .option('--review-rounds <n>', 'the review round cap: how many rounds a review series runs without approving before it stops and the agent brings its ledger to you (a whole number, at least 1; 5 by default)')
+    .option('--notify <state>', "whether an agent waiting for your approval (sdd_await_review) shows a desktop notification: on (the default) or off")
+    .option('--machine', "change this machine's default instead of this project's override")
+    .option('--reset', "drop the level's override first, so a setting not named falls back to the wider level")
+    .action(async (opts) => {
+      await runApproval(opts);
+    });
+
+  program
+    .command('clone <destination>')
+    .description("Make a new project at <destination> from this project's design, optionally in another --language: its own id, no lock, code linkage dropped unless --keep-linkage; contained project members stay where they are (the clone references them) and every part comes along. Validates the clone and lists its findings as the to-do list. --report prints the plan and writes nothing")
+    .requiredOption('--id <id>', "the clone's project id")
+    .option('--depth <depth>', 'interfaces (L0-L3 and the types) or implementations (everything; the default)')
+    .option('--language <language>', "the language the clone is realized in (its L0 targetLanguage); method names stay as they are")
+    .option('--keep-linkage', "keep code linkage and allow evidence, for a clone that shares the source's code")
+    .option('--report', 'print the plan and write nothing anywhere')
+    .action(async (destination: string, opts) => {
+      await runClone(destination, opts);
+    });
+
+  const originCmd = program
+    .command('origin')
+    .description("A clone's origin: how the clone and the project it was cloned from moved since the clone");
+
+  originCmd
+    .command('diff')
+    .description('How this clone and its source moved since the clone, spec by spec: diverged here, moved or removed at the source, moved on both sides (to reconcile by hand), added and removed on either side, dropped by the depth, and the implementations listed for review. When the source folder is out of reach it says why and lists only what moved in the clone. A read: writes nothing, and exits 0 whatever moved')
+    .option('--source <location>', "the source project's root folder, or a `hosted:<id>` location passed as written (read only through a hosted server, so the local diff reports it out of reach), read instead of the location the origin record names (the source was moved, or is checked out elsewhere)")
+    .option('--fields', "add each moved spec's field changes from the source to the clone")
+    .action(async (opts) => {
+      await runOriginDiff(opts);
+    });
+
+  // ---------------------------------------------------------------------------
+  // stages: with git a stage is a branch and wairon gates (stage check); without
+  // git the stages are the project's own store (promote, stage prune|export|import)
+  // ---------------------------------------------------------------------------
+
+  const wholeNumber = (text: string): number => {
+    if (!/^\d+$/.test(text)) throw new WaironError(`"${text}" is not a version number`);
+    return Number(text);
+  };
+
+  program
+    .command('promote <stage>')
+    .description("Promote a git-less project's stage: dev's approved design becomes a new version of the stage, a stage below's version moves up, or with --revert a version the stage held before is put back. With git a stage is a branch: promote by a pull request gated with `wairon stage check <stage>`")
+    // Not --version: the program's own -v, --version is recognised after a subcommand too, and would swallow it.
+    .option('--revert <n>', 'put back a version the stage held before (a revert)', wholeNumber)
+    .option('--dry-run', 'judge and answer the promotion, write nothing')
+    .option('--reason <text>', 'promote past consumers the promotion breaks; the reason is kept with the promotion')
+    .option('--search <folder...>', 'folders to read for consumers that pin this project')
+    .addOption(new Option('--via <agent>', 'the agent running this promotion (sdd_promote_stage passes it)').hideHelp())
+    .addOption(new Option('--session <id>', 'with --via: the MCP session running the promotion').hideHelp())
+    .action(async (stage: string, opts) => {
+      await runPromote(stage, {
+        ...(opts.revert !== undefined ? { version: opts.revert as number } : {}),
+        dryRun: opts.dryRun === true,
+        ...(opts.reason !== undefined ? { reason: opts.reason as string } : {}),
+        search: (opts.search as string[] | undefined) ?? [],
+        ...(opts.via !== undefined ? { via: opts.via as string } : {}),
+        ...(opts.session !== undefined ? { session: opts.session as string } : {}),
+      });
+    });
+
+  const stageCmd = program
+    .command('stage')
+    .description('The stages of the project: the CI gate on a stage branch, and the versions of a git-less project');
+
+  stageCmd
+    .command('check <stage>')
+    .description("The CI gate on a stage branch: may this commit be (or was it rightly) merged into the stage. Run on the pull request and on the push; `stage check dev` is the fast-forward guard alone. Prints the report and exits non-zero when it fails")
+    .option('--by <who>', 'who approves, as CI has no ~/.wairon/approval.json: human (default) or agent')
+    .option('--search <folder...>', 'folders to read for consumers that pin this project')
+    .action(async (stage: string, opts) => {
+      if (opts.by !== undefined && opts.by !== 'human' && opts.by !== 'agent') {
+        throw new WaironError(`--by takes human or agent, not "${String(opts.by)}"`);
+      }
+      await runStageCheck(stage, opts.by as 'human' | 'agent' | undefined, opts.search as string[] | undefined);
+    });
+
+  stageCmd
+    .command('versions')
+    .description('Every stage with the version it holds and its versions, newest first (git: commits with their tests recomputed; git-less: the store). A read: fetches nothing')
+    .action(async () => {
+      await runStageVersions();
+    });
+
+  stageCmd
+    .command('prune <stage> <version...>')
+    .description('Remove git-less versions a stage does not hold now (git projects prune with git)')
+    .action(async (stage: string, versions: string[]) => {
+      await runStagePrune(stage, versions.map(wholeNumber));
+    });
+
+  stageCmd
+    .command('export <stage> <version> <file>')
+    .description('Write one git-less version to a file')
+    .action(async (stage: string, version: string, file: string) => {
+      await runStageExport(stage, wholeNumber(version), file);
+    });
+
+  stageCmd
+    .command('import <file>')
+    .description("Put an exported version back into its stage's folder; `wairon promote <stage> --revert <n>` then puts it back into the stage")
+    .action(async (file: string) => {
+      await runStageImport(file);
+    });
+
+  // ---------------------------------------------------------------------------
+  // dev history: without git, checkpoints of dev's design and a reset of dev to
+  // a checkpoint or a released version (with git: commits and hotfix branches)
+  // ---------------------------------------------------------------------------
+
+  const checkpointCmd = program
+    .command('checkpoint [name]')
+    .description("Take a checkpoint of dev's design in a git-less project (for a family root, every project member's too): the name asked, else the UTC time. Unkept checkpoints beyond history.checkpoints are dropped, oldest first. With git it refuses: a checkpoint is a commit")
+    .option('--keep', 'keep it until removed, outside the cap')
+    .addOption(new Option('--via <agent>', 'the agent running it (sdd_checkpoint passes it)').hideHelp())
+    .action(async (name: string | undefined, opts) => {
+      await runCheckpoint(name, opts.keep === true, opts.via as string | undefined);
+    });
+
+  checkpointCmd
+    .command('list')
+    .description('Every checkpoint, newest first: when, by whom, whether kept, and the projects it holds. A read')
+    .action(checkpointList);
+
+  checkpointCmd
+    .command('remove <name>')
+    .description('Remove one checkpoint, kept or not')
+    .addOption(new Option('--via <agent>', 'the agent running it (sdd_checkpoint passes it)').hideHelp())
+    .action(async (name: string, opts, cmd: Command) => {
+      // `checkpoint` takes --via itself, and parses it wherever it is written.
+      await runCheckpointRemove(name, (opts.via ?? cmd.parent?.opts().via) as string | undefined);
+    });
+
+  program
+    .command('reset <source>')
+    .description("Reset dev's design to a checkpoint (its name) or a released version (<stage>@<number>), for a family root every project member's too, all or nothing: the specs, catalogue, lock record, inputs and the policy of project.yaml come from the source, every other setting stays dev's, and no new approval is owed. Refused while dev holds changes no checkpoint holds (take one, or pass --discard; a --dry-run is not refused for it and says the reset would discard them). With git it refuses: cut a hotfix branch from the released version's stage-branch commit")
+    .option('--discard', 'reset even when dev holds changes no checkpoint holds, discarding them')
+    .option('--dry-run', 'judge and answer the reset, write nothing')
+    .addOption(new Option('--via <agent>', 'the agent running it (sdd_reset_dev passes it)').hideHelp())
+    .action(async (source: string, opts) => {
+      await runReset(source, opts.discard === true, opts.dryRun === true, opts.via as string | undefined);
     });
 
   return program;

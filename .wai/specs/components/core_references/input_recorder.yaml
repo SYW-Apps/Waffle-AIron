@@ -1,0 +1,17 @@
+id: input_recorder
+name: Input Recorder
+description: >-
+  The write path of the project's inputs: the inputs lock, the pinned snapshots, a part's parent
+  excerpt and the imported foreign surface snapshots. The Inputs Portal routes every write here, as
+  a Portal never writes a data facade itself; the pin workflows that decide what to write live in
+  sdd_surfaces.
+subsystem: sdd_core
+group: core_references
+componentType: Orchestrator
+owns: []
+dependsOn:
+  - externals_repository
+  - surface_repository
+status: complete
+createdAt: '2026-12-17T21:34:20.418Z'
+updatedAt: '2026-12-22T01:40:12.930Z'

@@ -1,0 +1,20 @@
+# A small service with its runtime ports (docs/design/service-platform.md §5):
+# a platform subsystem holding a clock, a work lane, a secrets port and a log
+# port, and a dispatch subsystem whose logic depends on them. Spec-only: the
+# implementations declare planned source files.
+schemaVersion: 1.0.0
+waironMajor: 7
+id: parcel-dispatch
+name: parcel-dispatch
+projectType: backend
+description: Example service whose logic reaches the time, background work, secrets and the log through runtime ports.
+targets:
+  - type: claude
+    outputDir: .claude/agents
+    enabled: true
+rules:
+  requireOwnedPaths: false
+  generateComponentImplementers: false
+paths: {}
+createdAt: '2026-12-15T10:00:00Z'
+updatedAt: '2026-12-15T10:00:00Z'

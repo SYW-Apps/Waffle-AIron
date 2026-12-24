@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import { get, post } from '../api';
+import { CopyId } from '../components/CopyId';
+import { useProviderNames } from '../providerNames';
 import {
   AsyncButton,
   AsyncView,
@@ -15,6 +17,7 @@ import {
   CAPABILITIES,
   PERMISSION_VALUES,
   userLabel,
+  userOptionLabel,
   type Capability,
   type EffectivePermission,
   type HostedUserRecord,
@@ -92,7 +95,11 @@ function resolveUser(users: HostedUserRecord[], subjectId: string): HostedUserRe
   return users.find((u) => u.subject?.userId === subjectId) ?? users.find((u) => u.id === subjectId);
 }
 
-function SubjectCell(props: { assignment: PermissionAssignment; users: HostedUserRecord[] }) {
+function SubjectCell(props: {
+  assignment: PermissionAssignment;
+  users: HostedUserRecord[];
+  providerNames: Record<string, string>;
+}) {
   const a = props.assignment;
   if (a.subjectKind === 'everyone') {
     return (
@@ -109,8 +116,8 @@ function SubjectCell(props: { assignment: PermissionAssignment; users: HostedUse
   const legacyKey = !!user && user.subject?.userId !== id;
   return (
     <div className="cell-stack">
-      <strong>{user ? userLabel(user) : 'Unknown subject'}</strong>
-      <code className="subtle">{id}</code>
+      <strong>{user ? userLabel(user, props.providerNames) : 'Unknown subject'}</strong>
+      {id && <CopyId id={id} />}
       {legacyKey && <Badge tone="warn">legacy key</Badge>}
     </div>
   );
@@ -127,6 +134,7 @@ function PermValueBadge(props: { value: PermissionValue }) {
 function AssignmentForm(props: {
   users: HostedUserRecord[];
   scopes: Scope[];
+  providerNames: Record<string, string>;
   onSaved: () => void;
 }) {
   const toast = useToast();
@@ -197,7 +205,7 @@ function AssignmentForm(props: {
             <Select
               value={effectiveUserId}
               onChange={setUserId}
-              options={props.users.map((u) => ({ value: u.id, label: userLabel(u) }))}
+              options={props.users.map((u) => ({ value: u.id, label: userOptionLabel(u, props.providerNames) }))}
             />
           </Field>
         )}
@@ -290,6 +298,7 @@ export function Permissions() {
   const [subjectFilter, setSubjectFilter] = useState('all');
 
   const userList = users.data?.users ?? [];
+  const providerNames = useProviderNames();
   const scopes = useMemo(
     () => buildScopes(units.data?.units ?? [], projects.data?.projects ?? []),
     [units.data, projects.data],
@@ -331,7 +340,7 @@ export function Permissions() {
     {
       key: 'subject',
       header: 'Subject',
-      cell: (a: PermissionAssignment) => <SubjectCell assignment={a} users={userList} />,
+      cell: (a: PermissionAssignment) => <SubjectCell assignment={a} users={userList} providerNames={providerNames} />,
     },
     {
       key: 'scope',
@@ -376,6 +385,7 @@ export function Permissions() {
       <AssignmentForm
         users={userList}
         scopes={scopes}
+        providerNames={providerNames}
         onSaved={assignments.reload}
       />
 
@@ -415,7 +425,7 @@ export function Permissions() {
                 options={[
                   { value: 'all', label: 'All subjects' },
                   { value: 'everyone', label: 'Everyone (defaults)' },
-                  ...userList.map((u) => ({ value: u.id, label: userLabel(u) })),
+                  ...userList.map((u) => ({ value: u.id, label: userOptionLabel(u, providerNames) })),
                 ]}
               />
             </Field>

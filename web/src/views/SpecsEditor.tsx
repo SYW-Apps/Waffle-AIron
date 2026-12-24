@@ -59,7 +59,7 @@ const COMPONENT_TYPE = [
 const RETIRED_COMPONENT_TYPE = ['Specialist', 'Gateway'];
 const PORTAL_TRANSPORT = ['HTTP', 'gRPC', 'GraphQL', 'MessageBus', 'CLI', 'NamedPipe', 'IPC', 'JSONRPC', 'InProcess', 'Custom'];
 const DURABILITY = ['ram-projection', 'durable', 'read-through', 'cache'];
-const DESIGN_DEPTH = ['components', 'interfaces', 'implementations', 'narratives'];
+const DESIGN_DEPTH = ['components', 'interfaces', 'implementations'];
 const METHOD_EFFECT = ['none', 'read', 'write', 'lifecycle', 'io'];
 const TRANSPORT = ['HTTP', 'gRPC', 'GraphQL', 'MessageBus', 'NamedPipe', 'IPC', 'CLI', 'JSONRPC', 'Custom'];
 const HTTP_METHOD = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS', 'HEAD'];
@@ -67,7 +67,6 @@ const GRAPHQL_OP = ['query', 'mutation', 'subscription'];
 const MB_DIRECTION = ['subscribe', 'publish'];
 const PUBLIC_INTERFACE_TYPE = ['REST', 'GraphQL', 'MessageBus', 'RPC', 'Custom'];
 const AUDIENCE = ['project', 'department', 'instance', 'partner', 'external'];
-const NARRATIVE_DETAIL = ['full', 'calls-only', 'intent'];
 const CONFORMANCE = ['declared', 'anchored', 'off'];
 const EXTERNAL_LINK_TYPE = ['implementation', 'informative'];
 const AUTH_SCHEME = ['none', 'apiKey', 'bearer', 'basic', 'oauth2', 'openIdConnect', 'custom'];
@@ -132,10 +131,17 @@ interface Validation { errors: any[]; warnings: any[]; notices: any[] }
 
 // ── Graph (picker source) ──────────────────────────────────────────────────────
 
+/** A field type that names one type (not a primitive, a collection, an optional or a union): the only kind an enum discriminator can have. The select further narrows to enum types by the graph's typeKind. */
+function isBareTypeName(type: unknown): boolean {
+  return typeof type === 'string' && /^[A-Za-z_][\w.:-]*$/.test(type) && !PRIMITIVES.includes(type);
+}
+
 interface GraphNode {
   id: string;
   label: string;
   kind: string; // 'project' | 'subsystem' | 'component' | 'interface' | 'implementation' | 'type'
+  /** A type node's kind (entity | value-object | signature | enum). */
+  typeKind?: string;
   level: number;
   parentId?: string;
 }
@@ -723,6 +729,8 @@ function SpecForm(props: {
   sel: Selected;
   spec: any;
   typeSuggestions: string[];
+  /** Ids of the enum types (graph nodes carrying typeKind 'enum'): the only types a discriminator field may name. */
+  enumTypes?: string[];
   profiles: AvailableProfile[];
   onSaved: () => void;
   /** When present (implementation tab), each method offers a "view flow" deep-link. */
@@ -735,6 +743,7 @@ function SpecForm(props: {
   scrollRequest?: { field: string; nonce: number } | null;
 }) {
   const { projectId, sel, spec, typeSuggestions } = props;
+  const enumTypes = props.enumTypes ?? [];
   const toast = useToast();
   const [draft, setDraftState] = useState<any>(() => clone(spec));
   // The static demo shows a spec as recorded: the form takes no edits.
@@ -1032,11 +1041,10 @@ function SpecForm(props: {
           </div>
           <Field label="Description" fieldKey="description" highlight={flagFor('description')}><textarea className="syw-textarea" rows={3} value={draft.description ?? ''} onChange={(e) => set('description', e.target.value)} /></Field>
           <div className="row-form">
-            <Field label="Narrative detail (default)"><EnumSelect value={draft.detail} onChange={(v) => set('detail', v)} options={NARRATIVE_DETAIL} allowNone noneLabel="(stereotype default)" /></Field>
             <Field label="Conformance (default)"><EnumSelect value={draft.conformance} onChange={(v) => set('conformance', v)} options={CONFORMANCE} allowNone noneLabel="(stereotype default)" /></Field>
           </div>
-          <Field label="Technologies" hint="External technologies this implementation binds to.">
-            <TagInput values={(draft.technologies ?? []).map(technologyLabel)} onChange={(v) => set('technologies', v.map((label) => (draft.technologies ?? []).find((t: unknown) => technologyLabel(t) === label) ?? label))} placeholder="e.g. mysql, sendgrid…" />
+          <Field label="Reaches" hint="External systems this implementation reaches: a catalogue entry id, or id@version when the entry lists versions.">
+            <TagInput values={draft.reaches ?? []} onChange={(v) => set('reaches', v)} placeholder="e.g. mysql, postnl@v5…" />
           </Field>
           {(draft.methods ?? []).length > 0 && (
             <div className="stack-lg">
@@ -1059,10 +1067,9 @@ function SpecForm(props: {
                     )}
                   </div>
                   <div className="row-form">
-                    <Field label="Detail"><EnumSelect value={m.detail} onChange={(v) => setArrItem('methods', i, { detail: v })} options={NARRATIVE_DETAIL} allowNone noneLabel="(spec default)" /></Field>
                     <Field label="Conformance"><EnumSelect value={m.conformance} onChange={(v) => setArrItem('methods', i, { conformance: v })} options={CONFORMANCE} allowNone noneLabel="(spec default)" /></Field>
                   </div>
-                  <Field label="Intent" hint="Behavioral prose — the narrative substitute at detail: intent.">
+                  <Field label="Intent" hint="Behavioral prose — what an open method (no steps, no declared calls) is implemented against.">
                     <textarea className="syw-textarea" rows={2} value={m.intent ?? ''} onChange={(e) => setArrItem('methods', i, { intent: e.target.value })} />
                   </Field>
                 </div>
@@ -1088,6 +1095,11 @@ function SpecForm(props: {
           {draft.kind === 'value-object' && (draft.fields ?? []).length === 0 && (
             <Field label="Holds" fieldKey="holds" highlight={flagFor('holds')} hint="A named scalar: one primitive under this name, in place of fields (a newtype or type alias in every language).">
               <EnumSelect value={draft.holds} onChange={(v) => set('holds', v || undefined)} options={HOLDABLE_PRIMITIVES} allowNone noneLabel="(not a named scalar)" />
+            </Field>
+          )}
+          {draft.kind === 'value-object' && !draft.holds && (draft.fields ?? []).length > 0 && (
+            <Field label="Discriminator" fieldKey="discriminator" highlight={flagFor('discriminator')} hint="A kinded value-object: the enum field whose value says the kind. Fields with a `when` are carried by those kinds only.">
+              <EnumSelect value={draft.discriminator} onChange={(v) => set('discriminator', v || undefined)} options={draft.fields.filter((f: any) => (isBareTypeName(f.type) && enumTypes.includes(f.type)) || f.name === draft.discriminator).map((f: any) => f.name)} allowNone noneLabel="(not kinded)" />
             </Field>
           )}
           {draft.kind === 'enum' && (draft.values ?? []).length > 0 && (
@@ -1117,6 +1129,9 @@ function SpecForm(props: {
                   <div className="row-form">
                     <Field label="Description"><TextInput value={f.description ?? ''} onChange={(v) => setArrItem('fields', i, { description: v })} /></Field>
                     <Field label="References (FK)"><Combobox value={f.references} onChange={(v) => setArrItem('fields', i, { references: v })} suggestions={typeSuggestions} placeholder="e.g. billing.Invoice.id" /></Field>
+                    {draft.discriminator && f.name !== draft.discriminator && (
+                      <Field label="When (kinds)"><TextInput value={(f.when ?? []).join(', ')} onChange={(v) => setArrItem('fields', i, { when: v === '' ? [] : v.split(',').map((s: string) => s.trim()) })} placeholder="enum values, comma separated; empty = every kind" /></Field>
+                    )}
                   </div>
                 </div>
               ))}
@@ -1134,6 +1149,7 @@ function SpecEditor(props: {
   projectId: string;
   sel: Selected;
   typeSuggestions: string[];
+  enumTypes?: string[];
   profiles: AvailableProfile[];
   onGraphChange: () => void;
   onViewFlow?: (method: string) => void;
@@ -1151,6 +1167,7 @@ function SpecEditor(props: {
           sel={sel}
           spec={data}
           typeSuggestions={props.typeSuggestions}
+          enumTypes={props.enumTypes}
           profiles={props.profiles}
           onViewFlow={props.onViewFlow}
           fieldFlags={props.fieldFlags}
@@ -1381,6 +1398,7 @@ function ComponentUnitEditor(props: {
           projectId={props.projectId}
           sel={selection}
           typeSuggestions={props.typeSuggestions}
+          enumTypes={props.nodes.filter((n) => n.kind === 'type' && n.typeKind === 'enum').map((n) => n.id)}
           profiles={props.profiles}
           onViewFlow={(method) => navigate(`${canvasBase}#flow=${componentId}~${method}`)}
           onGraphChange={props.onGraphChange}
@@ -1509,6 +1527,10 @@ export function SpecsTab({
     () => (graph.data?.nodes ?? []).filter((n) => n.kind === 'type').map((n) => n.id),
     [graph.data],
   );
+  const enumTypes = useMemo(
+    () => (graph.data?.nodes ?? []).filter((n) => n.kind === 'type' && n.typeKind === 'enum').map((n) => n.id),
+    [graph.data],
+  );
 
   // The URL carries (kind, id); recover the display label from the graph (a
   // canvas deep-link or a shared URL has no label). Implementations aren't in
@@ -1601,7 +1623,7 @@ export function SpecsTab({
   }, []);
 
   async function runValidate() {
-    const res = await mcpCall<{ errors?: any[]; warnings?: any[]; notices?: any[] }>(projectId, 'sdd_validate_tree', {});
+    const res = await mcpCall<{ errors?: any[]; warnings?: any[]; notices?: any[] }>(projectId, 'sdd_validate_tree', { all: true });
     // An instance older than the notice severity sends no notices list.
     setValidation({ errors: res.errors ?? [], warnings: res.warnings ?? [], notices: res.notices ?? [] });
   }
@@ -1647,6 +1669,7 @@ export function SpecsTab({
                     projectId={projectId}
                     sel={selected}
                     typeSuggestions={typeSuggestions}
+                    enumTypes={enumTypes}
                     profiles={profiles.data ?? []}
                     onGraphChange={() => {
                       graph.reload();
@@ -1683,7 +1706,3 @@ export function SpecsTab({
   );
 }
 
-/** A technology entry's name: a bare string, or the `name` of a `{ name, matches }` entry (whose tokens the tag input keeps untouched). */
-function technologyLabel(tech: unknown): string {
-  return typeof tech === 'string' ? tech : String((tech as { name?: unknown })?.name ?? '');
-}

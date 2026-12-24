@@ -60,7 +60,7 @@ function project(): string {
   } as unknown as InterfaceSpec);
   saveImplementationSpec({
     id: 'worker-impl', name: 'worker-impl', description: 'impl', contract: 'iworker',
-    detailLevel: 'sketch', technologies: [],
+    detailLevel: 'sketch',
     methods: [
       { name: 'compileManifestBody', narrative: [{ stepNumber: 1, description: 'noop', type: 'local' }] },
       { name: 'runJourney', narrative: [{ stepNumber: 1, description: 'noop', type: 'local' }] },

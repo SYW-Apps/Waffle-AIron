@@ -1,0 +1,1962 @@
+id: project_lifecycle_orchestrator_impl
+name: Project Lifecycle Orchestrator Implementation
+description: >-
+  Project lifecycle workflows. Initialization and cloning are execute-primary: authenticate the
+  caller credential, check the request against the active pack policy (a clone also the caller's
+  project:read over its source), resolve the caller's permission through the authorization seam,
+  then act on the resolved value - yes executes through the pre-authorized entrypoints, approval
+  creates a pending ApprovalRequest, no forbids; a decision auto-executes an approved init or clone
+  request. The lock is an action that carries out the approval the project's hosted settings
+  require, refused naming what is missing until it exists; the review (what changed, readiness, the
+  human's Approve, an agent reviewer's report, the human's rulings on its findings) is read and
+  recorded here through the core review. Audit appends are best-effort and never fail the primary
+  action.
+contract: iproject_lifecycle_orchestrator
+sourcePath: src/server/projectlifecycle.ts
+injectedParams:
+  - cfg
+methods:
+  - name: initializeProject
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential; any authenticated principal may attempt initialization
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: >-
+          Validate the ProjectInitRequest structurally (id shape and required fields, including the
+          required ownerUnitId)
+        type: local
+      - stepNumber: 3
+        description: List the hosted projects, to reject an id that already exists
+        type: call
+        targetComponent: project_repository
+        targetMethod: list
+      - stepNumber: 4
+        description: >-
+          Evaluate the request against the active instance pack policy via the policy orchestrator's
+          pre-authorized evaluation
+        type: call
+        targetComponent: project_policy_orchestrator
+        targetMethod: evaluateInitRequest
+      - stepNumber: 5
+        description: If an enforcing policy (block) reports the request non-compliant, reject immediately
+        type: branch
+        condition: the active policy enforces (block) and the evaluation is non-compliant
+        onFalseStep: 7
+      - stepNumber: 6
+        description: Reject the non-compliant request
+        type: throw
+        error: policy violation — project initialization rejected under the active pack policy
+      - stepNumber: 7
+        description: Attach any warn-mode policy findings to the redacted summary
+        type: local
+      - stepNumber: 8
+        description: Resolve the caller's project:create permission over the request's required owner unit
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 9
+        description: 'Branch on the resolved value: yes executes, no forbids, approval requests'
+        type: switch
+        'on': the resolved effective permission value
+        cases:
+          - value: 'yes'
+            step: 10
+          - value: 'no'
+            step: 13
+        defaultStep: 14
+      - stepNumber: 10
+        description: >-
+          Authorized: initialize the project directly via the policy orchestrator's pre-authorized
+          executeApprovedInit
+        type: call
+        targetComponent: project_policy_orchestrator
+        targetMethod: executeApprovedInit
+      - stepNumber: 11
+        description: >-
+          Build a completed ProjectActionOutcome (action project:init) carrying the init's
+          GovernedProjectCreation as `creation` — the record and the impact of every pack and of the
+          governing-profile step the policy applied
+        type: local
+      - stepNumber: 12
+        description: Executed — continue to auditing
+        type: jump
+        toStep: 17
+      - stepNumber: 13
+        description: Reject the initialization
+        type: throw
+        error: Forbidden — caller may not initialize a project here
+      - stepNumber: 14
+        description: >-
+          Approval required: build a pending project:init ApprovalRequest (redacted summary +
+          redacted payload)
+        type: local
+      - stepNumber: 15
+        description: Create the pending approval request
+        type: call
+        targetComponent: approval_repository
+        targetMethod: create
+      - stepNumber: 16
+        description: Build a pending-approval ProjectActionOutcome carrying the created request
+        type: local
+      - stepNumber: 17
+        description: Append a redacted audit event without letting a failure fail the action
+        type: try
+        endStep: 19
+        catches:
+          - error: audit append failure
+            step: 20
+      - stepNumber: 18
+        description: Append the redacted project-lifecycle audit event (info level)
+        type: call
+        targetComponent: audit_repository
+        targetMethod: append
+      - stepNumber: 19
+        description: On a successful append, continue to the return and skip the audit-failure handler
+        type: jump
+        toStep: 21
+      - stepNumber: 20
+        description: Record the audit append failure as a server diagnostic and continue
+        type: local
+      - stepNumber: 21
+        description: Return the project action outcome
+        type: return
+        outcome: the project action outcome
+  - name: awaitApproval
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: Look up the approval request by id
+        type: call
+        targetComponent: approval_repository
+        targetMethod: getById
+      - stepNumber: 3
+        description: If no request matches the id, reject as not found
+        type: branch
+        condition: no request matches the id
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Reject as not found
+        type: throw
+        error: not found
+      - stepNumber: 5
+        description: Only the original requester may await their request
+        type: branch
+        condition: the caller is not the original requester
+        onTrueStep: 6
+        onFalseStep: 7
+      - stepNumber: 6
+        description: Reject the await
+        type: throw
+        error: Forbidden — only the original requester may await this request
+      - stepNumber: 7
+        description: Poll until the request leaves pending status or the timeout elapses
+        type: loop
+        condition: the request is still pending and the timeout has not elapsed
+        loopKind: while
+        endStep: 10
+      - stepNumber: 8
+        description: Wait a short interval
+        type: local
+      - stepNumber: 9
+        description: >-
+          Realize any lazy expiry: mark every pending request past its deadline expired, so the
+          re-read below sees a request that timed out as expired rather than still pending
+        type: call
+        targetComponent: approval_repository
+        targetMethod: expirePending
+      - stepNumber: 10
+        description: Re-read the request's current state
+        type: call
+        targetComponent: approval_repository
+        targetMethod: getById
+      - stepNumber: 11
+        description: Return the request in its current state (decided/completed, or still pending at timeout)
+        type: return
+        outcome: the request's current state
+  - name: withdrawRequest
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: >-
+          Lazily expire overdue pending requests before reading (pass the current timestamp), so an
+          overdue request is expired, not withdrawable
+        type: call
+        targetComponent: approval_repository
+        targetMethod: expirePending
+      - stepNumber: 3
+        description: Look up the approval request by id
+        type: call
+        targetComponent: approval_repository
+        targetMethod: getById
+      - stepNumber: 4
+        description: If no request matches the id, reject as not found
+        type: branch
+        condition: no request matches the id
+        onFalseStep: 6
+      - stepNumber: 5
+        description: Reject as not found
+        type: throw
+        error: not found
+      - stepNumber: 6
+        description: >-
+          Only the original requester (matching subject or requesting token id) may withdraw; an
+          approver decides, never withdraws
+        type: branch
+        condition: the caller is not the original requester
+        onTrueStep: 7
+        onFalseStep: 8
+      - stepNumber: 7
+        description: Reject the withdrawal
+        type: throw
+        error: Forbidden - only the original requester may withdraw this request
+      - stepNumber: 8
+        description: >-
+          Withdraw the request atomically, recording "withdrawn by the requester" and the optional
+          reason as its executionSummary: the registry moves it to cancelled only if it is still
+          pending at the moment of the write and refuses any other status naming it (a request
+          decided in between is refused, never cancelled); nothing is executed
+        type: call
+        targetComponent: approval_repository
+        targetMethod: withdraw
+      - stepNumber: 9
+        description: Append a redacted audit event without letting a failure fail the action
+        type: try
+        endStep: 11
+        catches:
+          - error: audit append failure
+            step: 12
+      - stepNumber: 10
+        description: Append the redacted audit event (security level)
+        type: call
+        targetComponent: audit_repository
+        targetMethod: append
+      - stepNumber: 11
+        description: On a successful append, continue to the return and skip the audit-failure handler
+        type: jump
+        toStep: 13
+      - stepNumber: 12
+        description: Record the audit append failure as a server diagnostic and continue
+        type: local
+      - stepNumber: 13
+        description: Return the cancelled approval request
+        type: return
+        outcome: the withdrawn approval request
+    symbol: withdrawRequest
+  - name: getApprovalStatus
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: Lazily expire overdue pending requests before reading (pass the current timestamp)
+        type: call
+        targetComponent: approval_repository
+        targetMethod: expirePending
+      - stepNumber: 3
+        description: Look up the approval request by id
+        type: call
+        targetComponent: approval_repository
+        targetMethod: getById
+      - stepNumber: 4
+        description: If no request matches the id, reject as not found
+        type: branch
+        condition: no request matches the id
+        onFalseStep: 6
+      - stepNumber: 5
+        description: Reject as not found
+        type: throw
+        error: not found
+      - stepNumber: 6
+        description: The original requester (matching subject or requesting token id) always sees it
+        type: branch
+        condition: the caller is the original requester
+        onTrueStep: 10
+        onFalseStep: 7
+      - stepNumber: 7
+        description: Resolve the caller's approval:decide permission over the request's project
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 8
+        description: If the resolved value is not yes, deny
+        type: branch
+        condition: the resolved approval:decide value is not yes
+        onTrueStep: 9
+        onFalseStep: 10
+      - stepNumber: 9
+        description: Reject the status read
+        type: throw
+        error: Forbidden — caller may not view this approval request
+      - stepNumber: 10
+        description: Return the approval request
+        type: return
+        outcome: the approval request
+  - name: listPendingRequests
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: >-
+          Resolve the caller's approval:decide visibility view and derive the actionable (decidable)
+          project set — skipped for an instance-admin, who may decide every request
+        type: call
+        targetComponent: authorization
+        targetMethod: visibleScopes
+      - stepNumber: 3
+        description: >-
+          Read the decidable project set down from that view: its project entries that are not
+          breadcrumb context
+        type: call
+        targetComponent: authorization
+        targetMethod: actionableProjects
+      - stepNumber: 4
+        description: Reject (Forbidden) a non-admin caller whose decidable project set is empty
+        type: local
+      - stepNumber: 5
+        description: Lazily expire overdue pending requests before listing (pass the current timestamp)
+        type: call
+        targetComponent: approval_repository
+        targetMethod: expirePending
+      - stepNumber: 6
+        description: List the pending approval requests, optionally narrowed to one project
+        type: call
+        targetComponent: approval_repository
+        targetMethod: list
+      - stepNumber: 7
+        description: >-
+          Filter to the requests whose project is in the caller's decidable set (an instance-admin
+          keeps all; a request with no project id is instance-admin-only — fail closed)
+        type: local
+      - stepNumber: 8
+        description: Return the pending approval requests the caller may decide
+        type: return
+        outcome: pending approval requests
+  - name: decideRequest
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: Look up the request being decided by decision.requestId
+        type: call
+        targetComponent: approval_repository
+        targetMethod: getById
+      - stepNumber: 3
+        description: If no request matches the id, reject as not found
+        type: branch
+        condition: no request matches the id
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Reject as not found
+        type: throw
+        error: not found
+      - stepNumber: 5
+        description: >-
+          Resolve the caller's approval:decide permission over the request's project (a project:init
+          or project:clone request carries no projectId and resolves at the instance: only an
+          instance admin decides it)
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 6
+        description: If the resolved value is not yes, deny
+        type: branch
+        condition: the resolved approval:decide value is not yes
+        onFalseStep: 8
+      - stepNumber: 7
+        description: Reject the decision
+        type: throw
+        error: Forbidden — deciding this approval requires approval:decide over the request's project
+      - stepNumber: 8
+        description: If the decision's decidedBy equals the request's requestedBy, reject the self-approval
+        type: branch
+        condition: the decision's decidedBy equals the request's requestedBy
+        onTrueStep: 9
+        onFalseStep: 10
+      - stepNumber: 9
+        description: Reject the self-approval
+        type: throw
+        error: Forbidden — self-approval is not permitted
+      - stepNumber: 10
+        description: >-
+          Record the approve/deny decision (stamps decidedBy, decidedAt, reason and sets approved or
+          denied status)
+        type: call
+        targetComponent: approval_repository
+        targetMethod: decide
+      - stepNumber: 11
+        description: If the decision denied the request, skip execution and go to auditing
+        type: branch
+        condition: the decision denied the request (not approved)
+        onTrueStep: 20
+        onFalseStep: 12
+      - stepNumber: 12
+        description: >-
+          Approved: auto-execute by dispatching on the request's kind; a lock is no request, so
+          project:init and project:clone are the kinds
+        type: switch
+        'on': request.kind
+        cases:
+          - value: project:init
+            step: 13
+          - value: project:clone
+            step: 16
+        defaultStep: 19
+      - stepNumber: 13
+        description: >-
+          project:init — execute the approved initialization via the policy orchestrator's
+          pre-authorized entry; its GovernedProjectCreation says what the init applied
+        type: call
+        targetComponent: project_policy_orchestrator
+        targetMethod: executeApprovedInit
+      - stepNumber: 14
+        description: >-
+          Mark the approval completed once execution succeeded, recording the applied packs' and
+          governing profile's headline impacts on the approval as its executionSummary, so the
+          returned ApprovalRequest states what the init changed
+        type: call
+        targetComponent: approval_repository
+        targetMethod: markCompleted
+      - stepNumber: 15
+        description: Continue to auditing
+        type: jump
+        toStep: 20
+      - stepNumber: 16
+        label: execute-clone
+        description: >-
+          project:clone — execute the approved clone via the policy orchestrator's pre-authorized
+          entry, from the request's payload; its HostedCloneResult says what the clone made
+        type: call
+        targetComponent: project_policy_orchestrator
+        targetMethod: executeApprovedClone
+      - stepNumber: 17
+        description: >-
+          Mark the approval completed once the clone succeeded, its executionSummary naming the new
+          project, the installed packs and the required packs the instance could not resolve
+        type: call
+        targetComponent: approval_repository
+        targetMethod: markCompleted
+      - stepNumber: 18
+        description: Continue to auditing
+        type: jump
+        toStep: 20
+      - stepNumber: 19
+        description: Reject an unsupported approval kind
+        type: throw
+        error: unsupported approval kind
+      - stepNumber: 20
+        label: audit
+        description: Append a redacted audit event without letting a failure fail the decision
+        type: try
+        endStep: 22
+        catches:
+          - error: audit append failure
+            step: 23
+      - stepNumber: 21
+        description: Append the redacted approval.decided audit event (security level)
+        type: call
+        targetComponent: audit_repository
+        targetMethod: append
+      - stepNumber: 22
+        description: On a successful append, continue to the return and skip the audit-failure handler
+        type: jump
+        toStep: 24
+      - stepNumber: 23
+        description: Record the audit append failure as a server diagnostic and continue
+        type: local
+      - stepNumber: 24
+        description: Return the decided approval request
+        type: return
+        outcome: the decided approval request
+  - name: executeApprovedRequest
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: Look up the approved request by id
+        type: call
+        targetComponent: approval_repository
+        targetMethod: getById
+      - stepNumber: 3
+        description: If no request matches the id, reject as not found
+        type: branch
+        condition: no request matches the id
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Reject as not found
+        type: throw
+        error: not found
+      - stepNumber: 5
+        description: If the caller is neither the original requester nor an instance-admin, deny
+        type: branch
+        condition: the caller is neither the original requester nor an instance-admin
+        onFalseStep: 7
+      - stepNumber: 6
+        description: Reject the execution
+        type: throw
+        error: Forbidden — caller may not execute this approval request
+      - stepNumber: 7
+        description: If the request is not in approved status, reject
+        type: branch
+        condition: the request is not in approved status
+        onFalseStep: 9
+      - stepNumber: 8
+        description: Reject the non-approved request
+        type: throw
+        error: the request is not approved
+      - stepNumber: 9
+        description: If the request's expiresAt has already passed, reject as expired
+        type: branch
+        condition: the request's expiresAt has already passed
+        onFalseStep: 11
+      - stepNumber: 10
+        description: Reject the expired approval
+        type: throw
+        error: the approval has expired
+      - stepNumber: 11
+        description: 'Dispatch by the request''s kind: project:init or project:clone (a lock is no request)'
+        type: switch
+        'on': request.kind
+        cases:
+          - value: project:init
+            step: 12
+          - value: project:clone
+            step: 15
+        defaultStep: 18
+      - stepNumber: 12
+        description: >-
+          Execute the approved project initialization under pack policy via the policy
+          orchestrator's pre-authorized entry; its GovernedProjectCreation says what the init
+          applied
+        type: call
+        targetComponent: project_policy_orchestrator
+        targetMethod: executeApprovedInit
+      - stepNumber: 13
+        description: >-
+          Mark the approval completed once the privileged action has executed successfully,
+          recording the applied packs' and governing profile's headline impacts on the approval as
+          its executionSummary
+        type: call
+        targetComponent: approval_repository
+        targetMethod: markCompleted
+      - stepNumber: 14
+        description: Continue to auditing
+        type: jump
+        toStep: 19
+      - stepNumber: 15
+        label: execute-approved-clone
+        description: >-
+          Execute the approved clone via the policy orchestrator's pre-authorized entry, from the
+          request's payload; its HostedCloneResult says what the clone made
+        type: call
+        targetComponent: project_policy_orchestrator
+        targetMethod: executeApprovedClone
+      - stepNumber: 16
+        description: >-
+          Mark the approval completed once the clone succeeded, its executionSummary naming the new
+          project, the installed packs and the required packs the instance could not resolve
+        type: call
+        targetComponent: approval_repository
+        targetMethod: markCompleted
+      - stepNumber: 17
+        description: Continue to auditing
+        type: jump
+        toStep: 19
+      - stepNumber: 18
+        description: Reject an unsupported approval kind
+        type: throw
+        error: unsupported approval kind
+      - stepNumber: 19
+        description: Append a redacted audit event without letting a failure fail the execution
+        type: try
+        endStep: 21
+        catches:
+          - error: audit append failure
+            step: 22
+      - stepNumber: 20
+        description: >-
+          Append the redacted approval.executed audit event (security level) under the active
+          retention policy
+        type: call
+        targetComponent: audit_repository
+        targetMethod: append
+      - stepNumber: 21
+        description: On a successful append, continue to the return and skip the audit-failure handler
+        type: jump
+        toStep: 23
+      - stepNumber: 22
+        description: Record the audit append failure as a server diagnostic and continue
+        type: local
+      - stepNumber: 23
+        description: >-
+          Return the execution outcome summary, including the executionSummary of what the init
+          applied
+        type: return
+        outcome: execution outcome summary
+  - name: reviewProject
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: Resolve the caller's project:read permission over the project
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: If the effective value is not yes, deny
+        type: branch
+        condition: the effective project:read value is not yes
+        onTrueStep: 4
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Reject the review read
+        type: throw
+        error: Forbidden — reviewing a design requires project:read over the project
+      - stepNumber: 5
+        description: Resolve the project's own root and bind it for the host-core reads that follow
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 6
+        description: Capture the approval identity of the design as it stands
+        type: call
+        targetComponent: hosted_lock
+        targetMethod: identity
+      - stepNumber: 7
+        description: Read the approval settings hosted for the project
+        type: call
+        targetComponent: approval_policy_orchestrator
+        targetMethod: settings
+      - stepNumber: 8
+        description: Read what changed since a human last approved or locked
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: changedSinceReview
+      - stepNumber: 9
+        description: >-
+          Digest every own spec file of the tree as it stands, as an approval keys them, so each
+          added or changed spec carries its current design digest
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: captureApprovedSpecs
+      - stepNumber: 10
+        description: >-
+          Read the lock readiness of that identity, with the hosted settings passed in and the
+          reviews (the agent review's verdict derived against the project's review gate)
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: lockReadiness
+      - stepNumber: 11
+        description: >-
+          Write each missing piece and the locked line of that readiness in its hosted form, through
+          the mapping the hosted status uses too: the core names the local CLI and the dev page; on
+          the hosted server a design is approved, its findings ignored and its settings changed on
+          the project's review page, and an approver's own lock is their approval
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: hostedRoutes
+      - stepNumber: 12
+        description: Read the component specs, to map a changed component file to its component
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: loadComponentSpecs
+      - stepNumber: 13
+        description: >-
+          Read the implementation specs, to map a changed contract or implementation file to the
+          component it belongs to
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: loadImplementationSpecs
+      - stepNumber: 14
+        description: >-
+          Map each changed or added spec path to the component it belongs to (the component's own
+          file, its contract's, its implementation's), in the nested and the flat layout alike, for
+          the canvas to mark
+        type: local
+      - stepNumber: 15
+        description: >-
+          Answer the review state, with the digest of each added or changed spec (keyed as the diff
+          names it), naming no member (a member is a record of its own on a hosted instance)
+        type: return
+        outcome: the review state
+  - name: approveDesign
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: >-
+          Resolve the caller's approval:decide permission over the project's own record: approving
+          is deciding, never the right to edit
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: If the effective value is not yes, deny
+        type: branch
+        condition: the effective approval:decide value is not yes
+        onTrueStep: 4
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Reject the approval
+        type: throw
+        error: Forbidden — approving a design requires approval:decide over the project
+      - stepNumber: 5
+        description: >-
+          Read the approval settings hosted for the project, for the core review to judge the agent
+          review against
+        type: call
+        targetComponent: approval_policy_orchestrator
+        targetMethod: settings
+      - stepNumber: 6
+        description: Resolve the project's own root and bind it for the host-core calls that follow
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 7
+        description: >-
+          Capture the approval identity of the design as it stands: the one this approval is bound
+          to
+        type: call
+        targetComponent: hosted_lock
+        targetMethod: identity
+      - stepNumber: 8
+        description: >-
+          Record the human's approval of that identity under the hosted settings, the reviewer the
+          caller's authenticated subject's approver() with source hosted (refused, naming each
+          blocking finding, while agent review is on and the agent review of this identity names an
+          open finding at or above the project's review gate)
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: approveDesign
+        catches:
+          - error: REVIEW_FINDINGS_OPEN
+            step: 18
+      - stepNumber: 9
+        description: Settle the project's review notices without letting a failure fail the approval
+        type: try
+        endStep: 11
+        catches:
+          - error: settle failure
+            step: 12
+      - stepNumber: 10
+        description: >-
+          Settle the project's review notices: the human approved, so no inbox keeps saying the
+          design waits
+        type: call
+        targetComponent: review_notice_orchestrator
+        targetMethod: settle
+      - stepNumber: 11
+        description: 'Settled: continue to the audit and skip the settle-failure handler'
+        type: jump
+        toStep: 13
+      - stepNumber: 12
+        description: Record the settle failure as a server diagnostic and continue
+        type: local
+      - stepNumber: 13
+        description: Append a redacted audit event without letting a failure fail the approval
+        type: try
+        endStep: 15
+        catches:
+          - error: audit append failure
+            step: 16
+      - stepNumber: 14
+        description: >-
+          Append the redacted design.approved audit event (security level) naming the project, the
+          identity and the approver
+        type: call
+        targetComponent: audit_repository
+        targetMethod: append
+      - stepNumber: 15
+        description: On a successful append, continue to the return and skip the audit-failure handler
+        type: jump
+        toStep: 17
+      - stepNumber: 16
+        description: Record the audit append failure as a server diagnostic and continue
+        type: local
+      - stepNumber: 17
+        description: Return the recorded approval
+        type: return
+        outcome: the design review recording the approval
+      - stepNumber: 18
+        description: >-
+          The core refused the approval because an agent finding blocks it, naming the local CLI's
+          way to ignore a finding (`wairon review ignore`): write the refusal's text in its hosted
+          form, the reviewer ignoring it on the project's review page
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: hostedRoutes
+      - stepNumber: 19
+        description: >-
+          Refuse the approval with the same error and code, its text in its hosted form; nothing was
+          recorded
+        type: throw
+        error: 'REVIEW_FINDINGS_OPEN: <the refusal, in its hosted form>'
+  - name: recordAgentReview
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: >-
+          Resolve the caller's project:write permission over the project: an agent reviewer acts for
+          a writer, never as an approver
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: If the effective value is not yes, deny
+        type: branch
+        condition: the effective project:write value is not yes
+        onTrueStep: 4
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Reject the review
+        type: throw
+        error: Forbidden — recording a review requires project:write over the project
+      - stepNumber: 5
+        description: Read the approval settings hosted for the project
+        type: call
+        targetComponent: approval_policy_orchestrator
+        targetMethod: settings
+      - stepNumber: 6
+        description: Resolve the project's own root and bind it for the host-core calls that follow
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 7
+        description: Capture the approval identity of the design as it stands
+        type: call
+        targetComponent: hosted_lock
+        targetMethod: identity
+      - stepNumber: 8
+        description: >-
+          Record the report, the reviewer's label and the session, passing the hosted settings in
+          force; the core review records it as the next round of the project's review series (its
+          kind, and each finding's series id), carries the human's rulings from the previous review
+          onto findings repeated unchanged, stores the findings in display order and derives the
+          verdict from them against the project's review gate. A label passed empty is the caller's
+          token (agent token <id>, or agent when the caller holds no token); a session passed empty
+          is the caller's token id (unknown session when the caller holds no token). The core review
+          refuses with AGENT_REVIEW_NOT_ENABLED while the settings ask for no agent review, refuses
+          a finding that carries a ruling (REVIEW_RULING_SENT), refuses a finding naming a series id
+          the ledger does not hold or one another finding names too (REVIEW_FINDING_ID), and refuses
+          a report naming no claim as checked and none as unchecked
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: recordAgentReview
+      - stepNumber: 9
+        description: Append a redacted audit event without letting a failure fail the review
+        type: try
+        endStep: 11
+        catches:
+          - error: audit append failure
+            step: 12
+      - stepNumber: 10
+        description: >-
+          Append the redacted design.reviewed audit event naming the project, the identity, the
+          derived verdict and the reviewer's label
+        type: call
+        targetComponent: audit_repository
+        targetMethod: append
+      - stepNumber: 11
+        description: On a successful append, continue to the return and skip the audit-failure handler
+        type: jump
+        toStep: 13
+      - stepNumber: 12
+        description: Record the audit append failure as a server diagnostic and continue
+        type: local
+      - stepNumber: 13
+        description: Return the recorded review with the review gate of the hosted settings read at step 5
+        type: return
+        outcome: the recorded review and its gate
+  - name: lockProject
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: >-
+          Resolve the caller's approval:decide permission over the project's own record: the one who
+          may approve the design may lock it
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: May the caller approve the project themselves?
+        type: branch
+        condition: the caller's approval:decide over the project resolves yes
+        onTrueStep: 10
+        onFalseStep: 4
+      - stepNumber: 4
+        description: >-
+          Resolve the caller's project:write permission over the project: a writer may run the lock
+          once the design is approved by someone who may approve it
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 5
+        description: >-
+          May the caller lock at all? Only a writer at the project rung may (a subsystem's yes never
+          reaches a whole-tree action)
+        type: branch
+        condition: project:write over the project does not resolve yes
+        onTrueStep: 6
+        onFalseStep: 7
+      - stepNumber: 6
+        description: >-
+          Reject the lock; nothing is executed. The refusal names where project:write was decided,
+          so a read-only key's refusal says the key is read-only
+        type: throw
+        error: >-
+          Forbidden — caller may not lock this project: it needs approval:decide or project:write
+          over it (project:write decided at <the rung that decided it>)
+      - stepNumber: 7
+        description: >-
+          Read the subsystem rungs the caller meets in the project through the authorization seam: a
+          lock signs the whole tree
+        type: call
+        targetComponent: authorization
+        targetMethod: reach
+      - stepNumber: 8
+        description: >-
+          Does a subsystem rule deny the caller write on any subsystem of the project? Nobody runs a
+          signature over a subsystem they may not change
+        type: branch
+        condition: a subsystem rung in the project denies the writer write
+        onTrueStep: 9
+        onFalseStep: 10
+      - stepNumber: 9
+        description: >-
+          Refuse the lock, naming every subsystem denied and the rung that decided each; nothing is
+          executed
+        type: throw
+        error: >-
+          Forbidden — a lock signs the whole tree, and the caller may not change these subsystems:
+          <each, decided at its rung>
+      - stepNumber: 10
+        label: ready
+        description: >-
+          Validate the project's tree the way the lock would (as-complete, the design half) through
+          the admin plane: a tree with errors is refused, naming the error count and each error's
+          code, and nothing is executed. Warnings do not block, as at the local `wairon lock`
+        type: call
+        targetComponent: hosted_lock
+        targetMethod: assertApprovable
+      - stepNumber: 11
+        description: >-
+          Is this a human approver's lock? A human holding approval:decide approves as they lock, as
+          a local `wairon lock` does
+        type: branch
+        condition: the caller's approval:decide resolved yes (step 3) and no agent label was passed
+        onTrueStep: 12
+        onFalseStep: 14
+      - stepNumber: 12
+        description: >-
+          Capture the approval identity of the design as it stands: the human's lock approves
+          exactly this design, with the caller's authenticated subject as approver, and no review is
+          required
+        type: call
+        targetComponent: hosted_lock
+        targetMethod: identity
+      - stepNumber: 13
+        description: 'Skip the approval requirement: the lock itself is the human''s approval'
+        type: jump
+        toStep: 15
+      - stepNumber: 14
+        description: >-
+          Require the approval the project's hosted settings ask for: the caller's token id (or
+          session id) as the session, and the label of the agent whose token runs the lock when one
+          does. Not approved refuses, executing nothing, naming each missing piece (for example: a
+          review approval is needed: an approver approves the design on the project's review page);
+          approved answers the identity it was approved for and the approver the lock record names
+        type: call
+        targetComponent: hosted_lock
+        targetMethod: requireApproval
+      - stepNumber: 15
+        description: >-
+          Lock through the pre-authorized lock entry on the project's own record id (a member's own
+          record when a member is locked), expecting the identity captured for a human's lock (step
+          12) or the one the approval was read for (step 14), so the lock never certifies a design
+          other than the one approved; as approver the caller on a human's lock, else the approver
+          the approval answered, and the agent's label as via when an agent runs it
+        type: call
+        targetComponent: hosted_lock
+        targetMethod: execute
+      - stepNumber: 16
+        description: Settle the project's review notices without letting a failure fail the lock
+        type: try
+        endStep: 18
+        catches:
+          - error: settle failure
+            step: 19
+      - stepNumber: 17
+        description: >-
+          Settle the project's review notices: the design is locked, so no inbox keeps saying it
+          waits
+        type: call
+        targetComponent: review_notice_orchestrator
+        targetMethod: settle
+      - stepNumber: 18
+        description: 'Settled: continue and skip the settle-failure handler'
+        type: jump
+        toStep: 20
+      - stepNumber: 19
+        description: Record the settle failure as a server diagnostic and continue
+        type: local
+      - stepNumber: 20
+        description: >-
+          Build a completed ProjectActionOutcome (action project:lock) carrying the lock record of
+          the HostedLockOutcome the lock answered
+        type: local
+      - stepNumber: 21
+        description: Append a redacted audit event without letting a failure fail the action
+        type: try
+        endStep: 23
+        catches:
+          - error: audit append failure
+            step: 24
+      - stepNumber: 22
+        description: >-
+          Append the redacted project-lifecycle audit event (security level) naming the approver
+          and, for an agent's lock, the label it ran under
+        type: call
+        targetComponent: audit_repository
+        targetMethod: append
+      - stepNumber: 23
+        description: On a successful append, continue to the return and skip the audit-failure handler
+        type: jump
+        toStep: 25
+      - stepNumber: 24
+        description: Record the audit append failure as a server diagnostic and continue
+        type: local
+      - stepNumber: 25
+        description: Return the completed project action outcome
+        type: return
+        outcome: the project action outcome
+  - name: readiness
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: Resolve the caller's project:read permission over the project
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: If the effective value is not yes, deny
+        type: branch
+        condition: the effective project:read value is not yes
+        onTrueStep: 4
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Reject the read
+        type: throw
+        error: Forbidden — reading the lock readiness requires project:read over the project
+      - stepNumber: 5
+        description: Resolve the project's own root and bind it for the host-core read that follows
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 6
+        description: >-
+          Read, and while the design is not ready, its review series has not stopped while the
+          latest agent review asks for changes (only a human can say how to go on then, so the wait
+          answers at once), and the timeout (none asked: one read) has not elapsed, read again
+        type: loop
+        condition: >-
+          the design is not ready, its series has not stopped on changes, and the timeout has not
+          elapsed
+        loopKind: doWhile
+        endStep: 17
+      - stepNumber: 7
+        description: Wait a short interval (not on the first pass)
+        type: local
+      - stepNumber: 8
+        description: >-
+          Capture the approval identity of the design as it stands now: it moves with every change,
+          and a review is bound to one
+        type: call
+        targetComponent: hosted_lock
+        targetMethod: identity
+      - stepNumber: 9
+        description: Read the approval settings hosted for the project, as they stand now
+        type: call
+        targetComponent: approval_policy_orchestrator
+        targetMethod: settings
+      - stepNumber: 10
+        description: >-
+          Read the lock readiness of that identity under those settings, the session when given
+          reported against a review it recorded
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: lockReadiness
+      - stepNumber: 11
+        description: >-
+          Write each missing piece and the locked line of that readiness in its hosted form, through
+          the mapping the hosted status uses too: the core names the local CLI and the dev page; on
+          the hosted server a design is approved, its findings ignored and its settings changed on
+          the project's review page, and an approver's own lock is their approval
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: hostedRoutes
+      - stepNumber: 12
+        description: >-
+          Does the call wait (a timeout above 0), and is its notice still open? A call's notice is
+          done once a raise answered a notice (a new one, or one kept earlier) or failed: a raise
+          that answered none (nothing waits for a human yet, say while the agent review is still
+          owed) leaves it open, so a later pass of the same call raises the notice the moment the
+          human holds the next step; a failure closes it, so a broken notice store costs one
+          diagnostic per call, never one per poll
+        type: branch
+        condition: the call waits and its notice is still open
+        onFalseStep: 17
+      - stepNumber: 13
+        description: Raise the notice without letting a failure fail the wait
+        type: try
+        endStep: 15
+        catches:
+          - error: notice failure
+            step: 16
+      - stepNumber: 14
+        description: >-
+          Raise the review notice the readiness calls for (the human's approval the one piece
+          missing, or a stopped series), with the caller and, as the agent label, the caller's token
+          label when it calls with an API key (a web session names none): none when nothing waits
+          for a human; the notice service raises each once per project, identity and kind, and its
+          webhook never fails the wait
+        type: call
+        targetComponent: review_notice_orchestrator
+        targetMethod: raise
+      - stepNumber: 15
+        description: 'Raised (or none called for): continue to the end of this pass and skip the failure handler'
+        type: jump
+        toStep: 17
+      - stepNumber: 16
+        description: >-
+          Record the notice failure as a server diagnostic; the wait goes on and answers the
+          readiness as ever
+        type: local
+      - stepNumber: 17
+        label: pass-end
+        description: >-
+          End of this pass: the loop's condition decides whether to read again (a notice already
+          raised skips to here, keeping the wait going)
+        type: local
+      - stepNumber: 18
+        description: >-
+          Return the latest readiness: ready, or naming what is still missing when the timeout
+          elapsed first or the review series stopped
+        type: return
+        outcome: the lock readiness
+  - name: cloneProject
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential; any authenticated principal may attempt a clone
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: >-
+          Validate the ProjectCloneRequest structurally: the id in the project-id grammar, the
+          source id and the required ownerUnitId named, a non-blank language when one is given
+        type: local
+      - stepNumber: 3
+        description: List the hosted projects, to reject an id that already exists
+        type: call
+        targetComponent: project_repository
+        targetMethod: list
+      - stepNumber: 4
+        description: Is the requested id already a hosted record?
+        type: branch
+        condition: a hosted record already has the requested id
+        onTrueStep: 5
+        onFalseStep: 6
+      - stepNumber: 5
+        description: Reject an id already in use
+        type: throw
+        error: a project with this id already exists
+      - stepNumber: 6
+        description: Resolve the caller's project:read permission over the source record
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 7
+        description: Is the source unknown or unreadable to the caller?
+        type: branch
+        condition: the source is not a registered record, or project:read over it is not yes
+        onTrueStep: 8
+        onFalseStep: 9
+      - stepNumber: 8
+        description: Refuse with one message for an unknown and an unreadable source alike
+        type: throw
+        error: Forbidden — no readable project to clone
+      - stepNumber: 9
+        description: >-
+          Evaluate the clone against the active instance pack policy via the policy orchestrator's
+          pre-authorized evaluation (the source's packs); its warn-mode messages are kept for a
+          pending request's summary
+        type: call
+        targetComponent: project_policy_orchestrator
+        targetMethod: evaluateCloneRequest
+      - stepNumber: 10
+        description: >-
+          If an enforcing policy (block) reports the clone non-compliant, reject it before it runs
+          or files a request
+        type: branch
+        condition: the active policy enforces (block) and the evaluation is non-compliant
+        onTrueStep: 11
+        onFalseStep: 12
+      - stepNumber: 11
+        description: Reject the non-compliant clone
+        type: throw
+        error: policy violation — project clone rejected under the active pack policy
+      - stepNumber: 12
+        description: Resolve the caller's project:create permission over the request's required owner unit
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 13
+        description: 'Branch on the resolved value: yes executes, no forbids, approval requests'
+        type: switch
+        'on': the resolved effective permission value
+        cases:
+          - value: 'yes'
+            step: 14
+          - value: 'no'
+            step: 17
+        defaultStep: 18
+      - stepNumber: 14
+        description: >-
+          Authorized: clone now via the policy orchestrator's pre-authorized executeApprovedClone,
+          the caller as the placing subject
+        type: call
+        targetComponent: project_policy_orchestrator
+        targetMethod: executeApprovedClone
+      - stepNumber: 15
+        description: >-
+          Build a completed ProjectActionOutcome (action project:clone) carrying the
+          HostedCloneResult as `clone`
+        type: local
+      - stepNumber: 16
+        description: Executed — continue to auditing
+        type: jump
+        toStep: 21
+      - stepNumber: 17
+        description: Reject the clone
+        type: throw
+        error: Forbidden — caller may not create a project here
+      - stepNumber: 18
+        description: >-
+          Approval required: build a pending project:clone ApprovalRequest with no projectId, so
+          only an instance admin decides it as for an init: its redacted summary names the source
+          and the new id and carries the warn-mode policy findings, so the decider sees them, as an
+          init request carries its own; the request is its payload
+        type: local
+      - stepNumber: 19
+        description: Create the pending approval request
+        type: call
+        targetComponent: approval_repository
+        targetMethod: create
+      - stepNumber: 20
+        description: Build a pending-approval ProjectActionOutcome carrying the created request
+        type: local
+      - stepNumber: 21
+        description: Append a redacted audit event without letting a failure fail the action
+        type: try
+        endStep: 23
+        catches:
+          - error: audit append failure
+            step: 24
+      - stepNumber: 22
+        description: Append the redacted project-lifecycle audit event (info level)
+        type: call
+        targetComponent: audit_repository
+        targetMethod: append
+      - stepNumber: 23
+        description: On a successful append, continue to the return and skip the audit-failure handler
+        type: jump
+        toStep: 25
+      - stepNumber: 24
+        description: Record the audit append failure as a server diagnostic and continue
+        type: local
+      - stepNumber: 25
+        description: Return the project action outcome
+        type: return
+        outcome: the project action outcome
+  - name: promoteStage
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: Resolve the caller's stage:promote permission over the project's own record
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: May the caller promote?
+        type: branch
+        condition: stage:promote over the project does not resolve yes
+        onFalseStep: 5
+      - stepNumber: 4
+        description: >-
+          Refuse, executing nothing, naming where stage:promote was decided (`approval` included: a
+          promotion runs no approval request)
+        type: throw
+        error: >-
+          Forbidden — caller may not promote this project's stages: it needs stage:promote over it
+          (decided at <the rung that decided it>)
+      - stepNumber: 5
+        label: members
+        description: >-
+          Authorize the family with stage:promote as the permission, before anything of it is read
+          or locked: a member record promoted alone refuses (naming its parent only when the caller
+          may promote or read it), and every project member the promotion may move, at every depth,
+          needs stage:promote over its record (named or counted by the naming rule); answers the
+          members authorized, each with its alias, project id, record and parentRecordId
+        type: call
+        targetComponent: project_lifecycle_orchestrator
+        targetMethod: authorizeFamily
+      - stepNumber: 6
+        label: decide
+        description: >-
+          Resolve the caller's approval:decide over the project: without an agent label, a decider
+          promotes as the human approver
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 7
+        description: 'Read the project''s hosted approval settings: the approver they name'
+        type: call
+        targetComponent: approval_policy_orchestrator
+        targetMethod: settings
+      - stepNumber: 8
+        description: >-
+          Build the PromotionRun: the stage, the version, the reason, dryRun, the caller's
+          authenticated subject as promoter; as via the agent label when one was passed, else, when
+          approval:decide does not resolve yes, the caller's token label (it counts as an agent);
+          requireHuman when the settings name a human approver; no search
+        type: local
+      - stepNumber: 9
+        description: >-
+          Promote through the pre-authorized hosted promotion, handing it the members just
+          authorized
+        type: call
+        targetComponent: hosted_promotion
+        targetMethod: promote
+      - stepNumber: 10
+        description: >-
+          For each hosted record the impacts read, the project's and each member's: each consumer
+          they name, broken or not, and each record they searched
+        type: loop
+        loopKind: forEach
+        over: >-
+          every hosted record the outcome's impacts name (the project's and each member's): each
+          consumer, broken or not, and each searched record id
+        endStep: 12
+      - stepNumber: 11
+        description: Resolve the caller's project:read over the consumer's record
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 12
+        label: named
+        description: >-
+          A record the caller may not read is taken out of the answer (its consumer entry, its
+          searched id, and its share of the impact note's count) and counted ("and N projects you
+          cannot read"), the impact recording how many consumers and how many broken consumers it
+          left out (hiddenConsumers, hiddenBroken) so a reader needs no note text to know how many
+          break; a readable one stays named, in the impacts and in the refusal's broken-consumer
+          lists alike. Member entries exist only for declarations: an entry for a declared member
+          outside the authorized members (the gate's answer that the family differs from what was
+          authorized) is taken out of the members, by its project id against the authorized set,
+          never by reading the refusal text: the gate already left it out of the text and counted
+          it, and a project id no declaration stands for is never an entry and is already counted in
+          the text, never named, as the gate words a hosted run's refusal (the run names its
+          authorized members). Every other entry stays named. The answer never tells how many
+          projects the server hosts
+        type: local
+      - stepNumber: 13
+        description: Was any store written?
+        type: branch
+        condition: the outcome's promotion or a member's promotion wrote
+        onFalseStep: 18
+      - stepNumber: 14
+        description: Append a redacted audit event without letting a failure fail the promotion
+        type: try
+        endStep: 16
+        catches:
+          - error: audit append failure
+            step: 17
+      - stepNumber: 15
+        description: >-
+          Append the security-level stage audit event: stage.promoted, or stage.reverted when the
+          request names a version to put back, with the promoter, the agent label, the stage, the
+          version it holds now and the one it replaced, and the override reason, and for each member
+          that moved its alias, record, version and the one it replaced
+        type: call
+        targetComponent: audit_repository
+        targetMethod: append
+      - stepNumber: 16
+        description: On a successful append, continue to the answer
+        type: jump
+        toStep: 18
+      - stepNumber: 17
+        label: auditFailed
+        description: Record the audit append failure as a server diagnostic and continue
+        type: local
+      - stepNumber: 18
+        label: answer
+        description: Answer the PromotionOutcome
+        type: return
+        outcome: PromotionOutcome
+  - name: stageVersions
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: Resolve the caller's project:read over the project
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: May the caller read it?
+        type: branch
+        condition: project:read does not resolve yes
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Refuse, naming where project:read was decided
+        type: throw
+        error: Forbidden — caller may not read this project
+      - stepNumber: 5
+        label: read
+        description: Read every stage with what it holds and its versions
+        type: call
+        targetComponent: hosted_promotion
+        targetMethod: versions
+      - stepNumber: 6
+        description: Answer them
+        type: return
+        outcome: StageHolding[]
+  - name: pruneStage
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: Resolve the caller's stage:promote over the project's own record
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: May the caller prune?
+        type: branch
+        condition: stage:promote does not resolve yes
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Refuse, executing nothing, naming where stage:promote was decided
+        type: throw
+        error: 'Forbidden — caller may not prune this project''s stages: it needs stage:promote over it'
+      - stepNumber: 5
+        label: prune
+        description: Remove the versions through the pre-authorized hosted promotion
+        type: call
+        targetComponent: hosted_promotion
+        targetMethod: prune
+      - stepNumber: 6
+        description: Append a redacted audit event without letting a failure fail the prune
+        type: try
+        endStep: 8
+        catches:
+          - error: audit append failure
+            step: 9
+      - stepNumber: 7
+        description: >-
+          Append the security-level stage-prune audit event: the caller, the stage and the numbers
+          removed
+        type: call
+        targetComponent: audit_repository
+        targetMethod: append
+      - stepNumber: 8
+        description: On a successful append, continue to the answer
+        type: jump
+        toStep: 10
+      - stepNumber: 9
+        label: auditFailed
+        description: Record the audit append failure as a server diagnostic and continue
+        type: local
+      - stepNumber: 10
+        label: answer
+        description: Answer the numbers removed
+        type: return
+        outcome: list<int>
+  - name: importStageVersion
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: Resolve the caller's stage:promote over the project's own record
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: May the caller import?
+        type: branch
+        condition: stage:promote does not resolve yes
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Refuse, executing nothing, naming where stage:promote was decided
+        type: throw
+        error: >-
+          Forbidden — caller may not import this project's stage versions: it needs stage:promote
+          over it
+      - stepNumber: 5
+        label: import
+        description: >-
+          Put the version back through the pre-authorized hosted promotion (its refusals rise
+          unchanged)
+        type: call
+        targetComponent: hosted_promotion
+        targetMethod: unpackVersion
+      - stepNumber: 6
+        description: Append a redacted audit event without letting a failure fail the import
+        type: try
+        endStep: 8
+        catches:
+          - error: audit append failure
+            step: 9
+      - stepNumber: 7
+        description: 'Append the security-level stage.imported audit event: the caller, the stage and the number'
+        type: call
+        targetComponent: audit_repository
+        targetMethod: append
+      - stepNumber: 8
+        description: On a successful append, continue to the answer
+        type: jump
+        toStep: 10
+      - stepNumber: 9
+        label: auditFailed
+        description: Record the audit append failure as a server diagnostic and continue
+        type: local
+      - stepNumber: 10
+        label: answer
+        description: Answer the version's record
+        type: return
+        outcome: StageVersion
+  - name: authorizeFamily
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read every hosted record, for the project's own: whether another record is its parent (a
+          member record)
+        type: call
+        targetComponent: project_repository
+        targetMethod: list
+      - stepNumber: 2
+        description: A member record?
+        type: branch
+        condition: another record is the project's parent
+        onFalseStep: 5
+      - stepNumber: 3
+        description: >-
+          Resolve the caller's project:read, then the permission, over the parent's record: whether
+          the refusal may name it
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 4
+        description: >-
+          Refuse before anything is read or locked: a contained member moves only with its root,
+          naming the parent record (act on it, the root of its family) when either resolved yes, and
+          otherwise saying only that the project is a member record (act on the root of its family)
+        type: throw
+        error: a contained member moves only with its root
+      - stepNumber: 5
+        label: members
+        description: >-
+          Read the project members the action covers with the project, at every depth of its family
+          subtree, each as its alias, project id, the record holding it and its parent's record
+          (parentRecordId); a family holding a git-source or `../` member refuses there
+        type: call
+        targetComponent: hosted_promotion
+        targetMethod: members
+      - stepNumber: 6
+        description: For each member of the subtree
+        type: loop
+        loopKind: forEach
+        over: every project member of the project's family subtree
+        endStep: 8
+      - stepNumber: 7
+        description: >-
+          Resolve the caller's permission (stage:promote, project:read or project:write, as the
+          action asks) over the member's own record: every project the action covers, at every
+          depth, needs it
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 8
+        description: >-
+          For a member with a parentRecordId (one below a direct member, a `hosted:` member a deeper
+          project declares included) whose own permission did not resolve yes, resolve the caller's
+          project:read over its parent's record (parentRecordId): its alias is its parent's
+          configuration, which the caller may name when it holds the permission over that record
+          (resolved at this loop for the parent) or may read it; a direct member (no parentRecordId)
+          is the acted-on project's own configuration
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 9
+        description: May the caller act on every member?
+        type: branch
+        condition: the permission over a member's record does not resolve yes
+        onFalseStep: 11
+      - stepNumber: 10
+        description: >-
+          Refuse, executing nothing: name each such member by its alias when it has no
+          parentRecordId or the caller may act on or read the record it names (the permission or
+          project:read over it resolved yes), and count the others ("and N member projects you
+          cannot read"); acting on the project acts on its whole family subtree with it
+        type: throw
+        error: >-
+          Forbidden — caller may not act on the members this <action> covers: it needs <permission>
+          over each (<aliases>, and N member projects you cannot read)
+      - stepNumber: 11
+        description: Answer the members, every one authorized
+        type: return
+        outcome: list<HostedStageMember>
+  - name: checkpoint
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: >-
+          Resolve the caller's permission over the project's own record: project:read to list,
+          project:write to take or remove
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: May the caller?
+        type: branch
+        condition: the permission does not resolve yes
+        onFalseStep: 5
+      - stepNumber: 4
+        description: >-
+          Refuse, executing nothing, naming the permission and where it was decided (`approval`
+          included: a checkpoint runs no approval request)
+        type: throw
+        error: >-
+          Forbidden — caller may not <list|take|remove> this project's checkpoints: it needs
+          <project:read|project:write> over it
+      - stepNumber: 5
+        description: Which action?
+        type: switch
+        'on': the action
+        cases:
+          - value: list
+            step: 6
+          - value: remove
+            step: 8
+        defaultStep: 10
+      - stepNumber: 6
+        description: Read the project's checkpoints
+        type: call
+        targetComponent: hosted_dev_history
+        targetMethod: checkpoints
+      - stepNumber: 7
+        description: Continue to the member entries the caller may read
+        type: jump
+        toStep: 16
+      - stepNumber: 8
+        label: remove
+        description: >-
+          Remove the named checkpoint (a missing name refuses), with who removes it the label of the
+          caller subject's approver identity (PrincipalSubject.approver, ApproverIdentity.label),
+          and as via the agent label the call names, else the caller's token label when it calls
+          with an API key (a web session names neither: no via, a human removed it)
+        type: call
+        targetComponent: hosted_dev_history
+        targetMethod: remove
+      - stepNumber: 9
+        description: Continue to the audit
+        type: jump
+        toStep: 12
+      - stepNumber: 10
+        label: take
+        description: >-
+          Authorize the family with project:read as the permission, before anything of it is read or
+          locked: a member record taking one alone refuses, and every project member of the family
+          subtree needs project:read over its record (named or counted by the naming rule); answers
+          the members authorized
+        type: call
+        targetComponent: project_lifecycle_orchestrator
+        targetMethod: authorizeFamily
+      - stepNumber: 11
+        description: >-
+          Take the checkpoint with the members authorized, with who takes it the label of the caller
+          subject's approver identity (PrincipalSubject.approver, ApproverIdentity.label), and as
+          via the agent label the call names, else the caller's token label when it calls with an
+          API key (a web session names neither: no via, a human took it)
+        type: call
+        targetComponent: hosted_dev_history
+        targetMethod: take
+      - stepNumber: 12
+        label: audit
+        description: Append a redacted audit event without letting a failure fail the action
+        type: try
+        endStep: 14
+        catches:
+          - error: audit append failure
+            step: 15
+      - stepNumber: 13
+        description: >-
+          Append the security-level audit event: checkpoint.taken (the checkpoint's name, kept, the
+          names the cap dropped, the members it holds by alias and record) or checkpoint.removed
+          (its name), with the caller and the via when there is one
+        type: call
+        targetComponent: audit_repository
+        targetMethod: append
+      - stepNumber: 14
+        description: On a successful append, continue to the member entries the caller may read
+        type: jump
+        toStep: 16
+      - stepNumber: 15
+        label: auditFailed
+        description: Record the audit append failure as a server diagnostic and continue
+        type: local
+      - stepNumber: 16
+        label: redact
+        description: For each member entry of each checkpoint the answer carries
+        type: loop
+        loopKind: forEach
+        over: >-
+          every member entry (a project other than the project's own) of every checkpoint the answer
+          carries: listed, taken or removed
+        endStep: 17
+      - stepNumber: 17
+        description: >-
+          Resolve the caller's project:read over the member record of the family subtree holding
+          that project id (a project id no member record of the family holds now is unreadable)
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 18
+        description: >-
+          Leave out each member entry the caller may not read (its project id, alias, digest and
+          archive) and count them on its checkpoint (hiddenProjects), as a promotion's answer leaves
+          out what the caller cannot read; the project's own entry and every readable one stay
+        type: local
+      - stepNumber: 19
+        label: answer
+        description: >-
+          Answer the CheckpointAnswer: the checkpoints listed, the checkpoint taken with the names
+          dropped, or the checkpoint removed
+        type: return
+        outcome: CheckpointAnswer
+  - name: resetDev
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: Resolve the caller's project:write over the project's own record
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: May the caller reset it?
+        type: branch
+        condition: project:write does not resolve yes
+        onFalseStep: 5
+      - stepNumber: 4
+        description: >-
+          Refuse, executing nothing, naming where project:write was decided (`approval` included: a
+          reset runs no approval request)
+        type: throw
+        error: 'Forbidden — caller may not reset this project''s dev: it needs project:write over it'
+      - stepNumber: 5
+        description: >-
+          Authorize the family with project:write as the permission, before anything of it is read
+          or locked: a member record reset alone refuses, and every project member of the family
+          subtree needs project:write over its record (named or counted by the naming rule); answers
+          the members authorized
+        type: call
+        targetComponent: project_lifecycle_orchestrator
+        targetMethod: authorizeFamily
+      - stepNumber: 6
+        description: >-
+          Build the ResetRequest: the source, discard, dryRun, as who resets the label of the caller
+          subject's approver identity (PrincipalSubject.approver, ApproverIdentity.label), and as
+          via the agent label the call names, else the caller's token label when it calls with an
+          API key (a web session names neither: no via, a human reset it)
+        type: local
+      - stepNumber: 7
+        description: >-
+          Reset through the pre-authorized hosted dev history, handing it the members just
+          authorized
+        type: call
+        targetComponent: hosted_dev_history
+        targetMethod: reset
+      - stepNumber: 8
+        description: Was dev written?
+        type: branch
+        condition: the outcome wrote
+        onFalseStep: 13
+      - stepNumber: 9
+        description: Append a redacted audit event without letting a failure fail the reset
+        type: try
+        endStep: 11
+        catches:
+          - error: audit append failure
+            step: 12
+      - stepNumber: 10
+        description: >-
+          Append the security-level dev.reset audit event: the caller, the via when there is one,
+          the source, whether changes no checkpoint held were discarded, and each member reset with
+          it by alias, record and what it was reset to
+        type: call
+        targetComponent: audit_repository
+        targetMethod: append
+      - stepNumber: 11
+        description: On a successful append, continue to the answer
+        type: jump
+        toStep: 13
+      - stepNumber: 12
+        label: auditFailed
+        description: Record the audit append failure as a server diagnostic and continue
+        type: local
+      - stepNumber: 13
+        label: answer
+        description: Answer the ResetOutcome
+        type: return
+        outcome: ResetOutcome
+  - name: ruleFindings
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: >-
+          Resolve the caller's approval:decide permission over the project's own record: ignoring a
+          finding is deciding, never the right to edit
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: If the effective value is not yes, deny
+        type: branch
+        condition: the effective approval:decide value is not yes
+        onTrueStep: 4
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Reject the ruling
+        type: throw
+        error: Forbidden — ignoring a review finding requires approval:decide over the project
+      - stepNumber: 5
+        description: Read the approval settings hosted for the project
+        type: call
+        targetComponent: approval_policy_orchestrator
+        targetMethod: settings
+      - stepNumber: 6
+        description: Resolve the project's own root and bind it for the host-core calls that follow
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 7
+        description: >-
+          Capture the approval identity of the design as it stands: only the agent review of this
+          identity is ruled on
+        type: call
+        targetComponent: hosted_lock
+        targetMethod: identity
+      - stepNumber: 8
+        description: >-
+          Set or (with undo) clear the rulings of the findings named on the agent review recorded at
+          reviewedAt (the one the page showed), the ruler the caller's authenticated subject's
+          approver() with source hosted, under the hosted settings; the core review refuses, writing
+          nothing, with no agent review, one of an earlier design or one a newer review replaced, or
+          a position it does not hold
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: ruleFindings
+      - stepNumber: 9
+        description: Append a redacted audit event without letting a failure fail the ruling
+        type: try
+        endStep: 11
+        catches:
+          - error: audit append failure
+            step: 12
+      - stepNumber: 10
+        description: >-
+          Append the redacted review.findings.ruled audit event (security level) naming the project,
+          the identity, the finding positions, ignored or restored, and the ruler
+        type: call
+        targetComponent: audit_repository
+        targetMethod: append
+      - stepNumber: 11
+        description: On a successful append, continue to the return and skip the audit-failure handler
+        type: jump
+        toStep: 13
+      - stepNumber: 12
+        description: Record the audit append failure as a server diagnostic and continue
+        type: local
+      - stepNumber: 13
+        description: Return the review as now stored, its verdict derived against the project's review gate
+        type: return
+        outcome: the design review with its rulings
+lint:
+  allow: []
+status: complete
+createdAt: '2026-07-16T00:10:14.534Z'
+updatedAt: '2026-12-24T02:04:14.586Z'

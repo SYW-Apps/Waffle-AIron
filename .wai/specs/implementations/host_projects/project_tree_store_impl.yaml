@@ -1,0 +1,54 @@
+id: project_tree_store_impl
+name: Project Tree Store Implementation
+description: >-
+  Read-through reads of the hosted projects' trees, in a module of its own
+  (src/server/project-tree-store.ts) so the project index reaches them through a real import edge:
+  existence through the file adapter, the containment guard, configuration and subsystem specs
+  through the host core adapter, the raw project.yaml through the shared YAML helper.
+contract: iproject_tree_store
+sourcePath: src/server/project-tree-store.ts
+methods:
+  - name: exists
+    narrative: []
+    intent: Answers whether anything is on disk at the path.
+    calls:
+      - files_adapter.exists
+    symbol: exists
+  - name: containedPath
+    narrative: []
+    intent: >-
+      Resolves the member path under the root through the host core adapter's containment guard and
+      answers the folder; an escaping path throws, the guard's message kept.
+    calls:
+      - host_core_adapter.resolveContainedProjectPath
+    symbol: containedPath
+  - name: configAt
+    narrative: []
+    intent: >-
+      Binds the root for the read and loads its project configuration through the host core adapter;
+      null when there is none, a read or schema failure propagating with its message.
+    calls:
+      - host_core_adapter.loadProjectConfig
+    symbol: configAt
+  - name: rawConfig
+    narrative: []
+    intent: >-
+      Reads the root's .wai/project.yaml when the file is there (files_adapter.exists) and parses it
+      through the project's shared YAML helper (src/utils/yaml.ts readYamlFile — shared
+      infrastructure below the stores, no modelled component; it reads the file through the file
+      adapter), answering it when it is a mapping; an absent file, a read or parse failure, or a
+      document that is no mapping is null.
+    calls:
+      - files_adapter.exists
+    symbol: rawConfig
+  - name: subsystemsAt
+    narrative: []
+    intent: >-
+      Binds the folder for the read, loads its subsystem specs through the host core adapter and
+      answers each key that carries no namespace (no `::`).
+    calls:
+      - host_core_adapter.loadSubsystemSpecs
+    symbol: subsystemsAt
+status: complete
+createdAt: '2026-12-23T18:43:05.021Z'
+updatedAt: '2026-12-23T18:43:38.617Z'

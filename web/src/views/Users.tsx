@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import { get, post } from '../api';
+import { CopyId } from '../components/CopyId';
+import { useProviderNames } from '../providerNames';
 import {
   AsyncButton,
   AsyncView,
@@ -18,6 +20,8 @@ import {
 import {
   CAPABILITIES,
   PERMISSION_VALUES,
+  isApiKeyPrincipal,
+  issuerLabel,
   userLabel,
   type Capability,
   type HostedUserRecord,
@@ -253,6 +257,7 @@ function PermValueBadge(props: { value: PermissionValue }) {
 
 function AccessModal(props: {
   user: HostedUserRecord;
+  providerNames: Record<string, string>;
   roles: Role[];
   scopes: Scope[];
   onClose: () => void;
@@ -260,7 +265,7 @@ function AccessModal(props: {
 }) {
   const [tab, setTab] = useState('roles');
   return (
-    <Modal wide title={`Access · ${userLabel(props.user)}`} onClose={props.onClose} footer={<Button onClick={props.onClose}>Done</Button>}>
+    <Modal wide title={`Access · ${userLabel(props.user, props.providerNames)}`} onClose={props.onClose} footer={<Button onClick={props.onClose}>Done</Button>}>
       <Tabs
         idBase="user-access"
         label="Access"
@@ -290,6 +295,7 @@ export function Users() {
   const roles = useAsync<{ roles: Role[] }>(() => get('/web/admin/roles'), [], ['roles']);
   const units = useAsync<{ units: OrganizationUnitRecord[] }>(() => get('/web/admin/org/units'), []);
   const projects = useAsync<{ projects: ProjectRecord[] }>(() => get('/web/projects'), []);
+  const providerNames = useProviderNames();
   const [editingId, setEditingId] = useState<string | null>(null);
   // Derive the edited user from the live list so a role/permission change (which
   // reloads users) is reflected in the open modal instead of showing stale data.
@@ -304,7 +310,7 @@ export function Users() {
 
   async function setStatus(u: HostedUserRecord, status: string) {
     await post('/web/admin/users/status', { userId: u.id, status });
-    toast.ok(`${userLabel(u)} → ${status}`);
+    toast.ok(`${userLabel(u, providerNames)} → ${status}`);
     users.reload();
   }
 
@@ -332,9 +338,15 @@ export function Users() {
                 header: 'User',
                 cell: (u) => (
                   <div className="cell-stack">
-                    <strong>{userLabel(u)}</strong>
-                    {u.email && <span className="hint">{u.email}</span>}
-                    <code className="subtle">{u.subject?.issuer}:{u.subject?.kind}</code>
+                    <strong>{userLabel(u, providerNames)}</strong>
+                    {u.email && (u.displayName?.trim() || u.subject?.displayName?.trim()) && (
+                      <span className="hint">{u.email}</span>
+                    )}
+                    <span className="hint">
+                      {issuerLabel(u.subject?.issuer, providerNames)}
+                      {u.subject?.kind && u.subject.kind !== 'human' ? ` · ${u.subject.kind}` : ''}
+                    </span>
+                    <CopyId id={u.subject?.userId ?? u.id} />
                   </div>
                 ),
               },
@@ -343,7 +355,7 @@ export function Users() {
                 header: 'Status',
                 cell: (u) =>
                   u.noRecord ? (
-                    <Badge tone="warn">no user record</Badge>
+                    <Badge tone="warn">{isApiKeyPrincipal(u) ? 'API key — no user record' : 'no user record'}</Badge>
                   ) : (
                     <Badge tone={u.status === 'active' ? 'ok' : 'neutral'}>{u.status}</Badge>
                   ),
@@ -379,7 +391,7 @@ export function Users() {
                       <ConfirmButton
                         label="Deactivate"
                         title="Deactivate user"
-                        message={`Deactivate ${userLabel(u)}? They keep their audit history but can no longer act.`}
+                        message={`Deactivate ${userLabel(u, providerNames)}? They keep their audit history but can no longer act.`}
                         confirmLabel="Deactivate"
                         action={() => setStatus(u, 'inactive')}
                         onError={toast.bad}
@@ -400,6 +412,7 @@ export function Users() {
       {editing && (
         <AccessModal
           user={editing}
+          providerNames={providerNames}
           roles={roleList}
           scopes={scopes}
           onClose={() => setEditingId(null)}

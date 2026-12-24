@@ -32,8 +32,9 @@ methods:
       command: wairon lock-check
   - name: lock
     description: >-
-      `wairon lock`: validate as complete, freeze and regenerate (the hosted lock in an attached
-      checkout).
+      `wairon lock`: validate as complete, approve and freeze, and regenerate (the hosted lock in an
+      attached checkout). The human's own one-step path; an agent locks through sdd_lock, which runs
+      it with --via.
     signatureFrom: cli_runner.runLock
     endpoint:
       transport: CLI
@@ -284,7 +285,9 @@ methods:
       transport: CLI
       command: wairon member add <alias> <source>
   - name: memberUpdate
-    description: '`wairon member update <alias>`: move a git member''s pinned commit.'
+    description: >-
+      `wairon member update <alias>`: move a git member's pinned commit, or with --description set a
+      member's description.
     signatureFrom: cli_runner.runMemberUpdate
     endpoint:
       transport: CLI
@@ -482,6 +485,108 @@ methods:
     endpoint:
       transport: CLI
       command: wairon host user <action>
+  - name: review
+    description: >-
+      `wairon review [approve | ignore <n...> --review <at> [--reason <text>] [--undo]]`: show what
+      changed since the human last approved and the agent review's findings with its recorded time,
+      approve the design as it stands so the agent can lock it, or ignore (or restore) findings of
+      the agent review recorded at --review.
+    signatureFrom: cli_runner.runReview
+    endpoint:
+      transport: CLI
+      command: wairon review
+  - name: approval
+    description: >-
+      `wairon approval`: show or change who approves before an agent may lock, whether an agent
+      review comes first, the review gate (--review-gate), the review round cap (--review-rounds),
+      and the desktop notification of a waiting agent (--notify).
+    signatureFrom: cli_runner.runApproval
+    endpoint:
+      transport: CLI
+      command: wairon approval
+  - name: clone
+    description: >-
+      `wairon clone <destination> --id <id> [--depth interfaces|implementations] [--language
+      <language>] [--keep-linkage] [--report]`: make a new project from this project's design,
+      optionally realized in another language.
+    signatureFrom: cli_runner.runClone
+    endpoint:
+      transport: CLI
+      command: wairon clone <destination>
+  - name: diffOrigin
+    description: >-
+      `wairon origin diff [--source <path>] [--fields]`: how this clone and its source moved since
+      the clone.
+    signatureFrom: cli_runner.runOriginDiff
+    endpoint:
+      transport: CLI
+      command: wairon origin diff
+  - name: stageCheck
+    description: >-
+      `wairon stage check <stage>`: the CI gate on a stage branch — may this commit be (or was it
+      rightly) merged into the stage.
+    signatureFrom: cli_runner.runStageCheck
+    endpoint:
+      transport: CLI
+      command: wairon stage check
+  - name: promote
+    description: >-
+      `wairon promote <stage>`: promote (or with --revert <n> revert) a git-less project's stage;
+      with git it names the pull request and stage check flow instead.
+    signatureFrom: cli_runner.runPromote
+    endpoint:
+      transport: CLI
+      command: wairon promote
+  - name: stageVersions
+    description: '`wairon stage versions`: every stage with the version it holds and its versions.'
+    signatureFrom: cli_runner.runStageVersions
+    endpoint:
+      transport: CLI
+      command: wairon stage versions
+  - name: stagePrune
+    description: '`wairon stage prune <stage> <version...>`: remove git-less versions a stage does not hold.'
+    signatureFrom: cli_runner.runStagePrune
+    endpoint:
+      transport: CLI
+      command: wairon stage prune
+  - name: stageExport
+    description: '`wairon stage export <stage> <version> <file>`: write one git-less version to a file.'
+    signatureFrom: cli_runner.runStageExport
+    endpoint:
+      transport: CLI
+      command: wairon stage export
+  - name: stageImport
+    description: '`wairon stage import <file>`: put an exported version back into its stage''s folder.'
+    signatureFrom: cli_runner.runStageImport
+    endpoint:
+      transport: CLI
+      command: wairon stage import
+  - name: checkpoint
+    description: '`wairon checkpoint [name] [--keep]`: take a checkpoint of dev''s design.'
+    signatureFrom: cli_runner.runCheckpoint
+    endpoint:
+      transport: CLI
+      command: wairon checkpoint
+  - name: checkpointList
+    description: '`wairon checkpoint list`: every checkpoint, newest first.'
+    signatureFrom: cli_runner.runCheckpointList
+    endpoint:
+      transport: CLI
+      command: wairon checkpoint list
+  - name: checkpointRemove
+    description: '`wairon checkpoint remove <name>`: remove one checkpoint.'
+    signatureFrom: cli_runner.runCheckpointRemove
+    endpoint:
+      transport: CLI
+      command: wairon checkpoint remove
+  - name: reset
+    description: >-
+      `wairon reset <checkpoint | stage@version> [--discard] [--dry-run]`: reset dev to a checkpoint
+      or a released version.
+    signatureFrom: cli_runner.runReset
+    endpoint:
+      transport: CLI
+      command: wairon reset
 status: complete
 createdAt: '2026-10-04T18:13:03.017Z'
-updatedAt: '2026-10-30T12:05:44.873Z'
+updatedAt: '2026-12-21T21:22:10.233Z'

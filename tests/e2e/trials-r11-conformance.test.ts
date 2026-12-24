@@ -51,7 +51,7 @@ function reminderTree(files: Record<string, string>): FixtureTree {
         { stepNumber: 2, description: 'Due: send it', type: 'return', outcome: 'sent' },
         { stepNumber: 3, description: 'Not due', type: 'return', outcome: 'skipped' },
       ] }] },
-      { id: 'habit_orchestrator_impl', contract: 'ihabit_orchestrator', sourcePath: 'src/habit_orchestrator.ts', methods: [{ name: 'setReminder', detail: 'intent', intent: 'Validates the reminder setting and keeps it with the habit; an invalid time of day is refused.' }] },
+      { id: 'habit_orchestrator_impl', contract: 'ihabit_orchestrator', sourcePath: 'src/habit_orchestrator.ts', methods: [{ name: 'setReminder', intent: 'Validates the reminder setting and keeps it with the habit; an invalid time of day is refused.' }] },
     ],
     types: [{
       id: 'reminder', kind: 'value-object', subsystem: 'habits', name: 'Reminder', description: 'When a habit reminds.',

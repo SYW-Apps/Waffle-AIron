@@ -1,10 +1,14 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { invalidateSpecCache } from '../../src/core/specs.js';
+import * as portal from '../../src/core/index.js';
+import { setProjectRoot, runWithProjectBinding } from '../../src/utils/fs.js';
+import { parse as parseYaml } from 'yaml';
+import { projectConfigRepositoryAt } from '../../src/config/project-config.js';
 import { loadProjectExtensions } from '../../src/core/extensions.js';
 import { buildServerInstructions } from '../../src/core/instructions.js';
 import { composeAgentBrief } from '../../src/core/agent_resolver.js';
@@ -93,6 +97,11 @@ function textOf(result: unknown): string {
 }
 
 describe('resolvePractices', () => {
+  it('applies family before project, and a project drop removes a family entry', () => {
+    expect(resolvePractices({ family: ['a', 'b'], use: ['!a', 'c'] })).toEqual(['b', 'c']);
+    expect(resolvePractices({ family: ['a'], use: ['a', 'c'] })).toEqual(['a', 'c']);
+  });
+
   it('applies project, subsystem, component, role and session in order; an id adds once and `!id` drops', () => {
     const selection = {
       use: ['lean-scope', 'test-first'],
@@ -169,7 +178,7 @@ describe('practices delivery', () => {
     } finally { proj.cleanup(); }
   });
 
-  it('the server instructions name the project\'s practices and the session tool only when packs declare practices', () => {
+  it('the server instructions name the project\'s practices and the session tool', () => {
     const proj = createTempProject(selection);
     proj.activate();
     try {
@@ -181,7 +190,8 @@ describe('practices delivery', () => {
     const bare = createTempProject(undefined, []);
     bare.activate();
     try {
-      expect(buildServerInstructions()).not.toContain('## Practices');
+      // Only the practice wairon ships is declared, and this project selects none.
+      expect(buildServerInstructions()).toContain('This project selects no practice for itself.');
     } finally { bare.cleanup(); }
   });
 });
@@ -193,7 +203,7 @@ describe('sdd_use_practices', () => {
     try {
       const client = await connect();
       const listed = JSON.parse(textOf(await client.callTool({ name: 'sdd_use_practices', arguments: {} })));
-      expect(listed.available.map((p: { id: string }) => p.id)).toEqual(['test-first', 'lean-scope', 'security-review']);
+      expect(listed.available.map((p: { id: string }) => p.id)).toEqual(['yagni-by-phase', 'test-first', 'lean-scope', 'security-review']);
       expect(listed.project).toEqual(['lean-scope']);
       expect(listed.inForce).toEqual(['lean-scope']);
       expect(listed.remembered).toBe(true);
@@ -220,5 +230,224 @@ describe('sdd_use_practices', () => {
       const after = JSON.parse(textOf(await client.callTool({ name: 'sdd_use_practices', arguments: {} })));
       expect(after.session).toEqual([]);
     } finally { proj.cleanup(); }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Slots: the texts a practice puts into the built-in skills reach a brief where its
+// component resolves them differently from the project, and sdd_get_status where the
+// skill text an agent reads does not carry them.
+// ---------------------------------------------------------------------------
+
+const SLOT_PACK = `name: slotty
+practices:
+  - id: lean-code
+    description: Build only the design.
+    fills:
+      - skill: sdd-implement
+        slot: code-economy
+        mode: replace
+        text: Build exactly the design, nothing else.
+  - id: loud-talk
+    description: Discuss loudly.
+    fills:
+      - skill: sdd-architect
+        slot: discussion
+        mode: append
+        text: Raise your voice for every trade-off.
+`;
+
+const slotProject = (practices?: Record<string, unknown>) => {
+  const proj = createTempProject(practices, ['.wai/packs/craft.yaml', '.wai/packs/slotty.yaml']);
+  proj.writeFile('.wai/packs/slotty.yaml', SLOT_PACK);
+  return proj;
+};
+
+describe('slot overrides in a brief', () => {
+  it('adds nothing where the component resolves the slots as the project does', () => {
+    const proj = slotProject({ use: ['lean-code'] });
+    proj.activate();
+    try {
+      expect(composeAgentBrief('ledger').instructions).not.toContain('For this component');
+      expect(composeAgentBrief('checkout').instructions).not.toContain('For this component');
+    } finally { proj.cleanup(); }
+  });
+
+  it('carries the text a component resolves where it differs from the project level, headed as an override', () => {
+    const proj = slotProject({ components: { ledger: ['lean-code'] } });
+    proj.writeFile('.wai/agents/ledger.md', 'Ledger guidance.');
+    proj.activate();
+    try {
+      const ledger = composeAgentBrief('ledger').instructions;
+      const at = ledger.indexOf('## For this component: slot "code-economy" of sdd-implement');
+      expect(at).toBeGreaterThan(-1);
+      expect(ledger).toContain('takes the place of what the sdd-implement skill holds');
+      expect(ledger).toContain('Build exactly the design, nothing else.');
+      expect(at).toBeLessThan(ledger.indexOf('## Project guidance'));
+      expect(composeAgentBrief('checkout').instructions).not.toContain('For this component');
+    } finally { proj.cleanup(); }
+  });
+
+  it('carries the default where a component drops what the project selects', () => {
+    const proj = slotProject({ use: ['lean-code'], components: { ledger: ['!lean-code'] } });
+    proj.activate();
+    try {
+      const ledger = composeAgentBrief('ledger').instructions;
+      expect(ledger).toContain('## For this component: slot "code-economy" of sdd-implement');
+      expect(ledger).toContain('Write clear code that does what the design says.');
+      expect(ledger).not.toContain('Build exactly the design, nothing else.');
+    } finally { proj.cleanup(); }
+  });
+});
+
+describe('Practices in force in sdd_get_status', () => {
+  it('lists a session pick the installed skills do not carry, whole, in the summary', async () => {
+    const proj = slotProject({ use: ['lean-code'] });
+    proj.activate();
+    try {
+      const client = await connect();
+      // The project-level fill is in the installed skills: nothing to list.
+      expect(textOf(await client.callTool({ name: 'sdd_get_status', arguments: {} }))).not.toContain('Practices in force');
+
+      await client.callTool({ name: 'sdd_use_practices', arguments: { add: ['loud-talk'] } });
+      const status = textOf(await client.callTool({ name: 'sdd_get_status', arguments: {} }));
+      expect(status).toContain('Practices in force');
+      expect(status).toContain('slot "discussion" of sdd-architect');
+      expect(status).toContain('Raise your voice for every trade-off.');
+      expect(status).not.toContain('Build exactly the design, nothing else.');
+
+      await client.callTool({ name: 'sdd_use_practices', arguments: { drop: ['lean-code'] } });
+      const dropped = textOf(await client.callTool({ name: 'sdd_get_status', arguments: {} }));
+      expect(dropped).toContain('slot "code-economy" of sdd-implement');
+      expect(dropped).toContain('Write clear code that does what the design says.');
+    } finally { proj.cleanup(); }
+  });
+});
+
+describe('sdd_configure_project usePractices', () => {
+  it('appends each missing entry to practices.use, creating the section, and moves no approval part', async () => {
+    const proj = createTempProject(undefined, ['.wai/packs/craft.yaml']);
+    proj.activate();
+    try {
+      const client = await connect();
+      const dry = await client.callTool({ name: 'sdd_configure_project', arguments: { usePractices: ['lean-scope'], dryRun: true } });
+      expect(textOf(dry)).toContain('Dry run');
+      const first = await client.callTool({ name: 'sdd_configure_project', arguments: { usePractices: ['lean-scope', 'test-first'] } });
+      expect(textOf(first)).toContain('The change moves nothing the lock approves.');
+      const again = await client.callTool({ name: 'sdd_configure_project', arguments: { usePractices: ['test-first', 'security-review'] } });
+      const after = (again as { structuredContent?: { after?: { practices?: { use?: string[] } } } }).structuredContent?.after;
+      expect(after?.practices?.use).toEqual(['lean-scope', 'test-first', 'security-review']);
+    } finally { proj.cleanup(); }
+  });
+});
+
+describe('practices.family: inherited at load, never written', () => {
+  const stamp = '2026-09-11T10:00:00Z';
+  const dirs: string[] = [];
+  afterEach(() => {
+    setProjectRoot(null);
+    invalidateSpecCache();
+    for (const d of dirs.splice(0)) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* win locks */ } }
+  });
+
+  /** Write a project's configuration at `dir`, with its practices.use and the members it declares. */
+  const writeProject = (dir: string, use: string[] | undefined, members?: Record<string, string>): void => {
+    fs.mkdirSync(path.join(dir, '.wai', 'specs'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.wai', 'project.yaml'), JSON.stringify({
+      schemaVersion: '1.0.0', name: path.basename(dir), projectType: 'backend', rules: {}, createdAt: stamp, updatedAt: stamp,
+      ...(use ? { practices: { use } } : {}),
+      ...(members ? { members } : {}),
+    }));
+  };
+  const familyRoot = (): string => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-family-practices-'));
+    dirs.push(root);
+    return root;
+  };
+  const loadAt = (dir: string) => {
+    invalidateSpecCache();
+    setProjectRoot(dir);
+    return portal.practiceSelection();
+  };
+  const configAt = (dir: string) => {
+    invalidateSpecCache();
+    setProjectRoot(dir);
+    return portal.loadProjectConfig();
+  };
+
+  it('a standalone project reads exactly as its file says: no family list', () => {
+    const root = familyRoot();
+    writeProject(root, ['lean-scope']);
+    expect(loadAt(root)).toEqual({ use: ['lean-scope'] });
+  });
+
+  it.each([['./packages/auth/builtin'], ['packages/auth/builtin']])('a member declared as %s inherits the parent practices.use', (declared) => {
+    const root = familyRoot();
+    writeProject(root, ['lean-scope', 'test-first'], { builtin: declared });
+    const member = path.join(root, 'packages', 'auth', 'builtin');
+    writeProject(member, ['security-review']);
+    const selection = loadAt(member);
+    expect(selection?.family).toEqual(['lean-scope', 'test-first']);
+    expect(selection?.use).toEqual(['security-review']);
+    // Resolved: the family's entries first, then the member's own.
+    expect(resolvePractices(selection ?? undefined)).toEqual(['lean-scope', 'test-first', 'security-review']);
+    // The plain configuration read (what the owner's gate reads) carries no family.
+    expect(configAt(member)?.practices).toEqual({ use: ['security-review'] });
+  });
+
+  it('a member with no practices of its own still inherits', () => {
+    const root = familyRoot();
+    writeProject(root, ['lean-scope'], { core: './core' });
+    writeProject(path.join(root, 'core'), undefined);
+    expect(loadAt(path.join(root, 'core'))).toEqual({ family: ['lean-scope'] });
+  });
+
+  it('a two-level chain collects each project\'s entries outermost first, and a drop in the middle removes one below', () => {
+    const root = familyRoot();
+    writeProject(root, ['x', 'y'], { core: './core' });
+    const core = path.join(root, 'core');
+    writeProject(core, ['!x', 'z'], { transpiler: './transpiler' });
+    const transpiler = path.join(core, 'transpiler');
+    writeProject(transpiler, ['w']);
+    const selection = loadAt(transpiler);
+    expect(selection?.family).toEqual(['x', 'y', '!x', 'z']);
+    expect(resolvePractices(selection ?? undefined)).toEqual(['y', 'z', 'w']);
+    // The middle project sees only the root above it.
+    expect(loadAt(core)?.family).toEqual(['x', 'y']);
+  });
+
+  it('the store never writes practices.family to the member\'s own project.yaml', () => {
+    const root = familyRoot();
+    writeProject(root, ['lean-scope'], { core: './core' });
+    const core = path.join(root, 'core');
+    writeProject(core, ['test-first']);
+    const selection = loadAt(core)!;
+    expect(selection.family).toEqual(['lean-scope']);
+    const config = { ...configAt(core)!, practices: selection };
+    // A write of the loaded configuration (family included) drops the inherited list.
+    const fresh = familyRoot();
+    projectConfigRepositoryAt(fresh).create(config);
+    const stored = parseYaml(fs.readFileSync(path.join(fresh, '.wai', 'project.yaml'), 'utf8')) as { practices?: Record<string, unknown> };
+    expect(stored.practices).toEqual({ use: ['test-first'] });
+  });
+
+  it('a request whose binding denies parent reach inherits nothing, and one bounded at the member reads nothing above it', () => {
+    const root = familyRoot();
+    writeProject(root, ['lean-scope'], { core: './core' });
+    const core = path.join(root, 'core');
+    writeProject(core, ['test-first']);
+    invalidateSpecCache();
+    expect(runWithProjectBinding(core, { topRoot: root, parentReach: false }, () => portal.practiceSelection())).toEqual({ use: ['test-first'] });
+    expect(runWithProjectBinding(core, { topRoot: core, parentReach: true }, () => portal.practiceSelection())).toEqual({ use: ['test-first'] });
+    expect(runWithProjectBinding(core, { topRoot: root, parentReach: true }, () => portal.practiceSelection())).toEqual({ use: ['test-first'], family: ['lean-scope'] });
+  });
+
+  it('a family key written in project.yaml is never read', () => {
+    const root = familyRoot();
+    writeProject(root, undefined);
+    const file = path.join(root, '.wai', 'project.yaml');
+    const written = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
+    fs.writeFileSync(file, JSON.stringify({ ...written, practices: { use: ['a'], family: ['b'] } }));
+    expect(loadAt(root)).toEqual({ use: ['a'] });
   });
 });

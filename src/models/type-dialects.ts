@@ -136,6 +136,8 @@ const typescriptDialect: TypeDialect = {
       'result<T, E> → T, throwing E on failure (result<void, E> → void)',
       "an enum E → type E = 'a' | 'b' (a string-literal union alias)",
       'a named scalar E holding P → type E = P (an alias of the primitive)',
+      'an open value E (holding any) → type E = unknown, or the wire format library’s value type',
+      'a kinded value-object → a union discriminated by its discriminator field (a field with `when` sits on the variants of those kinds only)',
     ];
   },
 };
@@ -276,6 +278,8 @@ const pythonDialect: TypeDialect = {
       'result<T, E> → T, raising E on failure (result<void, E> → None)',
       'an enum E → class E(enum.Enum)',
       'a named scalar E holding P → E = NewType("E", P)',
+      'an open value E (holding any) → E = Any, or the wire format library’s value type',
+      'a kinded value-object → a class per kind (a field with `when` sits on the classes of those kinds only)',
       'a contract (interface) → a typing.Protocol; an entity or value-object → a @dataclass',
       'a parameter is named in snake_case: the contract\'s documentId is document_id in the code',
     ];
@@ -325,6 +329,8 @@ const MAPPING_ONLY_TABLES: ReadonlyMap<string, readonly string[]> = new Map([
     'result<T, E> → Result<T, E> (result<void, E> → Result<(), E>)',
     'an enum E → enum E { A, B } (unit variants)',
     'a named scalar E holding P → a newtype struct E(P)',
+    'an open value E (holding any) → the wire format library’s value type (rmpv::Value for msgpack, serde_json::Value for json)',
+    'a kinded value-object → an enum with data, a variant per kind (a field with `when` sits on the variants of those kinds only)',
     'a contract (interface) → a trait; a type method → an impl method on the struct',
   ]],
 ]);

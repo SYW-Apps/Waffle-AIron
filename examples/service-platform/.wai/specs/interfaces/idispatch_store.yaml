@@ -1,0 +1,22 @@
+schemaVersion: 1.0.0
+id: idispatch_store
+name: IDispatchStore
+description: Each dispatch and its state.
+component: dispatch-store
+methods:
+  - name: save
+    description: Stores a dispatch receipt under its id.
+    params:
+      - name: receipt
+        type: dispatch_receipt
+    returns: void
+    effect: write
+  - name: get
+    description: Answers the dispatch receipt stored under an id.
+    params:
+      - name: dispatchId
+        type: string
+    returns: dispatch_receipt
+    effect: read
+createdAt: '2026-12-15T10:00:00Z'
+updatedAt: '2026-12-15T10:00:00Z'

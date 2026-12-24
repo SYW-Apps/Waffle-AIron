@@ -1,0 +1,259 @@
+id: idev_cockpit_orchestrator
+name: Dev Cockpit Orchestrator Interface
+description: >-
+  The human's review, the approval settings, human commands and the family panel on the local
+  development server.
+component: dev_cockpit_orchestrator
+methods:
+  - name: run
+    description: >-
+      Run one human command the CLI handed the server (`lock`, `generate`, or `doctor`) and answer
+      what it printed. One command runs at a time: a second one while another runs is refused.
+    signature: 'run(sessionId: string, command: string, member?: string): async DevCommandResult'
+    returns: async DevCommandResult
+    params:
+      - name: sessionId
+        type: string
+        description: The dev session
+      - name: command
+        type: string
+        description: '`lock`, `generate` or `doctor`'
+      - name: member
+        type: string
+        description: >-
+          With lock only: the alias of a direct member project, locked at its own root as `wairon
+          lock` run in its folder would
+        optional: true
+    effect: write
+  - name: approval
+    description: >-
+      The served project's approval state: whether the design or its policy moved since the last
+      lock, the moved specs, who locked it when and whether a human stands behind it, and each
+      member project's own approval with its reason. Refused outside the local development server.
+    signature: 'approval(sessionId: string): dev_approval'
+    returns: dev_approval
+    params:
+      - name: sessionId
+        type: string
+  - name: family
+    description: >-
+      Run one family command from the dev page's family panel (externals pin or live status, network
+      declare or undeclare, or a member command) through the commands the CLI handed the server, and
+      answer what it printed. The command is checked first: its positional arguments must match the
+      action's, only the options the action takes are accepted, and no argument or option value may
+      start with `-`. A preview runs the CLI's --report and writes nothing; applying a migration
+      that asks for confirmation runs it with --yes. One command runs at a time, shared with `run`.
+    signature: 'family(sessionId: string, command: dev_family_command): async DevCommandResult'
+    returns: async DevCommandResult
+    params:
+      - name: sessionId
+        type: string
+        description: The dev session
+      - name: command
+        type: dev_family_command
+        description: The family command
+    effect: write
+  - name: producers
+    description: >-
+      The projects on disk the served project reads, for the dev server to watch: every member whose
+      location is a folder (contained or a `../` sibling), and every external whose source is a
+      folder. Git and hosted sources are left out: they are not on disk. A configuration that cannot
+      be read answers none.
+    signature: 'producers(root: string): list<dev_producer>'
+    returns: list<dev_producer>
+    params:
+      - name: root
+        type: string
+        description: The served project's root
+    effect: read
+  - name: upgradeNeed
+    description: >-
+      Whether the served checkout was written by an older wairon major, and what the page's upgrade
+      popup shows: the trees, the running major, whether the checkout has uncommitted changes, and
+      the terminal command that does the same. None when every served tree is on the running major.
+      A live read, so it clears once the trees are upgraded.
+    signature: 'upgradeNeed(sessionId: string): DevUpgradeNeed?'
+    returns: DevUpgradeNeed?
+    params:
+      - name: sessionId
+        type: string
+        description: The dev session
+    effect: read
+  - name: upgrade
+    description: >-
+      Run the CLI's `wairon upgrade` at the served root: with report, its plan, writing nothing;
+      otherwise applied (the page's button is the confirmation the terminal asks for), then the
+      family registered again from the upgraded declarations, so the page reloads onto the upgraded
+      tree without a restart. Refused outside the local development server, while another command
+      runs, and when no served tree needs it. A failed upgrade writes nothing and answers its
+      output.
+    signature: 'upgrade(sessionId: string, report: bool): async DevCommandResult'
+    returns: async DevCommandResult
+    params:
+      - name: sessionId
+        type: string
+        description: The dev session
+      - name: report
+        type: bool
+        description: Answer the plan only, writing nothing
+    effect: write
+  - name: openSource
+    description: >-
+      Open one source file of the served project in the developer's editor, at a line when given:
+      the editor the WAIRON_EDITOR environment variable names, else VS Code's `code -g`, started on
+      the developer's machine (where the dev server runs, whichever device the page is viewed on).
+      Refused outside the local development server; a file outside the served project, one not on
+      disk, or no editor found answers opened false with the reason, never an error page.
+    signature: 'openSource(sessionId: string, file: string, line?: int): async DevOpenResult'
+    returns: async DevOpenResult
+    params:
+      - name: sessionId
+        type: string
+        description: The dev session
+      - name: file
+        type: string
+        description: The project-relative file, as a spec's sourcePath names it
+      - name: line
+        type: int
+        description: The line to open at
+        optional: true
+    effect: io
+  - name: review
+    description: >-
+      What the human reviewing the served project's design (or a direct member project's, at its own
+      root) is shown: the specs changed since they last approved or locked, each with its current
+      design digest, the components those changes touch, the approval settings (the review gate
+      among them), the latest agent review with its report and its verdict derived against the gate,
+      and whether the design as it stands is approved. Refused outside the local development server.
+    signature: 'review(sessionId: string, member?: string): dev_review_state'
+    returns: dev_review_state
+    params:
+      - name: sessionId
+        type: string
+        description: The dev session
+      - name: member
+        type: string
+        description: The alias of a direct member project, read at its own root
+        optional: true
+    effect: read
+  - name: approve
+    description: >-
+      The human's Approve: record their approval of the design as it stands (of a direct member
+      project's at its own root when one is named), so the agent can lock it. Refused, naming each
+      blocking finding, while agent review is on and the agent review of the design as it stands
+      names an open finding at or above the review gate: the page disables its Approve then. Nothing
+      is validated or locked here: the agent's lock does that, and refuses a design that moved after
+      this approval. Refused outside the local development server.
+    signature: 'approve(sessionId: string, member?: string): DesignReview'
+    returns: DesignReview
+    params:
+      - name: sessionId
+        type: string
+        description: The dev session
+      - name: member
+        type: string
+        description: The alias of a direct member project, approved at its own root
+        optional: true
+    effect: write
+  - name: settings
+    description: >-
+      The approval settings in force for the served project on this machine, each with the level it
+      came from. Refused outside the local development server.
+    signature: 'settings(sessionId: string): ApprovalSettings'
+    returns: ApprovalSettings
+    params:
+      - name: sessionId
+        type: string
+        description: The dev session
+    effect: read
+  - name: configure
+    description: >-
+      The page's settings controls: change who approves, whether an agent review comes first, the
+      review gate (warning, error or critical) and the review round cap (at least 1), for the served
+      project or (level machine) every project on this machine. The page is the human's, as the CLI
+      is; no MCP tool reaches this. Refused outside the local development server.
+    signature: >-
+      configure(sessionId: string, level: ApprovalSettingsLevel, change: ApprovalSettingsOverride,
+      reset?: bool): ApprovalSettings
+    returns: ApprovalSettings
+    params:
+      - name: sessionId
+        type: string
+        description: The dev session
+      - name: level
+        type: ApprovalSettingsLevel
+        description: project or machine
+      - name: change
+        type: ApprovalSettingsOverride
+        description: The fields to set
+      - name: reset
+        type: bool
+        description: Drop the level's override first
+        optional: true
+    effect: write
+  - name: origin
+    description: >-
+      The served project's origin diff for the dev page's Origin tab, read at the served project's
+      root outside any hosted binding, so the location its origin record names is read as the CLI
+      reads it (a path; a `hosted:` location is reported out of reach). Refused outside the local
+      development server; the diff's own refusals (not a clone, no origin record) are raised.
+    signature: 'origin(sessionId: string, fields?: bool): origin_report'
+    returns: origin_report
+    params:
+      - name: sessionId
+        type: string
+        description: The dev session
+      - name: fields
+        type: bool
+        description: Add the field view
+        optional: true
+    effect: read
+  - name: ruleFindings
+    description: >-
+      The page's Ignore, Ignore selected and Undo: rule on findings of the agent review of the
+      design as it stands (of a direct member project's at its own root when one is named), ignoring
+      each named with the reason given or, with undo, restoring them, as `wairon review ignore`
+      does. The page is the human's, as the CLI is; no MCP tool reaches this. Refused outside the
+      local development server, and as review_orchestrator.ruleFindings refuses (no agent review,
+      one of an earlier design, a position it does not hold). Answers the review as now stored, its
+      verdict derived against the review gate.
+    signature: >-
+      ruleFindings(sessionId: string, reviewedAt: string, rulings: list<FindingRulingRequest>,
+      undo?: bool, member?: string): DesignReview
+    returns: DesignReview
+    params:
+      - name: sessionId
+        type: string
+        description: The dev session
+      - name: reviewedAt
+        type: string
+        description: >-
+          The recorded time of the agent review the page showed; a newer review is refused
+          (RULING_REVIEW_STALE), so the page reads it again
+      - name: rulings
+        type: list<FindingRulingRequest>
+        description: The findings to rule on, by position, each with its reason
+      - name: undo
+        type: bool
+        description: Restore the findings named instead of ignoring them
+        optional: true
+      - name: member
+        type: string
+        description: The alias of a direct member project, ruled on at its own root
+        optional: true
+    effect: write
+  - name: findings
+    description: >-
+      The served project's findings as the lock will judge them (the as-complete gate), run on the
+      validation thread so an Approve sent while they are computed is answered at once. For the
+      review screen and the lock dialog. Refused outside the local development server.
+    signature: 'findings(sessionId: string): async ValidationResult'
+    returns: async ValidationResult
+    params:
+      - name: sessionId
+        type: string
+        description: The dev session
+    effect: read
+status: complete
+createdAt: '2026-11-07T02:41:40.170Z'
+updatedAt: '2026-12-21T21:25:34.994Z'

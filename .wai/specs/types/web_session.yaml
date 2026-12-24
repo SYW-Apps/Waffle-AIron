@@ -4,11 +4,18 @@ name: WebSession
 description: >-
   A durable browser session for the unified web UI: a cookie session id resolves to a fully-derived
   Principal. Created on SSO sign-in (or built-in super-admin password sign-in) and deleted on
-  sign-out, it expires at expiresAt. It stores the resolved PrincipalSubject and the token's
-  projects narrowing; the single auth authority resolves the principal's permissionSubject
-  (roleBindings + instanceAdmin) LIVE at authentication, so the session resolves to a Principal
-  without carrying any permissions itself. Raw external identity tokens are never stored here; only
-  a secret reference or a user-bound credential id may be represented.
+  sign-out. It stores the resolved PrincipalSubject and the token's projects narrowing; the single
+  auth authority resolves the principal's permissionSubject (roleBindings + instanceAdmin) LIVE at
+  authentication, so the session resolves to a Principal without carrying any permissions itself.
+  Its life follows who vouches for it. A password session is wairon's own: it ends after 12 hours
+  without a request, and 7 days after sign-in at the latest. An SSO session is the identity
+  provider's: the host renews it with the provider before each renewAt
+  (web_session_orchestrator.renewDueSessions), so it lives exactly as long as the provider keeps
+  vouching — a user the provider deactivates, signs out or stops consenting is signed out here at
+  the next renewal — within 7 days without a request and 30 days after sign-in at the latest, after
+  which a silent re-sign-in through the provider starts a new one. The provider's refresh token, the
+  one external token kept, is held on the session it renews and nowhere else, and is never
+  projected, listed, logged or returned by any API.
 subsystem: sdd_host
 fields:
   - name: id
@@ -25,11 +32,16 @@ fields:
     optional: false
   - name: expiresAt
     type: string
-    description: ISO-8601 expiry timestamp.
+    description: >-
+      ISO-8601 absolute expiry: 7 days after sign-in for a password session, 30 days for an SSO
+      session. The session also ends earlier when idle (see lastSeenAt).
     optional: false
   - name: lastSeenAt
     type: string
-    description: ISO-8601 last activity timestamp.
+    description: >-
+      ISO-8601 last activity timestamp, moved forward at most once a minute by authentication. A
+      session is idle-expired 12 hours (password) or 7 days (SSO) after it, or after createdAt when
+      it has none.
     optional: true
   - name: providerId
     type: string
@@ -48,7 +60,22 @@ fields:
       The session's project narrowing: the project ids it may reach, or ['*'] for no narrowing
       beyond the subject's own permissions.
     optional: false
+  - name: renewAt
+    type: string
+    description: >-
+      SSO only: ISO-8601 time by which the identity provider must vouch for the session again — the
+      access token's lifetime from the last grant, bounded to between 1 minute and 1 hour (15
+      minutes when the provider states none). Absent on a password session.
+    optional: true
+  - name: providerRefreshToken
+    type: string
+    description: >-
+      SSO only: the provider's refresh token, replaced whenever a renewal rotates it. Never
+      projected, listed, logged or returned by any API; the data root's protection is its
+      protection, as for the secret store. Absent when the provider granted none: the session then
+      ends at renewAt, and the web app signs in again silently.
+    optional: true
 methods: []
 sourcePath: src/server/types.ts
 createdAt: '2026-07-08T22:00:22.213Z'
-updatedAt: '2026-10-04T10:21:29.200Z'
+updatedAt: '2026-11-29T23:31:55.248Z'

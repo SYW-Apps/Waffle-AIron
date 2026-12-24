@@ -15,9 +15,9 @@ import { ProjectNotInitializedError, WaironError, YamlSyntaxError } from '../uti
 // commands barrel) so the physical import graph mirrors the declared
 // cli_runner → adapter edges (dependency conformance).
 import { runGenerate } from '../commands/generate.js';
-import { runLock as lockTree, checkApproval, holdsNoDesign, treeVerdict, NOTHING_TO_APPROVE } from '../commands/lock.js';
-import type { LockOptions, LockCheckOptions } from '../commands/lock.js';
-import { runValidate, validateAsComplete, computeGateStateId } from '../commands/validate.js';
+import { runLock as lockTree, refreshInputs, checkApproval, holdsNoDesign, treeVerdict, assertDevBranch, NOTHING_TO_APPROVE } from '../commands/lock.js';
+import type { LockOptions, LockCheckOptions, InputsRefresh } from '../commands/lock.js';
+import { runValidate, validateAsComplete, computeApprovalId } from '../commands/validate.js';
 import { designOnly } from '../models/lock.js';
 import { assertProjectInitialized, AI_PATHS } from '../config/paths.js';
 import { pathExists, readFileOrNull, writeFile, getProjectRoot, getProjectRootOverride, resolveProjectBinding, runWithProjectRoot } from '../utils/fs.js';
@@ -38,6 +38,7 @@ import {
   storedCredentialFor,
 } from '../commands/remote.js';
 import { composeAgentBrief, loadProjectConfig, resolveAgentTopology, setNetwork } from '../commands/adapters/core.js';
+import { runReview as runReviewCommand, runApproval as runApprovalCommand, parseApprovalFlags, parseFindingNumbers } from '../commands/approval.js';
 import { summarize } from '../models/execution.js';
 import { NetworkOptionsError } from '../utils/errors.js';
 import type { NetworkCommandOptions } from '../commands/network.js';
@@ -57,6 +58,18 @@ import {
 // ---------------------------------------------------------------------------
 // lock
 // ---------------------------------------------------------------------------
+
+/** Print what the lock refreshed in the inputs lock: each pin outcome and the packs section. */
+function reportInputs(refresh: InputsRefresh): void {
+  for (const pin of refresh.pins) {
+    if (pin.outcome === 'pinned') {
+      logger.info(`Pinned the external "${pin.alias}" from its producer's approved state (.wai/inputs.lock.yaml).`);
+    } else if (pin.outcome !== 'unchanged') {
+      logger.warn(`The external "${pin.alias}" was not pinned (${pin.outcome}${pin.detail ? `: ${pin.detail}` : ''}); it stays owed, and \`wairon lock-check\` refuses it until it is pinned.`);
+    }
+  }
+  if (refresh.packsRecorded) logger.info('Recorded the selected packs in .wai/inputs.lock.yaml.');
+}
 
 // cli_runner.runLock — the local `wairon lock` workflow: CAPTURE the gate
 // identity before anything is judged, gate on the DESIGN half of the
@@ -89,6 +102,10 @@ async function runLock(options: LockOptions): Promise<void> {
   const projectConfig = loadProjectConfig();
   if (!projectConfig) throw new ProjectNotInitializedError();
 
+  // Step 6: refuse, before anything is written (inputs included), on a branch a
+  // stage above dev is — locking happens only in dev.
+  assertDevBranch();
+
   // Steps 6-8: a tree holding the L0 and nothing below it, never approved, has
   // no design to approve — approving it would record an empty design. Said, and
   // nothing written; not a failure.
@@ -97,14 +114,18 @@ async function runLock(options: LockOptions): Promise<void> {
     return;
   }
 
-  // Step 9: capture the identity the record will certify, before anything is judged.
-  const captured = computeGateStateId();
+  // Step 9: refresh the owed build inputs BEFORE anything is judged, so the gate
+  // validates against the inputs being recorded. A refused pin never stops the
+  // lock: inputs are not the approval, and lock-check refuses what stays owed.
+  reportInputs(refreshInputs());
+
+  // Step 10: capture the identity the record will certify, before anything is judged.
+  const captured = computeApprovalId();
 
   logger.info('Analyzing and validating specifications in-memory...');
   const dry = validateAsComplete({
     rules: projectConfig.rules,
     projectType: projectConfig.projectType,
-    scopeSubsystem: options.subsystem,
   });
 
   // Step 11: the design half is what the approval certifies and the only
@@ -148,7 +169,7 @@ async function runLock(options: LockOptions): Promise<void> {
   // THIS project's generated outputs only — never --family: a parent lock
   // writes nothing below itself, generated outputs included.
   logger.blank();
-  await runGenerate({ domain: options.subsystem });
+  await runGenerate({});
 
   logger.blank();
   logger.success('Specs locked and generated outputs reconciled.');
@@ -156,9 +177,6 @@ async function runLock(options: LockOptions): Promise<void> {
   logger.info(before !== null && readFileOrNull(lockPath) === before
     ? `Lock record unchanged (.wai/lock.json left untouched by this run): stateId ${record.stateId.algorithm}:${record.stateId.digest} — approved ${record.lockedAt}.`
     : `Lock record written (.wai/lock.json): stateId ${record.stateId.algorithm}:${record.stateId.digest} — status ${record.status}.`);
-  for (const [alias, pin] of Object.entries(record.members ?? {})) {
-    logger.info(`  member ${alias}: ${pin.state}${pin.subject ? ` (${pin.subject.slice(0, 26)}…)` : ''}`);
-  }
   // The code half was printed once, plainly, in the summary the lock showed
   // before it wrote (so an approval taken over failing code is never mistaken
   // for clean code); printing it again here only doubled the line.
@@ -178,14 +196,14 @@ async function runLock(options: LockOptions): Promise<void> {
 // ---------------------------------------------------------------------------
 
 /** cli_runner.runLock — hosted when attached, else the local approval. */
-export async function lockCommand(options: { yes?: boolean; subsystem?: string; all?: boolean; force?: boolean }): Promise<void> {
+export async function lockCommand(options: { yes?: boolean; all?: boolean; via?: string; session?: string }): Promise<void> {
   const target = resolveTarget(getProjectRoot(), {});
   if (target) {
     const outcome = await lockAttached(target);
     logger.success(`Hosted lock of "${target.projectId}" on ${target.url}: ${outcome}`);
     return;
   }
-  await runLock({ yes: options.yes, subsystem: options.subsystem, all: options.all, force: options.force });
+  await runLock({ yes: options.yes, all: options.all, via: options.via, session: options.session });
 }
 
 /** cli_runner.runValidate — hosted when attached, else the local validation. */
@@ -288,7 +306,7 @@ export function announceBinding(commandPath: string): void {
 export async function lockCheckCommand(options: LockCheckOptions): Promise<void> {
   // No assertProjectInitialized(): a repository with no .wai/ at all must be
   // told exactly that, not met with an error about an uninitialized project.
-  const verdict = checkApproval(options.strict === true);
+  const verdict = checkApproval(options.strict === true, options.requireHuman === true);
 
   // Print BEFORE deciding — the log carries the verdict whichever way it goes.
   if (!verdict.approved) logger.error(verdict.message);
@@ -641,6 +659,22 @@ export async function runNetworkDeclare(options: NetworkCommandOptions): Promise
   }
   logger.success(`Declared this project's network in .wai/project.yaml${description ? ` ("${description}")` : ''}: it and every member below it form one isolated network boundary.`);
   logger.info('The network rules now judge the design (GATEWAY_BYPASSED, ENTRY_UNPROVEN, ...): run `wairon validate`. The declaration is part of the gate identity — re-lock (`wairon lock`) once it validates.');
+}
+
+/** cli_runner.runReview — `wairon review [approve | ignore <n...> --review <at> [--reason <text>] [--undo]]` (src/commands/approval.ts). */
+export async function runReview(action?: string, findings?: string[], options?: { review?: string; reason?: string; undo?: boolean }): Promise<void> {
+  assertProjectInitialized();
+  await runReviewCommand(action, parseFindingNumbers(findings), {
+    ...(options?.review !== undefined ? { review: options.review } : {}),
+    ...(options?.reason !== undefined ? { reason: options.reason } : {}),
+    ...(options?.undo ? { undo: true } : {}),
+  });
+}
+
+/** cli_runner.runApproval — `wairon approval [--by] [--agent-review] [--review-gate] [--review-rounds] [--notify] [--machine] [--reset]` (src/commands/approval.ts). */
+export async function runApproval(flags: { by?: string; agentReview?: string; reviewGate?: string; reviewRounds?: string; notify?: string; machine?: boolean; reset?: boolean }): Promise<void> {
+  assertProjectInitialized();
+  await runApprovalCommand(parseApprovalFlags(flags));
 }
 
 /** cli_runner.runNetworkUndeclare — `wairon network undeclare`: remove this project's network declaration. */

@@ -1,0 +1,17 @@
+kind: group
+id: host_projects
+name: Project records
+description: >-
+  The hosted project records and their isolated roots, family members, and spec-tree transfers to
+  and from callers.
+holds: components
+intent: >-
+  A hosted project exists as a record with its own isolated root before anything is designed in it;
+  creating, registering and transferring those records is a concern of its own.
+responsibility: >-
+  Owning the hosted project records: their isolated roots, the member records a family keeps
+  agreeing with its declaration, and spec-tree transfers to and from callers that cannot carry a
+  tree inside a tool call.
+subsystem: sdd_host
+createdAt: '2026-12-22T01:34:38.322Z'
+updatedAt: '2026-12-22T02:01:54.088Z'

@@ -15,9 +15,20 @@ lint:
         An opaque handle, not a placeholder: the configured MCP server a transport connects to. Its
         concrete class is the MCP protocol library's (an implementation choice), and no contract
         reads its members, so a field or method here would leak that library into the design.
+      evidence:
+        - >-
+          grep -rn mcp_server_instance .wai/specs outside types/mcp_server_instance.yaml: 0 hits, so
+          no contract reads members of it.
+        - >-
+          src/mcp/server.ts:1 `import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'`:
+          the concrete class is the protocol library's.
     - code: MISSING_TYPE_SOURCE_PATH
       reason: >-
         No wairon declaration: the handle's concrete class is the MCP protocol library's McpServer,
         an implementation choice this project imports rather than declares.
+      evidence:
+        - >-
+          src/mcp/server.ts:1 imports McpServer from '@modelcontextprotocol/sdk/server/mcp.js'; it
+          is not declared anywhere in this repo.
 createdAt: '2026-10-04T10:27:27.578Z'
-updatedAt: '2026-10-07T06:30:19.727Z'
+updatedAt: '2026-12-11T12:02:57.774Z'

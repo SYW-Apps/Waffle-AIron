@@ -100,14 +100,20 @@ methods:
       - name: newName
         type: string
         description: >-
-          Its new name, an identifier in the tree's method casing
-          (naming_rule_config.methodCasingFor its targetLanguage)
+          Its new name, an identifier in the project's method casing
+          (naming_rule_config.methodCasingFor over its own contract and type method names, the
+          method being renamed left out; the target language plays no part) — any identifier when
+          the method is one an `alias::name` entry of the component's `implements` declares, since
+          the producer names that method; the contract's other methods, and a local abstraction's
+          methods, are this project's own and follow the casing
       - name: pinSymbol
         type: bool
         description: >-
-          Whether an implementation that declares no symbol is pinned to the old name so its
-          function still binds: omitted, it is pinned only when the file realizing the method exists
-          (no code, nothing to keep binding); true always pins, false never does
+          Whether an implementation that declares no symbol is pinned to the old name as the spec
+          stored it, which a lookup accepts as written and rendered in the file's language
+          (naming_rule_config.methodCodeNames), so its function still binds: omitted, it is pinned
+          only when the file realizing the method exists (no code, nothing to keep binding); true
+          always pins, false never does
         optional: true
       - name: dryRun
         type: bool
@@ -224,8 +230,7 @@ methods:
   - name: listDirectChainedSubprojects
     description: >-
       Calls listDirectChainedSubprojects on the core portal: the direct members of a project root,
-      one level deep — its `members` entries and, in the v5 reading `wairon upgrade` binds, its
-      legacy L1 mounts — each as its directory, alias and form.
+      one level deep — its `members` entries — each as its directory, alias and form.
     signature: 'listDirectChainedSubprojects(projectRoot: string): list<ChainedSubprojectDir>'
     returns: list<ChainedSubprojectDir>
     params:
@@ -396,8 +401,8 @@ methods:
     params: []
   - name: loadGroupSpecs
     description: >-
-      Forward to spec_tree_portal.loadGroupSpecs: the type group tree, which the status tool reports
-      per group and sdd_add_group checks a new group against
+      Forward to spec_tree_portal.loadGroupSpecs: the group tree, every kind, which the status tool
+      reports per group and sdd_add_group checks a new group against
     signatureFrom: spec_tree_portal.loadGroupSpecs
     effect: read
   - name: loadProjectExtensions
@@ -408,31 +413,6 @@ methods:
     returns: LoadedExtensions
     params: []
     effect: read
-  - name: requestReview
-    description: Forward an agent's review or lock request to the core approval portal.
-    signature: 'requestReview(kind: string, note: string, subsystem?: string): ReviewReceipt'
-    returns: ReviewReceipt
-    params:
-      - name: kind
-        type: string
-        description: '`review` or `lock`'
-      - name: note
-        type: string
-        description: What to review and why
-      - name: subsystem
-        type: string
-        description: For a lock request, the one subsystem to re-approve
-        optional: true
-    effect: write
-  - name: reviewStatus
-    description: Forward a review request's up-to-date read to the core approval portal.
-    signature: 'reviewStatus(id: string): ReviewRequest'
-    returns: ReviewRequest
-    params:
-      - name: id
-        type: string
-        description: The request id
-    effect: write
   - name: reviseRules
     description: >-
       Calls reviseRules on the core portal: one granular change to the bound project's rules (the
@@ -454,6 +434,123 @@ methods:
     signatureFrom: project_config_portal.reviseProject
     guarantees:
       - idempotent
+  - name: ensureProjectInitialized
+    description: >-
+      Complete the bound project's bootstrap without overwriting anything: the default configuration
+      and the L0, each only when absent. Forwarded to the core portal; sdd_initialize_system calls
+      it so a project started over MCP alone has the configuration every other tool reads.
+    signatureFrom: spec_maintenance_portal.ensureProjectInitialized
+  - name: loadInterfaceSpecs
+    description: 'Forward to spec_tree_portal.loadInterfaceSpecs: every contract of the bound tree'
+    signature: 'loadInterfaceSpecs(): list<InterfaceSpec>'
+    returns: list<InterfaceSpec>
+    params: []
+  - name: describeMember
+    description: >-
+      Calls describeMember on the core portal: set or clear one member's description (the
+      sdd_update_member tool).
+    signatureFrom: spec_maintenance_portal.describeMember
+  - name: deriveParams
+    description: >-
+      Forward to spec_maintenance_portal.deriveParams: plan, and with apply write, params derived
+      from prose signatures.
+    signature: >-
+      deriveParams(apply: bool, replacements?: map<string, string>, scope?: list<string>):
+      ParamDerivationReport
+    returns: ParamDerivationReport
+    params:
+      - name: apply
+        type: bool
+        description: Write the derivable methods; false plans without writing
+      - name: replacements
+        type: map<string, string>
+        description: Legacy builtin name to the type written in its place, matched ignoring case
+        optional: true
+      - name: scope
+        type: list<string>
+        description: 'Subsystem or component ids whose contracts are read; omitted: the whole bound project'
+        optional: true
+  - name: setExternalSystem
+    description: 'Forward to project_config_portal.setExternalSystem: add or replace one catalogue entry.'
+    signature: 'setExternalSystem(entry: external_system, dryRun?: bool): external_system_change'
+    returns: external_system_change
+    params:
+      - name: entry
+        type: external_system
+        description: The entry to store
+      - name: dryRun
+        type: bool
+        description: Answer the receipt and write nothing
+        optional: true
+  - name: removeExternalSystem
+    description: 'Forward to project_config_portal.removeExternalSystem: remove one catalogue entry.'
+    signature: 'removeExternalSystem(id: string, dryRun?: bool): external_system_change'
+    returns: external_system_change
+    params:
+      - name: id
+        type: string
+        description: The entry's id
+      - name: dryRun
+        type: bool
+        description: Answer the receipt and write nothing
+        optional: true
+  - name: readCatalogue
+    description: >-
+      Forward to project_config_portal.readCatalogue: the bound project's catalogue, which the
+      status tool lists.
+    signature: 'readCatalogue(): catalogue_read'
+    returns: catalogue_read
+    params: []
+    guarantees:
+      - idempotent
+  - name: recordAgentReview
+    description: >-
+      Forward an agent reviewer's report to the core approval portal (its verdict is derived there,
+      never passed).
+    signatureFrom: approval_portal.recordAgentReview
+    effect: write
+  - name: lockReadiness
+    description: Forward the lock readiness read to the core approval portal.
+    signatureFrom: approval_portal.lockReadiness
+    effect: read
+  - name: changedSinceReview
+    description: Forward the changed-since-review read to the core approval portal.
+    signatureFrom: approval_portal.changedSinceReview
+    effect: read
+  - name: practiceSelection
+    description: >-
+      Calls practiceSelection on the core portal: the project's practice selection with the entries
+      its family passes down, read by sdd_get_status (Practices in force) and sdd_use_practices
+    signatureFrom: project_config_portal.practiceSelection
+    effect: read
+  - name: allowCensus
+    description: Forward the allow census read to the core approval portal.
+    signature: 'allowCensus(): AllowCensus'
+    returns: AllowCensus
+    params: []
+    effect: read
+  - name: diffOrigin
+    description: 'Forward to approval_portal.diffOrigin: the bound clone''s origin diff.'
+    signature: 'diffOrigin(source?: string, fields?: bool): origin_report'
+    returns: origin_report
+    params:
+      - name: source
+        type: string
+        description: The source project's root folder to read instead of the one the origin record names
+        optional: true
+      - name: fields
+        type: bool
+        description: Add the field view
+        optional: true
+    guarantees:
+      - idempotent
+    effect: read
+  - name: hostedRoutes
+    description: >-
+      Forward to the core approval portal: the hosted wording of the status answer on the hosted
+      data plane.
+    signatureFrom: approval_portal.hostedRoutes
+    effect: none
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-11-14T16:10:19.377Z'
+updatedAt: '2026-12-24T01:30:04.134Z'

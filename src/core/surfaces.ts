@@ -1,29 +1,18 @@
 import { files } from '../io/index.js';
 import * as path from 'path';
-import { getHostedLookup, getProjectRoot, getRequestParentReach, readsV5Forms, runWithProjectRoot } from '../utils/fs.js';
+import { getHostedLookup, getProjectRoot, getRequestParentReach, runWithProjectRoot } from '../utils/fs.js';
 import { canonicalize, compareOrdinal } from '../utils/canonical-json.js';
-import { parseYaml, readYamlFile, writeYamlFile } from '../utils/yaml.js';
+import { parseYaml, writeYamlFile } from '../utils/yaml.js';
 import { safeFilenamePart } from '../utils/filenames.js';
 import { WaironError } from '../utils/errors.js';
 import {
   SurfaceSnapshot,
   SurfaceSnapshotSchema,
-  SurfaceContractEntry,
   SurfaceTypeDef,
   type MethodSignature,
   SurfaceOrigin,
   SURFACE_AUDIENCES,
   NamedOpenApiSpec,
-  TypeSpec,
-  ComponentSpec,
-  InterfaceSpec,
-  ResolvedExport,
-  effectiveProjectId,
-  writtenTypeRefs,
-  matchTypeRef,
-  methodTypeRefs,
-  isTypeVocabulary,
-  canonicalTypeRef,
   contentDigest,
   memberDigest,
   carriedFactChanges,
@@ -42,21 +31,22 @@ import {
   type ExternalPin,
   type ExternalStatus,
   type ExternalUseStatus,
-  type ExternalsLock,
+  type InputsLock,
+  type LockedPack,
+  type ProducerPin,
   type PinnedParent,
   type ResolvedExternal,
   isPart,
+  narrowTo,
   type DesignApproval,
   type DesignExport,
+  type ProducerStageVersion,
+  type StageConsumerImpact,
 } from '../models/index.js';
 // surfaces_core_adapter: every name this subsystem takes from sdd_core lands on
 // the adapter's own module, which re-exports it from the core portals.
 import {
-  loadSystemSpec,
   loadComponentSpecs,
-  loadInterfaceSpecs,
-  loadTypeSpecs,
-  computeStateId,
   resolveProjectExports,
   loadProjectConfig,
   resolveExternals,
@@ -65,14 +55,29 @@ import {
   getLoaderIssues,
   approvedRevision,
   memberRevisions,
+  diffAgainstApproval,
+  // The project's inputs, through sdd_core's inputs portal: the inputs lock,
+  // the pins, a part's parent excerpt and the foreign surface snapshots.
+  readLock,
+  saveLock,
+  readPin,
+  savePin,
+  removePin,
+  readExcerpt,
+  saveExcerpt,
+  saveForeignSurface,
+  readForeignSurface,
+  listForeignSurfaces,
+  removeForeignSurface,
+  pinnedInputs,
 } from './adapters/surfaces-core.js';
-// The pinned-externals aggregate (externals_repository): the lock and the
-// snapshots it names, apart from the legacy .wai/surfaces snapshots.
-import { externalsRepository } from './externals.js';
 import { fromOpenApi, isOpenApiDocument, toOpenApiSet, type OpenApiRenderContext } from './openapi.js';
 // design_exporter: the design export's projector, beside the snapshot's.
 import { exportDesign as projectDesign } from './design-export.js';
 import { ownGet } from '../utils/own.js';
+// surface_projector: the module split out of this file.
+import { projectOwnSurface } from './surface-projector.js';
+import { boundProjectId, lastSegment } from './surfaces-shared.js';
 
 // ---------------------------------------------------------------------------
 // Public Surface Exchange (sdd_surfaces)
@@ -84,539 +89,37 @@ import { ownGet } from '../utils/own.js';
 // an Adapter consumes a DECLARED surface — org governance layers on top.
 // ---------------------------------------------------------------------------
 
-const SURFACES_DIRNAME = 'surfaces';
-
-function surfacesDir(rootDir: string): string {
-  return path.join(rootDir, '.wai', SURFACES_DIRNAME);
-}
-
-/** Ascending reach rank of an audience level; unknown levels rank as 'instance'. */
-export function audienceRank(audience: string | undefined): number {
-  const idx = (SURFACE_AUDIENCES as readonly string[]).indexOf(audience ?? 'instance');
-  return idx === -1 ? (SURFACE_AUDIENCES as readonly string[]).indexOf('instance') : idx;
-}
-
-export function stateIdString(): string {
-  const s = computeStateId();
-  return `${s.algorithm}:${s.digest}`;
-}
-
-// ---------------------------------------------------------------------------
-// Projection (surface_projector)
-// ---------------------------------------------------------------------------
-
-/** A type's qualified id: its subsystem-qualified id when it has an owner, else its id. */
-function qualifiedTypeId(spec: TypeSpec): string {
-  return spec.subsystem && !spec.id.startsWith(`${spec.subsystem}::`) ? `${spec.subsystem}::${spec.id}` : spec.id;
-}
-
-/**
- * Transitive type closure: every type reachable from the exported method
- * signatures (params + returns) and from the exported types, following field
- * type references. The snapshot must be self-contained — types are the one
- * sanctioned cross-boundary "internal", so a consumer's type resolution has
- * to work without the producing tree.
- *
- * Types are gathered by QUALIFIED id: two subsystems that each own a type of
- * one name both arrive, where keying on the bare id kept whichever matched
- * first and silently dropped the other. The first keeps its id; a later one
- * with the same id is written under its qualified id, so no two definitions
- * in one snapshot share an id.
- */
-function computeTypeClosure(entries: SurfaceContractEntry[], types: TypeSpec[], exported: TypeSpec[] = []): SurfaceTypeDef[] {
-  const included = new Map<string, TypeSpec>();
-  const queue: string[] = [];
-
-  const include = (spec: TypeSpec): void => {
-    const key = qualifiedTypeId(spec);
-    if (included.has(key)) return;
-    included.set(key, spec);
-    queue.push(key);
-  };
-  const enqueueRef = (ref: string): void => {
-    if (isTypeVocabulary(ref)) return;
-    for (const spec of types) {
-      if (matchTypeRef(ref, qualifiedTypeId(spec))) include(spec);
-    }
-  };
-
-  for (const spec of exported) include(spec);
-  for (const entry of entries) {
-    for (const m of entry.methods) {
-      for (const ref of methodTypeRefs(m)) enqueueRef(ref);
-    }
-  }
-  while (queue.length) {
-    const spec = included.get(queue.shift()!)!;
-    // The named types each parsed type expression references (type_expression.namedRefs).
-    for (const field of spec.fields) {
-      for (const ref of writtenTypeRefs(field.type, 'field')) enqueueRef(ref);
-    }
-    // A signature type's closure runs through its params and returns, as a data type's runs through its fields.
-    for (const param of spec.params ?? []) {
-      for (const ref of writtenTypeRefs(param.type, 'signature-param')) enqueueRef(ref);
-    }
-    if (spec.returns) {
-      for (const ref of writtenTypeRefs(spec.returns, 'signature-returns')) enqueueRef(ref);
-    }
-  }
-
-  const usedIds = new Set<string>();
-  return [...included.entries()].map(([qualified, t]) => {
-    const id = usedIds.has(t.id) ? qualified : t.id;
-    usedIds.add(id);
-    const describe = <V extends { name: string; type: string; description?: string; optional?: boolean; previousNames?: string[] }>(v: V) => ({
-      name: v.name,
-      type: v.type,
-      ...(v.description ? { description: v.description } : {}),
-      ...(v.optional ? { optional: true } : {}),
-      // A renamed field (or signature param) travels with its rename trace —
-      // provenance, outside every digest — so a consumer reads the rename.
-      ...formerlyOf(v.previousNames, v.name),
-    });
-    return {
-      id,
-      name: t.name,
-      kind: t.kind,
-      fields: t.fields.map(describe),
-      // A signature type travels complete: its params and returns with it.
-      ...(t.kind === 'signature'
-        ? { params: (t.params ?? []).map(describe), returns: t.returns ?? 'any' }
-        : {}),
-      // An enum travels with its values, in declared order.
-      ...(t.kind === 'enum'
-        ? { values: (t.values ?? []).map(v => ({ name: v.name, ...(v.description ? { description: v.description } : {}) })) }
-        : {}),
-      // A named scalar travels with the primitive it holds.
-      ...(t.holds !== undefined ? { holds: t.holds } : {}),
-      // Its own methods (checked constructors, pure operations) travel with it — carried, never digested.
-      ...(t.methods && t.methods.length
-        ? { methods: t.methods.map((m) => ({ name: m.name, signature: m.signature, ...(m.params ? { params: m.params.map(describe) } : {}), returns: m.returns, ...(m.description ? { description: m.description } : {}) })) }
-        : {}),
-      // A renamed type travels with its rename trace — provenance, outside every digest.
-      ...formerlyOf(t.previousIds, t.id),
-    };
-  });
-}
-
-/** The last segment of a possibly-qualified id: the name a public table spells it by. */
-function lastSegment(id: string): string {
-  return id.split('::').pop() ?? id;
-}
-
-/**
- * A rename trace as a snapshot carries it (`formerly`): the former names, each
- * by its last segment, deduplicated in order, without the current name; no
- * field at all when nothing was renamed. Provenance, never signature — it
- * enters neither memberDigest nor contentDigest, so carrying it moves no pin.
- */
-function formerlyOf(trace: readonly string[] | undefined, current: string): { formerly?: string[] } {
-  const now = lastSegment(current);
-  const names = [...new Set((trace ?? []).map(lastSegment))].filter((n) => n !== now);
-  return names.length ? { formerly: names } : {};
-}
-
-/** The effective id of the bound project, when it has a configuration to take one from. */
-function boundProjectId(): string | undefined {
-  try {
-    const config = loadProjectConfig();
-    return config ? effectiveProjectId(config) ?? undefined : undefined;
-  } catch {
-    // A configuration that fails its schema is reported by the paths that
-    // load it; the snapshot simply records no id.
-    return undefined;
-  }
-}
-
-/** One component export as a contract entry: the canonical target's contract, under its public name. */
-function contractEntry(entry: ResolvedExport, comp: ComponentSpec, interfaces: InterfaceSpec[]): SurfaceContractEntry {
-  const methods = interfaces
-    .filter(i => i.component === comp.id && (!entry.interface || i.id === entry.interface))
-    .flatMap(i => i.methods)
-    // The loaded tree carries every method resolved: a sourced method already
-    // holds its source's params and returns inline, so the snapshot drops the
-    // signatureFrom — it names no producer-internal method. A rename trace
-    // travels as `formerly` (each former key's method name), which no digest
-    // reads: a renamed method moves no digest beyond the name it changed.
-    .map(({ signatureFrom: _source, previousNames: trace, ...method }) => ({
-      ...method,
-      ...formerlyOf(trace?.map((key) => key.slice(key.lastIndexOf('.') + 1)), method.name),
-    }));
-  // The entry's own rename trace: the former public names, when the public
-  // name is the one the narrowed interface's (else the component's) id gives —
-  // an export renamed with `as` keeps its public name through a rename.
-  const named = entry.interface ? interfaces.find((i) => i.id === entry.interface) : comp;
-  const derived = lastSegment(entry.interface ?? comp.id) === entry.publicName;
-  return {
-    id: entry.publicName,
-    name: entry.name ?? comp.name,
-    audience: entry.audience ?? 'instance',
-    type: entry.type ?? 'Custom',
-    component: comp.id,
-    methods,
-    ...(comp.dispatch && comp.dispatch.length ? { dispatch: comp.dispatch } : {}),
-    // Project the backing Portal's auth + basePath so the codec can emit
-    // OpenAPI security + per-portal servers self-contained from the snapshot.
-    ...(comp.auth && comp.auth.scheme !== 'none' ? { auth: comp.auth } : {}),
-    ...(comp.basePath ? { basePath: comp.basePath } : {}),
-    // The backing Portal's transport and abi, so a consumer tells a library
-    // (InProcess, called directly) from a network or local surface, and the
-    // entry's role (call, the default, or implement). Carried, never digested:
-    // a pin taken before they were carried lacks them and reads as derived,
-    // never as drifted (contentDigest and memberDigest leave them out).
-    ...(comp.componentType === 'Portal' && comp.transport ? { transport: comp.transport } : {}),
-    ...(comp.componentType === 'Portal' && comp.abi ? { abi: comp.abi } : {}),
-    ...(entry.role ? { role: entry.role } : {}),
-    details: entry.details ?? '',
-    ...(entry.version ? { version: entry.version } : {}),
-    ...(entry.stability ? { stability: entry.stability } : {}),
-    componentType: comp.componentType,
-    ...(entry.interface ? { interface: entry.interface } : {}),
-    ...(derived ? formerlyOf(named?.previousIds, entry.publicName) : {}),
-  };
-}
-
-/**
- * Project the own tree's resolved L0 export table into a contract-grade
- * snapshot. `maxAudience` is the consumer's distance class: an entry is
- * included when its declared reach covers that distance (rank(entry) >=
- * rank(maxAudience)). The family ceiling 'project' therefore includes
- * everything. Every re-export was followed to its canonical target by the
- * export index, so each entry carries its target's contract under its public
- * name, and a consumer never walks the producer's chain.
- */
-export function projectOwnSurface(maxAudience: string, ownHttpPortals = false): SurfaceSnapshot {
-  // Step 1: the L0 (its name keys the snapshot).
-  const system = loadSystemSpec();
-  if (!system) {
-    throw new Error('Cannot project a surface: the L0 system spec is missing.');
-  }
-  // Steps 2-5: the resolved table and the specs its targets name.
-  const table = resolveProjectExports();
-  const components = loadComponentSpecs();
-  const interfaces = loadInterfaceSpecs();
-  const types = loadTypeSpecs();
-
-  // Step 6: the entries at or below the audience ceiling.
-  const floor = audienceRank(maxAudience);
-  const visible = table.entries.filter(e => audienceRank(e.audience ?? 'instance') >= floor);
-
-  // Steps 7-8: each component entry's canonical contract, with its auth and basePath.
-  const entries: SurfaceContractEntry[] = [];
-  for (const entry of visible) {
-    if (entry.kind !== 'component') continue;
-    const comp = components.find(c => c.id === entry.component);
-    if (comp) entries.push(contractEntry(entry, comp, interfaces));
-  }
-  // Step 8b (a service document only): every HTTP Portal of the project's own,
-  // exported or not. The L0 export table says what OTHER wairon projects may
-  // consume; a project's own API document describes what its HTTP callers —
-  // browsers, other services — send, which no export governs. An unexported
-  // Portal is the project's alone, so it is in only at the `project` ceiling:
-  // a document shared at a wider audience carries what the table shares there.
-  if (ownHttpPortals && floor <= audienceRank('project')) {
-    for (const comp of components) {
-      // The bound project's own Portals only: a member's (a qualified id) is that project's API.
-      if (comp.componentType !== 'Portal' || comp.transport !== 'HTTP' || comp.id.includes('::') || entries.some((e) => e.component === comp.id)) continue;
-      const own: ResolvedExport = { publicName: comp.id, kind: 'component', source: comp.subsystem, component: comp.id, componentType: comp.componentType, type: 'REST', audience: 'project', via: [] };
-      entries.push(contractEntry(own, comp, interfaces));
-    }
-  }
-
-  // Step 9: exported types listed apart, and the closure over both.
-  const exportedTypes = visible.filter(e => e.kind === 'type');
-  const exportedSpecs = exportedTypes
-    .map(e => types.find(t => t.id === e.typeDef && (t.subsystem ?? e.source) === e.source))
-    .filter((t): t is TypeSpec => !!t);
-  const closure = computeTypeClosure(entries, types, exportedSpecs);
-  const closureIdOf = (e: ResolvedExport): string => {
-    const spec = types.find(t => t.id === e.typeDef && (t.subsystem ?? e.source) === e.source);
-    if (!spec) return String(e.typeDef);
-    return closure.some(d => d.id === qualifiedTypeId(spec)) ? qualifiedTypeId(spec) : spec.id;
-  };
-
-  // Steps 10-12: the project's id, the StateId, and the stamp — with the
-  // producer's targetLanguage, what a consumer in another language judges a
-  // native-ABI library call against.
-  const projectId = boundProjectId();
-  const targetLanguage = system.targetLanguage?.trim().toLowerCase();
-  // The public names the L0 declares that no longer resolve (a named
-  // re-export whose source dropped or renamed the item): provenance a
-  // consumer that used one is told, outside every digest.
-  const unresolvedExports = table.problems
-    .filter((p) => p.kind === 'invalid' && p.publicName !== undefined && p.source !== undefined
-      && !table.entries.some((e) => e.publicName === p.publicName))
-    .map((p) => ({ id: p.publicName!, source: p.source!, ...(p.renamedTo ? { renamedTo: p.renamedTo } : {}) }));
-  return canonicalReferences(SurfaceSnapshotSchema.parse({
-    projectName: system.name,
-    ...(projectId ? { projectId } : {}),
-    ...(targetLanguage ? { targetLanguage } : {}),
-    origin: 'generated',
-    stateId: stateIdString(),
-    generatedAt: new Date().toISOString(),
-    interfaces: entries,
-    types: closure,
-    ...(exportedTypes.length
-      ? { exportedTypes: exportedTypes.map(e => ({ id: e.publicName, type: closureIdOf(e), audience: e.audience ?? 'instance' })) }
-      : {}),
-    ...(unresolvedExports.length ? { unresolvedExports } : {}),
-  }));
-}
-
-/**
- * The snapshot with every type reference inside it — parameter and return
- * types, the display signature, and every closure field — written in its
- * canonical form (surface_snapshot.canonicalTypeRef), never as the author
- * spelled it: restating a reference in another legal spelling changes no byte.
- */
-function canonicalReferences(snapshot: SurfaceSnapshot): SurfaceSnapshot {
-  const canon = (expr: string): string => canonicalTypeRef(snapshot, expr);
-  return {
-    ...snapshot,
-    interfaces: snapshot.interfaces.map((entry) => ({
-      ...entry,
-      methods: entry.methods.map((m) => ({
-        ...m,
-        // Rebuilt from the structured params when it has them: a parameter's
-        // NAME is never a type position, so one spelled like a type
-        // (`order_id: order_id`) keeps its name.
-        signature: m.params?.length
-          ? `${m.name}(${m.params.map((p) => `${p.name}${p.optional ? '?' : ''}: ${canon(p.type)}`).join(', ')}): ${canon(m.returns)}`
-          : canon(m.signature),
-        returns: canon(m.returns),
-        ...(m.params ? { params: m.params.map((p) => ({ ...p, type: canon(p.type) })) } : {}),
-      })),
-    })),
-    types: snapshot.types.map((def) => ({
-      ...def,
-      fields: def.fields.map((f) => ({ ...f, type: canon(f.type) })),
-      ...(def.params ? { params: def.params.map((p) => ({ ...p, type: canon(p.type) })) } : {}),
-      ...(def.returns !== undefined ? { returns: canon(def.returns) } : {}),
-      ...(def.methods ? { methods: def.methods.map((m) => ({ ...m, returns: canon(m.returns), ...(m.params ? { params: m.params.map((p) => ({ ...p, type: canon(p.type) })) } : {}) })) } : {}),
-    })),
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Stored snapshots (surface_repository over .wai/surfaces/)
-//
-// Three components, one file (N:1), each an object over the one below it:
-//   surface_fs_adapter  — the only block that touches .wai/surfaces/;
-//   surface_store       — read-through state: every read is the file read,
-//                         nothing is held in memory, so a CLI that pins and a
-//                         hosted server that reads always see the same files;
-//   surface_repository  — the facade consumers use, forwarding 1:1.
-// ---------------------------------------------------------------------------
-
-/** Snapshot filename for a storage key. The key itself (projectName, possibly
- *  '<systemName>::<subsystemId>' for sibling surfaces) lives IN the document —
- *  the filename is sanitized so keys with '::' (or any other unsafe character)
- *  stay writable on every platform (':' is not a legal Windows filename char). */
-function snapshotFilename(projectName: string): string {
-  return `${safeFilenamePart(projectName)}.yaml`;
-}
-
-/**
- * Write a snapshot only when its CONTENT differs from what is already on disk.
- *
- * Every projection stamps a fresh `generatedAt` and the tree's current
- * `stateId`, so an unconditional write would rewrite the bytes of every pinned
- * surface on every pin — even when the published contract is identical — and
- * show a child's whole surface set as modified in git after a parent changed
- * one subsystem.
- *
- * Provenance is exactly what `surfaceContentKey` strips: a file whose content
- * still matches does not need rewriting.
- */
-function writeSnapshotIfChanged(
-  snapshot: SurfaceSnapshot,
-  rootDir: string,
-): { path: string; changed: boolean } {
-  const dir = surfacesDir(rootDir);
-  files.ensureDir(dir);
-  const p = path.join(dir, snapshotFilename(snapshot.projectName));
-  const next = SurfaceSnapshotSchema.parse(snapshot);
-
-  if (files.exists(p)) {
-    try {
-      const existing = SurfaceSnapshotSchema.parse(readYamlFile(p));
-      if (surfaceContentKey(existing) === surfaceContentKey(next)) {
-        return { path: p, changed: false };
-      }
-    } catch {
-      // Unreadable or written by an older schema — rewrite it rather than
-      // leaving something the loader cannot parse.
-    }
-  }
-
-  writeYamlFile(p, next);
-  return { path: p, changed: true };
-}
-
-// ── surface_fs_adapter ──────────────────────────────────────────────────────
-
-/** isurface_fs_adapter. */
-export interface SurfaceFsAdapter {
-  readAllSnapshots(): SurfaceSnapshot[];
-  writeSnapshot(snapshot: SurfaceSnapshot): string;
-  deleteSnapshot(projectName: string): boolean;
-}
-
-export const surfaceFsAdapter: SurfaceFsAdapter = {
-  readAllSnapshots() {
-    const dir = surfacesDir(getProjectRoot());
-    if (!files.exists(dir)) return [];
-    const out: SurfaceSnapshot[] = [];
-    for (const file of files.list(dir)) {
-      if (!file.endsWith('.yaml') && !file.endsWith('.yml')) continue;
-      try {
-        out.push(SurfaceSnapshotSchema.parse(readYamlFile(path.join(dir, file))));
-      } catch {
-        // A malformed snapshot never aborts the read — it is simply not available.
-      }
-    }
-    return out;
-  },
-  writeSnapshot(snapshot) {
-    return writeSnapshotIfChanged(snapshot, getProjectRoot()).path;
-  },
-  deleteSnapshot(projectName) {
-    const dir = surfacesDir(getProjectRoot());
-    const direct = path.join(dir, snapshotFilename(projectName));
-    if (files.exists(direct)) {
-      files.removeFile(direct);
-      return true;
-    }
-    // Legacy files written before filename sanitization (raw project names):
-    // locate by the snapshot's stored key, not the filename.
-    if (!files.exists(dir)) return false;
-    for (const file of files.list(dir)) {
-      if (!file.endsWith('.yaml') && !file.endsWith('.yml')) continue;
-      const p = path.join(dir, file);
-      try {
-        const snap = SurfaceSnapshotSchema.parse(readYamlFile(p));
-        if (snap.projectName === projectName) {
-          files.removeFile(p);
-          return true;
-        }
-      } catch {
-        // A malformed snapshot is not the one we were asked to remove.
-      }
-    }
-    return false;
-  },
-};
-
-// ── surface_store ───────────────────────────────────────────────────────────
-
-/** isurface_store — read-through: each method is one file operation. */
-export interface SurfaceStore {
-  put(snapshot: SurfaceSnapshot): string;
-  get(projectName: string): SurfaceSnapshot | null;
-  list(): SurfaceSnapshot[];
-  remove(projectName: string): boolean;
-}
-
-export const surfaceStore: SurfaceStore = {
-  put(snapshot) {
-    return surfaceFsAdapter.writeSnapshot(snapshot);
-  },
-  get(projectName) {
-    return surfaceFsAdapter.readAllSnapshots().find(s => s.projectName === projectName) ?? null;
-  },
-  list() {
-    return surfaceFsAdapter.readAllSnapshots();
-  },
-  remove(projectName) {
-    return surfaceFsAdapter.deleteSnapshot(projectName);
-  },
-};
-
-// ── surface_repository ──────────────────────────────────────────────────────
-
-/** isurface_repository — the facade: each method one call to the store. */
-export interface SurfaceRepository {
-  saveSnapshot(snapshot: SurfaceSnapshot): string;
-  getSnapshot(projectName: string): SurfaceSnapshot | null;
-  listSnapshots(): SurfaceSnapshot[];
-  removeSnapshot(projectName: string): boolean;
-}
-
-export const surfaceRepository: SurfaceRepository = {
-  saveSnapshot(snapshot) {
-    return surfaceStore.put(snapshot);
-  },
-  getSnapshot(projectName) {
-    return surfaceStore.get(projectName);
-  },
-  listSnapshots() {
-    return surfaceStore.list();
-  },
-  removeSnapshot(projectName) {
-    return surfaceStore.remove(projectName);
-  },
-};
-
 // ── surface_orchestrator: the stored-snapshot reads and removal ─────────────
 
 /** surface_orchestrator.listSnapshots — every snapshot the bound root holds. */
 export function listSnapshots(): SurfaceSnapshot[] {
-  return surfaceRepository.listSnapshots();
+  return listForeignSurfaces();
 }
 
 /** surface_orchestrator.getSnapshot — the named project's snapshot, or null. */
 export function getSnapshot(projectName: string): SurfaceSnapshot | null {
-  return surfaceRepository.getSnapshot(projectName);
+  return readForeignSurface(projectName);
 }
 
 /** surface_orchestrator.removeSnapshot — remove the named project's snapshot; whether one existed. */
 export function removeSnapshot(projectName: string): boolean {
-  return surfaceRepository.removeSnapshot(projectName);
+  return removeForeignSurface(projectName);
 }
 
 /**
  * surface_orchestrator.listPinnedExternals — the owner's gate read of the bound
- * project's pins: each declared external's alias with its lock entry and the
- * snapshot that entry names, read from the bound root's own
- * .wai/externals.lock.yaml and .wai/externals/ through the externals
- * Repository. It never resolves a producer, never reads another root and never
- * climbs: an alias never pinned, or whose snapshot file is missing or
- * malformed, is answered with its problem instead of a snapshot. Writes nothing.
+ * project's pins: each declared hosted or git external and referenced git or
+ * hosted member with its lock entry and the snapshot that entry names, as the
+ * core's one reference resolver decides them (lock-gated). It never resolves a
+ * producer, never reads another root and never climbs: an alias never pinned,
+ * or whose snapshot file is missing or malformed, is answered with its problem
+ * instead of a snapshot. Writes nothing.
  */
 export function listPinnedExternals(): PinnedExternal[] {
-  // Step 1: the declared aliases and producer ids only — nothing is bound. A
-  // referenced project member (stage 8: a git or hosted source) is judged
-  // against its pin exactly as an external; a part among them is dropped by
-  // the gate, which knows what the scan found it to be. A `../` sibling member
-  // is composed live like a contained one (round 8): never pinned.
-  let declared: { alias: string; project: string }[] = [];
-  try {
-    const config = loadProjectConfig();
-    declared = config ? [
-      ...declaredExternals(config),
-      ...declaredMembers(config).filter((m) => !m.problem && m.storage !== 'contained' && m.storage !== 'path').map((m) => ({ alias: m.alias, project: m.alias })),
-    ] : [];
-  } catch {
-    // A configuration that fails its schema is reported by the paths that load it.
-    return [];
-  }
-  // Step 2: the externals lock; one that cannot be read pins nothing.
-  let lock: ExternalsLock | null = null;
-  let lockProblem: string | undefined;
-  try {
-    lock = externalsRepository.readLock();
-  } catch (e) {
-    lockProblem = `the externals lock cannot be read: ${e instanceof Error ? e.message : String(e)}`;
-  }
-  // Steps 3-5: each declared alias, with its entry and snapshot — or the problem.
-  return declared.map(({ alias, project }): PinnedExternal => {
-    if (lockProblem) return { alias, project, problem: lockProblem };
-    const entry = ownGet(lock?.externals, alias);
-    if (!entry) return { alias, project, problem: `the external "${alias}" was never pinned (run \`wairon externals pin\`)` };
-    const snapshot = externalsRepository.readSnapshot(alias);
-    if (!snapshot) return { alias, project: entry.project, entry, problem: `the pinned snapshot ${entry.snapshot} is missing or unreadable (re-pin with \`wairon externals pin\`)` };
-    return { alias, project: entry.project, entry, snapshot };
-  });
+  // Step 1: the core's pinned inputs, lock-gated.
+  const pinned = pinnedInputs();
+  // Step 2: the pins in declaration order.
+  return pinned;
 }
 
 /**
@@ -801,6 +304,12 @@ export function foreignSurfaces(members?: ReadonlyMap<string, SurfaceSnapshot>):
   try {
     const config = loadProjectConfig();
     declared = config ? declaredMembers(config) : [];
+    // A path external (`../x` under `externals`) is read live like a sibling member: it is never pinned.
+    if (config) {
+      for (const e of declaredExternals(config)) {
+        if (e.sourcePath !== undefined) declared.push({ alias: e.alias, source: { path: e.sourcePath }, storage: 'path', ...(e.problem ? { problem: e.problem } : {}) });
+      }
+    }
   } catch {
     declared = [];
   }
@@ -1016,53 +525,8 @@ export function importSurface(sourcePath: string, origin: SurfaceOrigin): Surfac
     snapshot = SurfaceSnapshotSchema.parse(parseYaml(body, resolved));
     snapshot = { ...snapshot, origin };
   }
-  surfaceRepository.saveSnapshot(snapshot);
+  saveForeignSurface(snapshot);
   return snapshot;
-}
-
-// ---------------------------------------------------------------------------
-// Stage-1 family pins (listFamilyPins) — the generated family and sibling
-// snapshots `wairon surface pin` once wrote. Nothing reads them since stage 3;
-// the chaining migration converts the family pin into an external and deletes
-// them all, reading them in the v5 reading only (they are a wairon 5 form).
-// ---------------------------------------------------------------------------
-
-/** Whose surface a stage-1 family pin holds: the parent's family surface, or one sibling's published surface. */
-export type FamilyPinRole = 'parent' | 'sibling';
-
-/**
- * family_pin — one stage-1 family pin a project root still holds in
- * .wai/surfaces/: its storage key, whether it pins the parent's family surface
- * or one sibling's, and when it was written.
- */
-export interface FamilyPin {
-  /** The snapshot's storage key: the parent's system name, or `<system>::<subsystem>` for a sibling pin. */
-  key: string;
-  role: FamilyPinRole;
-  /** When the pin was written. */
-  generatedAt?: string;
-}
-
-/**
- * surface_orchestrator.listFamilyPins — the stage-1 family pins the bound root
- * holds: every generated snapshot, classified by its key. Foreign imports
- * (exchanged or authored) are never family pins. Reads only the bound root.
- */
-export function listFamilyPins(): FamilyPin[] {
-  // Step 0: a stage-1 family pin is a wairon 5 form, read only in the v5 reading.
-  if (!readsV5Forms()) return [];
-  // Step 1: the snapshots the bound root holds.
-  const snapshots = listSnapshots();
-  // Step 2: the generated ones, classified by key.
-  const pins = snapshots
-    .filter((snapshot) => snapshot.origin === 'generated')
-    .map((snapshot): FamilyPin => ({
-      key: snapshot.projectName,
-      role: snapshot.projectName.includes('::') ? 'sibling' : 'parent',
-      ...(snapshot.generatedAt ? { generatedAt: snapshot.generatedAt } : {}),
-    }));
-  // Step 3: in key order.
-  return pins.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
 
 // ---------------------------------------------------------------------------
@@ -1108,7 +572,8 @@ function producerUnreadable(external: ResolvedExternal): string | null {
   // referenced member is a root the declaring project names explicitly (stage
   // 8) — neither is the family's to read within a ceiling, and neither ever
   // has a directory on a hosted instance.
-  if (reach && external.sourceKind !== 'hosted' && external.sourceKind !== 'git' && external.role !== 'member') {
+  // A staged producer's root is its version commit, fetched into the cache: never a root above the family either.
+  if (reach && external.sourceKind !== 'hosted' && external.sourceKind !== 'git' && external.role !== 'member' && external.stage === undefined) {
     const bound = getProjectRoot();
     const ceiling = reach.parentReach ? reach.topRoot ?? bound : bound;
     if (!isWithinDir(ceiling, directory)) return OUT_OF_REACH;
@@ -1258,27 +723,74 @@ function withMoved(detail: { detail?: string }, moved: string[]): { detail?: str
   return { detail: detail.detail ? `${said}; ${detail.detail}` : said };
 }
 
-/** Pin one resolved binding: the snapshot written when its content moved, and the lock entry. */
-function pinBinding(binding: ExternalBinding, lock: ExternalsLock): { pin: ExternalPin; changed: boolean } {
+/**
+ * Why a producer's design cannot be pinned from, or null when it is approved
+ * as it stands: no approval on record (a git producer's commit carries no
+ * lock.json, a hosted one holds no approval), or a spec added, changed or
+ * removed since. Read with the producer's root bound; a pin is taken from the
+ * approved state only.
+ */
+function unapprovedReason(binding: ExternalBinding): string | null {
   const { external } = binding;
+  const diff = runWithProjectRoot(external.directory!, () => diffAgainstApproval(external.directory!));
+  if (diff === null) {
+    return external.sourceKind === 'git'
+      ? `producer \`${external.alias}\` at \`${external.commit ?? 'its commit'}\` has no approved design: lock it there first`
+      : `producer \`${external.alias}\` has no approved design: it was never approved`;
+  }
+  const moved = [...diff.added.map((p) => `${p} (added)`), ...diff.changed.map((p) => `${p} (changed)`), ...diff.removed.map((p) => `${p} (removed)`), ...diff.movedAndChanged.map((p) => `${p} (moved and changed)`)];
+  if (moved.length === 0) return null;
+  return `producer \`${external.alias}\` has unapproved changes: ${moved.join(', ')}`;
+}
+
+/**
+ * isurface_orchestrator.pinProducer — pin one hosted or git producer from its
+ * approved state: bind its root, refuse when its design is not approved as it
+ * stands, project its surface, write the snapshot when anything it carries
+ * moved, and compute the lock entry. A used member the producer renamed or
+ * removed refuses the pin. Writes the snapshot only; the caller writes the lock.
+ * A staged producer is pinned from the version its stage holds: with git, its
+ * version commit's tree (already approved when it was promoted).
+ */
+export function pinProducer(binding: ExternalBinding, previous?: ExternalLockEntry): ProducerPin {
+  const { external } = binding;
+  // A git-less staged version (ResolvedExternal.stageVersion) binds no root:
+  // its snapshot, recorded at project audience, is narrowed to this project's.
+  const gitless = stagedGitless(external);
   const unexported = binding.usage?.unexported ?? [];
-  // Step 11: bind the producer's root, when it can be read.
-  const unreadable = producerUnreadable(external);
+  const unreachable = (reason: string): ProducerPin => ({ pin: { alias: external.alias, outcome: 'unreachable', project: external.project, usedNames: 0, unexported, detail: `${reason}; its previous pin stays` } });
+  // Step 1: bind the producer's root, when it can be read (a git-less staged version binds none).
+  const unreadable = gitless ? null : producerUnreadable(external);
+  if (unreadable) return unreachable(readFailure(new Error(unreadable)));
+  // Steps 2-3: a pin is taken from the producer's approved state only; a staged
+  // version was approved when it was promoted (the stage gate's held test), so it passes.
+  let problem: string | null = null;
+  if (external.stage === undefined) {
+    try {
+      problem = unapprovedReason(binding);
+    } catch (e) {
+      return unreachable(readFailure(e));
+    }
+  }
+  // Step 12: refused, the previous pin staying.
+  if (problem !== null) {
+    return { pin: { alias: external.alias, outcome: 'unresolved', project: external.project, usedNames: 0, unexported, detail: `${problem}; its previous pin stays` } };
+  }
+  // Steps 4-5: project it at the audience ceiling, stamped with that audience; a
+  // git-less staged version's snapshot narrowed to that ceiling instead.
   let snapshot: SurfaceSnapshot;
   try {
-    if (unreadable) throw new Error(unreadable);
-    // Steps 12-13: project it at the audience ceiling, stamped with that audience.
-    snapshot = projectProducer(external);
+    snapshot = gitless?.surface ? { ...narrowTo(gitless.surface, external.audience), audience: external.audience } : projectProducer(external);
   } catch (e) {
-    return { pin: { alias: external.alias, outcome: 'unreachable', project: external.project, usedNames: 0, unexported, detail: `${readFailure(e)}; its previous pin stays` }, changed: false };
+    return unreachable(readFailure(e));
   }
   const digest = contentDigest(snapshot);
-  // Steps 14, 16-17: the snapshot is rewritten only when its content moved.
-  const pinned = externalsRepository.readSnapshot(external.alias);
-  // Step 15: a member the last pin recorded as used that the producer renamed or
+  // Step 6: the snapshot pinned for the alias now.
+  const pinned = readPin(external.alias);
+  // Step 7: a member the last pin recorded as used that the producer renamed or
   // removed is followed in the uses first — pinned over, the uses would point at
   // nothing the lock compares, and a second pin and lock would be owed.
-  const gone = goneSincePin(binding, snapshot, ownGet(lock.externals, external.alias));
+  const gone = goneSincePin(binding, snapshot, previous);
   if (gone.length > 0) {
     return {
       pin: {
@@ -1286,31 +798,33 @@ function pinBinding(binding: ExternalBinding, lock: ExternalsLock): { pin: Exter
         unexported: [...unexported, ...usedDigests(binding.usage, snapshot, external.alias).uncarried],
         detail: `the producer no longer has ${gone.join(', ')}, which this project uses and the last pin records — follow it in the uses first (\`wairon validate\` names each use; a use edited to the producer's new name reads as not in the pin until the re-pin records it), then pin; its previous pin stays`,
       },
-      changed: false,
     };
   }
   // The removals since the replaced pin, carried forward while they stay absent.
   if (pinned) snapshot = withRetired(snapshot, pinned);
-  // Rewritten whenever anything the snapshot carries moved — not only its
-  // digest: the rules read facts no digest covers (a library's abi, an
+  // Steps 8-9: rewritten whenever anything the snapshot carries moved — not only
+  // its digest: the rules read facts no digest covers (a library's abi, an
   // entry's transport and role), and a re-pin is how they are refreshed.
   const snapshotChanged = !pinned || contentDigest(pinned) !== digest || pinnedContentKey(pinned) !== pinnedContentKey(snapshot);
-  if (snapshotChanged) externalsRepository.saveSnapshot(external.alias, snapshot);
+  if (snapshotChanged) savePin(external.alias, snapshot);
   // What moved since the replaced pin that no digest reads — a used verb's
   // route above all: a re-pin never rewrites it without a word.
   const moved = pinned && snapshotChanged ? carriedFactChanges(pinned, snapshot) : [];
-  // Step 18: the lock entry — `used` maps each used member to its digest.
+  // Step 10: the lock entry — `used` maps each used member to its digest.
   const { used, missing, uncarried } = usedDigests(binding.usage, snapshot, external.alias);
   // A used name the producer does export — only narrower than this project
   // reads it — is said so, never as gone.
   const narrower = missing.length > 0 && external.audience !== 'project' ? narrowerExports(external, missing, snapshot) : [];
   const entry: ExternalLockEntry = {
     project: external.project, snapshot: `.wai/externals/${external.alias}.yaml`, digest, used,
-    ...(external.commit !== undefined ? { commit: external.commit } : {}),
+    ...((external.sourceKind === 'git' || external.stage !== undefined) && external.commit !== undefined ? { commit: external.commit } : {}),
     ...(external.role === 'member' ? { role: 'member' } : {}),
+    // A staged producer records its stage, and a git-less one its version number (a git one's version is its commit).
+    ...(external.stage !== undefined ? { stage: external.stage } : {}),
+    ...(gitless?.number !== undefined ? { version: gitless.number } : {}),
   };
-  const entryChanged = canonicalize(ownGet(lock.externals, external.alias) ?? null) !== canonicalize(entry);
-  lock.externals[external.alias] = entry;
+  const entryChanged = canonicalize(previous ?? null) !== canonicalize(entry);
+  // Step 11.
   return {
     pin: {
       alias: external.alias,
@@ -1322,23 +836,28 @@ function pinBinding(binding: ExternalBinding, lock: ExternalsLock): { pin: Exter
       unexported: [...unexported, ...uncarried],
       ...(withMoved(pinDetail(missing, Object.keys(used).length, external.alias, narrower, external.audience), moved)),
     },
-    changed: entryChanged,
+    entry,
   };
 }
 
 /**
- * surface_orchestrator.pinExternals — pin the bound project's declared
- * externals (the named aliases, else all) into .wai/externals/<alias>.yaml and
- * .wai/externals.lock.yaml. An alias the project does not declare is refused
- * before anything is written; an unresolved or unreachable producer is
- * reported and leaves its previous pin in place. With no aliases named, pins
- * for aliases no longer declared are removed.
+ * surface_orchestrator.pinExternals — pin the bound project's declared hosted
+ * and git externals (the named aliases, else all) into .wai/externals/<alias>.yaml
+ * and .wai/inputs.lock.yaml, each from its producer's approved state. A path
+ * producer is read live and never pinned (an earlier pin of it is removed). An
+ * alias the project does not declare is refused before anything is written; an
+ * unresolved, unapproved or unreachable producer is reported and leaves its
+ * previous pin in place. With no aliases named, pins for aliases no longer
+ * declared are removed. The lock's packs section is carried through unchanged.
+ * A staged external is pinned from the version its stage holds, as `versions`
+ * hands it in, whatever its source; one with no usable version is refused with
+ * the version's problem, its previous pin staying.
  */
-export function pinExternals(aliases?: string[]): ExternalPin[] {
+export function pinExternals(aliases?: string[], versions?: ProducerStageVersion[]): ExternalPin[] {
   // Steps 1-4 (stage 8): a part declares no externals — what it pins is its parent.
   if (isPart(loadProjectConfig())) return pinParent(aliases);
-  // Step 5: the declared externals, each bound to its producer.
-  const bindings = resolveExternals();
+  // Step 5: the declared externals, each bound to its producer — a staged one at its stage's version.
+  const bindings = resolveExternals(undefined, versions);
   // Steps 6-7: the aliases asked for — an undeclared one refused before any write.
   const declared = bindings.map((b) => b.external.alias);
   const named = aliases && aliases.length > 0 ? aliases : undefined;
@@ -1350,27 +869,143 @@ export function pinExternals(aliases?: string[]): ExternalPin[] {
   }
   if (unknown.length) throw new UnknownExternalAliasError(unknown, declared);
   const kept = named ? bindings.filter((b) => named.includes(b.external.alias)) : bindings;
-  // Step 8: the current lock (none yet reads as empty).
-  const lock: ExternalsLock = externalsRepository.readLock() ?? { externals: {} };
+  // Step 8: the current lock (none yet reads as empty); its packs ride through unchanged.
+  const lock: InputsLock = readLock() ?? { externals: {}, packs: {} };
   const pins: ExternalPin[] = [];
   let lockChanged = false;
-  // Steps 9-21: each external to pin.
+  // Steps 9-18: each external to pin.
   for (const binding of kept) {
-    if (binding.external.sourceKind === 'unresolved') {
-      // Step 20: its previous pin stays.
-      pins.push({ alias: binding.external.alias, outcome: 'unresolved', project: binding.external.project, usedNames: 0, unexported: [], detail: binding.external.problem });
+    const { external } = binding;
+    // Step 10: a staged external is resolved only with a usable version — a
+    // directory at its version commit, or a git-less version's snapshot.
+    const gitless = stagedGitless(external);
+    if (external.sourceKind === 'unresolved' || (external.stage !== undefined && external.directory === undefined && gitless === undefined)) {
+      // Step 17: its previous pin stays.
+      pins.push({ alias: external.alias, outcome: 'unresolved', project: external.project, usedNames: 0, unexported: [], detail: stagedProblem(external) ?? external.problem });
       continue;
     }
-    const { pin, changed } = pinBinding(binding, lock);
+    if ((external.sourceKind === 'family' || external.sourceKind === 'path') && external.stage === undefined) {
+      // Steps 11-13: read live, never pinned; an earlier pin of it goes.
+      const earlier = ownGet(lock.externals, external.alias) !== undefined;
+      if (earlier) {
+        delete lock.externals[external.alias];
+        lockChanged = true;
+      }
+      const removed = removePin(external.alias);
+      pins.push({ alias: external.alias, outcome: 'unchanged', project: external.project, usedNames: 0, unexported: [], detail: earlier || removed ? 'read live, never pinned; the pin an earlier wairon recorded for it was removed' : 'read live, never pinned' });
+      continue;
+    }
+    // Steps 14-16: the hosted, git or staged producer, from its approved state (a staged one from its stage's version).
+    const previous = ownGet(lock.externals, external.alias);
+    const { pin, entry } = pinProducer(binding, previous);
     pins.push(pin);
-    lockChanged ||= changed;
+    if (entry !== undefined) {
+      lockChanged ||= canonicalize(previous ?? null) !== canonicalize(entry);
+      lock.externals[external.alias] = entry;
+    }
   }
-  // Step 22: with no aliases named, prune the aliases no longer declared.
+  // Step 19: with no aliases named, prune the aliases no longer declared.
   if (!named) lockChanged = prune(lock, declared) || lockChanged;
-  // Steps 23-24: the lock, written only when an entry was added, changed or pruned.
-  if (lockChanged) externalsRepository.saveLock(lock);
-  // Step 25: one outcome per external handled, in declaration order.
+  // Steps 20-21: the lock, written only when an entry was added, changed or pruned.
+  if (lockChanged) saveLock(lock);
+  // Step 22: one outcome per external handled, in declaration order.
   return pins;
+}
+
+/** A staged external's git-less version, when `versions` holds a usable one for it (a snapshot, no commit, no problem). */
+function stagedGitless(external: ResolvedExternal): ProducerStageVersion | undefined {
+  if (external.stage === undefined) return undefined;
+  const version = external.stageVersion;
+  return version && version.problem === undefined && version.commit === undefined && version.surface !== undefined ? version : undefined;
+}
+
+/**
+ * Why a staged external has no usable version, as its outcome says it: the
+ * version's problem (EXTERNAL_STAGE_UNKNOWN naming it for a stage the
+ * producer's ladder lacks), else the binding's own problem. Undefined for an
+ * unstaged external.
+ */
+function stagedProblem(external: ResolvedExternal): string | undefined {
+  if (external.stage === undefined) return undefined;
+  const version = external.stageVersion;
+  const problem = version?.problem ?? external.problem;
+  if (version?.unknownStage && problem !== undefined && !problem.startsWith('EXTERNAL_STAGE_UNKNOWN')) return `EXTERNAL_STAGE_UNKNOWN: ${problem}`;
+  return problem;
+}
+
+/** A staged version as a status spells it: its commit, or `v<number>` for a git-less one. */
+function versionLabel(version: { commit?: string; number?: number; version?: number } | undefined): string | undefined {
+  if (!version) return undefined;
+  const number = version.number ?? version.version;
+  if (number !== undefined) return `v${number}`;
+  return version.commit;
+}
+
+/**
+ * isurface_orchestrator.lockedPacks — the `packs` section of the bound
+ * project's inputs lock, by pack name; empty when no lock was written.
+ */
+export function lockedPacks(): Record<string, LockedPack> {
+  // Steps 1-2.
+  return readLock()?.packs ?? {};
+}
+
+/**
+ * isurface_orchestrator.recordPacks — replace the `packs` section of the
+ * bound project's inputs lock with the packs as they resolved now, keeping its
+ * externals and parent as they are. Writes nothing when the section already
+ * says exactly this. Never moves the approval.
+ */
+export function recordPacks(packs: Record<string, LockedPack>): void {
+  // Step 1: the lock (none yet reads as empty).
+  const lock: InputsLock = readLock() ?? { externals: {}, packs: {} };
+  // Steps 2-3: a sync that resolved nothing new never churns the file.
+  if (canonicalize(lock.packs ?? {}) === canonicalize(packs)) return;
+  // Steps 4-6: the section replaced, the lock written.
+  saveLock({ ...lock, packs });
+}
+
+// The two pin writes the family migrations make (stage 6): a rename carries a
+// pin to its new alias or producer id WITHOUT re-pinning — a rename is not a
+// producer change, and re-pinning would hide one — and an adopt or an
+// internalize removes the pin of an alias that stops being an external. Both
+// act at the bound project's root. The caller must gate on reach itself.
+
+/** isurface_orchestrator.renamePin — carry the bound project's pin of one external to a new alias or producer id, digest unchanged. */
+export function renamePin(alias: string, newAlias: string, project: string): boolean {
+  // Step 1: the current lock (none yet reads as empty).
+  const lock: InputsLock = readLock() ?? { externals: {}, packs: {} };
+  const entry = ownGet(lock.externals, alias);
+  // Steps 2-3: nothing to carry.
+  if (entry === undefined || (alias === newAlias && entry.project === project)) return false;
+  // Step 4: the pinned snapshot.
+  const snapshot = readPin(alias);
+  // Steps 5-6: its producer id set to the new one — its content, and so its digest, untouched.
+  if (snapshot) savePin(newAlias, { ...snapshot, projectId: project });
+  // Step 7: the entry under the new alias with the new producer id, digest and `used` as pinned.
+  const externals = Object.fromEntries(Object.entries(lock.externals)
+    .filter(([key]) => key !== alias)
+    .concat([[newAlias, { ...entry, project, snapshot: `.wai/externals/${newAlias}.yaml` }]]));
+  saveLock({ ...lock, externals });
+  // Steps 8-9: the snapshot under the old alias goes.
+  if (newAlias !== alias) removePin(alias);
+  // Step 10.
+  return true;
+}
+
+/** isurface_orchestrator.unpin — remove the bound project's pin of one alias: its lock entry and its snapshot. */
+export function unpin(alias: string): boolean {
+  // Step 1.
+  const lock = readLock();
+  // Steps 2-3: nothing pinned.
+  if (!lock || ownGet(lock.externals, alias) === undefined) return false;
+  // Step 4: the entry dropped and the lock saved.
+  const externals = Object.fromEntries(Object.entries(lock.externals).filter(([key]) => key !== alias));
+  saveLock({ ...lock, externals });
+  // Step 5.
+  removePin(alias);
+  // Step 6.
+  return true;
 }
 
 /**
@@ -1378,12 +1013,12 @@ export function pinExternals(aliases?: string[]): ExternalPin[] {
  * project no longer declares, with its snapshot; answers whether the lock
  * changed. The prune half of a pin with no aliases named.
  */
-export function prune(lock: ExternalsLock, declared: string[]): boolean {
+export function prune(lock: InputsLock, declared: string[]): boolean {
   // Step 1: the entries no longer declared.
   const dropped = Object.keys(lock.externals).filter((alias) => !declared.includes(alias));
   for (const alias of dropped) delete lock.externals[alias];
   // Steps 2-3: each one's snapshot goes with it.
-  for (const alias of dropped) externalsRepository.removeSnapshot(alias);
+  for (const alias of dropped) removePin(alias);
   // Step 4.
   return dropped.length > 0;
 }
@@ -1401,9 +1036,9 @@ export function pinnedParent(): PinnedParent | null {
   if (!isPart(config)) return null;
   const project = config!.partOf!.project;
   // Step 3: the part's lock and its parent entry.
-  const entry = externalsRepository.readLock()?.parent;
+  const entry = readLock()?.parent;
   // Step 4: the excerpt the entry names.
-  const excerpt = entry ? externalsRepository.readExcerpt(entry.project) : null;
+  const excerpt = entry ? readExcerpt(entry.project) : null;
   // Step 5: the parent with its entry and excerpt — or the problem.
   const problem = !entry
     ? `part of "${project}"; validate from the parent — it has never been pinned here`
@@ -1441,16 +1076,16 @@ export function pinParent(aliases?: string[]): ExternalPin[] {
     return [{ alias: project, outcome: 'unreachable', project, usedNames: 0, unexported: [], detail: e instanceof Error ? e.message : String(e) }];
   }
   // Step 4: the part's lock (none yet reads as empty).
-  const lock: ExternalsLock = externalsRepository.readLock() ?? { externals: {} };
+  const lock: InputsLock = readLock() ?? { externals: {}, packs: {} };
   const snapshot = `.wai/externals/${excerpt.project}.yaml`;
   const unchanged = lock.parent?.digest === excerpt.digest && lock.parent.project === excerpt.project
-    && externalsRepository.readExcerpt(excerpt.project) !== null;
+    && readExcerpt(excerpt.project) !== null;
   // Step 5: the excerpt, written when its digest moved.
-  if (!unchanged) externalsRepository.saveExcerpt(excerpt);
+  if (!unchanged) saveExcerpt(excerpt);
   // Step 6: the lock's parent entry, recorded when it changed.
   const entry: ExternalLockEntry = { project: excerpt.project, snapshot, digest: excerpt.digest, used: {}, role: 'parent', ...(excerpt.commit ? { commit: excerpt.commit } : {}) };
   const entryMoved = canonicalize(lock.parent ?? null) !== canonicalize(entry);
-  if (entryMoved) externalsRepository.saveLock({ ...lock, parent: entry });
+  if (entryMoved) saveLock({ ...lock, parent: entry });
   // Step 7: one outcome, the parent's.
   return [{
     alias: excerpt.project, outcome: unchanged && !entryMoved ? 'unchanged' : 'pinned', project: excerpt.project,
@@ -1656,7 +1291,7 @@ function wholeContractMembers(pinned: SurfaceSnapshot | null, publicName: string
 }
 
 /** Compare every used member — the lock's, and the one the references use now — with the live snapshot. */
-function compareUses(entry: ExternalLockEntry | undefined, usage: ExportUsage | undefined, live: SurfaceSnapshot, pinned: SurfaceSnapshot | null = null): ExternalUseStatus[] {
+function compareUses(entry: ExternalLockEntry | undefined, usage: ExportUsage | undefined, live: SurfaceSnapshot, pinned: SurfaceSnapshot | null = null, readLive = false): ExternalUseStatus[] {
   const uses: ExternalUseStatus[] = [];
   const locked = entry?.used ?? {};
   const liveHas = (name: string): boolean => live.interfaces.some((e) => e.id === name) || (live.exportedTypes ?? []).some((t) => t.id === name);
@@ -1706,6 +1341,8 @@ function compareUses(entry: ExternalLockEntry | undefined, usage: ExportUsage | 
   const unlocked = (publicName: string, member?: string): ExternalUseStatus => {
     const present = member === undefined ? liveHas(publicName) : memberDigest(live, publicName, member) !== null;
     if (!present) return goneUse(live, publicName, member, undefined);
+    // A producer read live (a sibling, a path external) owes no pin: a use it still holds is as it is.
+    if (readLive) return { publicName, ...(member !== undefined ? { member } : {}), state: 'unchanged' };
     return { publicName, ...(member !== undefined ? { member } : {}), state: 'unlocked', detail: entry === undefined ? 'used, and present in the live producer, but never pinned — pin it (`wairon externals pin`) to record what it is judged against' : 'used now, but not in the lock — re-pin' };
   };
   for (const use of usage?.used ?? []) {
@@ -1752,28 +1389,39 @@ function unavailableUses(entry: ExternalLockEntry | undefined, reason: string): 
   return uses.length ? uses : [{ state: 'unavailable', code: CHECK_UNAVAILABLE, detail: reason }];
 }
 
-/** The status of one declared external against its live producer. */
-function externalStatus(binding: ExternalBinding, lock: ExternalsLock | null): ExternalStatus {
+/** The status of one declared external against its live producer — a staged one against the version its stage holds. */
+function externalStatus(binding: ExternalBinding, lock: InputsLock | null): ExternalStatus {
   const { external } = binding;
   const entry = ownGet(lock?.externals, external.alias);
   // Step 4: its pinned snapshot, if any — and the lock entry's digest and
   // commit carried as provenance for a reader; neither is compared here.
-  const pinned = entry !== undefined && externalsRepository.readSnapshot(external.alias) !== null;
+  const pinned = entry !== undefined && readPin(external.alias) !== null;
+  const version = external.stage !== undefined ? external.stageVersion : undefined;
+  const gitless = stagedGitless(external);
+  // Step 12 (a staged one): its stage, the version its pin records, the one its stage holds now and the override reason.
+  const pinnedVersion = external.stage !== undefined && entry !== undefined && entry.stage !== undefined ? versionLabel(entry) : undefined;
+  const liveVersion = external.stage !== undefined && version?.problem === undefined ? versionLabel(version) : undefined;
   const base = {
     alias: external.alias, project: external.project, sourceKind: external.sourceKind, pinned,
     ...(entry !== undefined ? { pinnedDigest: entry.digest } : {}),
     ...(entry?.commit !== undefined ? { pinnedCommit: entry.commit } : {}),
+    ...(external.stage !== undefined ? { stage: external.stage } : {}),
+    ...(pinnedVersion !== undefined ? { pinnedVersion } : {}),
+    ...(liveVersion !== undefined ? { liveVersion } : {}),
+    ...(version?.overrideReason !== undefined ? { overrideReason: version.overrideReason } : {}),
   };
-  // Step 5: can the live producer be read?
+  // Step 5: can the live producer be read? A staged one at its stage's version only.
   const unreadable = external.sourceKind === 'unresolved'
     ? (hostedOnly(external) ? external.problem! : `the external does not resolve: ${external.problem}`)
-    : producerUnreadable(external);
+    : external.stage !== undefined && external.directory === undefined
+      ? (gitless ? null : stagedProblem(external) ?? 'its stage version is not resolved')
+      : producerUnreadable(external);
   let live: SurfaceSnapshot | null = null;
   let reason = unreadable;
   if (!reason) {
     try {
-      // Steps 6-7: the producer's live table at the audience ceiling.
-      live = projectProducer(external);
+      // Steps 6-7: the producer's live table at the audience ceiling; a git-less staged version's snapshot narrowed to it.
+      live = gitless?.surface ? { ...narrowTo(gitless.surface, external.audience), audience: external.audience } : projectProducer(external);
     } catch (e) {
       reason = readFailure(e);
     }
@@ -1790,14 +1438,21 @@ function externalStatus(binding: ExternalBinding, lock: ExternalsLock | null): E
   }
   // Step 8: every used member compared at signature level, for every producer
   // alike — family, path, git, hosted, a referenced project (stage 8).
-  const snapshot = entry !== undefined ? externalsRepository.readSnapshot(external.alias) : null;
-  const uses = compareUses(entry, binding.usage, live, snapshot);
+  const snapshot = entry !== undefined ? readPin(external.alias) : null;
+  const readLive = (external.sourceKind === 'family' || external.sourceKind === 'path') && external.stage === undefined;
+  const uses = compareUses(entry, binding.usage, live, snapshot, readLive);
   // A pinned snapshot that no longer carries what the producer says (an abi,
   // a transport, a role) is stale even when its digest is not: never ok.
   const staleFacts = snapshot ? carriedFactChanges(snapshot, live) : [];
   // Drifted is "the producer moved since the pin": its contract digest, or a
-  // fact the pin carries beside it — one answer with the health it reports.
-  const drifted = entry !== undefined ? contentDigest(live) !== (snapshot ? contentDigest(snapshot) : entry.digest) || staleFacts.length > 0 : undefined;
+  // fact the pin carries beside it — one answer with the health it reports. A
+  // staged one is drifted whenever its pinned version differs from the one its
+  // stage holds, whatever the digests say: a code-only merge moves no version.
+  const drifted = entry === undefined
+    ? undefined
+    : external.stage !== undefined
+      ? pinnedVersion !== liveVersion
+      : contentDigest(live) !== (snapshot ? contentDigest(snapshot) : entry.digest) || staleFacts.length > 0;
   return {
     ...base,
     reachable: true,
@@ -1890,15 +1545,16 @@ function hostedOutOfReach(external: ResolvedExternal): boolean {
 /**
  * surface_orchestrator.getExternalsStatus — each declared external's pin
  * compared with its live producer at signature level (decision 19). What
- * cannot be compared is EXTERNAL_CHECK_UNAVAILABLE, never a pass. It only
- * reports: it writes nothing and fails nothing.
+ * cannot be compared is EXTERNAL_CHECK_UNAVAILABLE, never a pass. A staged
+ * external is compared with the version its stage holds, as `versions` hands
+ * it in. It only reports: it writes nothing and fails nothing.
  */
-export function getExternalsStatus(offline?: boolean): ExternalStatus[] {
+export function getExternalsStatus(offline?: boolean, versions?: ProducerStageVersion[]): ExternalStatus[] {
   // Step 1: the declared externals, with the references as they are now —
-  // offline, no producer is read over the network.
-  const bindings = resolveExternals(offline);
+  // offline, no producer is read over the network; a staged one at its stage's version.
+  const bindings = resolveExternals(offline, versions);
   // Step 2: the lock.
-  const lock = externalsRepository.readLock();
+  const lock = readLock();
   // Steps 3-12: one status per declared external, in declaration order.
   return bindings.map((binding) => externalStatus(binding, lock));
 }
@@ -1912,7 +1568,7 @@ export function listExternals(): ExternalListing[] {
   // Step 1: the declared externals.
   const bindings = resolveExternals();
   // Step 2: the lock.
-  const lock = externalsRepository.readLock();
+  const lock = readLock();
   // Step 3: one row per declared external, in declaration order.
   const declared = bindings.map(({ external }): ExternalListing => {
     const entry = ownGet(lock?.externals, external.alias);
@@ -1968,6 +1624,83 @@ export function listConsumers(search?: string[]): ExternalConsumer[] {
   });
 }
 
+/** One judged use as a promotion's impact names it: `stats-api.getStats removed`. */
+function brokenUse(use: ExternalUseStatus): string {
+  const name = use.member !== undefined && use.member !== 'type' ? `${use.publicName ?? '?'}.${use.member}` : use.publicName ?? '?';
+  if (use.state === 'renamed') return `${name} renamed to ${use.renamedTo ?? '?'}`;
+  return use.detail !== undefined && use.state === 'changed' ? `${name} changed (${use.detail})` : `${name} ${use.state}`;
+}
+
+/** Step 6: the bound project's design in a folder projected at audience project, bound read-only; or why it cannot be. */
+function releasedAt(root: string): { snapshot: SurfaceSnapshot } | { why: string } {
+  try {
+    return runWithProjectRoot(root, () => {
+      const projected = projectOwnSurface('project');
+      const broken = getLoaderIssues().find((i) => i.code === 'SCHEMA_VALIDATION_ERROR');
+      if (broken) return { why: unreadableReason(broken.message) };
+      return { snapshot: projected };
+    });
+  } catch (e) {
+    return { why: readFailure(e) };
+  }
+}
+
+/** Steps 10-12 for one consumer: its uses judged against the released snapshot narrowed to its audience. */
+function judgeConsumer(consumer: ExternalConsumer, released: SurfaceSnapshot, stage: string): StageConsumerImpact {
+  const audience = consumer.audience ?? 'instance';
+  const head = { project: consumer.project, directory: consumer.directory, alias: consumer.alias, audience };
+  // Steps 10-11: its inputs lock and the snapshot it pinned for the alias, its root bound read-only.
+  const read = runWithProjectRoot(consumer.directory, () => {
+    try {
+      return { lock: readLock(), pinned: readPin(consumer.alias) };
+    } catch {
+      return { lock: null, pinned: null };
+    }
+  });
+  // Step 12: narrowed to its audience, each use judged as EXTERNAL_LIVE_INCOMPATIBLE judges a live producer.
+  const narrowed = { ...narrowTo(released, audience), audience };
+  const entry = ownGet(read.lock?.externals, consumer.alias);
+  const usage: ExportUsage = { consumer: consumer.key, producer: '', used: consumer.uses ?? [], unexported: [] };
+  const broken = compareUses(entry, usage, narrowed, read.pinned, true)
+    .filter((u) => u.state === 'changed' || u.state === 'removed' || u.state === 'renamed')
+    .map(brokenUse);
+  // Another of its entries for the bound project, pinned at another stage, recording the released digest: a
+  // version not promoted to `stage` yet can only be held below it, so no ladder is read.
+  const digest = contentDigest(narrowed);
+  const project = entry?.project;
+  const also = Object.entries(read.lock?.externals ?? {})
+    .find(([alias, e]) => alias !== consumer.alias && e.stage !== undefined && e.stage !== stage && (project === undefined || e.project === project) && e.digest === digest)?.[1].stage;
+  return { ...head, broken: [...new Set(broken)], ...(also !== undefined ? { alsoPinsAt: also } : {}) };
+}
+
+/**
+ * isurface_orchestrator.stageConsumers — the consumers in the searched folders
+ * that pin the bound project at a stage, each judged against the snapshot a
+ * promotion to that stage would release, at the audience it reads the bound
+ * project at: each use that snapshot no longer fits, and a lower stage at
+ * which it already pins the same version. The released snapshot is projected
+ * from `root` (with git) or is `surface` (a git-less version's, at project
+ * audience). Read-only.
+ */
+export function stageConsumers(stage: string, search: string[], root?: string, surface?: SurfaceSnapshot): StageConsumerImpact[] {
+  // Step 1: the projects in the searched folders that declare the bound project.
+  const found = listExternalConsumers(search);
+  // Step 2: those whose declaration names the stage.
+  const kept = found.filter((c) => c.section === 'externals' && c.stage === stage);
+  // Steps 3-4: none pins it there — nothing is projected.
+  if (kept.length === 0) return [];
+  // Steps 5-8: the released snapshot — projected from the folder (with git), else the version's own.
+  const released: { snapshot: SurfaceSnapshot } | { why: string } = root !== undefined
+    ? releasedAt(root)
+    : surface !== undefined ? { snapshot: surface } : { why: 'no released snapshot was handed in' };
+  // Steps 9-13: each consumer judged; a released design that cannot be read leaves each unjudged, never a pass.
+  const out = kept.map((c) => ('why' in released
+    ? { project: c.project, directory: c.directory, alias: c.alias, audience: c.audience ?? 'instance', broken: [`not judged: ${released.why}`] }
+    : judgeConsumer(c, released.snapshot, stage)));
+  // Step 14: every consumer pinning the stage, in the order found.
+  return out;
+}
+
 /** What `wairon surface diff` and sdd_surface_diff answer: the baseline compared against, and every change since. */
 export interface SurfaceDiff {
   /** The project whose surface was compared. */
@@ -2004,11 +1737,11 @@ export function diff(against?: string): SurfaceDiff {
     label = `the saved surface ${path.resolve(against)}`;
   } else {
     const revision = approvedRevision(against);
-    // Each live member as the baseline's own lock recorded its approval — a
+    // Each live member as its own last approval stood at the baseline — a
     // `../` sibling is no part of the revision's tree, and read live it would
     // compare a member's change since with nothing, or an unchanged member
     // with its types unexpanded (round 10: every verb naming one "changed").
-    const members = membersAsRecordedIn(revision.directory);
+    const members = membersAsRecordedIn(revision.directory, revision.committedAt);
     baseline = runWithProjectRoot(revision.directory, () => withForeignTypes(projectOwnSurface('project', true), foreignSurfaces(members)));
     carriedEmpty = new Set(runWithProjectRoot(revision.directory, () => entriesPublishingNothing()));
     label = revision.label;
@@ -2026,14 +1759,14 @@ export function diff(against?: string): SurfaceDiff {
  * Step 6 of diff: each live member of the bound project, by alias, as the
  * baseline knew it: a member stored inside the bound project's tree as that
  * tree holds it at the revision (`recordedIn`); a member stored outside it (a
- * `../` sibling, which the revision's tree does not hold) as the approval
- * that tree's lock records for it — its own last committed approval when the
- * lock records none — or live when no revision of it can be read.
+ * `../` sibling, which the revision's tree does not hold) as its own last
+ * committed approval stood when the revision was committed (`asOf`), or live
+ * when no revision of it can be read.
  */
-function membersAsRecordedIn(recordedIn: string): Map<string, SurfaceSnapshot> {
+function membersAsRecordedIn(recordedIn: string, asOf: Date): Map<string, SurfaceSnapshot> {
   const out = new Map<string, SurfaceSnapshot>();
   const bound = path.resolve(getProjectRoot());
-  for (const member of memberRevisions(recordedIn)) {
+  for (const member of memberRevisions(asOf)) {
     const inside = path.relative(bound, member.root);
     const contained = inside !== '' && !inside.startsWith('..') && !path.isAbsolute(inside);
     const surface = contained
@@ -2118,10 +1851,4 @@ function withRetired(snapshot: SurfaceSnapshot, pinned: SurfaceSnapshot): Surfac
       return retired.length ? { ...entry, retired } : entry;
     }),
   };
-}
-
-/** Snapshot content minus provenance — whether two snapshots say the same thing. */
-function surfaceContentKey(snapshot: SurfaceSnapshot): string {
-  const { stateId, generatedAt, origin, ...content } = snapshot;
-  return JSON.stringify(content);
 }
