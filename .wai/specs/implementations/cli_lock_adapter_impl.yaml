@@ -292,9 +292,11 @@ methods:
         targetComponent: validator_portal
         targetMethod: familyApprovals
       - stepNumber: 9
-        description: Does a member project's own approval not cover it at its own root?
+        description: >-
+          Does a member project's own approval not cover it at its own root, or does one approved
+          there have build inputs that owe (its entry's inputs: a pack to sync, an external to pin)?
         type: branch
-        condition: a member project is drifted
+        condition: a member project is drifted, or approved with inputs that owe
         onFalseStep: 12
       - stepNumber: 10
         description: >-
@@ -305,15 +307,19 @@ methods:
         targetMethod: projectFamily
       - stepNumber: 11
         description: >-
-          Refuse at every strictness: the family's merge gate is never green while a member's own
-          approval does not cover it. Name each drifted member with its folder and its real state,
-          in the member's own terms: its `owed` sentence (a moved project id), the approval parts
-          that moved (partsMoved), else that its design changed since its own approval ("spec
-          changes nobody approved" only when its specs did move); the remedy: `wairon lock` at that
-          member's own root, then commit its .wai/lock.json. This project's own approval is not
-          touched by it: a member's re-lock never re-opens it
+          Refuse at every strictness, as this project's own drift and input debt refuse: the
+          family's merge gate is never green while a member project is not covered at its own root.
+          Name each drifted member with its folder and its real state, in the member's own terms:
+          its `owed` sentence (a moved project id), the approval parts that moved (partsMoved), else
+          that its design changed since its own approval ("spec changes nobody approved" only when
+          its specs did move), with the remedy `wairon lock` at that member's own root, then commit
+          its .wai/lock.json. Name each member owing inputs by its alias and folder with each debt's
+          sentence (which carries its command, `wairon pack sync` or `wairon externals pin
+          <alias>`), with the remedy: clear each in that member's own folder and commit its
+          .wai/inputs.lock.yaml. This project's own approval is not touched by either: a member's
+          re-lock never re-opens it
         type: return
-        outcome: member drifted
+        outcome: member drifted or member inputs owed
       - stepNumber: 12
         label: coverage
         description: >-
@@ -357,15 +363,21 @@ methods:
         outcome: member never approved
       - stepNumber: 18
         description: >-
-          Was --require-human asked for while no human stands behind the approval
-          (LockRecord.ratified() false: an agent approved it)?
+          Was --require-human asked for while no human stands behind an approval of the family: this
+          project's own (LockRecord.ratified() false: an agent approved it), or a member project's
+          approved at its own root at any depth (its entry's ratified false)?
         type: branch
-        condition: requireHuman was asked for and the record is not ratified
+        condition: >-
+          requireHuman was asked for and the record, or an approved member project's, is not
+          ratified
         onFalseStep: 20
       - stepNumber: 19
         description: >-
-          Refuse: the approval is an agent's, naming the agent, when it locked and the agent review
-          it carried; a human ratifies it by running `wairon lock` on the same design
+          Refuse: for this project's own approval, the agent, when it locked and the agent review it
+          carried; for each member project, its alias and folder; the remedy for each: a human runs
+          `wairon lock` on the same design at that project's own root (it ratifies the approval) and
+          commits its .wai/lock.json. A member re-locked by a human never re-opens this project's
+          approval
         type: return
         outcome: unratified
       - stepNumber: 20
@@ -772,4 +784,4 @@ lint:
           src/commands/upgrade.ts:13 and used at upgrade.ts:234, plus lock.ts:193/247/289/302.
 status: complete
 createdAt: '2026-07-24T18:05:34.695Z'
-updatedAt: '2026-12-20T00:26:42.083Z'
+updatedAt: '2026-12-24T20:00:03.689Z'
