@@ -32,9 +32,11 @@ methods:
       command: wairon lock-check
   - name: lock
     description: >-
-      `wairon lock`: validate as complete, approve and freeze, and regenerate (the hosted lock in an
-      attached checkout). The human's own one-step path; an agent locks through sdd_lock, which runs
-      it with --via.
+      `wairon lock [--state <id>]`: validate as complete, approve and freeze, and regenerate (the
+      hosted lock in an attached checkout). The human's own one-step path; with --state it locks
+      only the design of the review the human read, refusing one that moved since
+      (REVIEW_STATE_MOVED), as the dev page's Lock does. An agent locks through sdd_lock, which runs
+      it with --via; routed to an attached hosted project, the agent's lock stays the agent's there.
     signatureFrom: cli_runner.runLock
     endpoint:
       transport: CLI
@@ -591,4 +593,4 @@ methods:
       command: wairon reset
 status: complete
 createdAt: '2026-10-04T18:13:03.017Z'
-updatedAt: '2026-12-24T19:37:01.840Z'
+updatedAt: '2026-12-24T22:16:36.122Z'

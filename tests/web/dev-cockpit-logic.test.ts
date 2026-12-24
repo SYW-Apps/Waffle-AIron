@@ -221,7 +221,7 @@ describe('dev cockpit specs', () => {
   it('finds the subsystem a canvas route is inside and builds the lock body', () => {
     expect(subsystemOfRoute('sub/b/x', nodes)).toBe('b');
     expect(subsystemOfRoute('', nodes)).toBeUndefined();
-    expect(lockBody()).toEqual({ command: 'lock' });
+    expect(lockBody('sha256:aa')).toEqual({ command: 'lock', expectedStateId: 'sha256:aa' });
   });
 });
 
@@ -286,7 +286,7 @@ describe('dev cockpit changes and member projects', () => {
   it('builds spec routes, member lock bodies and kinds', () => {
     expect(specRoute('component', 'x::y z')).toBe('/specs/component/x/y%20z');
     expect(movedKind({ folder: 'interfaces' })).toBe('interface');
-    expect(lockBody('svc')).toEqual({ command: 'lock', member: 'svc' });
+    expect(lockBody('sha256:aa', 'svc')).toEqual({ command: 'lock', expectedStateId: 'sha256:aa', member: 'svc' });
   });
 });
 

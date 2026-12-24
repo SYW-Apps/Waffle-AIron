@@ -85,7 +85,7 @@ function take(name?: string, keep = false) {
 }
 
 function reset(source: string, extra: { discard?: boolean; dryRun?: boolean } = {}) {
-  return devHistory.reset({ source, discard: extra.discard ?? false, dryRun: extra.dryRun ?? false, by: 'robbe' });
+  return devHistory.reset({ source, discard: extra.discard ?? false, dryRun: extra.dryRun ?? false, by: 'robbe', identity: () => { invalidateSpecCache(); return computeApprovalId(); } });
 }
 
 function stagingLeft(dir: string): string[] {
@@ -654,6 +654,14 @@ describe('a reset restores what it promises (R5)', () => {
     expect(reset('locked').projects[0]?.approval).toBe('current');
     bind(root);
     expect(reset('edited').projects[0]?.approval).toBe('stale');
+    // A policy that moved after the lock (rule tuning) leaves the record certifying an earlier identity: stale (R1.5).
+    bind(root);
+    reset('locked');
+    bind(root);
+    fs.appendFileSync(path.join(root, '.wai', 'project.yaml'), 'rules:\n  sddRuleSeverity:\n    UNUSED_COMPONENT: error\n');
+    bind(root);
+    take('policy-moved');
+    expect(reset('policy-moved').projects[0]?.approval).toBe('stale');
     // A dry run answers no approval: nothing was restored.
     bind(root);
     expect(reset('locked', { dryRun: true }).projects[0]?.approval).toBeUndefined();

@@ -193,9 +193,14 @@ methods:
           Is the assembled record the same APPROVAL as the record on file: the same identity, specs,
           format, project id and approver? The evidence recorded beside it (lockedAt,
           validatorVersion, parts, validationResult, code, members, an `upgraded` trace) is not the
-          approval: when the approval is the same, nothing was approved anew
+          approval: when the approval is the same, nothing was approved anew. So is an agent's lock
+          (--via) of the identity a ratified record on file already certifies, when its own record
+          would read unratified: an agent never lowers a human's approval of the same design
         type: branch
-        condition: a record is on file and is the same approval as the assembled one
+        condition: >-
+          a record is on file and is the same approval as the assembled one, or an agent runs the
+          lock, the record on file certifies the captured identity and is ratified, and the
+          assembled one is not
         onFalseStep: 22
       - stepNumber: 21
         description: >-
@@ -784,4 +789,4 @@ lint:
           src/commands/upgrade.ts:13 and used at upgrade.ts:234, plus lock.ts:193/247/289/302.
 status: complete
 createdAt: '2026-07-24T18:05:34.695Z'
-updatedAt: '2026-12-24T20:00:03.689Z'
+updatedAt: '2026-12-24T22:21:33.882Z'

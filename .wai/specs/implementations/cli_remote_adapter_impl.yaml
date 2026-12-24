@@ -117,7 +117,9 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          POST a tools/call for sdd_host_lock_project. The bound selector may name a chained child,
+          POST a tools/call for sdd_host_lock_project, the human's lock — or, when an agent runs it,
+          for sdd_lock carrying the agent's label, so the instance requires the approval its
+          settings ask for and records an agent's lock. The bound selector may name a chained child,
           in which case exactly that child tree is frozen; an instance whose design is not approved
           on its review page yet refuses, naming what is missing, which is returned verbatim rather
           than reshaped into a success.
@@ -241,4 +243,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-08-12T18:32:35.043Z'
-updatedAt: '2026-12-20T20:11:09.921Z'
+updatedAt: '2026-12-24T22:20:41.736Z'

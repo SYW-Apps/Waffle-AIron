@@ -43,9 +43,12 @@ export interface DevCommandResult {
 /** One human command the CLI that started the dev server hands it to run on the page's behalf; `root` is the project folder to run at (the served project's when absent). */
 export type DevCommand = (root?: string) => Promise<DevCommandResult>;
 
+/** The CLI's own lock: `wairon lock --yes --state <the identity the page showed>` at `root` (the served project's when absent). */
+export type DevLockCommand = (root: string | undefined, expectedStateId: string) => Promise<DevCommandResult>;
+
 /** The human commands `wairon dev` hands its server: the CLI's own lock, generate and doctor --fix. */
 export interface DevCommands {
-  lock: DevCommand;
+  lock: DevLockCommand;
   generate: DevCommand;
   doctor: DevCommand;
   /** The family panel's commands: one checked family command, run through the CLI's own command parser. */
@@ -142,14 +145,16 @@ function servedRoot(cfg: HostConfig, sessionId: string): string {
 }
 
 /** Run one handed command (never overlapping another), turning a thrown error into a failed result. */
-async function runHanded(cfg: HostConfig, name: string, root?: string): Promise<DevCommandResult> {
+async function runHanded(cfg: HostConfig, name: string, root?: string, expectedStateId?: string): Promise<DevCommandResult> {
   const handed = cfg.devCommands;
   if (cfg.devMode !== true || !handed || !COMMAND_NAMES.has(name) || running) {
     throw new Error('the command cannot run');
   }
   running = true;
   try {
-    const result = await (handed as unknown as Record<string, DevCommand>)[name](root);
+    const result = name === 'lock'
+      ? await handed.lock(root, expectedStateId as string)
+      : await (handed as unknown as Record<string, DevCommand>)[name](root);
     return { command: name, ok: result.ok, output: plain(result.output) };
   } catch (e) {
     return { command: name, ok: false, output: plain([e instanceof Error ? e.message : String(e)]) };
@@ -392,7 +397,7 @@ export function approval(cfg: HostConfig, sessionId: string): DevApproval {
 }
 
 /** dev_cockpit_orchestrator.run — one human command the CLI handed the server, and what it printed. */
-export async function run(cfg: HostConfig, sessionId: string, command: string, member?: string): Promise<DevCommandResult> {
+export async function run(cfg: HostConfig, sessionId: string, command: string, member?: string, expectedStateId?: string): Promise<DevCommandResult> {
   // Steps 1-2: refused outside the local development server, for a command it was not handed, or while one runs.
   if (cfg.devMode !== true || !cfg.devCommands || !COMMAND_NAMES.has(command) || running) {
     throw new Error('the command cannot run');
@@ -400,7 +405,11 @@ export async function run(cfg: HostConfig, sessionId: string, command: string, m
   // Step 3: authenticate the session.
   const principal = authenticateSession(cfg.dataDir, sessionId);
   if (!principal.authenticated) throw new UnauthenticatedError();
-  // Steps 4-8: a named member project is only ever locked, at its own folder.
+  // Steps 4-5: the page's Lock is the human's approval: it locks only the design the page showed.
+  if (command === 'lock' && (expectedStateId === undefined || expectedStateId === '')) {
+    throw new Error('a lock from the page names the identity of the review it shows (expectedStateId), so only the design its reviewer saw is locked');
+  }
+  // Steps 6-10: a named member project is only ever locked, at its own folder.
   let memberRoot: string | undefined;
   if (member !== undefined && member !== '') {
     const served = servedRoot(cfg, sessionId);
@@ -409,8 +418,8 @@ export async function run(cfg: HostConfig, sessionId: string, command: string, m
     }
     memberRoot = memberRootOf(served, member);
   }
-  // Steps 9-10.
-  return runHanded(cfg, command, memberRoot);
+  // Steps 11-12.
+  return runHanded(cfg, command, memberRoot, expectedStateId);
 }
 
 // ── The family panel's commands ──────────────────────────────────────────────

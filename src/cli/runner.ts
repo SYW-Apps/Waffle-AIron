@@ -128,8 +128,15 @@ async function runLock(options: LockOptions): Promise<void> {
     ? ' The build inputs refreshed before the check stay recorded in .wai/inputs.lock.yaml: they are a resolution result, not the approval.'
     : '';
 
-  // Step 10: capture the identity the record will certify, before anything is judged.
+  // Step 13: capture the identity the record will certify, before anything is judged.
   const captured = computeApprovalId();
+  // Steps 14-15: with --state, only the design of the review the human read is locked.
+  if (options.state !== undefined && options.state !== `${captured.algorithm}:${captured.digest}`) {
+    throw new WaironError(
+      `REVIEW_STATE_MOVED: the design changed since that review (shown ${options.state.slice(0, 19)}…, now ${captured.algorithm}:${captured.digest.slice(0, 12)}…), so nothing was locked. `
+        + `Read the review again (\`wairon review\`, or the dev page) and lock what it shows.${inputsKept}`,
+    );
+  }
 
   logger.info('Analyzing and validating specifications in-memory...');
   const dry = validateAsComplete({
@@ -212,9 +219,12 @@ async function runLock(options: LockOptions): Promise<void> {
 // ---------------------------------------------------------------------------
 
 /** cli_runner.runLock — hosted when attached, else the local approval. */
-export async function lockCommand(options: { yes?: boolean; all?: boolean; via?: string; session?: string }): Promise<void> {
+export async function lockCommand(options: { yes?: boolean; all?: boolean; via?: string; session?: string; state?: string }): Promise<void> {
   const target = resolveTarget(getProjectRoot(), {});
   if (target) {
+    if (options.state !== undefined) {
+      throw new WaironError('--state binds a local lock to the review read here; this checkout is attached to a hosted project, whose review page binds its own Lock. Nothing was locked.');
+    }
     // Steps 3-4: a lock runs unattended under --yes, so a host only an MCP configuration chose never takes it.
     if (target.via === 'project-mcp') {
       throw new WaironError(
@@ -222,11 +232,12 @@ export async function lockCommand(options: { yes?: boolean; all?: boolean; via?:
           + `Bind it explicitly with \`wairon remote attach\` (or pass WAIRON_REMOTE_URL and WAIRON_REMOTE_PROJECT), then lock again.`,
       );
     }
-    const outcome = await lockAttached(target);
+    // Step 5: an agent's lock (--via) is the agent's on the instance too, never the human's whose credential this checkout holds.
+    const outcome = await lockAttached(target, options.via);
     logger.success(`Hosted lock of "${target.projectId}" on ${target.url}: ${outcome}`);
     return;
   }
-  await runLock({ yes: options.yes, all: options.all, via: options.via, session: options.session });
+  await runLock({ yes: options.yes, all: options.all, via: options.via, session: options.session, ...(options.state !== undefined ? { state: options.state } : {}) });
 }
 
 /** cli_runner.runValidate — hosted when attached, else the local validation. */
@@ -685,9 +696,10 @@ export async function runNetworkDeclare(options: NetworkCommandOptions): Promise
 }
 
 /** cli_runner.runReview — `wairon review [approve | ignore <n...> --review <at> [--reason <text>] [--undo]]` (src/commands/approval.ts). */
-export async function runReview(action?: string, findings?: string[], options?: { review?: string; reason?: string; undo?: boolean }): Promise<void> {
+export async function runReview(action?: string, findings?: string[], options?: { review?: string; reason?: string; undo?: boolean; state?: string }): Promise<void> {
   assertProjectInitialized();
   await runReviewCommand(action, parseFindingNumbers(findings), {
+    ...(options?.state !== undefined ? { state: options.state } : {}),
     ...(options?.review !== undefined ? { review: options.review } : {}),
     ...(options?.reason !== undefined ? { reason: options.reason } : {}),
     ...(options?.undo ? { undo: true } : {}),

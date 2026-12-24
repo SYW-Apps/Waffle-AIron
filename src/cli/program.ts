@@ -196,6 +196,7 @@ export function buildProgram(): Command {
     .description('Record human approval of the design: validate the spec tree, judging draft specs as strictly as finished ones (a design error refuses the lock; warnings, DRAFT_* ones included, and code findings do not), write the approval to .wai/lock.json (one digest per spec; spec files are not rewritten), and refresh this project\'s generated outputs — only if the design validates. Commit .wai/lock.json; `wairon lock-check` gates on it. In an attached checkout, locks the hosted project instead.')
     .option('-y, --yes', 'skip the confirmation prompt (for scripts / CI)')
     .option('--all', 'list every changed spec in the summary instead of summarizing a long list')
+    .option('--state <id>', 'lock only the design of the review you read (the identity `wairon review` prints); refused, writing no record, when the design moved since')
     .addOption(new Option('--via <agent>', 'the agent running this lock on the approver\'s behalf (sdd_lock passes it): the lock carries out an approval instead of being one').hideHelp())
     .addOption(new Option('--session <id>', 'with --via: the MCP session running the lock').hideHelp())
     .action(async (opts) => {

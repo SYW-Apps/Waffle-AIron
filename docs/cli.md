@@ -743,10 +743,14 @@ at its own root. With `composition.requireApprovedMembers: true` in
 approved, naming each.
 
 The identity is captured **before** validating and confirmed **before** writing:
-if a spec, the doctrine, an input or a member's approval moves while the lock
-runs, it refuses and writes nothing. A lock never reaches below its project.
+if a spec or the project's policy (rule tuning, `composition`, the network
+declaration, pack selections) moves while the lock runs, it refuses and writes
+no record. With `--state <id>` (the identity `wairon review` prints, which the
+dev page's Lock sends) it also refuses, writing no record (`REVIEW_STATE_MOVED`),
+a design that moved since the review you read. A lock never reaches below its
+project.
 
-**Code linkage is not part of the approval.** The gate identity and the per-spec
+**Code linkage is not part of the approval.** The approval identity and the per-spec
 digests read each spec's **design**: where it is realized — `sourcePath`,
 `symbol`, `exportedVia`, `simPath`, `injectedParams`, conformance tiers, a Portal's
 `router`, `externalLinks` — and the `createdAt`/`updatedAt` timestamps are left
@@ -896,7 +900,7 @@ from.
 
 ### `wairon lock-check [--strict] [--require-human]`
 The **merge gate**. One question, one exit code: *is the design in this working
-tree the design that was approved?* It compares the tree's gate identity against
+tree the design that was approved?* It compares the tree's approval identity (its own design and policy) against
 the one recorded in `.wai/lock.json` **as it is in the working tree**. In CI that
 is the file committed in the checked-out revision; locally an uncommitted lock
 record counts too, so commit it before you rely on a local pass.
@@ -960,11 +964,12 @@ one JSON file, which is why it is safe to run on every pull request. The two are
 independent — a tree can be approved and illegal, or legal and unapproved — so
 run both.
 
-It gates on the **gate identity** (the hashed parsed tree plus the governing
-doctrine), not on the per-spec content digests the same lock record carries.
-Those answer "has this file changed since you approved it": a whitespace-only
-edit moves them, and a gate that demands a re-lock for reformatting is one people
-learn to bypass.
+It gates on the **approval identity** (`sha256+design+policy`: the project's own
+design, each spec read as its design view, plus its policy), compared whole. The
+per-spec digests the same record carries say *which* spec moved, and the `parts`
+digests which half; neither is the gate. A reformatting edit moves none of them,
+since they read the design, not the file's bytes. A wairon release is no input:
+the version that took the lock is recorded beside it, as information.
 
 **What it proves:** that the design in the commit being merged is the design that
 was approved. **What it does not prove:** *who* approved. `lockedBy` is a claim,
@@ -1016,8 +1021,9 @@ With inputs (all optional):
 Pin `@<ref>` to a **tag**, never to `main` or `dev`. A moving branch means the
 check that gates your merges can change under you between two runs of the same
 commit — and this one decides whether code merges. Pin `wairon-version` too, to
-the version you lock with: the gate identity's algorithm can change between
-releases, and the default `latest` moves.
+the version you lock with: the default `latest` moves, and a new major can change
+the record format (wairon 7 reads only format 4; `wairon upgrade` moves older
+records).
 
 On a `pull_request` event the default checkout is the merge commit, so what the
 gate judges is literally the design that would land.

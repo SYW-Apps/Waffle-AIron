@@ -1656,10 +1656,16 @@ methods:
     description: >-
       Local development server only: run a human command the CLI handed the server — `lock`,
       `generate` or `doctor` (with --fix) — and answer what it printed
-      (dev_cockpit_orchestrator.run). Mounted only under devMode. CLIENT CONTRACT: the dev page
-      offers these in a Commands panel, each with a one-line explanation of what it does, and shows
-      the output when it finishes.
-    signature: 'runDevCommand(sessionId: string, command: string, member?: string): async DevCommandResult'
+      (dev_cockpit_orchestrator.run). A lock names, as expectedStateId, the readiness.stateId of the
+      review the page shows; a lock without it is refused, and one whose design moved since answers
+      a failed result naming REVIEW_STATE_MOVED, nothing written. Mounted only under devMode. CLIENT
+      CONTRACT: the dev page offers these in a Commands panel, each with a one-line explanation of
+      what it does, and shows the output when it finishes; the bar's Lock, Lock to ratify and the
+      review screen's Lock it yourself each send the identity of the review shown, and on
+      REVIEW_STATE_MOVED read the review again.
+    signature: >-
+      runDevCommand(sessionId: string, command: string, member?: string, expectedStateId?: string):
+      async DevCommandResult
     returns: async DevCommandResult
     params:
       - name: sessionId
@@ -1669,6 +1675,10 @@ methods:
       - name: member
         type: string
         description: 'With lock only: the alias of a direct member project to lock at its own root'
+        optional: true
+      - name: expectedStateId
+        type: string
+        description: 'With lock, and required there: the readiness.stateId of the review shown'
         optional: true
     endpoint:
       transport: HTTP
@@ -2225,4 +2235,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-11T11:33:26.673Z'
-updatedAt: '2026-12-24T19:31:51.435Z'
+updatedAt: '2026-12-24T22:14:23.671Z'

@@ -25,6 +25,9 @@ import { readBinding } from '../../src/commands/remotebinding.js';
 import { detectHostedMcpSource } from '../../src/commands/mcp.js';
 import { allow, mintUserToken, createPlacedProject } from '../server/helpers.js';
 import { lockCommand } from '../../src/cli/runner.js';
+import { approveDesign as hostedApprove } from '../../src/server/projectlifecycle.js';
+import { identity as hostedIdentity } from '../../src/server/hosted-lock.js';
+import { existingProjectRoot } from '../../src/server/projects.js';
 import type { HostConfig } from '../../src/server/types.js';
 
 // ---------------------------------------------------------------------------
@@ -280,6 +283,22 @@ describe('remote attachment', () => {
     // The INSTANCE's verdict, reported verbatim: this admin token holds no approval:decide, so
     // its lock runs only once someone who may approve has approved the design on its review page.
     await expect(lockAttached(target)).rejects.toThrow(/not approved for the lock.*review page/);
+  });
+
+  it("an agent's lock (--via) routed to the attached hosted project is recorded there as the agent's, never the human's (R1.3)", async () => {
+    createPlacedProject(cfg, MASTER, 'demo');
+    const token = adminToken('demo');
+    allow(dataDir, 'u-k-cli', 'approval:decide', 'project', 'demo');
+    await attach(local, { url, projectId: 'demo', token });
+    setProjectRoot(local);
+    // An agent's lock needs the approval the hosted settings ask for: refused before a human approved.
+    await expect(lockCommand({ yes: true, via: 'claude-code', session: 's1' })).rejects.toThrow(/approv/i);
+    hostedApprove(cfg, token, 'demo', hostedIdentity(cfg, 'demo'));
+    await lockCommand({ yes: true, via: 'claude-code', session: 's1' });
+    const record = JSON.parse(fs.readFileSync(path.join(existingProjectRoot(dataDir, 'demo')!, '.wai', 'lock.json'), 'utf8')) as { lockedVia?: string };
+    expect(record.lockedVia).toBe('claude-code');
+    // --state binds a local lock only: refused on an attached checkout.
+    await expect(lockCommand({ yes: true, state: 'sha256:x' })).rejects.toThrow(/--state binds a local lock/);
   });
 
   it('login stores a credential (verified when a project is named) and logout is honest', async () => {

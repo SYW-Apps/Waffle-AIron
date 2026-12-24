@@ -182,9 +182,17 @@ export function subsystemOfRoute(route: string, nodes: ScopeNode[]): string | un
   return undefined;
 }
 
-/** The request body of POST /web/dev/commands for a lock (a member project's, when named). */
-export function lockBody(member?: string): { command: 'lock'; member?: string } {
-  return member ? { command: 'lock', member } : { command: 'lock' };
+/**
+ * The request body of POST /web/dev/commands for a lock (a member project's, when named): the
+ * identity of the review the page shows, so only the design its reviewer saw is locked.
+ */
+export function lockBody(expectedStateId: string, member?: string): { command: 'lock'; expectedStateId: string; member?: string } {
+  return member ? { command: 'lock', expectedStateId, member } : { command: 'lock', expectedStateId };
+}
+
+/** Whether a lock's printed output says it was refused because the design moved since the review shown. */
+export function lockStateMoved(output: readonly string[]): boolean {
+  return output.some((line) => line.includes('REVIEW_STATE_MOVED'));
 }
 
 // Member projects.

@@ -2,6 +2,7 @@ import { getHostedLookup, runWithProjectBinding, runWithProjectRoot, type Hosted
 import type { Checkpoint, CheckpointRequest, CheckpointTaken, ResetOutcome, ResetRequest } from '../models/history.js';
 import { existingProjectRoot, projectRepositoryScope } from './projects.js';
 import * as hostCore from './adapters/core.js';
+import { computeApprovalId } from './adapters/validator.js';
 import * as hostedPromotion from './hosted-promotion.js';
 // The module's own lockFamily verb, called by name inside take and reset.
 import * as hostedDevHistory from './hosted-dev-history.js';
@@ -145,7 +146,7 @@ export function remove(cfg: HostConfig, projectId: string, name: string, by: str
  * authorized members' project ids. Every refusal of the core's reset stands.
  * Answers the ResetOutcome.
  */
-export function reset(cfg: HostConfig, projectId: string, request: ResetRequest, members: HostedStageMember[]): ResetOutcome {
+export function reset(cfg: HostConfig, projectId: string, request: Omit<ResetRequest, 'identity'>, members: HostedStageMember[]): ResetOutcome {
   return bound(cfg, ownRoot(cfg, projectId), recordOrder(projectId, members), () => {
     // Step 1: the family's tree write locks, in record-id order, the family read again under them.
     const locked = hostedDevHistory.lockFamily(cfg, projectId, members);
@@ -153,7 +154,8 @@ export function reset(cfg: HostConfig, projectId: string, request: ResetRequest,
     // Step 2: the reset runs holding the locks.
     try {
       // Step 3: through the core's dev history, every project of the family written or none.
-      outcome = hostCore.resetDev({ ...request, members: members.map((m) => m.projectId) });
+      // Steps 3-4: the validator's approval identity handed over: a written reset judges each restored record as lock-check does.
+      outcome = hostCore.resetDev({ ...request, members: members.map((m) => m.projectId), identity: computeApprovalId });
     } catch (e) {
       // Steps 6-7: a failure releases every lock taken, the last first, and is re-raised as it was.
       hostedPromotion.release(cfg, locked, projectId);

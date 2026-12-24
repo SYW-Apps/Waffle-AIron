@@ -77,6 +77,8 @@ export interface LockOptions {
   via?: string;
   /** With via: the MCP session running the lock (recorded beside the review it carried; a review from any session counts). */
   session?: string;
+  /** --state <id>: the identity of the review the human read; a design that moved since is refused (REVIEW_STATE_MOVED). */
+  state?: string;
 }
 
 /** Flags of the `wairon lock-check` merge gate (cli_lock_adapter LockCheckOptions). */
@@ -1078,7 +1080,11 @@ export async function runLock(options: LockOptions, gate: ValidationResult, capt
   // would only leave .wai/lock.json modified with no change in it).
   let onFile: LockRecord | null = null;
   try { onFile = readLockRecord(); } catch { onFile = null; }
-  if (onFile && sameApproval(onFile, record)) {
+  // An agent's lock never lowers a ratified record that already certifies this identity.
+  const keepsRatified = onFile !== null && options.via !== undefined
+    && onFile.stateId.algorithm === record.stateId.algorithm && onFile.stateId.digest === record.stateId.digest
+    && lockRatified(onFile) && !lockRatified(record);
+  if (onFile && (sameApproval(onFile, record) || keepsRatified)) {
     // The same approval: the record on file stays — lockedAt included. Only
     // the evidence beside it that moved (the code results, the design counts,
     // parts that are missing or do not break down the identity it still

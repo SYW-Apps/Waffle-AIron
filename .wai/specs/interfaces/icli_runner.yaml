@@ -207,8 +207,10 @@ methods:
         type: LockOptions
         description: >-
           CLI flags: --yes (skip confirmation), --all (list every changed spec instead of
-          summarizing a long list), --via and --session (the agent running the lock, passed by
-          sdd_lock).
+          summarizing a long list), --state (the identity of the review the human read: a design
+          that moved since is refused, REVIEW_STATE_MOVED, no record written; the dev page's Lock
+          passes it), --via and --session (the agent running the lock, passed by sdd_lock; routed to
+          an attached hosted project, the instance runs it as that agent's lock).
   - name: runAgent
     description: >-
       Handle `wairon agent <action> <id>`: `brief` prints the agent's LIVE delegation brief
@@ -1294,4 +1296,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-24T19:34:22.641Z'
+updatedAt: '2026-12-24T22:22:59.012Z'
