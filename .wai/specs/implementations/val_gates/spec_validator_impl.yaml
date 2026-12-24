@@ -963,8 +963,9 @@ methods:
         description: >-
           Assemble one LockedPack per selection that loaded: declared = the selection's version as
           written, resolved = the loaded manifest's version, source = the selection's recorded
-          source, else the bundled path or `installed`, digest = its doctrine digest. A selection
-          that did not load is left out
+          source, else the bundled path relative to the project root (the record is committed, so it
+          reads the same in every checkout) or `installed`, digest = its doctrine digest. A
+          selection that did not load is left out
         type: local
       - stepNumber: 5
         description: Answer the packs by name
@@ -1036,4 +1037,4 @@ lint:
           (49)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-23T21:57:18.288Z'
+updatedAt: '2026-12-24T19:20:18.006Z'

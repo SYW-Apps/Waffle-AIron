@@ -367,7 +367,7 @@ describe('an unfinished upgrade and a wairon 5 tree', () => {
     expect(upgrade.plan(root).steps).toEqual([]);
   });
 
-  it('refuses a tree still holding a wairon 5 form, naming npx wairon@6 upgrade, and writes nothing', () => {
+  it('refuses a tree still holding a wairon 5 form, naming npx @wairon/cli@6 upgrade, and writes nothing', () => {
     const root = project();
     // A Gateway is a wairon 5 form the running release refuses.
     const gateway = path.join(root, '.wai', 'specs', 'shop-core', 'shop-gate', '.index.yaml');
@@ -377,7 +377,7 @@ describe('an unfinished upgrade and a wairon 5 tree', () => {
     });
     const plan = upgrade.plan(root);
     expect(plan.rehearsal).toBeUndefined();
-    expect(plan.refusal).toContain('npx wairon@6 upgrade');
+    expect(plan.refusal).toContain('npx @wairon/cli@6 upgrade');
     expect(plan.refusal).toContain('written by wairon 5');
     expect(upgrade.apply(plan)).toMatchObject({ committed: false });
     expect(read(root)).toBeNull();

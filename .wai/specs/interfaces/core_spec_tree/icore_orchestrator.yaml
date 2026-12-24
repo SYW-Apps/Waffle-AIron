@@ -2004,19 +2004,24 @@ methods:
       VISIBILITY_VIOLATION or SUPERVISION_STATE_INTRUSION); its Store lives in another subsystem
       than it; a dependency other than its Store is not one a Store may hold (another Store, an
       Adapter, pure logic); its contract implements an abstraction; an implementation of it carries
-      bindings, a router or settingBindings; two of its contracts declare one method name; the Store
-      already declares one of its method names; or the Store holds a different setting under one of
-      its setting names. In a plan each is read against the stored tree with each fold planned
-      before it applied as the write applies it (its Registry gone, every reference to it naming its
-      Store, the Store holding its methods, joined dependencies and settings), so a plan refuses
-      exactly what the write refuses. It is refused too when the method move refuses it or a write
-      fails (below). Which Registries a Supervisor keeps is component_spec.keptRegistries, the
-      reading registry-shape takes, so the fold folds exactly the Registries the gate calls write
-      paths. A folded Registry's contract methods move onto the Store through moveMethods, each with
-      its implementation entry — narrative, intent, findings and the method-level sourcePath and
-      symbol, so the code it names need not move — its callers' steps, declared calls, dispatch and
-      guard bindings retargeted and its lint allows rekeyed; a call step inside a moved narrative
-      that targets the Store is then a self-call. Every other reference to the Registry is then
+      bindings, a router or settingBindings; its implementation names an integration harness
+      (simPath) other than the one the Store's implementation (or another of its own) names, or a
+      default conformance tier or ext data other than the Store's implementation holds (unset
+      counting as a value) — the Store's implementation holds one of each, so folding would drop one
+      unnamed, and the refusal names both for the author to reconcile; two of its contracts declare
+      one method name; the Store already declares one of its method names; or the Store holds a
+      different setting under one of its setting names. In a plan each is read against the stored
+      tree with each fold planned before it applied as the write applies it (its Registry gone,
+      every reference to it naming its Store, the Store holding its methods, joined dependencies and
+      settings, and its implementation the harness the write carries), so a plan refuses exactly
+      what the write refuses. It is refused too when the method move refuses it or a write fails
+      (below). Which Registries a Supervisor keeps is component_spec.keptRegistries, the reading
+      registry-shape takes, so the fold folds exactly the Registries the gate calls write paths. A
+      folded Registry's contract methods move onto the Store through moveMethods, each with its
+      implementation entry — narrative, intent, findings and the method-level sourcePath and symbol,
+      so the code it names need not move — its callers' steps, declared calls, dispatch and guard
+      bindings retargeted and its lint allows rekeyed; a call step inside a moved narrative that
+      targets the Store is then a self-call. Every other reference to the Registry is then
       retargeted to the Store — dependsOn, owns, lifecycle entrypoints, published interfaces, a lint
       allow's site and covered units — with the duplicates that leaves dropped; its other
       dependencies and its settings join the Store, its component's lint allows move to the Store,
@@ -2044,12 +2049,12 @@ methods:
       Retarget every reference a Registry's method move did not follow to the Store it folds into —
       the second half of foldWriteRegistries: with apply, what the move left on the Registry's
       contracts and implementations (gone) is carried onto the Store's receiving contract and
-      implementation first (lint allows, injected parameters, reaches, its harness), then every spec
-      still naming the Registry is retargeted (dependsOn, owns, bindings, lifecycle entrypoints,
-      published interfaces, lint allow sites) and the Store gains the joined dependencies, the
-      Registry's settings and component lint allows, nothing it already holds added twice, and each
-      changed spec is saved; without apply nothing is written. Answers the specs retargeted, as
-      "<kind> <id>".
+      implementation first (lint allows, injected parameters, reaches, its harness when the Store's
+      names none), then every spec still naming the Registry is retargeted (dependsOn, owns,
+      bindings, lifecycle entrypoints, published interfaces, lint allow sites) and the Store gains
+      the joined dependencies, the Registry's settings and component lint allows, nothing it already
+      holds added twice, and each changed spec is saved; without apply nothing is written. Answers
+      the specs retargeted, as "<kind> <id>".
     signature: >-
       retargetFolded(registry: string, store: string, joined: list<string>, gone: list<string>,
       apply: bool): list<string>
@@ -2111,4 +2116,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-24T19:38:38.224Z'
+updatedAt: '2026-12-24T19:44:15.479Z'

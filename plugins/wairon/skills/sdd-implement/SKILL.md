@@ -1,6 +1,6 @@
 ---
 name: sdd-implement
-description: Generate concrete source code implementing a specified L2 component strictly from its finalized specs, with hard gating checks. Use when implementing or writing code for a fully-spec'd, approved component.
+description: Write the code of an approved, fully specified component strictly from its specs. Use when implementing a component.
 ---
 
 # Skill: sdd-implement

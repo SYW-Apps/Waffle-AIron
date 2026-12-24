@@ -14,7 +14,7 @@ import { getProjectRoot } from '../utils/fs.js';
 import { notices } from '../io/index.js';
 import { loadProjectConfig, recordAgentReview, lockReadiness, composeAgentBrief, resolveAgentTopology, summarizeReview, findingBlocks } from './adapters/core.js';
 import { validateFamily, listRules } from './adapters/validator.js';
-import { listResources, readResource } from './adapters/skills.js';
+import { listResources, readResource, buildServerInstructions } from './adapters/skills.js';
 import { runAgentLock, type AgentLockResult, type LockRunner } from './agent-lock.js';
 import { SKILL_RESOURCE_MIME, SERVER_SESSION_ID, structured, errText, errMessage, currentApprovalId, type ToolExtra } from './server-shared.js';
 
@@ -305,6 +305,21 @@ function skillIdFromResourceUri(uri: string): string {
 const AGENT_BRIEF_SCHEME = 'wairon-agent://';
 
 /**
+ * The full server briefing: the initialize instructions are held to what hosts
+ * deliver (about 4,096 characters), and the part the budget leaves out is
+ * named there with this URI. Spelled as core/instructions.ts names it.
+ */
+const FULL_BRIEFING_URI = 'wairon-briefing://full';
+
+/** The full-briefing resource's descriptor. */
+const FULL_BRIEFING_RESOURCE = {
+  uri: FULL_BRIEFING_URI,
+  name: 'wairon briefing (full)',
+  description: 'The server instructions in full: the practices and pack blocks the initialize instructions leave out for length.',
+  mimeType: SKILL_RESOURCE_MIME,
+};
+
+/**
  * One wairon-agent:// descriptor per record in the CURRENT topology, via the
  * core client adapter (statically imported like the other core hops — it reads
  * the request-scoped project root at call time, and a lazy require does not
@@ -376,6 +391,7 @@ export function listPublishedResources(): { uri: string; name: string; descripti
       mimeType: SKILL_RESOURCE_MIME,
     })),
     ...listAgentBriefResources(),
+    FULL_BRIEFING_RESOURCE,
   ];
 }
 
@@ -386,6 +402,7 @@ export function listPublishedResources(): { uri: string; name: string; descripti
  * error carrying the underlying message (an unknown agent names the known ids).
  */
 export function readPublishedResource(resourceId: string): string {
+  if (resourceId === FULL_BRIEFING_URI) return buildServerInstructions(true);
   if (resourceId.startsWith(AGENT_BRIEF_SCHEME)) {
     try {
       return renderAgentBriefMarkdown(composeAgentBrief(resourceId.slice(AGENT_BRIEF_SCHEME.length)));

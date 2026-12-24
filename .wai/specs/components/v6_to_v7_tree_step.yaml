@@ -10,7 +10,7 @@ description: >-
   the packs as they resolve. One spec form moves too: wairon 6's `technologies` on implementations
   becomes `reaches` naming catalogue entries (the core's technology retirement), after the lock
   files, so the comparison reads the tree as wairon 6 left it. A tree still holding wairon 5 forms
-  is refused, naming `npx wairon@6 upgrade`.
+  is refused, naming `npx @wairon/cli@6 upgrade`.
 subsystem: sdd_upgrade
 componentType: Orchestrator
 owns: []
@@ -19,4 +19,4 @@ dependsOn:
   - v6_lock_file_adapter
 status: complete
 createdAt: '2026-11-20T01:24:34.528Z'
-updatedAt: '2026-12-02T17:42:31.895Z'
+updatedAt: '2026-12-24T19:17:23.593Z'

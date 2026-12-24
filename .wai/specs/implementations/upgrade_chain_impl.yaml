@@ -37,8 +37,8 @@ methods:
       - stepNumber: 6
         description: >-
           Answer out_of_window, advising to install the last release of the major after the tree's,
-          run `wairon upgrade` there, then come back to this one (for a wairon 5 tree: `npx wairon@6
-          upgrade`)
+          run `wairon upgrade` there, then come back to this one (for a wairon 5 tree: `npx
+          @wairon/cli@6 upgrade`)
         type: return
         outcome: out_of_window
       - stepNumber: 7
@@ -62,4 +62,4 @@ methods:
         outcome: int
 status: draft
 createdAt: '2026-10-18T14:14:04.984Z'
-updatedAt: '2026-11-20T01:25:35.200Z'
+updatedAt: '2026-12-24T19:17:27.922Z'

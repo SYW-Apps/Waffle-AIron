@@ -68,10 +68,28 @@ methods:
           wairon's own doctrine.
         type: local
       - stepNumber: 8
+        description: Return everything when full is asked or the whole text fits the host budget
+        type: branch
+        condition: full is asked, or the composed text is at most 4,096 characters
+        onTrueStep: 11
+        onFalseStep: 9
+      - stepNumber: 9
+        description: >-
+          Over budget: keep wairon's own text whole, then each part (the practices section, then
+          each pack block in load order) that still fits within 4,096 characters beside the closing
+          notice; a part that does not fit is left out and remembered by name and length.
+        type: local
+      - stepNumber: 10
+        description: >-
+          Return the kept text followed by the closing notice, which names each part left out and
+          points at the wairon-briefing://full resource for the full text.
+        type: return
+        outcome: the budgeted instructions
+      - stepNumber: 11
         description: Return the composed instructions text.
         type: return
         outcome: the composed instructions
     symbol: buildServerInstructions
 status: complete
 createdAt: '2026-07-29T10:50:20.337Z'
-updatedAt: '2026-12-07T18:28:39.015Z'
+updatedAt: '2026-12-24T19:44:06.428Z'

@@ -383,3 +383,74 @@ describe('foldWriteRegistries — one Registry folds whole or not at all', () =>
     expect(fs.readFileSync(config, 'utf8')).toContain('spec: ledger_store_impl');
   });
 });
+
+describe('foldWriteRegistries — implementation linkage the Store keeps one of', () => {
+  /** The ledger with linkage fields set on the Store's and each Registry's implementation. */
+  function linked(registries: Record<string, string[]>, linkage: Record<string, Record<string, unknown>>): string {
+    return ledger(registries, (write) => {
+      const methodsOf = (id: string): { name: string; steps: Record<string, unknown>[] }[] => (id === 'ledger_store'
+        ? [{ name: 'put', steps: [{ type: 'local' }] }]
+        : registries[id].map((name) => ({ name, steps: [{ type: 'call', targetComponent: 'ledger_store', targetMethod: 'put' }] })));
+      for (const [id, fields] of Object.entries(linkage)) {
+        write(`implementations/${id}_impl.yaml`, { ...impl(`${id}_impl`, `i${id}`, id === 'ledger_store' ? 'src/ledger.ts' : `src/${id}.ts`, methodsOf(id)), ...fields });
+      }
+    });
+  }
+
+  it('refuses, in a plan as in the write, a Registry whose harness differs from its Store\'s, naming both, and writes nothing', () => {
+    const root = linked({ journal_registry: ['post'] }, {
+      ledger_store: { simPath: 'tests/store.sim.test.ts' },
+      journal_registry: { simPath: 'tests/registry.sim.test.ts' },
+    });
+    const before = snapshot(root);
+    const plan = foldWriteRegistries(false);
+    expect(plan.folded).toEqual([]);
+    expect(plan.refused).toHaveLength(1);
+    expect(plan.refused[0]).toMatch(/^journal_registry: .*integration harnesses \(simPath\) differ/);
+    expect(plan.refused[0]).toContain('tests/store.sim.test.ts');
+    expect(plan.refused[0]).toContain('tests/registry.sim.test.ts');
+    const written = foldWriteRegistries(true);
+    expect(written.refused).toEqual(plan.refused);
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it('folds when the harnesses are the same, or only one side names one, keeping it wired', () => {
+    linked({ journal_registry: ['post'] }, {
+      ledger_store: { simPath: 'tests/ledger.sim.test.ts' },
+      journal_registry: { simPath: 'tests/ledger.sim.test.ts' },
+    });
+    expect(foldWriteRegistries(true).folded.map((f) => f.registry)).toEqual(['journal_registry']);
+    const root = linked({ journal_registry: ['post'] }, { journal_registry: { simPath: 'tests/journal.sim.test.ts' } });
+    expect(foldWriteRegistries(true).folded.map((f) => f.registry)).toEqual(['journal_registry']);
+    expect(stored(root, 'ledger_store_impl').simPath).toBe('tests/journal.sim.test.ts');
+  });
+
+  it('refuses, in a plan as in the write, a second Registry whose harness differs from the one an earlier fold carried', () => {
+    const root = linked({ journal_registry: ['post'], posting_registry: ['settle'] }, {
+      journal_registry: { simPath: 'tests/journal.sim.test.ts' },
+      posting_registry: { simPath: 'tests/posting.sim.test.ts' },
+    });
+    const plan = foldWriteRegistries(false);
+    expect(plan.folded.map((f) => f.registry)).toEqual(['journal_registry']);
+    expect(plan.refused).toHaveLength(1);
+    expect(plan.refused[0]).toMatch(/^posting_registry: .*"ledger_store_impl": tests\/journal\.sim\.test\.ts; "posting_registry_impl": tests\/posting\.sim\.test\.ts/);
+    const written = foldWriteRegistries(true);
+    expect(written.refused).toEqual(plan.refused);
+    expect(stored(root, 'ledger_store_impl').simPath).toBe('tests/journal.sim.test.ts');
+    expect(stored(root, 'posting_registry_impl').simPath).toBe('tests/posting.sim.test.ts');
+  });
+
+  it('refuses a default conformance tier or ext data that differs from the Store\'s, unset counting as a value', () => {
+    linked({ journal_registry: ['post'] }, { journal_registry: { conformance: 'anchored' } });
+    const tier = foldWriteRegistries(false);
+    expect(tier.refused[0]).toMatch(/^journal_registry: .*default conformance tiers differ \("ledger_store_impl": none; "journal_registry_impl": anchored\)/);
+    expect(foldWriteRegistries(true).refused).toEqual(tier.refused);
+
+    linked({ journal_registry: ['post'] }, { ledger_store: { ext: { tool: { a: 1 } } }, journal_registry: { ext: { tool: { a: 2 } } } });
+    expect(foldWriteRegistries(false).refused[0]).toMatch(/^journal_registry: .*the ext data differ/);
+
+    // The same tier on both sides folds.
+    linked({ journal_registry: ['post'] }, { ledger_store: { conformance: 'anchored' }, journal_registry: { conformance: 'anchored' } });
+    expect(foldWriteRegistries(true).folded.map((f) => f.registry)).toEqual(['journal_registry']);
+  });
+});

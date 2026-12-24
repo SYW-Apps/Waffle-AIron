@@ -56,7 +56,7 @@ methods:
       - stepNumber: 4
         description: >-
           Refuse: this tree was written by wairon 5, which this release no longer reads; upgrade it
-          with wairon 6 first (`npx wairon@6 upgrade`), then run `wairon upgrade` again
+          with wairon 6 first (`npx @wairon/cli@6 upgrade`), then run `wairon upgrade` again
         type: throw
         error: written by wairon 5
       - stepNumber: 5

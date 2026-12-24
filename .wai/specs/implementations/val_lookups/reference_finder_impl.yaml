@@ -118,11 +118,19 @@ methods:
       - stepNumber: 16
         label: join
         description: >-
-          Join the design with the code: a declared call whose caller's realizing file has a
-          resolved call to the target under one of its code names (methodCodeNames, the target
-          contract's sibling set (naming_rule_config.methodCodeNames siblingNames)) is confirmed on
-          both; a declared one with none is declared-only; a code call no declared edge covers is
-          observed-only; a text mention, or code read below exact grade, is unjudged
+          Join the design with the code method by method, reading a code call's caller as call
+          conformance reads it: the methods realized in the call's file whose body, or a same-file
+          helper that body reaches stopping at another modelled method of the file
+          (closedCallSites), encloses the call. A declared call is confirmed only when a resolved
+          call to the target under one of its code names (methodCodeNames, the target contract's
+          sibling set (naming_rule_config.methodCodeNames siblingNames)) is made in that very caller
+          method, and then the code call is confirmed too; a declared one whose method's body is
+          found and makes none is declared-only, even when another method of the same file makes
+          one; a code call made in a modelled method no declared edge covers, or in a file no spec
+          realizes, is observed-only; a code call in a realized file that no modelled method's body
+          makes (top-level code, an unreached helper) is unjudged, its file and line the evidence; a
+          text mention, a test, a caller whose body is not found, or code read below exact grade is
+          unjudged
         type: local
       - stepNumber: 17
         description: >-
@@ -137,4 +145,4 @@ methods:
         outcome: references
 status: complete
 createdAt: '2026-10-25T19:16:15.020Z'
-updatedAt: '2026-12-15T03:49:13.876Z'
+updatedAt: '2026-12-24T19:44:36.970Z'

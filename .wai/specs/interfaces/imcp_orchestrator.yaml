@@ -119,16 +119,18 @@ methods:
         description: The new root, relative to the bound project root
   - name: listResources
     description: >-
-      List the MCP resources the server publishes: the built-in SDD skills plus one live
-      wairon-agent:// brief resource per agent in the CURRENT topology — recomputed per request, so
-      a re-lock is visible on the next list.
+      List the MCP resources the server publishes: the built-in SDD skills, one live wairon-agent://
+      brief resource per agent in the CURRENT topology — recomputed per request, so a re-lock is
+      visible on the next list — and the wairon-briefing://full resource, the server instructions
+      with no length budget.
     signature: 'listResources(): list<SkillResourceDescriptor>'
     returns: list<SkillResourceDescriptor>
     params: []
   - name: readResource
     description: >-
-      Read one published resource by id, routing on the URI scheme: a wairon-skill:// id reads the
-      (pack-composed) skill markdown; a wairon-agent:// id composes that agent's live brief.
+      Read one published resource by id, routing on the URI scheme: wairon-briefing://full composes
+      the server instructions in full; a wairon-skill:// id reads the (pack-composed) skill
+      markdown; a wairon-agent:// id composes that agent's live brief.
     signature: 'readResource(resourceId: string): string'
     returns: string
     params:
@@ -900,4 +902,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-24T01:53:49.251Z'
+updatedAt: '2026-12-24T19:44:09.322Z'

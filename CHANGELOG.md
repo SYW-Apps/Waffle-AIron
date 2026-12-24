@@ -9,7 +9,7 @@ npm and the tags carry.
 A major release. Upgrading:
 
 1. Install 7.0.0 the way you installed wairon (`wairon update`, or `@wairon/cli@7.0.0` from npm). Move your CI jobs to 7.0.0 at the same time: wairon 6 refuses a tree that wairon 7 has upgraded. If you use the wairon plugin, update it too; it runs the release it ships with. Install when no assistant session is in the middle of a spec turn: an MCP server still running the old build refuses every spec write from the moment the new one is installed (it says STALE SERVER), until that session reconnects it.
-2. A project still in wairon 5 forms cannot be upgraded by wairon 7. It refuses the tree and names the way forward: run `npx wairon@6 upgrade` first, then continue here.
+2. A project still in wairon 5 forms cannot be upgraded by wairon 7. It refuses the tree and names the way forward: run `npx @wairon/cli@6 upgrade` first, then continue here.
 3. In each project, preview the upgrade with `wairon upgrade --report`, then run `wairon upgrade` (`--yes` for a run without a terminal). A family root upgrades its members with it, all or nothing. The upgrade:
    - writes the lock record in format 4, and carries the approval when the design is unchanged (see below);
    - turns `.wai/externals.lock.yaml` into `.wai/inputs.lock.yaml`. A path external (`../x`) is read live in wairon 7, so its pin is dropped. A bare external that a family project on disk answers to gets that project's relative path as its source;
@@ -221,7 +221,7 @@ A design approved under 6.7.4 stays approved when `wairon upgrade` finds it unch
   - **SSO sessions** follow the identity provider: renewed before they expire, ended when the provider refuses. Idle limit 7 days, absolute 30 days. The Users page shows names and emails.
 
 - **Smaller changes.**
-  - wairon 5 forms are always refused, with the way forward (`npx wairon@6 upgrade`).
+  - wairon 5 forms are always refused, with the way forward (`npx @wairon/cli@6 upgrade`).
   - `wairon update` on Windows extracts with the system `tar.exe`, or PowerShell, and fails when the binary is not left behind.
   - Configuration writes no longer write down defaults that `project.yaml` leaves unstated.
   - A fresh `.wai/.gitignore` ignores `.local/`.
