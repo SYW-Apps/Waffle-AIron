@@ -17,7 +17,7 @@ A major release. Upgrading:
    - removes the narrative `detail` field, moves a subsystem's `designDepth: narratives` to `implementations`, and lists every method whose written steps become binding;
    - selects the built-in practice `yagni-by-phase` at the family's top project;
    - folds each write-path Registry into its Store (see step 4);
-   - sets `waironMajor: 7` in `.wai/project.yaml`, and writes `.wai/upgrade-report.md` with the errors and warnings the new rules raise.
+   - sets `waironMajor: 7` in `.wai/project.yaml`, and writes `.wai/upgrade-report.md` with the plan it carried out and any errors and warnings the new rules raise.
 4. Run `wairon doctor --fix` once in each project. It acts on the project and on each member inside its folder:
    - It moves the spec files of a Repository's owned members beside their owner, and any other grouped file outside its group's folder. Until then, such files are `GROUP_MISPLACED` warnings. Only file locations change, so the approval holds.
    - It moves each component-level `UNUSED_METHOD` allow onto the contract methods that still fire, one allow per method, keeping the reason. An allow none of whose methods fire stays in place and is reported.
@@ -27,7 +27,7 @@ A major release. Upgrading:
    - `lint.allow` is part of the approved design, so an allow it moves or retargets re-opens the approval of that spec.
 5. Run `wairon generate` in each project. The guides changed, and there is a new built-in skill, `sdd-review`.
 6. Restart your AI tool, or reconnect its MCP server, so the assistant talks to the new wairon. Restart any running `wairon dev` too.
-7. Run `wairon status`. If the approval does not hold, review what moved and run `wairon lock` once. A spec nobody edited can show as changed after several upgrades, because a newer build reads it differently. Status marks it "not edited since the approval"; a re-lock approves the new reading. Commit `.wai/lock.json`, `.wai/inputs.lock.yaml`, `.wai/project.yaml` and the moved spec files.
+7. Run `wairon status`. If the approval does not hold, review what moved and run `wairon lock` once. A spec nobody edited can show as changed after several upgrades, because a newer build reads it differently. Status marks it "not edited since the approval"; a re-lock approves the new reading. Commit `.wai/lock.json`, `.wai/project.yaml`, the moved spec files and, when the project has externals or packs, `.wai/inputs.lock.yaml`.
 8. Run `wairon validate --ci`. These can newly fail it on a design that passed 6.7.4:
    - `GROUP_UNREASONED`: a type group without an `intent` and a `responsibility` of at least 40 characters each. Write them with `sdd_update_spec` on the group. This re-opens that group file's approval.
    - `UNNARRATED_CALL`: a method with written steps is now bound by them, so its unnamed calls into other components are warnings, no longer `OPEN_ROUTE_CALL` notices. Add one step per missing call, or delete the steps to leave the method open. A dispatch step that names one capability now credits only that route; see the dispatch entry below.
