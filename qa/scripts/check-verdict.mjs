@@ -11,14 +11,22 @@
 //   3. its `rc` commit is an ancestor of --head;
 //   4. nothing that changes the shipped product moved between `rc` and --head.
 // Lock records, docs, CHANGELOG, the release notes, qa/ and regenerated .wai/
-// context may change after the RC; a change below a SHIPPED path means the QA has
-// to run again.
+// context may change after the RC, and so may a plugin manifest's version stamp;
+// any other change below a SHIPPED path means the QA has to run again.
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
+import { VERSIONED_FILES, stamp, versionsIn } from '../../scripts/plugin/stamp-version.mjs';
+
 // Paths that make up the shipped product. A change here invalidates a verdict.
-const SHIPPED = [/^src\//, /^web\//, /^sdk\//, /^schemas\//, /(^|\/)templates(\/|$)/, /^package\.json$/, /^package-lock\.json$/];
+// The build copies packs/ and plugins/wairon/skills into dist (package.json
+// `build`), and the plugin itself (plugins/wairon/, its marketplace entry) is
+// installed from this repository.
+const SHIPPED = [
+  /^src\//, /^web\//, /^sdk\//, /^schemas\//, /(^|\/)templates(\/|$)/, /^package\.json$/, /^package-lock\.json$/,
+  /^packs\//, /^plugins\/wairon\//, /^\.claude-plugin\//,
+];
 
 // The release bot's version stamp after every merge into dev: never a product change.
 const RELEASE_SUBJECT = /^chore: release v\S+$/;
@@ -61,7 +69,28 @@ function shippedChanges(rc) {
     if (RELEASE_SUBJECT.test(subject) && files.every((f) => f === VERSION_FILE)) continue;
     for (const f of files) if (SHIPPED.some((re) => re.test(f))) moved.add(f);
   }
-  return [...moved];
+  return [...moved].filter((f) => !stampOnly(rc, f));
+}
+
+/** The file's text at a revision, or null when it does not exist there. */
+function textAt(rev, file) {
+  try { return git('show', `${rev}:${file}`); } catch { return null; }
+}
+
+/**
+ * True when a plugin manifest's only change since the RC is the version stamp
+ * (scripts/plugin/stamp-version.mjs writes version fields and CLI pins only):
+ * the file at --head names one version, and stamping the RC's text with it
+ * gives exactly the file at --head. Any other change counts.
+ */
+function stampOnly(rc, file) {
+  if (!VERSIONED_FILES.includes(file)) return false;
+  const before = textAt(rc, file);
+  const after = textAt(head, file);
+  if (before === null || after === null) return false;
+  const versions = new Set(versionsIn(after));
+  if (versions.size !== 1) return false;
+  return stamp(before, [...versions][0]) === after;
 }
 
 /** Why the release's notes do not ship, or null when they do. */

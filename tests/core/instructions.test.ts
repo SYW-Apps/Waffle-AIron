@@ -6,7 +6,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { invalidateSpecCache } from '../../src/core/specs.js';
 import { loadProjectExtensions } from '../../src/core/extensions.js';
-import { buildServerInstructions } from '../../src/core/instructions.js';
+import { execFileSync } from 'child_process';
+import { buildServerInstructions, INSTRUCTIONS_BUDGET, SELF_CONTAINED_HEAD, FULL_BRIEFING_URI } from '../../src/core/instructions.js';
 import { createMcpServer } from '../../src/mcp/server.js';
 import { createScopedServer } from '../../src/server/adapters/mcp.js';
 
@@ -154,13 +155,91 @@ describe('wairon instructions (the wairon-owned default)', () => {
 
   it('stays a map, not a copy of the skills — pointer-heavy and bounded', () => {
     // Hermetic on purpose: pack skills and pack blocks legitimately add length,
-    // so the ceiling is measured against wairon's own briefing.
+    // so the ceiling is measured against wairon's own briefing — with room left
+    // under the host budget for practices and pack blocks.
     const proj = createTempProject();
     proj.activate();
     try {
-      // A briefing loaded into every session's system prompt must stay small;
-      // the depth lives in the skill documents this points at.
-      expect(buildServerInstructions().length).toBeLessThan(6200); // six skill pointers (sdd-review joined the five)
+      // At least 700 characters stay free for pack blocks.
+      expect(buildServerInstructions().length).toBeLessThan(INSTRUCTIONS_BUDGET - 700);
+    } finally { proj.cleanup(); }
+  });
+
+  it('opens with 512 characters that stand on their own: what wairon is, the first call, where the skills are', () => {
+    const head = buildServerInstructions().slice(0, SELF_CONTAINED_HEAD);
+    expect(head).toContain('spec tree');
+    expect(head).toContain('`sdd_get_status`');
+    expect(head).toContain('wairon-skill://sdd-architect');
+    expect(head).toContain('`sdd_*` tools');
+    // The opening ends inside the window, not cut mid-sentence.
+    expect(head).toContain('never run the `wairon` CLI.');
+  });
+});
+
+describe('the briefing fits what hosts deliver (4,096 characters)', () => {
+  const REPO_ROOT = path.resolve(__dirname, '..', '..');
+  const TSX_CLI = path.join(REPO_ROOT, 'node_modules', 'tsx', 'dist', 'cli.mjs');
+  const WAIRON_CLI = path.join(REPO_ROOT, 'src', 'cli', 'index.ts');
+
+  it('a default `wairon init` project (yagni-by-phase selected) composes within the budget, dropping nothing', () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-instr-init-'));
+    try {
+      execFileSync(process.execPath, [TSX_CLI, WAIRON_CLI, 'init', '--yes'], {
+        cwd: tempDir, timeout: 180_000, stdio: 'ignore',
+      });
+      invalidateSpecCache();
+      vi.spyOn(process, 'cwd').mockReturnValue(tempDir);
+      const text = buildServerInstructions();
+      expect(text).toContain('`yagni-by-phase`');
+      expect(text.length).toBeLessThanOrEqual(INSTRUCTIONS_BUDGET);
+      expect(text).not.toContain('## Not shown here');
+      for (const id of ['sdd-architect', 'sdd-auditor', 'sdd-delegate', 'sdd-implement', 'sdd-narrative', 'sdd-review']) {
+        expect(text).toContain(`wairon-skill://${id}`);
+      }
+      expect(text).toContain('## Delegating implementation');
+      expect(text).toContain('## Facts to state, not guess');
+    } finally {
+      vi.restoreAllMocks();
+      invalidateSpecCache();
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  }, 180_000);
+
+  it('pack blocks take what is left in load order; one that does not fit is named, and the full text is served', async () => {
+    const big = 'A long platform delta. '.repeat(120); // ~2,760 characters
+    const proj = createTempProject({ packs: ['.wai/packs/small.yaml', '.wai/packs/big.yaml', '.wai/packs/tail.yaml'] });
+    proj.writeFile('.wai/packs/small.yaml', 'name: small\ninstructions: Small pack delta.\n');
+    proj.writeFile('.wai/packs/big.yaml', `name: big\ninstructions: ${big}\n`);
+    proj.writeFile('.wai/packs/tail.yaml', 'name: tail\ninstructions: Tail pack delta.\n');
+    proj.activate();
+    try {
+      const text = buildServerInstructions();
+      expect(text.length).toBeLessThanOrEqual(INSTRUCTIONS_BUDGET);
+      // wairon's own map always stays: the skill pointers are never what is cut.
+      expect(text).toContain('wairon-skill://sdd-review');
+      // The parts that fit stay, in load order, around the one that does not.
+      expect(text).toContain('Small pack delta.');
+      expect(text).toContain('Tail pack delta.');
+      expect(text.indexOf('## From pack "small"')).toBeLessThan(text.indexOf('## From pack "tail"'));
+      expect(text).not.toContain('A long platform delta.');
+      // The closing notice names what was left out and where it is.
+      const notice = text.slice(text.indexOf('## Not shown here'));
+      expect(notice).toContain('pack "big"');
+      expect(notice).toContain(FULL_BRIEFING_URI);
+      expect(text.trimEnd().endsWith(`\`${FULL_BRIEFING_URI}\`.`)).toBe(true);
+
+      // The full text carries everything, and the server serves it at that URI.
+      const fullText = buildServerInstructions(true);
+      expect(fullText).toContain('A long platform delta.');
+      expect(fullText).not.toContain('## Not shown here');
+      const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+      const client = new Client({ name: 'instructions-test', version: '0.0.1' });
+      await Promise.all([createMcpServer().connect(serverTransport), client.connect(clientTransport)]);
+      expect(client.getInstructions()).toBe(text);
+      const listed = await client.listResources();
+      expect(listed.resources.map((r) => r.uri)).toContain(FULL_BRIEFING_URI);
+      const read = await client.readResource({ uri: FULL_BRIEFING_URI });
+      expect((read.contents[0] as { text: string }).text).toBe(fullText);
     } finally { proj.cleanup(); }
   });
 });

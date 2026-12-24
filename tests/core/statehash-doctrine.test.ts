@@ -26,7 +26,7 @@ function createTempProject(opts: { projectType?: string; rules?: Record<string, 
   const waiDir = path.join(tempDir, '.wai');
   fs.mkdirSync(waiDir);
 
-  const writeConfig = (packs: string[], over: { projectType?: string; rules?: Record<string, unknown> } = {}) => {
+  const writeConfig = (packs: Array<string | Record<string, unknown>>, over: { projectType?: string; rules?: Record<string, unknown> } = {}) => {
     fs.writeFileSync(path.join(waiDir, 'project.yaml'), JSON.stringify({
       schemaVersion: '1.0.0',
       name: 'test-project',
@@ -166,6 +166,31 @@ describe('pack selections move the approval, pack content moves only its recorde
 
       proj.writeConfig([]);
       expect(stateIdEquals(computeApprovalId(), withPack)).toBe(false);
+    } finally { proj.cleanup(); }
+  });
+
+  it('a bundled pack records a project-relative source, the same in two checkouts', () => {
+    const sources: string[] = [];
+    for (let i = 0; i < 2; i++) {
+      const proj = createTempProject();
+      proj.activate();
+      try {
+        // A selection resolved from the committed bundle (an absolute ref)...
+        proj.writePack('.wai/packs/doctrine-pack/pack.yaml', PACK_V1);
+        proj.writeConfig([{ name: 'doctrine-pack' }]);
+        sources.push(resolvedPacks()['doctrine-pack'].source!);
+      } finally { proj.cleanup(); }
+    }
+    expect(sources[0]).toBe('.wai/packs/doctrine-pack');
+    expect(sources[1]).toBe(sources[0]);
+
+    // ...and a path reference to a bundled file.
+    const proj = createTempProject();
+    proj.activate();
+    try {
+      proj.writePack('.wai/packs/doctrine.yaml', PACK_V1);
+      proj.writeConfig(['.wai/packs/doctrine.yaml']);
+      expect(resolvedPacks()['doctrine-pack'].source).toBe('.wai/packs/doctrine.yaml');
     } finally { proj.cleanup(); }
   });
 

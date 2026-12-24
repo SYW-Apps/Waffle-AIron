@@ -1,6 +1,6 @@
 ---
 name: sdd-delegate
-description: Delegate scoped implementation work by fetching a live agent brief (sdd_get_agent_brief / wairon-agent://) and spawning a generic subagent from it. Use when handing a component or subsystem task to a focused sub-session.
+description: Hand a component or subsystem task to a subagent from its live agent brief (sdd_get_agent_brief). Use when delegating implementation.
 ---
 
 # Skill: sdd-delegate

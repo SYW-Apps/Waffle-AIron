@@ -341,12 +341,15 @@ describe('stale-agent reconciliation (pruneStaleAgents)', () => {
 
     // The freshly-generated set (kept):
     const current = w('current-owner.md', `<!-- ${WAIRON_MANAGED_MARKER} -->\nkeep`);
-    // Stale but wairon-owned by NAMING (migration of a pre-marker flat file):
-    w('old-implementer.md', 'no marker but a wairon-generated name');
+    // Stale and wairon-owned by MARKER:
+    w('old-implementer.md', `<!-- ${WAIRON_MANAGED_MARKER} -->\nours`);
     // Stale and wairon-owned by MARKER (odd name, but clearly ours):
     w('renamed.md', `<!-- ${WAIRON_MANAGED_MARKER} -->\nours`);
-    // Hand-authored — neither marker nor wairon naming (must survive):
+    // Hand-authored — no marker (must survive):
     w('my-notes.md', 'a human wrote this');
+    // Another tool's agent file with a wairon-like name but no marker (must survive):
+    w('code-architect.md', '---\nname: code-architect\n---\nanother plugin wrote this');
+    w('billing-owner.md', 'a person named this like wairon would');
     // Non-markdown — ignored entirely:
     w('keep.txt', 'data');
 
@@ -354,13 +357,15 @@ describe('stale-agent reconciliation (pruneStaleAgents)', () => {
 
     expect(pruned).toBe(2);
     expect(fs.existsSync(current)).toBe(true);                          // in the set
-    expect(fs.existsSync(path.join(dir, 'old-implementer.md'))).toBe(false); // pruned by name
+    expect(fs.existsSync(path.join(dir, 'old-implementer.md'))).toBe(false); // pruned by marker
     expect(fs.existsSync(path.join(dir, 'renamed.md'))).toBe(false);        // pruned by marker
+    expect(fs.existsSync(path.join(dir, 'code-architect.md'))).toBe(true);  // a name is no evidence
+    expect(fs.existsSync(path.join(dir, 'billing-owner.md'))).toBe(true);
     expect(fs.existsSync(path.join(dir, 'my-notes.md'))).toBe(true);        // hand-authored, kept
     expect(fs.existsSync(path.join(dir, 'keep.txt'))).toBe(true);           // not .md, kept
   });
 
-  it('prunes the yaml agent files the gemini/agy exporters write, by marker or name, never hand-written yaml', async () => {
+  it('prunes the yaml agent files the gemini/agy exporters write, by marker only, never hand-written yaml', async () => {
     const { pruneStaleAgents } = await import('../../src/commands/generate.js');
     const { WAIRON_MANAGED_MARKER } = await import('../../src/exporters/base.js');
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-prune-yaml-'));
@@ -370,8 +375,8 @@ describe('stale-agent reconciliation (pruneStaleAgents)', () => {
     w('settings.yaml', 'theme: dark' + String.fromCharCode(10));
     w('notes.yml', 'hand: written' + String.fromCharCode(10));
 
-    expect(pruneStaleAgents(new Set(), [dir])).toBe(2);
-    expect(fs.existsSync(path.join(dir, 'billing-owner.yaml'))).toBe(false);
+    expect(pruneStaleAgents(new Set(), [dir])).toBe(1);
+    expect(fs.existsSync(path.join(dir, 'billing-owner.yaml'))).toBe(true);
     expect(fs.existsSync(path.join(dir, 'system-architect.yaml'))).toBe(false);
     expect(fs.existsSync(path.join(dir, 'settings.yaml'))).toBe(true);
     expect(fs.existsSync(path.join(dir, 'notes.yml'))).toBe(true);

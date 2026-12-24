@@ -1,6 +1,6 @@
 ---
 name: sdd-architect
-description: Guide top-down architecture design of an SDD system through the spec tree (system → subsystems → components → interfaces), coordinating .wai/phased_design.md. Use when starting a new SDD project, structuring a system's architecture, or before changing an existing design.
+description: Design or change an SDD system's architecture top-down through the spec tree (system, subsystems, components, interfaces). Use before any design work.
 ---
 
 # Skill: sdd-architect

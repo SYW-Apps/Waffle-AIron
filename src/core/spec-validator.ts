@@ -1392,17 +1392,22 @@ export function resolvedPacks(): Record<string, LockedPack> {
   const digests = packContents(extensions);
   // Step 4: one LockedPack per selection that loaded.
   const out: Record<string, LockedPack> = {};
+  const root = getProjectRoot();
   for (const pack of extensions.packs) {
     // The packs wairon ships are its own content, never a project's input.
     if (pack.scope === 'builtin') continue;
     const digest = digests[pack.name];
     if (digest === undefined) continue;
     const selection = selected.find((s) => s?.name === pack.name);
+    // The bundled path relative to the project root: the record is committed,
+    // and an absolute path (or one inside an upgrade's rehearsal copy) would
+    // differ per checkout. A bundle ref is absolute, a path ref as written.
+    const relative = path.relative(root, path.resolve(root, pack.ref)).split(path.sep).join('/');
     out[pack.name] = {
       ...(selection?.version !== undefined ? { declared: selection.version } : {}),
       ...(pack.version !== undefined ? { resolved: pack.version } : {}),
       // The selection's recorded source, else the bundled path, else the install location's kind.
-      source: selection?.source ?? (pack.ref.replace(/\\/g, '/').includes('/.wai/packs/') ? pack.ref : 'installed'),
+      source: selection?.source ?? (`/${relative}`.includes('/.wai/packs/') ? relative : 'installed'),
       digest,
     };
   }

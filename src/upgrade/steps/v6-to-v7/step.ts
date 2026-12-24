@@ -337,7 +337,7 @@ export function plan(root: string): StepPlan {
     const legacy = core.findLegacySpecFiles();
     const issues = core.getLoaderIssues();
     if (legacy.length > 0 || issues.some((i) => /wairon 5 form/.test(i.message))) {
-      throw new StepRefused('this tree was written by wairon 5, which this release no longer reads: upgrade it with wairon 6 first (`npx wairon@6 upgrade`), then run `wairon upgrade` again');
+      throw new StepRefused('this tree was written by wairon 5, which this release no longer reads: upgrade it with wairon 6 first (`npx @wairon/cli@6 upgrade`), then run `wairon upgrade` again');
     }
     // Steps 5-14: the lock record.
     recordChanges(files.readRecord(root), changes, reported);

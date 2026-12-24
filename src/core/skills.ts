@@ -392,10 +392,11 @@ export function listResources(): SkillResourceDescriptor[] {
 /**
  * skills_resource_orchestrator.buildServerInstructions: compose the `instructions` the MCP server returns on
  * the initialize handshake, through server_instructions. (That module
- * imports back into this one — see the note in core/instructions.ts.)
+ * imports back into this one — see the note in core/instructions.ts.) `full`
+ * composes it with no budget: the text the wairon-briefing://full resource serves.
  */
-export function buildServerInstructions(): string {
-  return composeServerInstructions();
+export function buildServerInstructions(full = false): string {
+  return composeServerInstructions(full);
 }
 
 /**
