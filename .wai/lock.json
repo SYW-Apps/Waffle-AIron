@@ -4,24 +4,10 @@
     "algorithm": "sha256+design+policy",
     "digest": "01cc0a90490861e52e8868dcc9443c4ac9db833a64d4266ed46bc1c135e54a99"
   },
-  "lockedAt": "2026-12-23T23:39:50.080Z",
+  "lockedAt": "2026-12-24T00:23:41.873Z",
   "lockedBy": {
-    "id": "local-call",
-    "source": "agent"
-  },
-  "lockedVia": "local-call",
-  "review": {
-    "stateId": "sha256+design+policy:01cc0a90490861e52e8868dcc9443c4ac9db833a64d4266ed46bc1c135e54a99",
-    "by": "agent",
-    "reviewer": {
-      "id": "claude-code",
-      "source": "agent"
-    },
-    "session": "8fe9b2d7-d761-41ed-bd2b-6edf21befaab",
-    "verdict": "approved",
-    "at": "2026-12-23T23:37:49.855Z",
-    "round": 1,
-    "kind": "full"
+    "id": "Robbe-Vr <robbe.vrijenhoek@kpnmail.nl>",
+    "source": "git"
   },
   "validatorVersion": "7.0.0-dev.75",
   "validationResult": {
