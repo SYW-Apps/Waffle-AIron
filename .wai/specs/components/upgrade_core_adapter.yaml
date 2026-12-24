@@ -14,7 +14,8 @@ dependsOn:
   - project_config_portal
   - approval_portal
   - validator_portal
+  - extension_portal
 transport: InProcess
 status: complete
 createdAt: '2026-10-18T13:02:24.736Z'
-updatedAt: '2026-11-20T01:30:28.408Z'
+updatedAt: '2026-12-24T20:25:12.436Z'

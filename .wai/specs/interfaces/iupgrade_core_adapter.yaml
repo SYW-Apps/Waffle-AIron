@@ -122,6 +122,15 @@ methods:
       - name: apply
         type: bool
         description: Write the fold; false plans without writing
+  - name: loadProjectExtensions
+    description: >-
+      Forward to extension_portal.loadProjectExtensions: the packs as they load at the bound
+      (rehearsal) root, from which the v6-to-v7 step re-takes wairon 6's packs part to prove the
+      pack selection an approval was taken under
+    signature: 'loadProjectExtensions(): LoadedExtensions'
+    returns: LoadedExtensions
+    params: []
+    effect: read
 status: draft
 createdAt: '2026-10-18T13:06:25.595Z'
-updatedAt: '2026-12-23T20:20:46.386Z'
+updatedAt: '2026-12-24T20:25:15.491Z'
