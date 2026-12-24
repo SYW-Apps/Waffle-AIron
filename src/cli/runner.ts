@@ -215,6 +215,13 @@ async function runLock(options: LockOptions): Promise<void> {
 export async function lockCommand(options: { yes?: boolean; all?: boolean; via?: string; session?: string }): Promise<void> {
   const target = resolveTarget(getProjectRoot(), {});
   if (target) {
+    // Steps 3-4: a lock runs unattended under --yes, so a host only an MCP configuration chose never takes it.
+    if (target.via === 'project-mcp') {
+      throw new WaironError(
+        `Not locked: this checkout is not bound to the hosted project "${target.projectId}" at ${target.url}; only its MCP configuration names it. `
+          + `Bind it explicitly with \`wairon remote attach\` (or pass WAIRON_REMOTE_URL and WAIRON_REMOTE_PROJECT), then lock again.`,
+      );
+    }
     const outcome = await lockAttached(target);
     logger.success(`Hosted lock of "${target.projectId}" on ${target.url}: ${outcome}`);
     return;

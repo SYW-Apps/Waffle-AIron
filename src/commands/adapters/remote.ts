@@ -16,10 +16,15 @@ import { specChangeLines, type Checkpoint, type CheckpointAnswer, type ResetOutc
 // ---------------------------------------------------------------------------
 
 /** Everything needed to act on ONE project of ONE hosted instance. */
+/** What chose the hosted project a command acts on (remote_target_source). */
+export type RemoteTargetSource = 'flags' | 'binding' | 'project-mcp';
+
 export interface RemoteTarget {
   url: string;
   projectId: string;
   token: string;
+  /** What chose it; absent on a target its caller built. */
+  via?: RemoteTargetSource;
 }
 
 // ── cli_remote_adapter: the HTTP edge onto a remote data plane ──────────────

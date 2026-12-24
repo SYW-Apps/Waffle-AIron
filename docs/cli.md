@@ -1143,7 +1143,8 @@ commit there.
   names the checkpoints there are.
 
 While the checkout is attached to a hosted project (`wairon remote attach`), each of these acts on that
-project on the instance. The MCP tool `sdd_checkpoint` does the same (take, list or remove).
+project on the instance, saying so first. A project with its own spec tree is never routed by an MCP
+configuration alone. The MCP tool `sdd_checkpoint` does the same (take, list or remove).
 
 ### `wairon reset <checkpoint | stage@version> [--discard] [--dry-run]`
 Reset dev's design to a checkpoint (its name) or a released version (`<stage>@<number>`, for example
@@ -2201,7 +2202,7 @@ again.
 | `wairon login <url> [--token <token>] [--project <id>]` | Store a bearer credential for a hosted instance on this machine (`--project` verifies it against that project first; the token defaults to `WAIRON_REMOTE_TOKEN`) |
 | `wairon logout [url]` | Forget a stored credential (local only — it does not revoke it), or list what is stored |
 | `wairon remote push \| pull [--url] [--project] [--token] [--unit <id>] [--force] …` | Migrate a spec tree to or from a hosted project (`--unit` creates the destination project first). `--project` is a project id; a member is a project of its own and is named by its own id. A key is never narrowed to a subsystem — confine a person to one with `wairon host permission set --project <id> --subsystem <id>` |
-| `wairon remote attach \| detach \| status` | Bind this checkout to a hosted project; while attached, `wairon lock` locks the hosted project |
+| `wairon remote attach \| detach \| status` | Bind this checkout to a hosted project; while attached, `wairon lock` locks the hosted project. Only an explicit choice routes a project to a hosted server: this binding, or `WAIRON_REMOTE_URL` and `WAIRON_REMOTE_PROJECT`. A project holding its own spec tree is acted on locally otherwise, whatever an MCP configuration names; a checkout with no tree of its own may follow its own `.mcp.json` (or `.gemini/settings.json`), but a hosted `lock` still needs the binding. A machine-wide agent configuration (`~/.claude.json`, `CLAUDE_CONFIG_DIR`) never selects a target. Every routed command says first, on stderr, which instance and project it acts on and what chose them |
 
 ## Surfaces, externals and producers
 

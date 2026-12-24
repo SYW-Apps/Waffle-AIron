@@ -24,6 +24,7 @@ import { runRemote, runLogin, runLogout } from '../../src/commands/remote-run.js
 import { readBinding } from '../../src/commands/remotebinding.js';
 import { detectHostedMcpSource } from '../../src/commands/mcp.js';
 import { allow, mintUserToken, createPlacedProject } from '../server/helpers.js';
+import { lockCommand } from '../../src/cli/runner.js';
 import type { HostConfig } from '../../src/server/types.js';
 
 // ---------------------------------------------------------------------------
@@ -131,7 +132,7 @@ describe('remote attachment', () => {
 
     // A later command resolves the whole target with no flags at all.
     const resolved = resolveTarget(local, {});
-    expect(resolved).toEqual({ url, projectId: 'demo', token });
+    expect(resolved).toEqual({ url, projectId: 'demo', token, via: 'binding' });
   });
 
   it('REFUSES to record a binding it cannot verify', async () => {
@@ -156,13 +157,12 @@ describe('remote attachment', () => {
     expect(storedCredentialFor(url)).toBeTruthy();
   });
 
-  it("falls back to the agent's own MCP configuration when nothing is attached", async () => {
+  it("falls back to the checkout's own MCP configuration only when it holds no tree of its own", async () => {
     createPlacedProject(cfg, MASTER, 'demo');
     const token = adminToken('demo');
+    const checkout = mkTmp('wairon-attach-treeless-');
     // Exactly what `wairon mcp install --hosted` writes.
-    fs.writeFileSync(
-      path.join(local, '.mcp.json'),
-      JSON.stringify({
+    for (const dir of [local, checkout]) fs.writeFileSync(path.join(dir, '.mcp.json'), JSON.stringify({
         mcpServers: {
           wairon: {
             type: 'http',
@@ -170,18 +170,80 @@ describe('remote attachment', () => {
             headers: { Authorization: `Bearer ${token}`, 'X-Wairon-Project': 'demo' },
           },
         },
-      }),
-    );
+      }));
 
-    const detected = detectHostedMcpSource(local);
+    const detected = detectHostedMcpSource(checkout);
     expect(detected?.kind).toBe('hosted');
     expect(detected?.url).toBe(url);
     expect(detected?.projectId).toBe('demo');
 
-    // No attach, no flags, no env — the CLI addresses the same project the agent does.
-    expect(resolveTarget(local, {})).toEqual({ url, projectId: 'demo', token });
+    // A checkout with no tree: no attach, no flags, no env — the CLI addresses the same project the agent does.
+    expect(resolveTarget(checkout, {})).toEqual({ url, projectId: 'demo', token, via: 'project-mcp' });
     // ...and reports it as DERIVED, not as an explicit attachment.
-    expect(describeAttachment(local)?.source).toBe('mcp-config');
+    expect(describeAttachment(checkout)?.source).toBe('mcp-config');
+    // A project holding its own tree is acted on locally: an MCP entry is no binding.
+    expect(resolveTarget(local, {})).toBeNull();
+    expect(describeAttachment(local)).toBeNull();
+  });
+
+  it('never lets a machine-wide agent configuration route a project to a hosted server', async () => {
+    createPlacedProject(cfg, MASTER, 'demo');
+    const token = adminToken('demo');
+    const configDir = mkTmp('wairon-attach-claude-config-');
+    process.env.CLAUDE_CONFIG_DIR = configDir;
+    fs.writeFileSync(path.join(configDir, '.claude.json'), JSON.stringify({
+        mcpServers: {
+          wairon: {
+            type: 'http',
+            url: `${url}/mcp`,
+            headers: { Authorization: `Bearer ${token}`, 'X-Wairon-Project': 'demo' },
+          },
+        },
+      }));
+    fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({
+        mcpServers: {
+          wairon: {
+            type: 'http',
+            url: `${url}/mcp`,
+            headers: { Authorization: `Bearer ${token}`, 'X-Wairon-Project': 'demo' },
+          },
+        },
+      }));
+    const checkout = mkTmp('wairon-attach-treeless-');
+    // The global entry is found by detection, yet it selects nothing: not for a project with its own tree, nor for a bare checkout.
+    expect(detectHostedMcpSource(local)?.kind).toBe('hosted');
+    expect(resolveTarget(local, {})).toBeNull();
+    expect(resolveTarget(checkout, {})).toBeNull();
+    expect(describeAttachment(local)).toBeNull();
+  });
+
+  it('refuses a hosted lock only an MCP configuration chose, and locks (on the instance) once attached', async () => {
+    createPlacedProject(cfg, MASTER, 'demo');
+    const token = adminToken('demo');
+    const checkout = mkTmp('wairon-attach-treeless-');
+    fs.writeFileSync(path.join(checkout, '.mcp.json'), JSON.stringify({
+        mcpServers: {
+          wairon: {
+            type: 'http',
+            url: `${url}/mcp`,
+            headers: { Authorization: `Bearer ${token}`, 'X-Wairon-Project': 'demo' },
+          },
+        },
+      }));
+    setProjectRoot(checkout);
+    await expect(lockCommand({ yes: true })).rejects.toThrow(/not bound to the hosted project "demo".*wairon remote attach/);
+    // Attached, the lock routes to the instance (whose verdict is that nobody approved yet), announced first.
+    await attach(local, { url, projectId: 'demo', token });
+    setProjectRoot(local);
+    const said: string[] = [];
+    const warn = console.warn;
+    console.warn = (...args: unknown[]) => { said.push(args.join(' ')); };
+    try {
+      await expect(lockCommand({ yes: true })).rejects.toThrow(/not approved for the lock/);
+    } finally {
+      console.warn = warn;
+    }
+    expect(said.join('\n')).toContain(`Acting on the hosted project "demo" at ${url}`);
   });
 
   it('reads a LOCAL stdio MCP entry as not-hosted', () => {
