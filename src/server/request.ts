@@ -903,9 +903,7 @@ const HOSTED_WAIT_ENDED = 'Not approved yet: the wait ended unapproved, which is
 
 /** Whether a hosted wait ran (a timeout above 0) and ended unready, other than on a stopped review series (answered at once: the human decides). */
 function waitEndedUnready(readiness: LockReadiness, waited: number): boolean {
-  if (readiness.ready || !(waited > 0)) return false;
-  const stopped = readiness.series?.stopped !== undefined && readiness.lastAgentReview !== undefined && readiness.lastAgentReview.verdict !== 'approved';
-  return !stopped;
+  return !readiness.ready && waited > 0 && !hostCore.seriesStoppedOnChanges(readiness);
 }
 
 /** The action sdd_checkpoint names: take, list or remove; anything else, or none, is a malformed call. */

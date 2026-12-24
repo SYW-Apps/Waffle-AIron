@@ -5,7 +5,8 @@
 // on findings and sets the approval settings) and an approver's own lock
 // (sdd_host_lock_project), which is their approval. One mapping serves every
 // hosted surface that relays those sentences: sdd_get_status, the review page's
-// readiness, sdd_await_review and the lock's refusal.
+// readiness, sdd_await_review, the lock's refusal and the review page's Approve
+// refusal while an agent finding blocks it (REVIEW_FINDINGS_OPEN).
 
 /** Each local way, as the core writes it, with the hosted way that takes its place. */
 const HOSTED_ROUTES: readonly (readonly [RegExp, string])[] = [

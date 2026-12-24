@@ -789,18 +789,9 @@ export async function readiness(
       }
     }
     // Step 17: the loop's condition decides whether to read again.
-  } while (!latest.ready && !seriesStoppedOnChanges(latest) && Date.now() < deadline);
+  } while (!latest.ready && !hostCore.seriesStoppedOnChanges(latest) && Date.now() < deadline);
   // Step 18.
   return latest;
-}
-
-/**
- * Whether the review series stopped converging while the latest agent review
- * asks for changes: only a human can say how to go on, so a wait answers at once.
- */
-function seriesStoppedOnChanges(readiness: LockReadiness): boolean {
-  return !readiness.ready && readiness.series?.stopped !== undefined
-    && readiness.lastAgentReview !== undefined && readiness.lastAgentReview.verdict !== 'approved';
 }
 
 /**

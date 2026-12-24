@@ -760,6 +760,8 @@ export {
   fieldLines,
   // design_review.summary and review_report.fromInput: the types' own methods travel with them.
   summarizeReview,
+  // lock_readiness.stoppedOnChanges: the type's own method travels with it.
+  seriesStoppedOnChanges,
   reviewReportFromInput,
   // review_finding.blocks, review_report.blocking and design_review.judged: the types' own methods.
   findingBlocks,
