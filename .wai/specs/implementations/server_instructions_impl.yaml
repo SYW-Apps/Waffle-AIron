@@ -75,9 +75,10 @@ methods:
         onFalseStep: 9
       - stepNumber: 9
         description: >-
-          Over budget: keep wairon's own text whole, then each part (the practices section, then
-          each pack block in load order) that still fits within 4,096 characters beside the closing
-          notice; a part that does not fit is left out and remembered by name and length.
+          Over budget: keep wairon's own text whole (its own skills' pointers included) and keep the
+          closing notice's room first, then each part (each pack skill's pointer, under one heading,
+          then the practices section, then each pack block in load order) that still fits in what is
+          left; a part that does not fit is left out and remembered by name and length.
         type: local
       - stepNumber: 10
         description: >-
@@ -92,4 +93,4 @@ methods:
     symbol: buildServerInstructions
 status: complete
 createdAt: '2026-07-29T10:50:20.337Z'
-updatedAt: '2026-12-24T19:44:06.428Z'
+updatedAt: '2026-12-24T22:16:38.918Z'
