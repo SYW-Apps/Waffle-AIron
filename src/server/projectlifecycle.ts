@@ -554,11 +554,11 @@ export function reviewProject(cfg: HostConfig, credential: string | null, projec
     // Step 9: the current design digest of every own spec, as an approval keys them.
     const paths = changed.diff ? changedPaths(changed.diff) : [];
     const specDigests = changed.diff ? digestsOf(paths, hostCore.captureApprovedSpecs(root)) : {};
-    // Step 10: whether the lock may run, under the hosted settings.
-    const readiness = hostCore.lockReadiness(stateId, undefined, root, settings);
-    // Steps 11-13: the components those changes touch.
+    // Steps 10-11: whether the lock may run, under the hosted settings, in its hosted form.
+    const readiness = hostedReadiness(hostCore.lockReadiness(stateId, undefined, root, settings));
+    // Steps 12-14: the components those changes touch.
     const changedComponents = changed.diff ? componentsOf(paths) : [];
-    // Step 14: a member is a record of its own, so no member is named.
+    // Step 15: a member is a record of its own, so no member is named.
     return { member: null, changed, changedComponents, readiness, specDigests };
   });
 }
@@ -720,7 +720,20 @@ export function ruleFindings(
 function readinessNow(cfg: HostConfig, root: string, projectId: string, session?: string): LockReadiness {
   const stateId = hostedLock.identity(cfg, projectId);
   const settings = approvalPolicy.settings(cfg, projectId);
-  return runWithProjectRoot(root, () => hostCore.lockReadiness(stateId, session, root, settings));
+  return runWithProjectRoot(root, () => hostedReadiness(hostCore.lockReadiness(stateId, session, root, settings)));
+}
+
+/**
+ * A readiness as the hosted server states it: every local way to approve, rule,
+ * review or lock the core names in its sentences, written in its hosted form
+ * (host_core_adapter.hostedRoutes, the mapping the hosted status uses too).
+ */
+function hostedReadiness(readiness: LockReadiness): LockReadiness {
+  return {
+    ...readiness,
+    missing: readiness.missing.map(hostCore.hostedRoutes),
+    ...(readiness.locked !== undefined ? { locked: hostCore.hostedRoutes(readiness.locked) } : {}),
+  };
 }
 
 /**
@@ -747,16 +760,16 @@ export async function readiness(
   const deadline = Date.now() + Math.max(0, Math.min(asked, AWAIT_MAX_TIMEOUT_S)) * 1000;
   let latest: LockReadiness;
   let first = true;
-  // Step 11: a waiting call's notice stays open until a raise answered a notice or failed.
+  // Step 12: a waiting call's notice stays open until a raise answered a notice or failed.
   let noticeOpen = asked > 0;
   const via = historyViaOf(principal, credential, undefined);
   do {
     // Step 7: a short interval between reads.
     if (!first) await new Promise((resolve) => setTimeout(resolve, Math.min(AWAIT_POLL_INTERVAL_MS, Math.max(0, deadline - Date.now()))));
     first = false;
-    // Steps 8-10.
+    // Steps 8-11: the readiness, in its hosted form.
     latest = readinessNow(cfg, root, projectId, asking);
-    // Steps 11-15: raise the notice the readiness calls for; a failure never fails the wait.
+    // Steps 12-16: raise the notice the readiness calls for; a failure never fails the wait.
     if (noticeOpen) {
       try {
         if (reviewNotices.raise(cfg, principal, projectId, latest, via) !== null) noticeOpen = false;
@@ -765,9 +778,9 @@ export async function readiness(
         console.error(`[projectlifecycle] raising the review notice of "${projectId}" failed: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
-    // Step 16: the loop's condition decides whether to read again.
+    // Step 17: the loop's condition decides whether to read again.
   } while (!latest.ready && !seriesStoppedOnChanges(latest) && Date.now() < deadline);
-  // Step 17.
+  // Step 18.
   return latest;
 }
 

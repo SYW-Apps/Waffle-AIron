@@ -741,6 +741,8 @@ export type { SyncResult } from './context.js';
 // that cannot see that fact has to recognise the prose instead. `wairon status`
 // did not, so it exited 0 over a tree that would not parse.
 export { getStatusReport } from './status.js';
+// approval_portal.hostedRoutes: the hosted wording of the local ways to approve, rule, review and lock.
+export { hostedRoutes } from './hosted-routes.js';
 export type { StatusDecor, StatusOptions, StatusReport } from './status.js';
 
 // approval_portal approvalSettings … withdrawDevServer — the approval settings and the reviews of the design.

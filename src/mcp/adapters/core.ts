@@ -65,6 +65,8 @@ export {
   // and the lock record sdd_lock reads back.
   recordAgentReview,
   lockReadiness,
+  // mcp_core_adapter.hostedRoutes: the hosted wording of the status answer on the hosted data plane.
+  hostedRoutes,
   changedSinceReview,
   // The Review section's count of allows with evidence and without.
   allowCensus,

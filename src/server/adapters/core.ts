@@ -66,6 +66,8 @@ export {
   approveDesign,
   recordAgentReview,
   lockReadiness,
+  // host_core_adapter.hostedRoutes: the hosted wording of the readiness and the lock refusal.
+  hostedRoutes,
   changedSinceReview,
   // approval_portal.ruleFindings: a human's rulings on findings of the agent review (the hosted
   // project page names the principal and the hosted settings; the local dev page neither).

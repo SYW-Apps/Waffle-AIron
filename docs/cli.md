@@ -1860,7 +1860,7 @@ The local server offers 68 tools:
 | External systems (the catalogue) | `sdd_set_external_system` (add or replace an entry, with a dry run), `sdd_remove_external_system` (refused while an implementation reaches it, with a dry run) |
 | Packs | `sdd_pack_impact` |
 | Delegation | `sdd_get_agent_brief` (the live brief for one agent; also served as the `wairon-agent://` resource) |
-| Review and lock | `sdd_review` (an agent reviewer records its verdict and findings on the design as it stands; a subagent or fresh session running the `sdd-review` skill; the review records its session), `sdd_await_review` (wait until the lock may run: the human approved, and an agent review did when the settings ask), `sdd_lock` (lock the approved design: validate as complete, write the lock record, refresh the generated outputs; refuses and says what is missing when it is not approved) |
+| Review and lock | `sdd_review` (an agent reviewer records its verdict and findings on the design as it stands; a subagent or fresh session running the `sdd-review` skill; the review records its session), `sdd_await_review` (wait until the lock may run: the human approved, and an agent review did when the settings ask; the wait is bounded, 5 minutes by default and at most 30 locally, 5 on a hosted project, and a wait that ends unapproved answers what is still missing: the agent presents its summary before waiting and ends its turn when it times out), `sdd_lock` (lock the approved design: validate as complete, write the lock record, refresh the generated outputs; refuses and says what is missing when it is not approved) |
 | Stages | `sdd_stage_versions` (every stage with the version it holds and its versions, newest first; a read), `sdd_promote_stage` (promote a git-less project's stage, or put back one it held before; with a dry run and an override reason; refused with git and unless dev's lock holds; under approver human it answers its dry run only) |
 | Dev history (git-less) | `sdd_checkpoint` (take, list or remove a checkpoint of dev's design, for a family root its members' too; refused with git, where a checkpoint is a commit), `sdd_reset_dev` (reset dev to a checkpoint or `<stage>@<n>`, all or nothing across the family; refused while dev holds changes no checkpoint holds unless asked to discard; with a dry run; refused with git) |
 | Practices | `sdd_use_practices` (list the practices the loaded packs declare; add or drop practices for this session, which later briefs carry) |
@@ -1951,31 +1951,81 @@ anywhere until the record exists, so `host permission set` warns and names
 `wairon host user add --user <id>`. The user listings (`wairon host user list`,
 the Users view) show such a subject marked "no user record", with no status.
 
-**Who approves a design.** A hosted lock (`sdd_host_lock_project`, the web UI's
-Lock, `wairon lock` while attached) is the project's approval, so it is decided
-by `approval:decide` over the project, not by `project:write`. The admin route
-`POST /admin/projects/{id}/lock` only locks: it needs `approval:decide` = `yes`,
-and refuses anyone else (403, naming `sdd_host_lock_project` as the way to
-request). The others:
+**Who approves and who locks a design.** On a hosted project the lock is an
+action, never a request: it carries out an approval that already exists, and
+until there is one it is refused, writing nothing, and nothing is queued for
+anyone. Every lock first validates the tree as the lock would and refuses while
+it has validation errors, naming the count and each error's code (warnings do
+not block, as at `wairon lock`).
 
-- `approval:decide` = `yes` locks directly, recorded as that person's approval.
-- A person who may write the project (`project:write` = `yes` or `approval` at
-  the project — a subsystem grant is not enough) but holds no `approval:decide`
-  `yes` only **requests** the lock: the request is pending until someone else
-  with `approval:decide` decides it (in the web UI under Approvals), and the
-  requester can wait for it with `sdd_host_await_approval`. Nobody decides
-  their own request. `approval:decide` = `approval` requests as well. A request
-  is refused up front, naming the error count and each error's code, while the
-  tree has validation errors (warnings do not block, as at `wairon lock`).
-  The requester can take a pending request back with `sdd_host_withdraw_request`
-  (a request id and an optional reason): it becomes cancelled and is never
-  decided or executed; only the requester can withdraw it, and a request
-  already decided, completed or expired is refused.
-- Anyone else is refused, and nothing is requested.
+- **Approving is deciding.** It needs `approval:decide` = `yes` over the
+  project's own record; `project:write` never approves. A reviewer approves the
+  design as it stands with Approve on the project's **Review** tab in the web UI
+  (`/projects/<project id>/review`), which shows the specs changed since the
+  last approval and the agent review, when there is one. The approval is
+  recorded as theirs and covers exactly that design: a spec that moves
+  afterwards makes it count for nothing. While the agent review holds an open
+  finding at or above the review gate, Approve is refused naming each one; the
+  reviewer ignores it on the same tab, or the author fixes it.
+- **A reviewer's own lock is their approval.** Someone holding
+  `approval:decide` = `yes` who locks — `sdd_host_lock_project`, Lock on the
+  Review tab, `wairon lock` while attached with their own credential, or
+  `POST /admin/projects/{id}/lock` — approves the design as it stands as they
+  lock it, recorded as their approval, with no review required, as a local
+  `wairon lock` does.
+- **An author locks an approved design.** Someone who may write the project
+  (`project:write` = `yes` at the project; a subsystem grant is not enough, and
+  a subsystem rule that denies them write anywhere in the project refuses the
+  lock) but holds no `approval:decide` `yes` runs the same lock
+  (`sdd_host_lock_project`, Lock on the Review tab, `wairon lock` while
+  attached) once the design is approved as the project's approval settings
+  require. Before that it is refused, naming what is missing, for example *"No
+  human has approved this design: an approver approves it on the project's
+  review page, or locks it themselves."* `project:write` = `approval` neither
+  writes nor locks.
+- **An agent's lock** (`sdd_lock` on `/mcp`) always waits for the approval the
+  settings require, whoever owns its key: `sdd_await_review` waits until it may
+  run, and an agent reviewer records its review with `sdd_review` when the
+  settings ask for one. The lock record names the agent's label.
+- `POST /admin/projects/{id}/lock` is the approver's route only: anyone without
+  `approval:decide` = `yes` is refused (403), the refusal naming
+  `sdd_host_lock_project` once the design is approved on its review page.
+  `wairon host lock` runs with the master credential, which approves on any
+  project.
+- Anyone else is refused.
 
 Give authors `project:write` and reviewers `approval:decide`; a single
-administrator holds both. `wairon host lock` runs with the master credential,
-which approves on any project.
+administrator holds both. The approval settings (who approves before an agent
+may lock, whether an agent review comes first, the review gate and the review
+round cap) are set on the Review tab by someone holding `project:admin` over the
+project, over the instance default an instance administrator sets; a hosted
+instance has no machine level. Lock requests from wairon 6 are gone: the
+instance's major-version migration cancels every pending or approved
+`project:lock` request.
+
+**A reviewer without a web sign-in.** Only the built-in administrator signs in
+to the web UI with a password; everyone else signs in through an SSO provider.
+A reviewer who cannot sign in approves by locking with their own API key (an
+administrator mints it: `wairon host key mint --project <id> --owner <their user
+id>`): `sdd_host_lock_project` from an AI tool connected to `/mcp`, or `wairon
+lock` in a checkout attached to the project with that key. Their
+`approval:decide` grant is checked as on the web, and the lock records the
+approval as theirs. Approving without locking, so that an author locks later,
+is done on the Review tab.
+
+**Approval requests.** What still waits for a decision is a project creation
+(`sdd_host_initialize_project` by someone whose `project:create` is
+`approval`) and a clone into a unit where it is `approval`
+(`sdd_host_clone_project`): each files a pending request instead of running.
+Someone else decides it (nobody decides their own request): a request about an
+existing project needs `approval:decide` = `yes` over it, and one about a
+project that does not exist yet an instance administrator. The requester reads
+it with `sdd_host_get_approval_status`, waits for it with
+`sdd_host_await_approval` (an approved request runs, so it resolves as
+completed), and can take a pending one back with `sdd_host_withdraw_request` (a
+request id and an optional reason): it becomes cancelled and is never decided or
+executed; only the requester can withdraw it, and a request already decided,
+completed or expired is refused.
 
 **Deciding a request.** The web UI's Approvals page and `POST /web/admin/approvals/decide`
 take a JSON body with exactly these fields:
@@ -2045,8 +2095,9 @@ needed:
 
 A project's views are pages of the app, each with its own address:
 `/canvas/<project id>` is its canvas (with the design's findings), and
-`/projects/<project id>/specs` its specs, beside the tabs `packs`, `policy`,
-`producers`, `git`, `transfer`, `sharing` and `relations` under the same
+`/projects/<project id>/specs` its specs, beside the tabs `review` (approve and
+lock the design), `packs`, `policy`, `producers`, `git`, `transfer`, `stages`,
+`sharing` and `relations` under the same
 `/projects/<project id>/`. The `/web/*` reads behind them take the project as the
 `projectId` query parameter (`/web/canvas-model?projectId=…`, `/web/graph?tier=project&projectId=…`,
 `/web/openapi?projectId=…`), and answer 400 naming it when it is missing.

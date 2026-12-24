@@ -31,6 +31,15 @@ export interface ReviewWaitTiming {
 const REVIEW_WAIT_TIMING: ReviewWaitTiming = { pollMs: 2000, progressMs: 3 * 60 * 1000, notice: notices.notify };
 
 /**
+ * How long sdd_await_review waits when the caller names no timeout, and the most
+ * one call waits whatever it names: a headless session (nobody watching) that waits
+ * on a human must get its turn back and show its summary, so the wait is bounded;
+ * a caller that knows the human is reviewing asks for longer, up to the cap.
+ */
+export const AWAIT_REVIEW_DEFAULT_SECONDS = 300;
+export const AWAIT_REVIEW_MAX_SECONDS = 1800;
+
+/**
  * Whether the human's approval is the one piece missing: not ready, the approver is human and no human
  * approval of this identity is held, and with agent review on, the agent review of this identity approves
  * and counts (its round was not a delta round, or the series stopped: an approving delta round leaves a
@@ -79,14 +88,18 @@ export function approvalNotice(readiness: LockReadiness, projectId: string, root
  * earlier approval count for nothing. While not ready, read every `pollMs`; every
  * `progressMs` send a progress notification on the call's progress token (when the
  * client sent one) so a long wait is never cut off as idle. `timeoutSeconds` 0
- * reads the readiness once.
+ * reads the readiness once; the wait is bounded (AWAIT_REVIEW_MAX_SECONDS), so a
+ * session with nobody watching is never stuck on it, and a timed-out wait answers
+ * what to tell the human and to end the turn.
  */
 export async function awaitReview(
-  timeoutSeconds: number,
+  asked: number = AWAIT_REVIEW_DEFAULT_SECONDS,
   session: string = SERVER_SESSION_ID,
   extra: ToolExtra = {},
   timing: ReviewWaitTiming = REVIEW_WAIT_TIMING,
 ): Promise<CallToolResult> {
+  // Step 1's timeout: the wait asked for, cut to the cap.
+  const timeoutSeconds = Math.min(Math.max(0, Number.isFinite(asked) ? asked : AWAIT_REVIEW_DEFAULT_SECONDS), AWAIT_REVIEW_MAX_SECONDS);
   try {
     const started = Date.now();
     let lastProgress = started;
@@ -137,11 +150,17 @@ export async function awaitReview(
         ...(ledger.length > 0 ? [`The ledger to bring to the human (${ledger.length} finding(s)):`, ...ledger.map(ledgerLine)] : []),
       ].join('\n'), readiness);
     }
+    if (timeoutSeconds <= 0) {
+      return structured(['The design is not ready to lock:', ...readiness.missing.map((m) => `- ${m}`), ...ignored].join('\n'), readiness);
+    }
+    // A timed-out wait is a normal outcome: the session hands the next step to the human and ends its turn.
+    const capped = asked > AWAIT_REVIEW_MAX_SECONDS ? ` (${asked} were asked; one call waits at most ${AWAIT_REVIEW_MAX_SECONDS})` : '';
     const lines = [
-      `The design is not ready to lock${timeoutSeconds > 0 ? ` (waited ${timeoutSeconds} seconds)` : ''}:`,
+      `Not approved yet: the design is not ready to lock (waited ${timeoutSeconds} seconds${capped}). A wait that ends unapproved is a normal outcome; it is bounded so this session is never stuck. Still missing:`,
       ...readiness.missing.map((m) => `- ${m}`),
       ...ignored,
-      'Call sdd_await_review again to keep waiting.',
+      'Now make sure the human has your summary — what changed and what to look at — and how to approve it (above), then end your turn. '
+        + `When they say it is approved, call sdd_lock. To keep waiting while they review, call sdd_await_review again (timeoutSeconds up to ${AWAIT_REVIEW_MAX_SECONDS}).`,
     ];
     return structured(lines.join('\n'), readiness);
   } catch (e) {

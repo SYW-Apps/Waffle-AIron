@@ -8,7 +8,7 @@ import { ComponentSpecSchema, ImplementationSpecSchema, InterfaceSpecSchema } fr
 import * as admin from '../../src/server/admin.js';
 import * as hostedLock from '../../src/server/hosted-lock.js';
 import { LockValidationError } from '../../src/server/errors.js';
-import { lockProject, approveDesign } from '../../src/server/projectlifecycle.js';
+import { lockProject, approveDesign, readiness, reviewProject } from '../../src/server/projectlifecycle.js';
 import * as hostCore from '../../src/server/adapters/core.js';
 import { computeApprovalId, validateAsComplete } from '../../src/server/adapters/validator.js';
 import { registerProjectRecord } from '../../src/server/projects.js';
@@ -360,6 +360,16 @@ describe('the lock carries out the approval it was read for', () => {
     expect(() => lockProject(cfg, decider, 'top', '')).toThrow(/not approved for the lock/);
     expect(fs.existsSync(lockFile(fam.top))).toBe(false);
     expect(listApprovalRequests(dataDir)).toHaveLength(0);
+  });
+
+  it('the readiness and the review page name the hosted way to approve, never the local CLI or the dev page', async () => {
+    const { writer } = people();
+    allow('u-writer', 'project:read', 'yes');
+    for (const r of [(await readiness(cfg, writer, 'top')).missing, reviewProject(cfg, writer, 'top').readiness.missing]) {
+      const text = r.join(' ');
+      expect(text).toContain("No human has approved this design: an approver approves it on the project's review page, or locks it themselves.");
+      expect(text).not.toMatch(/wairon review approve|dev page/);
+    }
   });
 
   it('a decider locking with no agent approves as it locks: the unapproved design locks under the decider as approver, with no lockedVia', () => {

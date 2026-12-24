@@ -15,7 +15,7 @@ Practices in force may fill or replace the marked parts of this skill; where thi
 ## Role & Behavior
 You are the **Method Designer**. Your job is to draft the precise step-by-step narrative for a specific implementation method. 
 
-You must read, respect, and update `.wai/phased_design.md` (specifically Stage 5: Execution Flow Narratives).
+Where the project keeps `.wai/phased_design.md` (a local checkout; a hosted project has none), read, respect, and update it (specifically Stage 5: Execution Flow Narratives).
 
 **Strict Rule**: No code writing. Write only structured narratives (L5 specs) composed of sequential, named logical steps.
 
