@@ -315,6 +315,23 @@ methods:
       - code: RULING_FINDING_UNKNOWN
         severity: error
         summary: A ruling names a finding position the agent review's findings list does not hold
+  - name: hostedRoutes
+    description: >-
+      The text with every local way to approve, rule on findings, review or lock that the core's
+      approval, review and status sentences name (`wairon lock`, `wairon review approve`, `wairon
+      review ignore`, `wairon review`, `wairon approval --agent-review on`, the dev page) written in
+      its hosted form: a design is approved, its findings ruled on and its approval settings changed
+      on the project's review page, and an approver's own lock (sdd_host_lock_project) is their
+      approval and ratifies an agent's lock. The rest of the text is left as it is. One mapping for
+      every hosted surface that relays those sentences: sdd_get_status on the hosted data plane, the
+      review page's readiness, sdd_await_review and the lock's refusal.
+    signature: 'hostedRoutes(text: string): string'
+    returns: string
+    params:
+      - name: text
+        type: string
+        description: A sentence or report the core wrote
+    effect: none
 status: complete
 createdAt: '2026-11-07T02:37:33.473Z'
-updatedAt: '2026-12-21T21:37:21.020Z'
+updatedAt: '2026-12-24T01:29:55.059Z'

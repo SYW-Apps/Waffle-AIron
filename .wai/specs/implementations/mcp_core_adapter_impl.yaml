@@ -379,7 +379,14 @@ methods:
         type: call
         targetComponent: approval_portal
         targetMethod: diffOrigin
+  - name: hostedRoutes
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: hostedRoutes
 conformance: anchored
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-13T22:19:16.596Z'
+updatedAt: '2026-12-24T01:29:38.666Z'

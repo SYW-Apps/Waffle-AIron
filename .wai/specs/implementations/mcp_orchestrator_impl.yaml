@@ -874,6 +874,17 @@ methods:
         type: local
       - stepNumber: 18
         description: >-
+          On the hosted data plane (a server built with the hosted tools advertised), write the
+          composed answer in its hosted form through the one mapping the hosted readiness and lock
+          use too: wherever it names the local CLI's or the dev page's way to approve, rule on a
+          finding, review or lock, the project's review page and an approver's own lock
+          (sdd_host_lock_project) take its place. `wairon lock` and `wairon review` exist only in a
+          local checkout, so a hosted session told to run them is told nothing it can do
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: hostedRoutes
+      - stepNumber: 19
+        description: >-
           Answer it behind the tool-family context line, so a client reading one tool's output knows
           which family of tools it belongs to — with an Externals section when any external moved
           live, drifted or could not be compared (what moved, who uses it, the fix; the pin still
@@ -1279,11 +1290,13 @@ methods:
         type: loop
         condition: >-
           the readiness is not ready, its series has not stopped with the latest agent review asking
-          for changes, and the timeout (default 3600 seconds) has not passed
+          for changes, and the timeout (the one asked for, 300 seconds by default, cut to at most
+          1800) has not passed
         loopKind: while
         over: >-
           the readiness is not ready, its series has not stopped with the latest agent review asking
-          for changes, and the timeout (default 3600 seconds) has not passed
+          for changes, and the timeout (the one asked for, 300 seconds by default, cut to at most
+          1800) has not passed
         endStep: 7
       - stepNumber: 2
         description: Compute the approval identity of the design as it stands now
@@ -1340,7 +1353,11 @@ methods:
           the two ways out (fix it and start a new reviewer, or the human ignores it), the round
           owed (delta, or the sweep after an approving delta round) when another reviewer should
           start, and, when the series stopped, why, and that the agent brings the ledger to the
-          human instead of starting another reviewer; a timeout says to wait again
+          human instead of starting another reviewer; a wait that ends unapproved says it is a
+          normal outcome (bounded so the session is never stuck), names the wait and the cap when a
+          longer one was cut, and tells the agent to make sure the human has its summary and how to
+          approve, then end its turn, calling sdd_lock when the human says it is approved or waiting
+          again while they review; a timeout of 0 answers the readiness alone
         type: return
         outcome: the readiness
     symbol: sdd_await_review
@@ -1583,4 +1600,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-23T07:19:44.477Z'
+updatedAt: '2026-12-24T01:29:41.067Z'

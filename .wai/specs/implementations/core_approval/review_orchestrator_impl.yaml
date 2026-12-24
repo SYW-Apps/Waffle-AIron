@@ -648,6 +648,24 @@ methods:
           sees at once whether it still blocks
         type: return
         outcome: the review as now stored
+  - name: hostedRoutes
+    sourcePath: src/core/hosted-routes.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Rewrite each local way the core's sentences name, as the core writes it, to its hosted
+          form: a never-approved or drifted project is approved or re-approved on the project's
+          review page (or locked by an approver, sdd_host_lock_project); a missing or outdated human
+          approval is given on the review page, or by an approver who locks it themselves; an
+          agent's unratified lock is ratified by a human approver's lock; a blocking finding is
+          ignored on the review page; a stopped series' ledger is read in sdd_get_status or on the
+          review page; agent review is turned on by someone holding project:admin, in the approval
+          settings on the review page (or by an instance administrator for the instance default)
+        type: local
+      - stepNumber: 2
+        description: Answer the rewritten text
+        type: return
+        outcome: the text in its hosted form
 status: complete
 createdAt: '2026-11-07T02:38:00.333Z'
-updatedAt: '2026-12-21T21:37:38.112Z'
+updatedAt: '2026-12-24T01:29:26.631Z'
