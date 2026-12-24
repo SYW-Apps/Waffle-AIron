@@ -587,7 +587,17 @@ export function approveDesign(cfg: HostConfig, credential: string | null, projec
   const stateId = hostedLock.identity(cfg, projectId);
   // Step 8: the human's approval of that identity under the hosted settings, the caller's approver as the
   // reviewer (refused, naming each blocking finding, while the agent review names an open one at or above the gate).
-  const review = runWithProjectRoot(root, () => hostCore.approveDesign(stateId, root, approverOf(principal.subject), settings));
+  let review: DesignReview;
+  try {
+    review = runWithProjectRoot(root, () => hostCore.approveDesign(stateId, root, approverOf(principal.subject), settings));
+  } catch (err) {
+    // Steps 18-19: the core's refusal names the local CLI's way to ignore a finding; the reviewer
+    // here ignores it on the review page. Same error, same code, its text in its hosted form.
+    if (err instanceof Error && (err as Error & { code?: string }).code === 'REVIEW_FINDINGS_OPEN') {
+      err.message = hostCore.hostedRoutes(err.message);
+    }
+    throw err;
+  }
   // Steps 9-12: the human approved, so no inbox keeps saying the design waits; a failure never fails the approval.
   try {
     reviewNotices.settle(cfg.dataDir, projectId);

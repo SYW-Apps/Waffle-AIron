@@ -242,6 +242,22 @@ describe('a lock under settings that ask for an agent review', () => {
 });
 
 describe('the review gate and specDigests', () => {
+  it("approveDesign's REVIEW_FINDINGS_OPEN refusal keeps its code and names the review page, never `wairon review ignore`", () => {
+    configureProject(cfg, MASTER, PROJECT, { agentReview: true });
+    const decider = person('u-decider', ['project:read', 'project:write', 'approval:decide']);
+    recordAgentReview(cfg, decider, PROJECT, report([{ ref: 'kb/x', text: 'The store loses writes.', origin: 'new', severity: 'error' }]), 'reviewer-agent', 's-1');
+    let refusal: (Error & { code?: string }) | undefined;
+    try {
+      approveDesign(cfg, decider, PROJECT);
+    } catch (e) {
+      refusal = e as Error & { code?: string };
+    }
+    expect(refusal?.code).toBe('REVIEW_FINDINGS_OPEN');
+    expect(refusal?.message).toMatch(/^REVIEW_FINDINGS_OPEN: /);
+    expect(refusal?.message).toContain("ignore them (on the project's review page), then approve.");
+    expect(refusal?.message).not.toMatch(/`wairon|dev page/);
+  });
+
   it('approveDesign judges the agent review against the hosted gate: a warning blocks under a gate of warning, not under the default', () => {
     configureProject(cfg, MASTER, PROJECT, { agentReview: true });
     const decider = person('u-decider', ['project:read', 'project:write', 'approval:decide']);

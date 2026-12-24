@@ -96,4 +96,29 @@ describe('hosted sdd_get_status — the hosted ways to approve and lock', () => 
       expect(status).not.toMatch(/dev page/);
     }
   }, 60_000);
+
+  it('a hosted sdd_await_review that runs out unapproved answers the readiness with the next step beside it; a read of 0 answers the readiness alone', async () => {
+    allow(dataDir, 'u-author', 'project:read', 'project', 'demo');
+    allow(dataDir, 'u-author', 'project:write', 'project', 'demo');
+    const token = mintUserToken(dataDir, { id: 'author', userId: 'u-author', projects: ['demo'] });
+    for (const [tool, args] of [
+      ['sdd_initialize_system', { name: 'demo', vision: 'a demo system' }],
+      ['sdd_add_subsystem', { id: 'core', name: 'Core', description: 'the core' }],
+    ] as const) {
+      const r = await post(call(tool, args), token);
+      expect(r.result?.isError, text(r)).not.toBe(true);
+    }
+
+    const waited = JSON.parse(text(await post(call('sdd_await_review', { timeoutSeconds: 1 }), token))) as { ready: boolean; missing: string[]; next?: string };
+    expect(waited.ready).toBe(false);
+    expect(waited.missing.join(' ')).toContain("an approver approves it on the project's review page");
+    expect(waited.next).toContain('a normal outcome');
+    expect(waited.next).toContain("an approver approves it on the project's review page");
+    expect(waited.next).toContain('then end your turn');
+    expect(waited.next).toContain('call sdd_lock');
+
+    const read = JSON.parse(text(await post(call('sdd_await_review', { timeoutSeconds: 0 }), token))) as { ready: boolean; next?: string };
+    expect(read.ready).toBe(false);
+    expect(read.next).toBeUndefined();
+  }, 60_000);
 });
