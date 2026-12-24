@@ -57,15 +57,20 @@ function v6PacksPart(loaded: LoadedExtensions): string {
   const installed = loaded.packs.filter((p) => p.scope !== 'builtin');
   const names = new Set(installed.map((p) => p.name));
   const profiles: Record<string, unknown> = {};
-  const languages: Record<string, unknown> = {};
+  const languages: Record<string, { unsupportedFlow: Record<string, string> }> = {};
   const guarantees = new Set<string>();
   const rules: { name: string; codes: string[] }[] = [];
   for (const pack of installed) {
     const contribution = loaded.contributions[pack.name];
     if (!contribution) continue;
-    // A later pack's profile or language wins, as wairon 6 merged them.
+    // As wairon 6 merged them: a later pack's profile wins whole; a language
+    // table is merged entry by entry (unsupportedFlow), a later pack's entry
+    // winning, under its lower-cased name.
     Object.assign(profiles, contribution.profiles);
-    Object.assign(languages, contribution.languages);
+    for (const [lang, def] of Object.entries(contribution.languages)) {
+      const key = lang.toLowerCase();
+      languages[key] = { unsupportedFlow: { ...languages[key]?.unsupportedFlow, ...def.unsupportedFlow } };
+    }
     for (const g of contribution.guarantees) guarantees.add(g);
     for (const r of contribution.rules) rules.push({ name: r.name, codes: r.codes.map((c) => c.code).sort() });
   }

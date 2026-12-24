@@ -25,38 +25,87 @@ export type FileStat = fs.Stats;
 //
 // A caller that remembers a result computed from files (the validation memo)
 // must know every path the computation looked at: each file it read or asked
-// about, each folder it listed, and each path it found absent. While a trace
-// is open, the reading calls below note their path in it. A program run while
-// one is open (io/process) marks it untraceable: what that program read is
-// not known here.
+// about, each folder it listed, and each path it found absent — and what each
+// was when it was looked at, so a write landing while the computation runs is
+// seen. While a trace is open, the reading calls below note their path in it
+// with its identity taken just before they act (a folder listed, with its
+// entries). A program run while one is open (io/process) marks it
+// untraceable: what that program read is not known here.
 
-/** What one traced computation looked at: the paths it read or asked about, the folders it listed, and whether it ran something no trace sees. */
+/** What one traced computation looked at: the paths it read or asked about and the folders it listed, each as it was when first looked at, and whether it ran something no trace sees. */
 export interface ReadTrace {
-  /** Absolute paths a read, a stat or an existence check named. */
-  paths: Set<string>;
-  /** Absolute paths of the folders it listed. */
-  listed: Set<string>;
+  /** Absolute paths a read, a stat or an existence check named, each with its identity (inode, size, modification and change times; or absent) taken before the first such call. */
+  paths: Map<string, string>;
+  /** Absolute paths of the folders it listed, each with its entries (sorted names, a folder marked) taken before the first listing. */
+  listed: Map<string, string>;
   /** Why the computation cannot be traced (a program it ran), or none. */
   untraceable?: string;
 }
 
 const openTraces: ReadTrace[] = [];
 
+/**
+ * A path's identity: absent, or its inode, size, modification and change
+ * times as one string — the form the spec store signs a document by. Moves
+ * whenever its content is written; never throws.
+ */
+function identityOf(path: string): string {
+  let st: fs.Stats | undefined;
+  try {
+    st = fs.statSync(path, { throwIfNoEntry: false });
+  } catch {
+    return 'unreadable';
+  }
+  if (!st) return 'absent';
+  return `${st.isDirectory() ? 'folder ' : ''}${st.ino}:${st.size}:${st.mtimeMs}:${st.ctimeMs}`;
+}
+
+/** A folder's entries as one string: each name sorted, a folder's marked with a trailing slash; absent when it cannot be listed. Never throws. */
+function listingOf(dir: string): string {
+  try {
+    return fs.readdirSync(dir, { withFileTypes: true }).map((e) => (e.isDirectory() ? `${e.name}/` : e.name)).sort().join('|');
+  } catch {
+    return '(absent)';
+  }
+}
+
 function noteRead(path: string): void {
   if (openTraces.length === 0) return;
   const key = nodePath.resolve(path);
-  for (const trace of openTraces) trace.paths.add(key);
+  let identity: string | undefined;
+  for (const trace of openTraces) {
+    if (trace.paths.has(key)) continue;
+    identity ??= identityOf(key);
+    trace.paths.set(key, identity);
+  }
 }
 
 function noteListed(dir: string): void {
   if (openTraces.length === 0) return;
   const key = nodePath.resolve(dir);
-  for (const trace of openTraces) trace.listed.add(key);
+  let listing: string | undefined;
+  for (const trace of openTraces) {
+    if (trace.listed.has(key)) continue;
+    listing ??= listingOf(key);
+    trace.listed.set(key, listing);
+  }
+}
+
+/**
+ * The first path of a trace that is no longer what it was when the traced
+ * computation first looked at it — a file written or removed, a folder that
+ * gained or lost an entry — or none when everything stands. What tells a
+ * result computed from inputs that moved while it ran.
+ */
+export function movedSince(trace: ReadTrace): string | undefined {
+  for (const [path, identity] of trace.paths) if (identityOf(path) !== identity) return path;
+  for (const [dir, listing] of trace.listed) if (listingOf(dir) !== listing) return dir;
+  return undefined;
 }
 
 /** Open a read trace: every read from now until it is closed is noted in it. Traces nest: an outer trace sees an inner one's reads. */
 export function openReadTrace(): ReadTrace {
-  const trace: ReadTrace = { paths: new Set(), listed: new Set() };
+  const trace: ReadTrace = { paths: new Map(), listed: new Map() };
   openTraces.push(trace);
   return trace;
 }

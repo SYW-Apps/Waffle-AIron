@@ -192,22 +192,8 @@ function remembered(gate: string, normalized: ValidationOptions, run: () => Vali
   const root = path.resolve(getProjectRoot());
   // Steps 6-7: every file under .wai/ (local state left out) and each declared member, by content.
   const { fingerprint: treeFingerprint, covered } = fingerprintTree(root);
-  // Steps 8-10: the source files the gate code model reads, with the implementation claims.
-  const implementations = loadImplementationSpecs();
-  const types = loadTypeSpecs();
-  const conformance = (normalized.rules ?? config?.rules)?.conformance;
-  const modelFingerprint = codeModelLoader.fingerprint(
-    implementations,
-    types,
-    getProjectRoot(),
-    conformance?.sourceRoots ?? [],
-    conformance?.exclude ?? [],
-  );
-  // Steps 11-13: what the gate reads outside the tree and the code model — the
-  // binding modules and the loaded packs — folded into the code fingerprint.
-  const codeFingerprint = createHash('sha256')
-    .update(JSON.stringify([modelFingerprint, outsideFingerprint(root, implementations, normalized)]))
-    .digest('hex');
+  // Steps 8-13: the code fingerprint.
+  const codeFingerprint = codeFingerprintOf(root, normalized, config);
   // Steps 14-17: this process memory.
   // An entry stands only while everything else its run looked at is as it was read.
   const inMemory = get(root, optionsKey, treeFingerprint, codeFingerprint);
@@ -226,9 +212,12 @@ function remembered(gate: string, normalized: ValidationOptions, run: () => Vali
   } finally {
     files.closeReadTrace(runTrace);
   }
-  // Steps 26-27: a run that started a program cannot be traced: it is answered, never remembered.
-  if (headTrace.untraceable || runTrace.untraceable) return result;
-  // Steps 28-34: what the run looked at beyond the two fingerprints, then remember it in memory and on disk.
+  // Steps 26-31 (38): a run that started a program cannot be traced, and one whose
+  // inputs moved while it ran (or before it, under an index the loader still
+  // held) answers for content no fingerprint now names: either is answered,
+  // never remembered.
+  if (!rememberable(root, [headTrace, runTrace], treeFingerprint, codeFingerprint, () => codeFingerprintOf(root, normalized, config))) return result;
+  // Steps 32-37: what the run looked at beyond the two fingerprints, then remember it in memory and on disk.
   const inputs = inputsOf([headTrace, runTrace], covered);
   const fresh: ValidationMemoEntry = {
     optionsKey, treeFingerprint, codeFingerprint, inputs,
@@ -237,6 +226,21 @@ function remembered(gate: string, normalized: ValidationOptions, run: () => Vali
   put(root, fresh);
   filePut(root, fresh);
   return result;
+}
+
+/**
+ * Whether a fresh run may be remembered: it ran no program its traces could
+ * not see, every path and folder it looked at is still what it was when it
+ * first looked (files_adapter.movedSince), the spec scan it was answered from
+ * still stands, and the tree and code fingerprints taken before it are those
+ * of the tree now. A write landing while the gate ran fails one of these.
+ */
+function rememberable(root: string, traces: files.ReadTrace[], treeBefore: string, codeBefore: string, codeNow: () => string): boolean {
+  if (traces.some((t) => t.untraceable !== undefined)) return false;
+  if (traces.some((t) => files.movedSince(t) !== undefined)) return false;
+  if (!scanInputs().standing) return false;
+  if (fingerprintTree(root).fingerprint !== treeBefore) return false;
+  return codeNow() === codeBefore;
 }
 
 /** Whether every input an entry's run looked at beyond its fingerprints still has the content it was read with. */
@@ -255,8 +259,8 @@ function inputsOf(traces: files.ReadTrace[], covered: string[]): contentFingerpr
   const paths = new Set<string>();
   const listed = new Set<string>();
   for (const trace of traces) {
-    for (const p of trace.paths) paths.add(p);
-    for (const d of trace.listed) listed.add(d);
+    for (const p of trace.paths.keys()) paths.add(p);
+    for (const d of trace.listed.keys()) listed.add(d);
   }
   const scanned = scanInputs();
   for (const file of scanned.files) paths.add(path.resolve(file));
@@ -289,7 +293,28 @@ function inside(p: string, dir: string): boolean {
 }
 
 /**
- * Steps 9-11: the binding modules the implementations name and each loaded
+ * Steps 8-13: the source files the gate's code model reads, with the
+ * implementation claims, and what the gate reads outside the tree and the code
+ * model — the binding modules and the loaded packs — folded into one digest.
+ */
+function codeFingerprintOf(root: string, normalized: ValidationOptions, config: ReturnType<typeof loadProjectConfig>): string {
+  const implementations = loadImplementationSpecs();
+  const types = loadTypeSpecs();
+  const conformance = (normalized.rules ?? config?.rules)?.conformance;
+  const modelFingerprint = codeModelLoader.fingerprint(
+    implementations,
+    types,
+    getProjectRoot(),
+    conformance?.sourceRoots ?? [],
+    conformance?.exclude ?? [],
+  );
+  return createHash('sha256')
+    .update(JSON.stringify([modelFingerprint, outsideFingerprint(root, implementations, normalized)]))
+    .digest('hex');
+}
+
+/**
+ * Steps 11-13: the binding modules the implementations name and each loaded
  * pack's files inside the project root, by content; a pack outside the root
  * (a global or installed pack) by its name, version and location.
  */

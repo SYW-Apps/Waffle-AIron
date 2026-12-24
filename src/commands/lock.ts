@@ -271,9 +271,20 @@ export function checkApproval(strict: boolean, requireHuman?: boolean): Approval
   if (owed) return owed;
   const state = lock.state;
 
+  // Steps 15-16: --require-human asks for a human behind every approval of the
+  // family — this project's own and each member project's at every depth,
+  // each judged at its own root — whatever --strict says and whether or not
+  // this project itself was ever approved. A stale own approval refuses below
+  // in its own terms.
+  if (requireHuman && state !== 'stale') {
+    const unratified = members.filter((m) => m.state === 'approved' && m.ratified === false);
+    const ownUnratified = state === 'locked' && record !== null && !lockRatified(record);
+    if (ownUnratified || unratified.length > 0) return unratifiedVerdict(state, record, ownUnratified, unratified, memberFolders());
+  }
+
   switch (state) {
     case 'locked': {
-      // Steps 16-17: --strict asks for an approved family; a member never
+      // Steps 18-19: --strict asks for an approved family; a member never
       // approved by anyone fails it.
       if (strict && never.length > 0) {
         const where = memberFolders();
@@ -283,14 +294,6 @@ export function checkApproval(strict: boolean, requireHuman?: boolean): Approval
           message: `This project's own design is approved, but --strict asks for an approved family and member project(s) were never approved by anyone: ${never.map((m) => describeMemberAt(m, where)).join('; ')}. `
             + 'Fix: run `wairon lock` in each member\'s own folder and commit its .wai/lock.json.',
         };
-      }
-      // Steps 18-19: --require-human asks for a human behind every approval
-      // of the family: this project's own and each member project's, at
-      // every depth, each judged at its own root.
-      if (requireHuman) {
-        const unratified = members.filter((m) => m.state === 'approved' && m.ratified === false);
-        const ownUnratified = !lockRatified(record!);
-        if (ownUnratified || unratified.length > 0) return unratifiedVerdict(record!, ownUnratified, unratified, memberFolders());
       }
       // Step 20: pass, and never call a never-approved member approved.
       const approvedMembers = members.length - never.length;
@@ -359,9 +362,9 @@ export function checkApproval(strict: boolean, requireHuman?: boolean): Approval
  * way to ratify it; for each member project's, its alias, its folder and the
  * same remedy at its own root.
  */
-function unratifiedVerdict(record: LockRecord, own: boolean, members: ProjectApproval[], folders: Map<string, string>): ApprovalCheck {
+function unratifiedVerdict(state: ApprovalCheck['state'], record: LockRecord | null, own: boolean, members: ProjectApproval[], folders: Map<string, string>): ApprovalCheck {
   const parts: string[] = [];
-  if (own) {
+  if (own && record) {
     const agent = describeApprover(record.lockedBy);
     const via = record.lockedVia && record.lockedVia !== record.lockedBy.id ? ` (run by ${record.lockedVia})` : '';
     const review = record.review
@@ -377,7 +380,7 @@ function unratifiedVerdict(record: LockRecord, own: boolean, members: ProjectApp
     ...(members.length > 0 ? [`a human runs \`${waironCommand()} lock\` in each named member's own folder on its same design and commits that member's .wai/lock.json`] : []),
   ];
   return {
-    state: 'locked',
+    state,
     approved: false,
     message: `${parts.join(' ')} --require-human asks for a human behind every approval of the family. Fix: ${fix.join('; ')}.`,
   };

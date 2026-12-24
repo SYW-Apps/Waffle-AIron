@@ -3608,10 +3608,17 @@ export class SpecWorkspace {
   /**
    * What the last scan read: every spec folder it walked (each project's and
    * part's specs folder, wherever its configuration puts it) and the
-   * configuration and build-input files beside them. Empty before a scan.
+   * configuration and build-input files beside them, and whether all of it is
+   * still as the scan read it: the cache-hit test of the index (the tree's
+   * file signature against the one taken as each document was read), run
+   * now. Empty and not standing before a scan.
    */
   scannedInputs(): ScanInputs {
-    return { dirs: [...this.cachedSpecDirs], files: [...this.cachedConfigFiles, ...this.cachedInputFiles] };
+    const standing = this.cachedIndex !== null
+      && this.cachedSignature !== null
+      && treeSignature(this.cachedSpecDirs, this.cachedConfigFiles) === this.cachedSignature
+      && treeSignature([], this.cachedInputFiles) === this.cachedInputSignature;
+    return { dirs: [...this.cachedSpecDirs], files: [...this.cachedConfigFiles, ...this.cachedInputFiles], standing };
   }
 
   /**
@@ -9716,6 +9723,8 @@ export function scanAllSpecs(options?: SpecScanOptions): SpecIndex {
 export interface ScanInputs {
   dirs: string[];
   files: string[];
+  /** Whether every spec document, folder and file the scan read is still as it read them. */
+  standing: boolean;
 }
 
 /** core_orchestrator.scanInputs — what the last scan of the bound project read: its spec folders and the configuration and input files beside them. */

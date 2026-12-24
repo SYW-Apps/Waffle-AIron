@@ -175,8 +175,8 @@ A design approved under 6.7.4 stays approved when `wairon upgrade` finds it unch
 - **What a green result says is what happened.**
   - **Approve is bound to the review you saw:** the dev page and the hosted review page send the identity of the design they showed, and a design that changed since is refused (`REVIEW_STATE_MOVED`) and shown again. `wairon review approve --state <id>` does the same from the CLI.
   - **`sdd_lock` answers an `outcome`** (`written`, `current`, `nothing_to_approve`, `not_approved`, `refused`) and reports `locked` only when a lock record certifies the design.
-  - **The validation cache never answers for changed inputs:** it fingerprints every file and folder a run read, including a specs folder outside `.wai`, a shared catalogue, a member's folder and the checkout's refs.
-  - **A family root's `lock-check`** fails when a member project at any depth owes a build input, and with `--require-human` when a member's agent approval was never ratified, naming the member and the command to run there.
+  - **The validation cache never answers for changed inputs:** it fingerprints every file and folder a run read, including a specs folder outside `.wai`, a shared catalogue, a member's folder and the checkout's refs. A run whose inputs changed while it ran (a write landing during `lock`) is answered but not remembered.
+  - **A family root's `lock-check`** fails when a member project at any depth owes a build input, and with `--require-human` when a member's agent approval was never ratified, with or without `--strict` and whether or not the root itself was ever approved, naming the member and the command to run there.
   - **Checkpoints, stage versions, exports and resets** refuse a project whose `paths.specsDir` lies outside `.wai`, rather than restoring part of it, and a reset says whether the approval is current, absent or stale.
   - **A refused `wairon lock`** names the build inputs it kept in `.wai/inputs.lock.yaml`.
   - **`sdd_find_references`** judges each declared call by the method that makes it: a call elsewhere in the same file no longer confirms it.

@@ -1,0 +1,9 @@
+id: billing
+name: billing
+description: Manages payment records and invoices within the application.
+parentSystem: two
+publicInterfaces: []
+trustedLinks: []
+status: draft
+createdAt: '2026-12-24T22:24:53.472Z'
+updatedAt: '2026-12-24T22:24:53.472Z'
