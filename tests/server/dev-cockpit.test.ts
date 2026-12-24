@@ -11,6 +11,7 @@ import { startDevSession } from '../../src/server/web-session.js';
 import { approval, approve, configure, family, familyProblem, findings, origin, producers, review, ruleFindings, run, settings } from '../../src/server/dev-commands.js';
 import { recordAgentReview as recordCoreAgentReview } from '../../src/core/index.js';
 import { devStatus } from '../../src/server/webproject.js';
+import { devCommandsFor } from '../../src/commands/host.js';
 import { cloneProject } from '../../src/core/index.js';
 import type { DevCommandResult, DevCommands, DevFamilyCommand } from '../../src/server/dev-commands.js';
 import { runWithProjectRoot } from '../../src/utils/fs.js';
@@ -81,7 +82,7 @@ describe('dev cockpit (sdd_host)', () => {
   let root: string;
   let cfg: HostConfig;
   let session: string;
-  let calls: { name: string }[];
+  let calls: { name: string; state?: string }[];
   let lockImpl: () => Promise<DevCommandResult>;
   let gate: Promise<void> | null;
   let familyCalls: DevFamilyCommand[];
@@ -89,7 +90,7 @@ describe('dev cockpit (sdd_host)', () => {
   let savedConfig: string | undefined;
 
   const commands = (): DevCommands => ({
-    lock: () => { calls.push({ name: 'lock' }); return lockImpl(); },
+    lock: (_at, state) => { calls.push({ name: 'lock', state }); return lockImpl(); },
     generate: async () => { calls.push({ name: 'generate' }); if (gate) await gate; return ok('generate', ['generated']); },
     doctor: async () => { calls.push({ name: 'doctor' }); return ok('doctor', ['\u001b[32mhealthy\u001b[39m']); },
     upgrade: async () => ok('upgrade'),
@@ -294,9 +295,11 @@ describe('dev cockpit (sdd_host)', () => {
       expect(out).toEqual({ command: 'doctor', ok: true, output: ['healthy'] });
     });
 
-    it('runs a lock for the whole design', async () => {
-      await run(cfg, session, 'lock');
-      expect(calls).toEqual([{ name: 'lock' }]);
+    it('runs a lock for the whole design, handed the identity the page showed, and refuses one that names none (R1.1)', async () => {
+      await expect(run(cfg, session, 'lock')).rejects.toThrow(/names the identity of the review it shows/);
+      expect(calls).toEqual([]);
+      await run(cfg, session, 'lock', undefined, identity());
+      expect(calls).toEqual([{ name: 'lock', state: identity() }]);
     });
 
     it('refuses an unknown command', async () => {
@@ -501,15 +504,15 @@ describe('dev cockpit (sdd_host)', () => {
     it('run lock with a member runs at the member root', async () => {
       const roots: (string | undefined)[] = [];
       cfg.devCommands = { ...commands(), lock: async (at) => { roots.push(at); return ok('lock'); } };
-      await run(cfg, session, 'lock', 'billing');
+      await run(cfg, session, 'lock', 'billing', identity(memberDir));
       expect(roots).toEqual([memberDir]);
-      await run(cfg, session, 'lock');
+      await run(cfg, session, 'lock', undefined, identity());
       expect(roots).toEqual([memberDir, undefined]);
     });
 
     it('run with a member refuses any other command, and a part', async () => {
       await expect(run(cfg, session, 'generate', 'billing')).rejects.toThrow(/only a direct member project can be locked from here/);
-      await expect(run(cfg, session, 'lock', 'part')).rejects.toThrow(/only a direct member project can be locked from here/);
+      await expect(run(cfg, session, 'lock', 'part', identity())).rejects.toThrow(/only a direct member project can be locked from here/);
       expect(calls).toEqual([]);
     });
   });
@@ -646,11 +649,40 @@ describe('dev cockpit (sdd_host)', () => {
 
     it('runs a lock command through the commands route and answers the lock result', async () => {
       await startServer(cfg);
-      const decided = await call('POST', '/web/dev/commands', { command: 'lock' });
+      expect((await call('POST', '/web/dev/commands', { command: 'lock' })).status).not.toBe(200);
+      const shown = (await call('GET', '/web/dev/review')).json.readiness.stateId as string;
+      const decided = await call('POST', '/web/dev/commands', { command: 'lock', expectedStateId: shown });
       expect(decided.status).toBe(200);
       expect(decided.json.ok).toBe(true);
-      expect(calls).toEqual([{ name: 'lock' }]);
+      expect(calls).toEqual([{ name: 'lock', state: shown }]);
     });
+
+    it('the page\'s Lock with the CLI\'s own lock refuses a design edited between the render and the click, writing no record (R1.1)', async () => {
+      // The real lock the CLI hands `wairon dev`; the project pinned to a local server so nothing routes to a hosted one.
+      fs.writeFileSync(path.join(root, '.mcp.json'), JSON.stringify({ mcpServers: { wairon: { command: 'wairon' } } }));
+      cfg.devCommands = { ...commands(), lock: devCommandsFor(root).lock };
+      await startServer(cfg);
+      const shown = (await call('GET', '/web/dev/review')).json.readiness.stateId as string;
+      runWithProjectRoot(root, () => {
+        saveComponentSpec({
+          id: 'worker', name: 'Worker', description: 'edited after the review was rendered', subsystem: 'dom',
+          componentType: 'Orchestrator', dependsOn: [], owns: [], status: 'draft', createdAt: now, updatedAt: now,
+        } as ComponentSpec);
+      });
+      invalidateSpecCache();
+      const stale = await call('POST', '/web/dev/commands', { command: 'lock', expectedStateId: shown });
+      expect(stale.status).toBe(200);
+      expect(stale.json.ok).toBe(false);
+      expect(stale.json.output.join('\n')).toContain('REVIEW_STATE_MOVED');
+      expect(fs.existsSync(path.join(root, '.wai', 'lock.json'))).toBe(false);
+      // The review read again names the design as it stands, and locking that one is recorded.
+      const again = (await call('GET', '/web/dev/review')).json.readiness.stateId as string;
+      expect(again).not.toBe(shown);
+      const locked = await call('POST', '/web/dev/commands', { command: 'lock', expectedStateId: again });
+      expect(locked.json.ok, locked.json.output.join('\n')).toBe(true);
+      const record = JSON.parse(fs.readFileSync(path.join(root, '.wai', 'lock.json'), 'utf8')) as { stateId: { algorithm: string; digest: string } };
+      expect(`${record.stateId.algorithm}:${record.stateId.digest}`).toBe(again);
+    }, 60_000);
 
     it('runs a family command through the family route, and refuses a malformed one', async () => {
       await startServer(cfg);

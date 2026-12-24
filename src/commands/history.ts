@@ -1,6 +1,7 @@
 import { logger } from '../utils/logger.js';
 import { assertProjectInitialized } from '../config/paths.js';
 import { getProjectRoot } from '../utils/fs.js';
+import { computeApprovalId } from './validate.js';
 import { resolveTarget, checkpointAttached, checkpointsAttached, removeCheckpointAttached, resetAttached } from './remote.js';
 import { localApprover, takeCheckpoint, listCheckpoints, removeCheckpoint, resetDev } from './adapters/core.js';
 import { specChangeLines, type Checkpoint, type ResetOutcome } from '../models/history.js';
@@ -170,12 +171,14 @@ export async function runReset(source: string, discard?: boolean, dryRun?: boole
   assertProjectInitialized();
   // Step 5: who resets: the git author identity, else user@host.
   const by = localApprover().id;
-  // Step 6: reset dev (every refusal names its fix and exits non-zero).
+  // Steps 6-7: reset dev (every refusal names its fix and exits non-zero), the validator's
+  // approval identity handed over so a written reset judges each restored record as lock-check does.
   const outcome = resetDev({
     source,
     discard: discard === true,
     dryRun: dryRun === true,
     by,
+    identity: computeApprovalId,
     ...(via !== undefined ? { via } : {}),
   });
   // Step 7: what each project was, or would be, reset to.

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { ReleaseKey } from './stages.js';
 import type { StagedSpecTree } from '../core/staged-tree.js';
 import type { TreeImportResult } from '../core/treetransfer.js';
+import type { StateId } from '../core/statehash.js';
 
 // ---------------------------------------------------------------------------
 // history — dev's history where no git holds it (sdd_core)
@@ -134,7 +135,19 @@ export interface ResetRequest {
   via?: string;
   /** On a hosting server: the project ids of the family's members the caller was authorized for. */
   members?: string[];
+  /**
+   * approval_identity_reader — the approval identity (design and policy) of the project bound
+   * when called: the caller's validator computeApprovalId. A written reset judges each restored
+   * lock record against it, as lock-check does.
+   */
+  identity: ApprovalIdentityReader;
 }
+
+/**
+ * approval_identity_reader — the approval identity (design and policy) of the project bound when
+ * it is called, as the validator computes it: the caller hands its validator's computeApprovalId.
+ */
+export type ApprovalIdentityReader = () => StateId;
 
 /** project_reset — one project of a reset. */
 /**

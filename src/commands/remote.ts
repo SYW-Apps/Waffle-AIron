@@ -374,9 +374,9 @@ export async function statusAttached(target: RemoteTarget, subsystem?: string): 
 }
 
 /** Freeze the ATTACHED project's tree, carrying an approval outcome back as such. */
-export async function lockAttached(target: RemoteTarget): Promise<string> {
+export async function lockAttached(target: RemoteTarget, agent?: string): Promise<string> {
   // Step 1: forward to the remote adapter.
-  return lockRemoteProject(target);
+  return lockRemoteProject(target, agent);
 }
 
 /** remote_orchestrator.promoteAttached — promote the ATTACHED project's stage on the instance, as the agent when one runs it. */

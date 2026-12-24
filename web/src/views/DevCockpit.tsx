@@ -31,6 +31,7 @@ import {
   isUnratified,
   levelLabel,
   lockBody,
+  lockStateMoved,
   memberName,
   membersToLock,
   memberReason,
@@ -235,8 +236,9 @@ export function CockpitProvider(props: { children: ReactNode }) {
       {lock && (
         <LockModal
           initialMember={lock.member}
-          run={async (member) => {
-            const res = await post<DevCommandResult>('/web/dev/commands', lockBody(member));
+          stateId={review?.readiness.stateId}
+          run={async (member, stateId) => {
+            const res = await post<DevCommandResult>('/web/dev/commands', lockBody(stateId, member));
             reload();
             return res;
           }}
@@ -708,7 +710,9 @@ export function useScopeNodes(): ScopeNode[] {
 export function LockModal(props: {
   /** Lock this member project (its alias) instead of the served project. */
   initialMember?: string;
-  run: (member?: string) => Promise<DevCommandResult>;
+  /** The approval identity of the review the page shows: the lock locks only that design. */
+  stateId?: string;
+  run: (member: string | undefined, stateId: string) => Promise<DevCommandResult>;
   onClose: () => void;
   /** Called when the modal is closed after a lock that succeeded. */
   onLocked?: () => void;
@@ -725,10 +729,15 @@ export function LockModal(props: {
   const moved = parseMoved(approval?.verdict.moved);
 
   async function confirm() {
+    if (!props.stateId) return;
     setPhase('running');
     setFailure(null);
     try {
-      setResult(await props.run(member));
+      const ran = await props.run(member, props.stateId);
+      if (!ran.ok && lockStateMoved(ran.output)) {
+        setFailure('The design changed since this review was shown, so nothing was locked. The review now shows the new changes: look at them and lock again.');
+      }
+      setResult(ran);
     } catch (e) {
       setFailure(e instanceof Error ? e.message : String(e));
     }
@@ -751,7 +760,7 @@ export function LockModal(props: {
             {phase === 'done' ? 'Close' : 'Cancel'}
           </Button>
           {phase !== 'done' && (
-            <Button variant="primary" onClick={confirm} disabled={phase === 'running'}>
+            <Button variant="primary" onClick={confirm} disabled={phase === 'running' || !props.stateId}>
               {phase === 'running' ? <Spinner inline /> : 'Confirm lock'}
             </Button>
           )}
@@ -1474,8 +1483,9 @@ function ReviewScreen(props: { onClose: () => void; initialMember?: string }) {
       {lockOpen && (
         <LockModal
           initialMember={member}
-          run={async (m) => {
-            const res = await post<DevCommandResult>('/web/dev/commands', lockBody(m));
+          stateId={review?.readiness.stateId}
+          run={async (m, stateId) => {
+            const res = await post<DevCommandResult>('/web/dev/commands', lockBody(stateId, m));
             await Promise.all([reload(), memberReview.reload()]);
             return res;
           }}

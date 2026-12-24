@@ -15,6 +15,7 @@ import {
   type HistoryEntry,
   type ProjectReset,
   type RestoredApproval,
+  type ApprovalIdentityReader,
   type ResetOutcome,
   type ResetPlanEntry,
   type ResetRequest,
@@ -30,7 +31,7 @@ import { checkpointStore } from './checkpoint-store.js';
 import { stageStore } from './stage-store.js';
 // tree_transfer_orchestrator: the tree export, the design digest and the staged reset's halves.
 import { exportSpecTree } from './tree-transfer-orchestrator.js';
-import { designDigests, diffAgainstApproval } from './approval.js';
+import { designDigests, approvalRecord } from './approval.js';
 import { aiPathsAt } from '../config/paths.js';
 import { commitStagedDesign, designDigest, discardStagedSpecTree, restoreStagedDesign, stageSpecTree } from './staged-tree.js';
 // spec_loader: the family's project graph, the chaining parent and the tree write lock.
@@ -242,19 +243,20 @@ function specsOutsideWai(root: string): string | undefined {
 }
 
 /**
- * What the lock record at a root says of the design there: none is absent, any spec moved is
- * stale, and so is a record that cannot be read (it certifies nothing). Never raises: the design
- * is already swapped in, and the receipt only reports.
+ * What the lock record at a root says of the design there, compared as lock-check compares it:
+ * the record's identity against the approval identity (design and policy) as it stands now. None
+ * is absent; another identity, or a record or identity that cannot be read, is stale (it
+ * certifies nothing). Never raises: the design is already swapped in, and the receipt only reports.
  */
-function restoredApproval(root: string): RestoredApproval {
-  let diff: ReturnType<typeof diffAgainstApproval>;
+function restoredApproval(root: string, identity: ApprovalIdentityReader): RestoredApproval {
   try {
-    diff = diffAgainstApproval(root);
+    const record = approvalRecord(root);
+    if (record === null) return 'absent';
+    const now = identity();
+    return record.stateId.algorithm === now.algorithm && record.stateId.digest === now.digest ? 'current' : 'stale';
   } catch {
     return 'stale';
   }
-  if (diff === null) return 'absent';
-  return diff.added.length + diff.changed.length + diff.removed.length > 0 ? 'stale' : 'current';
 }
 
 function projectReset(staging: ResetStaging): ProjectReset {
@@ -933,7 +935,7 @@ export const devHistory: DevHistory = {
       // Step 14: renew the family's locks before this project's log entry.
       devHistory.renewFamily(stagingRoots(stagings));
       // Step 15: the approval the lock record that came back gives the design restored, read, never assumed.
-      projects[i] = { ...projects[i]!, approval: at(staging.entry.directory, () => restoredApproval(staging.entry.directory)) };
+      projects[i] = { ...projects[i]!, approval: at(staging.entry.directory, () => restoredApproval(staging.entry.directory, request.identity)) };
       // Step 16: a reset entry at the project's own root (best effort).
       at(staging.entry.directory, () => devHistory.log({
         kind: 'reset', at: at_, by: request.by, ...(request.via !== undefined ? { via: request.via } : {}),

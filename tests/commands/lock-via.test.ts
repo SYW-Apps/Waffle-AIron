@@ -149,6 +149,19 @@ describe('lock-check --require-human', () => {
     expect(readLockRecordAt(root)?.lockedBy.source).not.toBe('agent');
   });
 
+  it('an agent lock of a design a human ratified leaves the record untouched under approver agent (R1.7)', async () => {
+    project();
+    await runLock({ yes: true }, gate, computeApprovalId());
+    const file = path.join(root, '.wai', 'lock.json');
+    const ratified = fs.readFileSync(file, 'utf8');
+    expect(checkApproval(false, true).approved).toBe(true);
+    portal.configureApproval('project', { approver: 'agent' });
+    const kept = (await runLock({ via: 'claude', session: 's1' }, gate, computeApprovalId()))!;
+    expect(lockRatified(kept)).toBe(true);
+    expect(fs.readFileSync(file, 'utf8')).toBe(ratified);
+    expect(checkApproval(false, true).approved).toBe(true);
+  });
+
   it('passes a human approval, and an unlocked tree is the opt-in seam as before', async () => {
     project();
     expect(checkApproval(false, true).approved).toBe(true);

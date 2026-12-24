@@ -25,7 +25,7 @@ import { captureBuildStamp } from '../mcp/build.js';
 // The demo census crosses into sdd_core through cli_core_adapter, like every
 // other sdd_core call the CLI makes — `../core/canvas.js` was this file
 // reaching past the Portal into another subsystem's module.
-import type { DevCommand, DevCommands, DevCommandResult, DevFamilyCommand, DevFamilyRunner, DevUpgradeCommand } from '../server/dev-commands.js';
+import type { DevCommand, DevLockCommand, DevCommands, DevCommandResult, DevFamilyCommand, DevFamilyRunner, DevUpgradeCommand } from '../server/dev-commands.js';
 import type { Command } from 'commander';
 import type {
   AuditRetentionPolicy,
@@ -479,10 +479,11 @@ function familyArgv(program: Command, command: DevFamilyCommand): string[] {
  * each parsed by a fresh copy of the CLI's own command tree, which the CLI hands in.
  */
 export function devCommandsFor(root: string, commandTree?: () => Command): DevCommands {
-  const lock: DevCommand = (at) => captureCommand('lock', at ?? root, async () => {
+  const lock: DevLockCommand = (at, expectedStateId) => captureCommand('lock', at ?? root, async () => {
     // Imported on use: the runner imports this module's siblings.
     const { lockCommand } = await import('../cli/runner.js');
-    await lockCommand({ yes: true });
+    // The page's Lock locks only the design of the review it showed.
+    await lockCommand({ yes: true, state: expectedStateId });
   });
   const generate: DevCommand = () => captureCommand('generate', root, async () => { await runGenerate({}); });
   const doctor: DevCommand = () => captureCommand('doctor', root, async () => { await runDoctor({ fix: true }); });

@@ -213,8 +213,8 @@ export function getDevFindings(cfg: HostConfig, sessionId: string): Promise<Vali
 }
 
 /** Forward the session and the decoded arguments to the dev cockpit orchestrator: run one command the CLI handed the server. */
-export function runDevCommand(cfg: HostConfig, sessionId: string, command: string, member?: string): Promise<DevCommandResult> {
-  return devCockpit.run(cfg, sessionId, command, member); // step 1 (call)
+export function runDevCommand(cfg: HostConfig, sessionId: string, command: string, member?: string, expectedStateId?: string): Promise<DevCommandResult> {
+  return devCockpit.run(cfg, sessionId, command, member, expectedStateId); // step 1 (call)
 }
 
 /** Forward the session to the dev cockpit orchestrator: the trees an older major wrote, or null when none. */
@@ -3008,13 +3008,14 @@ export async function handleWebRequest(
     if (cfg.devMode === true && req.method === 'GET' && parts.length === 3 && parts[1] === 'dev' && parts[2] === 'approval') {
       return sendJson(res, 200, getDevApproval(cfg, sessionId));
     }
-    // POST /web/dev/commands { command, member? } → { command, ok, output }.
+    // POST /web/dev/commands { command, member?, expectedStateId? (required for lock) } → { command, ok, output }.
     if (cfg.devMode === true && req.method === 'POST' && parts.length === 3 && parts[1] === 'dev' && parts[2] === 'commands') {
       return sendJson(res, 200, await runDevCommand(
         cfg,
         sessionId,
         String(body?.command ?? ''),
         memberOf(body),
+        shownStateOf(body),
       ));
     }
     // GET /web/dev/upgrade → { trees, runningMajor, uncommitted, command } | null.
