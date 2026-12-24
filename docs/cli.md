@@ -895,6 +895,7 @@ record counts too, so commit it before you rely on a local pass.
 | a member project was never approved by anyone | pass, naming it as *not gated* (0) | **fail (1)** |
 | only a member's own approval moved (it re-locked) | pass (0): the root records nothing about it | pass (0) |
 | a build input is owed (an unpinned git or hosted external, a use beyond its pin, an unrecorded pack) | **fail (1)**, naming it and the command | **fail (1)** |
+| a member project, at any depth, owes a build input at its own root | **fail (1)**, naming the member, the debt and the command to run in its folder | **fail (1)** |
 
 **What plain `lock-check` guarantees:** that a *committed* approval still covers the
 design, and that no member project carries unapproved changes. Nothing more: a
@@ -904,9 +905,9 @@ pull request* — passes, because it reads exactly like one that never opted in.
 `strict: true`) once the project has been locked: then a missing record, or a
 member nobody ever approved, fails.
 
-**`--require-human`** also fails an approval no human stands behind: a lock an agent took under approver `agent` (see `wairon approval`) reads unratified, and the check refuses it, naming the command, until a human runs `wairon lock` on the same design. Without the flag an unratified approval passes like any other.
+**`--require-human`** also fails an approval no human stands behind: a lock an agent took under approver `agent` (see `wairon approval`) reads unratified, and the check refuses it, naming the command, until a human runs `wairon lock` on the same design. At a family root it asks the same of every member project at every depth, each judged at its own root: a member an agent approved that no human ratified fails the root's check, naming the member and its folder (parts have no approval of their own). Without the flag an unratified approval passes like any other.
 
-**Members.** The approval covers the project's own design and policy only, so the root records nothing about its members. `lock-check` passes when the root's own record is approved, no build input is owed, and each member project's own approval holds at its own root, read from its last committed lock. A member whose specs moved past its own approval fails the root's check: run `wairon lock` in that member's folder. A member that re-locked changes nothing at the root. A path external (`../x` declared under `externals`) is not a member: it is read live and judged for validity only, never as an approval.
+**Members.** The approval covers the project's own design and policy only, so the root records nothing about its members. `lock-check` passes when the root's own record is approved, no build input is owed, and each member project's own approval holds at its own root, read from its last committed lock, with no build input owed there either. `validate --ci` stays the design gate: at the root it fails when a member's design fails, never for an input a member owes (as it never does for the root's own); input debt is `lock-check`'s, at every root alike. A member whose specs moved past its own approval fails the root's check: run `wairon lock` in that member's folder. A member that re-locked changes nothing at the root. A path external (`../x` declared under `externals`) is not a member: it is read live and judged for validity only, never as an approval.
 
 **Inputs.** What the build consumes is recorded in `.wai/inputs.lock.yaml`: the pin of each git or hosted external, a part's parent, and the packs as they resolve. A path external is read live and never pinned. The lock owes an input when an external is not pinned, a use goes beyond its pin, or a selected pack is not recorded; an owed input fails `lock-check` and is reported beside the approval, never inside it. `wairon lock` refreshes only what is owed, records the packs, then approves; it never moves a pin that is up to date.
 

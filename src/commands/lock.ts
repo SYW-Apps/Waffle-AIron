@@ -219,7 +219,7 @@ export function checkApproval(strict: boolean, requireHuman?: boolean): Approval
   }
   const record = lock.record;
 
-  // Step 6: every member PROJECT's own approval, at every depth (a part's
+  // Step 8: every member PROJECT's own approval, at every depth (a part's
   // approval is its declaring project's, so parts are left out). The gate
   // identity reads each member's RECORDED approval, never its tree, so a
   // member's unapproved edits are invisible to it — this read is what keeps
@@ -230,29 +230,42 @@ export function checkApproval(strict: boolean, requireHuman?: boolean): Approval
   const drifted = members.filter((a) => a.state === 'drifted');
   const never = members.filter((a) => a.state === 'never');
 
-  // Steps 7-9: a member with unapproved changes refuses at every strictness.
-  if (drifted.length > 0) {
+  // Steps 9-11: a member project its own approval does not cover (drifted), or
+  // one approved at its own root whose build inputs owe (a pack to sync, an
+  // external to pin), refuses at every strictness — as this project's own
+  // drift and input debt do: the merge gate is the same at every project of
+  // the family, each judged at its own root.
+  const owing = members.filter((m) => m.state === 'approved' && m.inputs.length > 0);
+  if (drifted.length > 0 || owing.length > 0) {
     const where = memberFolders();
     const own = lock.state === 'unlocked'
       ? 'This project itself has no approval on record.'
       : ownApprovalBeside(lock.state, ownEntry);
-    // Said in each member's own terms: "spec changes nobody approved" only
-    // when a member's specs may have moved — an approval that merely predates
-    // recorded inputs is no unreviewed change, and a reviewer must not go
-    // looking for one.
-    const specChanges = drifted.some(memberSpecsMayHaveMoved);
-    return {
-      state: lock.state === 'unlocked' ? 'unlocked' : 'stale',
-      approved: false,
-      message: (specChanges
+    const sentences: string[] = [];
+    if (drifted.length > 0) {
+      // Said in each member's own terms: "spec changes nobody approved" only
+      // when a member's specs may have moved — an approval that merely predates
+      // recorded inputs is no unreviewed change, and a reviewer must not go
+      // looking for one.
+      const specChanges = drifted.some(memberSpecsMayHaveMoved);
+      sentences.push((specChanges
         ? `Member project(s) carry spec changes nobody approved: ${drifted.map((m) => describeMemberAt(m, where)).join('; ')}. `
           + 'Nothing says a human has seen what is about to merge in them. '
         : `Member project(s) are not covered by their own approval: ${drifted.map((m) => describeMemberAt(m, where)).join('; ')}. `)
-        + `Fix: run \`${waironCommand()} lock\` in each member's own folder and commit its .wai/lock.json. ${own}`,
+        + `Fix: run \`${waironCommand()} lock\` in each member's own folder and commit its .wai/lock.json.`);
+    }
+    if (owing.length > 0) {
+      sentences.push(`Member project(s) are approved at their own roots, but their build inputs owe: ${owing.map((m) => `${memberIn(m, where)}: ${m.inputs.map((d) => d.sentence).join('; ')}`).join('; ')}. `
+        + 'Fix: in each member\'s own folder, clear each debt as its command says, then commit that member\'s .wai/inputs.lock.yaml.');
+    }
+    return {
+      state: lock.state === 'unlocked' ? 'unlocked' : drifted.length > 0 ? 'stale' : 'locked',
+      approved: false,
+      message: `${sentences.join(' ')} ${own}`,
     };
   }
 
-  // Steps 10-12: what the approval owes beside its identity — a moved id, or
+  // Steps 12-14: what the approval owes beside its identity — a moved id, or
   // what the build inputs owe (an external to pin, a pack to sync).
   const owed = record ? coverageVerdict(record, ownEntry) : null;
   if (owed) return owed;
@@ -260,7 +273,7 @@ export function checkApproval(strict: boolean, requireHuman?: boolean): Approval
 
   switch (state) {
     case 'locked': {
-      // Steps 15-16: --strict asks for an approved family; a member never
+      // Steps 16-17: --strict asks for an approved family; a member never
       // approved by anyone fails it.
       if (strict && never.length > 0) {
         const where = memberFolders();
@@ -271,8 +284,14 @@ export function checkApproval(strict: boolean, requireHuman?: boolean): Approval
             + 'Fix: run `wairon lock` in each member\'s own folder and commit its .wai/lock.json.',
         };
       }
-      // Steps 18-19: --require-human asks for a human behind the approval.
-      if (requireHuman && !lockRatified(record!)) return unratifiedVerdict(record!);
+      // Steps 18-19: --require-human asks for a human behind every approval
+      // of the family: this project's own and each member project's, at
+      // every depth, each judged at its own root.
+      if (requireHuman) {
+        const unratified = members.filter((m) => m.state === 'approved' && m.ratified === false);
+        const ownUnratified = !lockRatified(record!);
+        if (ownUnratified || unratified.length > 0) return unratifiedVerdict(record!, ownUnratified, unratified, memberFolders());
+      }
       // Step 20: pass, and never call a never-approved member approved.
       const approvedMembers = members.length - never.length;
       const family = members.length === 0
@@ -295,7 +314,7 @@ export function checkApproval(strict: boolean, requireHuman?: boolean): Approval
       };
     }
     case 'stale': {
-      // Step 23.
+      // Steps 21-22.
       return {
         state: 'stale',
         approved: false,
@@ -307,7 +326,7 @@ export function checkApproval(strict: boolean, requireHuman?: boolean): Approval
       };
     }
     default:
-      // Steps 24-25: a tree holding the L0 and nothing below it has no design
+      // Steps 23-24: a tree holding the L0 and nothing below it has no design
       // to approve — said as `wairon lock` says it, which writes no record here.
       if (!holdsDesign()) {
         return {
@@ -319,7 +338,7 @@ export function checkApproval(strict: boolean, requireHuman?: boolean): Approval
               : 'Nothing is gated until there is.'),
         };
       }
-      // Step 25.
+      // Step 24.
       return {
         state: 'unlocked',
         approved: !strict,
@@ -335,20 +354,32 @@ export function checkApproval(strict: boolean, requireHuman?: boolean): Approval
 }
 
 /**
- * The refusal `lock-check --require-human` gives an approval an agent made: the
- * agent, when it locked, the review it carried, and the way to ratify it.
+ * The refusal `lock-check --require-human` gives approvals an agent made: for
+ * this project's own, the agent, when it locked, the review it carried and the
+ * way to ratify it; for each member project's, its alias, its folder and the
+ * same remedy at its own root.
  */
-function unratifiedVerdict(record: LockRecord): ApprovalCheck {
-  const agent = describeApprover(record.lockedBy);
-  const via = record.lockedVia && record.lockedVia !== record.lockedBy.id ? ` (run by ${record.lockedVia})` : '';
-  const review = record.review
-    ? ` It carried an agent review by ${record.review.reviewer.id} (${record.review.verdict}) of ${record.review.at}.`
-    : ' It carried no agent review.';
+function unratifiedVerdict(record: LockRecord, own: boolean, members: ProjectApproval[], folders: Map<string, string>): ApprovalCheck {
+  const parts: string[] = [];
+  if (own) {
+    const agent = describeApprover(record.lockedBy);
+    const via = record.lockedVia && record.lockedVia !== record.lockedBy.id ? ` (run by ${record.lockedVia})` : '';
+    const review = record.review
+      ? ` It carried an agent review by ${record.review.reviewer.id} (${record.review.verdict}) of ${record.review.at}.`
+      : ' It carried no agent review.';
+    parts.push(`The approval on record was made by an agent, not a human: ${agent}${via} locked it at ${record.lockedAt || 'an unrecorded time'}.${review}`);
+  }
+  if (members.length > 0) {
+    parts.push(`Member project(s) are approved by an agent that no human ratified: ${members.map((m) => memberIn(m, folders)).join(', ')}.`);
+  }
+  const fix = [
+    ...(own ? [`a human runs \`${waironCommand()} lock\` here on this same design (it ratifies the approval) and commits .wai/lock.json`] : []),
+    ...(members.length > 0 ? [`a human runs \`${waironCommand()} lock\` in each named member's own folder on its same design and commits that member's .wai/lock.json`] : []),
+  ];
   return {
     state: 'locked',
     approved: false,
-    message: `The approval on record was made by an agent, not a human: ${agent}${via} locked it at ${record.lockedAt || 'an unrecorded time'}.${review} `
-      + `--require-human asks for a human behind every approval. Fix: a human runs \`${waironCommand()} lock\` on this same design (it ratifies the approval) and commits .wai/lock.json.`,
+    message: `${parts.join(' ')} --require-human asks for a human behind every approval of the family. Fix: ${fix.join('; ')}.`,
   };
 }
 
@@ -494,6 +525,13 @@ function memberFolders(): Map<string, string> {
     }
   } catch { /* a graph that cannot be read names no folders */ }
   return folders;
+}
+
+/** A member by its alias and the folder (relative to the cwd) its own commands run in. */
+function memberIn(member: ProjectApproval, folders: Map<string, string>): string {
+  const dir = folders.get(member.key);
+  const shown = dir ? (path.relative(process.cwd(), dir) || '.') : undefined;
+  return `${member.alias ?? member.key}${shown ? ` (in ${shown})` : ''}`;
 }
 
 /** A member as a verdict names it: alias, state and the folder (relative to the cwd) to lock in. */

@@ -41,7 +41,7 @@ import { admits, effectiveProjectId, projectIdentity, rangeProblem, requiredPoli
 import { packSettings, type PackSettings } from '../models/pack-impact.js';
 import type { LoadedExtensions } from './extensions.js';
 import type { IssueSeverity } from './rules/types.js';
-import { describeApprovalParts, gatePartsProblem, movedParts, releaseKey, type InputDebt, type ProjectApproval } from '../models/lock.js';
+import { describeApprovalParts, gatePartsProblem, lockRatified, movedParts, releaseKey, type InputDebt, type ProjectApproval } from '../models/lock.js';
 import type { NetworkDeclaration } from '../models/project.js';
 import type { ReachFinding, ReachModel } from '../models/reach.js';
 // reach_model_projector and network_arbiter: the family's reach model and its
@@ -1093,6 +1093,8 @@ function approvalAt(
     return {
       ...base,
       state: matches && owed === undefined ? 'approved' : 'drifted',
+      // Whether a human stands behind the record, judged at the project's own root.
+      ratified: lockRatified(record),
       ...(key !== undefined ? { releaseKey: key } : {}),
       ...(moved.length > 0 ? { partsMoved: moved } : {}),
       ...(owed !== undefined ? { owed } : {}),

@@ -176,6 +176,13 @@ export interface ProjectApproval {
    * and on a part's entry.
    */
   releaseKey?: string;
+  /**
+   * Whether a human stands behind the approval on record (lockRatified):
+   * false for a lock an agent took that no human ratified since. Absent
+   * without a lock record, and on a part's entry. What `lock-check
+   * --require-human` at a family root judges each member project by.
+   */
+  ratified?: boolean;
 }
 
 /** The parts every approval identity has (`network` only when one is declared). */
