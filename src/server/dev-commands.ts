@@ -2,7 +2,7 @@ import { authenticateSession } from './auth.js';
 import { existingProjectRoot } from './projects.js';
 import { runWithProjectRoot } from '../utils/fs.js';
 import * as hostCore from './adapters/core.js';
-import { ForbiddenError, UnauthenticatedError } from './errors.js';
+import { ForbiddenError, UnauthenticatedError, assertReviewedState } from './errors.js';
 import type { ApprovalVerdict } from '../core/approval.js';
 import type { ApprovalSettings, ApprovalSettingsLevel, ApprovalSettingsOverride, DesignReview, LockReadiness, OriginReport, ReviewBaselineDiff } from '../core/index.js';
 import type { FindingRulingRequest } from '../core/reviews.js';
@@ -260,16 +260,25 @@ export function review(cfg: HostConfig, sessionId: string, member?: string): Dev
   });
 }
 
-/** dev_cockpit_orchestrator.approve — the human's Approve: record their approval of the design as it stands, so the agent can lock it. */
-export function approve(cfg: HostConfig, sessionId: string, member?: string): DesignReview {
+/**
+ * dev_cockpit_orchestrator.approve — the human's Approve: record their approval of the design the
+ * review showed them, so the agent can lock it. Computed, compared and recorded synchronously, so no
+ * other request of this server lands between them; a design that moved since the review was shown is
+ * refused (REVIEW_STATE_MOVED), recording nothing.
+ */
+export function approve(cfg: HostConfig, sessionId: string, expectedStateId: string, member?: string): DesignReview {
   // Steps 1-4.
   const served = servedRoot(cfg, sessionId);
   // Steps 5-9.
   const root = reviewRoot(served, member);
   return runWithProjectRoot(root, () => {
-    // Steps 10-12: the identity as it stands, and the approval recorded for it.
+    // Step 10: the identity as it stands.
     const id = computeApprovalId();
-    return hostCore.approveDesign(`${id.algorithm}:${id.digest}`);
+    const stateId = `${id.algorithm}:${id.digest}`;
+    // Steps 11-12: only the design the review showed is approved.
+    assertReviewedState(expectedStateId, stateId);
+    // Steps 13-14: the approval recorded for it.
+    return hostCore.approveDesign(stateId);
   });
 }
 

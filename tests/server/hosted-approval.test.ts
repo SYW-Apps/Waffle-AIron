@@ -1,3 +1,4 @@
+import { identity as shownIdentity } from '../../src/server/hosted-lock.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
@@ -214,7 +215,7 @@ describe('hosted lock — code findings are recorded beside the claim and never 
 
   it('the lockProject outcome states the code findings beside the claim', () => {
     addUnimplementedComponent(true);
-    approveDesign(cfg, MASTER, 'sib');
+    approveDesign(cfg, MASTER, 'sib', shownIdentity(cfg, 'sib'));
     const outcome = lockProject(cfg, MASTER, 'sib');
     expect(outcome.status).toBe('completed');
     expect(outcome.summary).toMatch(/code: [1-9]\d* errors recorded beside the claim/);
@@ -384,7 +385,7 @@ describe('the lock carries out the approval it was read for', () => {
 
   it('a writer runs the lock once a decider approved: the record certifies exactly the approved identity, under the approver', () => {
     const { writer, decider } = people();
-    const review = approveDesign(cfg, decider, 'top');
+    const review = approveDesign(cfg, decider, 'top', shownIdentity(cfg, 'top'));
     expect(review.stateId).toBe(gateIdentity(cfg, 'top'));
 
     const outcome = lockProject(cfg, writer, 'top', '');
@@ -397,20 +398,20 @@ describe('the lock carries out the approval it was read for', () => {
 
   it('a design that moved after its approval is refused, and approving the new design lets the lock run', () => {
     const { decider } = people();
-    approveDesign(cfg, decider, 'top');
+    approveDesign(cfg, decider, 'top', shownIdentity(cfg, 'top'));
     touch(fam.top, 'edited after the approval');
 
     expect(() => lockProject(cfg, decider, 'top', '')).toThrow(/design moved since the human's approval/);
     expect(fs.existsSync(lockFile(fam.top))).toBe(false);
 
-    approveDesign(cfg, decider, 'top');
+    approveDesign(cfg, decider, 'top', shownIdentity(cfg, 'top'));
     expect(lockProject(cfg, decider, 'top', '').status).toBe('completed');
     expect(pin(readLockRecordAt(fam.top)!)).toBe(gateIdentity(cfg, 'top'));
   });
 
   it('a member locking after the approval leaves the parent identity as it was, and the lock runs', () => {
     const { decider } = people();
-    const review = approveDesign(cfg, decider, 'top');
+    const review = approveDesign(cfg, decider, 'top', shownIdentity(cfg, 'top'));
     executeApprovedLock(cfg, 'sib', APPROVER);
     invalidateSpecCache();
     expect(lockProject(cfg, decider, 'top').status).toBe('completed');

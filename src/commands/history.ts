@@ -127,7 +127,8 @@ function printReset(outcome: ResetOutcome): void {
   else logger.info(`Dry run: dev would be reset to ${outcome.source}. Nothing was written.`);
   for (const project of outcome.projects) {
     const who = project.alias !== undefined ? `${project.alias} (${project.projectId})` : project.projectId;
-    console.log(`  ${who}: ${project.from}${project.key !== undefined ? ` (release key ${project.key.slice(0, 12)})` : ''}`);
+    const approval = project.approval !== undefined ? ` — approval ${project.approval}` : '';
+    console.log(`  ${who}: ${project.from}${project.key !== undefined ? ` (release key ${project.key.slice(0, 12)})` : ''}${approval}`);
     // A dry run: what the reset would change in its design (+ added, ~ changed, - removed, > moved).
     if (project.changes !== undefined) for (const line of specChangeLines(project.changes)) console.log(line);
   }
@@ -136,7 +137,19 @@ function printReset(outcome: ResetOutcome): void {
       ? 'Dev held changes no checkpoint held: they were discarded (--discard).'
       : 'Dev holds changes no checkpoint holds: the reset would discard them (--discard).');
   }
-  if (outcome.wrote) logger.info('The lock record came with the design: no new approval is owed.');
+  if (outcome.wrote) for (const line of restoredApprovalLines(outcome)) (line.owed ? logger.warn : logger.info)(line.text);
+}
+
+/** What a written reset says of each project's approval, as the lock record that came back reads now. */
+function restoredApprovalLines(outcome: ResetOutcome): { text: string; owed: boolean }[] {
+  const who = (p: ResetOutcome['projects'][number]): string => (p.alias !== undefined ? `${p.alias} (${p.projectId})` : p.projectId);
+  const absent = outcome.projects.filter((p) => p.approval === 'absent');
+  const stale = outcome.projects.filter((p) => p.approval === 'stale');
+  const lines: { text: string; owed: boolean }[] = [];
+  if (absent.length > 0) lines.push({ owed: true, text: `Never approved: ${absent.map(who).join(', ')} came back with no lock record. Approve and lock the design before code follows it.` });
+  if (stale.length > 0) lines.push({ owed: true, text: `A new approval is owed: the lock record that came back with ${stale.map(who).join(', ')} certifies an earlier design than the one restored.` });
+  if (lines.length === 0) lines.push({ owed: false, text: 'The lock record came back with the design and certifies it: no new approval is owed.' });
+  return lines;
 }
 
 /**

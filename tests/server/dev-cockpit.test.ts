@@ -205,7 +205,7 @@ describe('dev cockpit (sdd_host)', () => {
 
   describe('approve', () => {
     it('records the human approval of the design as it stands, so the readiness turns ready', () => {
-      const approved = approve(cfg, session);
+      const approved = approve(cfg, session, review(cfg, session).readiness.stateId);
       expect(approved.by).toBe('human');
       expect(approved.stateId).toBe(identity());
       const state = review(cfg, session);
@@ -213,8 +213,32 @@ describe('dev cockpit (sdd_host)', () => {
       expect(state.readiness.approval?.stateId).toBe(identity());
     });
 
+    it('refuses the design the review showed once it moved, recording nothing, and approves the new one when it is shown (R1)', () => {
+      const shown = review(cfg, session).readiness.stateId;
+      // Another tab, an agent or an editor changes the design between the review and the Approve.
+      runWithProjectRoot(root, () => {
+        saveComponentSpec({
+          id: 'worker', name: 'Worker', description: 'moved after the review was shown', subsystem: 'dom',
+          componentType: 'Orchestrator', dependsOn: [], owns: [], status: 'draft', createdAt: now, updatedAt: now,
+        } as ComponentSpec);
+      });
+      invalidateSpecCache();
+      let refusal: (Error & { code?: string; stateId?: string }) | undefined;
+      try { approve(cfg, session, shown); } catch (err) { refusal = err as Error & { code?: string; stateId?: string }; }
+      expect(refusal?.code).toBe('REVIEW_STATE_MOVED');
+      expect(refusal?.name).toBe('ReviewError');
+      expect(refusal?.stateId).toBe(identity());
+      expect(refusal?.stateId).not.toBe(shown);
+      const after = review(cfg, session);
+      expect(after.readiness.approval).toBeNull();
+      expect(after.readiness.stateId).toBe(identity());
+      // Shown again, the new design is the one approved.
+      expect(approve(cfg, session, after.readiness.stateId).stateId).toBe(identity());
+      expect(review(cfg, session).readiness.ready).toBe(true);
+    });
+
     it('stops counting once the design moved', () => {
-      approve(cfg, session);
+      approve(cfg, session, identity());
       runWithProjectRoot(root, () => {
         saveComponentSpec({
           id: 'worker', name: 'Worker', description: 'moved after the approval', subsystem: 'dom',
@@ -226,7 +250,7 @@ describe('dev cockpit (sdd_host)', () => {
     });
 
     it('is refused outside the local development server', () => {
-      expect(() => approve({ ...cfg, devMode: false }, session)).toThrow(/not the local development server/);
+      expect(() => approve({ ...cfg, devMode: false }, session, identity())).toThrow(/not the local development server/);
     });
   });
 
@@ -445,7 +469,7 @@ describe('dev cockpit (sdd_host)', () => {
     it('review refuses an alias that names no direct member project, and a part', () => {
       expect(() => review(cfg, session, 'nope')).toThrow(/no member project of that alias/);
       expect(() => review(cfg, session, 'part')).toThrow(/no member project of that alias/);
-      expect(() => approve(cfg, session, 'part')).toThrow(/no member project of that alias/);
+      expect(() => approve(cfg, session, identity(), 'part')).toThrow(/no member project of that alias/);
     });
 
     it('review and approve of a member project are read and recorded at its own root, tagged with its alias', () => {
@@ -453,11 +477,25 @@ describe('dev cockpit (sdd_host)', () => {
       const state = review(cfg, session, 'billing');
       expect(state.member).toBe('billing');
       expect(state.readiness.stateId).toBe(theirs);
-      const approved = approve(cfg, session, 'billing');
+      const approved = approve(cfg, session, state.readiness.stateId, 'billing');
       expect(approved.stateId).toBe(theirs);
       expect(review(cfg, session, 'billing').readiness.ready).toBe(true);
       // The served project's own approval never moved.
       expect(review(cfg, session).readiness.ready).toBe(false);
+    });
+
+    it('refuses a member project\'s Approve once the member\'s design moved since its review was shown (R1)', () => {
+      const shown = review(cfg, session, 'billing').readiness.stateId;
+      runWithProjectRoot(memberDir, () => {
+        saveComponentSpec({
+          id: 'worker', name: 'Worker', description: 'the member moved after its review', subsystem: 'dom',
+          componentType: 'Orchestrator', dependsOn: [], owns: [], status: 'draft', createdAt: now, updatedAt: now,
+        } as ComponentSpec);
+      });
+      invalidateSpecCache();
+      expect(() => approve(cfg, session, shown, 'billing')).toThrow(/REVIEW_STATE_MOVED/);
+      expect(review(cfg, session, 'billing').readiness.approval).toBeNull();
+      expect(approve(cfg, session, identity(memberDir), 'billing').stateId).toBe(identity(memberDir));
     });
 
     it('run lock with a member runs at the member root', async () => {
@@ -508,7 +546,8 @@ describe('dev cockpit (sdd_host)', () => {
       expect(shown.json.readiness.ready).toBe(false);
       expect(shown.json.changedComponents).toEqual([]);
 
-      const approved = await call('POST', '/web/dev/review/approve', {});
+      expect((await call('POST', '/web/dev/review/approve', {})).status).toBe(400);
+      const approved = await call('POST', '/web/dev/review/approve', { expectedStateId: shown.json.readiness.stateId });
       expect(approved.status).toBe(200);
       expect(approved.json.by).toBe('human');
       expect((await call('GET', '/web/dev/review')).json.readiness.ready).toBe(true);
@@ -546,7 +585,7 @@ describe('dev cockpit (sdd_host)', () => {
       const ruled = await call('POST', '/web/dev/review/rule', { reviewedAt: recorded.at, rulings: [{ index: 0, reason: 'a' }, { index: 1, reason: 'b' }] });
       expect(ruled.status).toBe(200);
       expect(ruled.json.verdict).toBe('approved');
-      expect((await call('POST', '/web/dev/review/approve', {})).status).toBe(200);
+      expect((await call('POST', '/web/dev/review/approve', { expectedStateId: identity() })).status).toBe(200);
       const undone = await call('POST', '/web/dev/review/rule', { reviewedAt: recorded.at, rulings: [{ index: 1 }], undo: true });
       expect(undone.status).toBe(200);
       expect(undone.json.verdict).toBe('changes');
@@ -555,6 +594,31 @@ describe('dev cockpit (sdd_host)', () => {
     it('does not serve the rule route outside dev mode', async () => {
       await startServer({ ...cfg, devMode: false });
       expect((await call('POST', '/web/dev/review/rule', { reviewedAt: 'x', rulings: [{ index: 0 }] })).status).not.toBe(200);
+    });
+
+    it('answers 409 REVIEW_STATE_MOVED with the identity as it stands when the design moved between the review and the Approve (R1, two tabs)', async () => {
+      await startServer(cfg);
+      // Tab one reads the review; the design is edited; tab two reads the new review.
+      const tabOne = await call('GET', '/web/dev/review');
+      runWithProjectRoot(root, () => {
+        saveComponentSpec({
+          id: 'worker', name: 'Worker', description: 'moved after the review was shown', subsystem: 'dom',
+          componentType: 'Orchestrator', dependsOn: [], owns: [], status: 'draft', createdAt: now, updatedAt: now,
+        } as ComponentSpec);
+      });
+      invalidateSpecCache();
+      const tabTwo = await call('GET', '/web/dev/review');
+      expect(tabTwo.json.readiness.stateId).not.toBe(tabOne.json.readiness.stateId);
+      // Tab one's Approve of what it showed is refused, recording nothing.
+      const stale = await call('POST', '/web/dev/review/approve', { expectedStateId: tabOne.json.readiness.stateId });
+      expect(stale.status).toBe(409);
+      expect(stale.json.code).toBe('REVIEW_STATE_MOVED');
+      expect(stale.json.stateId).toBe(tabTwo.json.readiness.stateId);
+      expect((await call('GET', '/web/dev/review')).json.readiness.approval).toBeNull();
+      // Tab two's Approve of what it showed is recorded.
+      const fresh = await call('POST', '/web/dev/review/approve', { expectedStateId: tabTwo.json.readiness.stateId });
+      expect(fresh.status).toBe(200);
+      expect(fresh.json.stateId).toBe(tabTwo.json.readiness.stateId);
     });
 
     it('serves the review of a member project by its alias', async () => {

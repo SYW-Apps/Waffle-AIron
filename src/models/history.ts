@@ -137,6 +137,13 @@ export interface ResetRequest {
 }
 
 /** project_reset — one project of a reset. */
+/**
+ * restored_approval — what a written reset left of a project's approval, read from the
+ * lock record that came back with its design: current (it certifies the design restored),
+ * absent (none came back) or stale (it certifies an earlier design).
+ */
+export type RestoredApproval = 'current' | 'absent' | 'stale';
+
 export interface ProjectReset {
   projectId: string;
   /** Its alias path from the reset project; absent for the reset project itself. */
@@ -147,6 +154,8 @@ export interface ProjectReset {
   key?: string;
   /** Dry run only: what the reset would change in its design, dev as the baseline. */
   changes?: SpecChanges;
+  /** Once written: whether the lock record that came back certifies the design restored. */
+  approval?: RestoredApproval;
 }
 
 /**

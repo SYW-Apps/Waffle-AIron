@@ -1,3 +1,4 @@
+import { identity as shownIdentity } from '../../src/server/hosted-lock.js';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { upgradeMembers as upgradeMemberRecords } from '../../src/server/members.js';
 import * as http from 'node:http';
@@ -256,7 +257,7 @@ describe('handleMcpRequest project-lifecycle dispatch (end-to-end)', () => {
     expect(toolText(refused)).toMatch(/not approved for the lock.*No human has approved/s);
     expect(listApprovalRequests(dataDir)).toHaveLength(0);
 
-    approveDesign(cfg, token, 'demo');
+    approveDesign(cfg, token, 'demo', shownIdentity(cfg, 'demo'));
     const locked = (await (await post(call('sdd_lock', {}), token)).json()) as RpcResponse;
     expect(locked.result?.isError).toBeFalsy();
     expect((JSON.parse(toolText(locked)) as ProjectActionOutcome).status).toBe('completed');
@@ -351,7 +352,7 @@ describe('handleMcpRequest project-lifecycle dispatch (end-to-end)', () => {
     expect(toolText(early)).toContain('not approved for the lock');
 
     // … and then runs.
-    approveDesign(cfg, token, 'demo');
+    approveDesign(cfg, token, 'demo', shownIdentity(cfg, 'demo'));
     const ready = (await (await post(call('sdd_await_review', { timeoutSeconds: 0 }), token)).json()) as RpcResponse;
     expect(JSON.parse(toolText(ready))).toMatchObject({ ready: true, missing: [] });
     const res = await post(call('sdd_lock', {}), token);
@@ -651,7 +652,7 @@ describe('handleMcpRequest member-bound credential (end-to-end, stage 7)', () =>
 
   it('lock on a member-bound credential freezes the MEMBER tree and leaves the PARENT unlocked', async () => {
     // The approval is the member record's own: approved on billing, then locked.
-    approveDesign(cfg, qualTok, 'billing');
+    approveDesign(cfg, qualTok, 'billing', shownIdentity(cfg, 'billing'));
     const body = await send(qualTok, 'sdd_host_lock_project', {});
     expect(body.result?.isError, text(body)).toBeFalsy();
     const outcome = JSON.parse(text(body)) as ProjectActionOutcome;
@@ -688,7 +689,7 @@ describe('handleMcpRequest member-bound credential (end-to-end, stage 7)', () =>
   }, 20_000);
 
   it('lock WITHOUT a qualifier still locks the project itself (no regression)', async () => {
-    approveDesign(cfg, plainTok, 'demo');
+    approveDesign(cfg, plainTok, 'demo', shownIdentity(cfg, 'demo'));
     const body = await send(plainTok, 'sdd_host_lock_project', {});
     const outcome = JSON.parse(text(body)) as ProjectActionOutcome;
     expect(outcome.status).toBe('completed');

@@ -1298,10 +1298,11 @@ export function buildProgram(): Command {
   program
     .command('review [action] [findings...]')
     .description('Review the design: without an action, show what changed since you last approved or locked it, the numbered findings of the agent review and whether it is approved; `approve` records your approval of the design as it stands, so the agent may lock it; `ignore <n...> --review <at>` ignores findings of the agent review recorded at <at> (`--undo` restores them)')
+    .option('--state <id>', 'approve: the identity `wairon review` printed with the review you read; the approval is refused, recording nothing, when the design moved since')
     .option('--review <at>', 'ignore: the recorded time of the agent review the numbers refer to, exactly as `wairon review` prints it')
     .option('--reason <text>', 'ignore: why the findings are ignored (for example: a false positive); recorded on each ruling')
     .option('--undo', 'ignore: clear the rulings of the findings named, so they are open again')
-    .action(async (action: string | undefined, findings: string[], opts: { review?: string; reason?: string; undo?: boolean }) => {
+    .action(async (action: string | undefined, findings: string[], opts: { review?: string; reason?: string; undo?: boolean; state?: string }) => {
       await runReview(action, findings, opts);
     });
 

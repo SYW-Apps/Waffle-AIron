@@ -913,6 +913,8 @@ export interface ProjectReset {
   alias?: string;
   from: string;
   key?: string;
+  /** Once written: whether the lock record that came back certifies the design restored. */
+  approval?: 'current' | 'absent' | 'stale';
 }
 
 /** What `sdd_reset_dev` answers. */

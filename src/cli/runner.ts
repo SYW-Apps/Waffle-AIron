@@ -86,7 +86,10 @@ function reportInputs(refresh: InputsRefresh): void {
 // break the moment it's locked. The gate validates the tree AS IF everything
 // were complete (the status flip happens in-memory inside the validator and is
 // restored) and the lock is refused unless it is clean at full strictness. A
-// failed or cancelled lock leaves every file byte-for-byte unchanged.
+// failed or cancelled lock leaves the approval (.wai/lock.json) and every spec
+// unchanged; the build inputs its refresh recorded first stay recorded, as a
+// build's lockfile does (they are a resolution result, never the approval), and
+// the refusal says so.
 async function runLock(options: LockOptions): Promise<void> {
   assertProjectInitialized();
 
@@ -114,10 +117,16 @@ async function runLock(options: LockOptions): Promise<void> {
     return;
   }
 
-  // Step 9: refresh the owed build inputs BEFORE anything is judged, so the gate
+  // Step 10: refresh the owed build inputs BEFORE anything is judged, so the gate
   // validates against the inputs being recorded. A refused pin never stops the
   // lock: inputs are not the approval, and lock-check refuses what stays owed.
+  // What it writes stays written whatever the lock decides, and a refusal says so.
+  const inputsPath = path.join(getProjectRoot(), '.wai', 'inputs.lock.yaml');
+  const inputsBefore = readFileOrNull(inputsPath);
   reportInputs(refreshInputs());
+  const inputsKept = readFileOrNull(inputsPath) !== inputsBefore
+    ? ' The build inputs refreshed before the check stay recorded in .wai/inputs.lock.yaml: they are a resolution result, not the approval.'
+    : '';
 
   // Step 10: capture the identity the record will certify, before anything is judged.
   const captured = computeApprovalId();
@@ -150,7 +159,7 @@ async function runLock(options: LockOptions): Promise<void> {
         + 'Run `wairon validate --all` to see every finding (it judges draft specs leniently; the lock judges them as complete).');
     }
     logger.blank();
-    logger.info('Fix the errors above, then run `wairon lock` again. Nothing was changed.');
+    logger.info(`Fix the errors above, then run \`wairon lock\` again. The approval was not changed (.wai/lock.json and the specs are as they were).${inputsKept}`);
     process.exit(1);
   }
 
@@ -160,9 +169,16 @@ async function runLock(options: LockOptions): Promise<void> {
   // WaironError: printed and exited on by the CLI's own handler, nothing written.
   const lockPath = path.join(getProjectRoot(), '.wai', 'lock.json');
   const before = readFileOrNull(lockPath);
-  const record = await lockTree(options, dry, captured);
+  let record: Awaited<ReturnType<typeof lockTree>>;
+  try {
+    record = await lockTree(options, dry, captured);
+  } catch (err) {
+    // The refusal is the adapter's own message; the inputs recorded before it are said beside it.
+    if (inputsKept) logger.info(inputsKept.trim());
+    throw err;
+  }
   if (!record) {
-    logger.info('Cancelled. Nothing was changed.');
+    logger.info(`Cancelled. The approval was not changed.${inputsKept}`);
     return;
   }
 

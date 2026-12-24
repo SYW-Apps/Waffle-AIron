@@ -30,6 +30,29 @@ export class LockValidationError extends Error {
   }
 }
 
+/**
+ * Raised when an approval (or a lock that is one) names the identity of the review
+ * its reviewer was shown, and the design moved since (maps to 409, carrying the
+ * identity as it now stands): an approval is only ever of the design its reviewer
+ * saw. Named ReviewError, as the core's review refusals are, so the planes answer
+ * both alike.
+ */
+export class ReviewStateMovedError extends Error {
+  readonly code = 'REVIEW_STATE_MOVED';
+  constructor(readonly expected: string, readonly stateId: string) {
+    super(
+      `REVIEW_STATE_MOVED: the design changed since the review was shown (shown ${expected.slice(0, 19)}…, now ${stateId.slice(0, 19)}…). `
+        + 'Nothing was recorded: read the review again, look at the new changes, and approve what it shows.',
+    );
+    this.name = 'ReviewError';
+  }
+}
+
+/** Refuse, recording nothing, when the identity as it stands is not the one the reviewer was shown. */
+export function assertReviewedState(expected: string, current: string): void {
+  if (expected !== current) throw new ReviewStateMovedError(expected, current);
+}
+
 /** Raised on the admin plane for a missing/insufficient admin credential (maps to 403). */
 export class AdminAuthError extends Error {
   // A default message covers a missing/unauthenticated credential; the scoped

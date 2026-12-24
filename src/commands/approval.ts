@@ -57,6 +57,8 @@ export interface ReviewOptions {
   undo?: boolean;
   /** --review <at>: the recorded time of the agent review the numbers refer to, as `wairon review` prints it. */
   review?: string;
+  /** --state <id>: approve only — the identity `wairon review` printed with the review read; refused when the design moved since. */
+  state?: string;
 }
 
 /** The review gates a human may set: note is never one (it would block approval on wording). */
@@ -189,7 +191,14 @@ export async function runReview(action?: string, findings?: number[], options?: 
   // Step 3: the identity a lock would certify.
   const stateId = currentIdentity();
   if (action === 'approve') {
-    // Steps 5-7: a refusal is the core's own message (REVIEW_FINDINGS_OPEN names each blocking finding and the ignore command).
+    // Steps 5-6: with --state, only the design of the review the human read is approved.
+    if (options?.state !== undefined && options.state !== stateId) {
+      throw new WaironError(
+        `REVIEW_STATE_MOVED: the design changed since that review (shown ${options.state.slice(0, 19)}…, now ${stateId.slice(0, 19)}…), so nothing was approved. `
+          + 'Run `wairon review` again to see the new changes and the command that approves them.',
+      );
+    }
+    // Steps 7-9: a refusal is the core's own message (REVIEW_FINDINGS_OPEN names each blocking finding and the ignore command).
     const review = approveDesign(stateId);
     const readiness = lockReadiness(stateId);
     logger.success(`Approved the design as it stands (${stateId.slice(0, 19)}…) by ${describeApprover(review.reviewer)} at ${review.at}.`);
@@ -248,7 +257,7 @@ export async function runReview(action?: string, findings?: number[], options?: 
   if (readiness.series) printSeries(readiness.series);
   logger.blank();
   if (readiness.approval) logger.success(`This design is approved already (by ${describeApprover(readiness.approval.reviewer)} at ${readiness.approval.at}).`);
-  else logger.info('To approve this design: `wairon review approve`, or the Approve button of the dev page.');
+  else logger.info(`To approve exactly this design: \`wairon review approve --state ${stateId}\` (refused once the design moves), or the Approve button of the dev page.`);
   printReadiness(readiness);
 }
 

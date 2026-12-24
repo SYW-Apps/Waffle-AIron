@@ -1,3 +1,4 @@
+import { identity as shownIdentity } from '../../src/server/hosted-lock.js';
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
@@ -278,7 +279,7 @@ describe('git-backed projects (sdd_git)', () => {
     fs.writeFileSync(idx, fs.readFileSync(idx, 'utf8').replace(/vision:.*/, 'vision: edited in the container'));
     invalidateSpecCache();
 
-    approveDesign(cfg, ADMIN, 'demo');
+    approveDesign(cfg, ADMIN, 'demo', shownIdentity(cfg, 'demo'));
     const rec = admin.lockProject(cfg, ADMIN, 'demo');
     expect(rec.status).toBe('ready');
     expect(rec.commitSha).toMatch(/^[0-9a-f]{40}$/);
@@ -515,7 +516,7 @@ describe('git-backed projects (sdd_git)', () => {
     fs.writeFileSync(idx, fs.readFileSync(idx, 'utf8').replace(/vision:.*/, 'vision: stateid message test'));
     invalidateSpecCache();
 
-    approveDesign(cfg, ADMIN, 'demo');
+    approveDesign(cfg, ADMIN, 'demo', shownIdentity(cfg, 'demo'));
     const rec = admin.lockProject(cfg, ADMIN, 'demo');
     const subject = git(['log', '-1', '--pretty=%s', 'wairon/work'], root);
     expect(subject).toContain('wairon lock: demo @');

@@ -1,3 +1,4 @@
+import { identity as shownIdentity } from '../../src/server/hosted-lock.js';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -76,7 +77,7 @@ describe('a hosted lock carries out an approval, per role', () => {
     allow('u-writer', 'project:read', 'project', PROJECT, 'yes');
     allow('u-writer', 'project:write', 'project', PROJECT, 'yes');
 
-    expect(() => approveDesign(cfg, writer, PROJECT)).toThrow(ForbiddenError);
+    expect(() => approveDesign(cfg, writer, PROJECT, shownIdentity(cfg, PROJECT))).toThrow(ForbiddenError);
     expect(() => lockProject(cfg, writer, PROJECT)).toThrow(/not approved for the lock/);
     expect(fs.existsSync(lockFile())).toBe(false);
     expect(listApprovalRequests(dataDir)).toHaveLength(0);
@@ -87,7 +88,7 @@ describe('a hosted lock carries out an approval, per role', () => {
     allow('u-denied', 'project:write', 'project', PROJECT, 'yes');
     allow('u-denied', 'approval:decide', 'project', PROJECT, 'no');
 
-    expect(() => approveDesign(cfg, writer, PROJECT)).toThrow(ForbiddenError);
+    expect(() => approveDesign(cfg, writer, PROJECT, shownIdentity(cfg, PROJECT))).toThrow(ForbiddenError);
     expect(() => lockProject(cfg, writer, PROJECT)).toThrow(/not approved for the lock/);
     expect(fs.existsSync(lockFile())).toBe(false);
   });
@@ -104,7 +105,7 @@ describe('a hosted lock carries out an approval, per role', () => {
     const approver = mintToken('u-approver');
     allow('u-approver', 'approval:decide', 'project', PROJECT, 'yes');
 
-    approveDesign(cfg, approver, PROJECT);
+    approveDesign(cfg, approver, PROJECT, shownIdentity(cfg, PROJECT));
     const outcome = lockProject(cfg, approver, PROJECT);
     expect(outcome.status).toBe('completed');
     expect(lockedBy()).toMatchObject({ id: 'u-approver', source: 'hosted' });
@@ -122,7 +123,7 @@ describe('a hosted lock carries out an approval, per role', () => {
     allow('u-rev', 'approval:decide', 'project', PROJECT, 'yes');
 
     expect(() => lockProject(cfg, writer, PROJECT)).toThrow(/not approved for the lock/);
-    approveDesign(cfg, reviewer, PROJECT);
+    approveDesign(cfg, reviewer, PROJECT, shownIdentity(cfg, PROJECT));
     expect(lockProject(cfg, writer, PROJECT).status).toBe('completed');
     expect(lockedBy()).toMatchObject({ id: 'u-rev', source: 'hosted' });
   });
@@ -152,7 +153,7 @@ describe('a hosted lock carries out an approval, per role', () => {
     const lead = mintToken('u-lead');
     allow('u-lead', 'approval:decide', 'project', PROJECT, 'approval');
 
-    expect(() => approveDesign(cfg, lead, PROJECT)).toThrow(ForbiddenError);
+    expect(() => approveDesign(cfg, lead, PROJECT, shownIdentity(cfg, PROJECT))).toThrow(ForbiddenError);
     expect(() => lockProject(cfg, lead, PROJECT)).toThrow(ForbiddenError);
     expect(fs.existsSync(lockFile())).toBe(false);
   });
@@ -169,11 +170,14 @@ describe('a hosted lock carries out an approval, per role', () => {
     }).id;
   }
 
-  it('the web Lock action: a decider locks an unapproved design, approving it as it locks under their own name, with no request', () => {
+  it('the web Lock action: a decider locks the unapproved design its review page showed, approving it as it locks under their own name, with no request', () => {
     allow('u-webdecider', 'approval:decide', 'project', PROJECT, 'yes');
     const session = webSession('u-webdecider');
 
-    const outcome = webLockProject(cfg, session, PROJECT);
+    // A Lock that names no review shown (the project list's) never approves (R1).
+    expect(() => webLockProject(cfg, session, PROJECT)).toThrow(/not approved for the lock|No human has approved/);
+    expect(fs.existsSync(lockFile())).toBe(false);
+    const outcome = webLockProject(cfg, session, PROJECT, shownIdentity(cfg, PROJECT));
 
     expect(outcome.status).toBe('completed');
     expect(outcome.lock).toBeDefined();
@@ -200,12 +204,12 @@ describe('a hosted lock carries out an approval, per role', () => {
   });
 
   it('the instance super-admin approves and locks, so a single-admin instance never deadlocks', () => {
-    approveDesign(cfg, MASTER, PROJECT);
+    approveDesign(cfg, MASTER, PROJECT, shownIdentity(cfg, PROJECT));
     expect(lockProject(cfg, MASTER, PROJECT).status).toBe('completed');
   });
 
   it('a hosted lock records its approval parts, exactly as the local lock does', () => {
-    approveDesign(cfg, MASTER, PROJECT);
+    approveDesign(cfg, MASTER, PROJECT, shownIdentity(cfg, PROJECT));
     lockProject(cfg, MASTER, PROJECT);
     const record = JSON.parse(fs.readFileSync(lockFile(), 'utf8')) as { stateId: { algorithm: string; digest: string }; parts?: Record<string, string> };
     const root = existingProjectRoot(dataDir, PROJECT)!;
