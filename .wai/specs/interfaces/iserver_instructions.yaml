@@ -14,11 +14,12 @@ methods:
       fetch a live agent brief via sdd_get_agent_brief or its wairon-agent:// resource and spawn a
       scoped subagent from it, never from a stale generated file), then the practices section and
       every governing pack's instruction blocks under an attributed heading in pack load order. For
-      a session (full absent) the text is held to 4,096 characters: practices and pack blocks take
-      what wairon's own text leaves, in order, and each that does not fit is left out and named in a
-      closing notice pointing at wairon-briefing://full. full composes everything with no budget.
-      Never throws — an uninitialized project or a failed pack load degrades to wairon's own
-      briefing so a connecting agent is always taught something.
+      a session (full absent) the text is held to 4,096 characters: the closing notice's room is
+      kept first, then pack skills' pointers, the practices section and pack blocks take what
+      wairon's own text leaves, in order, and each that does not fit is left out and named (pointers
+      counted) in that notice, which points at wairon-briefing://full. full composes everything with
+      no budget. Never throws — an uninitialized project or a failed pack load degrades to wairon's
+      own briefing so a connecting agent is always taught something.
     signature: 'build(full?: bool): string'
     returns: string
     params:
@@ -30,4 +31,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-07-29T10:49:14.890Z'
-updatedAt: '2026-12-24T19:39:23.337Z'
+updatedAt: '2026-12-24T22:16:33.111Z'

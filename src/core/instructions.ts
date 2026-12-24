@@ -1,7 +1,7 @@
 import type { LoadedInstructionBlock } from './extensions.js';
-import { blockReaches } from '../models/pack-instructions.js';
+import { blockReaches, FULL_BRIEFING_URI } from '../models/pack-instructions.js';
 import { resolvePractices } from '../models/practices.js';
-import { listSkillResources, type SkillResourceDescriptor } from './skills.js';
+import { listSkillNames, listSkillResources, type SkillResourceDescriptor } from './skills.js';
 import { loadProjectConfig, loadProjectExtensions } from './adapters/skills-core.js';
 
 // ---------------------------------------------------------------------------
@@ -44,11 +44,18 @@ import { loadProjectConfig, loadProjectExtensions } from './adapters/skills-core
 /** The most a host is known to deliver of a server's instructions (Claude Code's cut). */
 export const INSTRUCTIONS_BUDGET = 4096;
 
-/** How much of the briefing must stand on its own (Codex's guidance). */
-export const SELF_CONTAINED_HEAD = 512;
+/**
+ * The room kept for the closing notice before anything budgeted is placed:
+ * the notice is written to fit it (droppedNotice), so the notice itself is
+ * never what the host cuts.
+ */
+const NOTICE_RESERVE = 360;
 
 /** The resource that serves the briefing in full, whatever the budget left out. */
-export const FULL_BRIEFING_URI = 'wairon-briefing://full';
+export { FULL_BRIEFING_URI };
+
+/** The most of the loaded packs' names the briefing lists before counting the rest. */
+const PACK_NAMES_ROOM = 240;
 
 /** The practices the bound project selects for itself, or none when its configuration cannot be read. */
 function projectPractices(): string[] {
@@ -89,16 +96,36 @@ function gist(text: string): string {
   return `${sentence.slice(0, cut > 0 ? cut : POINTER_GIST)}…`;
 }
 
+/** One skill's pointer line. */
+function skillPointer(s: SkillResourceDescriptor): string {
+  return `- \`${s.resourceUri}\` — ${gist(s.description || s.name)}`;
+}
+
 /** Render the skill pointers an agent should read before authoring. */
 function skillPointers(skills: SkillResourceDescriptor[]): string {
   if (skills.length === 0) return '(none published by this server)';
-  return skills.map((s) => `- \`${s.resourceUri}\` — ${gist(s.description || s.name)}`).join('\n');
+  return skills.map(skillPointer).join('\n');
+}
+
+/** The loaded packs' names, listed while they fit PACK_NAMES_ROOM, the rest counted. */
+function packList(names: string[]): string {
+  const shown: string[] = [];
+  let used = 0;
+  for (const name of names) {
+    const item = `\`${name}\``;
+    if (shown.length > 0 && used + item.length + 2 > PACK_NAMES_ROOM) break;
+    shown.push(item);
+    used += item.length + 2;
+  }
+  const rest = names.length - shown.length;
+  return `${shown.join(', ')}${rest > 0 ? ` and ${rest} more` : ''}`;
 }
 
 /**
  * The opening: what wairon is, the first call, where the skills are and the
- * one rule. Kept under SELF_CONTAINED_HEAD characters, so a host that reads
- * only the start still teaches all of it.
+ * one rule. Static and well under 512 characters (Codex's guidance that the
+ * first 512 stand on their own), so a host that reads only the start still
+ * teaches all of it.
  */
 function headSection(): string {
   return `# wairon — Spec-Driven Development (SDD)
@@ -148,7 +175,7 @@ The stereotypes carry enforced rules (a Portal never depends on a Store);
 
 Every tool's input schema is self-describing: read it rather than guess field
 names. Specs are ${profile === null ? 'validated against the project\'s configured profile' : `governed by the **\`${profile}\`** profile`}, which decides the legal
-stereotypes and rules. Loaded extension packs: ${packNames.length === 0 ? 'None — only wairon\'s built-in doctrine applies.' : `${packNames.map((n) => `\`${n}\``).join(', ')} — enforced by the same gate.`}
+stereotypes and rules. Loaded extension packs: ${packNames.length === 0 ? 'None — only wairon\'s built-in doctrine applies.' : `${packList(packNames)} — enforced by the same gate.`}
 A piece that needs its own folder is a **part** (\`sdd_add_member\`); make it a
 **project** only for its own team, release or approval (\`sdd_promote_member\`).`,
   ];
@@ -177,19 +204,37 @@ code takes one. The human runs the CLI: \`wairon lock\`; \`wairon validate --ci\
   return sections;
 }
 
-/** The closing notice naming what the budget left out, and where the full text is. */
-function droppedNotice(dropped: string[]): string {
-  return `## Not shown here
+/**
+ * The closing notice naming what the budget left out, and where the full text
+ * is, written to fit NOTICE_RESERVE: the parts are named while they fit and
+ * the rest counted, and skill pointers are counted rather than named.
+ */
+function droppedNotice(dropped: BriefingPart[]): string {
+  const pointers = dropped.filter((p) => p.pointer).length;
+  const named = dropped.filter((p) => !p.pointer).map((p) => p.label);
+  const frame = (list: string): string => `## Not shown here
 
-Hosts deliver about ${INSTRUCTIONS_BUDGET.toLocaleString('en-US')} characters of this briefing, so it leaves out ${dropped.join(', ')}.
+Hosts deliver about ${INSTRUCTIONS_BUDGET.toLocaleString('en-US')} characters of this briefing, so it leaves out ${list}.
 Read the full briefing at the resource \`${FULL_BRIEFING_URI}\`.`;
+  const items = [...(pointers > 0 ? [`${pointers} pack skill pointer${pointers === 1 ? '' : 's'} (resources/list lists every skill)`] : []), ...named];
+  for (let shown = items.length; shown > 0; shown--) {
+    const rest = items.length - shown;
+    const text = frame(`${items.slice(0, shown).join(', ')}${rest > 0 ? ` and ${rest} more` : ''}`);
+    if (text.length <= NOTICE_RESERVE) return text;
+  }
+  return frame(`${items.length} part${items.length === 1 ? '' : 's'}`);
 }
 
 /** One budgeted part of the briefing: its text and how the closing notice names it. */
 interface BriefingPart {
   text: string;
   label: string;
+  /** A pack skill's pointer line: placed under the pack skills heading, and counted, not named, when left out. */
+  pointer?: boolean;
 }
+
+/** The heading the pack skills' pointers are placed under. */
+const PACK_SKILLS_HEADING = '## Pack skills (MCP resources)';
 
 /**
  * Compose the `instructions` returned on the MCP initialize handshake: wairon's
@@ -230,10 +275,15 @@ export function buildServerInstructions(full = false): string {
     // Degrade to wairon's own briefing — see the contract above.
   }
 
-  const own = [headSection(), ...mapSections(profile, packNames, skills, variants)];
+  // wairon's own skills are pointed at in its map, always; a pack's skills are
+  // budgeted like the rest of what packs bring, so any number of them fits.
+  const builtin = new Set(listSkillNames());
+  const own = [headSection(), ...mapSections(profile, packNames, skills.filter((s) => builtin.has(s.id)), variants)];
+  const parts: BriefingPart[] = skills
+    .filter((s) => !builtin.has(s.id))
+    .map((s) => ({ text: skillPointer(s), label: `the pointer to ${s.resourceUri}`, pointer: true }));
   // Step 4 (part): when the packs declare practices, name the project's own and
   // point at the tool that lists them and picks this session's.
-  const parts: BriefingPart[] = [];
   if (declaredPractices.length > 0) parts.push({ text: practicesSection(projectPractices()), label: 'the practices section' });
   for (const block of blocks) {
     // Step 5: only blocks that reach the server under the governing profile.
@@ -244,20 +294,27 @@ export function buildServerInstructions(full = false): string {
     parts.push({ text, label: `pack "${block.pack}" (${text.length.toLocaleString('en-US')} characters)` });
   }
 
-  const join = (sections: string[]): string => sections.join('\n\n');
-  const everything = join([...own, ...parts.map((p) => p.text)]);
+  /** The briefing with these parts placed: the pack skills' pointers under one heading, then the rest in order. */
+  const compose = (placed: BriefingPart[], notice?: string): string => {
+    const lines = placed.filter((p) => p.pointer).map((p) => p.text);
+    return [
+      ...own,
+      ...(lines.length > 0 ? [`${PACK_SKILLS_HEADING}\n\n${lines.join('\n')}`] : []),
+      ...placed.filter((p) => !p.pointer).map((p) => p.text),
+      ...(notice !== undefined ? [notice] : []),
+    ].join('\n\n');
+  };
+  const everything = compose(parts);
   if (full || everything.length <= INSTRUCTIONS_BUDGET) return everything;
 
-  // Over budget: keep wairon's own text, then each part that still fits beside
-  // the notice naming what did not.
-  const kept: string[] = [];
-  const dropped: string[] = [];
-  const fits = (sections: string[], notice: string[]): boolean => join([...sections, droppedNotice(notice)]).length <= INSTRUCTIONS_BUDGET;
-  for (const [i, part] of parts.entries()) {
-    // The notice is measured as it would read with every part not yet placed left out.
-    const rest = parts.slice(i + 1).map((p) => p.label);
-    if (fits([...own, ...kept, part.text], [...dropped, ...rest])) kept.push(part.text);
-    else dropped.push(part.label);
+  // Over budget: wairon's own text stays, the notice's room is kept first, and
+  // each part, in order, is placed while it fits in what is left.
+  const room = INSTRUCTIONS_BUDGET - NOTICE_RESERVE - 2;
+  const kept: BriefingPart[] = [];
+  const dropped: BriefingPart[] = [];
+  for (const part of parts) {
+    if (compose([...kept, part]).length <= room) kept.push(part);
+    else dropped.push(part);
   }
-  return join([...own, ...kept, droppedNotice(dropped)]);
+  return compose(kept, droppedNotice(dropped));
 }

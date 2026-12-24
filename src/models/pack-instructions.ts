@@ -8,6 +8,13 @@ export const INSTRUCTION_CHANNELS = ['server', 'guide', 'brief'] as const;
 export type InstructionChannel = (typeof INSTRUCTION_CHANNELS)[number];
 
 /**
+ * The MCP resource serving the `server` channel's text in full: the initialize
+ * instructions are held to what hosts deliver, and name what they leave out
+ * with this URI. One spelling, read by the composer and the resource listing.
+ */
+export const FULL_BRIEFING_URI = 'wairon-briefing://full';
+
+/**
  * loaded_instruction_block.reaches — whether a block is delivered to a channel
  * under a governing profile: the channel must be one it names (none named =
  * server only), and a profile-scoped block applies only when it names the

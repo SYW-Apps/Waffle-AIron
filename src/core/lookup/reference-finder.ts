@@ -397,8 +397,8 @@ export function collect(target: string, includeText?: boolean): LookupReferences
     pathKey(impl.sourcePath ?? '') === file || impl.methods.some((m) => pathKey(m.sourcePath ?? '') === file));
   const codeCalls: LookupReference[] = [];
   const codeCallFiles = new Map<LookupReference, string>();
-  /** The function each code call is written in, as the compiler reports it: what attributes it to a method. */
-  const codeCallEnclosing = new Map<LookupReference, string | undefined>();
+  /** The one modelled method each code-call entry stands for, when a method makes it (read off the function the compiler says encloses the call). */
+  const codeCallCaller = new Map<LookupReference, { impl: string; method: string }>();
   /** Calls written inside the target's own files: they confirm a declared caller living there, and are never observed-only news. */
   const ownCalls = new Set<LookupReference>();
   const code = buildCodeIndex(model);
@@ -464,22 +464,28 @@ export function collect(target: string, includeText?: boolean): LookupReferences
           const site = `${file}|${line ?? `${rc.enclosing ?? ''}|${rc.written}`}`;
           if (seenSites.has(site)) continue;
           seenSites.add(site);
-          // The method the call is made in, read as call conformance reads it:
-          // the method's body and the same-file helpers it reaches.
-          const caller = methodsCalling(file, rc.enclosing)[0];
-          const from = caller ?? (holder ? { impl: holder.id, method: undefined } : undefined);
-          const entry: LookupReference = {
-            kind: 'code-call', evidence: resolved ? 'resolved' : 'unresolved', agreement: 'unjudged',
-            ...(from ? { fromSpec: from.impl } : {}),
-            ...(from?.method ? { fromMember: from.method } : {}),
-            file: facts.path, ...(line !== undefined ? { line } : {}),
-            place: from ? placeOfSpec(index, project, { kind: 'implementation', id: from.impl }) : { project },
-            inTest: isTest(facts.path, testRoots), linked: resolved,
-          };
-          codeCalls.push(entry);
-          codeCallFiles.set(entry, file);
-          codeCallEnclosing.set(entry, rc.enclosing);
-          if (own) ownCalls.add(entry);
+          // The methods the call is made in, read as call conformance reads it:
+          // each method whose body, or a same-file helper it reaches, encloses
+          // the call. A helper two methods share is a call of each, so each gets
+          // its own entry: one declaring the call never hides one that does not.
+          const callers = methodsCalling(file, rc.enclosing);
+          const froms: ({ impl: string; method: string | undefined } | undefined)[] = callers.length > 0
+            ? callers
+            : [holder ? { impl: holder.id, method: undefined } : undefined];
+          for (const from of froms) {
+            const entry: LookupReference = {
+              kind: 'code-call', evidence: resolved ? 'resolved' : 'unresolved', agreement: 'unjudged',
+              ...(from ? { fromSpec: from.impl } : {}),
+              ...(from?.method ? { fromMember: from.method } : {}),
+              file: facts.path, ...(line !== undefined ? { line } : {}),
+              place: from ? placeOfSpec(index, project, { kind: 'implementation', id: from.impl }) : { project },
+              inTest: isTest(facts.path, testRoots), linked: resolved,
+            };
+            codeCalls.push(entry);
+            codeCallFiles.set(entry, file);
+            if (from?.method !== undefined) codeCallCaller.set(entry, { impl: from.impl, method: from.method });
+            if (own) ownCalls.add(entry);
+          }
         }
       }
       if (importsTarget) {
@@ -546,11 +552,12 @@ export function collect(target: string, includeText?: boolean): LookupReferences
     const facts = factsFor(model, file);
     return facts?.status === 'analyzed' && facts.analysisGrade === 'exact' && facts.resolvedCalls !== undefined;
   };
-  /** The code calls, resolved and outside tests, each with the methods it is made in. */
+  /** The code calls, resolved and outside tests, each with the one method its entry stands for (none when no method makes it). */
   const attributed = new Map<LookupReference, { impl: string; method: string }[]>();
   for (const entry of codeCalls) {
     if (entry.evidence !== 'resolved' || entry.inTest) continue;
-    attributed.set(entry, methodsCalling(codeCallFiles.get(entry)!, codeCallEnclosing.get(entry)));
+    const caller = codeCallCaller.get(entry);
+    attributed.set(entry, caller ? [caller] : []);
   }
   const makes = (entry: LookupReference, impl: string | undefined, method: string | undefined): boolean =>
     (attributed.get(entry) ?? []).some((c) => c.impl === impl && c.method === method);

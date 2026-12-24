@@ -11,8 +11,10 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Walk the known config locations in precedence order: the project's .mcp.json, the user's
-          .claude.json, then the Gemini/Antigravity project and global files.
+          Walk the known config locations in precedence order: the project's own files of every tool
+          first (its .mcp.json, then its .gemini/settings.json), then the machine-wide ones (the
+          user's .claude.json, then the global Antigravity file), so a project-level entry of any
+          tool is never hidden by a machine-wide one.
         type: loop
         loopKind: forEach
         over: the candidate config paths
@@ -249,4 +251,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-08-12T18:43:49.494Z'
-updatedAt: '2026-12-07T18:26:51.694Z'
+updatedAt: '2026-12-24T22:16:05.874Z'

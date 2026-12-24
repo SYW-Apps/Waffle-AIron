@@ -220,6 +220,24 @@ describe('remote attachment', () => {
     expect(describeAttachment(local)).toBeNull();
   });
 
+  it("a treeless checkout's own .gemini/settings.json wins over a machine-wide Claude entry", async () => {
+    createPlacedProject(cfg, MASTER, 'demo');
+    const token = adminToken('demo');
+    const entry = (project: string) => JSON.stringify({
+      mcpServers: { wairon: { type: 'http', url: `${url}/mcp`, headers: { Authorization: `Bearer ${token}`, 'X-Wairon-Project': project } } },
+    });
+    const configDir = mkTmp('wairon-attach-claude-config-');
+    process.env.CLAUDE_CONFIG_DIR = configDir;
+    fs.writeFileSync(path.join(configDir, '.claude.json'), entry('elsewhere'));
+    const checkout = mkTmp('wairon-attach-treeless-');
+    fs.mkdirSync(path.join(checkout, '.gemini'), { recursive: true });
+    fs.writeFileSync(path.join(checkout, '.gemini', 'settings.json'), entry('demo'));
+
+    const detected = detectHostedMcpSource(checkout);
+    expect(path.resolve(detected!.configPath)).toBe(path.resolve(checkout, '.gemini', 'settings.json'));
+    expect(resolveTarget(checkout, {})).toEqual({ url, projectId: 'demo', token, via: 'project-mcp' });
+  });
+
   it('refuses a hosted lock only an MCP configuration chose, and locks (on the instance) once attached', async () => {
     createPlacedProject(cfg, MASTER, 'demo');
     const token = adminToken('demo');

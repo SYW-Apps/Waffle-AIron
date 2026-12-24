@@ -163,12 +163,18 @@ export interface DetectedMcpSource {
   token?: string;
 }
 
-/** The config files an AI tool may define the wairon MCP server in, in precedence order. */
+/**
+ * The config files an AI tool may define the wairon MCP server in, in
+ * precedence order: the project's own files of every tool first, then the
+ * machine-wide ones, so a project-level entry of any tool is never hidden by a
+ * machine-wide entry of another (a ~/.claude.json naming a hosted server once
+ * hid a checkout's own .gemini/settings.json).
+ */
 function mcpConfigCandidates(cwd: string): string[] {
   return [
     path.join(cwd, '.mcp.json'),
-    claudeMcpConfigPath(true),
     path.join(cwd, '.gemini', 'settings.json'),
+    claudeMcpConfigPath(true),
     path.join(geminiGlobalDir(), 'antigravity-cli', 'mcp_config.json'),
   ];
 }
