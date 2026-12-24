@@ -703,7 +703,10 @@ methods:
     params:
       - name: timeoutSeconds
         type: int
-        description: How long to wait at most (default 300, at most 1800; more is cut to 1800); 0 reads it once
+        description: >-
+          How long to wait at most, in seconds (default 300, at most 1800; a longer one is cut to
+          1800); 0 reads the readiness once. A hosted project answers the wait through its project
+          lifecycle instead, with its own cap
         optional: true
   - name: deriveParams
     description: >-
@@ -897,4 +900,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-24T01:10:34.514Z'
+updatedAt: '2026-12-24T01:53:49.251Z'

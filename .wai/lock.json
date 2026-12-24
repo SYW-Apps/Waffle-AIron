@@ -2,26 +2,26 @@
   "format": 4,
   "stateId": {
     "algorithm": "sha256+design+policy",
-    "digest": "758866b77fdbcac5364d6d545c957579e1a93108928711878f4661543686c513"
+    "digest": "7939ce2f6019942b76622ed6fb5702ad2d7b5f6d68fd50e7f0a5edd3fab099c8"
   },
-  "lockedAt": "2026-12-24T01:45:52.010Z",
+  "lockedAt": "2026-12-24T02:02:16.916Z",
   "lockedBy": {
     "id": "local-call",
     "source": "agent"
   },
   "lockedVia": "local-call",
   "review": {
-    "stateId": "sha256+design+policy:758866b77fdbcac5364d6d545c957579e1a93108928711878f4661543686c513",
+    "stateId": "sha256+design+policy:7939ce2f6019942b76622ed6fb5702ad2d7b5f6d68fd50e7f0a5edd3fab099c8",
     "by": "agent",
     "reviewer": {
       "id": "local-call",
       "source": "agent"
     },
-    "session": "e3c6d1e8-1974-4cdc-8a36-1416fceaae9e",
+    "session": "3f83d827-2bb7-4b76-b514-ccfe3d22c98f",
     "verdict": "approved",
-    "at": "2026-12-24T01:44:55.160Z",
-    "round": 1,
-    "kind": "full"
+    "at": "2026-12-24T02:01:02.566Z",
+    "round": 3,
+    "kind": "sweep"
   },
   "validatorVersion": "7.0.0-dev.76",
   "validationResult": {
@@ -906,7 +906,7 @@
     ".wai/specs/interfaces/host_design_lifecycle/ihosted_producers.yaml": "0ca7fbc960bcfbe5cd99325ab572d5c8a0e10222b3b7f1b8028200a90de1c0d6",
     ".wai/specs/interfaces/host_design_lifecycle/ihosted_promotion.yaml": "5ca8132b0fd18e5889f485137a26597359f0e40dd49133e1f63f6845d35f9330",
     ".wai/specs/interfaces/host_design_lifecycle/inotice_channel_store.yaml": "63ff4871262e81df02bee0129e48d761222d3cd55c6d00cdf9d8bbe9a7e6356a",
-    ".wai/specs/interfaces/host_design_lifecycle/iproject_lifecycle_orchestrator.yaml": "149d0a8d969ca011f82c3e83eabcd22fd8bc184f2dca5b9b9989721c7806707a",
+    ".wai/specs/interfaces/host_design_lifecycle/iproject_lifecycle_orchestrator.yaml": "b41cf0a9dbf1c5ac68248e4e2ed24ae281b17b4be7bfd426236acfa7e620bd87",
     ".wai/specs/interfaces/host_design_lifecycle/ireview_notice_orchestrator.yaml": "5ee4fed5c8b690a29ec585563aff0d41802246d751836a0f9ef3ba203cee55c6",
     ".wai/specs/interfaces/host_design_lifecycle/ireview_notice_store.yaml": "89b83e63d4c0e27e4f3b8277f591f623657beffbb5b8ae9fe2d539da7c66bed0",
     ".wai/specs/interfaces/host_front_doors/iadmin_orchestrator.yaml": "8a5bb057effd39cd7bf885cf966d72e0b67590f4cf8db7d47d292fa40b86b0dc",
@@ -1068,8 +1068,8 @@
     ".wai/specs/interfaces/imcp_migration_orchestrator.yaml": "7773e6620e006da2f3c54a603b6dd433c2f124ca6c9cee3e1baaf88c2e6c3817",
     ".wai/specs/interfaces/imcp_network_adapter.yaml": "f0d782520c80cd33dd2082154a1e49cf67498ef29db40f546e3166995be0a451",
     ".wai/specs/interfaces/imcp_network_orchestrator.yaml": "5bca3607a52e2ac60541fc11d15acc8e3a0917c6133e493ce9cf544ecb4e934b",
-    ".wai/specs/interfaces/imcp_orchestrator.yaml": "2b589f06ff8c68a18ab609d06ed4f18360fd4a34819f7c7f64856f20e1f58a5d",
-    ".wai/specs/interfaces/imcp_portal.yaml": "1410d65726a9ea468677700baa790abc805dba48407506fd6783d27e33c41f9b",
+    ".wai/specs/interfaces/imcp_orchestrator.yaml": "ed512c06895b4c7f8d569dcd23b14cfd584c4eeb212383b73df149ff49e98dc4",
+    ".wai/specs/interfaces/imcp_portal.yaml": "ba4d2b28804f2f7ed075b0ad3f453aa0be00275ceb2ac75b09418002f02ae7e1",
     ".wai/specs/interfaces/imcp_server.yaml": "503cd592dfd9dfb6ae7a0ff2f7332c38e2b7b95c79c1a55d460d69b1a41ee873",
     ".wai/specs/interfaces/imcp_skills_adapter.yaml": "204be7334485a7c651c90565566f89234be833eebf10b23f42d5bdae21ef5f84",
     ".wai/specs/interfaces/imcp_surfaces_adapter.yaml": "b7889c788e38b3d0df3e962918b5580cc943e55ebdf80bb06d28ea40c6f2cc5b",
@@ -2118,7 +2118,7 @@
   "parts": {
     "catalogue": "ab8ae6eba25071dfc731fc04110fe9255308b90690e8ad888a0a2f9e1b7dfbbb",
     "composition": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
-    "design": "390626fe1aa44aff5f9b23b4bc1947413c4316ba7b8b64e324239d266e328f1f",
+    "design": "995cca00af1a2e055b361b5b5a8fc9ebf4a22304011fb180cf914fdecbda8ceb",
     "rules": "4a60b488dd62b4e35c19f985d3270f68efb5079a629a91ce3f665cd87a51c0c4",
     "selections": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
