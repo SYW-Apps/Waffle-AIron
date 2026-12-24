@@ -2,24 +2,24 @@
   "format": 4,
   "stateId": {
     "algorithm": "sha256+design+policy",
-    "digest": "84d43e36738e8c32085e680a5ffcbc1b53dbaf869d7a4a0aaf4fb41de3e9e7a0"
+    "digest": "37b7fb0d19999f570654c60158f349c4ff81061b2abbcd80b6ab4355a25e7311"
   },
-  "lockedAt": "2026-12-24T02:12:25.718Z",
+  "lockedAt": "2026-12-24T02:19:20.923Z",
   "lockedBy": {
     "id": "local-call",
     "source": "agent"
   },
   "lockedVia": "local-call",
   "review": {
-    "stateId": "sha256+design+policy:84d43e36738e8c32085e680a5ffcbc1b53dbaf869d7a4a0aaf4fb41de3e9e7a0",
+    "stateId": "sha256+design+policy:37b7fb0d19999f570654c60158f349c4ff81061b2abbcd80b6ab4355a25e7311",
     "by": "agent",
     "reviewer": {
       "id": "local-call",
       "source": "agent"
     },
-    "session": "5d821730-2060-4616-9225-90c283294992",
+    "session": "6f1c1d3a-2839-4cb6-b2e9-ebd42cee54f3",
     "verdict": "approved",
-    "at": "2026-12-24T02:11:28.323Z",
+    "at": "2026-12-24T02:18:21.737Z",
     "round": 1,
     "kind": "full"
   },
@@ -1564,7 +1564,7 @@
     ".wai/specs/types/lock_check_options.yaml": "574c5b00f968922f5023063681cb9f76161b99a67e2ff22a1d3671a0471bca14",
     ".wai/specs/types/lock_holder.yaml": "413bc4017a9b5f6ae629279683baf8d11bdf4b9be3b8d072dc76044c0a7b8d2a",
     ".wai/specs/types/lock_options.yaml": "d2d4071a4ed02b68c84677afeb6851f3f837715b85a6f9cf99a2912fd0163cb5",
-    ".wai/specs/types/lock_readiness.yaml": "968a6f864de4a30e36cedf194d89beba309e85c36dee432793daa87d7843140e",
+    ".wai/specs/types/lock_readiness.yaml": "96539d2f9e95e6b644dc620b7771f378a0d9f8f9e16ef49615976a4fef59e5b2",
     ".wai/specs/types/lock_record.yaml": "e178ed5c5c9cf9ecc3ce8a9a85263d0aa1c625411146e1d64a35fa0da664a3b9",
     ".wai/specs/types/lock_state.yaml": "f7275a8500bbab4cf2dcc23ea499cdbb8acef2f268e197265b74675564ab67bc",
     ".wai/specs/types/lock_status.yaml": "e9f2ed23a2e2e7d951d02b3d622811428eba5e9046dee34b51ca07235c95bdab",
@@ -2118,7 +2118,7 @@
   "parts": {
     "catalogue": "ab8ae6eba25071dfc731fc04110fe9255308b90690e8ad888a0a2f9e1b7dfbbb",
     "composition": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
-    "design": "4ede2aa7c12d910ea534d499292b2882b6dda7ae7b4b9477ae384739265df1be",
+    "design": "a721081d0e29c4e3990f5676744c60d2db655943a8d5a08add1d2773257631ab",
     "rules": "4a60b488dd62b4e35c19f985d3270f68efb5079a629a91ce3f665cd87a51c0c4",
     "selections": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },

@@ -80,8 +80,29 @@ fields:
       next round reads, the specs changed since its latest round, whether it stopped converging, and
       its ledger. Absent while agent review is off
     optional: true
-methods: []
+  - name: next
+    type: string
+    description: >-
+      Set only on the hosted sdd_await_review's answer, when its bounded wait ran (a timeout above
+      0) and ended unready other than on a stopped review series: the next step, as the local
+      timeout answer gives it — the wait ended unapproved, a normal outcome (bounded so the session
+      is never stuck); make sure the human has the summary and that an approver approves on the
+      project's review page, then end the turn, and call sdd_lock when they say it is approved or
+      wait again while they review. Absent from every other readiness (the core's, the review
+      page's, a read with timeout 0)
+    optional: true
+methods:
+  - name: stoppedOnChanges
+    signature: 'stoppedOnChanges(): bool'
+    params: []
+    returns: bool
+    description: >-
+      Whether the review series stopped converging while the latest agent review asks for changes
+      (not ready, the series names why it stopped, and the latest agent review's verdict is not
+      approved): only a human can say how to go on then, so a wait answers at once, and a hosted
+      wait that ends there did not run out (its answer carries no next)
+    symbol: seriesStoppedOnChanges
 sourcePath: src/core/reviews.ts
 symbol: LockReadiness
 createdAt: '2026-12-03T16:52:22.728Z'
-updatedAt: '2026-12-21T21:37:40.439Z'
+updatedAt: '2026-12-24T02:14:55.384Z'
