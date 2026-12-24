@@ -238,6 +238,9 @@ A design approved under 6.7.4 stays approved when `wairon upgrade` finds it unch
 - The `callSites` measure counts only call shapes the code model follows; an unannotated `const db = new Database(); db.prepare(...)` undercounts.
 - Hosted transfer uploads are capped at 8 MB, and a reverse proxy's access log records the link tokens.
 - On Windows, the approval notification is listed as coming from PowerShell.
+- Hosted: a reviewer without a web sign-in (no SSO) approves only by locking with their own key (`sdd_host_lock_project`, or `wairon lock` while attached). Approving without locking happens on the project's Review tab.
+- A `signatureFrom` that names a method which itself borrows its signature is accepted on write and reported by validate (`SIGNATURE_SOURCE_CHAINED`), not refused when written.
+- Python code is read at pattern grade: a call the narrative does not name is not reported there, and a contract returning `void` is never compared with what the code returns, in any language.
 
 ## v6.7.4 (from v6.7.3)
 
