@@ -51,7 +51,7 @@ methods:
       - stepNumber: 4
         description: >-
           Refuse: this tree was written by wairon 5, which this release no longer reads; upgrade it
-          with wairon 6 first (`npx wairon@6 upgrade`), then run `wairon upgrade` again
+          with wairon 6 first (`npx @wairon/cli@6 upgrade`), then run `wairon upgrade` again
         type: throw
         error: written by wairon 5
       - stepNumber: 5
@@ -402,4 +402,4 @@ methods:
         outcome: list<string>
 status: complete
 createdAt: '2026-11-20T01:25:12.264Z'
-updatedAt: '2026-12-23T20:20:54.133Z'
+updatedAt: '2026-12-24T19:17:32.666Z'

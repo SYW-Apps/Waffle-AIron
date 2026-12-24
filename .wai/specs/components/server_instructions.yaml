@@ -11,7 +11,12 @@ description: >-
   drifts from them. Pack-contributed instruction blocks are appended after wairon's own text under
   an attributed per-pack heading in pack load order, scoped to the governing profile when the block
   declares one — the hook that lets a platform wrapper ADJUST the default without owning or
-  restating it.
+  restating it. Hosts deliver only the start of a server's instructions (Claude Code keeps 4,096
+  characters; Codex advises that the first 512 stand on their own), so the session briefing is held
+  to 4,096 characters: its first 512 say what wairon is, the first call (sdd_get_status) and where
+  the skills are; wairon's own map always stays; the practices section and pack blocks take what is
+  left in load order, and a part that does not fit is left out and named in a closing notice that
+  points at the wairon-briefing://full resource, which serves the text with no budget.
 subsystem: sdd_skills
 componentType: Orchestrator
 owns: []
@@ -24,4 +29,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-29T10:49:01.675Z'
-updatedAt: '2026-09-17T20:37:03.382Z'
+updatedAt: '2026-12-24T19:39:20.743Z'

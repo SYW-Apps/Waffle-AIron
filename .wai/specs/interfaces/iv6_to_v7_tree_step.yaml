@@ -23,7 +23,7 @@ methods:
       author, without writing anything: the lock record's new format and whether its approval is
       carried (and if not, what moved or could not be compared), the inputs lock replacing the
       externals lock with each path pin it drops, and the packs it records. Refused for a tree still
-      holding wairon 5 forms, naming `npx wairon@6 upgrade`.
+      holding wairon 5 forms, naming `npx @wairon/cli@6 upgrade`.
     signature: 'plan(root: string): StepPlan'
     returns: StepPlan
     params:
@@ -62,4 +62,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-11-20T01:24:43.593Z'
-updatedAt: '2026-11-20T19:41:32.246Z'
+updatedAt: '2026-12-24T19:17:25.391Z'

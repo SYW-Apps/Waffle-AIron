@@ -4994,8 +4994,8 @@ methods:
       - stepNumber: 5
         label: planned
         description: >-
-          view = the tree a plan reads for each Registry: the stored components and contracts, with
-          every fold planned so far applied as the write applies it
+          view = the tree a plan reads for each Registry: the stored components, contracts and
+          implementations, with every fold planned so far applied as the write applies it
         type: local
       - stepNumber: 6
         label: registries
@@ -5022,9 +5022,14 @@ methods:
           hold (the store lives in the Registry's subsystem, so an edge the Registry holds crosses
           no other boundary on the store); its contract implements an abstraction; an implementation
           of it carries bindings, a router or settingBindings, which belong to one component's
-          realization; two of its contracts declare one method name; the store's contracts already
-          declare one of its method names; or the store's settings hold a different setting of one
-          of its setting names — each read, in a plan, from view
+          realization; its implementation names an integration harness (simPath) other than the one
+          the Store's implementation (or another of its own) names, or a default conformance tier or
+          ext data other than the Store's implementation holds (unset counting as a value) — the
+          Store's implementation holds one of each, so folding would drop one unnamed, and the
+          refusal names both for the author to reconcile; two of its contracts declare one method
+          name; the store's contracts already declare one of its method names; or the store's
+          settings hold a different setting of one of its setting names — each read, in a plan, from
+          view
         type: local
       - stepNumber: 8
         label: refusable
@@ -5160,8 +5165,9 @@ methods:
           gone) onto the store's receiving contract and its implementation, each one they do not
           already hold: the lint allows keyed on no moved method, the injected parameters and the
           reaches, and the integration harness (simPath) when the store's implementation names none
-          — loaded through spec_loader.loadInterfaceSpecs and loadImplementationSpecs and saved
-          through spec_loader.saveSpec
+          (step 7 of foldWriteRegistries refused two distinct ones, and a default conformance tier
+          or ext data that differ) — loaded through spec_loader.loadInterfaceSpecs and
+          loadImplementationSpecs and saved through spec_loader.saveSpec
         type: local
       - stepNumber: 4
         label: referrers
@@ -5291,4 +5297,4 @@ lint:
         - 27 steps counted 2026-12-22 after the type read joined the casing voters (step 7)
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-23T23:26:22.734Z'
+updatedAt: '2026-12-24T19:44:18.828Z'

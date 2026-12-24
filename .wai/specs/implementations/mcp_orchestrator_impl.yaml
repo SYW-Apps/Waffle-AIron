@@ -184,26 +184,46 @@ methods:
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: resolveAgentTopology
+      - stepNumber: 3
+        description: >-
+          Append the wairon-briefing://full descriptor: the server instructions with no length
+          budget, which the initialize instructions point at when they leave a part out.
+        type: local
     symbol: listPublishedResources
   - name: readResource
     sourcePath: src/mcp/orchestrator.ts
     narrative:
       - stepNumber: 1
-        description: Route on the resource URI scheme
+        description: The full briefing first
         type: branch
-        condition: resourceId is a wairon-agent:// agent-brief id
+        condition: resourceId is wairon-briefing://full
         onTrueStep: 2
         onFalseStep: 4
       - stepNumber: 2
+        description: Compose the server instructions in full (full asked) via the skills client adapter
+        type: call
+        targetComponent: mcp_skills_adapter
+        targetMethod: buildServerInstructions
+      - stepNumber: 3
+        description: Return them as the resource's content
+        type: return
+        outcome: the full briefing
+      - stepNumber: 4
+        description: Route on the resource URI scheme
+        type: branch
+        condition: resourceId is a wairon-agent:// agent-brief id
+        onTrueStep: 5
+        onFalseStep: 7
+      - stepNumber: 5
         description: Compose that agent's live brief via the core client adapter
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: composeAgentBrief
-      - stepNumber: 3
+      - stepNumber: 6
         description: Render the brief as the resource's markdown content
         type: return
         outcome: agent brief rendered
-      - stepNumber: 4
+      - stepNumber: 7
         description: Read one built-in SDD skill resource via the skills client adapter.
         type: call
         targetComponent: mcp_skills_adapter
@@ -1600,4 +1620,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-24T01:29:41.067Z'
+updatedAt: '2026-12-24T19:44:11.863Z'
