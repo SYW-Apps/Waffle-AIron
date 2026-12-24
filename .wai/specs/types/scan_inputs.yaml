@@ -1,0 +1,22 @@
+kind: value-object
+id: scan_inputs
+name: ScanInputs
+description: >-
+  What a spec scan read: the spec folders it walked (each project's and part's specs folder,
+  wherever its configuration puts it) and the configuration and build-input files beside them, by
+  path.
+status: draft
+subsystem: sdd_core
+fields:
+  - name: dirs
+    type: list<string>
+    description: Every spec folder the scan walked
+    optional: false
+  - name: files
+    type: list<string>
+    description: Each walked root's project configuration, inputs lock and pinned snapshots
+    optional: false
+methods: []
+sourcePath: src/core/specs.ts
+createdAt: '2026-12-24T19:38:33.126Z'
+updatedAt: '2026-12-24T19:38:33.629Z'

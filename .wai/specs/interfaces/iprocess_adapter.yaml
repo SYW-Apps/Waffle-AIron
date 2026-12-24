@@ -5,7 +5,9 @@ description: >-
   and runBytes as its raw bytes, each throwing as execFileSync and execSync do, each writing
   RunOptions.input to the program's standard input when given; start never fails, since what it
   starts is fire-and-forget; startChecked starts the same way but answers whether the program could
-  be started.
+  be started. run, runShell and runBytes mark every open read trace (files_adapter) untraceable,
+  since what the program reads no trace sees, unless RunOptions.readsNoted says the caller noted
+  those reads itself.
 component: process_adapter
 methods:
   - name: run
@@ -80,4 +82,4 @@ methods:
     effect: io
 status: draft
 createdAt: '2026-10-31T23:15:22.584Z'
-updatedAt: '2026-12-19T21:39:38.825Z'
+updatedAt: '2026-12-24T19:37:11.729Z'

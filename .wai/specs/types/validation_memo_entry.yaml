@@ -2,8 +2,9 @@ kind: value-object
 id: validation_memo_entry
 name: ValidationMemoEntry
 description: >-
-  One remembered owner's-gate run: the options it ran with, the fingerprints of what it read, and
-  its result. Trusted only while both fingerprints still match.
+  One remembered gate run: the options it ran with, the fingerprints of what it read, everything
+  else it looked at with that set's fingerprint, and its result. Trusted only while both
+  fingerprints match and its inputs still fingerprint the same.
 fields:
   - name: optionsKey
     type: string
@@ -25,8 +26,18 @@ fields:
     type: ValidationResult
     description: The run's result as it was answered
     optional: false
+  - name: inputs
+    type: read_set
+    description: >-
+      What the run looked at beyond the two fingerprints, by absolute path: each path read or found
+      absent and each folder listed, the spec scan's folders and input files included
+    optional: false
+  - name: inputsFingerprint
+    type: string
+    description: The fingerprint of those inputs when the run read them (content_fingerprint.digestReads)
+    optional: false
 methods: []
 componentClass: validation_memo_cache
 sourcePath: src/core/validation-memo.ts
 createdAt: '2026-11-07T15:06:12.244Z'
-updatedAt: '2026-11-10T19:03:54.386Z'
+updatedAt: '2026-12-24T19:39:51.617Z'

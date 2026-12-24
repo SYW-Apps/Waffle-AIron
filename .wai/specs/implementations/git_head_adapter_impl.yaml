@@ -28,6 +28,17 @@ methods:
     calls:
       - files_adapter.statOrNull
       - files_adapter.readText
+  - name: historyState
+    narrative: []
+    intent: >-
+      Resolve the git folder for the root as head does, and its common folder (the one a worktree's
+      `commondir` names, else itself). Read its HEAD, and in each of the two folders its packed-refs
+      and shallow files and every file under refs/ (listed recursively), and answer them joined as
+      one text, an absent file as empty. No git checkout answers none.
+    calls:
+      - files_adapter.statOrNull
+      - files_adapter.readText
+      - files_adapter.listEntries
 status: complete
 createdAt: '2026-11-10T18:57:20.233Z'
-updatedAt: '2026-12-07T18:27:18.721Z'
+updatedAt: '2026-12-24T19:37:46.533Z'
