@@ -27,7 +27,14 @@ fields:
       With --via: the MCP session running the lock, recorded so the lock reads whether its agent
       review came from that same session.
     optional: true
+  - name: state
+    type: string
+    description: >-
+      --state <id>: the approval identity of the review the human read (`wairon review` prints it);
+      the lock is refused, writing no record, when the design moved since (REVIEW_STATE_MOVED).
+      Local locks only
+    optional: true
 methods: []
 sourcePath: src/commands/lock.ts
 createdAt: '2026-07-24T18:06:34.277Z'
-updatedAt: '2026-12-03T20:01:53.338Z'
+updatedAt: '2026-12-24T22:16:28.971Z'

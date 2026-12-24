@@ -886,12 +886,14 @@ methods:
         targetMethod: renewFamily
       - stepNumber: 15
         description: >-
-          At the project's own root, so the receipt reports the approval each project now holds
-          instead of assuming one: no answer is absent, any spec added, changed or removed is stale,
-          an unreadable record is stale too, else current
+          At the project's own root, read the lock record that came back and compare its identity
+          with the request's identity reader's answer there — design and policy, as lock-check
+          compares them — so the receipt reports the approval each project now holds instead of
+          assuming one: none is absent, an unreadable or another identity is stale, the same is
+          current
         type: call
         targetComponent: approval_comparison
-        targetMethod: diffAgainstApproval
+        targetMethod: approvalRecord
       - stepNumber: 16
         description: >-
           Log a reset entry at the project's own root (bound for the call, then restored): the
@@ -1025,4 +1027,4 @@ methods:
         outcome: renewed
 status: complete
 createdAt: '2026-12-19T23:55:55.909Z'
-updatedAt: '2026-12-24T20:06:06.998Z'
+updatedAt: '2026-12-24T22:21:03.056Z'

@@ -26,6 +26,7 @@ dependsOn:
   - project_repository
   - host_core_adapter
   - hosted_promotion
+  - host_validator_adapter
 status: complete
 createdAt: '2026-12-20T00:05:12.732Z'
-updatedAt: '2026-12-22T01:36:54.511Z'
+updatedAt: '2026-12-24T22:21:18.778Z'

@@ -132,11 +132,18 @@ methods:
       Lock the ATTACHED hosted project's tree. The instance refuses until the design is approved on
       the project's review page: that refusal, naming what is missing, is reported as such - never
       as a completed lock.
-    signature: 'lockAttached(target: remote_target): async string'
+    signature: 'lockAttached(target: remote_target, agent?: string): async string'
     returns: async string
     params:
       - name: target
         type: remote_target
+      - name: agent
+        type: string
+        description: >-
+          The label of the agent running the lock (sdd_lock's --via): the instance runs it as that
+          agent's lock, requiring the approval its hosted settings ask for and recording the label
+          as lockedVia; none for the human's own lock
+        optional: true
   - name: storeCredential
     description: >-
       Store a bearer credential for a hosted instance on this machine, after verifying the instance
@@ -284,4 +291,4 @@ methods:
     signatureFrom: cli_remote_adapter.resetRemoteDev
 status: complete
 createdAt: '2026-08-12T18:31:56.292Z'
-updatedAt: '2026-12-24T20:22:57.788Z'
+updatedAt: '2026-12-24T22:16:59.751Z'

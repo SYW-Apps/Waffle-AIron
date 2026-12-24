@@ -313,9 +313,10 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Lock the attached project on the instance, carrying a refusal back as such: the instance
-          refuses until the design is approved on the project's review page, and the refusal names
-          what is missing.
+          Lock the attached project on the instance, carrying a refusal back as such — as the agent
+          when one runs it, so the agent's lock is recorded as the agent's: the instance refuses
+          until the design is approved on the project's review page, and the refusal names what is
+          missing.
         type: call
         targetComponent: cli_remote_adapter
         targetMethod: lockRemoteProject
@@ -448,4 +449,4 @@ methods:
         targetMethod: resetRemoteDev
 status: complete
 createdAt: '2026-08-12T18:32:48.928Z'
-updatedAt: '2026-12-24T20:23:28.683Z'
+updatedAt: '2026-12-24T22:19:00.788Z'

@@ -139,11 +139,18 @@ methods:
       - stepNumber: 2
         description: 'The reset runs holding the locks: a failure releases them'
         type: try
-        endStep: 3
+        endStep: 4
         catches:
           - error: any failure
-            step: 6
+            step: 7
       - stepNumber: 3
+        description: >-
+          Hand the reset the validator's approval identity as its identity reader: a written reset
+          judges each restored lock record against the design and policy as they now stand
+        type: register
+        targetComponent: host_validator_adapter
+        targetMethod: computeApprovalId
+      - stepNumber: 4
         description: >-
           Reset dev through the core's dev history, the request's members set to the authorized
           members' project ids: every project of the family written or none (a dry run writes
@@ -151,22 +158,22 @@ methods:
         type: call
         targetComponent: host_core_adapter
         targetMethod: resetDev
-      - stepNumber: 4
+      - stepNumber: 5
         description: Release every tree write lock taken, the last first
         type: call
         targetComponent: hosted_promotion
         targetMethod: release
-      - stepNumber: 5
+      - stepNumber: 6
         description: Answer the ResetOutcome
         type: return
         outcome: ResetOutcome
-      - stepNumber: 6
+      - stepNumber: 7
         label: release
         description: On a failure, release every tree write lock taken, the last first
         type: call
         targetComponent: hosted_promotion
         targetMethod: release
-      - stepNumber: 7
+      - stepNumber: 8
         description: Re-raise the failure as it was
         type: throw
         error: the failure the reset raised
@@ -235,4 +242,4 @@ methods:
         error: the failure the locking raised
 status: complete
 createdAt: '2026-12-20T00:05:55.686Z'
-updatedAt: '2026-12-20T12:18:22.567Z'
+updatedAt: '2026-12-24T22:21:26.063Z'
