@@ -7,7 +7,10 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { invalidateSpecCache } from '../../src/core/specs.js';
 import { loadProjectExtensions } from '../../src/core/extensions.js';
 import { execFileSync } from 'child_process';
-import { buildServerInstructions, INSTRUCTIONS_BUDGET, SELF_CONTAINED_HEAD, FULL_BRIEFING_URI } from '../../src/core/instructions.js';
+import { buildServerInstructions, INSTRUCTIONS_BUDGET, FULL_BRIEFING_URI } from '../../src/core/instructions.js';
+
+/** How much of the briefing must stand on its own (Codex's guidance). */
+const SELF_CONTAINED_HEAD = 512;
 import { createMcpServer } from '../../src/mcp/server.js';
 import { createScopedServer } from '../../src/server/adapters/mcp.js';
 
@@ -204,6 +207,54 @@ describe('the briefing fits what hosts deliver (4,096 characters)', () => {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
   }, 180_000);
+
+  /** A pack publishing `count` skills, with an instructions block, and a second pack with a block. */
+  function skillPacks(count: number) {
+    const proj = createTempProject({ packs: ['.wai/packs/skillful', '.wai/packs/tail.yaml'] });
+    const entries = Array.from({ length: count }, (_, i) => `  - id: skill-${i}\n    source: skills/skill-${i}/SKILL.md\n`).join('');
+    proj.writeFile('.wai/packs/skillful/pack.yaml', `name: skillful\nversion: 1.0.0\ninstructions: Skillful pack delta.\nskills:\n${entries}`);
+    for (let i = 0; i < count; i++) {
+      proj.writeFile(`.wai/packs/skillful/skills/skill-${i}/SKILL.md`, `---\nname: Skill ${i}\ndescription: Platform guidance number ${i} for implementing components on the skillful platform. Use when building.\n---\nbody`);
+    }
+    proj.writeFile('.wai/packs/tail.yaml', 'name: tail\ninstructions: Tail pack delta.\n');
+    return proj;
+  }
+
+  for (const count of [7, 14, 50]) {
+    it(`holds the budget with ${count} pack skills, the notice inside it, wairon's own pointers kept`, () => {
+      const proj = skillPacks(count);
+      proj.activate();
+      try {
+        const text = buildServerInstructions();
+        expect(text.length).toBeLessThanOrEqual(INSTRUCTIONS_BUDGET);
+        for (const id of ['sdd-architect', 'sdd-auditor', 'sdd-delegate', 'sdd-implement', 'sdd-narrative', 'sdd-review']) {
+          expect(text).toContain(`wairon-skill://${id}`);
+        }
+        // Pack skills are pointed at while they fit, in order, under their own heading.
+        expect(text).toContain('## Pack skills (MCP resources)');
+        expect(text).toContain('wairon-skill://skillful-skill-0`');
+        const full = buildServerInstructions(true);
+        expect(full).toContain(`wairon-skill://skillful-skill-${count - 1}\``);
+        if (text !== full) {
+          // What was left out is named, and the notice ends the briefing whole.
+          expect(text.trimEnd().endsWith(`\`${FULL_BRIEFING_URI}\`.`)).toBe(true);
+          expect(text).toContain('## Not shown here');
+        }
+      } finally { proj.cleanup(); }
+    });
+  }
+
+  it('with 50 pack skills, counts the pointers it leaves out rather than naming each', () => {
+    const proj = skillPacks(50);
+    proj.activate();
+    try {
+      const text = buildServerInstructions();
+      expect(text).not.toContain('wairon-skill://skillful-skill-49`');
+      const notice = text.slice(text.indexOf('## Not shown here'));
+      expect(notice).toMatch(/\d+ pack skill pointers \(resources\/list lists every skill\)/);
+      expect(notice.length).toBeLessThan(400);
+    } finally { proj.cleanup(); }
+  });
 
   it('pack blocks take what is left in load order; one that does not fit is named, and the full text is served', async () => {
     const big = 'A long platform delta. '.repeat(120); // ~2,760 characters

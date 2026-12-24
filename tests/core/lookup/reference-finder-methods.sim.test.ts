@@ -54,6 +54,19 @@ describe('sim: reference_finder.collect judges each declared call by its own met
     expect(codeIn(refs, 'src/billing.ts')).toEqual([expect.objectContaining({ agreement: 'confirmed', fromMember: 'issue', line: 4 })]);
   });
 
+  it('a call in a helper two methods share is a call of each: the undeclaring one is shown observed-only beside the confirmed one', () => {
+    fixture.edit('src/billing.ts', "import { record } from './ledger.js';\n\nfunction persist(invoice: string): void {\n  record(invoice);\n}\n\nexport function issue(invoice: string): void {\n  persist(invoice);\n}\n\nexport function preview(invoice: string): void {\n  persist(invoice);\n}\n");
+    reload();
+    const refs = collect('ledger.record').references;
+    expect(declared(refs, 'billing_impl', 'issue')).toMatchObject({ agreement: 'confirmed' });
+    const code = codeIn(refs, 'src/billing.ts');
+    expect(code).toHaveLength(2);
+    expect(code).toEqual(expect.arrayContaining([
+      expect.objectContaining({ agreement: 'confirmed', fromMember: 'issue', line: 4 }),
+      expect.objectContaining({ agreement: 'observed-only', fromMember: 'preview', line: 4 }),
+    ]));
+  });
+
   it('a call no modelled method makes (top-level code) is unjudged, with its file as the evidence, and confirms nothing', () => {
     fixture.edit('src/billing.ts', "import { record } from './ledger.js';\n\nrecord('boot');\n\nexport function issue(invoice: string): void {\n  void invoice;\n}\n\nexport function preview(invoice: string): void {\n  void invoice;\n}\n");
     reload();

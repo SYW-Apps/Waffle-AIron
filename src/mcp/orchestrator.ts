@@ -15,6 +15,7 @@ import { notices } from '../io/index.js';
 import { loadProjectConfig, recordAgentReview, lockReadiness, composeAgentBrief, resolveAgentTopology, summarizeReview, findingBlocks } from './adapters/core.js';
 import { validateFamily, listRules } from './adapters/validator.js';
 import { listResources, readResource, buildServerInstructions } from './adapters/skills.js';
+import { FULL_BRIEFING_URI } from '../models/pack-instructions.js';
 import { runAgentLock, type AgentLockResult, type LockRunner } from './agent-lock.js';
 import { SKILL_RESOURCE_MIME, SERVER_SESSION_ID, structured, errText, errMessage, currentApprovalId, type ToolExtra } from './server-shared.js';
 
@@ -305,13 +306,11 @@ function skillIdFromResourceUri(uri: string): string {
 const AGENT_BRIEF_SCHEME = 'wairon-agent://';
 
 /**
- * The full server briefing: the initialize instructions are held to what hosts
- * deliver (about 4,096 characters), and the part the budget leaves out is
- * named there with this URI. Spelled as core/instructions.ts names it.
+ * The full server briefing's resource: the initialize instructions are held to
+ * what hosts deliver (about 4,096 characters), and the part the budget leaves
+ * out is named there with FULL_BRIEFING_URI, spelled once in
+ * models/pack-instructions.ts for the composer and this listing alike.
  */
-const FULL_BRIEFING_URI = 'wairon-briefing://full';
-
-/** The full-briefing resource's descriptor. */
 const FULL_BRIEFING_RESOURCE = {
   uri: FULL_BRIEFING_URI,
   name: 'wairon briefing (full)',
