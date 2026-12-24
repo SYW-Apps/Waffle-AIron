@@ -208,7 +208,13 @@ methods:
           until the tool's timeout elapses, with the caller's session (their token id or session
           id); while it waits and the human holds the next step, the lifecycle raises one review
           notice (inbox and webhook); the readiness answered names what is still missing when it did
-          not become ready
+          not become ready. A wait that ran (a timeout above 0) and ended unready, other than on a
+          stopped series, is answered as the readiness with a `next` sentence beside it, the
+          readiness itself keeping its shape for its other callers: the wait ended unapproved, a
+          normal outcome (bounded, at most 300 seconds hosted, so the session is never stuck); make
+          sure the human has the summary and that an approver approves on the project's review page,
+          then end the turn; call sdd_lock when they say it is approved, or wait again while they
+          review
         type: call
         targetComponent: project_lifecycle_orchestrator
         targetMethod: readiness
@@ -1004,4 +1010,4 @@ lint:
           sdd_host_import_tree's inline-or-link choice)
 status: complete
 createdAt: '2026-07-04T12:54:20.000Z'
-updatedAt: '2026-12-23T21:56:25.111Z'
+updatedAt: '2026-12-24T02:04:17.024Z'

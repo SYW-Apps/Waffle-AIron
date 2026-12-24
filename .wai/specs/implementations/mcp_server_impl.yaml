@@ -353,6 +353,7 @@ lint:
         - mcp_configuration_orchestrator.reviseMember
         - mcp_validator_adapter.stageVersions
         - mcp_orchestrator.promoteStage
+        - mcp_core_adapter.hostedRoutes
       reason: >-
         create is the tool registry: these calls are made by the tool handlers it registers, each
         the tool's own behaviour run when an assistant calls that tool, not calls create makes. Its
@@ -370,4 +371,4 @@ lint:
           call (e.g. :4885 sdd_use_practices, :4954 sdd_review).
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-20T12:36:29.535Z'
+updatedAt: '2026-12-24T01:33:12.129Z'

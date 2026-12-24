@@ -66,12 +66,16 @@ export {
   approveDesign,
   recordAgentReview,
   lockReadiness,
+  // host_core_adapter.hostedRoutes: the hosted wording of the readiness and the lock refusal.
+  hostedRoutes,
   changedSinceReview,
   // approval_portal.ruleFindings: a human's rulings on findings of the agent review (the hosted
   // project page names the principal and the hosted settings; the local dev page neither).
   ruleFindings,
   // design_review.summary and review_report.fromInput: the hosted sdd_review reads the report and answers the summary.
   summarizeReview,
+  // lock_readiness.stoppedOnChanges: whether a wait ended on a stopped review series.
+  seriesStoppedOnChanges,
   reviewReportFromInput,
   // review_report.blocking: which findings of the hosted sdd_review's answer block under the gate.
   blockingFindings,

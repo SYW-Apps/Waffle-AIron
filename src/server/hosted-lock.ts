@@ -239,31 +239,19 @@ export function requireApproval(cfg: HostConfig, projectId: string, session?: st
   const root = boundLifecycleRoot(cfg, projectId);
   // Step 4: the readiness of that identity under those settings.
   const readiness = runWithProjectRoot(root, () => hostCore.lockReadiness(stateId, session, root, settings));
-  // Steps 5-6: not approved as the settings require.
+  // Steps 5-7: not approved as the settings require, each missing piece in its hosted form.
   if (!readiness.ready) {
     throw new LockRefusedError(
       `the design is not approved for the lock (approver ${settings.approver}, agent review ${settings.agentReview ? 'on' : 'off'}): `
-        + `${readiness.missing.map(hostedGuidance).join(' ')} Nothing was written.`,
+        + `${readiness.missing.map(hostCore.hostedRoutes).join(' ')} Nothing was written.`,
     );
   }
-  // Step 7: the approver the record names.
+  // Step 8: the approver the record names.
   const approver: ApproverIdentity = settings.approver === 'human' && readiness.approval
     ? readiness.approval.reviewer
     : { id: agent !== undefined && agent !== '' ? agent : 'agent', source: 'agent' };
-  // Step 8.
+  // Step 9.
   return { identity: stateId, approver };
-}
-
-/**
- * The core names the local ways to approve (the CLI and the dev page); on the
- * hosted server a design is approved on the project's review page, or by an
- * approver who locks it themselves.
- */
-function hostedGuidance(missing: string): string {
-  return missing.replace(
-    /approve it with `wairon review approve`.*$/,
-    "an approver approves it on the project's review page, or locks it themselves.",
-  );
 }
 
 /**

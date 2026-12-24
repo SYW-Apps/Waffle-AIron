@@ -671,24 +671,33 @@ methods:
         targetComponent: host_core_adapter
         targetMethod: lockReadiness
       - stepNumber: 11
+        description: >-
+          Write each missing piece and the locked line of that readiness in its hosted form, through
+          the mapping the hosted status uses too: the core names the local CLI and the dev page; on
+          the hosted server a design is approved, its findings ignored and its settings changed on
+          the project's review page, and an approver's own lock is their approval
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: hostedRoutes
+      - stepNumber: 12
         description: Read the component specs, to map a changed component file to its component
         type: call
         targetComponent: host_core_adapter
         targetMethod: loadComponentSpecs
-      - stepNumber: 12
+      - stepNumber: 13
         description: >-
           Read the implementation specs, to map a changed contract or implementation file to the
           component it belongs to
         type: call
         targetComponent: host_core_adapter
         targetMethod: loadImplementationSpecs
-      - stepNumber: 13
+      - stepNumber: 14
         description: >-
           Map each changed or added spec path to the component it belongs to (the component's own
           file, its contract's, its implementation's), in the nested and the flat layout alike, for
           the canvas to mark
         type: local
-      - stepNumber: 14
+      - stepNumber: 15
         description: >-
           Answer the review state, with the digest of each added or changed spec (keyed as the diff
           names it), naming no member (a member is a record of its own on a hosted instance)
@@ -746,6 +755,9 @@ methods:
         type: call
         targetComponent: host_core_adapter
         targetMethod: approveDesign
+        catches:
+          - error: REVIEW_FINDINGS_OPEN
+            step: 18
       - stepNumber: 9
         description: Settle the project's review notices without letting a failure fail the approval
         type: try
@@ -792,6 +804,20 @@ methods:
         description: Return the recorded approval
         type: return
         outcome: the design review recording the approval
+      - stepNumber: 18
+        description: >-
+          The core refused the approval because an agent finding blocks it, naming the local CLI's
+          way to ignore a finding (`wairon review ignore`): write the refusal's text in its hosted
+          form, the reviewer ignoring it on the project's review page
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: hostedRoutes
+      - stepNumber: 19
+        description: >-
+          Refuse the approval with the same error and code, its text in its hosted form; nothing was
+          recorded
+        type: throw
+        error: 'REVIEW_FINDINGS_OPEN: <the refusal, in its hosted form>'
   - name: recordAgentReview
     narrative:
       - stepNumber: 1
@@ -1075,7 +1101,7 @@ methods:
           the design is not ready, its series has not stopped on changes, and the timeout has not
           elapsed
         loopKind: doWhile
-        endStep: 16
+        endStep: 17
       - stepNumber: 7
         description: Wait a short interval (not on the first pass)
         type: local
@@ -1100,6 +1126,15 @@ methods:
         targetMethod: lockReadiness
       - stepNumber: 11
         description: >-
+          Write each missing piece and the locked line of that readiness in its hosted form, through
+          the mapping the hosted status uses too: the core names the local CLI and the dev page; on
+          the hosted server a design is approved, its findings ignored and its settings changed on
+          the project's review page, and an approver's own lock is their approval
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: hostedRoutes
+      - stepNumber: 12
+        description: >-
           Does the call wait (a timeout above 0), and is its notice still open? A call's notice is
           done once a raise answered a notice (a new one, or one kept earlier) or failed: a raise
           that answered none (nothing waits for a human yet, say while the agent review is still
@@ -1108,15 +1143,15 @@ methods:
           diagnostic per call, never one per poll
         type: branch
         condition: the call waits and its notice is still open
-        onFalseStep: 16
-      - stepNumber: 12
+        onFalseStep: 17
+      - stepNumber: 13
         description: Raise the notice without letting a failure fail the wait
         type: try
-        endStep: 14
+        endStep: 15
         catches:
           - error: notice failure
-            step: 15
-      - stepNumber: 13
+            step: 16
+      - stepNumber: 14
         description: >-
           Raise the review notice the readiness calls for (the human's approval the one piece
           missing, or a stopped series), with the caller and, as the agent label, the caller's token
@@ -1126,22 +1161,22 @@ methods:
         type: call
         targetComponent: review_notice_orchestrator
         targetMethod: raise
-      - stepNumber: 14
+      - stepNumber: 15
         description: 'Raised (or none called for): continue to the end of this pass and skip the failure handler'
         type: jump
-        toStep: 16
-      - stepNumber: 15
+        toStep: 17
+      - stepNumber: 16
         description: >-
           Record the notice failure as a server diagnostic; the wait goes on and answers the
           readiness as ever
         type: local
-      - stepNumber: 16
+      - stepNumber: 17
         label: pass-end
         description: >-
           End of this pass: the loop's condition decides whether to read again (a notice already
           raised skips to here, keeping the wait going)
         type: local
-      - stepNumber: 17
+      - stepNumber: 18
         description: >-
           Return the latest readiness: ready, or naming what is still missing when the timeout
           elapsed first or the review series stopped
@@ -1924,4 +1959,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-12-21T23:51:07.793Z'
+updatedAt: '2026-12-24T02:04:14.586Z'

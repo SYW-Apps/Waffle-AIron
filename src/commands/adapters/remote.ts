@@ -193,8 +193,8 @@ export async function getRemoteStatus(target: RemoteTarget, subsystem?: string):
 
 /** cli_remote_adapter.lockRemoteProject — sdd_host_lock_project on the bound tree. */
 export async function lockRemoteProject(target: RemoteTarget): Promise<string> {
-  // Step 1: call the hosted lock. An approval-gated instance answers that a
-  // REQUEST was created — returned verbatim, never reshaped into a success.
+  // Step 1: call the hosted lock. A design not approved on its review page yet is
+  // refused, naming what is missing — surfaced verbatim, never reshaped into a success.
   const outcome = (await callTool(target, 'sdd_host_lock_project', {})) as
     | { status?: string; summary?: string }
     | string;

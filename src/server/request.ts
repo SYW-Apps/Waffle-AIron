@@ -37,6 +37,7 @@ import {
   importStageVersion,
 } from './projectlifecycle.js';
 import type { CheckpointAction } from '../models/history.js';
+import type { LockReadiness } from '../core/index.js';
 import * as projectops from './projectops.js';
 import {
   listReachableProjectsForMcp,
@@ -674,8 +675,13 @@ export async function dispatchProjectLifecycleTool(
         break;
       case 'sdd_await_review':
         // Waits until the lock may run for the BOUND record's design as it stands, or the timeout
-        // elapses; the readiness names what is still missing.
-        value = await readiness(cfg, credential, projectId, undefined, Number(args.timeoutSeconds ?? 300));
+        // elapses; the readiness names what is still missing. A wait that ran out unready answers the
+        // readiness with the next step beside it (the readiness itself keeps its shape for its other callers).
+        {
+          const waited = Number(args.timeoutSeconds ?? 300);
+          const ready = await readiness(cfg, credential, projectId, undefined, waited);
+          value = waitEndedUnready(ready, waited) ? { ...ready, next: HOSTED_WAIT_ENDED } : ready;
+        }
         break;
       case 'sdd_host_await_approval':
         // Long-poll for a decision on the caller's own approval request.
@@ -884,6 +890,20 @@ export async function dispatchProjectLifecycleTool(
     result = toolErrorResult(err);
   }
   return { jsonrpc: '2.0', id, result };
+}
+
+/**
+ * What a hosted sdd_await_review that ran out unready tells the agent, as the local timeout answer
+ * does (mcp_orchestrator awaitReview), worded for the hosted server: the wait is bounded so a session
+ * nobody watches is never stuck, and the next step is the human's.
+ */
+const HOSTED_WAIT_ENDED = 'Not approved yet: the wait ended unapproved, which is a normal outcome — it is bounded (at most 300 seconds on a hosted project) so this session is never stuck. '
+  + "Now make sure the human has your summary — what changed and what to look at — and that an approver approves it on the project's review page (`missing` names each piece still owed), then end your turn. "
+  + 'When they say it is approved, call sdd_lock. To keep waiting while they review, call sdd_await_review again.';
+
+/** Whether a hosted wait ran (a timeout above 0) and ended unready, other than on a stopped review series (answered at once: the human decides). */
+function waitEndedUnready(readiness: LockReadiness, waited: number): boolean {
+  return !readiness.ready && waited > 0 && !hostCore.seriesStoppedOnChanges(readiness);
 }
 
 /** The action sdd_checkpoint names: take, list or remove; anything else, or none, is a malformed call. */

@@ -122,8 +122,15 @@ methods:
         type: branch
         condition: the readiness is not ready
         onTrueStep: 6
-        onFalseStep: 7
+        onFalseStep: 8
       - stepNumber: 6
+        description: >-
+          Write each missing piece the readiness lists in its hosted form, through the mapping the
+          hosted status and readiness use too (the project's review page, an approver's own lock)
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: hostedRoutes
+      - stepNumber: 7
         description: >-
           Refuse, executing nothing and writing no record: the error names each missing piece the
           readiness lists with how to supply it (for example: a review approval is needed: an
@@ -132,13 +139,13 @@ methods:
           gate blocks: fix it and re-review, or an approver ignores it on the review page)
         type: throw
         error: 'the design is not approved for the lock: <each missing piece of the readiness>'
-      - stepNumber: 7
+      - stepNumber: 8
         description: >-
           Name the approver the lock record carries: the human whose approval of this identity the
           readiness found (readiness.approval.reviewer, source hosted) under approver human; under
           approver agent, the agent's own label with source agent (the lock then reads unratified)
         type: local
-      - stepNumber: 8
+      - stepNumber: 9
         description: Answer the captured identity and that approver
         type: return
         outcome: HostedLockApproval
@@ -384,4 +391,4 @@ methods:
         error: the failure certify raised
 status: complete
 createdAt: '2026-11-20T00:38:27.765Z'
-updatedAt: '2026-12-21T00:18:27.755Z'
+updatedAt: '2026-12-24T01:29:46.613Z'

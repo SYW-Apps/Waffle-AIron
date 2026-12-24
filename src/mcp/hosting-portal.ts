@@ -30,7 +30,7 @@ export function advertiseHostedTools(server: McpServer, options: McpServerOption
       errText('This hosted tool is dispatched by the hosting data plane before reaching the MCP server; it is unavailable outside a hosted request.');
 
     reg<Record<string, never>>(server, 'sdd_host_lock_project', {
-      description: 'Hosted project lifecycle (execute-primary): LOCK the bound project (validate-as-complete gate + commit-scoped lock record). A lock is the project\'s approval: it executes directly when your approval:decide over the project is yes and returns the completed outcome; when you may write the project but not approve it, a pending approval request is created instead for someone holding approval:decide (await it with sdd_host_await_approval).',
+      description: 'Hosted project lifecycle (execute-primary): LOCK the bound project (validate-as-complete gate + commit-scoped lock record). The lock is an action, never a request: when your approval:decide over the project is yes, your lock is your approval and returns the completed outcome; when you may write the project but not approve it, it locks once the design is approved as the project\'s approval settings require (an approver approves it on the project\'s Review tab), and until then it is refused, naming what is missing and writing nothing.',
       inputSchema: {},
     }, hostedStub);
     reg<{ id: string; ownerUnitId: string }>(server, 'sdd_host_initialize_project', {
@@ -64,7 +64,7 @@ export function advertiseHostedTools(server: McpServer, options: McpServerOption
       },
     }, hostedStub);
     reg<{ requestId: string; reason?: string }>(server, 'sdd_host_withdraw_request', {
-      description: 'Hosted project lifecycle: WITHDRAW one of YOUR approval requests while it is still pending (for example a lock requested about a tree you then changed). The request becomes cancelled and is never decided or executed; only its requester may withdraw it, and a request already decided, completed or expired is refused. Ask again for a fresh one.',
+      description: 'Hosted project lifecycle: WITHDRAW one of YOUR approval requests while it is still pending (for example a project creation you no longer need). The request becomes cancelled and is never decided or executed; only its requester may withdraw it, and a request already decided, completed or expired is refused. Ask again for a fresh one.',
       inputSchema: {
         requestId: z.string(),
         reason: z.string().optional().describe('Why you withdraw it; recorded on the cancelled request'),

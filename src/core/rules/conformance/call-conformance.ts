@@ -885,11 +885,11 @@ export const callConformanceRule: SddRule = {
       const wholeTableHint = table.size > 0 && [...unnarrated.keys()].every(ref => table.has(ref))
         ? ` These calls are all bindings of the dispatch table of "${component.id}" itself: the table can be declared in one step, \`{ type: dispatch, targetComponent: ${component.id}, capability: "*" }\`, rather than a step per route.`
         : '';
-      const detail = implMethod.narrative.length > 0 ? 'its narrative' : 'its declared calls';
+      const detail = implMethod.narrative.length > 0 ? 'its narrative names' : 'its declared calls name';
       ctx.addIssue(
         'warning',
         'UNNARRATED_CALL',
-        `Method "${implMethod.name}" in implementation "${impl.id}": ${detail} name what it calls, but the function "${fnSymbol}" in "${sourceFile}" `
+        `Method "${implMethod.name}" in implementation "${impl.id}": ${detail} what it calls, but the function "${fnSymbol}" in "${sourceFile}" `
         + `calls ${unnarrated.size} method(s) of other components that no narrative step or declared call names — `
         + `${[...unnarrated].map(([ref, written]) => `${ref} (${written})`).join('; ')}. A written narrative is read as the `
         + 'whole list of what the method calls — by every brief, every review and the reach checks — so a call missing from it is '

@@ -414,6 +414,22 @@ export interface LockReadiness {
    * neither ready nor missing.
    */
   locked?: string;
+  /**
+   * Set only on the hosted sdd_await_review's answer when its bounded wait ran and
+   * ended unready (not on a stopped series): the next step, as the local timeout
+   * answer gives it. The core never sets it.
+   */
+  next?: string;
+}
+
+/**
+ * lock_readiness.stoppedOnChanges: whether the review series stopped converging while
+ * the latest agent review asks for changes — only a human can say how to go on then,
+ * so a wait answers at once, and a hosted wait that ends there did not run out.
+ */
+export function seriesStoppedOnChanges(readiness: LockReadiness): boolean {
+  return !readiness.ready && readiness.series?.stopped !== undefined
+    && readiness.lastAgentReview !== undefined && readiness.lastAgentReview.verdict !== 'approved';
 }
 
 /**

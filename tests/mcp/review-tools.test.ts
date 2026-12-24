@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach, beforeEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -8,7 +8,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { setProjectRoot } from '../../src/utils/fs.js';
 import { saveSystemSpec, saveSpec, saveComponentSpec, updateSpec, invalidateSpecCache } from '../../src/core/specs.js';
 import { createMcpServer } from '../../src/mcp/server.js';
-import { awaitReview, lockDesign } from '../../src/mcp/orchestrator.js';
+import { AWAIT_REVIEW_DEFAULT_SECONDS, AWAIT_REVIEW_MAX_SECONDS, awaitReview, lockDesign } from '../../src/mcp/orchestrator.js';
 import { runAgentLock, stripAnsi } from '../../src/mcp/agent-lock.js';
 import { computeApprovalId } from '../../src/core/validation.js';
 import { captureApprovedSpecs } from '../../src/core/approval.js';
@@ -357,6 +357,36 @@ describe('approval tools', () => {
       expect(answer.isError ?? false).toBe(false);
       expect(textOf(answer)).toContain('not ready to lock');
       expect(dataOf<{ ready: boolean }>(answer).ready).toBe(false);
+    });
+
+    it('a wait that ends unapproved is a normal outcome: it says what to tell the human, to end the turn, and to lock once approved', async () => {
+      root = project();
+      const started = Date.now();
+      const answer = await awaitReview(1, 'sess', {}, { pollMs: 50, progressMs: 10_000 });
+      expect(Date.now() - started).toBeLessThan(5000);
+      expect(answer.isError ?? false).toBe(false);
+      const text = textOf(answer);
+      expect(text).toContain('Not approved yet: the design is not ready to lock (waited 1 seconds)');
+      expect(text).toContain('is a normal outcome');
+      expect(text).toContain('then end your turn');
+      expect(text).toContain('call sdd_lock');
+      expect(text).toContain('No human has approved this design');
+      expect(dataOf<{ ready: boolean }>(answer).ready).toBe(false);
+    });
+
+    it('bounds the wait: a longer timeout is cut to the cap, and the answer says so', async () => {
+      expect(AWAIT_REVIEW_DEFAULT_SECONDS).toBe(300);
+      expect(AWAIT_REVIEW_MAX_SECONDS).toBe(1800);
+      root = project();
+      vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] });
+      try {
+        const pending = awaitReview(100_000, 'sess', {}, { pollMs: 60_000, progressMs: 10 * 60_000 });
+        await vi.advanceTimersByTimeAsync((AWAIT_REVIEW_MAX_SECONDS + 120) * 1000);
+        const text = textOf(await pending);
+        expect(text).toContain(`waited ${AWAIT_REVIEW_MAX_SECONDS} seconds (100000 were asked; one call waits at most ${AWAIT_REVIEW_MAX_SECONDS})`);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('answers ready once the human approves the design as it stands', async () => {

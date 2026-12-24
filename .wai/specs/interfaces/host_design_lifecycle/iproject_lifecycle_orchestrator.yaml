@@ -275,7 +275,9 @@ methods:
         optional: true
       - name: timeoutSeconds
         type: int
-        description: How long to wait for the design to become ready; none reads once
+        description: >-
+          How long to wait for the design to become ready, in seconds, at most 300 (a longer one is
+          cut to 300); none reads once
         optional: true
     effect: read
   - name: cloneProject
@@ -577,4 +579,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-16T00:08:59.412Z'
-updatedAt: '2026-12-23T22:04:15.197Z'
+updatedAt: '2026-12-24T01:56:42.293Z'
