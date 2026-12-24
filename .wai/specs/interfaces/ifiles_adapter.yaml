@@ -5,8 +5,10 @@ description: >-
   fs call it wraps: it throws where that call throws, and says in its description where it does not
   (an absent path that is no error). While a read trace is open, every reading call (exists,
   readText, readBytes, list, listEntries, stat, statOrNull, lstat, realPath, realPathNative,
-  readLink, openForRead) notes its path in it, before it acts and whether or not the path exists, so
-  a caller that remembers a result computed from files knows every input it read.
+  readLink, openForRead) notes its path in it before it acts, whether or not the path exists, with
+  what the path is at that moment (its identity, a folder listed with its entries), so a caller that
+  remembers a result computed from files knows every input it read and can tell one written while it
+  ran.
 component: files_adapter
 methods:
   - name: exists
@@ -399,6 +401,17 @@ methods:
       - name: reason
         type: string
     effect: io
+  - name: movedSince
+    description: >-
+      The first path of a trace that is no longer what it was when the traced computation first
+      looked at it — a file written, created or removed, a folder that gained or lost an entry — or
+      none when everything stands. What tells a result computed from inputs that moved while it ran.
+    signature: 'movedSince(trace: read_trace): string?'
+    returns: string?
+    params:
+      - name: trace
+        type: read_trace
+    effect: io
 status: draft
 createdAt: '2026-10-31T23:15:13.122Z'
-updatedAt: '2026-12-24T19:37:04.424Z'
+updatedAt: '2026-12-24T22:31:30.967Z'

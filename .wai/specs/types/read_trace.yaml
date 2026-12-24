@@ -2,18 +2,24 @@ kind: value-object
 id: read_trace
 name: ReadTrace
 description: >-
-  What one traced computation looked at: each path a read, a stat or an existence check named, each
-  folder it listed, and whether it ran a program whose reads no trace sees.
+  What one traced computation looked at: each path a read, a stat or an existence check named and
+  each folder it listed, each as it was when the computation first looked at it, and whether it ran
+  a program whose reads no trace sees.
 status: draft
 subsystem: sdd_io
 fields:
   - name: paths
-    type: set<string>
-    description: Absolute paths a read, a stat or an existence check named (absent ones included)
+    type: map<string, string>
+    description: >-
+      Each absolute path a read, a stat or an existence check named (absent ones included), with its
+      identity (absent, or its inode, size, modification and change times) taken just before the
+      first such call
     optional: false
   - name: listed
-    type: set<string>
-    description: Absolute paths of the folders it listed
+    type: map<string, string>
+    description: >-
+      Each absolute folder path it listed, with its entries (the names sorted, a folder's marked)
+      taken just before the first listing
     optional: false
   - name: untraceable
     type: string
@@ -22,4 +28,4 @@ fields:
 methods: []
 sourcePath: src/io/files.ts
 createdAt: '2026-12-24T19:37:00.944Z'
-updatedAt: '2026-12-24T19:37:01.443Z'
+updatedAt: '2026-12-24T22:31:40.160Z'

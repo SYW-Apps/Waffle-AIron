@@ -339,47 +339,52 @@ methods:
         type: return
         outcome: stale (configuration or project id) or inputs owed
       - stepNumber: 15
+        label: require-human
+        description: >-
+          Was --require-human asked for while no human stands behind an approval of the family: this
+          project's own (LockRecord.ratified() false: an agent approved it), or a member project's
+          approved at its own root at any depth (its entry's ratified false)? Asked whatever
+          --strict says and whether or not this project was ever approved, so the root's verdict on
+          its members is the one each member gives itself; a stale own approval refuses below in its
+          own terms
+        type: branch
+        condition: >-
+          requireHuman was asked for, this project's own approval is not stale, and its record or an
+          approved member project's is not ratified
+        onFalseStep: 17
+      - stepNumber: 16
+        description: >-
+          Refuse: for this project's own approval, the agent, when it locked and the agent review it
+          carried; for each member project, its alias and folder; the remedy for each: a human runs
+          `wairon lock` on the same design at that project's own root (it ratifies the approval) and
+          commits its .wai/lock.json. The verdict keeps this project's own state (locked, or
+          unlocked when it was never approved). A member re-locked by a human never re-opens this
+          project's approval
+        type: return
+        outcome: unratified
+      - stepNumber: 17
         label: dispatch-state
         description: Turn this project's own lock state into the decision
         type: switch
         'on': the resolved lock state
         cases:
           - value: locked
-            step: 16
+            step: 18
           - value: stale
             step: 21
         defaultStep: 23
-      - stepNumber: 16
+      - stepNumber: 18
         label: member-never
         description: Was --strict asked for while a member project was never approved at its own root?
         type: branch
         condition: strict was asked for and a member project has no approval of its own
-        onFalseStep: 18
-      - stepNumber: 17
+        onFalseStep: 20
+      - stepNumber: 19
         description: >-
           Refuse: --strict asks for an approved family, and these members were never approved by
           anyone. Name each with its folder and the remedy (`wairon lock` at its own root)
         type: return
         outcome: member never approved
-      - stepNumber: 18
-        description: >-
-          Was --require-human asked for while no human stands behind an approval of the family: this
-          project's own (LockRecord.ratified() false: an agent approved it), or a member project's
-          approved at its own root at any depth (its entry's ratified false)?
-        type: branch
-        condition: >-
-          requireHuman was asked for and the record, or an approved member project's, is not
-          ratified
-        onFalseStep: 20
-      - stepNumber: 19
-        description: >-
-          Refuse: for this project's own approval, the agent, when it locked and the agent review it
-          carried; for each member project, its alias and folder; the remedy for each: a human runs
-          `wairon lock` on the same design at that project's own root (it ratifies the approval) and
-          commits its .wai/lock.json. A member re-locked by a human never re-opens this project's
-          approval
-        type: return
-        outcome: unratified
       - stepNumber: 20
         label: verdict-locked
         description: >-
@@ -784,4 +789,4 @@ lint:
           src/commands/upgrade.ts:13 and used at upgrade.ts:234, plus lock.ts:193/247/289/302.
 status: complete
 createdAt: '2026-07-24T18:05:34.695Z'
-updatedAt: '2026-12-24T20:00:03.689Z'
+updatedAt: '2026-12-24T22:20:53.153Z'

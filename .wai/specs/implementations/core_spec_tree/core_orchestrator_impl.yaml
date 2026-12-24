@@ -5280,8 +5280,9 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Read the bound root workspace's last scan: the spec folders it walked, and its
-          configuration and input files
+          Read the bound root workspace's last scan: the spec folders it walked, its configuration
+          and input files, and whether its file signature and its input files' signature still equal
+          those it took as it read them
         type: local
       - stepNumber: 2
         description: Return them
@@ -5308,4 +5309,4 @@ lint:
         - 27 steps counted 2026-12-22 after the type read joined the casing voters (step 7)
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-24T19:44:18.828Z'
+updatedAt: '2026-12-24T22:17:35.242Z'

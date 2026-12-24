@@ -34,10 +34,13 @@ fields:
     optional: false
   - name: inputsFingerprint
     type: string
-    description: The fingerprint of those inputs when the run read them (content_fingerprint.digestReads)
+    description: >-
+      The fingerprint of those inputs as the run read them (content_fingerprint.digestReads), taken
+      after the run and kept only when every traced path and folder was proven still what it was
+      when the run first looked at it, so it never names content the run did not read
     optional: false
 methods: []
 componentClass: validation_memo_cache
 sourcePath: src/core/validation-memo.ts
 createdAt: '2026-11-07T15:06:12.244Z'
-updatedAt: '2026-12-24T19:39:51.617Z'
+updatedAt: '2026-12-24T22:18:20.965Z'

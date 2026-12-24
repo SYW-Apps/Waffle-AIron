@@ -86,7 +86,8 @@ methods:
         description: >-
           Load the packs as they load now, to re-take wairon 6's packs part from them: the loaded
           packs (wairon's own shipped packs left out) by name, version and scope with the doctrine
-          they contributed, in wairon 6's projection
+          they contributed, folded as wairon 6 folded it (a later pack's profile winning whole, a
+          language table merged entry by entry under its lower-cased name), in wairon 6's projection
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: loadProjectExtensions
@@ -442,4 +443,4 @@ lint:
           25 it had)
 status: complete
 createdAt: '2026-11-20T01:25:12.264Z'
-updatedAt: '2026-12-24T20:25:29.825Z'
+updatedAt: '2026-12-24T22:27:51.246Z'
