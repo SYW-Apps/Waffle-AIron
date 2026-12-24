@@ -755,6 +755,9 @@ methods:
         type: call
         targetComponent: host_core_adapter
         targetMethod: approveDesign
+        catches:
+          - error: REVIEW_FINDINGS_OPEN
+            step: 18
       - stepNumber: 9
         description: Settle the project's review notices without letting a failure fail the approval
         type: try
@@ -801,6 +804,20 @@ methods:
         description: Return the recorded approval
         type: return
         outcome: the design review recording the approval
+      - stepNumber: 18
+        description: >-
+          The core refused the approval because an agent finding blocks it, naming the local CLI's
+          way to ignore a finding (`wairon review ignore`): write the refusal's text in its hosted
+          form, the reviewer ignoring it on the project's review page
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: hostedRoutes
+      - stepNumber: 19
+        description: >-
+          Refuse the approval with the same error and code, its text in its hosted form; nothing was
+          recorded
+        type: throw
+        error: 'REVIEW_FINDINGS_OPEN: <the refusal, in its hosted form>'
   - name: recordAgentReview
     narrative:
       - stepNumber: 1
@@ -1942,4 +1959,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-12-24T01:29:43.824Z'
+updatedAt: '2026-12-24T02:04:14.586Z'
