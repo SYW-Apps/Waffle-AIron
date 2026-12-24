@@ -598,7 +598,8 @@ methods:
           computed is approved; otherwise drifted, carrying partsMoved (lock_record.movedParts
           against the identity's parts: design, rules, composition, network, selections) when the
           record's parts break down its identity, and partsIgnored (lock_record.partsProblem, one
-          clause) when they do not
+          clause) when they do not. A record carries ratified (LockRecord.ratified: whether a human
+          stands behind it), judged at the project's own root
         type: local
       - stepNumber: 9
         description: >-
@@ -1180,4 +1181,4 @@ methods:
     symbol: projectInputs
 status: complete
 createdAt: '2026-09-28T06:06:31.589Z'
-updatedAt: '2026-12-19T19:09:52.179Z'
+updatedAt: '2026-12-24T19:56:05.628Z'

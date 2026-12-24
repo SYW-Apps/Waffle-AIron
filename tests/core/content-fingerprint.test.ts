@@ -13,7 +13,7 @@ vi.mock('fs', async (orig) => {
   return { ...wrapped, default: wrapped };
 });
 
-import { digest } from '../../src/core/content-fingerprint.js';
+import { digest, digestReads } from '../../src/core/content-fingerprint.js';
 
 const dirs: string[] = [];
 function project(files: Record<string, string>): string {
@@ -71,5 +71,34 @@ describe('content_fingerprint.digest', () => {
     const withEscaped = digest(dir, ['src/a.ts', '../outside.ts']);
     expect(withEscaped).not.toBe(present);
     expect(withEscaped).not.toBe(withMissing);
+  });
+});
+
+describe('content_fingerprint.digestReads', () => {
+  const dirs: string[] = [];
+  afterEach(() => {
+    for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true });
+  });
+
+  it('moves when a read file changes, a listed folder gains or loses an entry, or an absent path appears — wherever they lie', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-reads-'));
+    dirs.push(dir);
+    const file = path.join(dir, 'a.yaml');
+    fs.writeFileSync(file, 'kind: api\n');
+    const absent = path.join(dir, 'later.yaml');
+    const reads = { paths: [file, absent], listed: [dir] };
+    const first = digestReads(reads);
+    expect(digestReads(reads)).toBe(first);
+    fs.writeFileSync(file, 'kind: misspelt\n');
+    const changed = digestReads(reads);
+    expect(changed).not.toBe(first);
+    fs.writeFileSync(file, 'kind: api\n');
+    expect(digestReads(reads)).toBe(first);
+    fs.writeFileSync(path.join(dir, 'other.yaml'), 'x');
+    expect(digestReads(reads)).not.toBe(first);
+    fs.rmSync(path.join(dir, 'other.yaml'));
+    expect(digestReads(reads)).toBe(first);
+    fs.writeFileSync(absent, 'x');
+    expect(digestReads(reads)).not.toBe(first);
   });
 });

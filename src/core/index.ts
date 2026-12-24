@@ -101,6 +101,8 @@ export {
   // clearLoaderIssues): the index relating each spec to its file, and the
   // diagnostics a read of the tree recorded. The validator needs both to run.
   scanAllSpecs,
+  // spec_tree_portal scanInputs: what that read looked at, for a caller that remembers a result computed from it.
+  scanInputs,
   getLoaderIssues,
   clearLoaderIssues,
   // spec_tree_portal findChainingParent: the walk up from a root the caller

@@ -1,4 +1,4 @@
-import { processes } from '../../io/index.js';
+import { processes, gitHead } from '../../io/index.js';
 import * as crypto from 'crypto';
 import { files } from '../../io/index.js';
 import * as os from 'os';
@@ -60,6 +60,22 @@ function git(args: string[], cwd?: string): string {
     cwd,
     stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: 'echo' },
+  });
+}
+
+/**
+ * git reading the history of the work tree holding a directory: its answer
+ * depends only on that checkout's refs and shallow cut (commits never change),
+ * which are read first through the files adapter, so a caller tracing its
+ * reads (the validation memo) sees what the answer depends on.
+ */
+function historyGit(args: string[], directory: string): string {
+  gitHead.historyState(directory);
+  return processes.run('git', ['-c', 'core.longpaths=true', ...args], {
+    cwd: directory,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: 'echo' },
+    readsNoted: true,
   });
 }
 
@@ -171,7 +187,7 @@ function commitListed(listed: string, ref: string): string | undefined {
  */
 export function head(directory: string): string | null {
   try {
-    return git(['rev-parse', 'HEAD'], directory).trim() || null;
+    return historyGit(['rev-parse', 'HEAD'], directory).trim() || null;
   } catch {
     return null;
   }
@@ -208,7 +224,7 @@ export function lastCommitOf(directory: string, pathspec: string, until?: Date):
   try {
     // Second precision, as git records committer times: a commit at the very moment named still counts.
     const bound = until ? [`--until=${until.toISOString().replace(/\.\d{3}Z$/, 'Z')}`] : [];
-    const [commit, ...parents] = git(['log', '-1', '--format=%H %P', ...bound, '--', pathspec], directory).trim().split(/\s+/).filter(Boolean);
+    const [commit, ...parents] = historyGit(['log', '-1', '--format=%H %P', ...bound, '--', pathspec], directory).trim().split(/\s+/).filter(Boolean);
     if (!commit) return null;
     return parents.length === 0 && isShallow(directory) ? null : commit;
   } catch {
@@ -223,7 +239,7 @@ export function lastCommitOf(directory: string, pathspec: string, until?: Date):
  */
 export function isShallow(directory: string): boolean {
   try {
-    return git(['rev-parse', '--is-shallow-repository'], directory).trim() === 'true';
+    return historyGit(['rev-parse', '--is-shallow-repository'], directory).trim() === 'true';
   } catch {
     return false;
   }
@@ -237,9 +253,9 @@ export function isShallow(directory: string): boolean {
  */
 export function fileAt(directory: string, commit: string, pathspec: string): string | null {
   try {
-    const prefix = git(['rev-parse', '--show-prefix'], directory).trim();
+    const prefix = historyGit(['rev-parse', '--show-prefix'], directory).trim();
     const joined = `${prefix}${pathspec}`.split('\\').join('/');
-    return git(['show', `${commit}:${joined}`], directory);
+    return historyGit(['show', `${commit}:${joined}`], directory);
   } catch {
     return null;
   }
@@ -252,7 +268,7 @@ export function fileAt(directory: string, commit: string, pathspec: string): str
  */
 export function commitTime(directory: string, commit: string): Date | null {
   try {
-    const at = new Date(git(['show', '-s', '--format=%cI', commit], directory).trim());
+    const at = new Date(historyGit(['show', '-s', '--format=%cI', commit], directory).trim());
     return Number.isNaN(at.getTime()) ? null : at;
   } catch {
     return null;
@@ -266,7 +282,7 @@ export function commitTime(directory: string, commit: string): Date | null {
  */
 export function commitOf(directory: string, ref: string): string | null {
   try {
-    return git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], directory).trim() || null;
+    return historyGit(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], directory).trim() || null;
   } catch {
     return null;
   }

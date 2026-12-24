@@ -1,0 +1,25 @@
+kind: value-object
+id: read_trace
+name: ReadTrace
+description: >-
+  What one traced computation looked at: each path a read, a stat or an existence check named, each
+  folder it listed, and whether it ran a program whose reads no trace sees.
+status: draft
+subsystem: sdd_io
+fields:
+  - name: paths
+    type: set<string>
+    description: Absolute paths a read, a stat or an existence check named (absent ones included)
+    optional: false
+  - name: listed
+    type: set<string>
+    description: Absolute paths of the folders it listed
+    optional: false
+  - name: untraceable
+    type: string
+    description: Why the computation cannot be traced (it ran a program that did not note its reads), or none
+    optional: true
+methods: []
+sourcePath: src/io/files.ts
+createdAt: '2026-12-24T19:37:00.944Z'
+updatedAt: '2026-12-24T19:37:01.443Z'

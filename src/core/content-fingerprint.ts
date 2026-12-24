@@ -87,6 +87,60 @@ export function digest(root: string, files: readonly string[]): string {
   return hash.digest('hex');
 }
 
+/** What a traced computation looked at, by absolute path: what it read or asked about, and the folders it listed. */
+export interface ReadSet {
+  paths: string[];
+  listed: string[];
+}
+
+/**
+ * The fingerprint of what a traced computation looked at, wherever it lies:
+ * each path as absent, a folder, or a file by its content's digest; each listed
+ * folder by its sorted entry names and kinds (or absent). Equal while nothing
+ * it looked at was added, removed or changed; never throws.
+ */
+export function digestReads(reads: ReadSet): string {
+  const hash = createHash('sha256');
+  // Steps 1-4: each path as absent, a folder, or a file's content digest.
+  for (const file of [...new Set(reads.paths)].sort()) hash.update(`p ${file} ${pathState(file)}
+`);
+  // Steps 5-6: each listed folder's entries, sorted, or absent.
+  for (const dir of [...new Set(reads.listed)].sort()) {
+    let names: string[];
+    try {
+      names = ioFiles.listEntries(dir).map((e) => (e.isDirectory() ? `${e.name}/` : e.name)).sort();
+    } catch {
+      names = ['(absent)'];
+    }
+    hash.update(`l ${dir} ${names.join('|')}
+`);
+  }
+  return hash.digest('hex');
+}
+
+/** One path's state: absent, a folder, unreadable, or its content digest (held while its size and modification time stand). */
+function pathState(absolute: string): string {
+  let stat: ioFiles.FileStat | undefined;
+  try {
+    stat = ioFiles.statOrNull(absolute);
+  } catch {
+    return 'unreadable';
+  }
+  if (!stat) return 'absent';
+  if (stat.isDirectory()) return 'folder';
+  if (!stat.isFile()) return 'other';
+  let entry = get(absolute);
+  if (!entry || entry.size !== stat.size || entry.modifiedAt !== stat.mtimeMs) {
+    try {
+      entry = { size: stat.size, modifiedAt: stat.mtimeMs, digest: createHash('sha256').update(ioFiles.readBytes(absolute)).digest('hex') };
+    } catch {
+      return 'unreadable';
+    }
+    put(absolute, entry);
+  }
+  return entry.digest;
+}
+
 /** The root-relative form of an absolute path inside the root, or none when it is not inside. */
 function relativeInside(root: string, absolute: string): string | undefined {
   const relative = path.relative(root, absolute);

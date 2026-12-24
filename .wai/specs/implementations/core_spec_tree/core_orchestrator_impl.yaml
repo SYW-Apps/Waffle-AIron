@@ -5270,6 +5270,17 @@ methods:
         description: Answer the bytes, keyed by path
         type: return
         outcome: map<string, string>
+  - name: scanInputs
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the bound root workspace's last scan: the spec folders it walked, and its
+          configuration and input files
+        type: local
+      - stepNumber: 2
+        description: Return them
+        type: return
+        outcome: success
 lint:
   allow:
     - code: EXCESSIVE_NARRATIVE_STEPS
@@ -5291,4 +5302,4 @@ lint:
         - 27 steps counted 2026-12-22 after the type read joined the casing voters (step 7)
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-23T23:26:22.734Z'
+updatedAt: '2026-12-24T19:38:40.106Z'

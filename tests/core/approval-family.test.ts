@@ -6,7 +6,7 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { setProjectRoot } from '../../src/utils/fs.js';
 import { invalidateSpecCache, readLockState } from '../../src/core/specs.js';
-import { computeApprovalId, validateAsComplete, familyApprovals, validateFamily } from '../../src/core/validation.js';
+import { computeApprovalId, validateAsComplete, familyApprovals, validateFamily, resolvedPacks } from '../../src/core/validation.js';
 import { readLockRecord, readLockRecordAt, writeLockRecord, type LockRecord } from '../../src/core/lockfile.js';
 import { getStatusReport } from '../../src/core/status.js';
 import { composeAgentBrief, resolveAgentTopology } from '../../src/core/agent_resolver.js';
@@ -396,6 +396,61 @@ describe('gate truth — the root lock-check judges every member project, and pl
     expect(plain.message).toContain('the record deleted');
     expect(plain.message).toContain('`wairon lock-check --strict`');
     expect(checkApproval(true).approved).toBe(false);
+  });
+
+  it('--require-human refuses at the root while a member project (here two levels down) was approved by an agent no human ratified, naming it', async () => {
+    fam = buildApprovalFamily();
+    await lockAll(fam);
+    bind(fam.top);
+    expect(checkApproval(true, true).approved).toBe(true);
+    // The grandchild's approval taken by an agent: its identity is unchanged, only who approved it.
+    const file = path.join(fam.leaf, '.wai', 'lock.json');
+    const record = JSON.parse(fs.readFileSync(file, 'utf8'));
+    record.lockedBy = { id: 'reviewbot', source: 'agent' };
+    fs.writeFileSync(file, JSON.stringify(record, null, 2));
+    bind(fam.leaf);
+    expect(checkApproval(true, true).approved).toBe(false);
+    bind(fam.top);
+    const check = checkApproval(true, true);
+    expect(check.approved).toBe(false);
+    expect(check.message).toContain('Member project(s) are approved by an agent that no human ratified: leaf (in ');
+    expect(check.message).toContain('`wairon lock` in each named member');
+    // Without --require-human the agent's approval is an approval: the gate passes.
+    expect(checkApproval(true).approved).toBe(true);
+    // The root's own approval is untouched by it: still the approved design.
+    expect(readLockState(computeApprovalId()).state).toBe('locked');
+  });
+
+  it("refuses at every strictness while a member project's build inputs owe (its inputs lock gone), naming the member, the debt and the command", async () => {
+    fam = buildApprovalFamily();
+    fs.mkdirSync(path.join(fam.leaf, '.wai', 'packs'), { recursive: true });
+    fs.writeFileSync(path.join(fam.leaf, '.wai', 'packs', 'input-pack.yaml'), 'name: input-pack\nversion: 1.0.0\n');
+    const config = path.join(fam.leaf, '.wai', 'project.yaml');
+    fs.writeFileSync(config, `${fs.readFileSync(config, 'utf8').trimEnd()}\nextensions:\n  useGlobalPacks: false\n  packs:\n    - .wai/packs/input-pack.yaml\n`);
+    await lockAll(fam);
+    // The pack recorded in the leaf's inputs lock, as `wairon pack sync` records it.
+    bind(fam.leaf);
+    const recorded = resolvedPacks();
+    fs.writeFileSync(path.join(fam.leaf, '.wai', 'inputs.lock.yaml'), `externals: {}\npacks:\n  input-pack:\n    resolved: 1.0.0\n    digest: ${recorded['input-pack'].digest}\n`);
+    bind(fam.top);
+    expect(checkApproval(true).approved).toBe(true);
+    const inputs = path.join(fam.leaf, '.wai', 'inputs.lock.yaml');
+    expect(fs.existsSync(inputs)).toBe(true);
+    fs.renameSync(inputs, `${inputs}.aside`);
+    bind(fam.leaf);
+    expect(checkApproval(true).approved).toBe(false);
+    bind(fam.top);
+    for (const strict of [false, true]) {
+      const check = checkApproval(strict);
+      expect(check.approved).toBe(false);
+      expect(check.message).toContain('their build inputs owe: leaf (in ');
+      expect(check.message).toContain('pack "input-pack" is not recorded in the inputs lock — run `wairon pack sync`');
+      expect(check.message).toContain("This project's own approval still covers its design.");
+    }
+    // Restored, the family passes again.
+    fs.renameSync(`${inputs}.aside`, inputs);
+    bind(fam.top);
+    expect(checkApproval(true).approved).toBe(true);
   });
 
   it('a member re-approval never makes this approval stale; an own edit beside it is plain stale', async () => {

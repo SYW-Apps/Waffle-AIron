@@ -1,6 +1,6 @@
 id: icontent_fingerprint
 name: Content Fingerprint Interface
-description: A stable fingerprint of a list of files' content.
+description: A stable fingerprint of a list of files' content, and of what a traced computation looked at.
 component: content_fingerprint
 methods:
   - name: digest
@@ -20,6 +20,19 @@ methods:
     effect: write
     previousNames:
       - icontent_fingerprint.fingerprintFiles
+  - name: digestReads
+    description: >-
+      The fingerprint of what a traced computation looked at, wherever it lies: each path as absent,
+      a folder, or a file by its content's digest; each listed folder by its sorted entry names and
+      kinds, or absent. Equal while nothing it looked at was added, removed or changed; never
+      throws.
+    signature: 'digestReads(reads: read_set): string'
+    returns: string
+    params:
+      - name: reads
+        type: read_set
+        description: The paths and listed folders, by absolute path
+    effect: write
 status: complete
 createdAt: '2026-11-10T19:02:12.133Z'
-updatedAt: '2026-11-10T19:07:14.894Z'
+updatedAt: '2026-12-24T19:38:55.947Z'

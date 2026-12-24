@@ -3606,6 +3606,15 @@ export class SpecWorkspace {
   }
 
   /**
+   * What the last scan read: every spec folder it walked (each project's and
+   * part's specs folder, wherever its configuration puts it) and the
+   * configuration and build-input files beside them. Empty before a scan.
+   */
+  scannedInputs(): ScanInputs {
+    return { dirs: [...this.cachedSpecDirs], files: [...this.cachedConfigFiles, ...this.cachedInputFiles] };
+  }
+
+  /**
    * The id a scan-time loader issue is anchored to: the refused spec's own id
    * when the file got far enough to carry one, else its name on disk (the
    * containing directory in the nested layout, where every file is `.index` /
@@ -9701,6 +9710,17 @@ export function clearLoaderIssues(): void {
 
 export function scanAllSpecs(options?: SpecScanOptions): SpecIndex {
   return current().scanAll(options);
+}
+
+/** What a spec scan read: the spec folders it walked and the configuration and input files beside them, by path. */
+export interface ScanInputs {
+  dirs: string[];
+  files: string[];
+}
+
+/** core_orchestrator.scanInputs — what the last scan of the bound project read: its spec folders and the configuration and input files beside them. */
+export function scanInputs(): ScanInputs {
+  return current().scannedInputs();
 }
 
 export function resolveSubprojectForNamespace(namespace: string): string | null {

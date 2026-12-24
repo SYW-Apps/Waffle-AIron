@@ -6,7 +6,11 @@
 // again and again. The memo answers an earlier run with the same options while
 // nothing the gate reads has changed in content: the project's .wai/ files
 // (its local-state folder .wai/.local left out), each declared member's .wai/
-// files, and the source files the gate's code model reads. It looks in this
+// files, the source files the gate's code model reads, and everything else
+// the run itself looked at — each file and folder it read or listed, wherever
+// it lies (a specs folder outside .wai, a shared catalogue, a part's or a git
+// member's folder), with each path it found absent. A run that started a
+// program, whose reads no trace sees, is not remembered. It looks in this
 // process's memory first, then in the result file a process before it left in
 // the user cache, and otherwise runs the gate and remembers the result in both.
 //
@@ -19,6 +23,7 @@ import { createHash } from 'crypto';
 import type { RulesConfig } from '../models/project.js';
 import {
   scanAllSpecs,
+  scanInputs,
   loadProjectConfig,
   loadImplementationSpecs,
   loadTypeSpecs,
@@ -32,11 +37,15 @@ import { getProjectRoot, declaredMemberDirs, userCacheDir } from '../utils/fs.js
 import { validateProjectFresh, validateAsCompleteFresh } from './spec-validator.js';
 import type { ValidationOptions, ValidationResult } from './validation.js';
 
-/** One remembered gate run: its options, the fingerprints of what it read, its result. */
+/** One remembered gate run: its options, the fingerprints of what it read, what else it looked at, its result. */
 export interface ValidationMemoEntry {
   optionsKey: string;
   treeFingerprint: string;
   codeFingerprint: string;
+  /** What the run looked at beyond the two fingerprints, by absolute path. */
+  inputs: contentFingerprint.ReadSet;
+  /** The fingerprint of those inputs when the run read them. */
+  inputsFingerprint: string;
   result: ValidationResult;
 }
 
@@ -109,6 +118,7 @@ function readResultFile(root: string): ResultFileEntry[] {
       return !!r && typeof r === 'object'
         && typeof r.release === 'string' && typeof r.optionsKey === 'string'
         && typeof r.treeFingerprint === 'string' && typeof r.codeFingerprint === 'string'
+        && typeof r.inputsFingerprint === 'string' && !!r.inputs && Array.isArray(r.inputs.paths) && Array.isArray(r.inputs.listed)
         && !!r.result && typeof r.result === 'object';
     });
   } catch {
@@ -121,7 +131,7 @@ export function fileGet(root: string, optionsKey: string, treeFingerprint: strin
   const found = readResultFile(root).find((e) =>
     e.release === buildKey() && e.optionsKey === optionsKey
     && e.treeFingerprint === treeFingerprint && e.codeFingerprint === codeFingerprint);
-  return found && { optionsKey, treeFingerprint, codeFingerprint, result: found.result };
+  return found && { optionsKey, treeFingerprint, codeFingerprint, inputs: found.inputs, inputsFingerprint: found.inputsFingerprint, result: found.result };
 }
 
 /** Hold this entry on disk for the root under this build, newest first, keeping eight. Any failure is ignored. */
@@ -161,22 +171,28 @@ export function validateAsComplete(options?: ValidationOptions): ValidationResul
 
 /** Either gate: fingerprint what it reads, answer the remembered run (memory, then disk) or run it. */
 function remembered(gate: string, normalized: ValidationOptions, run: () => ValidationResult): ValidationResult {
-  // Step 1: scan the specs, so the loader issues are this tree issues whether or not the gate runs.
-  scanAllSpecs();
-  // Step 2: the project configuration, for its source roots and exclusions. A configuration the
-  // loader refuses leaves them unset: the gate reports it, the memo never fails where the gate would not.
+  // Steps 1-4, traced: scan the specs, so the loader issues are this tree issues whether or not the
+  // gate runs, and read the project configuration for its source roots and exclusions. A
+  // configuration the loader refuses leaves them unset: the gate reports it, the memo never fails
+  // where the gate would not.
+  const headTrace = files.openReadTrace();
   let config: ReturnType<typeof loadProjectConfig> = null;
   try {
-    config = loadProjectConfig();
-  } catch {
-    config = null;
+    scanAllSpecs();
+    try {
+      config = loadProjectConfig();
+    } catch {
+      config = null;
+    }
+  } finally {
+    files.closeReadTrace(headTrace);
   }
-  // Step 3: the options as a stable key, marked with the gate it answers.
+  // Step 5: the options as a stable key, marked with the gate it answers.
   const optionsKey = `${gate}:${keyOf(normalized)}`;
   const root = path.resolve(getProjectRoot());
-  // Steps 4-5: every file under .wai/ (local state left out) and each declared member, by content.
-  const treeFingerprint = fingerprintTree(root);
-  // Steps 6-8: the source files the gate code model reads, with the implementation claims.
+  // Steps 6-7: every file under .wai/ (local state left out) and each declared member, by content.
+  const { fingerprint: treeFingerprint, covered } = fingerprintTree(root);
+  // Steps 8-10: the source files the gate code model reads, with the implementation claims.
   const implementations = loadImplementationSpecs();
   const types = loadTypeSpecs();
   const conformance = (normalized.rules ?? config?.rules)?.conformance;
@@ -187,26 +203,89 @@ function remembered(gate: string, normalized: ValidationOptions, run: () => Vali
     conformance?.sourceRoots ?? [],
     conformance?.exclude ?? [],
   );
-  // Steps 9-11: what the gate reads outside the tree and the code model — the
+  // Steps 11-13: what the gate reads outside the tree and the code model — the
   // binding modules and the loaded packs — folded into the code fingerprint.
   const codeFingerprint = createHash('sha256')
     .update(JSON.stringify([modelFingerprint, outsideFingerprint(root, implementations, normalized)]))
     .digest('hex');
-  // Steps 12-14: this process memory.
+  // Steps 14-17: this process memory.
+  // An entry stands only while everything else its run looked at is as it was read.
   const inMemory = get(root, optionsKey, treeFingerprint, codeFingerprint);
-  if (inMemory) return structuredClone(inMemory.result);
-  // Steps 15-18: the result file a process before this one left.
+  if (inMemory && inputsStand(inMemory)) return structuredClone(inMemory.result);
+  // Steps 18-22: the result file a process before this one left.
   const onDisk = fileGet(root, optionsKey, treeFingerprint, codeFingerprint);
-  if (onDisk) {
+  if (onDisk && inputsStand(onDisk)) {
     put(root, onDisk);
     return structuredClone(onDisk.result);
   }
-  // Steps 19-22: run the gate, remember it in memory and on disk.
-  const result = run();
-  const fresh: ValidationMemoEntry = { optionsKey, treeFingerprint, codeFingerprint, result: structuredClone(result) };
+  // Steps 23-25: run the gate with its reads traced.
+  const runTrace = files.openReadTrace();
+  let result: ValidationResult;
+  try {
+    result = run();
+  } finally {
+    files.closeReadTrace(runTrace);
+  }
+  // Steps 26-27: a run that started a program cannot be traced: it is answered, never remembered.
+  if (headTrace.untraceable || runTrace.untraceable) return result;
+  // Steps 28-34: what the run looked at beyond the two fingerprints, then remember it in memory and on disk.
+  const inputs = inputsOf([headTrace, runTrace], covered);
+  const fresh: ValidationMemoEntry = {
+    optionsKey, treeFingerprint, codeFingerprint, inputs,
+    inputsFingerprint: contentFingerprint.digestReads(inputs), result: structuredClone(result),
+  };
   put(root, fresh);
   filePut(root, fresh);
   return result;
+}
+
+/** Whether every input an entry's run looked at beyond its fingerprints still has the content it was read with. */
+function inputsStand(entry: ValidationMemoEntry): boolean {
+  return contentFingerprint.digestReads(entry.inputs) === entry.inputsFingerprint;
+}
+
+/**
+ * What a run looked at beyond the tree and code fingerprints: each path its
+ * traces noted and each folder they listed, with every spec folder and input
+ * file the spec scan read (an index the loader still held does no reads of its
+ * own) — leaving out what the tree fingerprint already covers (each fingerprinted
+ * project's .wai/ outside .wai/.local) and the result files themselves.
+ */
+function inputsOf(traces: files.ReadTrace[], covered: string[]): contentFingerprint.ReadSet {
+  const paths = new Set<string>();
+  const listed = new Set<string>();
+  for (const trace of traces) {
+    for (const p of trace.paths) paths.add(p);
+    for (const d of trace.listed) listed.add(d);
+  }
+  const scanned = scanInputs();
+  for (const file of scanned.files) paths.add(path.resolve(file));
+  for (const dir of scanned.dirs) walkAbsolute(path.resolve(dir), paths, listed);
+  const results = path.join(userCacheDir(), 'validation-results');
+  const keep = (p: string): boolean => !inside(p, results) && !covered.some((wai) => inside(p, wai) && !inside(p, path.join(wai, '.local')));
+  return { paths: [...paths].filter(keep).sort(), listed: [...listed].filter(keep).sort() };
+}
+
+/** Every folder and file under a folder, by absolute path (an absent folder is its own path). */
+function walkAbsolute(dir: string, paths: Set<string>, listed: Set<string>): void {
+  listed.add(dir);
+  let entries: files.DirEntry[];
+  try {
+    entries = files.listEntries(dir);
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    const child = path.join(dir, entry.name);
+    if (entry.isDirectory()) walkAbsolute(child, paths, listed);
+    else paths.add(child);
+  }
+}
+
+/** Whether a path is the folder or lies inside it (case-insensitively, as Windows paths compare). */
+function inside(p: string, dir: string): boolean {
+  const rel = path.relative(dir.toLowerCase(), p.toLowerCase());
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
 }
 
 /**
@@ -310,14 +389,16 @@ function stableJson(value: unknown): string {
   return JSON.stringify(value ?? null);
 }
 
-/** The .wai/ files of the root and of every member folder it declares (members' members too), by content. */
-function fingerprintTree(root: string): string {
+/** The .wai/ files of the root and of every member folder it declares (members' members too), by content, with the .wai/ folders it covered. */
+function fingerprintTree(root: string): { fingerprint: string; covered: string[] } {
   const parts: string[] = [];
+  const covered: string[] = [];
   const seen = new Set<string>();
   const visit = (projectRoot: string): void => {
     const key = path.resolve(projectRoot);
     if (seen.has(key)) return;
     seen.add(key);
+    covered.push(path.join(key, '.wai'));
     const found: string[] = [];
     walk(key, '.wai', found);
     parts.push(`${path.relative(root, key) || '.'} ${contentFingerprint.digest(key, found)}`);
@@ -325,7 +406,7 @@ function fingerprintTree(root: string): string {
   };
   visit(root);
   parts.sort();
-  return createHash('sha256').update(parts.join('\n')).digest('hex');
+  return { fingerprint: createHash('sha256').update(parts.join('\n')).digest('hex'), covered };
 }
 
 /** The files under a project .wai/ folder, relative to the project, leaving out the local-state folder. */

@@ -21,60 +21,122 @@ export type DirEntry = fs.Dirent;
 /** What a path is: file/directory/link, its size, change time and mode. */
 export type FileStat = fs.Stats;
 
+// -- Read traces ------------------------------------------------------------
+//
+// A caller that remembers a result computed from files (the validation memo)
+// must know every path the computation looked at: each file it read or asked
+// about, each folder it listed, and each path it found absent. While a trace
+// is open, the reading calls below note their path in it. A program run while
+// one is open (io/process) marks it untraceable: what that program read is
+// not known here.
+
+/** What one traced computation looked at: the paths it read or asked about, the folders it listed, and whether it ran something no trace sees. */
+export interface ReadTrace {
+  /** Absolute paths a read, a stat or an existence check named. */
+  paths: Set<string>;
+  /** Absolute paths of the folders it listed. */
+  listed: Set<string>;
+  /** Why the computation cannot be traced (a program it ran), or none. */
+  untraceable?: string;
+}
+
+const openTraces: ReadTrace[] = [];
+
+function noteRead(path: string): void {
+  if (openTraces.length === 0) return;
+  const key = nodePath.resolve(path);
+  for (const trace of openTraces) trace.paths.add(key);
+}
+
+function noteListed(dir: string): void {
+  if (openTraces.length === 0) return;
+  const key = nodePath.resolve(dir);
+  for (const trace of openTraces) trace.listed.add(key);
+}
+
+/** Open a read trace: every read from now until it is closed is noted in it. Traces nest: an outer trace sees an inner one's reads. */
+export function openReadTrace(): ReadTrace {
+  const trace: ReadTrace = { paths: new Set(), listed: new Set() };
+  openTraces.push(trace);
+  return trace;
+}
+
+/** Close a read trace: later reads are no longer noted in it. Closing one already closed changes nothing. */
+export function closeReadTrace(trace: ReadTrace): void {
+  const at = openTraces.lastIndexOf(trace);
+  if (at >= 0) openTraces.splice(at, 1);
+}
+
+/** Mark every open trace untraceable for this reason (a program run, whose reads no trace sees). */
+export function markUntraceable(reason: string): void {
+  for (const trace of openTraces) trace.untraceable ??= reason;
+}
+
 // -- Reading ----------------------------------------------------------------
 
 /** Whether a path exists (a file, a folder, or anything else). */
 export function exists(path: string): boolean {
+  noteRead(path);
   return fs.existsSync(path);
 }
 
 /** A file's content as UTF-8 text. Throws as readFileSync does. */
 export function readText(path: string): string {
+  noteRead(path);
   return fs.readFileSync(path, 'utf8');
 }
 
 /** A file's content as bytes, unchanged. Throws as readFileSync does (an absent file, a folder). */
 export function readBytes(path: string): Buffer {
+  noteRead(path);
   return fs.readFileSync(path);
 }
 
 /** The names in a folder (not recursive), in the order the filesystem gives them. */
 export function list(dir: string): string[] {
+  noteListed(dir);
   return fs.readdirSync(dir);
 }
 
 /** The entries in a folder with their kinds (isFile, isDirectory, isSymbolicLink). */
 export function listEntries(dir: string): DirEntry[] {
+  noteListed(dir);
   return fs.readdirSync(dir, { withFileTypes: true });
 }
 
 /** What a path is, following links. Throws when it is absent. */
 export function stat(path: string): FileStat {
+  noteRead(path);
   return fs.statSync(path);
 }
 
 /** What a path is, following links; undefined when it is absent (other errors throw). */
 export function statOrNull(path: string): FileStat | undefined {
+  noteRead(path);
   return fs.statSync(path, { throwIfNoEntry: false });
 }
 
 /** What a path is without following a link. Throws when it is absent. */
 export function lstat(path: string): FileStat {
+  noteRead(path);
   return fs.lstatSync(path);
 }
 
 /** The path with every link resolved. Throws when it is absent. */
 export function realPath(path: string): string {
+  noteRead(path);
   return fs.realpathSync(path);
 }
 
 /** The path with every link resolved, by the operating system's own resolver (the spelling of the real case on Windows). */
 export function realPathNative(path: string): string {
+  noteRead(path);
   return fs.realpathSync.native(path);
 }
 
 /** Where a symbolic link points. Throws when the path is not a link. */
 export function readLink(path: string): string {
+  noteRead(path);
   return fs.readlinkSync(path);
 }
 
@@ -196,6 +258,7 @@ export type Descriptor = number;
 
 /** Open an existing file (or folder) for reading and answer its descriptor. Throws when it is absent. */
 export function openForRead(path: string): Descriptor {
+  noteRead(path);
   return fs.openSync(path, 'r');
 }
 
