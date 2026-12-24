@@ -421,6 +421,38 @@ describe('gate truth — the root lock-check judges every member project, and pl
     expect(readLockState(computeApprovalId()).state).toBe('locked');
   });
 
+  it('judges an unratified member project the same whatever the strictness flags, and whether or not the root itself was ever approved', async () => {
+    fam = buildApprovalFamily();
+    await lockAll(fam);
+    const file = path.join(fam.leaf, '.wai', 'lock.json');
+    const record = JSON.parse(fs.readFileSync(file, 'utf8'));
+    record.lockedBy = { id: 'reviewbot', source: 'agent' };
+    fs.writeFileSync(file, JSON.stringify(record, null, 2));
+    const named = 'Member project(s) are approved by an agent that no human ratified: leaf (in ';
+    for (const rootLocked of [true, false]) {
+      if (!rootLocked) fs.rmSync(path.join(fam.top, '.wai', 'lock.json'));
+      for (const strict of [false, true]) {
+        // The member's own verdict on the same flags.
+        bind(fam.leaf);
+        const own = checkApproval(strict, true);
+        expect(own.approved).toBe(false);
+        bind(fam.top);
+        const check = checkApproval(strict, true);
+        expect(check.approved, `root ${rootLocked ? 'locked' : 'never locked'}, strict ${strict}`).toBe(false);
+        expect(check.message).toContain(named);
+        expect(check.state).toBe(rootLocked ? 'locked' : 'unlocked');
+        // Without --require-human the agent's approval is an approval, at the member and at the root alike.
+        bind(fam.leaf);
+        expect(checkApproval(strict, false).approved).toBe(true);
+        bind(fam.top);
+        const plain = checkApproval(strict, false);
+        expect(plain.message).not.toContain(named);
+        // A never-locked root passes only without --strict, as it does with no member at all.
+        expect(plain.approved).toBe(rootLocked || !strict);
+      }
+    }
+  });
+
   it("refuses at every strictness while a member project's build inputs owe (its inputs lock gone), naming the member, the debt and the command", async () => {
     fam = buildApprovalFamily();
     fs.mkdirSync(path.join(fam.leaf, '.wai', 'packs'), { recursive: true });

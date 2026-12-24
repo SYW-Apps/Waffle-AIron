@@ -304,12 +304,41 @@ describe('io/files read traces', () => {
       return files.list(dir).length;
     });
     expect(value).toBe(1);
-    expect([...trace.paths].sort()).toEqual([a, path.join(dir, 'gone'), path.join(dir, 'missing.txt')].map((p) => path.resolve(p)).sort());
-    expect([...trace.listed]).toEqual([path.resolve(dir)]);
+    expect([...trace.paths.keys()].sort()).toEqual([a, path.join(dir, 'gone'), path.join(dir, 'missing.txt')].map((p) => path.resolve(p)).sort());
+    expect([...trace.listed.keys()]).toEqual([path.resolve(dir)]);
     expect(trace.untraceable).toBeUndefined();
     // Closed: later reads are not noted.
     files.readText(a);
     expect(trace.paths.size).toBe(3);
+  });
+
+  it('movedSince names a file written, a path that appeared and a folder that gained an entry after the trace first looked at them', () => {
+    const dir = tmp();
+    const a = path.join(dir, 'a.txt');
+    fs.writeFileSync(a, 'x');
+    const absent = path.join(dir, 'later.txt');
+    const sub = path.join(dir, 'sub');
+    fs.mkdirSync(sub);
+    const { trace } = traceReads(() => {
+      files.readText(a);
+      files.exists(absent);
+      files.listEntries(sub);
+    });
+    expect(files.movedSince(trace)).toBeUndefined();
+    fs.writeFileSync(a, 'a longer content');
+    expect(files.movedSince(trace)).toBe(path.resolve(a));
+    fs.writeFileSync(a, 'x');
+    const reread = traceReads(() => {
+      files.readText(a);
+      files.exists(absent);
+      files.listEntries(sub);
+    }).trace;
+    fs.writeFileSync(absent, 'now here');
+    expect(files.movedSince(reread)).toBe(path.resolve(absent));
+    fs.rmSync(absent);
+    expect(files.movedSince(reread)).toBeUndefined();
+    fs.writeFileSync(path.join(sub, 'new.txt'), 'n');
+    expect(files.movedSince(reread)).toBe(path.resolve(sub));
   });
 
   it('nests: an outer trace sees an inner one\'s reads', () => {

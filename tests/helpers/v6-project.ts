@@ -22,14 +22,17 @@ export function v6PacksPart(): string {
   const installed = loaded.packs.filter((p) => p.scope !== 'builtin');
   const names = new Set(installed.map((p) => p.name));
   const profiles: Record<string, unknown> = {};
-  const languages: Record<string, unknown> = {};
+  const languages: Record<string, { unsupportedFlow: Record<string, string> }> = {};
   const guarantees = new Set<string>();
   const rules: { name: string; codes: string[] }[] = [];
   for (const pack of installed) {
     const c = loaded.contributions[pack.name];
     if (!c) continue;
     Object.assign(profiles, c.profiles);
-    Object.assign(languages, c.languages);
+    for (const [lang, def] of Object.entries(c.languages)) {
+      const key = lang.toLowerCase();
+      languages[key] = { unsupportedFlow: { ...languages[key]?.unsupportedFlow, ...def.unsupportedFlow } };
+    }
     for (const g of c.guarantees) guarantees.add(g);
     for (const r of c.rules) rules.push({ name: r.name, codes: r.codes.map((x) => x.code).sort() });
   }

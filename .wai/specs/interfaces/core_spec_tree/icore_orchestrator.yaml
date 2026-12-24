@@ -2108,12 +2108,13 @@ methods:
     description: >-
       What the last scan of the bound tree read: every spec folder it walked (each project's and
       part's, wherever its configuration puts them) and the configuration and input files beside
-      them. Empty before a scan. An index the loader still holds does no reads of its own, so a
-      caller remembering a result computed from the tree reads this instead.
+      them, and whether all of it still stands as the scan read it (the index's own cache-hit test,
+      run now). Empty and not standing before a scan. An index the loader still holds does no reads
+      of its own, so a caller remembering a result computed from the tree reads this instead.
     signature: 'scanInputs(): scan_inputs'
     returns: scan_inputs
     params: []
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-24T19:44:15.479Z'
+updatedAt: '2026-12-24T22:17:26.335Z'
