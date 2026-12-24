@@ -71,10 +71,12 @@ methods:
         description: >-
           With a method given, the call itself: a Portal caller adds PORTAL_WRITE_SHORTCUT when
           portalShortcutMethod(ctx, target, method) names a write- or lifecycle-effect Repository or
-          Index method (an untagged method is not judged, as that rule does not judge one), and a
-          Supervisor caller adds SUPERVISOR_WRITE_SHORTCUT when sharedDataWrite(ctx, ownership,
-          caller, target, method) names a method of a data component it does not own whose effect is
-          neither read nor lifecycle (an untagged one included, as that rule includes it).
+          Index method (an untagged method is not judged as a write), and PORTAL_READ_SHORTCUT when
+          the method is any other method of a Repository or Index, an untagged one included (so a
+          forwarder between a Portal and its data read is required, not removable), and a Supervisor
+          caller adds SUPERVISOR_WRITE_SHORTCUT when sharedDataWrite(ctx, ownership, caller, target,
+          method) names a method of a data component it does not own whose effect is neither read
+          nor lifecycle (an untagged one included, as that rule includes it).
         type: local
       - stepNumber: 11
         description: Return the codes; empty means doctrine allows the edge and the call.
@@ -92,4 +94,4 @@ lint:
           Map<string, string[]>>(); :33-34 get-or-set maintainedRegistries(ctx) per context.
 status: complete
 createdAt: '2026-10-16T17:41:15.281Z'
-updatedAt: '2026-12-11T12:03:31.234Z'
+updatedAt: '2026-12-23T19:07:15.737Z'

@@ -23,6 +23,33 @@ methods:
       ProjectRelationRecord[]
     returns: list<ProjectRelationRecord>
     effect: write
+  - name: upsert
+    description: >-
+      Create or update one cross-project relation: stamp id on create, preserve the
+      orchestrator-supplied createdAt and createdBy, and default status to active when unset.
+      Persist the full relation set durably and refresh the store.
+    signature: 'upsert(record: ProjectRelationRecord): ProjectRelationRecord'
+    returns: ProjectRelationRecord
+    params:
+      - name: record
+        type: ProjectRelationRecord
+    guarantees:
+      - atomic
+    effect: write
+    previousNames:
+      - iproject_relation_registry.upsert
+  - name: remove
+    description: >-
+      Remove one cross-project relation by id, or mark it removed per retention policy. Persist the
+      full relation set durably and refresh the store.
+    signature: 'remove(id: string): void'
+    returns: void
+    params:
+      - name: id
+        type: string
+    effect: write
+    previousNames:
+      - iproject_relation_registry.remove
 lint:
   allow:
     - code: UNUSED_METHOD
@@ -45,4 +72,4 @@ lint:
           return new ProjectRelationIndex(store).list(...) - facade calls load() then forwards
 status: complete
 createdAt: '2026-07-09T22:05:52.453Z'
-updatedAt: '2026-12-11T12:04:52.540Z'
+updatedAt: '2026-12-23T21:50:30.607Z'

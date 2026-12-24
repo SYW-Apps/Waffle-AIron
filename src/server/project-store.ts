@@ -11,7 +11,7 @@ import type { HostedProjectRecord } from './types.js';
 // file fresh, every write replaces the whole set atomically (a temporary
 // sibling of its own, then rename), and an update holds the file's write lock
 // across its read and its write, so a writer in another process is never lost.
-// A module of its own so the project repository, index and registry reach it
+// A module of its own so the project repository and index reach it
 // through a real import edge. It decides nothing about the records it holds —
 // a member record's derived root is dropped by the caller before it is written.
 // ---------------------------------------------------------------------------

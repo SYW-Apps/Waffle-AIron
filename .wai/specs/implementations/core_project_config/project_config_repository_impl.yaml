@@ -41,7 +41,7 @@ methods:
       - stepNumber: 1
         description: Forward to the registry
         type: call
-        targetComponent: project_config_registry
+        targetComponent: project_config_store
         targetMethod: create
     exportedVia: projectConfigRepository
   - name: upsertPackSelection
@@ -49,7 +49,7 @@ methods:
       - stepNumber: 1
         description: Forward to the registry
         type: call
-        targetComponent: project_config_registry
+        targetComponent: project_config_store
         targetMethod: upsertPackSelection
     exportedVia: projectConfigRepository
   - name: removePackSelection
@@ -57,7 +57,7 @@ methods:
       - stepNumber: 1
         description: Forward to the registry
         type: call
-        targetComponent: project_config_registry
+        targetComponent: project_config_store
         targetMethod: removePackSelection
     exportedVia: projectConfigRepository
   - name: setProjectType
@@ -65,7 +65,7 @@ methods:
       - stepNumber: 1
         description: Forward to the registry
         type: call
-        targetComponent: project_config_registry
+        targetComponent: project_config_store
         targetMethod: setProjectType
     exportedVia: projectConfigRepository
   - name: recordProfileSelection
@@ -73,7 +73,7 @@ methods:
       - stepNumber: 1
         description: Forward to the registry
         type: call
-        targetComponent: project_config_registry
+        targetComponent: project_config_store
         targetMethod: recordProfileSelection
     exportedVia: projectConfigRepository
   - name: setExecutionTier
@@ -81,7 +81,7 @@ methods:
       - stepNumber: 1
         description: Forward to the registry
         type: call
-        targetComponent: project_config_registry
+        targetComponent: project_config_store
         targetMethod: setExecutionTier
     exportedVia: projectConfigRepository
   - name: registerPackRef
@@ -89,7 +89,7 @@ methods:
       - stepNumber: 1
         description: Forward to the registry
         type: call
-        targetComponent: project_config_registry
+        targetComponent: project_config_store
         targetMethod: registerPackRef
     exportedVia: projectConfigRepository
   - name: deregisterPackRef
@@ -97,7 +97,7 @@ methods:
       - stepNumber: 1
         description: Forward to the registry
         type: call
-        targetComponent: project_config_registry
+        targetComponent: project_config_store
         targetMethod: deregisterPackRef
     exportedVia: projectConfigRepository
   - name: markSelectionsBundled
@@ -105,7 +105,7 @@ methods:
       - stepNumber: 1
         description: Forward to the registry
         type: call
-        targetComponent: project_config_registry
+        targetComponent: project_config_store
         targetMethod: markSelectionsBundled
     exportedVia: projectConfigRepository
   - name: rekeyCarried
@@ -113,7 +113,7 @@ methods:
       - stepNumber: 1
         description: Forward to the registry
         type: call
-        targetComponent: project_config_registry
+        targetComponent: project_config_store
         targetMethod: rekeyCarried
     exportedVia: projectConfigRepository
   - name: setId
@@ -121,7 +121,7 @@ methods:
       - stepNumber: 1
         description: Forward to the registry
         type: call
-        targetComponent: project_config_registry
+        targetComponent: project_config_store
         targetMethod: setId
     exportedVia: projectConfigRepository
   - name: declareExternal
@@ -129,7 +129,7 @@ methods:
       - stepNumber: 1
         description: Forward to the registry
         type: call
-        targetComponent: project_config_registry
+        targetComponent: project_config_store
         targetMethod: declareExternal
     exportedVia: projectConfigRepository
   - name: declareMember
@@ -137,7 +137,7 @@ methods:
       - stepNumber: 1
         description: Forward to the registry
         type: call
-        targetComponent: project_config_registry
+        targetComponent: project_config_store
         targetMethod: declareMember
     exportedVia: projectConfigRepository
   - name: setMemberPath
@@ -145,7 +145,7 @@ methods:
       - stepNumber: 1
         description: Forward to the registry
         type: call
-        targetComponent: project_config_registry
+        targetComponent: project_config_store
         targetMethod: setMemberPath
     exportedVia: projectConfigRepository
   - name: removeMember
@@ -153,7 +153,7 @@ methods:
       - stepNumber: 1
         description: Forward to the registry
         type: call
-        targetComponent: project_config_registry
+        targetComponent: project_config_store
         targetMethod: removeMember
     exportedVia: projectConfigRepository
   - name: importNames
@@ -161,7 +161,7 @@ methods:
       - stepNumber: 1
         description: Forward to the registry
         type: call
-        targetComponent: project_config_registry
+        targetComponent: project_config_store
         targetMethod: importNames
     exportedVia: projectConfigRepository
   - name: renameId
@@ -169,7 +169,7 @@ methods:
       - stepNumber: 1
         description: Forward to the registry
         type: call
-        targetComponent: project_config_registry
+        targetComponent: project_config_store
         targetMethod: renameId
     exportedVia: projectConfigRepository
   - name: renameAlias
@@ -177,7 +177,7 @@ methods:
       - stepNumber: 1
         description: Forward to the registry
         type: call
-        targetComponent: project_config_registry
+        targetComponent: project_config_store
         targetMethod: renameAlias
     exportedVia: projectConfigRepository
   - name: repointExternal
@@ -185,7 +185,7 @@ methods:
       - stepNumber: 1
         description: Forward to the registry
         type: call
-        targetComponent: project_config_registry
+        targetComponent: project_config_store
         targetMethod: repointExternal
     exportedVia: projectConfigRepository
   - name: removeExternal
@@ -193,7 +193,7 @@ methods:
       - stepNumber: 1
         description: Forward to the registry
         type: call
-        targetComponent: project_config_registry
+        targetComponent: project_config_store
         targetMethod: removeExternal
     exportedVia: projectConfigRepository
   - name: updateMember
@@ -201,7 +201,7 @@ methods:
       - stepNumber: 1
         description: Forward to the registry
         type: call
-        targetComponent: project_config_registry
+        targetComponent: project_config_store
         targetMethod: updateMember
     exportedVia: projectConfigRepository
   - name: setPartOf
@@ -209,7 +209,7 @@ methods:
       - stepNumber: 1
         description: Forward to the registry
         type: call
-        targetComponent: project_config_registry
+        targetComponent: project_config_store
         targetMethod: setPartOf
     exportedVia: projectConfigRepository
   - name: describeProject
@@ -217,7 +217,7 @@ methods:
       - stepNumber: 1
         description: Forward to the registry
         type: call
-        targetComponent: project_config_registry
+        targetComponent: project_config_store
         targetMethod: describeProject
     exportedVia: projectConfigRepository
   - name: at
@@ -233,7 +233,7 @@ methods:
       - stepNumber: 1
         description: Forward to the registry
         type: call
-        targetComponent: project_config_registry
+        targetComponent: project_config_store
         targetMethod: setNetwork
     exportedVia: projectConfigRepository
   - name: reviseRules
@@ -241,7 +241,7 @@ methods:
       - stepNumber: 1
         description: Forward to the registry
         type: call
-        targetComponent: project_config_registry
+        targetComponent: project_config_store
         targetMethod: reviseRules
     exportedVia: projectConfigRepository
   - name: reviseDebt
@@ -249,7 +249,7 @@ methods:
       - stepNumber: 1
         description: Forward to the registry
         type: call
-        targetComponent: project_config_registry
+        targetComponent: project_config_store
         targetMethod: reviseDebt
     exportedVia: projectConfigRepository
   - name: reviseProject
@@ -257,7 +257,7 @@ methods:
       - stepNumber: 1
         description: Forward to the registry
         type: call
-        targetComponent: project_config_registry
+        targetComponent: project_config_store
         targetMethod: reviseProject
     exportedVia: projectConfigRepository
   - name: recordClone
@@ -266,14 +266,14 @@ methods:
       - stepNumber: 1
         description: Forward to the registry
         type: call
-        targetComponent: project_config_registry
+        targetComponent: project_config_store
         targetMethod: recordClone
   - name: overwrite
     narrative:
       - stepNumber: 1
         description: Forward to the registry
         type: call
-        targetComponent: project_config_registry
+        targetComponent: project_config_store
         targetMethod: overwrite
     exportedVia: projectConfigRepository
 lint:
@@ -298,4 +298,4 @@ lint:
           registry.create(config); })
 status: complete
 createdAt: '2026-09-13T11:19:36.287Z'
-updatedAt: '2026-12-20T00:11:54.607Z'
+updatedAt: '2026-12-23T20:46:45.568Z'

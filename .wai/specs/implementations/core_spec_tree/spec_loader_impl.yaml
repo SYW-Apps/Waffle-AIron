@@ -19,7 +19,7 @@ methods:
       - stepNumber: 1
         description: Forward 1:1 to the registry write face
         type: call
-        targetComponent: spec_registry
+        targetComponent: spec_file_store
         targetMethod: saveSystemSpec
   - name: loadSubsystemSpecs
     narrative:
@@ -54,7 +54,7 @@ methods:
       - stepNumber: 1
         description: Forward 1:1 to the registry write face
         type: call
-        targetComponent: spec_registry
+        targetComponent: spec_file_store
         targetMethod: saveComponentSpec
   - name: loadInterfaceSpecs
     narrative:
@@ -75,7 +75,7 @@ methods:
       - stepNumber: 1
         description: Forward 1:1 to the registry write face
         type: call
-        targetComponent: spec_registry
+        targetComponent: spec_file_store
         targetMethod: saveInterfaceSpec
   - name: loadImplementationSpecs
     narrative:
@@ -96,7 +96,7 @@ methods:
       - stepNumber: 1
         description: Forward 1:1 to the registry write face
         type: call
-        targetComponent: spec_registry
+        targetComponent: spec_file_store
         targetMethod: saveImplementationSpec
   - name: loadTypeSpecs
     narrative:
@@ -110,7 +110,7 @@ methods:
       - stepNumber: 1
         description: Forward 1:1 to the registry write face, which runs the writer pipeline in memory
         type: call
-        targetComponent: spec_registry
+        targetComponent: spec_file_store
         targetMethod: dryRunSerializeSpecs
   - name: findChainingParent
     narrative:
@@ -124,7 +124,7 @@ methods:
       - stepNumber: 1
         description: Forward 1:1 to the registry write face
         type: call
-        targetComponent: spec_registry
+        targetComponent: spec_file_store
         targetMethod: invalidateCache
     symbol: invalidateSpecCache
   - name: resolveSubprojectForNamespace
@@ -160,14 +160,14 @@ methods:
       - stepNumber: 1
         description: Forward 1:1 to the registry write face
         type: call
-        targetComponent: spec_registry
+        targetComponent: spec_file_store
         targetMethod: save
   - name: deleteSpec
     narrative:
       - stepNumber: 1
         description: Forward 1:1 to the registry write face
         type: call
-        targetComponent: spec_registry
+        targetComponent: spec_file_store
         targetMethod: delete
   - name: resolveSubsystemExports
     narrative:
@@ -202,14 +202,14 @@ methods:
       - stepNumber: 1
         description: Forward 1:1 to the registry write face
         type: call
-        targetComponent: spec_registry
+        targetComponent: spec_file_store
         targetMethod: normalizeReferences
   - name: rewriteReferences
     narrative:
       - stepNumber: 1
         description: Forward 1:1 to the registry write face
         type: call
-        targetComponent: spec_registry
+        targetComponent: spec_file_store
         targetMethod: rewriteReferences
   - name: pinnedUsage
     narrative:
@@ -285,8 +285,8 @@ methods:
       - stepNumber: 1
         description: Forward 1:1 to the registry write face
         type: call
-        targetComponent: spec_registry
-        targetMethod: lockTree
+        targetComponent: spec_file_store
+        targetMethod: lockBoundTree
   - name: unlockTree
     narrative:
       - stepNumber: 1
@@ -348,14 +348,14 @@ methods:
       - stepNumber: 1
         description: Forward 1:1 to the registry write face
         type: call
-        targetComponent: spec_registry
+        targetComponent: spec_file_store
         targetMethod: renameGroup
   - name: moveGroup
     narrative:
       - stepNumber: 1
         description: Forward 1:1 to the registry write face
         type: call
-        targetComponent: spec_registry
+        targetComponent: spec_file_store
         targetMethod: moveGroup
   - name: specChanges
     narrative: []
@@ -378,7 +378,7 @@ methods:
       - stepNumber: 1
         description: Forward 1:1 to the registry write face
         type: call
-        targetComponent: spec_registry
+        targetComponent: spec_file_store
         targetMethod: rewriteInPlace
   - name: touchTree
     narrative:
@@ -404,4 +404,4 @@ lint:
           keyOf; no collaborator component is called
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-20T21:12:53.773Z'
+updatedAt: '2026-12-23T20:47:09.594Z'

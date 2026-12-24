@@ -7,17 +7,22 @@ description: >-
   truth). It is PATH-ADDRESSED, not root-bound: the caller resolves a spec path (from the project
   configuration's `paths.specsDir`, default `.wai/specs`) and hands it over, because the store also
   reads spec documents out of other project roots — a chaining parent's tree, a mounted child's —
-  which a store bound to one specs directory could not do. The store itself never reads
-  `project.yaml`. The project's general-purpose YAML and directory helpers sit BELOW it and are not
-  part of it: they serve project config, pack manifests, templates, variants, surface snapshots and
-  the registry too, so they belong to no component.
+  which a store bound to one specs directory could not do. The store never reads `project.yaml` to
+  find its own way: a root's project.yaml, inputs lock or externals snapshot is read only as a
+  document the caller addresses. Everything the spec index reads from disk comes through it: spec
+  documents and their raw text, the other .wai documents, existence, a path as the filesystem
+  resolves it, the tree's file signature, and a git-sourced part's files out of the fetch cache. The
+  project's general-purpose YAML and directory helpers sit BELOW it and are not part of it: they
+  serve project config, pack manifests, templates, variants, surface snapshots and the registry too,
+  so they belong to no component.
 subsystem: sdd_core
 group: core_spec_tree
 componentType: Store
 owns: []
 dependsOn:
   - files_adapter
+  - git_source_adapter
 durability: read-through
 status: complete
 createdAt: '2026-07-18T22:57:52.990Z'
-updatedAt: '2026-12-22T01:39:57.522Z'
+updatedAt: '2026-12-23T18:46:48.629Z'

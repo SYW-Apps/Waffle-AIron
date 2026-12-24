@@ -231,6 +231,11 @@ methods:
       that folder holds a .wai; a part is never walked into, since a part declares no members), and
       every refused member (escapes, missing, cyclic, too-deep) with its key, alias, form, declared
       path and reason; listChainedRoots returns the roots half.
+    calls:
+      - spec_file_store.exists
+      - spec_file_store.canonicalPath
+      - spec_file_store.readDocument
+      - spec_file_store.specsDirAt
   - name: loadTypeSpec
     narrative:
       - stepNumber: 1
@@ -274,52 +279,56 @@ methods:
       - stepNumber: 1
         label: scan
         description: >-
-          Serve the workspace scan while the tree's file signature holds. Otherwise phase one walks
-          the bound root's spec directories, and each member's the same way when the walk reaches it
+          Serve the workspace scan while the tree's file signature holds: the file store signs every
+          walked spec directory's documents and each root's .wai/project.yaml (a document the scan
+          read signed as it stood then), compared at most once per short TTL. Otherwise phase one
+          walks the bound root's spec directories (listed through the file store, step 3), and each
+          member's the same way when the walk reaches it
         type: call
         targetComponent: spec_file_store
-        targetMethod: listTree
+        targetMethod: treeSignature
       - stepNumber: 2
         description: >-
-          Record the root's configuration, read through the configuration bound at that root — the
-          per-root binding the scan already reads the root's specs folder through (a scan may read
-          the configuration of the root it is walking) — and add the root's .wai/project.yaml to the
-          scan's freshness signature, so an edit to its members or externals re-scans
-        type: local
+          Read the root's .wai/project.yaml through the file store and record what it reads as its
+          configuration (the project model's pure reading of the document: the configuration schema
+          with its defaults; one that fails the schema is none), and add the root's
+          .wai/project.yaml to the scan's freshness signature, so an edit to its members or
+          externals re-scans. Then read the root's member declarations:
+          project_config.declaredMembers() — each with its one source parsed (contained path, `../`
+          sibling path, git at a commit, hosted record) and the `as` it asserts if any. An alias
+          declared both as a member and as an external is an alias-conflict problem, and its member
+          declaration is refused too. A declaration with a problem is routed by one rule, read from
+          the declaration's fault (DeclaredMember.fault, a MemberDeclarationFault: which part of the
+          declaration failed, the alias against the alias grammar, the long-form `path`, a missing
+          source, an inner `..`, the source string, the `as`, a hosted source asserted `as: part`, a
+          git-only field on another source, the alias also under `externals`, the `use`), never by
+          matching its message text: an inner `..` in a contained path is the loader's
+          PROJECTPATH_ESCAPE (cause loader, with that code); a hosted source asserted `as: part` —
+          the one `as` a declaration contradicts by itself, since a hosted source is always a
+          project — is kind-mismatch (cause routed, reported as MEMBER_KIND_MISMATCH); every other
+          declaration problem — `use`, the alias grammar, an unknown `as`, a git source without its
+          commit, a missing, unparseable or doubled source, an absolute path, a deprecated long-form
+          `path` (wairon 5), an alias also declared under `externals` — is cause declaration,
+          reported by the member-declarations rule as MEMBER_DECLARATION_INVALID. An `as` the
+          member's content contradicts is no declaration problem: it is found at step 5 on a
+          followed member, a kind-mismatch there, and never member-refused. A declaration problem is
+          never routed to part-unavailable, which is only a part whose files cannot be read (step 8,
+          9). Every refused declaration is also recorded as a member-refused family problem (its
+          alias as id, its problem as detail, its cause, and its fault), so the promotion gate
+          refuses the family as members unreadable. The declaration is not followed
+        type: call
+        targetComponent: spec_file_store
+        targetMethod: readDocument
       - stepNumber: 3
         description: >-
-          Read the root's member declarations: project_config.declaredMembers() — each with its one
-          source parsed (contained path, `../` sibling path, git at a commit, hosted record) and the
-          `as` it asserts if any. An alias declared both as a member and as an external is an
-          alias-conflict problem, and its member declaration is refused too. A declaration with a
-          problem is routed by one rule, read from the declaration's fault (DeclaredMember.fault, a
-          MemberDeclarationFault: which part of the declaration failed, the alias against the alias
-          grammar, the long-form `path`, a missing source, an inner `..`, the source string, the
-          `as`, a hosted source asserted `as: part`, a git-only field on another source, the alias
-          also under `externals`, the `use`), never by matching its message text: an inner `..` in a
-          contained path is the loader's PROJECTPATH_ESCAPE (cause loader, with that code); a hosted
-          source asserted `as: part` — the one `as` a declaration contradicts by itself, since a
-          hosted source is always a project — is kind-mismatch (cause routed, reported as
-          MEMBER_KIND_MISMATCH); every other declaration problem — `use`, the alias grammar, an
-          unknown `as`, a git source without its commit, a missing, unparseable or doubled source,
-          an absolute path, a deprecated long-form `path` (wairon 5), an alias also declared under
-          `externals` — is cause declaration, reported by the member-declarations rule as
-          MEMBER_DECLARATION_INVALID. An `as` the member's content contradicts is no declaration
-          problem: it is found at step 6 on a followed member, a kind-mismatch there, and never
-          member-refused. A declaration problem is never routed to part-unavailable, which is only a
-          part whose files cannot be read (step 9, 10). Every refused declaration is also recorded
-          as a member-refused family problem (its alias as id, its problem as detail, its cause, and
-          its fault), so the promotion gate refuses the family as members unreadable. The
-          declaration is not followed
-        type: local
-      - stepNumber: 4
-        description: >-
-          Read the root's own L0 and every spec document through the file store; a member's L0 is
-          recorded on its root, never merged into the index, whose L0 stays the bound root's
+          List the root's spec directories through the file store — its specs folder where its
+          project.yaml's `paths.specsDir` puts it, as the file store reads it (specsDirAt), else
+          .wai/specs — and read the root's own L0 and every spec document through it; a member's L0
+          is recorded on its root, never merged into the index, whose L0 stays the bound root's
         type: call
         targetComponent: spec_file_store
         targetMethod: read
-      - stepNumber: 5
+      - stepNumber: 4
         label: key
         description: >-
           Key the root: '' for the bound root, else its effective project id
@@ -335,29 +344,34 @@ methods:
           and no resolution since the tree still has no single reading, but loadTypeSpec and
           loadDuplicateTypeSpecs reach it by its qualified id. Every other kind is unchanged
         type: local
-      - stepNumber: 6
+      - stepNumber: 5
         label: kinds
         description: >-
-          Decide what each followable member is FROM ITS CONTENT (stage 8): its root — the contained
-          or sibling directory, or a git member's fetched commit below — declaring an id, holding an
-          L0 or carrying a lock (.wai/lock.json) makes it a project; anything else is a part. A
-          hosted source is a project (one asserted `as: part` was refused at step 3 and never
-          reaches here). An asserted `as` the content contradicts is a kind-mismatch problem on the
-          followed member, never a member-refused one, and the content still decides. Nothing is
-          inferred and nothing needs writing: an existing member is project-shaped, so it reads as
-          the project it always was. A git PROJECT member is referenced: recorded with the root it
-          was located at and its commit (ScannedProjectRoot.referenced) and nothing of it is read
-          into this root. A `../` sibling PROJECT member is followed below like a contained one
-          (round 8: a folder of the same family on disk, composed live, never through a pin). A path
-          EXTERNAL (`../x`) is followed exactly like a `../` sibling project member: a node of the
-          scan read live from its own root, composed live and never through a pin — whether a
-          sibling is declared as a member or as an external makes no difference to the tree. A git
-          or hosted external is never read by the scan: it is judged through its pin. On a hosted
-          instance (a request bound with a hosted record lookup) a `../` or git source is never
-          read: it is unavailable, since a hosted project reaches another root only by a `hosted:`
-          source — a project there is recorded referenced and unavailable
-        type: local
-      - stepNumber: 7
+          Read each followable member's content through the file store — its .wai/project.yaml as
+          written, whether its L0 or its lock is there (exists), and, offline for an uncached git
+          member, the declaring root's inputs lock — and decide what it is FROM ITS CONTENT (stage
+          8): its root — the contained or sibling directory, or a git member's fetched commit below
+          — declaring an id, holding an L0 or carrying a lock (.wai/lock.json) makes it a project;
+          anything else is a part. A hosted source is a project (one asserted `as: part` was refused
+          at step 2 and never reaches here). An asserted `as` the content contradicts is a
+          kind-mismatch problem on the followed member, never a member-refused one, and the content
+          still decides. Nothing is inferred and nothing needs writing: an existing member is
+          project-shaped, so it reads as the project it always was. A git PROJECT member is
+          referenced: recorded with the root it was located at and its commit
+          (ScannedProjectRoot.referenced) and nothing of it is read into this root. A `../` sibling
+          PROJECT member is followed below like a contained one (round 8: a folder of the same
+          family on disk, composed live, never through a pin). A path EXTERNAL (`../x`) is followed
+          exactly like a `../` sibling project member: a node of the scan read live from its own
+          root, composed live and never through a pin — whether a sibling is declared as a member or
+          as an external makes no difference to the tree. A git or hosted external is never read by
+          the scan: it is judged through its pin. On a hosted instance (a request bound with a
+          hosted record lookup) a `../` or git source is never read: it is unavailable, since a
+          hosted project reaches another root only by a `hosted:` source — a project there is
+          recorded referenced and unavailable
+        type: call
+        targetComponent: spec_file_store
+        targetMethod: readDocument
+      - stepNumber: 6
         label: parts
         description: >-
           Read each part the root declares into the root itself, before its local references are
@@ -366,23 +380,24 @@ methods:
         loopKind: forEach
         over: the root's parts without a problem, in declaration order
         endStep: 11
-      - stepNumber: 8
+      - stepNumber: 7
         description: Is the part fetched from git?
         type: branch
         condition: the part's source is git
-        onFalseStep: 10
-      - stepNumber: 9
+        onFalseStep: 9
+      - stepNumber: 8
         description: >-
-          Materialize the part's pinned commit (its declaration's source.commit) in the fetch cache
-          and take the answered directory — a cached commit needs no network, so an offline run
-          reads it exactly as an online one. A part reaching here always names its commit (a git
-          source without one is refused at step 3 as a declaration problem); a commit that cannot be
-          fetched (offline, refused, unknown) is a part-unavailable problem naming why, and the part
-          is skipped: never a ref resolved here, never a pass
+          Materialize the part's pinned commit (its declaration's source.commit) through the file
+          store, which reads it out of the fetch cache and answers the directory — a cached commit
+          needs no network, so an offline run reads it exactly as an online one. A part reaching
+          here always names its commit (a git source without one is refused at step 2 as a
+          declaration problem); a commit that cannot be fetched (offline, refused, unknown) is a
+          part-unavailable problem naming why, and the part is skipped: never a ref resolved here,
+          never a pass
         type: call
-        targetComponent: git_source_adapter
-        targetMethod: fetch
-      - stepNumber: 10
+        targetComponent: spec_file_store
+        targetMethod: materialize
+      - stepNumber: 9
         label: read-part
         description: >-
           Walk the part's specs folder: a contained part's path resolved under the containment guard
@@ -397,6 +412,15 @@ methods:
         type: call
         targetComponent: spec_file_store
         targetMethod: listTree
+      - stepNumber: 10
+        description: >-
+          Only when the part's source is a `../` sibling path (a git part keeps the pinned commit
+          step 8 took, a contained part records none and runs no git process): take the provenance
+          the ScannedPart records, its commit, kept only when the folder belongs to a repository of
+          its own
+        type: call
+        targetComponent: spec_file_store
+        targetMethod: commitAcross
       - stepNumber: 11
         label: fold
         description: >-
@@ -406,11 +430,10 @@ methods:
           references as the root's own and the ordinary subsystem rules judge them
           (part-is-the-parents-subsystem). A key the root or another part already declares is
           duplicate-spec naming both files. Record the ScannedPart: alias, storage, the directory
-          read, the commit (the pinned one for git; for a `../` sibling only when it is stored in
-          another git repository than this root — git_source_adapter.repositoryRoot compared, then
-          git_source_adapter.head; a contained or same-repository part records none and runs no git
-          process), its PartOf (null for a contained part), its subsystem keys and spec keys, and
-          the content digest over its documents keyed by their path inside the part
+          read, the commit (the pinned one for git; for a `../` sibling the one step 10 answered; a
+          contained part records none), its PartOf (null for a contained part), its subsystem keys
+          and spec keys, and the content digest over its documents keyed by their path inside the
+          part
         type: local
       - stepNumber: 12
         description: >-
@@ -431,7 +454,7 @@ methods:
           8). A git or hosted project member is referenced and not followed: its alias stays in the
           root's alias table bound to nothing the scan read, so its references bind as outside and
           the declaring project's own gate judges them against its pin, as an external's; the family
-          run opens its root explicitly, at the root step 6 recorded
+          run opens its root explicitly, at the root step 5 recorded
         type: loop
         loopKind: forEach
         over: >-
@@ -442,27 +465,30 @@ methods:
         label: follow
         description: >-
           Resolve the member's path against THIS root — a contained one under the containment guard
-          against this root, lexically and through links (the declaring project decides containment,
-          so a member is accepted or refused identically whichever root loads it); a `../` sibling
-          leaves the root by its declaration and is resolved lexically: an escaping contained path
-          is PROJECTPATH_ESCAPE, each a loader issue carrying the member's key. A directory already
-          on the walk is CIRCULAR_SUBPROJECT_REFERENCE, a loader issue carrying the member's key,
-          only when the walk reached this root through member declarations alone: a containment
-          loop. A member refused for PROJECTPATH_ESCAPE or CIRCULAR_SUBPROJECT_REFERENCE keeps its
-          loader issue and is also recorded as a member-refused family problem (its alias as id, the
-          loader's reason as detail, cause loader with that loader code), so the family walk sees a
-          declaration it cannot open rather than none. When a path external led the walk to this
-          root (a project, or a member of it, that uses this root as a producer: a member using its
-          own parent), the member is a project the walk already holds, met again through this root's
-          containment of it, and containment is no dependency: it is skipped with no issue and the
-          project is read once (whether the uses loop is project-use-cycles' to judge); a missing
-          one records a member-absent problem in the graph and no loader issue — the family run
-          reports it as MEMBER_NOT_FOUND (stage 4 retires SUBPROJECT_NOT_FOUND), and the declaring
-          project's own gate reports its references into the member as unavailable. A project member
-          whose configuration declares PartOf is a kind-mismatch problem. Each is skipped.
-          Otherwise, below the depth bound, walk the member the same way from step 2, as a member of
-          this root declared under its alias
-        type: local
+          against this root, lexically and through links as the file store resolves them (its
+          canonicalPath; the declaring project decides containment, so a member is accepted or
+          refused identically whichever root loads it); a `../` sibling leaves the root by its
+          declaration and is resolved lexically: an escaping contained path is PROJECTPATH_ESCAPE,
+          each a loader issue carrying the member's key. A directory already on the walk is
+          CIRCULAR_SUBPROJECT_REFERENCE, a loader issue carrying the member's key, only when the
+          walk reached this root through member declarations alone: a containment loop. A member
+          refused for PROJECTPATH_ESCAPE or CIRCULAR_SUBPROJECT_REFERENCE keeps its loader issue and
+          is also recorded as a member-refused family problem (its alias as id, the loader's reason
+          as detail, cause loader with that loader code), so the family walk sees a declaration it
+          cannot open rather than none. When a path external led the walk to this root (a project,
+          or a member of it, that uses this root as a producer: a member using its own parent), the
+          member is a project the walk already holds, met again through this root's containment of
+          it, and containment is no dependency: it is skipped with no issue and the project is read
+          once (whether the uses loop is project-use-cycles' to judge); a missing one records a
+          member-absent problem in the graph and no loader issue — the family run reports it as
+          MEMBER_NOT_FOUND (stage 4 retires SUBPROJECT_NOT_FOUND), and the declaring project's own
+          gate reports its references into the member as unavailable. A project member whose
+          configuration declares PartOf is a kind-mismatch problem. Each is skipped. Otherwise,
+          below the depth bound, walk the member the same way from step 2, as a member of this root
+          declared under its alias
+        type: call
+        targetComponent: spec_file_store
+        targetMethod: canonicalPath
       - stepNumber: 15
         label: tables
         description: >-
@@ -604,7 +630,7 @@ methods:
         description: >-
           Answer the path the workspace's index records under the id exactly as given (a member's
           spec is recorded under its member key) — the file as it sits, so a reader and a delete
-          find it even where it is misplaced (a regroup is the save's move, spec_registry.save)
+          find it even where it is misplaced (a regroup is the save's move, spec_file_store.save)
         type: local
       - stepNumber: 3
         description: >-
@@ -638,7 +664,7 @@ methods:
         description: >-
           Answer the path the index records under the id exactly as given — the file as it sits, so
           a reader and a delete find it even where it is misplaced (a regroup is the save's move,
-          spec_registry.save); a member-qualified id not recorded is placed in that member's own
+          spec_file_store.save); a member-qualified id not recorded is placed in that member's own
           tree
         type: local
       - stepNumber: 3
@@ -691,8 +717,12 @@ methods:
         description: List every spec file of the workspace
         type: local
       - stepNumber: 2
-        description: Read each file's bytes and answer them keyed by path
-        type: local
+        description: >-
+          Read each file's text through the file store and answer them keyed by path, a file gone
+          since the listing left out
+        type: call
+        targetComponent: spec_file_store
+        targetMethod: readText
     symbol: snapshotSpecFiles
   - name: signatureFacts
     narrative:
@@ -787,4 +817,4 @@ methods:
     symbol: loadGroupSpecs
 status: complete
 createdAt: '2026-07-18T22:57:53.605Z'
-updatedAt: '2026-12-22T18:19:22.401Z'
+updatedAt: '2026-12-23T20:54:09.997Z'

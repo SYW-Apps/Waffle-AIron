@@ -402,7 +402,7 @@ methods:
       - name: numbers
         type: list<int>
         description: The version numbers to remove
-    effect: lifecycle
+    effect: write
   - name: importStageVersion
     description: >-
       Authenticate the caller, require stage:promote over the project's own record (resolved yes;
@@ -421,7 +421,7 @@ methods:
       - name: bundle
         type: bytes
         description: The bundle file's bytes, decoded from the call's bundleBase64
-    effect: lifecycle
+    effect: write
   - name: authorizeFamily
     description: >-
       The family authorization of every hosted action a family root takes for its whole family (a
@@ -577,4 +577,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-16T00:08:59.412Z'
-updatedAt: '2026-12-21T23:20:33.393Z'
+updatedAt: '2026-12-23T22:04:15.197Z'

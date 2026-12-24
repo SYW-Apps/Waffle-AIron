@@ -54,7 +54,7 @@ methods:
     description: >-
       Upsert a project record at an existing directory instead of allocating one under the data
       root. Pure 1:1 forward to the write registry.
-    signatureFrom: project_write_registry.register
+    signatureFrom: project_store.register
   - name: family
     description: The hosted family a record belongs to, family root first. Pure 1:1 forward to the index.
     signatureFrom: project_index.family
@@ -68,12 +68,12 @@ methods:
     signatureFrom: project_index.repositoryScope
   - name: registerMember
     description: Upsert a member record. Pure 1:1 forward to the write registry.
-    signatureFrom: project_write_registry.registerMember
+    signatureFrom: project_store.registerMember
   - name: setStatus
     description: >-
       Set a record's status, with the reason a disabled record is disabled. Pure 1:1 forward to the
       write registry.
-    signatureFrom: project_write_registry.setStatus
+    signatureFrom: project_store.setStatus
   - name: isRetiredPart
     description: Whether a member record was retired as a part (stage 8). Pure 1:1 forward to the index.
     signatureFrom: project_index.isRetiredPart
@@ -120,4 +120,4 @@ methods:
         called for each root a binding places
 status: complete
 createdAt: '2026-07-04T12:49:59.044Z'
-updatedAt: '2026-12-20T12:36:11.843Z'
+updatedAt: '2026-12-23T20:46:50.097Z'

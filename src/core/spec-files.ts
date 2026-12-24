@@ -6,6 +6,9 @@ import { acquireFileLock, inspectFileLock, releaseFileLock, type FileLockHandle,
 import { currentHolder, holderIsLocal, parseHolder, pidAlive, serializeHolder, type LockHolder } from '../utils/lock-holder.js';
 import { SpecWriteConflictError } from '../utils/errors.js';
 import { parseYaml, readYamlFile, writeYamlFile } from '../utils/yaml.js';
+import * as gitSource from './adapters/git-source.js';
+import { aiPathsAt, type WaiPaths } from '../config/paths.js';
+import { specsDirIn } from '../models/project.js';
 
 // ---------------------------------------------------------------------------
 // The spec tree's file face (spec_file_store).
@@ -300,6 +303,156 @@ export function writeSpecFile(specPath: string, document: unknown): void {
  */
 export function listSpecFiles(specsDir: string): string[] {
   return listFilesRecursive(specsDir, SPEC_FILE_EXTENSION);
+}
+
+/**
+ * The raw text of the spec document at `specPath`, unparsed, or null when no
+ * file is there. A read failure of a file that is there propagates.
+ */
+export function readSpecText(specPath: string): string | null {
+  if (!files.exists(specPath)) return null;
+  return files.readText(specPath);
+}
+
+/**
+ * Where a root keeps its specs, by the project model's one resolution
+ * (specsDirIn, shared with the project config index): the `paths.specsDir` its .wai/project.yaml
+ * states, read from the document as written (before any schema parsing, so a
+ * configuration the schema rejects still locates its specs), resolved against
+ * the root; else <root>/.wai/specs. Never throws: an unreadable document falls
+ * back like a missing one.
+ */
+export function specsDirAt(root: string): string {
+  const resolved = path.resolve(root);
+  let document: unknown = null;
+  try {
+    document = readYamlFile(path.join(resolved, '.wai', 'project.yaml'));
+  } catch {
+    // an unreadable document falls back like a missing one
+  }
+  return specsDirIn(document, resolved);
+}
+
+/**
+ * The .wai path accessors of a root with its specs folder located by this
+ * store (specsDirAt) — the path convention of aiPathsAt, whose other paths
+ * read nothing.
+ */
+export function specPathsAt(root: string): WaiPaths {
+  const specsDir = (): string => specsDirAt(root);
+  return {
+    ...aiPathsAt(root),
+    specsDir,
+    specsSystem: () => path.join(specsDir(), '.index.yaml'),
+    specsSubsystemsDir: () => path.join(specsDir(), 'subsystems'),
+    specsComponentsDir: () => path.join(specsDir(), 'components'),
+    specsInterfacesDir: () => path.join(specsDir(), 'interfaces'),
+    specsImplementationsDir: () => path.join(specsDir(), 'implementations'),
+    specsTypesDir: () => path.join(specsDir(), 'types'),
+  };
+}
+
+/** Whether a file or folder of a spec tree is on disk at `target`. */
+export function specPathExists(target: string): boolean {
+  return files.exists(target);
+}
+
+/**
+ * A YAML document of a .wai tree that is no spec — a root's project.yaml, its
+ * inputs lock, an externals snapshot — parsed, or null when no file is there.
+ * Malformed YAML throws. Unlike readSpecFile it remembers nothing of the bytes.
+ */
+export function readTreeDocument(target: string): unknown {
+  return readYamlFile(target);
+}
+
+/**
+ * A path as the filesystem resolves it: its nearest existing ancestor followed
+ * through links, with the part that does not exist yet re-appended. Null when an
+ * entry exists but cannot be resolved (a dangling link), which containment
+ * treats as escaping.
+ */
+export function canonicalPath(target: string): string | null {
+  let existing = path.resolve(target);
+  const rest: string[] = [];
+  for (;;) {
+    try {
+      files.lstat(existing);
+      break;
+    } catch {
+      const up = path.dirname(existing);
+      if (up === existing) return path.resolve(target);
+      rest.unshift(path.basename(existing));
+      existing = up;
+    }
+  }
+  try {
+    return path.join(files.realPathNative(existing), ...rest);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The spec tree's file signature: each listed file's stat identity (or
+ * missing), and every spec document under each directory (a missing directory
+ * marked), a document named in `known` signed with the identity given there.
+ */
+export function treeSignature(dirs: string[], listed: string[] = [], known?: ReadonlyMap<string, string>): string {
+  const parts: string[] = [];
+  // Each walked root's .wai/project.yaml: an edit to a root's externals re-scans.
+  for (const f of listed) {
+    try {
+      const st = files.stat(f);
+      parts.push(`${f}:${statIdentity(st)}`);
+    } catch {
+      parts.push(`${f}:missing`);
+    }
+  }
+  for (const dir of dirs) {
+    if (!files.exists(dir)) {
+      parts.push(`${dir}:missing`);
+      continue;
+    }
+    for (const f of listSpecFiles(dir)) {
+      // A document the scan read is signed as it stood when it was read.
+      const identity = known?.get(f);
+      if (identity !== undefined) {
+        parts.push(`${f}:${identity}`);
+        continue;
+      }
+      try {
+        const st = files.stat(f);
+        parts.push(`${f}:${statIdentity(st)}`);
+      } catch {
+        parts.push(`${f}:gone`);
+      }
+    }
+  }
+  return parts.join('|');
+}
+
+/**
+ * The fetch cache's directory of a git-sourced part or member at exactly its
+ * pinned commit (below `dir` inside the repository). A cached commit needs no
+ * network; a commit that cannot be read throws, naming why.
+ */
+export function materializeCommit(url: string, commit: string, dir?: string): string {
+  return gitSource.fetch(url, commit, dir);
+}
+
+/**
+ * The commit of `directory`'s work tree, only when it is another git
+ * repository than the one holding `root` (stage 8): a contained or
+ * same-repository folder records none and runs no git process.
+ */
+export function commitAcross(root: string, directory: string): string | undefined {
+  const theirs = gitSource.repositoryRoot(directory);
+  if (theirs === null) return undefined;
+  const ours = gitSource.repositoryRoot(root);
+  const key = (p: string): string => (process.platform === 'win32' ? p.toLowerCase() : p);
+  if (ours !== null && key(ours) === key(theirs)) return undefined;
+  return gitSource.head(directory) ?? undefined;
 }
 
 /**

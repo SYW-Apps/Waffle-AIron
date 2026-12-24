@@ -1,8 +1,9 @@
 id: policy_repository_impl
 name: Policy Repository Implementation
 description: >-
-  Facade over the owned policy store, registry, and index. Pure 1:1 forwarding — getPackPolicy goes
-  to the index, setPackPolicy goes to the registry; no logic lives here.
+  Facade over the owned policy store and registry. Pure 1:1 forwarding — reads (getPackPolicy,
+  listIdentityProviders, getExposurePolicy) go to the store, writes to the registry; no logic lives
+  here.
 contract: ipolicy_repository
 sourcePath: src/server/policy.ts
 injectedParams:
@@ -11,33 +12,33 @@ methods:
   - name: getPackPolicy
     narrative:
       - stepNumber: 1
-        description: Forward to the policy index
+        description: Forward to the policy store
         type: call
-        targetComponent: policy_index
-        targetMethod: getPackPolicy
+        targetComponent: policy_store
+        targetMethod: load
     symbol: getPackPolicyRecord
-  - name: setPackPolicy
+  - name: putPackPolicy
     narrative:
       - stepNumber: 1
         description: Forward to the policy registry
         type: call
-        targetComponent: policy_registry
-        targetMethod: setPackPolicy
+        targetComponent: policy_store
+        targetMethod: putPackPolicy
     symbol: setPackPolicyRecord
   - name: listIdentityProviders
     narrative:
       - stepNumber: 1
-        description: Forward to the policy index
+        description: Forward to the policy store
         type: call
-        targetComponent: policy_index
-        targetMethod: listIdentityProviders
+        targetComponent: policy_store
+        targetMethod: loadIdentityProviders
     symbol: listIdentityProviderRecords
   - name: upsertIdentityProvider
     narrative:
       - stepNumber: 1
         description: Forward to the policy registry
         type: call
-        targetComponent: policy_registry
+        targetComponent: policy_store
         targetMethod: upsertIdentityProvider
     symbol: upsertIdentityProviderRecord
   - name: removeIdentityProvider
@@ -45,25 +46,25 @@ methods:
       - stepNumber: 1
         description: Forward to the policy registry
         type: call
-        targetComponent: policy_registry
+        targetComponent: policy_store
         targetMethod: removeIdentityProvider
     symbol: removeIdentityProviderRecord
   - name: getExposurePolicy
     narrative:
       - stepNumber: 1
-        description: Forward to the policy index
+        description: Forward to the policy store
         type: call
-        targetComponent: policy_index
-        targetMethod: getExposurePolicy
+        targetComponent: policy_store
+        targetMethod: loadExposure
     symbol: getExposurePolicyRecord
   - name: setExposurePolicy
     narrative:
       - stepNumber: 1
         description: Forward to the policy registry
         type: call
-        targetComponent: policy_registry
+        targetComponent: policy_store
         targetMethod: setExposurePolicy
     symbol: setExposurePolicyRecord
 status: complete
 createdAt: '2026-07-09T20:47:51.139Z'
-updatedAt: '2026-12-07T18:28:08.142Z'
+updatedAt: '2026-12-23T22:00:12.486Z'

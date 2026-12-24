@@ -55,12 +55,12 @@ describe('demo-project seeder', () => {
 
     expect(model.system.name).toBe(DEMO_SYSTEM_NAME);
     expect(model.subsystems.map((s) => s.id).sort()).toEqual(['catalog', 'ordering', 'payments']);
-    expect(model.components).toHaveLength(22);
+    expect(model.components).toHaveLength(19);
 
-    // A Repository owns exactly its Store + Registry + Index.
+    // A Repository owns exactly its Store + Index: the writes are the Store's own.
     const repo = model.components.find((c) => c.id === 'product-repo')!;
     expect(repo.componentType).toBe('Repository');
-    expect(repo.owns.sort()).toEqual(['product-index', 'product-registry', 'product-store']);
+    expect(repo.owns.sort()).toEqual(['product-index', 'product-store']);
     // Members carry their owner back-reference.
     expect(model.components.find((c) => c.id === 'product-store')!.owner).toBe('product-repo');
 
@@ -166,20 +166,20 @@ describe('demo-project seeder', () => {
       return buildCanvasModel();
     });
     expect(model.system.name).toBe(DEMO_SYSTEM_NAME);
-    expect(model.components).toHaveLength(22);
+    expect(model.components).toHaveLength(19);
     expect(model.types).toHaveLength(6);
 
     // Re-running without --force refuses to clobber the existing project.
     await expect(runHostDemo({ id: 'demo', dataDir })).rejects.toThrow(/already exists/);
 
-    // With --force it destroys and reseeds cleanly (still 22 components, not doubled).
+    // With --force it destroys and reseeds cleanly (still 19 components, not doubled).
     await runHostDemo({ id: 'demo', dataDir, force: true });
     const reseeded = runWithProjectRoot(existingProjectRoot(dataDir, 'demo')!, () => {
       invalidateSpecCache();
       return buildCanvasModel();
     });
-    expect(reseeded.components).toHaveLength(22);
-    // Provisions a hosted project and seeds a 22-component tree twice (the
+    expect(reseeded.components).toHaveLength(19);
+    // Provisions a hosted project and seeds a 19-component tree twice (the
     // --force idempotency half), so it needs more than the 5s default once the
     // suite is running it alongside everything else.
   }, 60_000);

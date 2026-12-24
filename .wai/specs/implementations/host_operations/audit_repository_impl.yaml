@@ -15,7 +15,7 @@ methods:
       - stepNumber: 1
         description: Forward to the audit registry
         type: call
-        targetComponent: audit_registry
+        targetComponent: audit_store
         targetMethod: append
     symbol: appendAuditEvent
   - name: query
@@ -39,9 +39,9 @@ methods:
       - stepNumber: 1
         description: Forward to the audit registry
         type: call
-        targetComponent: audit_registry
+        targetComponent: audit_store
         targetMethod: prune
     symbol: pruneAuditEvents
 status: complete
 createdAt: '2026-07-09T17:31:09.662Z'
-updatedAt: '2026-12-07T18:26:45.632Z'
+updatedAt: '2026-12-23T20:46:26.657Z'

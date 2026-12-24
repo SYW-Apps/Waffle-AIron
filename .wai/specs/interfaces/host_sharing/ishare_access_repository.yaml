@@ -7,7 +7,7 @@ component: share_access_repository
 methods:
   - name: append
     description: 'Facade: append an access entry through the registry.'
-    signatureFrom: share_access_registry.append
+    signatureFrom: share_access_store.append
     guarantees:
       - atomic
   - name: listByLink
@@ -15,4 +15,4 @@ methods:
     signatureFrom: share_access_index.listByLink
 status: complete
 createdAt: '2026-07-17T22:29:57.370Z'
-updatedAt: '2026-10-03T21:10:38.559Z'
+updatedAt: '2026-12-23T20:47:02.436Z'

@@ -1,0 +1,20 @@
+id: project_tree_store
+name: Project Tree Store
+description: >-
+  The read face of the hosted projects' trees on disk — the folders the project records name:
+  whether a root or one of its files is there, a member's folder resolved through the containment
+  guard, a root's project configuration (validated through the host core adapter, and as written)
+  and the subsystems its spec tree declares. Read-through: every read goes to the tree fresh and it
+  holds no copy. It is the read face only: allocating a project's root and removing it, with its
+  stage and checkpoint folders, are the project record store's work (through the file adapter).
+subsystem: sdd_host
+group: host_projects
+componentType: Store
+owns: []
+dependsOn:
+  - files_adapter
+  - host_core_adapter
+durability: read-through
+status: complete
+createdAt: '2026-12-23T18:41:50.457Z'
+updatedAt: '2026-12-23T20:53:26.122Z'

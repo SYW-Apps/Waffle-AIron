@@ -5,7 +5,7 @@ component: approval_repository
 methods:
   - name: create
     description: Persist a new pending approval request with a redacted payload summary.
-    signatureFrom: approval_registry.create
+    signatureFrom: approval_store.create
     guarantees:
       - atomic
   - name: decide
@@ -13,7 +13,7 @@ methods:
       Record an approval or denial decision for a pending approval request. The decision's decidedBy
       MUST differ from the request's requestedBy and the decider must hold an approval-capable
       grant; any self-approval attempt is rejected.
-    signatureFrom: approval_registry.decide
+    signatureFrom: approval_store.decide
     guarantees:
       - atomic
   - name: getById
@@ -27,22 +27,22 @@ methods:
       Mark an approved request completed after the privileged workflow has executed successfully,
       recording the workflow's executionSummary on it when one is given (an executed project:init
       states what it applied).
-    signatureFrom: approval_registry.markCompleted
+    signatureFrom: approval_store.markCompleted
     guarantees:
       - atomic
   - name: expirePending
     description: >-
       Expire pending approval requests older than their expiresAt timestamp and return the number
       expired.
-    signatureFrom: approval_registry.expirePending
+    signatureFrom: approval_store.expirePending
   - name: withdraw
     description: >-
       Withdraw a request that is still pending at the moment of the write: it becomes cancelled with
       the summary recorded as its executionSummary, atomically, and any other status is refused. A
       withdrawn request is never decided or executed.
-    signatureFrom: approval_registry.withdraw
+    signatureFrom: approval_store.withdraw
     guarantees:
       - atomic
 status: complete
 createdAt: '2026-07-09T07:19:42.563Z'
-updatedAt: '2026-12-03T20:13:08.403Z'
+updatedAt: '2026-12-23T20:46:24.598Z'

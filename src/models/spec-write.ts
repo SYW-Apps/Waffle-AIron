@@ -3,7 +3,7 @@ import type { ComponentSpec, ImplementationSpec, InterfaceSpec, SubsystemSpec, S
 
 /**
  * sdd_core::SpecWrite — one spec to write back where it stands, by its kind:
- * an entry of an in-place rewrite (spec_registry.rewriteInPlace).
+ * an entry of an in-place rewrite (spec_file_store.rewriteInPlace).
  */
 export interface SpecWrite {
   /** The spec kind. */

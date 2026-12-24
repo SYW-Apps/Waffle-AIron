@@ -3,7 +3,7 @@ import type { SpecChange, WritableSpecKind } from '../core/specs.js';
 
 // ---------------------------------------------------------------------------
 // cloned_from — where a cloned project came from, recorded once in its
-// project.yaml by the clone (project_config_registry.recordClone). It documents
+// project.yaml by the clone (project_config_store.recordClone). It documents
 // the project, like a member's description, so it sits outside the approval:
 // the approval identity never reads it.
 // ---------------------------------------------------------------------------

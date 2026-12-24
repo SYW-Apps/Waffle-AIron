@@ -7,7 +7,7 @@ import { entrypointEdgeFindings, maintainedRegistries } from './entrypoint-depen
 import { bridgeMissing, libraryOf, verbReachable } from './library-calls.js';
 import { logicClassEdgeFindings } from './logic-dependency-class.js';
 import { visibilityEdgeFinding } from './member-visibility.js';
-import { portalShortcutMethod } from './portal-write-shortcut.js';
+import { portalReadShortcut, portalShortcutMethod } from './portal-write-shortcut.js';
 import { crossSubsystemEdgeFindings, unlistedConsumerFinding } from './subsystem-boundary-dependencies.js';
 import { sharedDataWrite } from './supervisor-shared-data.js';
 
@@ -98,6 +98,8 @@ export function directEdgeRefusals(ctx: RuleContext, caller: ComponentSpec, targ
 
   if (method !== undefined) {
     if (caller.componentType === 'Portal' && portalShortcutMethod(ctx, target, method)) codes.push('PORTAL_WRITE_SHORTCUT');
+    // A Portal's direct read of its data is the read shortcut: a forwarder in front of it is required.
+    if (caller.componentType === 'Portal' && portalReadShortcut(ctx, target, method)) codes.push('PORTAL_READ_SHORTCUT');
     if (caller.componentType === 'Supervisor' && sharedDataWrite(ctx, ctx.ownershipIndex(), caller, target, method)) codes.push('SUPERVISOR_WRITE_SHORTCUT');
   }
   return codes;

@@ -112,6 +112,16 @@ methods:
       - name: apply
         type: bool
         description: Write the rewrite; false plans without writing
+  - name: foldWriteRegistries
+    description: >-
+      Forward to spec_maintenance_portal.foldWriteRegistries at the bound (rehearsal) root: plan,
+      and with apply write, the fold of every write-path Registry into its Store.
+    signature: 'foldWriteRegistries(apply: bool): registry_fold'
+    returns: registry_fold
+    params:
+      - name: apply
+        type: bool
+        description: Write the fold; false plans without writing
 status: draft
 createdAt: '2026-10-18T13:06:25.595Z'
-updatedAt: '2026-12-07T07:14:50.229Z'
+updatedAt: '2026-12-23T20:20:46.386Z'

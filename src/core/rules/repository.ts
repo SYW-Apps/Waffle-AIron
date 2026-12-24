@@ -74,6 +74,7 @@ import { lifecycleEffectClosureRule } from './doctrine/lifecycle-effect-closure.
 import { patternMembershipRule } from './doctrine/pattern-membership.js';
 import { patternContainmentRule } from './doctrine/pattern-containment.js';
 import { unownedBlocksRule } from './doctrine/unowned-blocks.js';
+import { registryShapeRule } from './doctrine/registry-shape.js';
 import { memberVisibilityRule } from './doctrine/member-visibility.js';
 import { facadeForwardingRule } from './doctrine/facade-forwarding.js';
 import { abstractionShapeRule } from './doctrine/abstraction-shape.js';
@@ -153,7 +154,7 @@ import { signatureSourceSuggestionsRule } from './heuristic/signature-source-sug
 import { stepRestatesCalleeRule } from './heuristic/step-restates-callee.js';
 
 // ---------------------------------------------------------------------------
-// Rule repository (rule_store + rule_registry + rule_index + rule_repository).
+// Rule repository (rule_store + rule_index + rule_repository).
 // The in-memory rule set for one validation run: the built-in rules plus any
 // programmatic pack rules, in registration order. A ram-projection — reseeded
 // each run, never persisted. `wairon rules list` and the validator read the
@@ -161,7 +162,7 @@ import { stepRestatesCalleeRule } from './heuristic/step-restates-callee.js';
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// The registry. Order matters only for issue-list readability (hierarchy first,
+// The built-in rule set, in run order. Order matters only for issue-list readability (hierarchy first,
 // heuristics last) — rules are independent.
 // ---------------------------------------------------------------------------
 
@@ -286,6 +287,7 @@ export const SDD_RULES: SddRule[] = [
   patternMembershipRule,
   patternContainmentRule,
   unownedBlocksRule,
+  registryShapeRule,
   memberVisibilityRule,
   // Facade shape rides with pattern ownership: same §7 doctrine, narrative side.
   facadeForwardingRule,
@@ -483,14 +485,14 @@ function clear(): void {
   ruleSet = [];
 }
 
-/** rule_registry: seed the built-in SDD rule set, starting from an empty set so a repeated run never holds a rule twice. */
-function registryRegisterBuiltinRules(): void {
+/** rule_store.registerBuiltinRules: seed the built-in SDD rule set, starting from an empty set so a repeated run never holds a rule twice. */
+function storeRegisterBuiltinRules(): void {
   clear();
   for (const rule of SDD_RULES) addRule(rule);
 }
 
-/** rule_registry: register programmatic pack rules after the built-ins (project pack order is precedence). */
-function registryRegisterPackRules(packRules: SddRule[]): void {
+/** rule_store.registerPackRules: register programmatic pack rules after the built-ins (project pack order is precedence). */
+function storeRegisterPackRules(packRules: SddRule[]): void {
   for (const rule of packRules) addRule(rule);
 }
 
@@ -529,17 +531,17 @@ function indexRetiredIssueCodes(): Set<string> {
 
 // ── rule_repository: the facade (1:1 forwarding) ───────────────────────────
 // The only names this module exports for the rule set. Each forwards to its
-// member, so the repository -> registry/index hop is a call the facade's
+// member, so the repository -> store/index hop is a call the facade's
 // narrative names rather than the member's own body.
 
 /** Seed the built-in rule set through the repository facade. */
 export function registerBuiltinRules(): void {
-  registryRegisterBuiltinRules();
+  storeRegisterBuiltinRules();
 }
 
 /** Register pack rules after the built-ins through the repository facade. */
 export function registerPackRules(packRules: SddRule[]): void {
-  registryRegisterPackRules(packRules);
+  storeRegisterPackRules(packRules);
 }
 
 /** The ordered run sequence, through the repository facade. */

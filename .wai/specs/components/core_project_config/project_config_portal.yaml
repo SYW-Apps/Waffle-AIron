@@ -20,6 +20,23 @@ invokedBy:
   caller: >-
     Tools and scripts that import the @wairon/cli package's library entry (main dist/index.js, which
     re-exports the core barrel) and read or change the project configuration in their own process
+lint:
+  allow:
+    - code: PORTAL_READ_SHORTCUT
+      at: project_config_portal
+      covers:
+        - loadProjectConfig
+        - projectConfigExists
+        - declaresGlobalPacks
+      reason: >-
+        sdd_core's in-process published face for the project configuration: these three verbs hand
+        sibling subsystems the stored configuration as the repository reads it, with nothing to
+        translate or decide. A read Orchestrator per verb would add a hop that changes no shape; the
+        writes already go through the configuration's workflow.
+      evidence:
+        - >-
+          project_config_portal_impl: loadProjectConfig, projectConfigExists and declaresGlobalPacks
+          are one call step each to project_config_repository (load, exists, declaresGlobalPacks)
 status: complete
 createdAt: '2026-09-25T17:32:51.511Z'
-updatedAt: '2026-12-22T01:40:54.935Z'
+updatedAt: '2026-12-23T17:56:47.722Z'

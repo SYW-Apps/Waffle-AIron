@@ -9,7 +9,7 @@ import { SddRule } from '../types.js';
  * treats that source as a DESIGN NOTE and never fetches it, but its ABSENCE means
  * authenticating to the callee was silently overlooked, which fails at runtime
  * (401). So the gap is flagged — a warning by default (the real secret is not in
- * the spec), escalatable to error per project via the rule registry.
+ * the spec), escalatable to error per project via the project's rule severities.
  *
  * This rule judges the CALL SITE: who presents the credential, and whether it
  * says where the credential comes from. Whether a source it does name resolves

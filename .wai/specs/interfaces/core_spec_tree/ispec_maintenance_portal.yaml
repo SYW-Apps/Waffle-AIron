@@ -414,6 +414,13 @@ methods:
         description: >-
           The clone's id, depth, linkage choice, dryRun and the codes of the rules that judge code
           (codeFindingCodes), whose allows go with the linkage
+  - name: foldWriteRegistries
+    description: >-
+      Published write: forward to core_orchestrator.foldWriteRegistries — plan, and with apply
+      write, the fold of every write-path Registry of the bound tree into its Store. Without apply
+      nothing is written.
+    signatureFrom: core_orchestrator.foldWriteRegistries
+    effect: write
 status: complete
 createdAt: '2026-09-25T17:33:03.747Z'
-updatedAt: '2026-12-22T18:40:20.459Z'
+updatedAt: '2026-12-23T20:20:35.957Z'

@@ -23,6 +23,24 @@ methods:
     calls:
       - file_write_lock.run
       - files_adapter.ensureDir
+  - name: upsert
+    narrative: []
+    intent: >-
+      In one store update: stamp the relation's id on create while preserving the
+      orchestrator-supplied createdAt and createdBy, default status to active when unset, leave the
+      orchestrator-validated targetPublicInterface untouched, and append or replace it in the set
+      read under the lock; return the stored relation. A failure leaves the previous set intact.
+      Public-surface validation and authorization are enforced by the orchestrator, not here.
+    calls:
+      - project_relation_store.update
+  - name: remove
+    narrative: []
+    intent: >-
+      In one store update: locate the relation by id and remove it from the set read under the lock
+      (or mark it removed per retention policy). A missing id is a safe not-found; a failure leaves
+      the previous set intact.
+    calls:
+      - project_relation_store.update
 status: complete
 createdAt: '2026-07-09T22:07:58.775Z'
-updatedAt: '2026-12-07T18:28:21.258Z'
+updatedAt: '2026-12-23T20:46:47.521Z'

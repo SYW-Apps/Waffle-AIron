@@ -4,7 +4,7 @@
  * Every built-in rule (SDD_RULES) is exactly one method of one rule family's L3
  * interface, named after the rule, declaring exactly the rule's codes with the
  * same default severity and summary. The spec-scoped rules are exactly the
- * intrinsic family; rule_registry_impl registers the built-ins in SDD_RULES'
+ * intrinsic family; rule_store_impl registers the built-ins in SDD_RULES'
  * order; and each rule's implementation method names the rule's own file, which
  * exports that rule. A test rather than a validator rule, because only wairon
  * knows its registry's format.
@@ -91,8 +91,8 @@ describe('rule catalog', () => {
   });
 
   it('registers the built-ins in SDD_RULES order', () => {
-    const registry = readSpec('implementations', 'rule_registry_impl.yaml');
-    const seed = registry.methods.find((m: { name: string }) => m.name === 'registerBuiltinRules');
+    const store = readSpec('implementations', 'rule_store_impl.yaml');
+    const seed = store.methods.find((m: { name: string }) => m.name === 'registerBuiltinRules');
     const registered = seed.narrative
       .filter((s: { type: string }) => s.type === 'register')
       .map((s: { targetMethod: string }) => s.targetMethod);

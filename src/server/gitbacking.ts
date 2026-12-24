@@ -17,7 +17,7 @@ import type { GitBackingBinding } from './types.js';
 //   - The INSTANCE binding mirrors the hosted instance structure itself — the
 //     flat JSON collections in <dataDir>/ that no per-project repo covers
 //     (organization, users, permissions, roles, instance identity, project
-//     registry, relations, policies, approvals; credentials only as hashed
+//     records, relations, policies, approvals; credentials only as hashed
 //     records) — for real backup and restore. The SECRET STORE is NEVER
 //     mirrored, and live web sessions are never mirrored either (session ids
 //     are bearer credentials).
@@ -88,7 +88,7 @@ class GitBackingStore {
   }
 }
 
-// ── registry (write path — no authorization here) ────────────────────────────
+// ── store writes (write path — no authorization here, folded into the store in 7.0) ────────────────────────────
 
 class GitBackingRegistry {
   constructor(private readonly store: GitBackingStore) {}

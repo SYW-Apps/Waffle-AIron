@@ -439,6 +439,10 @@ export type { SpecIdRename, SpecMove } from './provision.js';
 export { crossProjectWriteRefusal } from './specs.js';
 export { repairForeignStepFields, retireNarrativeDetail } from './narrative-repair.js';
 export type { ForeignFieldRepair, DetailRetirement } from './narrative-repair.js';
+// spec_maintenance_portal foldWriteRegistries: the 7.0 fold of each write-path
+// Registry into its Store — a 1:1 forward to the core orchestrator.
+export { foldWriteRegistries } from './registry-fold.js';
+export type { RegistryFold, FoldedRegistry } from './registry-fold.js';
 // spec_maintenance_portal repairSignatures: the doctor's one-time regeneration
 // of stored signature texts into their stored form — a 1:1 forward to the core
 // orchestrator.

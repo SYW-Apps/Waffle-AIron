@@ -11,16 +11,25 @@ methods:
     intent: >-
       Reads share-access.json under the data dir and returns the parsed ShareAccessEntry array; a
       missing file yields an empty set.
-  - name: append
+  - name: rewrite
     narrative: []
     intent: >-
       Under share-access.json's write lock (file_write_lock.run): read the current entries fresh (an
       absent file is empty; a file that exists but cannot be read or parsed throws and nothing is
-      written), append the new one, and swap the file via write-temp-then-rename (atomic).
-      Append-only - existing entries are never rewritten, so the log is a faithful audit trail; two
-      appends in different processes both survive.
+      written), apply the change, and swap the file via write-temp-then-rename (atomic), releasing
+      the lock also when the change throws; two appends in different processes both survive. Answers
+      the log written.
     calls:
       - file_write_lock.run
+      - files_adapter.ensureDir
+    symbol: update
+  - name: append
+    narrative: []
+    intent: >-
+      Stamps a fresh id + timestamp on the entry and appends it through the store; returns the
+      stored entry. Append-only.
+    calls:
+      - share_access_store.rewrite
 status: complete
 createdAt: '2026-07-18T09:26:06.104Z'
-updatedAt: '2026-12-07T18:28:42.407Z'
+updatedAt: '2026-12-23T20:48:57.232Z'

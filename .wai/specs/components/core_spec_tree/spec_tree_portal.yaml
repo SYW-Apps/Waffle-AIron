@@ -28,6 +28,32 @@ invokedBy:
   caller: >-
     Tools and scripts that import the @wairon/cli package's library entry (main dist/index.js, which
     re-exports the core barrel) and call the spec-tree reads in their own process
+lint:
+  allow:
+    - code: PORTAL_READ_SHORTCUT
+      at: spec_tree_portal
+      covers:
+        - resolveSubsystemExports
+        - resolveProjectExports
+        - projectFamily
+        - exportUsage
+        - signatureFacts
+        - typeSpellingFacts
+        - lockTree
+        - unlockTree
+        - inspectLock
+        - readProjectSystem
+        - holdsDesign
+        - loadGroupSpecs
+      reason: >-
+        sdd_core's in-process published face for the spec tree: ten of these verbs are passthrough
+        reads of the spec repository (the resolved export tables, the project graph, the loader's
+        facts, the tree lock's state), and lockTree and unlockTree take and release the tree's
+        cross-process write lock (io, not a write to the design), each handed to sibling subsystems
+        exactly as the repository answers it. A read Orchestrator per verb would add a hop that
+        changes no shape.
+      evidence:
+        - 'spec_tree_portal_impl: each of the twelve verbs is one call step to spec_loader'
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-22T01:40:02.448Z'
+updatedAt: '2026-12-23T18:36:29.399Z'

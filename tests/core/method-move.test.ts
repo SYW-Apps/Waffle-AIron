@@ -723,7 +723,7 @@ describe('moveMethods keeps where a moved entry is realized', () => {
     expect(report.notices.some((n) => n.includes('(from)'))).toBe(false);
   });
 
-  it('gives no notice and sets nothing when one of the receiving implementation methods names the file', () => {
+  it('keeps the file and gives no notice when one of the receiving implementation methods already names it', () => {
     root = booksWithFiles('src/books/intake.ts', 'src/books/archive.ts');
     const at = path.join(root, '.wai', 'specs', 'implementations', 'archive_impl.yaml');
     const impl = readYamlFile(at) as { methods: Array<Record<string, unknown>> };
@@ -734,7 +734,8 @@ describe('moveMethods keeps where a moved entry is realized', () => {
     const report = moveMethods('intake', 'archive', ['audit'], permissive);
 
     expect(report.moved).toBe(true);
-    expect(method(root, 'archive_impl', 'audit').sourcePath).toBeUndefined();
+    // The entry is still realized in its old file, which is not the receiving default.
+    expect(method(root, 'archive_impl', 'audit').sourcePath).toBe('src/books/intake.ts');
     expect(report.notices.some((n) => n.includes('(from)'))).toBe(false);
   });
 });

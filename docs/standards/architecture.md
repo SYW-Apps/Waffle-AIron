@@ -87,7 +87,7 @@ These ten are the **only** atomic component types.
 | **Store** | Authoritative state boundary for **one aggregate** — the **default data component**: it holds the data and is its one interface | the aggregate's entities | `get`, `list`, `write`, `remove` |
 | **Index** | **Optional** read path; derived lookup maps kept in memory over a Store's entries — **no IO** | derived lookup state | `get_by_<key>`, `list_by_<key>` |
 | **Query** | A **Repository member** for computed reads over its Store — results the backend computes per call (an aggregate, a ranking, a report) | dependencies only | one method per computed read |
-| **Registry** | **Optional** write path (CUD) for one aggregate (the write-path Registry retires in 7.0) | dependencies only | `create`, `update`, `delete` |
+| **Registry** | A **directory of live things a Supervisor keeps** — the handles it registers and unregisters through lifecycle calls, or its own supervision state. Never a write path to a Store (`REGISTRY_WRITE_PATH`, since 7.0): writes are the Store's own methods | the directory of live handles | `register`, `unregister`, `find` |
 | **Adapter** | A **client to an external system/protocol** (DB, FS, HTTP, gRPC, WS, message bus). The client block for an outside system: **recommended, not required** — one place to change or migrate a library, and one step for other components to make an outside call; using a library's simple API directly, or creating and using a handle, is also valid | a connection/resource handle | protocol-shaped (`query`/`execute`, `send`/`receive`, `publish`…) |
 | **Observer** | Subscribes to events and forwards them to one workflow | a subscription | `on_event(event)` |
 
@@ -98,7 +98,7 @@ is whether it also owns **state** or **workflow**:
 
 | Owns domain/runtime state | Owns workflow | Owns only dependencies (stateless paths and boundaries) |
 |---|---|---|
-| Store (authoritative), Index (derived); Supervisor, Actor (runtime) | Orchestrator | Registry, Query, Portal, Observer, Adapter* |
+| Store (authoritative), Index (derived); Supervisor, Actor, Registry (runtime) | Orchestrator | Query, Portal, Observer, Adapter* |
 
 \*The Adapter holds a *resource handle* (a connection), not domain state.
 "Stateless" means **no domain state** — not "no fields."
@@ -113,12 +113,14 @@ standard.
 ### Dependency rules
 
 - **Pure logic** — an Orchestrator with `dependencyClass: pure` — may be used by
-  **every** block: a Store, Registry, Index or Query validating or deriving
+  **every** block: a Store, Index or Query validating or deriving
   through it, an Adapter translating with it. It depends only on other pure
   Orchestrators, so it never drags data, I/O or held state into its caller.
 - **Portal** is the inbound boundary; no *local* component may depend on it. It
-  dispatches to Orchestrators and may consult Repository and Index **read** faces
-  for passthrough reads; a write reached from a Portal's narrative or dispatch
+  dispatches to Orchestrators. A small system may let it read a Repository or
+  Index directly, never silently: each such Portal is `PORTAL_READ_SHORTCUT` (a
+  warning) until a `lint.allow` with its reason accepts it; the recommended shape
+  is a read Orchestrator in between. A write reached from a Portal's narrative or dispatch
   table — or a lifecycle change — routes through an Orchestrator
   (`PORTAL_WRITE_SHORTCUT`). It never depends
   on a Store, Registry, Adapter or Query. A Portal may **message a Supervisor by
@@ -173,13 +175,14 @@ standard.
   Both `write` and `lifecycle` are mutations: a Portal's read shortcut covers
   neither, and a durable Store needs a hydration read-back for both.
 - **Store** may depend on an **Adapter** (its backend), another Store, or pure
-  logic. It is depended *upon* by Registries, Indexes and Queries — never the reverse.
+  logic. It is depended *upon* by Indexes and Queries — never the reverse. Its writes are
+  its own methods: the invariants a write keeps are pure logic it calls, and the events a
+  write raises are the calling workflow's (or an Observer's).
 - **Index** is an optional, read-only **projection over a Store**: it shares the
   Store's per-entry references and is kept in memory. It may depend on its Store and
   pure logic, and does **no IO** — reading data is the Store's work, so an Index
-  that depends on an Adapter is `INDEX_DOES_IO` (a warning while the standard
-  moves, an error in 7.0): put the read on the Store, which may depend on the
-  Adapter. It **never** depends on a Registry — read and write paths are decoupled.
+  that depends on an Adapter is `INDEX_DOES_IO` (an error since 7.0): put the
+  read on the Store, which may depend on the Adapter. The Store never updates it — read and write paths are decoupled.
   As an **exceptional case**, when one Index's projection is itself worth
   re-presenting another way, a derived Index may depend on another Index — only
   one **owned by the same Repository**, and never in a cycle of Index edges
@@ -193,9 +196,13 @@ standard.
 - **Query** computes reads over its own Repository's Store: it depends **only on
   its Store, a backend Adapter or pure logic**, and it lives only inside a
   Repository (`UNOWNED_QUERY`).
-- **Registry** is an optional write path to a Store (retiring in 7.0); it may depend on its Store, Adapters
-  (e.g. a message-bus Adapter to publish), and pure logic for validation. It does
-  **not** depend on Indexes, and it drives no workflow.
+- **Registry** is a directory of live things a Supervisor keeps — handles it
+  registers and unregisters through lifecycle-effect calls, or its own supervision
+  state — and writes to no Store. A Registry that depends on a Store, or that a
+  Repository owns, is the retired write path (`REGISTRY_WRITE_PATH`, an error since
+  7.0): its methods belong on the Store, and `wairon doctor --fix` folds them there.
+  One standing alone that no Supervisor keeps is `REGISTRY_UNSUPERVISED`: a mistyped
+  Store, or a directory nobody maintains.
 - **Adapter** is a dependency-sink toward the system (its other side is external).
   It may use pure logic, but never a Store or any other Orchestrator. Workflows,
   read logic, Actors, Supervisors and the data blocks may depend on an Adapter to
@@ -260,7 +267,7 @@ instantiation lifecycle is irrelevant to correctness.
   Supervisor's own method over its own runtime state, or a type method for
   arithmetic over one value's own fields (§5). A verdict, a translation, a derived
   view and a multi-step workflow are all Orchestrators; what tells them apart is
-  what they may depend on. **Local control flow** (guard clauses, a Registry's
+  what they may depend on. **Local control flow** (guard clauses, a Store's
   `exists?` check) is fine anywhere.
 - **The dependency class** says what an Orchestrator may reach:
 
@@ -345,7 +352,7 @@ finds whatever fell due while the process was down.
 The **Adapter** is the recommended boundary to the outside world (a recommendation, not a requirement: using a library's simple API directly, or creating a handle such as a client or a process and using it, is valid by design; the Adapter keeps one place to change or migrate a library and lets other components make an outside call in one step), in two shapes:
 1. **Behind a Store** — a DB/FS Adapter the Store translates domain calls into
    (`store.get` → `adapter.query(...)` → deserialize → entity).
-2. **Standalone outbound** — an Orchestrator, Actor or Registry calling an
+2. **Standalone outbound** — an Orchestrator or Actor calling an
    HTTP/gRPC/email/message-bus Adapter directly for an external effect. An
    external tool — a linter run as a process, a policy engine behind an API — has
    the same shape: an Adapter runs it, and an Orchestrator interprets its output.
@@ -626,16 +633,20 @@ pattern (§9).
 > The data-access-layer component for **one aggregate**, for state whose lookups or
 > backend are worth keeping private behind one facade. It **owns** exactly one
 > **Store** — the aggregate's entity and everything that must stay consistent with
-> it, across as many tables as that takes — and the faces over it: optionally a
-> optional **Registry** (write face), optional **Indexes** (read faces, in memory, no IO), any
-> **Queries** (computed reads), and optionally one **Adapter** (the backend). It contains **no logic of
-> its own**. The Store and Adapter are **private behind** the Registry, Indexes and
-> Queries. Its facade **forwards 1:1** to the Registry (writes) and to the Indexes
-> and Queries (reads); **consumers depend on the Repository facade only** — never
-> the inner blocks.
+> it, across as many tables as that takes — and the faces over it: optional
+> **Indexes** (read faces, in memory, no IO), any **Queries** (computed reads), and
+> optionally one **Adapter** (the backend). It contains **no logic of its own** and
+> **no Registry**: the Store holds the data and is its one interface. The Adapter is
+> **private behind** the Store and Queries. Its facade **forwards 1:1** to the Store
+> (writes, and reads by key) and to the Indexes and Queries (reads); **consumers
+> depend on the Repository facade only** — never the inner blocks.
 
-The Registry's write is `validate → store.write (→ optionally publish)`; it does
-**not** touch the Indexes. Indexes are **projections over the Store** that share its
+A write is the Store's own method: `check → write`, the check pure logic the Store
+calls; the events a write raises are the calling workflow's (or an Observer's), never
+the Store's. A Registry beside the Store was the write path wairon 6 sanctioned; since
+7.0 it is `REGISTRY_WRITE_PATH`, and `wairon doctor --fix` folds it into the Store —
+its methods, narratives and code linkage moved, every reference retargeted. A write
+does **not** touch the Indexes. Indexes are **projections over the Store** that share its
 per-entry references — a value-content update is seen through the shared reference
 with no index change; only create/delete, or an update that changes an *indexed
 field*, propagates structurally from the Store to its Indexes. Write-time
@@ -678,10 +689,10 @@ constraints exist. A Store declares its `durability` like every Store (`durable`
 an in-memory Repository (`ram-projection` Store inside) and a persisted bare Store
 (`read-through` file backing) are both legal quadrants. What is NEVER sanctioned is
 the third path — folding held state into an Orchestrator's fields; hidden state
-is invisible to every rule in this standard. And a standalone **Registry** is not a
-shape at all: a Registry is the write path to a Store (`REGISTRY_WITHOUT_STORE`) —
-a component that itself holds persisted state is a *Store*, whatever its file I/O
-looks like. A **Query** has no standalone shape either: it lives only inside the
+is invisible to every rule in this standard. And a **Registry** is no data shape at
+all: it is a directory of live things a Supervisor keeps (`REGISTRY_WRITE_PATH` for
+one writing a Store, `REGISTRY_UNSUPERVISED` for one nobody keeps) — a component that
+itself holds persisted state is a *Store*, whatever its file I/O looks like. A **Query** has no standalone shape either: it lives only inside the
 Repository whose Store it reads (`UNOWNED_QUERY`).
 
 ### gateway: a Portal variant
@@ -794,7 +805,7 @@ to dispatch; a **Facade** does *no* routing (the caller already chose the method
 ```
 Ingress:   Portal  (with the gateway variant when it authenticates, authorizes, validates or rate-limits first)
 Workflow:  Orchestrators: workflows, over read and pure logic
-Data:      Store (default, one aggregate); Repository = Store + optional Registry (write) + optional Indexes (in memory, no IO) / Queries (read) + Adapter (private)
+Data:      Store (default, one aggregate; its writes are its own); Repository = Store + optional Indexes (in memory, no IO) / Queries (read) + Adapter (private)
 Process:   a Supervisor tree + Actors (sessions, connections, timers, live entity instances)
 ```
 
@@ -970,7 +981,7 @@ A transaction is a **value, not a place**. The doctrine, in five rules:
    rollback in the `catch` handler. The transaction boundary is thereby VISIBLE
    in the L5 narrative, reviewable like any other flow.
 3. **The context travels as an explicit method argument.** Repository facades
-   (and their inner Registry/Store) MAY accept an optional transaction-context
+   (and their inner Store) MAY accept an optional transaction-context
    parameter on write-face methods and pass it through to the backend Adapter.
    Never store the context in component state — a held transaction is hidden
    state and a concurrency hazard in one.
@@ -1004,8 +1015,8 @@ zero-copy and **value-content updates are transparent**: updating the entity beh
 its shared reference is seen by the Store and every Index at once, with no index
 change. Only **structural** changes — create, delete, or an update that changes an
 indexed field — propagate from the Store to its Indexes (an internal change-
-propagation mechanism, *not* the domain Observer block). The **Registry** writes
-only the Store; it never updates Indexes. (Where a language can't share references
+propagation mechanism, *not* the domain Observer block). A write goes to the
+Store alone; it never updates Indexes. (Where a language can't share references
 safely, the binding appendix gives the equivalent.)
 
 A derived Index — the exceptional Index over another Index of the same
@@ -1094,7 +1105,7 @@ bidders.
 | `deadline_sweep` | Actor | the process-wide tick that closes lots whose deadline has passed |
 | `outbox_relay` | Actor | publishing outbox entries through the event bus and marking them delivered |
 | `auction_runtime` | Supervisor (root) | starting and stopping `live_lots`, `deadline_sweep` and `outbox_relay` |
-| `lot_repository` | Repository | the lot aggregate: a Store over the tables `lots` and `bids`, a Registry, an Index by id and by `endsAt`, and the Query `bid_history` |
+| `lot_repository` | Repository | the lot aggregate: a Store over the tables `lots` and `bids` (its writes its own), an Index by id and by `endsAt`, and the Query `bid_history` |
 | `bidder_repository` | Repository | the bidder aggregate |
 | `outbox_repository` | Repository | the outbox aggregate |
 | `auction_database` | Adapter | the database connection; issues transactions |
@@ -1194,8 +1205,8 @@ tell apart components that share a noun, and it matches the block:
    required where a caller could not make the call itself (Portal → Orchestrator
    → Adapter), and removable where every caller could (`REMOVABLE_FORWARDER`,
    kept on purpose with a reasoned `lint.allow`).
-6. State-owners (Store/Index for domain state; Supervisor/Actor for runtime state) ≠
-   components holding only collaborators (Orchestrator/Registry/Query/Portal/Observer).
+6. State-owners (Store/Index for domain state; Supervisor/Actor/Registry for runtime state) ≠
+   components holding only collaborators (Orchestrator/Query/Portal/Observer).
 7. All logic is a flowchart: an Orchestrator's methods, or an Actor's or
    Supervisor's own methods over its runtime state. An Orchestrator's
    `dependencyClass` bounds its dependencies — `pure` on pure logic only, `read` also
@@ -1219,11 +1230,12 @@ tell apart components that share a noun, and it matches the block:
 11. Structure is L2/L3; the concurrency variant is L4 (neutral strategy here,
     primitives in the language-bindings appendix). The bus client, composition root,
     and cross-cutting concerns are infrastructure, not blocks.
-12. A Store covers one aggregate and is the default data component. An optional
-    Registry (write), Index and Query (read) are decoupled — all work on the Store;
-    Indexes are in-memory, reference-sharing projections that do no IO,
-    Queries compute per call inside their Repository, and the Registry updates
-    neither. Reads across aggregates go through read logic or a read-model Repository.
+12. A Store covers one aggregate, is the default data component and holds its
+    own writes (invariants are pure logic it calls, events the workflow's). Index
+    and Query (read) are decoupled from it — Indexes are in-memory,
+    reference-sharing projections that do no IO, Queries compute per call inside
+    their Repository, and a write updates neither. A Registry is no write path: it
+    is a directory of live things a Supervisor keeps. Reads across aggregates go through read logic or a read-model Repository.
 13. Right-size: L1, concurrency, and events are all optional; use the smallest set
     of blocks a system needs, while upholding the same discipline at any scale.
 14. A gateway is a Portal with the `gateway` variant. Variants load built-in →

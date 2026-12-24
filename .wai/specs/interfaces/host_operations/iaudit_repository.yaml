@@ -9,7 +9,7 @@ methods:
     description: >-
       Append one redacted audit event if the policy says it should be persisted. The repository must
       reject raw token, secret, or full-spec payload metadata.
-    signatureFrom: audit_registry.append
+    signatureFrom: audit_store.append
   - name: query
     description: Return redacted audit events matching an admin query filter.
     signatureFrom: audit_index.query
@@ -18,7 +18,7 @@ methods:
     signatureFrom: audit_index.count
   - name: prune
     description: Apply retention policy and delete expired audit events.
-    signatureFrom: audit_registry.prune
+    signatureFrom: audit_store.prune
 status: complete
 createdAt: '2026-07-08T20:17:01.026Z'
-updatedAt: '2026-10-03T21:09:41.342Z'
+updatedAt: '2026-12-23T20:46:26.437Z'

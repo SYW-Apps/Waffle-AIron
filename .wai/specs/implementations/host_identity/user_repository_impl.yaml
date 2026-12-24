@@ -37,7 +37,7 @@ methods:
       - stepNumber: 1
         description: Forward to the user registry
         type: call
-        targetComponent: user_registry
+        targetComponent: user_store
         targetMethod: upsert
     symbol: upsertUser
   - name: setStatus
@@ -45,7 +45,7 @@ methods:
       - stepNumber: 1
         description: Forward to the user registry
         type: call
-        targetComponent: user_registry
+        targetComponent: user_store
         targetMethod: setStatus
     symbol: setUserStatus
   - name: remapUnitReferences
@@ -53,7 +53,7 @@ methods:
       - stepNumber: 1
         description: Forward to the user registry
         type: call
-        targetComponent: user_registry
+        targetComponent: user_store
         targetMethod: remapUnitReferences
   - name: findByRecordOrSubjectId
     narrative:
@@ -65,4 +65,4 @@ methods:
     symbol: findUserByRecordOrSubjectId
 status: complete
 createdAt: '2026-07-09T17:30:25.703Z'
-updatedAt: '2026-12-07T18:29:09.787Z'
+updatedAt: '2026-12-23T20:47:12.250Z'

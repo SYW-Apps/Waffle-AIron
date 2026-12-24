@@ -257,8 +257,8 @@ methods:
     returns: string
     description: >-
       The last word of the component's id, which names what the component is: the head noun of
-      "pack_store_adapter" is "adapter", and of "credential_write_registry" is "registry".
-      Qualifiers before it name what the component works on, so only the head noun says what it IS.
+      "pack_store_adapter" is "adapter", and of "share_snapshot_store" is "store". Qualifiers before
+      it name what the component works on, so only the head noun says what it IS.
   - name: conceptNoun
     signature: 'conceptNoun(): string'
     returns: string
@@ -303,6 +303,32 @@ methods:
       the design-view table (DESIGN_VIEW_FIELDS). Pure.
     sourcePath: src/models/linkage.ts
     symbol: componentWithoutLinkage
+  - name: keptRegistries
+    signature: >-
+      keptRegistries(components: list<ComponentSpec>, contracts: list<InterfaceSpec>,
+      implementations: list<ImplementationSpec>): list<string>
+    params:
+      - name: components
+        type: list<ComponentSpec>
+        description: Every component of the tree
+      - name: contracts
+        type: list<InterfaceSpec>
+        description: Every contract of the tree, for the effect of each method this Supervisor calls
+      - name: implementations
+        type: list<ImplementationSpec>
+        description: >-
+          Every implementation of the tree, for the calls this Supervisor's narratives and declared
+          calls make
+    returns: list<string>
+    description: >-
+      The Registries this component keeps, when it is a Supervisor (none otherwise): each Registry
+      it owns, and each whose lifecycle-effect method one of its implementations calls (a narrative
+      call step or a declared call). The one reading both the validator (registry-shape and
+      entrypoint-dependencies, through maintainedRegistries) and the Registry fold
+      (core_orchestrator.foldWriteRegistries) take, so a Registry the gate calls a write path is the
+      one the fold folds: a Registry a Supervisor keeps is a directory of the live things it
+      supervises.
+    sourcePath: src/models/supervision.ts
 sourcePath: src/models/specs.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-12-22T18:41:02.502Z'
+updatedAt: '2026-12-23T23:07:39.225Z'

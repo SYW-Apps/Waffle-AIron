@@ -14,7 +14,7 @@ methods:
       - stepNumber: 1
         description: Forward to the organization registry
         type: call
-        targetComponent: organization_registry
+        targetComponent: organization_store
         targetMethod: placeProject
   - name: listUnits
     narrative:
@@ -45,36 +45,36 @@ methods:
       - stepNumber: 1
         description: Forward to the organization registry
         type: call
-        targetComponent: organization_registry
+        targetComponent: organization_store
         targetMethod: createUnit
   - name: updateUnit
     narrative:
       - stepNumber: 1
         description: Forward to the organization registry
         type: call
-        targetComponent: organization_registry
+        targetComponent: organization_store
         targetMethod: updateUnit
   - name: reparentUnit
     narrative:
       - stepNumber: 1
         description: Forward to the organization registry
         type: call
-        targetComponent: organization_registry
+        targetComponent: organization_store
         targetMethod: reparentUnit
   - name: deleteUnit
     narrative:
       - stepNumber: 1
         description: Forward to the organization registry
         type: call
-        targetComponent: organization_registry
+        targetComponent: organization_store
         targetMethod: deleteUnit
   - name: deletePlacement
     narrative:
       - stepNumber: 1
         description: Forward to the organization registry
         type: call
-        targetComponent: organization_registry
+        targetComponent: organization_store
         targetMethod: deletePlacement
 status: complete
 createdAt: '2026-07-09T22:07:54.774Z'
-updatedAt: '2026-12-07T18:27:53.801Z'
+updatedAt: '2026-12-23T20:46:38.597Z'

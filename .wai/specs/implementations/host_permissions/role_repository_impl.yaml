@@ -13,7 +13,7 @@ methods:
       - stepNumber: 1
         description: Forward to the role registry
         type: call
-        targetComponent: role_registry
+        targetComponent: role_store
         targetMethod: create
     symbol: createRole
   - name: update
@@ -21,7 +21,7 @@ methods:
       - stepNumber: 1
         description: Forward to the role registry
         type: call
-        targetComponent: role_registry
+        targetComponent: role_store
         targetMethod: update
     symbol: updateRole
   - name: delete
@@ -29,7 +29,7 @@ methods:
       - stepNumber: 1
         description: Forward to the role registry
         type: call
-        targetComponent: role_registry
+        targetComponent: role_store
         targetMethod: delete
     symbol: deleteRole
   - name: list
@@ -50,4 +50,4 @@ methods:
     symbol: listEffectiveRoles
 status: complete
 createdAt: '2026-07-15T20:28:47.319Z'
-updatedAt: '2026-12-07T18:28:32.848Z'
+updatedAt: '2026-12-23T20:46:55.041Z'

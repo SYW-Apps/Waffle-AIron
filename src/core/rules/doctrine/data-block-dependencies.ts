@@ -3,8 +3,8 @@ import type { ComponentSpec } from '../../../models/index.js';
 import { isPureLogic, stereotypeOf, type EdgeFinding } from './stereotype-terms.js';
 
 /**
- * What the data layer may depend on. A Store, its Registry, its Indexes and
- * its Queries all face the same way: down, toward their own Store and the
+ * What the data layer may depend on. A Store, its Indexes and its Queries all
+ * face the same way: down, toward their own Store and the
  * backend Adapter that serves it, with pure logic where a value must be
  * computed. An Adapter is the sink at the bottom. None of them reaches back up
  * into workflow.
@@ -48,14 +48,13 @@ export const dataBlockDepsRule: SddRule = {
   name: 'data-block-dependencies',
   judges: 'design',
   description:
-    'Keeps the data layer facing down. A Store holds the data and is its one interface: it may depend only on another Store, a backend Adapter or pure logic — Registries and Indexes depend on the Store, never the reverse. A Registry is an optional write path to its Store and may depend on that Store, a backend Adapter, or the pure logic that validates the write. An Index is an optional lookup projection kept in memory over its Store\'s entries: it may depend on its Store and pure logic, and, as an exceptional case, project another Index of the same Repository, never in a cycle. It does no IO: reading data is the Store\'s work, so an Index depending on an Adapter is INDEX_DOES_IO (a warning while the standard moves; the read belongs on the Store). A Query is a computed read over its Store through a backend Adapter where one serves it. An Adapter is a sink toward the system: it may use pure logic, but never a Store or any other Orchestrator.',
+    'Keeps the data layer facing down. A Store holds the data and is its one interface: it may depend only on another Store, a backend Adapter or pure logic — Indexes and Queries depend on the Store, never the reverse. An Index is an optional lookup projection kept in memory over its Store\'s entries: it may depend on its Store and pure logic, and, as an exceptional case, project another Index of the same Repository, never in a cycle. It does no IO: reading data is the Store\'s work, so an Index depending on an Adapter is INDEX_DOES_IO (an error: the read belongs on the Store, which may depend on the backend Adapter). A Query is a computed read over its Store through a backend Adapter where one serves it. An Adapter is a sink toward the system: it may use pure logic, but never a Store or any other Orchestrator. A Registry is no data block of this matrix: it is a directory of live things a Supervisor keeps, and one used as a write path to a Store is registry-shape\'s REGISTRY_WRITE_PATH.',
   codes: [
     { code: 'ARCHITECTURE_VIOLATION_STORE_DEP', defaultSeverity: 'error', summary: 'Store depending on anything but another Store, a backend Adapter or pure logic' },
-    { code: 'ARCHITECTURE_VIOLATION_REGISTRY_DEP', defaultSeverity: 'warning', summary: 'Registry depending on anything but its Store, a backend Adapter or pure logic (warning while new; aligned to the standard §7 validate→write path)' },
     { code: 'ARCHITECTURE_VIOLATION_ADAPTER_DEP', defaultSeverity: 'error', summary: 'Adapter depending on a Store or on an Orchestrator that is not pure' },
     { code: 'ARCHITECTURE_VIOLATION_INDEX_DEP', defaultSeverity: 'error', summary: 'Index depending on anything but its Store, pure logic, an Adapter (reported apart as INDEX_DOES_IO) or another Index of its own Repository (never in a cycle)' },
     { code: 'ARCHITECTURE_VIOLATION_QUERY_DEP', defaultSeverity: 'error', summary: 'Query depending on anything but its Store, a backend Adapter or pure logic' },
-    { code: 'INDEX_DOES_IO', defaultSeverity: 'warning', summary: 'Index depending on an Adapter: an Index is an in-memory lookup over its Store\'s entries and does no IO — the read belongs on the Store, which may depend on the backend Adapter' },
+    { code: 'INDEX_DOES_IO', defaultSeverity: 'error', summary: 'Index depending on an Adapter: an Index is an in-memory lookup over its Store\'s entries and does no IO — the read belongs on the Store, which may depend on the backend Adapter' },
   ],
   check(ctx) {
     for (const edge of ctx.dependencyEdges().matrix) {
@@ -84,31 +83,18 @@ export function dataBlockEdgeFindings(ctx: RuleContext, comp: ComponentSpec, dep
 
   const findings: EdgeFinding[] = [];
   const depPure = isPureLogic(depComp);
-  // The three read/write blocks of a Repository share one allowance: their
-  // own Store, the backend Adapter serving it, and pure logic.
+  // The data blocks of a Repository share one allowance: their own Store,
+  // the backend Adapter serving it, and pure logic.
   const ownStoreOnly = depComp.componentType !== 'Store' && depComp.componentType !== 'Adapter' && !depPure;
 
   // Store rule: a Store may depend only on another Store, its backend
-  // Adapter, or pure logic. It is depended upon by Registries/Indexes —
+  // Adapter, or pure logic. It is depended upon by Indexes and Queries —
   // never the reverse.
   if (comp.componentType === 'Store' && ownStoreOnly) {
     findings.push({
       severity: 'error',
       code: 'ARCHITECTURE_VIOLATION_STORE_DEP',
-      message: `Architectural violation: Store component "${comp.id}" cannot depend on "${depComp.componentType}" component "${depComp.id}". Stores may only depend on other Stores, a backend Adapter or pure logic — Registries and Indexes depend on the Store, never the reverse.`,
-    });
-  }
-
-  // Registry rule: the write path to its Store — validate → store.write.
-  // It may depend on that Store, a backend Adapter, or the pure logic that
-  // validates the write (the standard's §7 write path); reaching
-  // workflow, read projections, or boundaries inverts the layering.
-  // Warning while the check is new.
-  if (comp.componentType === 'Registry' && ownStoreOnly) {
-    findings.push({
-      severity: 'warning',
-      code: 'ARCHITECTURE_VIOLATION_REGISTRY_DEP',
-      message: `Architectural violation: Registry component "${comp.id}" should not depend on "${depComp.componentType}" component "${depComp.id}". A Registry is the write path to its Store and may depend only on that Store, a backend Adapter, or pure logic that validates the write — the Registry never updates Indexes and never drives workflow.`,
+      message: `Architectural violation: Store component "${comp.id}" cannot depend on "${depComp.componentType}" component "${depComp.id}". Stores may only depend on other Stores, a backend Adapter or pure logic — Indexes and Queries depend on the Store, never the reverse.`,
     });
   }
 
@@ -130,7 +116,7 @@ export function dataBlockEdgeFindings(ctx: RuleContext, comp: ComponentSpec, dep
   // another Index of its own Repository, never in a cycle.
   if (comp.componentType === 'Index' && depComp.componentType === 'Adapter') {
     findings.push({
-      severity: 'warning',
+      severity: 'error',
       code: 'INDEX_DOES_IO',
       at: depComp.id,
       message: `Index component "${comp.id}" depends on Adapter "${depComp.id}". An Index keeps a lookup over its Store's entries in memory and does no IO — move the read out of the Index: a keyed lookup becomes a read method on the Store (the Store may depend on the Adapter) with the Index projecting what the Store holds; a computed read becomes a Query of the Repository (a Query may depend on the Adapter).`,

@@ -14,7 +14,7 @@ methods:
       - stepNumber: 1
         description: Forward to the approval registry
         type: call
-        targetComponent: approval_registry
+        targetComponent: approval_store
         targetMethod: create
     symbol: createApprovalRequest
   - name: decide
@@ -22,7 +22,7 @@ methods:
       - stepNumber: 1
         description: Forward to the approval registry
         type: call
-        targetComponent: approval_registry
+        targetComponent: approval_store
         targetMethod: decide
     symbol: decideApprovalRequest
   - name: markCompleted
@@ -30,7 +30,7 @@ methods:
       - stepNumber: 1
         description: Forward to the approval registry
         type: call
-        targetComponent: approval_registry
+        targetComponent: approval_store
         targetMethod: markCompleted
     symbol: markApprovalCompleted
   - name: expirePending
@@ -38,7 +38,7 @@ methods:
       - stepNumber: 1
         description: Forward to the approval registry
         type: call
-        targetComponent: approval_registry
+        targetComponent: approval_store
         targetMethod: expirePending
     symbol: expirePendingApprovals
   - name: getById
@@ -62,9 +62,9 @@ methods:
       - stepNumber: 1
         description: Forward to the approval registry
         type: call
-        targetComponent: approval_registry
+        targetComponent: approval_store
         targetMethod: withdraw
     symbol: withdrawApprovalRequest
 status: complete
 createdAt: '2026-07-09T19:31:12.411Z'
-updatedAt: '2026-12-07T18:26:39.393Z'
+updatedAt: '2026-12-23T20:46:24.751Z'

@@ -1985,6 +1985,120 @@ methods:
         type: bool
         description: Write the rewrite; false plans without writing
     effect: write
+  - name: foldWriteRegistries
+    description: >-
+      Plan, and with apply write, the fold of every write-path Registry of the bound project's own
+      tree into its Store: the 7.0 retirement of the Registry as a write path (registry-shape's
+      REGISTRY_WRITE_PATH). A write-path Registry is one that is not abstract and that depends on a
+      Store — a Supervisor keeping it or not, since a directory writes to no Store — or that a
+      Repository owns and no Supervisor keeps (owns, or maintains through lifecycle-effect calls);
+      it folds into the one Store it depends on, else the one Store member of the Repository that
+      owns it. Each Registry is folded whole or refused whole. It is refused, before anything of it
+      is written, with why, when: no single Store is found (it depends on none and no Repository
+      owning it holds exactly one, it depends on several, or its Repository owns several); it owns
+      members; it carries a component field the fold does not merge (anything beyond its identity,
+      prose, placement, dependencies, settings and lint); its owner would come to own a Store
+      another owner already holds (a block has one owner: SHARED_OWNED_MEMBER), or a standalone
+      Store that a component outside the owner — other than the Registry and the owner's own members
+      — depends on (the Store would become a private member that dependant may not reach:
+      VISIBILITY_VIOLATION or SUPERVISION_STATE_INTRUSION); its Store lives in another subsystem
+      than it; a dependency other than its Store is not one a Store may hold (another Store, an
+      Adapter, pure logic); its contract implements an abstraction; an implementation of it carries
+      bindings, a router or settingBindings; two of its contracts declare one method name; the Store
+      already declares one of its method names; or the Store holds a different setting under one of
+      its setting names. In a plan each is read against the stored tree with each fold planned
+      before it applied as the write applies it (its Registry gone, every reference to it naming its
+      Store, the Store holding its methods, joined dependencies and settings), so a plan refuses
+      exactly what the write refuses. It is refused too when the method move refuses it or a write
+      fails (below). Which Registries a Supervisor keeps is component_spec.keptRegistries, the
+      reading registry-shape takes, so the fold folds exactly the Registries the gate calls write
+      paths. A folded Registry's contract methods move onto the Store through moveMethods, each with
+      its implementation entry — narrative, intent, findings and the method-level sourcePath and
+      symbol, so the code it names need not move — its callers' steps, declared calls, dispatch and
+      guard bindings retargeted and its lint allows rekeyed; a call step inside a moved narrative
+      that targets the Store is then a self-call. Every other reference to the Registry is then
+      retargeted to the Store — dependsOn, owns, lifecycle entrypoints, published interfaces, a lint
+      allow's site and covered units — with the duplicates that leaves dropped; its other
+      dependencies and its settings join the Store, its component's lint allows move to the Store,
+      its implementation-level code linkage (injected parameters, reaches, and its harness when the
+      Store names none) joins the Store's implementation, and its component, contracts and
+      implementations are deleted. A write that fails part way puts every spec file and the project
+      configuration (.wai/project.yaml, whose debt register the method move rekeys) back as they
+      stood before that Registry's fold — their bytes are read before its first write; a file it
+      changed is written back, a file it created is removed — refuses that Registry with the error,
+      and goes on with the next. A rerun adds nothing twice: a dependency, setting or lint allow the
+      Store already holds is not added again. Prose is design and is never rewritten: the specs
+      still naming the Registry are listed for their author. A design change: the approval of every
+      spec it touches re-opens and the human re-locks. Idempotent: an applied run leaves no
+      write-path Registry it could fold, so a second run folds nothing. Without apply nothing is
+      written.
+    signature: 'foldWriteRegistries(apply: bool): registry_fold'
+    returns: registry_fold
+    params:
+      - name: apply
+        type: bool
+        description: Write the fold; false plans without writing
+    effect: write
+  - name: retargetFolded
+    description: >-
+      Retarget every reference a Registry's method move did not follow to the Store it folds into —
+      the second half of foldWriteRegistries: with apply, what the move left on the Registry's
+      contracts and implementations (gone) is carried onto the Store's receiving contract and
+      implementation first (lint allows, injected parameters, reaches, its harness), then every spec
+      still naming the Registry is retargeted (dependsOn, owns, bindings, lifecycle entrypoints,
+      published interfaces, lint allow sites) and the Store gains the joined dependencies, the
+      Registry's settings and component lint allows, nothing it already holds added twice, and each
+      changed spec is saved; without apply nothing is written. Answers the specs retargeted, as
+      "<kind> <id>".
+    signature: >-
+      retargetFolded(registry: string, store: string, joined: list<string>, gone: list<string>,
+      apply: bool): list<string>
+    returns: list<string>
+    params:
+      - name: registry
+        type: string
+        description: The Registry folded, by id
+      - name: store
+        type: string
+        description: The Store it folds into, by id
+      - name: joined
+        type: list<string>
+        description: The Registry's other dependencies the Store gains
+      - name: gone
+        type: list<string>
+        description: >-
+          The ids of the Registry's component, contracts and implementations, which the fold deletes
+          and this never retargets
+      - name: apply
+        type: bool
+        description: Write the retargeting; false plans without writing
+    effect: write
+  - name: restoreSpecTree
+    description: >-
+      Put the bound spec tree and its project configuration back as a snapshot (snapshotTree) held
+      them: every file whose bytes differ, or that is gone, is written back with its folder made
+      again, every spec file the snapshot does not hold is removed, and the loader's cache is
+      dropped. What a fold whose write failed part way does before refusing. Answers how many files
+      it put back or removed.
+    signature: 'restoreSpecTree(before: map<string, string>): int'
+    returns: int
+    params:
+      - name: before
+        type: map<string, string>
+        description: >-
+          The bytes of every spec file and of .wai/project.yaml, keyed by path, as snapshotTree read
+          them
+    effect: write
+  - name: snapshotTree
+    description: >-
+      The bytes of every spec file of the bound tree (spec_loader.snapshot) and of its
+      .wai/project.yaml when it has one, keyed by path: what a fold reads before its first write,
+      and restoreSpecTree puts back when a write fails. The configuration is held because the method
+      move rewrites it when it rekeys the debt register.
+    signature: 'snapshotTree(): map<string, string>'
+    returns: map<string, string>
+    params: []
+    effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-22T18:40:15.377Z'
+updatedAt: '2026-12-23T23:26:18.130Z'

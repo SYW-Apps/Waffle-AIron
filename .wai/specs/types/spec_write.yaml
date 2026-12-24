@@ -3,7 +3,7 @@ id: spec_write
 name: SpecWrite
 description: >-
   One spec to write back where it stands, by its kind: an entry of an in-place rewrite
-  (spec_registry.rewriteInPlace).
+  (spec_file_store.rewriteInPlace).
 subsystem: sdd_core
 fields:
   - name: kind
@@ -17,4 +17,4 @@ fields:
 methods: []
 sourcePath: src/models/spec-write.ts
 createdAt: '2026-12-12T15:02:47.123Z'
-updatedAt: '2026-12-12T15:06:52.567Z'
+updatedAt: '2026-12-23T20:54:29.132Z'

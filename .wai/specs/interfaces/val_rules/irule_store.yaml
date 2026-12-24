@@ -23,8 +23,29 @@ methods:
     returns: void
     params: []
     effect: write
+  - name: registerBuiltinRules
+    description: Seed the built-in SDD conformance rule set into the store, in canonical run order.
+    signature: 'registerBuiltinRules(): void'
+    returns: void
+    params: []
+    effect: write
+    previousNames:
+      - irule_registry.registerBuiltinRules
+  - name: registerPackRules
+    description: >-
+      Register programmatic pack rules after the built-ins (so a later pack's rules run last),
+      appending each as given: the extension loader has already refused any entry that is not
+      rule-shaped, so the store checks nothing itself.
+    signature: 'registerPackRules(packRules: list<SddRule>): void'
+    returns: void
+    params:
+      - name: packRules
+        type: list<SddRule>
+    effect: write
+    previousNames:
+      - irule_registry.registerPackRules
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-14T19:17:10.227Z'
-updatedAt: '2026-10-04T10:19:27.325Z'
+updatedAt: '2026-12-23T21:52:00.134Z'

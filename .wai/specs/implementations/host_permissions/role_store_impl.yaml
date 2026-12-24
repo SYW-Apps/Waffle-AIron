@@ -13,7 +13,7 @@ methods:
     intent: >-
       Read the persisted role collection fresh from roles.json under the hosted data root (no
       in-memory copy) - an absent or empty file yields an empty collection.
-  - name: update
+  - name: rewrite
     narrative: []
     intent: >-
       Under roles.json's write lock (file_write_lock.run), read the collection fresh - absent is
@@ -23,6 +23,35 @@ methods:
     calls:
       - file_write_lock.run
       - files_adapter.ensureDir
+    symbol: update
+  - name: create
+    narrative: []
+    intent: >-
+      In one store update: stamp the role's id (a slug derived from the name when absent) and
+      createdAt, reject a duplicate id found in the collection read under the lock with a validation
+      error, and append it; return the stored role. A failure leaves the previous collection intact.
+      Authorization is enforced by the orchestrator, not here.
+    calls:
+      - role_store.rewrite
+    symbol: storeCreate
+  - name: update
+    narrative: []
+    intent: >-
+      In one store update: find the existing role by id in the collection read under the lock
+      (validation error when absent), apply name/description/permissions while preserving
+      id/createdAt/createdBy; return the stored role.
+    calls:
+      - role_store.rewrite
+    symbol: storeUpdate
+  - name: delete
+    narrative: []
+    intent: >-
+      In one store update: remove the role with the given id from the collection read under the
+      lock; an absent role is a no-op. Clearing role bindings that reference it is the
+      orchestrator's responsibility.
+    calls:
+      - role_store.rewrite
+    symbol: storeDelete
 status: complete
 createdAt: '2026-07-15T20:28:35.375Z'
-updatedAt: '2026-12-07T18:28:33.700Z'
+updatedAt: '2026-12-23T23:02:58.991Z'

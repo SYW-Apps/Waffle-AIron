@@ -372,11 +372,23 @@ methods:
         targetComponent: files_adapter
         targetMethod: exists
       - stepNumber: 7
+        description: Is the moved member a part, whose PartOf names its parent by a path from its own folder?
+        type: branch
+        condition: the member is a part and the parent has an id
+        onFalseStep: 9
+      - stepNumber: 8
+        description: >-
+          With the project root scoped to the part's new folder, re-point its PartOf at the parent
+          by the path from there
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: setPartOf
+      - stepNumber: 9
         description: Point the `members` entry at the new path
         type: call
         targetComponent: project_config_repository
         targetMethod: setMemberPath
-      - stepNumber: 8
+      - stepNumber: 10
         description: Drop the spec loader's cache, so the next read sees the member where it now lives
         type: call
         targetComponent: spec_loader
@@ -627,7 +639,7 @@ methods:
           parent's `alias::name` references and the moved specs' `<parent id>::name` references
           become local ids — each contract or type method whose stored signature text its respelled
           params now contradict named first in signaturesRederived, the re-save writing the derived
-          text (spec_registry.normalizeReferences compares the stored text too); a consumers list
+          text (spec_file_store.normalizeReferences compares the stored text too); a consumers list
           that still restricts a surface widened by the subsystems across the old boundary that use
           it — depending on the component, or implementing the abstraction an export with role
           implement publishes — each recorded in consumersRestored, as a demote does; then drop the
@@ -636,6 +648,14 @@ methods:
         targetComponent: spec_loader
         targetMethod: normalizeReferences
       - stepNumber: 24
+        description: >-
+          Re-derive the stored signature text of every contract method the respelling changed the
+          params of: each such contract re-saved through the interface writer, which writes the
+          derived text
+        type: call
+        targetComponent: spec_loader
+        targetMethod: saveInterfaceSpec
+      - stepNumber: 25
         description: >-
           Member internalized: answer what moved, where each piece went, the carried externals and
           what was deleted
@@ -2379,10 +2399,11 @@ methods:
         description: >-
           Re-derive the stored signature text of every contract and type method the respelling
           changed the params of, on either side, by re-saving each loaded spec whose stored text its
-          params now contradict (the writer derives the text); record each before and after
+          params now contradict (the writer derives the text); record each before and after (a
+          contract is re-saved through the interface writer, a type through saveSpec)
         type: call
         targetComponent: spec_loader
-        targetMethod: saveSpec
+        targetMethod: saveInterfaceSpec
       - stepNumber: 25
         description: >-
           Part promoted to a project in place; nothing locked. Answer what was written across the
@@ -2481,19 +2502,26 @@ methods:
         targetMethod: declareExternal
       - stepNumber: 13
         description: >-
+          Import the names each carried external's `use` held, so the moved specs' bare names still
+          resolve
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: importNames
+      - stepNumber: 14
+        description: >-
           Select each pack the destination adopts in the bound project, pinned at the member's
           version and digest
         type: call
         targetComponent: project_config_repository
         targetMethod: upsertPackSelection
-      - stepNumber: 14
+      - stepNumber: 15
         description: >-
           Place in the bound project the member's variants and vendored packs it lacks (named in
           placed; a differing workbook named in notCarried), then delete the member's L0, its lock,
           its pins and snapshots, its derived outputs, its design workbook, its host bindings and
           its origin record, recording each file under its group — a part has none of them
         type: local
-      - stepNumber: 15
+      - stepNumber: 16
         description: >-
           With the root scoped to the member: a non-contained member's configuration is replaced by
           its PartOf alone; a contained member's configuration is deleted (the project fields were
@@ -2501,23 +2529,31 @@ methods:
         type: call
         targetComponent: project_config_repository
         targetMethod: setPartOf
-      - stepNumber: 16
+      - stepNumber: 17
         description: >-
           Back in the parent's scope, drop an asserted `as: project` and any `use` from the member's
           declaration — the content now makes it a part
         type: call
         targetComponent: project_config_repository
         targetMethod: updateMember
-      - stepNumber: 17
+      - stepNumber: 18
         description: >-
-          Re-derive the stored signature text of every contract and type method the respelling back
-          changed the params of, by re-saving each loaded spec whose stored text its params now
-          contradict; record each in signaturesRederived (named here, before the re-save below would
-          write it silently)
+          Re-derive the stored signature text of every contract method the respelling changed the
+          params of, on both sides: each such contract re-saved through the interface writer, which
+          writes the derived text
+        type: call
+        targetComponent: spec_loader
+        targetMethod: saveInterfaceSpec
+      - stepNumber: 19
+        description: >-
+          Re-derive the stored signature text of every type method the respelling back changed the
+          params of, by re-saving each loaded spec whose stored text its params now contradict;
+          record each in signaturesRederived (named here, before the re-save below would write it
+          silently)
         type: call
         targetComponent: spec_loader
         targetMethod: saveSpec
-      - stepNumber: 18
+      - stepNumber: 20
         description: >-
           Re-save every spec that referenced across the old boundary, targets unchanged: the
           parent's `alias::name` references and the member's `<parent id>::name` references become
@@ -2532,14 +2568,14 @@ methods:
         type: call
         targetComponent: spec_loader
         targetMethod: normalizeReferences
-      - stepNumber: 19
+      - stepNumber: 21
         description: >-
           Drop the spec loader's cache, so the next read sees the member as the part it now is and
           the references as re-saved
         type: call
         targetComponent: spec_loader
         targetMethod: invalidateCache
-      - stepNumber: 20
+      - stepNumber: 22
         description: >-
           Member demoted to a part in place: answer where each piece went, what was deleted and
           which signature texts were re-derived; nothing locked
@@ -4927,6 +4963,313 @@ methods:
           the subsystems moved and whether the rules depth still says `narratives`
         type: return
         outcome: detail_retirement
+  - name: foldWriteRegistries
+    sourcePath: src/core/registry-fold.ts
+    narrative:
+      - stepNumber: 1
+        description: Load every component of the bound tree, for its stereotype, owner and dependencies
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadComponentSpecs
+      - stepNumber: 2
+        description: Load every contract, for the methods each component declares and their effects
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadInterfaceSpecs
+      - stepNumber: 3
+        description: Load every implementation, for the calls a Supervisor's narratives make on a Registry
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadImplementationSpecs
+      - stepNumber: 4
+        label: candidates
+        description: >-
+          kept = every Registry a Supervisor keeps, read by component_spec.keptRegistries over the
+          loaded components, contracts and implementations for each component (the reading
+          registry-shape takes: owned, or whose lifecycle-effect method a Supervisor's
+          implementation calls); candidates = the Registries of the bound project's own tree (no
+          `::` id) that are not abstract and that depend on a Store, or that a Repository owns and
+          kept does not hold, in id order
+        type: local
+      - stepNumber: 5
+        label: planned
+        description: >-
+          view = the tree a plan reads for each Registry: the stored components and contracts, with
+          every fold planned so far applied as the write applies it
+        type: local
+      - stepNumber: 6
+        label: registries
+        description: >-
+          Fold each write-path Registry, or refuse it, on its own, reading the tree as the folds
+          before it left it (with apply, the loads are read again)
+        type: loop
+        loopKind: forEach
+        over: candidates
+        endStep: 24
+      - stepNumber: 7
+        label: decide
+        description: >-
+          store = the one Store the Registry depends on, else the one Store member of the Repository
+          that owns it. Refused, with why, when: no single Store is found (none, or several); the
+          Registry owns members, or carries a component field the fold does not merge (anything
+          beyond id, name, description, subsystem, group, componentType, owns, dependsOn, settings,
+          lint, status and timestamps); its owner would come to own a store another owner already
+          holds (SHARED_OWNED_MEMBER), or a standalone store a component outside the owner — other
+          than the Registry and the owner's own members — depends on (that dependant would reach a
+          private member: VISIBILITY_VIOLATION or SUPERVISION_STATE_INTRUSION); the store lives in
+          another subsystem than the Registry; a dependency other than the store is not a Store, an
+          Adapter or pure logic (an Orchestrator whose dependencyClass is pure) — what a Store may
+          hold (the store lives in the Registry's subsystem, so an edge the Registry holds crosses
+          no other boundary on the store); its contract implements an abstraction; an implementation
+          of it carries bindings, a router or settingBindings, which belong to one component's
+          realization; two of its contracts declare one method name; the store's contracts already
+          declare one of its method names; or the store's settings hold a different setting of one
+          of its setting names — each read, in a plan, from view
+        type: local
+      - stepNumber: 8
+        label: refusable
+        description: Is the Registry refused?
+        type: branch
+        condition: a reason refuses the Registry
+        onFalseStep: 11
+      - stepNumber: 9
+        label: refuse
+        description: 'Record "<registry>: <why>" in refused; nothing of the Registry is written'
+        type: local
+      - stepNumber: 10
+        description: On to the next Registry
+        type: jump
+        toStep: 6
+      - stepNumber: 11
+        label: writing
+        description: Is the fold written? Only then is there a tree to put back
+        type: branch
+        condition: apply
+        onFalseStep: 13
+      - stepNumber: 12
+        label: snapshot
+        description: >-
+          Read the bytes of every spec file and of the project configuration before this Registry's
+          first write: what a failed write puts back
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: snapshotTree
+      - stepNumber: 13
+        label: unit
+        description: The move, the retargeting and the deletes, as one unit
+        type: try
+        endStep: 18
+        catches:
+          - error: the mover's unmovable request or refusal, or a failed write
+            step: 20
+      - stepNumber: 14
+        label: move
+        description: >-
+          Hand every contract method of the Registry to the store, without a judgement hook, as a
+          dry run unless apply. A Registry declaring none hands over nothing
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: moveMethods
+      - stepNumber: 15
+        label: retarget
+        description: >-
+          Retarget every reference the move did not follow, in a plan as in the write: planned only
+          without apply
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: retargetFolded
+      - stepNumber: 16
+        label: leftovers
+        description: Delete the Registry's specs, which nothing names any more — with apply only
+        type: loop
+        loopKind: forEach
+        over: >-
+          the Registry's implementations, its contracts and its component, none of them holding a
+          method any more
+        endStep: 18
+      - stepNumber: 17
+        label: deleting
+        description: Is the spec deleted? A plan only names it
+        type: branch
+        condition: apply
+        onFalseStep: 16
+      - stepNumber: 18
+        label: delete
+        description: Delete the spec
+        type: call
+        targetComponent: spec_loader
+        targetMethod: deleteSpec
+      - stepNumber: 19
+        description: 'The unit held: skip the failure handler'
+        type: jump
+        toStep: 24
+      - stepNumber: 20
+        label: failed
+        description: 'The mover refused, or a write failed: put the tree back before refusing'
+        type: branch
+        condition: apply, so a write may have reached disk
+        onFalseStep: 22
+      - stepNumber: 21
+        label: restore
+        description: Put every spec file back as the snapshot holds it, counting the files put back
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: restoreSpecTree
+      - stepNumber: 22
+        label: refuseFailed
+        description: >-
+          Record "<registry>: <the error>" in refused, saying how many spec files were put back as
+          they stood before this fold
+        type: local
+      - stepNumber: 23
+        description: On to the next Registry
+        type: jump
+        toStep: 6
+      - stepNumber: 24
+        label: record
+        description: >-
+          Record the folded Registry — its store, the methods moved, the specs retargeted, the
+          dependencies joined, the specs deleted (planned or done), and each spec whose prose still
+          names it, as the mover found them — and, in a plan, apply the fold to view: the Registry
+          gone, every dependsOn and owns naming it naming its store (duplicates and a
+          self-dependency dropped), the store holding the joined dependencies and the settings it
+          lacks, and its receiving contract the Registry's methods
+        type: local
+      - stepNumber: 25
+        description: >-
+          Answer the fold, planned or applied: the Registries folded and the ones refused, each with
+          why
+        type: return
+        outcome: registry_fold
+  - name: retargetFolded
+    sourcePath: src/core/registry-fold.ts
+    narrative:
+      - stepNumber: 1
+        description: Load the components, for the Registry as the move left it (its component still stands)
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadComponentSpecs
+      - stepNumber: 2
+        description: Is the fold written? Only then do the leftovers move
+        type: branch
+        condition: apply
+        onFalseStep: 4
+      - stepNumber: 3
+        description: >-
+          Carry what the move left on the Registry's contracts and implementations (the specs in
+          gone) onto the store's receiving contract and its implementation, each one they do not
+          already hold: the lint allows keyed on no moved method, the injected parameters and the
+          reaches, and the integration harness (simPath) when the store's implementation names none
+          — loaded through spec_loader.loadInterfaceSpecs and loadImplementationSpecs and saved
+          through spec_loader.saveSpec
+        type: local
+      - stepNumber: 4
+        label: referrers
+        description: Retarget every reference the move did not follow
+        type: loop
+        loopKind: forEach
+        over: >-
+          each spec of the bound tree, other than the specs in gone, that still names the Registry,
+          and the store
+        endStep: 7
+      - stepNumber: 5
+        label: rewrite
+        description: >-
+          Retarget each component reference to the Registry to the store through the one
+          reference-field table (dependsOn, owns, dispatch and guard bindings, lifecycle
+          entrypoints, published interfaces, steps and declared calls), and each lint allow's site
+          and covered units naming it; drop the duplicates that leaves and a dependency of the store
+          on itself. On the store itself: the joined dependencies, the Registry's settings and its
+          component's lint allows join it, each one the store does not already hold. Record the spec
+          as retargeted
+        type: local
+      - stepNumber: 6
+        description: Is the retargeted spec written? A plan only records it
+        type: branch
+        condition: apply
+        onFalseStep: 4
+      - stepNumber: 7
+        description: Save the retargeted spec through the ordinary writer
+        type: call
+        targetComponent: spec_loader
+        targetMethod: saveSpec
+      - stepNumber: 8
+        description: Answer the specs retargeted, as "<kind> <id>"
+        type: return
+        outcome: list<string>
+  - name: restoreSpecTree
+    sourcePath: src/core/registry-fold.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the spec files and the project configuration as they stand now, to tell which the
+          failed write changed and which it created
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: snapshotTree
+      - stepNumber: 2
+        description: Write back what was changed or deleted
+        type: loop
+        loopKind: forEach
+        over: each file before holds whose bytes now differ or that is gone
+        endStep: 4
+      - stepNumber: 3
+        description: Make the file's folder again, when the write removed it
+        type: call
+        targetComponent: files_adapter
+        targetMethod: ensureDir
+      - stepNumber: 4
+        description: Write the bytes before holds
+        type: call
+        targetComponent: files_adapter
+        targetMethod: writeText
+      - stepNumber: 5
+        description: Remove what was created
+        type: loop
+        loopKind: forEach
+        over: each spec file the tree now holds that before does not
+        endStep: 6
+      - stepNumber: 6
+        description: Remove the file
+        type: call
+        targetComponent: files_adapter
+        targetMethod: removeFileIfPresent
+      - stepNumber: 7
+        description: Drop the loader's cache, so the next read sees the restored tree
+        type: call
+        targetComponent: spec_loader
+        targetMethod: invalidateCache
+      - stepNumber: 8
+        description: Answer how many files were put back or removed
+        type: return
+        outcome: int
+  - name: snapshotTree
+    sourcePath: src/core/registry-fold.ts
+    narrative:
+      - stepNumber: 1
+        description: Read the bytes of every spec file of the bound tree
+        type: call
+        targetComponent: spec_loader
+        targetMethod: snapshot
+      - stepNumber: 2
+        description: Ask whether the bound root holds a .wai/project.yaml
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 3
+        description: Is there a configuration to hold?
+        type: branch
+        condition: it does
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Add its bytes under its path
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 5
+        description: Answer the bytes, keyed by path
+        type: return
+        outcome: map<string, string>
 lint:
   allow:
     - code: EXCESSIVE_NARRATIVE_STEPS
@@ -4948,4 +5291,4 @@ lint:
         - 27 steps counted 2026-12-22 after the type read joined the casing voters (step 7)
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-22T18:40:09.942Z'
+updatedAt: '2026-12-23T23:26:22.734Z'

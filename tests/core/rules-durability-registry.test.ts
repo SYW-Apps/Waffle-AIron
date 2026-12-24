@@ -8,8 +8,8 @@ import { setProjectRoot } from '../../src/utils/fs.js';
 
 // ---------------------------------------------------------------------------
 // The durability axis (required on Stores; read-through/cache modes) and the
-// Registry matrix (outbound rule + REGISTRY_WITHOUT_STORE tripwire) — the
-// enforcement half of the registry-taxonomy ruling. Plus the opaque ext
+// Registry shape (REGISTRY_WRITE_PATH, REGISTRY_UNSUPERVISED) — a Registry is
+// a directory of live things a Supervisor keeps, never a write path. Plus the opaque ext
 // extension-data channel round-trip.
 // ---------------------------------------------------------------------------
 
@@ -82,9 +82,8 @@ function ownedStore(proj: ReturnType<typeof createTempProject>, durability?: str
   proj.component('rec-store', 'Store', durability ? `durability: ${durability}` : '');
   proj.contract('rec-store', [{ name: 'get', effect: 'read' }, { name: 'put', effect: 'write' }]);
   proj.impl('rec-store', 'methods:\n  - name: get\n    intent: Reads the record from held state by id and returns it, or null when absent entirely.\n  - name: put\n    intent: Writes the record into held state keyed by id; overwrites silently on collision.');
-  proj.component('rec-registry', 'Registry', 'dependsOn: [rec-store]');
   proj.component('rec-index', 'Index', 'dependsOn: [rec-store]');
-  proj.component('rec-repository', 'Repository', 'owns: [rec-store, rec-registry, rec-index]');
+  proj.component('rec-repository', 'Repository', 'owns: [rec-store, rec-index]');
 }
 
 describe('MISSING_DURABILITY — the axis is opt-out by declaration, never absent', () => {
@@ -149,44 +148,67 @@ describe('durability modes — only durable demands the boot read-back', () => {
   });
 });
 
-describe('Registry matrix — write path to its Store, nothing else', () => {
-  it('warns on Registry depending on an Orchestrator (layering inversion)', () => {
+describe('REGISTRY_WRITE_PATH — a Registry is no write path to a Store since 7.0', () => {
+  it('errors on a standalone Registry depending on a Store, naming the Store and the fold', () => {
     const proj = createTempProject();
-    proj.component('flow-orch', 'Orchestrator');
     proj.component('rec-store2', 'Store', 'durability: ram-projection');
-    proj.component('loose-registry', 'Registry', 'dependsOn: [rec-store2, flow-orch]');
+    proj.component('loose-registry', 'Registry', 'dependsOn: [rec-store2]');
     proj.activate();
     try {
-      const found = byCode(validateProject(), 'ARCHITECTURE_VIOLATION_REGISTRY_DEP');
-      expect(found).toHaveLength(1);
-      expect(found[0].severity).toBe('warning');
-      expect(found[0].message).toContain('flow-orch');
+      const found = byCode(validateProject(), 'REGISTRY_WRITE_PATH');
+      expect(found.map((i) => i.specId)).toEqual(['loose-registry']);
+      expect(found[0].severity).toBe('error');
+      expect(found[0].message).toContain('"rec-store2"');
+      expect(found[0].message).toContain('wairon doctor --fix');
     } finally { proj.cleanup(); }
   });
 
-  it('accepts Registry → Store and Registry → Adapter', () => {
+  it('errors on a Repository-owned Registry once, never also as REPOSITORY_CONTAINMENT', () => {
     const proj = createTempProject();
-    proj.component('rec-store2', 'Store', 'durability: ram-projection');
-    proj.component('db-adapter', 'Adapter');
-    proj.component('rec-registry2', 'Registry', 'dependsOn: [rec-store2, db-adapter]');
+    ownedStore(proj, 'ram-projection');
+    proj.component('rec-registry', 'Registry');
+    proj.component('rec-repository', 'Repository', 'owns: [rec-store, rec-registry, rec-index]');
     proj.activate();
     try {
-      expect(byCode(validateProject(), 'ARCHITECTURE_VIOLATION_REGISTRY_DEP')).toHaveLength(0);
+      const issues = validateProject();
+      expect(byCode(issues, 'REGISTRY_WRITE_PATH').map((i) => i.specId)).toEqual(['rec-registry']);
+      expect(byCode(issues, 'REGISTRY_WRITE_PATH')[0].message).toContain('"rec-store"');
+      expect(byCode(issues, 'REPOSITORY_CONTAINMENT')).toHaveLength(0);
     } finally { proj.cleanup(); }
   });
 
-  it('accepts Registry → pure validation logic (the standard §7 validate→write path)', () => {
+  it("errors on a Supervisor's handle directory that writes a Store: a directory writes to no Store", () => {
     const proj = createTempProject();
     proj.component('rec-store2', 'Store', 'durability: ram-projection');
-    proj.component('shape-validator', 'Orchestrator', 'dependencyClass: pure');
-    proj.component('rec-registry2', 'Registry', 'dependsOn: [rec-store2, shape-validator]');
+    proj.component('worker-registry', 'Registry', 'dependsOn: [rec-store2]');
+    proj.component('worker-supervisor', 'Supervisor', 'owns: [worker-registry]');
     proj.activate();
     try {
-      expect(byCode(validateProject(), 'ARCHITECTURE_VIOLATION_REGISTRY_DEP')).toHaveLength(0);
+      expect(byCode(validateProject(), 'REGISTRY_WRITE_PATH').map((i) => i.specId)).toEqual(['worker-registry']);
     } finally { proj.cleanup(); }
   });
 
-  it('Store → Registry is now the error the docs always claimed', () => {
+  it("stays silent for a Supervisor's handle directory that holds its handles itself", () => {
+    const proj = createTempProject();
+    proj.component('worker-registry', 'Registry');
+    proj.component('worker-supervisor', 'Supervisor', 'owns: [worker-registry]');
+    proj.activate();
+    try {
+      expect(byCode(validateProject(), 'REGISTRY_WRITE_PATH')).toHaveLength(0);
+    } finally { proj.cleanup(); }
+  });
+
+  it('tells an allow of the retired ARCHITECTURE_VIOLATION_REGISTRY_DEP that it can go', () => {
+    const proj = createTempProject();
+    proj.component('flow-orch', 'Orchestrator', 'lint:\n  allow:\n    - code: ARCHITECTURE_VIOLATION_REGISTRY_DEP\n      reason: kept from wairon 6');
+    proj.activate();
+    try {
+      const found = byCode(validateProject(), 'RETIRED_LINT_ALLOW_CODE');
+      expect(found.map((i) => i.specId)).toEqual(['flow-orch']);
+    } finally { proj.cleanup(); }
+  });
+
+  it('Store → Registry is the error the docs always claimed', () => {
     const proj = createTempProject();
     proj.component('rec-registry2', 'Registry');
     proj.component('inverted-store', 'Store', 'durability: ram-projection\ndependsOn: [rec-registry2]');
@@ -200,37 +222,46 @@ describe('Registry matrix — write path to its Store, nothing else', () => {
   });
 });
 
-describe('REGISTRY_WITHOUT_STORE — the symmetric tripwire', () => {
-  it('flags a standalone Registry with no Store to write to, prescribing the retype', () => {
+describe('REGISTRY_UNSUPERVISED — a standalone Registry no Supervisor keeps', () => {
+  it('flags a standalone Registry with no Store, prescribing the retype', () => {
     const proj = createTempProject();
     proj.component('file-registry', 'Registry');
     proj.activate();
     try {
-      const found = byCode(validateProject(), 'REGISTRY_WITHOUT_STORE');
-      expect(found).toHaveLength(1);
+      const found = byCode(validateProject(), 'REGISTRY_UNSUPERVISED');
+      expect(found.map((i) => i.specId)).toEqual(['file-registry']);
       expect(found[0].severity).toBe('warning');
-      expect(found[0].message).toContain('retype it as a Store');
+      expect(found[0].message).toContain('retype it Store');
       expect(found[0].message).toContain('read-through');
     } finally { proj.cleanup(); }
   });
 
-  it('stays silent for Repository-owned Registries and for standalone ones wired to a Store', () => {
+  it('stays silent for a Registry a Supervisor owns', () => {
     const proj = createTempProject();
-    ownedStore(proj, 'ram-projection'); // rec-registry is repo-owned, depends on rec-store
-    proj.component('wired-store', 'Store', 'durability: ram-projection');
-    proj.component('wired-registry', 'Registry', 'dependsOn: [wired-store]');
+    proj.component('worker-registry', 'Registry');
+    proj.component('worker-supervisor', 'Supervisor', 'owns: [worker-registry]');
     proj.activate();
     try {
-      expect(byCode(validateProject(), 'REGISTRY_WITHOUT_STORE')).toHaveLength(0);
+      expect(byCode(validateProject(), 'REGISTRY_UNSUPERVISED')).toHaveLength(0);
     } finally { proj.cleanup(); }
   });
 
   it('is silenceable per spec via lint.allow', () => {
     const proj = createTempProject();
-    proj.component('file-registry', 'Registry', 'lint:\n  allow:\n    - code: REGISTRY_WITHOUT_STORE\n      reason: retype to read-through Store scheduled with the taxonomy migration');
+    proj.component('file-registry', 'Registry', 'lint:\n  allow:\n    - code: REGISTRY_UNSUPERVISED\n      reason: retype to read-through Store scheduled with the taxonomy migration');
     proj.activate();
     try {
-      expect(byCode(validateProject(), 'REGISTRY_WITHOUT_STORE')).toHaveLength(0);
+      expect(byCode(validateProject(), 'REGISTRY_UNSUPERVISED')).toHaveLength(0);
+    } finally { proj.cleanup(); }
+  });
+
+  it('points an allow of REGISTRY_WITHOUT_STORE at the code it was recoded to', () => {
+    const proj = createTempProject();
+    proj.component('file-registry', 'Registry', 'lint:\n  allow:\n    - code: REGISTRY_WITHOUT_STORE\n      reason: kept from wairon 6');
+    proj.activate();
+    try {
+      const issues = validateProject().issues.filter((i) => i.specId === 'file-registry');
+      expect(issues.some((i) => i.code !== 'REGISTRY_UNSUPERVISED' && /REGISTRY_UNSUPERVISED/.test(i.message) && /doctor --fix/.test(i.message))).toBe(true);
     } finally { proj.cleanup(); }
   });
 });

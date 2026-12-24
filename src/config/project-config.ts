@@ -10,6 +10,10 @@ import { ProjectNotInitializedError, WaironError } from '../utils/errors.js';
 import { rekeyAnchor, type CarriedRekey, type IdentityRename } from '../models/identity-rename.js';
 import {
   ProjectConfigSchema,
+  parseProjectConfigDocument,
+  readableConfigDocument,
+  withoutInheritedFamily,
+  specsDirIn,
   PROJECT_ID_RE,
   EXTERNAL_ALIAS_RE,
   aliasGrammarProblem,
@@ -53,9 +57,9 @@ import { cloneRegistryOver, cloneRepositoryOver, type CloneRepository } from './
 // state takes. This one module realizes the facade and its four owned members
 // (N:1 sourcePath):
 //
-//   project_config_repository   the only way in: reads → index, writes → registry
+//   project_config_repository   the only way in: reads → index, writes → store
 //   project_config_index        the read path, projected from the store
-//   project_config_registry     one intent-level write per method, via the store
+//   project_config_store        also the intent-level writes, one per method (the write path folded into it in 7.0)
 //   project_config_store        read-through holding; round-trips unknown keys
 //   project_config_fs_adapter   raw YAML in and out, nothing else
 //
@@ -107,7 +111,7 @@ export interface ProjectConfigRepository extends CloneRepository {
 /** iproject_config_index — the read half of the facade. */
 type ProjectConfigIndex = Pick<ProjectConfigRepository, 'load' | 'exists' | 'declaresGlobalPacks' | 'specsDir'>;
 
-/** iproject_config_registry — the write half of the facade. */
+/** project_config_store's writes (the write path folded into it in 7.0) — the write half of the facade. */
 type ProjectConfigRegistry = Omit<ProjectConfigRepository, keyof ProjectConfigIndex>;
 
 // ── project_config_fs_adapter ───────────────────────────────────────────────
@@ -204,7 +208,7 @@ function storeOver(adapter: ProjectConfigFsAdapter, root: string): ProjectConfig
     },
     write(config) {
       // practices.family is inherited at load and never written.
-      const stored = withoutFamily(config);
+      const stored = withoutInheritedFamily(config);
       const checked = ProjectConfigSchema.safeParse(stored);
       if (!checked.success) {
         throw new WaironError(`Refusing to write an invalid .wai/project.yaml at ${root}: ${checked.error.message}`);
@@ -433,7 +437,7 @@ function rewriteScalarsInText(text: string, edits: ScalarEdit[], root: string): 
 
 // ── the comment-preserving document write (F82) ─────────────────────────────
 //
-// Every registry save used to re-serialize a plain object, which dropped every
+// Every configuration save used to re-serialize a plain object, which dropped every
 // comment in the file — the debt register's carried-group notes among them.
 // The write is now an edit: the file is parsed with the `yaml` package (v2)
 // into its node tree, whose nodes carry their comments and the exact source
@@ -761,18 +765,6 @@ function editDocumentText(text: string, document: PlainValue, root: string): str
 
 /** Parse the document against the schema, defaults applied, with the loader's error on failure. */
 /** The stand-in timestamp a part's configuration (which records none) is read with. */
-const PART_EPOCH = '1970-01-01T00:00:00.000Z';
-
-/**
- * A non-contained part's configuration (stage 8) holds its partOf and nothing
- * a project declares — no name, no timestamps. It is read with an empty name
- * (so it answers to no id) and stand-in timestamps, which are never written:
- * the store writes a part's configuration as its partOf alone.
- */
-function asReadable(document: ProjectConfigDocument | null): ProjectConfigDocument | null {
-  if (!isPlainObject(document) || document.partOf === undefined) return document;
-  return { name: '', createdAt: PART_EPOCH, updatedAt: PART_EPOCH, ...document };
-}
 
 /**
  * The configuration a save writes over a document on disk: a field the document
@@ -791,7 +783,7 @@ function withoutCarriedDefaults(config: ProjectConfig, onDisk: ProjectConfigDocu
   // part stating the schema defaults (rules, targets) would read as declaring
   // project fields.
   if (!isPlainObject(onDisk)) return config;
-  const read = ProjectConfigSchema.safeParse(asReadable(onDisk));
+  const read = ProjectConfigSchema.safeParse(readableConfigDocument(onDisk));
   if (!read.success) return config;
   const stated = withoutDefaultsAt(config as Record<string, unknown>, onDisk, read.data) as ProjectConfig;
   // The stand-ins a part's document reads with are stated once it is no part: it must still read.
@@ -815,17 +807,9 @@ function withoutDefaultsAt(typed: Record<string, unknown>, stated: unknown, read
   return out;
 }
 
-/** The configuration without practices.family: inherited at load, never read from or written to a project's own file. */
-function withoutFamily(config: ProjectConfig): ProjectConfig {
-  if (config.practices?.family === undefined) return config;
-  const { family: _family, ...rest } = config.practices;
-  const { practices: _practices, ...others } = config;
-  return (Object.keys(rest).length > 0 ? { ...others, practices: rest } : others) as ProjectConfig;
-}
-
 function parseConfig(document: ProjectConfigDocument | null, root: string): ProjectConfig {
   try {
-    return withoutFamily(ProjectConfigSchema.parse(asReadable(document)));
+    return parseProjectConfigDocument(document);
   } catch (e: unknown) {
     throw new WaironError(
       `Invalid .wai/project.yaml: ${e instanceof Error ? e.message : String(e)}\n(project root: ${root})`,
@@ -922,7 +906,7 @@ function overlayLevel(
   return out;
 }
 
-// ── project_config_registry ─────────────────────────────────────────────────
+// ── project_config_store ─────────────────────────────────────────────────
 
 /**
  * What an absent `extensions.useGlobalPacks` means: the schema's own default, read
@@ -1798,15 +1782,16 @@ function indexOver(store: ProjectConfigStore, root: string): ProjectConfigIndex 
     },
     specsDir() {
       // Read through the store's readField (the raw document, before schema parsing),
-      // so a configuration that fails the schema still locates its specs. Never throws:
-      // an unreadable document falls back like a missing one.
+      // so a configuration that fails the schema still locates its specs, and resolved
+      // by the project model's one resolution (specsDirIn, shared with the spec file
+      // store). Never throws: an unreadable document falls back like a missing one.
+      let document: unknown = null;
       try {
-        const declared = store.readField('paths.specsDir');
-        if (declared) return path.resolve(root, declared as string);
+        document = { paths: store.readField('paths') };
       } catch {
         // fall back below
       }
-      return path.join(waiDirAt(root), 'specs');
+      return specsDirIn(document, root);
     },
   };
 }

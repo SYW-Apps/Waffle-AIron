@@ -120,7 +120,7 @@ function staleCause(ctx: RuleContext, a: Allow, reported: Reported): string {
 /**
  * Audits per-spec lint suppressions (lint.allow — wairon's #[allow(...)]).
  * The suppression itself happens centrally in ctx.addIssue; this rule runs
- * LAST in the registry so every other rule has already had the chance to
+ * LAST in the rule sequence so every other rule has already had the chance to
  * match (and mark) each allow. Two failure modes are flagged:
  *
  * - an allow naming a code no registered rule can emit (typo / removed rule),

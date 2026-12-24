@@ -121,6 +121,373 @@ methods:
         type: string
         description: The project root whose tree lock this process holds
     effect: io
+  - name: readText
+    description: >-
+      The raw text of the spec document at the given path (resolved by the caller), unparsed, or
+      null when no file is there. What the index's file snapshot holds and what tells an empty L0
+      file from one holding null.
+    signature: 'readText(specPath: string): string?'
+    returns: string?
+    params:
+      - name: specPath
+        type: string
+        description: The spec document's path, resolved by the caller as for read
+    effect: read
+  - name: materialize
+    description: >-
+      The directory holding a git-sourced part's or member's files at exactly its pinned commit, out
+      of the fetch cache. A cached commit is answered without the network; one not cached yet is
+      fetched over the network (that commit only, shallow) and WRITTEN into the fetch cache, which
+      is the one thing it writes — never a project's tree. Throws, naming why, when the commit
+      cannot be read: offline, refused, unknown, or a dir the commit does not hold.
+    signature: 'materialize(url: string, commit: string, dir?: string): string'
+    returns: string
+    params:
+      - name: url
+        type: string
+        description: The repository URL as the declaration gives it
+      - name: commit
+        type: string
+        description: The pinned commit
+      - name: dir
+        type: string
+        description: The producer's root inside the repository
+        optional: true
+    effect: io
+  - name: commitAcross
+    description: >-
+      The commit checked out in the work tree holding a directory, only when that work tree is
+      another git repository than the one holding the given root; none when the directory lies in no
+      repository or in the root's own (a contained or same-repository folder records none and runs
+      no git process).
+    signature: 'commitAcross(root: string, directory: string): string?'
+    returns: string?
+    params:
+      - name: root
+        type: string
+        description: The declaring project's root
+      - name: directory
+        type: string
+        description: The folder read beside it (a `../` sibling's root)
+    effect: read
+  - name: exists
+    description: >-
+      Whether a file or folder of a spec tree is on disk at the given path: a root, a member's or
+      part's folder, a root's L0, lock, inputs lock or externals snapshot.
+    signature: 'exists(target: string): bool'
+    returns: bool
+    params:
+      - name: target
+        type: string
+        description: The path, resolved by the caller
+    effect: read
+  - name: canonicalPath
+    description: >-
+      A path as the filesystem resolves it: its nearest existing ancestor followed through links,
+      with the part that does not exist yet re-appended; null when an entry exists but cannot be
+      resolved (a dangling link), which containment treats as escaping. What the containment guard
+      and a chained directory's identity compare.
+    signature: 'canonicalPath(target: string): string?'
+    returns: string?
+    params:
+      - name: target
+        type: string
+        description: The path, resolved by the caller
+    effect: read
+  - name: readDocument
+    description: >-
+      A YAML document of a .wai tree that is no spec document — a root's project.yaml, its inputs
+      lock, an externals snapshot — parsed, or null when no file is there; malformed YAML throws.
+      Unlike read it remembers nothing of the bytes, since no spec write is guarded by it.
+    signature: 'readDocument(target: string): any'
+    returns: any
+    params:
+      - name: target
+        type: string
+        description: The document's path, resolved by the caller
+    effect: read
+  - name: treeSignature
+    description: >-
+      The spec tree's file signature, the scan cache's freshness check: each listed file's stat
+      identity (or missing), then every spec document under each directory (a missing directory
+      marked), a document named in known signed with the identity given there (as it stood when the
+      scan read it) instead of a fresh stat.
+    signature: 'treeSignature(dirs: list<string>, listed?: list<string>, known?: map<string, string>): string'
+    returns: string
+    params:
+      - name: dirs
+        type: list<string>
+        description: The spec directories the scan walked
+      - name: listed
+        type: list<string>
+        description: Further files signed by their stat (each root's .wai/project.yaml, the inputs files)
+        optional: true
+      - name: known
+        type: map<string, string>
+        description: Identities of documents the scan read, by path
+        optional: true
+    effect: read
+  - name: specsDirAt
+    description: >-
+      Where a root keeps its specs: the `paths.specsDir` its .wai/project.yaml states, read from the
+      document as written (before any schema parsing, so a configuration the schema rejects still
+      locates its specs) and resolved against the root, else <root>/.wai/specs — the project model's
+      one resolution, which the project config index shares. Never throws: an unreadable document
+      falls back like a missing one.
+    signature: 'specsDirAt(root: string): string'
+    returns: string
+    params:
+      - name: root
+        type: string
+        description: A project root, or a part's folder
+    effect: read
+  - name: saveSystemSpec
+    description: Validates and persists the L0 system specification.
+    signature: 'saveSystemSpec(spec: SystemSpec): void'
+    returns: void
+    effect: write
+    previousNames:
+      - ispec_registry.saveSystemSpec
+  - name: saveComponentSpec
+    description: >-
+      Validates and persists a component specification, returning placement notices. A spec arriving
+      at draft, or without a status, keeps the status already stored unless the caller states the
+      demotion.
+    signature: 'saveComponentSpec(spec: ComponentSpec): void'
+    returns: void
+    effect: write
+    previousNames:
+      - ispec_registry.saveComponentSpec
+  - name: saveInterfaceSpec
+    description: >-
+      Validates and persists an interface specification, returning placement notices. A spec
+      arriving at draft, or without a status, keeps the status already stored unless the caller
+      states the demotion.
+    signature: 'saveInterfaceSpec(spec: InterfaceSpec): void'
+    returns: void
+    effect: write
+    previousNames:
+      - ispec_registry.saveInterfaceSpec
+  - name: saveImplementationSpec
+    description: >-
+      Validates and persists an implementation specification, returning placement notices. A spec
+      arriving at draft, or without a status, keeps the status already stored unless the caller
+      states the demotion.
+    signature: 'saveImplementationSpec(spec: ImplementationSpec): void'
+    returns: void
+    effect: write
+    previousNames:
+      - ispec_registry.saveImplementationSpec
+  - name: dryRunSerializeSpecs
+    description: >-
+      Re-serializes every currently loaded spec in memory through the exact writer pipeline the save
+      paths use — same relativization, same schema parse — without touching the filesystem; returns
+      one ROUNDTRIP_SERIALIZATION issue per refused spec and never throws for an unserializable one.
+    signature: 'dryRunSerializeSpecs(include?: (specId: string) => boolean): ValidationIssue[]'
+    returns: list<ValidationIssue>
+    guarantees:
+      - idempotent
+    effect: read
+    previousNames:
+      - ispec_registry.dryRunSerializeSpecs
+  - name: invalidateCache
+    description: >-
+      Drop every workspace's cached index IN PLACE (never evicting the workspace itself, so a caller
+      holding a reference keeps receiving invalidations). Every save path already calls this; it is
+      exposed on the contract for the one case that bypasses them — a spec tree that arrived as a
+      directory swap, which the cache's own change detection would otherwise only notice after its
+      staleness window.
+    signature: 'invalidateCache(): void'
+    returns: void
+    guarantees:
+      - idempotent
+    effect: write
+    previousNames:
+      - ispec_registry.invalidateCache
+  - name: save
+    description: >-
+      Persist one spec through the typed writer of its kind, answering with that writer's placement
+      notices; the stored status is kept on a draft or status-less save unless the caller states the
+      demotion. Placement follows the spec's home (stage 8): a spec the scan read from a part is
+      written back to its file in that part; a NEW component, interface or implementation goes where
+      its subsystem lives; a NEW subsystem goes to the bound root's own specs folder (a subsystem
+      joins a part by `subsystem externalize --path <the part's directory>`, a storage move); a type
+      follows its owning subsystem. A part fetched from git is read-only here — its files are the
+      fetch cache's — so a write that would land in one is refused before anything is written
+      (PartReadOnly), naming the repository and the commit: it is edited in its own repository and
+      taken in by `wairon member update`. Inside a hosted request the request's write reach judges
+      the spec too: a spec of a subsystem the request may not change (a hosted subsystem rule), or
+      of no subsystem when the request may not write the project, is refused before anything is
+      written (SubsystemWriteDenied), naming the subsystem and the rung that decided it. Outside a
+      hosted request nothing more is judged.
+    signature: >-
+      save(kind: WritableSpecKind, spec: SystemSpec | SubsystemSpec | ComponentSpec | InterfaceSpec
+      | ImplementationSpec | TypeSpec): list<string>
+    returns: list<string>
+    params:
+      - name: kind
+        type: WritableSpecKind
+        description: The kind of spec the id names
+      - name: spec
+        type: SystemSpec | SubsystemSpec | ComponentSpec | InterfaceSpec | ImplementationSpec | TypeSpec
+        description: The spec to persist, of that kind
+    effect: write
+    previousNames:
+      - ispec_registry.save
+  - name: delete
+    description: >-
+      Delete one spec document of the named kind through the typed delete of that kind; false when
+      none existed. A kind of system is refused: the L0 cannot be deleted. Inside a hosted request a
+      spec of a subsystem the request may not change is refused before anything is removed
+      (SubsystemWriteDenied), as save refuses it.
+    signature: 'delete(kind: WritableSpecKind, id: string): bool'
+    returns: bool
+    params:
+      - name: kind
+        type: WritableSpecKind
+        description: 'The kind of spec the id names (never system: the L0 is not deleted)'
+      - name: id
+        type: string
+        description: The spec id (namespaced if needed)
+    effect: write
+    previousNames:
+      - ispec_registry.delete
+  - name: normalizeReferences
+    description: >-
+      Re-save one spec with every reference in its canonical stage-3 form: the writer's inverse
+      applied to each in-memory value WITHOUT the authored-text carry, so a deprecated leading `::`,
+      `super::` or member-path reference — and a self-prefixed one, the project's own id (for a
+      member that declares no id, also the alias its parent declares it under) as the first segment,
+      `registry::x` or the dotted `registry.x`, raw type positions included — is written as a bare
+      local id or `alias::publicName` and an alias form stays as it is. Targets never change — only
+      their spelling. Refuses a reference whose canonical form cannot be written (bound outside or
+      unresolved while carrying a deprecated form), naming it. Answers whether the stored text
+      changed; a spec already canonical writes nothing.
+    signature: 'normalizeReferences(kind: WritableSpecKind, id: string): bool'
+    returns: bool
+    params:
+      - name: kind
+        type: WritableSpecKind
+        description: The kind of spec the id names (the L0 holds no references to normalize)
+      - name: id
+        type: string
+        description: The spec's in-memory key, from the family's top root
+    guarantees:
+      - idempotent
+    effect: write
+    previousNames:
+      - ispec_registry.normalizeReferences
+  - name: rewriteReferences
+    description: >-
+      Respell references at parsed positions of one spec: for each edit, the reference standing at
+      its position — a whole reference value, or at a type position the one qualified token inside
+      the type string, the display signature beside it included — whose text equals `from` is
+      replaced by `to`, and nothing else in the document moves. An edit whose `to` already stands at
+      its position was applied before and writes nothing (idempotent). Refuses the whole spec before
+      writing, naming the position and both texts, when an edit's `from` is not at its position and
+      its `to` is not either. Never re-derives a spelling and never whole-string or
+      substring-matches the file. Compares the serialized document with the stored one and writes
+      through the file store only when they differ, answering whether it wrote; the lock is never
+      touched.
+    signature: 'rewriteReferences(kind: WritableSpecKind, id: string, edits: list<ReferenceEdit>): bool'
+    returns: bool
+    params:
+      - name: kind
+        type: WritableSpecKind
+        description: The kind of spec the id names
+      - name: id
+        type: string
+        description: The spec's in-memory key, from the family's top root
+      - name: edits
+        type: list<ReferenceEdit>
+        description: The edits for this spec
+    guarantees:
+      - idempotent
+    effect: write
+    previousNames:
+      - ispec_registry.rewriteReferences
+  - name: lockBoundTree
+    description: >-
+      Take the cross-process write lock of the bound project's spec tree (spec_file_store.lockTree),
+      then make every workspace re-read its tree's file signature on its next scan, instead of after
+      the cache's time-to-live: a write that follows reads what another session wrote before it,
+      never a cached tree. Two sessions writing one spec serialize instead of losing one write.
+    signature: 'lockBoundTree(): void'
+    returns: void
+    effect: io
+    previousNames:
+      - ispec_registry.lockTree
+      - ispec_registry.lockBoundTree
+  - name: renameGroup
+    description: >-
+      Rename a group of any kind: its folder moves to the new id, its own document takes the new id,
+      and the group of every member naming it (types, components or subsystems, by what it holds)
+      and the parent of every child group are rewritten to it — each document keeping every other
+      key, so a rename retargets and edits nothing else. Answers the ids of the members and groups
+      whose reference it rewrote. A group the tree does not hold is refused.
+    signature: 'renameGroup(id: string, newId: string): list<string>'
+    returns: list<string>
+    params:
+      - name: id
+        type: string
+        description: The group's current id
+      - name: newId
+        type: string
+        description: Its new id, already checked free and well formed by the caller
+    effect: write
+    previousNames:
+      - ispec_registry.renameGroup
+  - name: moveGroup
+    description: >-
+      Write a group of any kind at a new placement (another home, another parent, or both): its
+      folder moves along with its members (types, a component's component, contract and
+      implementation files, a subsystem's folder) and the groups beneath it, then the home of each
+      group beneath it is restated in place. Placement, not an edit: updatedAt is kept.
+    signature: 'moveGroup(spec: group_spec, beneath: list<string>): void'
+    returns: void
+    params:
+      - name: spec
+        type: group_spec
+        description: The group as it is placed after the move
+      - name: beneath
+        type: list<string>
+        description: The groups beneath it whose home is restated (none when the home did not change)
+    effect: write
+    previousNames:
+      - ispec_registry.moveGroup
+  - name: rewriteInPlace
+    description: >-
+      Rewrite many specs where they stand and delete others, under ONE scan of the tree instead of
+      one per spec: every home is resolved from the index read before the first change, each delete
+      and write goes through the file store as delete and save would, and the index is dropped once
+      at the end. Only changes in place are taken. A write must be a spec the index already holds,
+      of any kind but a group, written to the file it was read from, that save would neither place
+      elsewhere nor follow with a move of any folder; a delete must be of kind interface,
+      implementation or type and remove a spec the index holds. Refused before anything changes,
+      naming each: a new spec, another id, another group, a component whose subsystem or `owns`
+      changes (save follows those by moving its folder or its owned members' folders), a group
+      write, a delete of any other kind (the L0, a subsystem, a component or a group, whose removal
+      changes where the specs it held belong, which save's layout pass would follow), a delete of a
+      spec the index does not hold, and a spec named twice in one call — such a change goes through
+      save or delete, one at a time. The rewrite never runs save's layout pass, so it never repairs
+      a folder misplaced before the call either. The same judgements as save and delete refuse the
+      whole call before anything changes: a home in the git fetch cache (PartReadOnly), a spec
+      outside a hosted request's write reach (SubsystemWriteDenied). Not all or nothing: a failure
+      part way leaves the changes made before it, exactly as the same saves and deletes made one at
+      a time would, and the index is dropped anyway; a caller that needs all or nothing works on a
+      copy it can discard (a clone's staged copy). Answers the placement notices of every write.
+    signature: 'rewriteInPlace(writes: list<spec_write>, deletes: list<spec_ref>): list<string>'
+    returns: list<string>
+    params:
+      - name: writes
+        type: list<spec_write>
+        description: The specs to write back where they stand
+      - name: deletes
+        type: list<spec_ref>
+        description: The specs to delete, before the writes
+    effect: write
+    previousNames:
+      - ispec_registry.rewriteInPlace
 status: complete
 createdAt: '2026-07-18T22:57:53.287Z'
-updatedAt: '2026-12-20T00:32:59.240Z'
+updatedAt: '2026-12-23T21:49:32.421Z'

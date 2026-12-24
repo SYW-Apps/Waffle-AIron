@@ -863,7 +863,7 @@ export const ProjectConfigSchema = z.object({
   /**
    * Set only in a project made by a clone (cloned_from): the source project's
    * id, the content state it was cloned from and when. Written once by the
-   * clone (project_config_registry.recordClone), never by an author. It
+   * clone (project_config_store.recordClone), never by an author. It
    * documents the project's origin, like a member's description, and is not
    * part of the approval identity.
    */
@@ -2105,4 +2105,58 @@ export interface InternalizeDestination {
   packs?: string;
   /** The member's L0 export names carried into the parent's L0. */
   exports?: string[];
+}
+
+// ── Reading a .wai/project.yaml document ────────────────────────────────────
+
+/** The stand-in timestamp a part's configuration reads with (never written). */
+const PART_EPOCH = '1970-01-01T00:00:00.000Z';
+
+/**
+ * A non-contained part's configuration (stage 8) holds its partOf and nothing
+ * a project declares — no name, no timestamps. It is read with an empty name
+ * (so it answers to no id) and stand-in timestamps, which are never written:
+ * the store writes a part's configuration as its partOf alone.
+ */
+export function readableConfigDocument(document: unknown): unknown {
+  if (typeof document !== 'object' || document === null || Array.isArray(document) || (document as { partOf?: unknown }).partOf === undefined) return document;
+  return { name: '', createdAt: PART_EPOCH, updatedAt: PART_EPOCH, ...(document as Record<string, unknown>) };
+}
+
+/** The configuration without practices.family: inherited at load, never read from or written to a project's own file. */
+export function withoutInheritedFamily(config: ProjectConfig): ProjectConfig {
+  if (config.practices?.family === undefined) return config;
+  const { family: _family, ...rest } = config.practices;
+  const { practices: _practices, ...others } = config;
+  return (Object.keys(rest).length > 0 ? { ...others, practices: rest } : others) as ProjectConfig;
+}
+
+/**
+ * What a .wai/project.yaml document reads as: parsed against the
+ * configuration schema with its defaults, a part's stand-ins filled in, the
+ * inherited practices.family left out. Pure; a document that fails the schema
+ * throws the schema's error.
+ */
+export function parseProjectConfigDocument(document: unknown): ProjectConfig {
+  return withoutInheritedFamily(ProjectConfigSchema.parse(readableConfigDocument(document)));
+}
+
+/**
+ * Where a root keeps its specs, read from its .wai/project.yaml document as
+ * written (before any schema parsing, so a configuration the schema rejects
+ * still locates its specs): the document's own `paths.specsDir` when it states
+ * a non-empty text, resolved against the root; else <root>/.wai/specs. Pure and
+ * never throws: a missing or unreadable document is passed as null and falls
+ * back like one that states nothing.
+ */
+export function specsDirIn(document: unknown, root: string): string {
+  const declared = ownField(ownField(document, 'paths'), 'specsDir');
+  if (typeof declared === 'string' && declared) return path.resolve(root, declared);
+  return path.join(root, '.wai', 'specs');
+}
+
+/** A mapping's own field, or undefined when the value is no mapping or does not set it. */
+function ownField(value: unknown, key: string): unknown {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+  return Object.prototype.hasOwnProperty.call(value, key) ? (value as Record<string, unknown>)[key] : undefined;
 }

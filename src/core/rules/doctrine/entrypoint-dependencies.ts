@@ -1,5 +1,5 @@
 import { SddRule, type RuleContext } from '../types.js';
-import { callClaims, type ComponentSpec } from '../../../models/index.js';
+import { keptRegistries, type ComponentSpec } from '../../../models/index.js';
 import { isPureLogic, stereotypeOf, storeResolutionHint, type EdgeFinding } from './stereotype-terms.js';
 
 /**
@@ -9,31 +9,13 @@ import { isPureLogic, stereotypeOf, storeResolutionHint, type EdgeFinding } from
  * up by id through such a Registry — the hop the code really takes.
  */
 export function maintainedRegistries(ctx: RuleContext): Map<string, string[]> {
-  const maintained = new Map<string, Set<string>>();
-  const add = (supervisorId: string, registryId: string): void => {
-    let set = maintained.get(supervisorId);
-    if (!set) maintained.set(supervisorId, (set = new Set<string>()));
-    set.add(registryId);
-  };
+  // component_spec.keptRegistries: the one reading the Registry fold takes too.
+  const maintained = new Map<string, string[]>();
   for (const comp of ctx.components) {
-    if (comp.componentType !== 'Supervisor') continue;
-    for (const memberId of comp.owns) {
-      if (ctx.componentMap.get(memberId)?.componentType === 'Registry') add(comp.id, memberId);
-    }
+    const kept = keptRegistries(comp, ctx.components, ctx.interfaces, ctx.implementations);
+    if (kept.length > 0) maintained.set(comp.id, kept);
   }
-  for (const impl of ctx.implementations) {
-    const contract = ctx.interfaceMap.get(impl.contract);
-    const supervisor = contract ? ctx.componentMap.get(contract.component) : undefined;
-    if (!supervisor || supervisor.componentType !== 'Supervisor') continue;
-    for (const implMethod of impl.methods) {
-      for (const claim of callClaims(implMethod)) {
-        if (ctx.componentMap.get(claim.component)?.componentType !== 'Registry') continue;
-        const called = ctx.interfaceMethodsOf(claim.component).find(m => m.name === claim.method);
-        if (called?.effect === 'lifecycle') add(supervisor.id, claim.component);
-      }
-    }
-  }
-  return new Map([...maintained].map(([id, set]) => [id, [...set]]));
+  return maintained;
 }
 
 /**

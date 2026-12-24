@@ -477,7 +477,7 @@ export function mintSelfToken(
 
 /**
  * Authenticate the caller and return their OWN minted credentials
- * (ownerSubject.userId = caller) through the credential registry, each as an
+ * (ownerSubject.userId = caller) through the credential store, each as an
  * OwnTokenSummary for the client to render and offer revoke: neither the key nor
  * its hash leaves the server. A read; not audited.
  */
@@ -505,7 +505,7 @@ function ownTokenSummary(rec: ApiKeyRecord): OwnTokenSummary {
  * (ownerSubject.userId = caller) — a token the caller does not own is rejected as
  * not found, so there is no cross-user revocation and no key:manage escalation;
  * a read-only key is refused before that, since it revokes no key —
- * then revoke it through the credential registry and append a best-effort
+ * then revoke it through the credential store and append a best-effort
  * token.revoke.self (security) audit event.
  */
 export function revokeSelfToken(cfg: HostConfig, credential: string | null, tokenId: string): void {

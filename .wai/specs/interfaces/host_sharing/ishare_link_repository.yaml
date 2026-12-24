@@ -7,17 +7,17 @@ component: share_link_repository
 methods:
   - name: create
     description: 'Facade: create a record through the registry.'
-    signatureFrom: share_link_registry.create
+    signatureFrom: share_link_store.create
     guarantees:
       - atomic
   - name: update
     description: 'Facade: update a record through the registry.'
-    signatureFrom: share_link_registry.update
+    signatureFrom: share_link_store.update
     guarantees:
       - atomic
   - name: remove
     description: 'Facade: remove a record by id through the registry.'
-    signatureFrom: share_link_registry.remove
+    signatureFrom: share_link_store.remove
   - name: byTokenHash
     description: 'Facade: resolve a token hash to its record through the index.'
     signatureFrom: share_link_index.byTokenHash
@@ -29,4 +29,4 @@ methods:
     signatureFrom: share_link_index.listByProject
 status: complete
 createdAt: '2026-07-17T22:29:49.805Z'
-updatedAt: '2026-10-03T21:10:39.956Z'
+updatedAt: '2026-12-23T20:47:04.781Z'

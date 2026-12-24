@@ -35,7 +35,7 @@ import type {
 //
 // Coverage the example deliberately exercises:
 //   • ≥3 subsystems, each a layered slice: Portal → Orchestrator → Repository
-//     (which OWNS a Store + Registry + Index), plus an Orchestrator (pure logic) / Adapter.
+//     (which OWNS a Store + Index; the writes are the Store's own), plus an Orchestrator (pure logic) / Adapter.
 //   • Two cross-subsystem edges shaped correctly: a client Adapter in one
 //     subsystem dependsOn another subsystem's PUBLISHED Portal (red boundary
 //     edges + frames in the canvas).
@@ -145,7 +145,7 @@ export function seedDemoTree(): void {
 
   // ── L2: Components ───────────────────────────────────────────────────────────
   // Saved so that each Repository (with its `owns` set) is written before its
-  // members, so the layout normalizer nests the Store/Registry/Index inside it.
+  // members, so the layout normalizer nests the Store/Index inside it.
   const comp = (
     id: string,
     name: string,
@@ -176,10 +176,9 @@ export function seedDemoTree(): void {
     dependsOn: ['product-repo', 'pricing'],
   });
   comp('product-repo', 'Product Repository', 'catalog', 'Repository', 'Persistence facade for products.', {
-    owns: ['product-store', 'product-registry', 'product-index'],
+    owns: ['product-store', 'product-index'],
   });
   comp('product-store', 'Product Store', 'catalog', 'Store', 'Durable product record storage.');
-  comp('product-registry', 'Product Registry', 'catalog', 'Registry', 'SKU → product identity registry.');
   comp('product-index', 'Product Index', 'catalog', 'Index', 'Category → product id lookup index.');
   comp('pricing', 'Pricing', 'catalog', 'Orchestrator', 'Computes tiered display pricing.', {
     dependencyClass: 'pure',
@@ -195,10 +194,9 @@ export function seedDemoTree(): void {
     dependsOn: ['payment-repo', 'gateway-adapter'],
   });
   comp('payment-repo', 'Payment Repository', 'payments', 'Repository', 'Persistence facade for payments.', {
-    owns: ['payment-store', 'payment-registry', 'payment-index'],
+    owns: ['payment-store', 'payment-index'],
   });
   comp('payment-store', 'Payment Store', 'payments', 'Store', 'Durable payment record storage.');
-  comp('payment-registry', 'Payment Registry', 'payments', 'Registry', 'Order → payment identity registry.');
   comp('payment-index', 'Payment Index', 'payments', 'Index', 'Order → payment id lookup index.');
   comp('gateway-adapter', 'Gateway Adapter', 'payments', 'Adapter', 'Talks to the external payment gateway.');
 
@@ -212,10 +210,9 @@ export function seedDemoTree(): void {
     dependsOn: ['order-repo', 'catalog-client', 'payments-client'],
   });
   comp('order-repo', 'Order Repository', 'ordering', 'Repository', 'Persistence facade for orders.', {
-    owns: ['order-store', 'order-registry', 'order-index'],
+    owns: ['order-store', 'order-index'],
   });
   comp('order-store', 'Order Store', 'ordering', 'Store', 'Durable order record storage.');
-  comp('order-registry', 'Order Registry', 'ordering', 'Registry', 'Order identity registry.');
   comp('order-index', 'Order Index', 'ordering', 'Index', 'Customer → order id lookup index.');
   // Cross-subsystem client adapters — each dependsOn another subsystem's PUBLISHED portal.
   comp('catalog-client', 'Catalog Client', 'ordering', 'Adapter', 'Calls the catalog subsystem over its REST portal.', {
@@ -254,10 +251,6 @@ export function seedDemoTree(): void {
     { name: 'read', description: 'Read a product record.', returns: 'Product', params: [{ name: 'id', type: 'string' }] },
     { name: 'write', description: 'Write a product record.', returns: 'void', params: [{ name: 'product', type: 'Product' }] },
   ]);
-  iface('iproduct-registry', 'IProductRegistry', 'product-registry', [
-    { name: 'register', description: 'Register a product identity.', returns: 'void', params: [{ name: 'product', type: 'Product' }] },
-    { name: 'lookup', description: 'Resolve a product by SKU.', returns: 'Product', params: [{ name: 'sku', type: 'string' }] },
-  ]);
   iface('iproduct-index', 'IProductIndex', 'product-index', [
     { name: 'byCategory', description: 'Product ids in a category.', returns: 'string[]', params: [{ name: 'categoryId', type: 'string' }] },
   ]);
@@ -279,10 +272,6 @@ export function seedDemoTree(): void {
   iface('ipayment-store', 'IPaymentStore', 'payment-store', [
     { name: 'read', description: 'Read a payment record.', returns: 'Payment', params: [{ name: 'id', type: 'string' }] },
     { name: 'write', description: 'Write a payment record.', returns: 'void', params: [{ name: 'payment', type: 'Payment' }] },
-  ]);
-  iface('ipayment-registry', 'IPaymentRegistry', 'payment-registry', [
-    { name: 'register', description: 'Register an order → payment mapping.', returns: 'void', params: [{ name: 'payment', type: 'Payment' }] },
-    { name: 'lookup', description: 'Resolve a payment by order id.', returns: 'Payment', params: [{ name: 'orderId', type: 'string' }] },
   ]);
   iface('ipayment-index', 'IPaymentIndex', 'payment-index', [
     { name: 'byOrder', description: 'Payment ids for an order.', returns: 'string[]', params: [{ name: 'orderId', type: 'string' }] },
@@ -308,10 +297,6 @@ export function seedDemoTree(): void {
   iface('iorder-store', 'IOrderStore', 'order-store', [
     { name: 'read', description: 'Read an order record.', returns: 'Order', params: [{ name: 'id', type: 'string' }] },
     { name: 'write', description: 'Write an order record.', returns: 'void', params: [{ name: 'order', type: 'Order' }] },
-  ]);
-  iface('iorder-registry', 'IOrderRegistry', 'order-registry', [
-    { name: 'register', description: 'Register an order identity.', returns: 'void', params: [{ name: 'order', type: 'Order' }] },
-    { name: 'lookup', description: 'Resolve an order by id.', returns: 'Order', params: [{ name: 'id', type: 'string' }] },
   ]);
   iface('iorder-index', 'IOrderIndex', 'order-index', [
     { name: 'byCustomer', description: 'Order ids for a customer.', returns: 'string[]', params: [{ name: 'customerId', type: 'string' }] },
@@ -394,15 +379,11 @@ export function seedDemoTree(): void {
   impl('product-repo-impl', 'iproduct-repo', [
     intentMethod('findById', 'Reads the product record via the store; raises ProductNotFound when absent.'),
     intentMethod('findByCategory', 'Resolves product ids through the index, then batch-reads them via the store.'),
-    intentMethod('save', 'Writes the record via the store and updates the SKU registry and category index atomically.'),
+    intentMethod('save', 'Writes the record via the store, which keeps the category index current.'),
   ]);
   impl('product-store-impl', 'iproduct-store', [
     intentMethod('read', 'Reads one product record by id; returns it or signals absence.'),
     intentMethod('write', 'Durably writes one product record, overwriting any prior version.'),
-  ]);
-  impl('product-registry-impl', 'iproduct-registry', [
-    intentMethod('register', 'Records the SKU → product identity mapping.'),
-    intentMethod('lookup', 'Resolves a product by SKU; signals absence when unknown.'),
   ]);
   impl('product-index-impl', 'iproduct-index', [
     intentMethod('byCategory', 'Returns the product ids currently indexed under a category.'),
@@ -431,7 +412,7 @@ export function seedDemoTree(): void {
   ]);
 
   impl('payment-repo-impl', 'ipayment-repo', [
-    intentMethod('record', 'Writes the payment via the store and registers the order → payment mapping.'),
+    intentMethod('record', 'Writes the payment via the store, which keeps the order index current.'),
     intentMethod('findByOrder', 'Resolves the payment id through the index, then reads it via the store.'),
   ]);
   impl('gateway-adapter-impl', 'igateway-adapter', [
@@ -464,7 +445,7 @@ export function seedDemoTree(): void {
   ]);
 
   impl('order-repo-impl', 'iorder-repo', [
-    intentMethod('save', 'Writes the order via the store and updates the customer index and identity registry.'),
+    intentMethod('save', 'Writes the order via the store, which keeps the customer index current.'),
     intentMethod('findById', 'Reads the order record via the store; signals absence when unknown.'),
   ]);
   impl('catalog-client-impl', 'icatalog-client', [

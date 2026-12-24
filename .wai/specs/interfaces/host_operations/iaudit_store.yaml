@@ -24,6 +24,30 @@ methods:
     signature: 'update(change: (events: AuditEvent[]) => AuditEvent[]): AuditEvent[]'
     returns: list<AuditEvent>
     effect: write
+  - name: append
+    description: Append one redacted audit event to durable storage according to the active audit policy.
+    signature: 'append(event: AuditEvent, policy: AuditRetentionPolicy): void'
+    returns: void
+    params:
+      - name: event
+        type: AuditEvent
+      - name: policy
+        type: AuditRetentionPolicy
+    effect: write
+    previousNames:
+      - iaudit_registry.append
+  - name: prune
+    description: Delete events older than the retention window selected by level and category policy.
+    signature: 'prune(policy: AuditRetentionPolicy, now: string): int'
+    returns: int
+    params:
+      - name: policy
+        type: AuditRetentionPolicy
+      - name: now
+        type: string
+    effect: write
+    previousNames:
+      - iaudit_registry.prune
 lint:
   allow:
     - code: UNUSED_METHOD
@@ -47,4 +71,4 @@ lint:
           then forwards to the index
 status: complete
 createdAt: '2026-07-08T20:16:41.322Z'
-updatedAt: '2026-12-11T12:04:47.640Z'
+updatedAt: '2026-12-23T22:04:00.315Z'

@@ -21,6 +21,20 @@ methods:
     params:
       - name: snapshotId
         type: string
+  - name: put
+    description: >-
+      Stamp a new snapshot id + capturedAt on the payload set, persist it write-once through the
+      store, and return the stored snapshot.
+    signature: 'put(snapshot: ShareSnapshot): ShareSnapshot'
+    returns: ShareSnapshot
+    params:
+      - name: snapshot
+        type: ShareSnapshot
+    guarantees:
+      - atomic
+    effect: write
+    previousNames:
+      - ishare_snapshot_registry.put
 status: complete
 createdAt: '2026-07-17T22:29:21.825Z'
-updatedAt: '2026-10-04T10:19:32.539Z'
+updatedAt: '2026-12-23T21:51:54.667Z'

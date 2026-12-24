@@ -741,7 +741,7 @@ methods:
           tool it does not serve answers with nothing and falls through to both.
         type: branch
         condition: the dispatch answered with a response envelope
-        onTrueStep: 39
+        onTrueStep: 43
         onFalseStep: 20
       - stepNumber: 20
         description: >-
@@ -826,7 +826,7 @@ methods:
       - stepNumber: 27
         description: Continue to the shared audit step
         type: jump
-        toStep: 39
+        toStep: 43
       - stepNumber: 28
         description: Is it an adopt?
         type: branch
@@ -844,7 +844,7 @@ methods:
       - stepNumber: 30
         description: Continue to the shared audit step
         type: jump
-        toStep: 39
+        toStep: 43
       - stepNumber: 31
         label: screen
         description: >-
@@ -874,7 +874,7 @@ methods:
       - stepNumber: 34
         description: Continue to the shared audit step
         type: jump
-        toStep: 39
+        toStep: 43
       - stepNumber: 35
         label: serve
         description: Instantiate the scoped sdd_* MCP server
@@ -897,8 +897,15 @@ methods:
           records must follow
         type: branch
         condition: the call was an applied family-shape tool and its outcome is success
-        onFalseStep: 39
+        onFalseStep: 43
       - stepNumber: 38
+        description: Reconcile, a failure being logged and audited rather than failing the tool's success
+        type: try
+        endStep: 39
+        catches:
+          - error: a reconciliation failure
+            step: 41
+      - stepNumber: 39
         description: >-
           Reconcile the family's member records with the family on disk — register new members
           (placed like their family root, no grants), relocate moved ones, disable departed ones —
@@ -909,13 +916,27 @@ methods:
         type: call
         targetComponent: member_registration
         targetMethod: reconcile
-      - stepNumber: 39
+      - stepNumber: 40
+        description: 'The reconciliation held: on to the audit'
+        type: jump
+        toStep: 43
+      - stepNumber: 41
+        description: 'The reconciliation failed: log it, never failing the tool''s success'
+        type: local
+      - stepNumber: 42
+        description: >-
+          Record member.reconcile failed (a warning, category project, naming the tool and the
+          failure), best-effort: a failure of this append is swallowed
+        type: call
+        targetComponent: audit_repository
+        targetMethod: append
+      - stepNumber: 43
         label: audit
         description: Audit the handled data-plane tool call on the shared best-effort path
         type: call
         targetComponent: host_request_orchestrator
         targetMethod: auditToolCall
-      - stepNumber: 40
+      - stepNumber: 44
         description: Return the MCP response
         type: return
         outcome: MCP response
@@ -936,7 +957,7 @@ lint:
         sub-dispatchers where src/server/request.ts has one switch, and each would need a default
         arm of its own — today the single default is the sdd_host_initialize_project arm, so the new
         defaults would be unreachable code deciding what an impossible tool name does. Same shape
-        and same reasoning as cli_runner.runPack and rule_registry.registerBuiltinRules.
+        and same reasoning as cli_runner.runPack and rule_store.registerBuiltinRules.
       evidence:
         - >-
           dispatchProjectLifecycleTool narrative: 69 steps; guard branch at step 2, switch at step 4
@@ -983,4 +1004,4 @@ lint:
           sdd_host_import_tree's inline-or-link choice)
 status: complete
 createdAt: '2026-07-04T12:54:20.000Z'
-updatedAt: '2026-12-21T23:06:03.504Z'
+updatedAt: '2026-12-23T21:56:25.111Z'

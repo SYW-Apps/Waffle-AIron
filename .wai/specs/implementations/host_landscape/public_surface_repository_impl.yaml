@@ -14,7 +14,7 @@ methods:
       - stepNumber: 1
         description: Forward to the public surface registry
         type: call
-        targetComponent: public_surface_registry
+        targetComponent: public_surface_store
         targetMethod: replaceSnapshot
     symbol: replacePublicSurfaceSnapshot
   - name: getSnapshot
@@ -35,4 +35,4 @@ methods:
     symbol: findPublicInterface
 status: complete
 createdAt: '2026-07-09T22:08:25.014Z'
-updatedAt: '2026-12-07T18:28:25.543Z'
+updatedAt: '2026-12-23T20:46:52.876Z'

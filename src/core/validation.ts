@@ -211,7 +211,7 @@ export interface ProjectVerdict {
 }
 
 // ---------------------------------------------------------------------------
-// SDD Spec Tree Validation (rule registry entry point)
+// SDD Spec Tree Validation (rule run entry point)
 // ---------------------------------------------------------------------------
 
 export interface ValidationOptions {
