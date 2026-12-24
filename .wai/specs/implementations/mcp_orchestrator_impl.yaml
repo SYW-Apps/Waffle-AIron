@@ -1473,8 +1473,9 @@ methods:
         onFalseStep: 5
       - stepNumber: 4
         description: >-
-          Answer not locked, with what is missing and how each is supplied (each blocking finding of
-          the agent review named with its number, severity and reference), without running anything
+          Answer not locked, outcome not_approved, with what is missing and how each is supplied
+          (each blocking finding of the agent review named with its number, severity and reference),
+          without running anything
         type: return
         outcome: not approved
       - stepNumber: 5
@@ -1487,9 +1488,14 @@ methods:
         targetMethod: run
       - stepNumber: 6
         description: >-
-          Answer whether it locked, the approver it recorded and whether a human stands behind it,
-          and what it printed with colour codes removed (a refusal, such as design errors or a
-          design that moved after the approval, answers not locked with its output)
+          Answer what the lock did, judged by what is on disk afterwards, never by its exit alone: a
+          record certifying the design as it stands that the run wrote is written (commit
+          .wai/lock.json), one it left byte-for-byte as it was is current (nothing to commit); a run
+          that ended normally leaving no record at all is nothing_to_approve (the tree holds no
+          design below its L0); a failed run, or one leaving a record that certifies another
+          identity, is refused with its output. locked is true for written and current only; the
+          approver it recorded and whether a human stands behind it, and what it printed with colour
+          codes removed, beside it
         type: return
         outcome: the lock's result
     symbol: sdd_lock
@@ -1600,4 +1606,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-24T01:29:41.067Z'
+updatedAt: '2026-12-24T19:18:05.701Z'

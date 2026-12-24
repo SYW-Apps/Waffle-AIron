@@ -33,28 +33,50 @@ methods:
           from its parent's root and memberPath
         type: local
       - stepNumber: 2
+        description: Did the caller pass the identity its page's review showed?
+        type: branch
+        condition: an expected identity is passed
+        onFalseStep: 6
+      - stepNumber: 3
+        description: Compute the bound tree's approval identity
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: computeApprovalId
+      - stepNumber: 4
+        description: Is it the identity the review showed?
+        type: branch
+        condition: the identity rendered `<algorithm>:<digest>` differs from the expected one
+        onFalseStep: 6
+      - stepNumber: 5
+        description: >-
+          Refuse, writing nothing: the design moved since the review was shown; the refusal names
+          the identity as it now stands
+        type: throw
+        error: REVIEW_STATE_MOVED — the design changed since the review was shown
+      - stepNumber: 6
+        label: validate
         description: Validate the bound tree as-complete
         type: call
         targetComponent: host_validator_adapter
         targetMethod: validateAsComplete
-      - stepNumber: 3
+      - stepNumber: 7
         description: >-
           Take the design half of the result (ValidationResult.designOnly), the half that may refuse
           a lock: code-conformance findings never refuse
         type: local
-      - stepNumber: 4
+      - stepNumber: 8
         description: Does the design half report errors?
         type: branch
         condition: the design half reports errors
-        onTrueStep: 5
-        onFalseStep: 6
-      - stepNumber: 5
+        onTrueStep: 9
+        onFalseStep: 10
+      - stepNumber: 9
         description: >-
           Refuse, naming the error count and each error's code with its message and spec; warnings
           do not refuse
         type: throw
         error: 'Cannot lock: the spec tree does not validate as-complete (<N> error(s): <codes>)'
-      - stepNumber: 6
+      - stepNumber: 10
         description: The tree would lock; return without writing
         type: return
         outcome: nothing
@@ -391,4 +413,4 @@ methods:
         error: the failure certify raised
 status: complete
 createdAt: '2026-11-20T00:38:27.765Z'
-updatedAt: '2026-12-24T01:29:46.613Z'
+updatedAt: '2026-12-24T19:46:02.233Z'

@@ -487,10 +487,12 @@ methods:
       command: wairon host user <action>
   - name: review
     description: >-
-      `wairon review [approve | ignore <n...> --review <at> [--reason <text>] [--undo]]`: show what
-      changed since the human last approved and the agent review's findings with its recorded time,
-      approve the design as it stands so the agent can lock it, or ignore (or restore) findings of
-      the agent review recorded at --review.
+      `wairon review [approve [--state <id>] | ignore <n...> --review <at> [--reason <text>]
+      [--undo]]`: show what changed since the human last approved and the agent review's findings
+      with its recorded time, approve the design as it stands so the agent can lock it (with
+      --state, only while it is still the design of the review the human read, whose identity
+      `wairon review` prints), or ignore (or restore) findings of the agent review recorded at
+      --review.
     signatureFrom: cli_runner.runReview
     endpoint:
       transport: CLI
@@ -589,4 +591,4 @@ methods:
       command: wairon reset
 status: complete
 createdAt: '2026-10-04T18:13:03.017Z'
-updatedAt: '2026-12-21T21:22:10.233Z'
+updatedAt: '2026-12-24T19:37:01.840Z'

@@ -70,14 +70,20 @@ methods:
       Validate the tree of this project's own record the way an approved lock would (as-complete,
       the design half), and refuse with a LockValidationError naming the error count and each
       error's code when it has errors. Warnings and notices never refuse, matching the local `wairon
-      lock`. Read-only: no sync, no lock record, no write. project_lifecycle_orchestrator calls it
-      before it reads the readiness, so a tree the lock would refuse is refused first with its
-      errors named.
-    signature: 'assertApprovable(projectId: string): void'
+      lock`. When the caller passes the approval identity its page's review showed, a design that
+      moved since is refused first (REVIEW_STATE_MOVED, a ReviewStateMovedError naming the identity
+      as it now stands): a lock the human runs from a review is of the design they saw. Read-only:
+      no sync, no lock record, no write. project_lifecycle_orchestrator calls it before it reads the
+      readiness, so a tree the lock would refuse is refused first with its errors named.
+    signature: 'assertApprovable(projectId: string, expectedStateId?: string): void'
     returns: void
     params:
       - name: projectId
         type: string
+      - name: expectedStateId
+        type: string
+        description: The approval identity the caller's page showed in its review, when it showed one
+        optional: true
     guarantees:
       - idempotent
     previousNames:
@@ -171,4 +177,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-11-20T00:38:27.764Z'
-updatedAt: '2026-12-19T03:23:13.678Z'
+updatedAt: '2026-12-24T19:45:09.818Z'

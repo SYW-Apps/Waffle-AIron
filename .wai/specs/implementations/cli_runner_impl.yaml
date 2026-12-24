@@ -1194,7 +1194,9 @@ methods:
           inputs being recorded: pin each external never pinned or used beyond its pin, from its
           producer's approved state, and record the selected packs as they resolve. An up-to-date
           pin is never advanced, and a refused pin does not stop the lock: inputs are never part of
-          the approval
+          the approval. What it writes (.wai/inputs.lock.yaml and its snapshots) is a resolution
+          result, as a build's lockfile is, and stays written whatever the lock then decides: a
+          refused or cancelled lock says so, naming it
         type: call
         targetComponent: cli_lock_adapter
         targetMethod: refreshInputs
@@ -1229,7 +1231,9 @@ methods:
         onTrueStep: 15
         onFalseStep: 16
       - stepNumber: 15
-        description: Refuse the lock, printing the blocking findings; nothing was changed
+        description: >-
+          Refuse the lock, printing the blocking findings: the approval was not changed; when the
+          refresh recorded inputs, say that they stay recorded in .wai/inputs.lock.yaml
         type: return
         outcome: refused
       - stepNumber: 16
@@ -1247,7 +1251,9 @@ methods:
         onTrueStep: 18
         onFalseStep: 19
       - stepNumber: 18
-        description: 'Cancelled: nothing was changed'
+        description: >-
+          Cancelled: the approval was not changed; when the refresh recorded inputs, say that they
+          stay recorded in .wai/inputs.lock.yaml
         type: return
         outcome: cancelled
       - stepNumber: 19
@@ -4842,8 +4848,23 @@ methods:
         description: Approving?
         type: branch
         condition: the action is approve
-        onFalseStep: 8
+        onFalseStep: 10
       - stepNumber: 5
+        description: >-
+          Was the identity of the review the human read named (--state), and is the design no longer
+          that one?
+        type: branch
+        condition: '--state is given and differs from the identity as it stands'
+        onFalseStep: 7
+      - stepNumber: 6
+        description: >-
+          Refuse, recording nothing: the design moved since the review the human read was printed;
+          name both identities and that `wairon review` shows the new changes and the command to
+          approve them
+        type: throw
+        error: REVIEW_STATE_MOVED — the design changed since that review; run `wairon review` again
+      - stepNumber: 7
+        label: recordApproval
         description: >-
           Record the human's approval of that identity (refused, naming each blocking finding and
           `wairon review ignore <n> --review <at>`, while agent review is on and the agent review of
@@ -4851,37 +4872,37 @@ methods:
         type: call
         targetComponent: cli_core_adapter
         targetMethod: approveDesign
-      - stepNumber: 6
+      - stepNumber: 8
         description: Read whether the lock may run now
         type: call
         targetComponent: cli_core_adapter
         targetMethod: lockReadiness
-      - stepNumber: 7
+      - stepNumber: 9
         description: >-
           Print what was approved (the identity, by whom, when) and either that the agent may lock
           it now (sdd_lock; or `wairon lock` to lock it yourself) or what is still missing; a design
           that moves after this approval needs a new one
         type: return
         outcome: approved
-      - stepNumber: 8
+      - stepNumber: 10
         label: ignoring
         description: Ignoring (or restoring) findings?
         type: branch
         condition: the action is ignore
-        onFalseStep: 14
-      - stepNumber: 9
+        onFalseStep: 16
+      - stepNumber: 11
         description: No finding numbers, or no --review?
         type: branch
         condition: no finding number is given, or --review is not given
-        onFalseStep: 11
-      - stepNumber: 10
+        onFalseStep: 13
+      - stepNumber: 12
         description: >-
           Refuse: name the findings by the numbers `wairon review` shows and the review they belong
           to by --review, with the exact command `wairon review` prints (`wairon review ignore 2 3
           --review <at> --reason "false positive"`, or `--undo 2` to restore one)
         type: throw
         error: 'name the findings and the review: wairon review ignore <n...> --review <at>'
-      - stepNumber: 11
+      - stepNumber: 13
         description: >-
           Rule on the findings of the agent review recorded at --review (passed as reviewedAt) for
           that identity: each number less one as its position, with the --reason given, or with
@@ -4891,30 +4912,30 @@ methods:
         type: call
         targetComponent: cli_core_adapter
         targetMethod: ruleFindings
-      - stepNumber: 12
+      - stepNumber: 14
         description: Read whether the lock may run now
         type: call
         targetComponent: cli_core_adapter
         targetMethod: lockReadiness
-      - stepNumber: 13
+      - stepNumber: 15
         description: >-
           Print each finding ruled on (its number, severity and reference, and who ignored it, when
           and why, or that it is open again), the review's verdict now under the review gate, and
           whether the design may be approved and locked or what is still missing
         type: return
         outcome: ruled
-      - stepNumber: 14
+      - stepNumber: 16
         label: show
         description: Read what changed since the human last approved or locked
         type: call
         targetComponent: cli_core_adapter
         targetMethod: changedSinceReview
-      - stepNumber: 15
+      - stepNumber: 17
         description: Read whether the lock may run now, with the settings and the reviews of this identity
         type: call
         targetComponent: cli_core_adapter
         targetMethod: lockReadiness
-      - stepNumber: 16
+      - stepNumber: 18
         description: >-
           Print the baseline and the specs added, changed and removed since it (past a dozen per
           kind the first few and a count), the settings with where each came from (the review gate
@@ -4929,7 +4950,9 @@ methods:
           [--reason <text>]`), the review series when agent review is on (its rounds against the
           cap, what the next round reads, why it stopped when it did, and its ledger, each entry
           with its id, first and latest round, status, severity and reference), and whether this
-          design is approved already or how to approve it (`wairon review approve`, or the dev page)
+          design is approved already or how to approve exactly the design shown (`wairon review
+          approve --state <the identity as it stands>`, which refuses once the design moves, or the
+          dev page)
         type: return
         outcome: shown
   - name: runApproval
@@ -5649,4 +5672,4 @@ lint:
           repair plans, generated files, skills, lock, packs, baselines, plugins, MCP)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-23T20:20:51.282Z'
+updatedAt: '2026-12-24T20:00:00.026Z'
