@@ -83,7 +83,7 @@ methods:
         description: Safe to start in?
         type: branch
         condition: the run folder is this user's alone
-        onFalseStep: 22
+        onFalseStep: 24
       - stepNumber: 3
         label: lock
         description: >-
@@ -237,17 +237,30 @@ methods:
         description: Go round again while no answer is settled
         type: local
       - stepNumber: 20
-        description: Release the lock when this relay holds it, whatever the wait answered
+        title: Release only this relay's own lock
+        description: When this relay took the lock, read its record again, never throwing
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 21
+        description: >-
+          Did this relay take the lock, and does the record still name this relay's own attempt id?
+          A lock another relay replaced, or one gone, is left alone
+        type: branch
+        condition: this relay took the lock and the record names its own attempt id
+        onFalseStep: 23
+      - stepNumber: 22
+        description: 'Release the lock: remove it'
         type: call
         targetComponent: files_adapter
         targetMethod: removeFileIfPresent
-      - stepNumber: 21
+      - stepNumber: 23
         description: >-
           Answer the settled answer: none when the endpoint accepted, else the failure the attempt
           recorded, that the starter ended, or that the bound passed
         type: return
         outcome: none, or why not
-      - stepNumber: 22
+      - stepNumber: 24
         label: unsafe
         description: Answer that the run folder is not this user's alone, starting nothing
         type: return
@@ -575,4 +588,4 @@ methods:
         outcome: right or wrong
 status: complete
 createdAt: '2026-12-25T19:32:17.654Z'
-updatedAt: '2026-12-25T23:04:20.890Z'
+updatedAt: '2026-12-25T23:09:49.621Z'
