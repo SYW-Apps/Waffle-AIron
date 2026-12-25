@@ -1,0 +1,65 @@
+kind: value-object
+id: lock_run_report
+name: LockRunReport
+description: >-
+  What an agent's lock run (`wairon lock --via`) says about itself as machine lines on its stdout —
+  one line per report, `wairon:lock-run <the report as JSON>`, merged in order — so sdd_lock judges
+  the run by what it did and never re-decides it: where it routed (before it acts), the refusal kind
+  when it refused for want of an approval, and, for a routed run that locked, what the instance
+  recorded, from the instance's own answer. The one spelling of that format: the CLI runner renders
+  it, sdd_lock parses it.
+status: draft
+fields:
+  - name: route
+    type: LockRoute
+    description: Where the run went
+    optional: false
+  - name: project
+    type: string
+    description: 'A routed run: the hosted project'
+    optional: true
+  - name: url
+    type: string
+    description: 'A routed run: its instance'
+    optional: true
+  - name: refusal
+    type: LockRefusalKind
+    description: The refusal kind, when the run refused for want of an approval
+    optional: true
+  - name: certified
+    type: string
+    description: 'A routed run that locked: the identity the instance certified, `<algorithm>:<digest>`'
+    optional: true
+  - name: approver
+    type: ApproverIdentity
+    description: 'A routed run that locked: the approver the instance''s record names'
+    optional: true
+  - name: ratified
+    type: bool
+    description: 'A routed run that locked: whether a human stands behind the instance''s record'
+    optional: true
+  - name: kept
+    type: bool
+    description: 'A routed run that locked: whether the instance kept the record it already held'
+    optional: true
+methods:
+  - name: render
+    signature: 'render(): string'
+    params: []
+    returns: string
+    description: The report as its one machine line, `wairon:lock-run <json>` with its newline
+    symbol: renderLockRun
+  - name: parse
+    signature: 'parse(text: string): LockRunParse'
+    params:
+      - name: text
+        type: string
+        description: What a lock run printed
+    returns: LockRunParse
+    description: >-
+      The reports a run printed, merged in order (none when it printed none), and its output with
+      those lines removed; a line that does not parse stays in the output
+    symbol: parseLockRun
+sourcePath: src/models/lock.ts
+createdAt: '2026-12-25T05:26:54.313Z'
+updatedAt: '2026-12-25T05:27:10.945Z'

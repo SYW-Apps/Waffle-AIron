@@ -1032,7 +1032,9 @@ methods:
           record when a member is locked), expecting the identity captured for a human's lock (step
           12) or the one the approval was read for (step 14), so the lock never certifies a design
           other than the one approved; as approver the caller on a human's lock, else the approver
-          the approval answered, and the agent's label as via when an agent runs it
+          the approval answered, and the agent's label as via when an agent runs it. When the
+          approval answered a record to keep, nothing is executed: the record on file stays, and the
+          outcome carries it with kept
         type: call
         targetComponent: hosted_lock
         targetMethod: execute
@@ -1990,4 +1992,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-12-25T00:37:20.397Z'
+updatedAt: '2026-12-25T05:32:59.901Z'

@@ -17,12 +17,15 @@ fields:
   - name: approver
     type: ApproverIdentity?
     description: >-
-      Who the record names as the approver, when locked: the human whose approval it carried out, or
-      the agent (unratified)
+      Who the record names as the approver, when locked: locally the record on file; routed, the
+      instance's record as the instance answered it (the human whose approval it carried out, or the
+      agent)
     optional: false
   - name: ratified
     type: bool
-    description: Whether a human stands behind the recorded approval; false when an agent approved
+    description: >-
+      Whether a human stands behind the recorded approval, read from that record: locally the one on
+      file, routed the instance's own
     optional: false
   - name: missing
     type: list<string>
@@ -60,7 +63,24 @@ fields:
       beside any lock record, even when the outcome is current. False for a routed run, which writes
       no local input
     optional: false
+  - name: certified
+    type: string
+    description: >-
+      A routed run that locked: the identity the instance certified, `<algorithm>:<digest>`, as the
+      instance answered it
+    optional: true
+  - name: matchesLocal
+    type: bool
+    description: >-
+      A routed run that locked: whether the instance certified the design of this checkout's tree as
+      it stands (false: the instance holds another design, so the local tree is not what was
+      approved)
+    optional: true
+  - name: kept
+    type: bool
+    description: 'A routed run that locked: whether the instance kept the record it already held'
+    optional: true
 methods: []
 sourcePath: src/mcp/agent-lock.ts
 createdAt: '2026-12-03T16:59:14.189Z'
-updatedAt: '2026-12-25T02:43:57.717Z'
+updatedAt: '2026-12-25T05:28:17.299Z'

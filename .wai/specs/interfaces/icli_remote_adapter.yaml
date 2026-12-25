@@ -90,8 +90,8 @@ methods:
       selector names). The lock is an action: an instance whose design is not approved on its review
       page yet refuses, naming what is missing, which the caller must report rather than treat as
       locked.
-    signature: 'lockRemoteProject(target: remote_target, agent?: string): async string'
-    returns: async string
+    signature: 'lockRemoteProject(target: remote_target, agent?: string): async RemoteLockAnswer'
+    returns: async RemoteLockAnswer
     params:
       - name: target
         type: remote_target
@@ -272,4 +272,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-08-12T18:31:37.284Z'
-updatedAt: '2026-12-24T22:19:08.065Z'
+updatedAt: '2026-12-25T05:28:34.865Z'

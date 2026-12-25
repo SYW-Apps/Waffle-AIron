@@ -153,9 +153,12 @@ methods:
       - stepNumber: 15
         description: >-
           Resolve who is approving. Run by the human: the git author identity, else user@hostname.
-          Run by an agent, the approver the readiness carried replaces it: under approver human, the
-          human whose approval of this identity the lock carries out; under approver agent, the
-          agent's own label (--via) with source agent, which leaves the record unratified
+          Run by an agent, the approver the readiness carried replaces it: a human's approval of
+          exactly this identity names that human, whatever the approver setting (an agent carrying
+          it out over an agent's unratified record writes the ratifying record); with no human
+          approval, under approver agent, the agent's own label (--via) with source agent, which
+          leaves the record unratified; and while the settings are not satisfied, a record on file
+          that certifies the captured identity carries its own approver, so it is kept (step 6)
         type: call
         targetComponent: approval_portal
         targetMethod: localApprover
@@ -820,4 +823,4 @@ lint:
           src/commands/upgrade.ts:13 and used at upgrade.ts:234, plus lock.ts:193/247/289/302.
 status: complete
 createdAt: '2026-07-24T18:05:34.695Z'
-updatedAt: '2026-12-25T02:44:53.951Z'
+updatedAt: '2026-12-25T05:28:09.188Z'

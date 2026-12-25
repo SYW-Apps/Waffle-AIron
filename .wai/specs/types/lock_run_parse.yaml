@@ -1,0 +1,18 @@
+kind: value-object
+id: lock_run_parse
+name: LockRunParse
+description: 'A lock run''s output read back: its merged report and the rest of what it printed.'
+status: draft
+fields:
+  - name: report
+    type: LockRunReport?
+    description: The merged reports, none when the run printed none
+    optional: false
+  - name: output
+    type: string
+    description: What the run printed, the report lines removed
+    optional: false
+methods: []
+sourcePath: src/models/lock.ts
+createdAt: '2026-12-25T05:27:04.724Z'
+updatedAt: '2026-12-25T05:27:05.136Z'
