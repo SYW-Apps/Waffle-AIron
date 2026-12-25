@@ -11,7 +11,7 @@ import { find } from './spec-search.js';
 import { findTestsReferencing } from '../source-analysis.js';
 import { buildCodeIndex, closedCallSites } from '../rules/read-model.js';
 import { getProjectRoot } from '../../utils/fs.js';
-import { factsFor, languageOfSourcePath, pathKey, type CodeModel, type ResolvedCallFact, type SourceFileFacts } from '../../models/code-model.js';
+import { callSitesOf, factsFor, languageOfSourcePath, pathKey, type CodeModel, type ResolvedCallFact, type SourceFileFacts } from '../../models/code-model.js';
 import { methodCodeNames, siblingIndex, siblingNamesOf, type SiblingIndex } from '../../models/method-names.js';
 import { specIndexReferencesTo, specIndexMethodReferences, type SpecRef, type SpecReference } from '../../models/specs.js';
 import type { ResolvedExport } from '../../models/exports.js';
@@ -262,7 +262,7 @@ function importsFile(model: CodeModel, from: string, specifier: string, target: 
     const t = strip(pathKey(target));
     return bare === t || `${bare}/index` === t;
   }
-  const packaged = model.packages?.[specifier];
+  const packaged = own(model.packages, specifier);
   return packaged !== undefined && pathKey(packaged) === pathKey(target);
 }
 
@@ -372,7 +372,7 @@ export function collect(target: string, includeText?: boolean): LookupReferences
     for (const use of usage.used) {
       if (!publicNames.has(use.publicName)) continue;
       if (subject.method && !use.members.includes(subject.method.name)) continue;
-      const specs = subject.method ? use.memberSpecs?.[subject.method.name] ?? use.specs : use.specs;
+      const specs = subject.method ? own(use.memberSpecs, subject.method.name) ?? use.specs : use.specs;
       for (const spec of specs ?? [undefined]) {
         references.push({
           kind: 'export-use', evidence: 'declared', agreement: 'unjudged',
@@ -695,6 +695,16 @@ function exportsTarget(index: Index, entry: ResolvedExport, target: LookupMatch,
   }
 }
 
+/**
+ * A record's OWN entry under a key, or undefined. Keys here are names from
+ * code and specs (a method, a package specifier), and `constructor`,
+ * `toString` or `hasOwnProperty` are ordinary ones: a plain `record[key]`
+ * would answer the object prototype's member instead.
+ */
+function own<T>(record: Readonly<Record<string, T>> | undefined, key: string): T | undefined {
+  return record !== undefined && Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined;
+}
+
 function isTest(file: string, testRoots: readonly string[]): boolean {
   const k = pathKey(file);
   return /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(k) || testRoots.some((r) => k.startsWith(`${pathKey(r).replace(/\/$/, '')}/`));
@@ -712,7 +722,9 @@ function linesOf(facts: SourceFileFacts, rc: ResolvedCallFact): number[] {
   const name = /([A-Za-z_$][\w$]*)$/.exec(callee)?.[1] ?? rc.name;
   const member = callee.includes('.');
   const receiver = member ? /^([A-Za-z_$][\w$]*)\.[A-Za-z_$][\w$]*$/.exec(callee)?.[1] : undefined;
-  const sites = facts.functionCallSites?.[rc.enclosing] ?? [];
+  // Read as an own entry: `constructor`, `toString` and every other name the
+  // object prototype carries are ordinary function names in code.
+  const sites = callSitesOf(facts, rc.enclosing) ?? [];
   return [...new Set(sites
     .filter((s) => s.name === name && s.member === member && (receiver === undefined || s.via === undefined || s.via === receiver) && s.line !== undefined)
     .map((s) => s.line as number))].sort((a, b) => a - b);
