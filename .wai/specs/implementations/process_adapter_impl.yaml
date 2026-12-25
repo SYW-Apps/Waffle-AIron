@@ -43,12 +43,15 @@ methods:
   - name: runAsync
     narrative: []
     intent: >-
-      Run the program through child_process.execFile (no shell) with run's options and maxBuffer
-      OUTPUT_LIMIT (1 GiB, as run passes it, so execFile's 1 MiB default never applies), the
-      10-minute timeout of a caller that names it included, and resolve with its standard output as
-      UTF-8 text, the same text run answers; reject with an error carrying stdout and stderr on a
-      non-zero exit, a timeout, a missing program or output past the limit, as run throws. The
-      caller's event loop keeps running meanwhile.
+      Run the program through child_process.execFile (no shell) with the cwd, environment and
+      timeout of the options (the 10-minute timeout of a caller that names it included) and
+      maxBuffer OUTPUT_LIMIT (1 GiB, as run passes it, so execFile's 1 MiB default never applies).
+      execFile takes no stdio or input option: when options.stdio[0] is 'ignore', end child.stdin at
+      once; when options.input is given, write it to child.stdin and then end it; stdout and stderr
+      are piped and collected. Resolve with the standard output as UTF-8 text, the same text run
+      answers; reject with an error carrying stdout and stderr on a non-zero exit, a timeout, a
+      missing program or output past the limit, as run throws. The caller's event loop keeps running
+      meanwhile.
     calls:
       - files_adapter.markUntraceable
   - name: startDetached
@@ -60,4 +63,4 @@ methods:
       reject on its error event (the program is not there) with the reason.
 status: draft
 createdAt: '2026-10-31T23:15:28.703Z'
-updatedAt: '2026-12-25T22:37:42.511Z'
+updatedAt: '2026-12-25T23:38:34.683Z'

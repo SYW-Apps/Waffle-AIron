@@ -5,32 +5,34 @@ description: >-
   on disk and prints the fingerprint it exports. Changed for the dispatcher split
   (src/mcp/build.ts): the stamped entry is the dispatcher (dist/cli/index.js, src/cli/index.ts from
   source, the executable when packaged) rather than the server module's own file (SERVER_BUILD_STAMP
-  in src/mcp/server.ts stamps the dispatcher, fs.realpathSync(process.argv[1]), instead of
-  __filename); the stamped path is always resolved with fs.realpathSync, symlinks included, since
-  npx and npm global installs start the bin symlink, so the key, the stale-build check, start's
-  spawn and readBuildFingerprint's search for the @wairon/cli package all use that one resolved
-  path; run from source the stamp also carries the source fingerprint of the dispatcher's package
-  (the .ts files under its src/), so an edit to any module is seen; and fingerprintModuleFor
-  (src/mcp/build.ts:116-118) maps the source dispatcher src/cli/index.ts to src/index.ts, which
-  exports schemaFingerprint, the way it maps a built dispatcher to the package's library entry.
+  in src/mcp/server.ts stamps the dispatcher, process.argv[1], instead of __filename); the stamped
+  path is always resolved, with fs.realpathSync.native on Windows (which also corrects the letter
+  case) and fs.realpathSync elsewhere, symlinks included, since npx and npm global installs start
+  the bin symlink, so the key, the stale-build check, start's spawn and readBuildFingerprint's
+  search for the @wairon/cli package all use that one resolved path; run from source the stamp also
+  carries the source fingerprint of the dispatcher's package (every file under its src/), so an edit
+  to any source file is seen; and fingerprintModuleFor (src/mcp/build.ts:117-120) maps the source
+  dispatcher src/cli/index.ts to src/index.ts, which exports schemaFingerprint, the way it maps a
+  built dispatcher to the package's library entry.
 contract: imcp_build_adapter
 sourcePath: src/mcp/build.ts
 methods:
   - name: captureBuildStamp
     narrative: []
     intent: >-
-      Resolve the entry path with fs.realpathSync (symlinks resolved: npx and npm global installs
-      start the bin symlink), stat the resolved file (the dispatcher) and answer that resolved path,
-      its modification time and size; any failure to resolve or stat answers null. In a packaged
+      Resolve the entry path with fs.realpathSync.native on Windows (which also corrects the letter
+      case) and fs.realpathSync elsewhere (symlinks resolved: npx and npm global installs start the
+      bin symlink), stat the resolved file (the dispatcher) and answer that resolved path, its
+      modification time and size; any failure to resolve or stat answers null. In a packaged
       executable the entry file lives in the executable's own snapshot, which never changes on disk
       however the executable is replaced, so the executable file itself (process.execPath, resolved
       the same way) is stamped instead: an update that swaps it is then seen. The resolved path is
       the one path the key hashes, the stale-build check stats, start spawns and
       readBuildFingerprint walks up from. When the entry is a TypeScript file (run from source), the
       stamp also carries the source fingerprint: walk up from the entry's resolved path (never the
-      working folder) to the package.json of its package, list the .ts files under that package's
-      src/ with their path relative to src/, modification time and size, sort the list by path and
-      take its sha256; a built or packaged entry carries none.
+      working folder) to the package.json of its package, list every file under that package's src/
+      with its path relative to src/, modification time and size, sort the list by path and take its
+      sha256; a built or packaged entry carries none.
     calls:
       - files_adapter.stat
   - name: isBuildStale
@@ -76,4 +78,4 @@ methods:
     symbol: findNewerWriter
 status: complete
 createdAt: '2026-09-26T00:24:26.203Z'
-updatedAt: '2026-12-25T23:17:30.465Z'
+updatedAt: '2026-12-25T23:38:27.461Z'

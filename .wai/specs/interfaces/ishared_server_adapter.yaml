@@ -16,19 +16,21 @@ methods:
     description: >-
       The endpoint of this build and environment, computed alike by every relay and by the shared
       process. The key hashes the build stamp (path, size, modification time) of the dispatcher this
-      process was started through, as one resolved path: fs.realpathSync(process.argv[1]), symlinks
+      process was started through, as one resolved path: process.argv[1] resolved with
+      fs.realpathSync.native on Windows (which also corrects the letter case, so two hosts that
+      spell the path in different case share one key) and fs.realpathSync elsewhere, symlinks
       resolved since npx and npm global installs start the bin symlink — dist/cli/index.js, or the
-      executable in a packaged build, resolved too; never relay.js or main.js, so a relay and the
-      shared process it launches through that same resolved path stamp the same file, and the
-      stale-build check stats the same path — and the WHOLE environment minus a deny-list of
+      executable in a packaged build, resolved the same way; never relay.js or main.js, so a relay
+      and the shared process it launches through that same resolved path stamp the same file, and
+      the stale-build check stats the same path — and the WHOLE environment minus a deny-list of
       variables known to differ per session, so an unlisted variable can only split sharing, never
       mix environments; the working folder is not in it. Only when the dispatcher is a TypeScript
       file (run from source, src/cli/index.ts), the key also hashes the stamp's source fingerprint:
-      the sha256 over the sorted (relative path, modification time, size) list of the .ts files
-      under src/ of the dispatcher's package folder, found from the dispatcher's resolved path and
-      never from the working folder, so a session started after any source edit, addition, removal,
-      rename or move gets a new key; a built or packaged dispatcher hashes no source fingerprint.
-      The deny-list's categories are an AI host's per-session ids, ports and folders, an editor's
+      the sha256 over the sorted (relative path, modification time, size) list of every file under
+      src/ of the dispatcher's package folder, found from the dispatcher's resolved path and never
+      from the working folder, so a session started after any source edit, addition, removal, rename
+      or move gets a new key; a built or packaged dispatcher hashes no source fingerprint. The
+      deny-list's categories are an AI host's per-session ids, ports and folders, an editor's
       per-window IPC handles and debug endpoints, a crash reporter's per-process pipe, the shell's
       per-process bookkeeping, and the variables a starter adds for the shared process. It starts
       as: WAIRON_PROJECT_DIR (set per project by the plugin's .mcp.json to ${CLAUDE_PROJECT_DIR} and
@@ -68,34 +70,42 @@ methods:
     effect: io
   - name: start
     description: >-
-      Bring up a shared wairon on the endpoint and wait for it. First try the endpoint, waiting at
-      most the handshake bound: only a connect that fails with ENOENT or ECONNREFUSED means nothing
-      listens. A connect that is accepted (nothing is read from it), one still pending at the bound,
-      or one that fails any other way counts as a live endpoint: start answers none at once and
-      starts nothing, and when the relay's connect then answers unreachable the relay falls back as
-      it does for that. A socket that accepts is never removed. When nothing listens, take the start
-      lock (an exclusive-create file in the run folder recording this process's id and a fresh start
-      attempt id). The lock is advisory: it makes duplicate starts rare, and nothing relies on two
-      relays never both holding it. Two shared processes may race; the bind settles which one
-      serves, the loser exits quietly, and each process removes only what it owns (its own socket,
-      its own token), so correctness never rests on the lock. The holder creates the file before it
-      writes the record, so an empty lock is judged by its age only; a lock file gone when read
-      sends the relay round again, removing nothing. A lock older than startBound plus a 5 s margin,
-      or whose recorded process is no longer alive (process.kill(pid, 0)), is abandoned: it is
-      removed and the relay goes round again. The holder removes this endpoint's start-failure file
-      of an earlier attempt and starts this same build through process_adapter.startDetached,
-      through the one resolved dispatcher path the key stamps (fs.realpathSync(process.argv[1]),
-      symlinks resolved: node with dist/cli/index.js; node with this process's execArgv, the tsx
-      loader flags, and src/cli/index.ts when the dispatcher is a TypeScript file run from source,
-      as readBuildFingerprint already carries them, so shared mode run from source shares; or the
-      packaged executable, resolved too) with the hidden `mcp shared` command, no V8 flag on its
-      command line, the run folder as its working folder, and an environment built for it alone:
-      this relay's environment plus NODE_OPTIONS extended with --max-old-space-size=<n> (n a quarter
-      of the machine's memory, at least 4096 and at most 8192 MB), WAIRON_SHARED_HEAP_MB=<n> and
-      WAIRON_SHARED_ATTEMPT=<attempt id>. This relay's own process.env is never changed. The node
-      build takes the limit through NODE_OPTIONS; the packaged executable's node is built without
-      NODE_OPTIONS support, so there the shared wairon runs at V8's default heap limit (a known
-      limit; building the limit in with pkg --options is a follow-up). Every wait lasts up to
+      Bring up a shared wairon on the endpoint and wait for it. One overall deadline bounds start
+      across all its rounds: the start deadline, 2 × startBound + 5 s from the call (35 s by
+      default), long enough for a waiter to outwait one holder to the abandonment age (startBound +
+      5 s) and then run its own start (startBound); every wait and try stays within what is left of
+      it, and past it start answers that the bound passed. The relay's retryBound is separate: it
+      begins only once start has answered, for the connects that follow. Each round first tries the
+      endpoint, waiting at most the handshake bound: only a connect that fails with ENOENT or
+      ECONNREFUSED means nothing listens. A connect that is accepted (nothing is read from it), one
+      still pending at the bound, or one that fails any other way counts as a live endpoint: start
+      answers none at once and starts nothing, and when the relay's connect then answers unreachable
+      the relay falls back as it does for that. A socket that accepts is never removed. When nothing
+      listens, take the start lock (an exclusive-create file in the run folder recording this
+      process's id and a fresh start attempt id). A create that fails with anything but EEXIST
+      settles start with that error, and the relay falls back. The lock is advisory: it makes
+      duplicate starts rare, and nothing relies on two relays never both holding it. Two shared
+      processes may race; the bind settles which one serves, the loser exits quietly, and each
+      process removes only what it owns (its own socket, its own token), so correctness never rests
+      on the lock. The holder creates the file before it writes the record, so an empty lock is
+      judged by its age only; a lock file gone when read sends the relay round again after a 100 ms
+      pause, removing nothing. A lock older than startBound plus a 5 s margin, or whose recorded
+      process is no longer alive (process.kill(pid, 0)), is abandoned: it is removed and the relay
+      goes round again. The holder removes this endpoint's start-failure file of an earlier attempt
+      and starts this same build through process_adapter.startDetached, through the one resolved
+      dispatcher path the key stamps (process.argv[1] resolved with fs.realpathSync.native on
+      Windows, which also corrects the letter case, and fs.realpathSync elsewhere, symlinks
+      resolved: node with dist/cli/index.js; node with this process's execArgv, the tsx loader
+      flags, and src/cli/index.ts when the dispatcher is a TypeScript file run from source, as
+      readBuildFingerprint already carries them, so shared mode run from source shares; or the
+      packaged executable, resolved the same way) with the hidden `mcp shared` command, no V8 flag
+      on its command line, the run folder as its working folder, and an environment built for it
+      alone: this relay's environment plus NODE_OPTIONS extended with --max-old-space-size=<n> (n a
+      quarter of the machine's memory, at least 4096 and at most 8192 MB), WAIRON_SHARED_HEAP_MB=<n>
+      and WAIRON_SHARED_ATTEMPT=<attempt id>. This relay's own process.env is never changed. The
+      node build takes the limit through NODE_OPTIONS; the packaged executable's node is built
+      without NODE_OPTIONS support, so there the shared wairon runs at V8's default heap limit (a
+      known limit; building the limit in with pkg --options is a follow-up). Every wait lasts up to
       startBound, each try of the endpoint bounded and judged as the first. The holder then waits on
       its own attempt and its own starter only: the endpoint being live, its own attempt's
       start-failure file, or its child's exit notice, whatever happens to the lock file meanwhile;
@@ -112,12 +122,13 @@ methods:
       (a starter that lost the bind to another start ends while that one serves). Whatever the wait
       answered, the holder releases the lock only while the lock's record still names its own
       attempt id; a lock another relay replaced is left alone. Answers none once the endpoint is
-      live, else why it did not: the run folder is not this user's alone, the shared wairon's bind
-      failed for a reason other than the address being in use (read from the start-failure file of
-      the attempt waited on, answered at once without waiting out the bound; a file of another
-      attempt is ignored, and a waiting relay never deletes it), this relay's starter ended (the
-      exit code its handle noted) or could not be started, or the bound passed. Reading the lock or
-      any run-folder file never throws, and start never throws.
+      live, else why it did not: the run folder is not this user's alone, the lock could not be
+      created (an error other than EEXIST), the shared wairon's bind failed for a reason other than
+      the address being in use (read from the start-failure file of the attempt waited on, answered
+      at once without waiting out the bound; a file of another attempt is ignored, and a waiting
+      relay never deletes it), this relay's starter ended (the exit code its handle noted) or could
+      not be started, or the bound or the start deadline passed. Reading the lock or any run-folder
+      file never throws, and start never throws.
     signature: 'start(endpoint: shared_endpoint, handshakeBound: duration): async string?'
     returns: async string?
     params:
@@ -339,4 +350,4 @@ methods:
     effect: none
 status: complete
 createdAt: '2026-12-25T19:31:23.285Z'
-updatedAt: '2026-12-25T23:18:13.111Z'
+updatedAt: '2026-12-25T23:37:58.691Z'

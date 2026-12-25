@@ -446,15 +446,15 @@ lint:
         and the sha256 of its content (never the content itself), so an entry can never be stale and
         a key costs a fixed few bytes; it is bounded at 8192 entries, the oldest dropped first (a
         Map in insertion order, an entry re-set on a hit), which keeps a large tree's whole pass
-        warm (this repository has 2094 spec files) while a long-lived process serving many roots
+        warm (this repository has 2127 spec files) while a long-lived process serving many roots
         holds no more than that; it is loss-safe, and nothing reads it as state.
       evidence:
         - >-
           src/core/approval.ts:138 designDigestMemo = new Map<string, string>(); :150 keyed by kind
-          and the whole content today, :151 read by key, :157 set.
+          and the whole content today, :151 read by key, :157 and :164 set.
         - >-
           src/core/approval.ts:156 and :163 bound it today by clearing past 20,000 entries; the
           sha256 key and the 8192-entry, oldest-first bound are owed by the implementer.
 status: complete
 createdAt: '2026-09-20T15:19:32.451Z'
-updatedAt: '2026-12-25T22:50:11.106Z'
+updatedAt: '2026-12-25T23:38:37.694Z'

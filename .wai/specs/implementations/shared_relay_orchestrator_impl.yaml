@@ -20,8 +20,9 @@ methods:
       - stepNumber: 1
         description: >-
           Stamp the dispatcher this relay was started through, at its start, as one resolved path
-          (fs.realpathSync(process.argv[1]), the packaged executable resolved): the build a session
-          served here stands for, and the path the key, the stale-build check and a start use
+          (process.argv[1] resolved with fs.realpathSync.native on Windows, fs.realpathSync
+          elsewhere; the packaged executable resolved the same way): the build a session served here
+          stands for, and the path the key, the stale-build check and a start use
         type: call
         targetComponent: mcp_build_adapter
         targetMethod: captureBuildStamp
@@ -191,4 +192,4 @@ methods:
         outcome: serve_here
 status: complete
 createdAt: '2026-12-25T19:33:01.644Z'
-updatedAt: '2026-12-25T23:18:16.334Z'
+updatedAt: '2026-12-25T23:38:45.809Z'

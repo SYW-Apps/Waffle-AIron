@@ -85,12 +85,15 @@ methods:
   - name: runAsync
     description: >-
       Run a program with arguments without blocking this process (child_process.execFile, no shell)
-      and resolve with its standard output as UTF-8 text: the same result run gives through
-      execFileSync, with the same options (its cwd, environment, stdio and timeout) and the same
-      output limit, 1 GiB (OUTPUT_LIMIT, src/io/process.ts:39-49), passed as maxBuffer so execFile's
-      1 MiB default never applies. Rejects as run throws: a non-zero exit (the error carrying the
-      program's stdout and stderr), a timeout, a missing program, output past the limit. While it
-      runs, this process keeps serving its other work.
+      and resolve with its standard output as UTF-8 text: the same result shape run gives through
+      execFileSync, with its cwd, environment and timeout, and the same output limit, 1 GiB
+      (OUTPUT_LIMIT, src/io/process.ts:39-49), passed as maxBuffer so execFile's 1 MiB default never
+      applies. execFile takes no stdio and no input option, so runAsync supplies both itself: when
+      RunOptions.stdio[0] is 'ignore' it ends the child's standard input at once; when
+      RunOptions.input is given it writes the input and then ends standard input. Standard output
+      and standard error are always piped and collected. Rejects as run throws: a non-zero exit (the
+      error carrying the program's stdout and stderr), a timeout, a missing program, output past the
+      limit. While it runs, this process keeps serving its other work.
     signature: 'runAsync(command: string, args: list<string>, options?: RunOptions): async string'
     returns: async string
     params:
@@ -129,4 +132,4 @@ methods:
     effect: io
 status: draft
 createdAt: '2026-10-31T23:15:22.584Z'
-updatedAt: '2026-12-25T22:37:29.129Z'
+updatedAt: '2026-12-25T23:38:31.640Z'
