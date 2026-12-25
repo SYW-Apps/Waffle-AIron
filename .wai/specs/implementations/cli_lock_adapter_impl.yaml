@@ -31,11 +31,12 @@ methods:
         targetMethod: familyApprovals
       - stepNumber: 3
         description: >-
-          Refuse, writing nothing and before any summary is printed, what no lock may approve
-          (cli_lock_adapter.assertApprovable, given the members): a tree the loader could not read
-          whole or a family that could not be composed, and a project that requires approved members
-          with a member project not approved. A refused lock never prints that `wairon validate
-          --ci` would pass or any line of a summary it will not act on
+          Refuse before any summary is printed, writing no lock record (what the inputs refresh
+          before it recorded in .wai/inputs.lock.yaml stays recorded, and the runner says so), what
+          no lock may approve (cli_lock_adapter.assertApprovable, given the members): a tree the
+          loader could not read whole or a family that could not be composed, and a project that
+          requires approved members with a member project not approved. A refused lock never prints
+          that wairon validate --ci would pass, or any line of a summary it will not act on
         type: call
         targetComponent: cli_lock_adapter
         targetMethod: assertApprovable
@@ -60,10 +61,11 @@ methods:
         onFalseStep: 8
       - stepNumber: 7
         description: >-
-          Refuse, writing nothing and before any summary is printed, naming each missing piece and
-          how it is supplied (a human approval of exactly this design, through `wairon review
-          approve` or the dev page; an approving agent review by another session); a design that
-          moved after its approval names the specs that moved
+          Refuse before any summary is printed, writing no lock record (what the inputs refresh
+          before it recorded in .wai/inputs.lock.yaml stays recorded, and the runner says so),
+          naming each missing piece and how it is supplied (a human approval of exactly this design,
+          through wairon review approve or the dev page; an approving agent review by another
+          session); a design that moved after its approval names the specs that moved
         type: throw
         error: the design is not approved for an agent's lock
       - stepNumber: 8
@@ -165,8 +167,10 @@ methods:
         onFalseStep: 19
       - stepNumber: 18
         description: >-
-          Refuse, writing nothing: a spec or the policy changed while the lock ran, so the
-          validation the human saw does not describe what would be recorded. Run the lock again
+          Refuse, writing no lock record (what the inputs refresh before it recorded in
+          .wai/inputs.lock.yaml stays recorded, and the runner says so): a spec or the policy
+          changed while the lock ran, so the validation the human saw does not describe what would
+          be recorded. Run the lock again
         type: throw
         error: the design changed while the lock ran
       - stepNumber: 19
@@ -625,9 +629,11 @@ methods:
         onFalseStep: 4
       - stepNumber: 3
         description: >-
-          Refuse, writing nothing, naming each loader error with its member or file: the approval
-          records one digest per spec read, so a tree read in part would be approved as if the rest
-          did not exist. --force does not override it: fix the declaration, then lock
+          Refuse, writing no lock record (what the inputs refresh before it recorded in
+          .wai/inputs.lock.yaml stays recorded, and the runner says so), naming each loader error
+          with its member or file: the approval records one digest per spec read, so a tree read in
+          part would be approved as if the rest did not exist. --force does not override it: fix the
+          declaration, then lock
         type: throw
         error: the tree could not be read whole
       - stepNumber: 4
@@ -650,10 +656,11 @@ methods:
         onFalseStep: 7
       - stepNumber: 6
         description: >-
-          Refuse, writing nothing, naming each problem with its member and what to do (restore its
-          directory or remove the declaration; give each project its own id): a family composed in
-          part would be approved as if the missing member did not exist. --force does not override
-          it
+          Refuse, writing no lock record (what the inputs refresh before it recorded in
+          .wai/inputs.lock.yaml stays recorded, and the runner says so), naming each problem with
+          its member and what to do (restore its directory or remove the declaration; give each
+          project its own id): a family composed in part would be approved as if the missing member
+          did not exist. --force does not override it
         type: throw
         error: the family could not be composed
       - stepNumber: 7
@@ -670,9 +677,10 @@ methods:
         onFalseStep: 10
       - stepNumber: 9
         description: >-
-          Refuse, writing nothing, naming each drifted or never-approved direct member with its
-          state and the remedy: lock each at its own root first. A parent never approves below
-          itself
+          Refuse, writing no lock record (what the inputs refresh before it recorded in
+          .wai/inputs.lock.yaml stays recorded, and the runner says so), naming each drifted or
+          never-approved direct member with its state and the remedy: lock each at its own root
+          first. A parent never approves below itself
         type: throw
         error: composition.requireApprovedMembers
       - stepNumber: 10
@@ -794,4 +802,4 @@ lint:
           src/commands/upgrade.ts:13 and used at upgrade.ts:234, plus lock.ts:193/247/289/302.
 status: complete
 createdAt: '2026-07-24T18:05:34.695Z'
-updatedAt: '2026-12-24T22:21:33.882Z'
+updatedAt: '2026-12-25T00:37:03.754Z'

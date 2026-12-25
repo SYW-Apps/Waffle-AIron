@@ -1864,24 +1864,32 @@ methods:
         type: local
       - stepNumber: 7
         description: >-
+          Hand the request the validator's approval identity as its identity reader: a written reset
+          judges each restored lock record against the design and policy as they now stand, as
+          lock-check does
+        type: register
+        targetComponent: host_validator_adapter
+        targetMethod: computeApprovalId
+      - stepNumber: 8
+        description: >-
           Reset through the pre-authorized hosted dev history, handing it the members just
           authorized
         type: call
         targetComponent: hosted_dev_history
         targetMethod: reset
-      - stepNumber: 8
+      - stepNumber: 9
         description: Was dev written?
         type: branch
         condition: the outcome wrote
-        onFalseStep: 13
-      - stepNumber: 9
+        onFalseStep: 14
+      - stepNumber: 10
         description: Append a redacted audit event without letting a failure fail the reset
         type: try
-        endStep: 11
+        endStep: 12
         catches:
           - error: audit append failure
-            step: 12
-      - stepNumber: 10
+            step: 13
+      - stepNumber: 11
         description: >-
           Append the security-level dev.reset audit event: the caller, the via when there is one,
           the source, whether changes no checkpoint held were discarded, and each member reset with
@@ -1889,15 +1897,15 @@ methods:
         type: call
         targetComponent: audit_repository
         targetMethod: append
-      - stepNumber: 11
+      - stepNumber: 12
         description: On a successful append, continue to the answer
         type: jump
-        toStep: 13
-      - stepNumber: 12
+        toStep: 14
+      - stepNumber: 13
         label: auditFailed
         description: Record the audit append failure as a server diagnostic and continue
         type: local
-      - stepNumber: 13
+      - stepNumber: 14
         label: answer
         description: Answer the ResetOutcome
         type: return
@@ -1982,4 +1990,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-12-24T19:44:38.935Z'
+updatedAt: '2026-12-25T00:37:20.397Z'

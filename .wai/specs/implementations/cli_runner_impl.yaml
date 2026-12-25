@@ -1207,10 +1207,35 @@ methods:
         type: return
         outcome: nothing to approve
       - stepNumber: 12
+        label: capture
+        description: >-
+          CAPTURE the approval identity (own design and policy) before anything is judged or
+          written: the identity the record will certify (the build inputs are no part of it, so
+          refreshing them below never moves it). The lock adapter re-confirms it immediately before
+          writing, so a lock never certifies a design that moved while it ran (the validation and
+          the confirmation prompt included)
+        type: call
+        targetComponent: cli_validator_adapter
+        targetMethod: computeApprovalId
+      - stepNumber: 13
+        description: >-
+          Was the identity of the review the human read named (--state), and is the design no longer
+          that one?
+        type: branch
+        condition: '--state is given and differs from the captured identity'
+        onFalseStep: 15
+      - stepNumber: 14
+        description: >-
+          Refuse before anything is written (no lock record, no inputs refresh): the design moved
+          since the review the human read; name both identities and that the review shows the new
+          changes
+        type: throw
+        error: REVIEW_STATE_MOVED — the design changed since the review was shown
+      - stepNumber: 15
         label: refresh-inputs
         description: >-
-          Refresh the owed build inputs BEFORE anything is judged, so the gate validates against the
-          inputs being recorded: pin each external never pinned or used beyond its pin, from its
+          Refresh the owed build inputs before the design is judged, so the gate validates against
+          the inputs being recorded: pin each external never pinned or used beyond its pin, from its
           producer's approved state, and record the selected packs as they resolve. An up-to-date
           pin is never advanced, and a refused pin does not stop the lock: inputs are never part of
           the approval. What it writes (.wai/inputs.lock.yaml and its snapshots) is a resolution
@@ -1219,29 +1244,6 @@ methods:
         type: call
         targetComponent: cli_lock_adapter
         targetMethod: refreshInputs
-      - stepNumber: 13
-        label: capture
-        description: >-
-          CAPTURE the approval identity (own design and policy) before anything is judged: the
-          identity the record will certify. The lock adapter re-confirms it immediately before
-          writing, so a lock never certifies a design that moved while it ran (the validation and
-          the confirmation prompt included)
-        type: call
-        targetComponent: cli_validator_adapter
-        targetMethod: computeApprovalId
-      - stepNumber: 14
-        description: >-
-          Was the identity of the review the human read named (--state), and is the design no longer
-          that one?
-        type: branch
-        condition: '--state is given and differs from the captured identity'
-        onFalseStep: 16
-      - stepNumber: 15
-        description: >-
-          Refuse, writing no lock record: the design moved since the review the human read; name
-          both identities and that the review shows the new changes
-        type: throw
-        error: REVIEW_STATE_MOVED — the design changed since the review was shown
       - stepNumber: 16
         label: validate
         description: >-
@@ -5712,4 +5714,4 @@ lint:
           repair plans, generated files, skills, lock, packs, baselines, plugins, MCP)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-24T22:21:09.815Z'
+updatedAt: '2026-12-25T00:36:59.821Z'
