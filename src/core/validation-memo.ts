@@ -212,16 +212,20 @@ function remembered(gate: string, normalized: ValidationOptions, run: () => Vali
   } finally {
     files.closeReadTrace(runTrace);
   }
-  // Steps 26-31 (38): a run that started a program cannot be traced, and one whose
+  // Steps 26-29: what the run looked at beyond the two fingerprints, digested
+  // FIRST. The proof below runs after the digest, so a write landing before the
+  // digest is seen by it, and one landing after it leaves the digest naming the
+  // content the run read: the next run's inputs then differ, and it runs again.
+  const inputs = inputsOf([headTrace, runTrace], covered);
+  const inputsFingerprint = contentFingerprint.digestReads(inputs);
+  // Steps 30-35 (39): a run that started a program cannot be traced, and one whose
   // inputs moved while it ran (or before it, under an index the loader still
   // held) answers for content no fingerprint now names: either is answered,
   // never remembered.
   if (!rememberable(root, [headTrace, runTrace], treeFingerprint, codeFingerprint, () => codeFingerprintOf(root, normalized, config))) return result;
-  // Steps 32-37: what the run looked at beyond the two fingerprints, then remember it in memory and on disk.
-  const inputs = inputsOf([headTrace, runTrace], covered);
+  // Steps 36-38: remember it in memory and on disk.
   const fresh: ValidationMemoEntry = {
-    optionsKey, treeFingerprint, codeFingerprint, inputs,
-    inputsFingerprint: contentFingerprint.digestReads(inputs), result: structuredClone(result),
+    optionsKey, treeFingerprint, codeFingerprint, inputs, inputsFingerprint, result: structuredClone(result),
   };
   put(root, fresh);
   filePut(root, fresh);

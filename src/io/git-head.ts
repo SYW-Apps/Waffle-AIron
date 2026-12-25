@@ -94,20 +94,22 @@ export function head(root: string): GitHead | undefined {
 }
 
 /**
- * What a read of this checkout's history depends on, read through the files
+ * Read what a read of this checkout's history depends on, through the files
  * adapter so an open read trace notes it: the git folder found from the
  * folder, its HEAD, the shared folder's packed refs, shallow cut and every
  * file under its refs. Commits themselves never change, so a history read
  * (a log, a file at a commit, a ref's commit) answers the same while these do.
- * Undefined when the folder is in no git checkout.
+ * Reads only, for what an open trace notes; answers nothing (a folder in no
+ * git checkout reads nothing).
  */
-export function historyState(root: string): string | undefined {
+export function readHistoryState(root: string): void {
   const git = gitFolder(root);
-  if (!git) return undefined;
+  if (!git) return;
   const common = commonFolder(git);
-  const parts = [`git ${git}`, `HEAD ${readOrNull(path.join(git, 'HEAD')) ?? ''}`];
+  readOrNull(path.join(git, 'HEAD'));
   for (const folder of new Set([git, common])) {
-    parts.push(`packed ${readOrNull(path.join(folder, 'packed-refs')) ?? ''}`, `shallow ${readOrNull(path.join(folder, 'shallow')) ?? ''}`);
+    readOrNull(path.join(folder, 'packed-refs'));
+    readOrNull(path.join(folder, 'shallow'));
     const walk = (dir: string): void => {
       let entries: files.DirEntry[];
       try {
@@ -118,12 +120,11 @@ export function historyState(root: string): string | undefined {
       for (const entry of entries) {
         const child = path.join(dir, entry.name);
         if (entry.isDirectory()) walk(child);
-        else parts.push(`ref ${child} ${readOrNull(child)?.trim() ?? ''}`);
+        else readOrNull(child);
       }
     };
     walk(path.join(folder, 'refs'));
   }
-  return parts.join('\n');
 }
 
 /** The path of the checkout's HEAD file; undefined when it is no git checkout. */

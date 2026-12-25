@@ -70,7 +70,7 @@ function git(args: string[], cwd?: string): string {
  * reads (the validation memo) sees what the answer depends on.
  */
 function historyGit(args: string[], directory: string): string {
-  gitHead.historyState(directory);
+  gitHead.readHistoryState(directory);
   return processes.run('git', ['-c', 'core.longpaths=true', ...args], {
     cwd: directory,
     stdio: ['ignore', 'pipe', 'pipe'],
