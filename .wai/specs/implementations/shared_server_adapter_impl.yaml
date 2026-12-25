@@ -15,10 +15,12 @@ methods:
       - stepNumber: 1
         title: The build half of the key
         description: >-
-          Stamp the dispatcher this process was started through (process.argv[1], dist/cli/index.js;
-          the executable in a packaged build), never relay.js or main.js nor this module's own file:
+          Stamp the dispatcher this process was started through, as one resolved path:
+          fs.realpathSync(process.argv[1]) (dist/cli/index.js, or src/cli/index.ts from source),
+          symlinks resolved, since npx and npm global installs start the bin symlink; in a packaged
+          build the executable, resolved too. Never relay.js or main.js nor this module's own file:
           a relay and the shared process it starts, which the relay launches through that same
-          dispatcher, stamp the same file
+          resolved path, stamp the same file
         type: call
         targetComponent: mcp_build_adapter
         targetMethod: captureBuildStamp
@@ -190,19 +192,19 @@ methods:
         targetMethod: removeFileIfPresent
       - stepNumber: 17
         description: >-
-          Start this same build detached through the dispatcher this relay was started through (node
-          with dist/cli/index.js; node with this process's execArgv — the tsx loader flags — and
-          src/cli/index.ts when the dispatcher is a TypeScript file run from source, as
-          readBuildFingerprint already carries them, so shared mode run from source shares, as the
-          tests require; or the packaged executable) with the hidden `mcp shared` command and no V8
-          flag on its command line. Its environment is built for it alone: this relay's environment
-          plus NODE_OPTIONS extended with --max-old-space-size=<n> (a quarter of the machine's
-          memory, at least 4096 and at most 8192 MB), WAIRON_SHARED_HEAP_MB=<n> and
-          WAIRON_SHARED_ATTEMPT=<this attempt's id>; this relay's own process.env is never changed.
-          Its working folder is the run folder. It outlives this relay (detached and unref'd) and
-          stamps and computes the same endpoint. A refusal to start it is kept as this relay's
-          starter ending. The packaged executable ignores NODE_OPTIONS and runs at V8's default heap
-          limit (a known limit)
+          Start this same build detached through the one resolved dispatcher path the key stamps
+          (fs.realpathSync(process.argv[1]): node with dist/cli/index.js; node with this process's
+          execArgv — the tsx loader flags — and src/cli/index.ts when the dispatcher is a TypeScript
+          file run from source, as readBuildFingerprint already carries them, so shared mode run
+          from source shares, as the tests require; or the packaged executable, resolved) with the
+          hidden `mcp shared` command and no V8 flag on its command line. Its environment is built
+          for it alone: this relay's environment plus NODE_OPTIONS extended with
+          --max-old-space-size=<n> (a quarter of the machine's memory, at least 4096 and at most
+          8192 MB), WAIRON_SHARED_HEAP_MB=<n> and WAIRON_SHARED_ATTEMPT=<this attempt's id>; this
+          relay's own process.env is never changed. Its working folder is the run folder. It
+          outlives this relay (detached and unref'd) and stamps and computes the same endpoint. A
+          refusal to start it is kept as this relay's starter ending. The packaged executable
+          ignores NODE_OPTIONS and runs at V8's default heap limit (a known limit)
         type: call
         targetComponent: process_adapter
         targetMethod: startDetached
@@ -214,21 +216,24 @@ methods:
           ENOENT or ECONNREFUSED means nothing listens). A relay that started a child waits on its
           own attempt and its own starter only: the endpoint being live, its own attempt's
           start-failure file, or its child's exit notice. It waits on these even when another relay
-          removed or replaced the lock meanwhile, and it never spawns a second child in this wait. A
-          waiter on another relay's lock also rereads the lock record (its attempt id and pid) on
-          each round, waiting under the attempt id the record names now; a record still empty is
-          judged by its age, and when the lock file is gone mid-wait it keeps the last attempt id
-          read, so a start-failure file of the holder's attempt still matches. When the endpoint is
-          live, the answer is settled as none; when the start-failure file names the attempt waited
-          on, it is settled with its reason, the file never deleted (a file of another attempt is
-          ignored); when this relay's own starter ended (the exit code its handle noted, or the
-          refusal to start it), the endpoint is tried once more first, and the answer is settled as
-          none when it is live (a starter that lost the bind to another start ends while that one
-          serves), else as the starter's end; when the bound passed, it is settled saying so. For a
-          waiter only: when the holder the record names is no longer alive, the record is empty past
-          its age, or the lock file is gone with neither the endpoint live nor a failure recorded,
-          the wait ends unsettled, so the waiter goes round again: it tries the endpoint and takes
-          the lock only when nothing listens
+          removed or replaced the lock meanwhile, and it never spawns a second child in this wait.
+          It bounds every try by what is left of startBound too, the try after its starter ended
+          included, so a live holder's wait ends within startBound and its lock never reaches the
+          age (startBound plus 5 s) at which a waiter judges it abandoned. A waiter on another
+          relay's lock also rereads the lock record (its attempt id and pid) on each round, waiting
+          under the attempt id the record names now; a record still empty is judged by its age, and
+          when the lock file is gone mid-wait it keeps the last attempt id read, so a start-failure
+          file of the holder's attempt still matches. When the endpoint is live, the answer is
+          settled as none; when the start-failure file names the attempt waited on, it is settled
+          with its reason, the file never deleted (a file of another attempt is ignored); when this
+          relay's own starter ended (the exit code its handle noted, or the refusal to start it),
+          the endpoint is tried once more first, and the answer is settled as none when it is live
+          (a starter that lost the bind to another start ends while that one serves), else as the
+          starter's end; when the bound passed, it is settled saying so. For a waiter only: when the
+          holder the record names is no longer alive, the record is empty past its age, or the lock
+          file is gone with neither the endpoint live nor a failure recorded, the wait ends
+          unsettled, so the waiter goes round again: it tries the endpoint and takes the lock only
+          when nothing listens
         type: local
         settings:
           - startBound
@@ -588,4 +593,4 @@ methods:
         outcome: right or wrong
 status: complete
 createdAt: '2026-12-25T19:32:17.654Z'
-updatedAt: '2026-12-25T23:09:49.621Z'
+updatedAt: '2026-12-25T23:17:14.088Z'

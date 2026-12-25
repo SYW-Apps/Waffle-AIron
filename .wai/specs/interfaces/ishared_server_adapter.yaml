@@ -16,17 +16,19 @@ methods:
     description: >-
       The endpoint of this build and environment, computed alike by every relay and by the shared
       process. The key hashes the build stamp (path, size, modification time) of the dispatcher this
-      process was started through — dist/cli/index.js, or the executable in a packaged build; never
-      relay.js or main.js, so a relay and the shared process it launches through that same
-      dispatcher stamp the same file — and the WHOLE environment minus a deny-list of variables
-      known to differ per session, so an unlisted variable can only split sharing, never mix
-      environments; the working folder is not in it. Only when the dispatcher is a TypeScript file
-      (run from source, src/cli/index.ts), the key also hashes the stamp's source fingerprint: the
-      sha256 over the sorted (relative path, modification time, size) list of the .ts files under
-      src/ of the dispatcher's package folder, found from the dispatcher's own path and never from
-      the working folder, so a session started after any source edit, addition, removal, rename or
-      move gets a new key; a built or packaged dispatcher hashes no source fingerprint. The
-      deny-list's categories are an AI host's per-session ids, ports and folders, an editor's
+      process was started through, as one resolved path: fs.realpathSync(process.argv[1]), symlinks
+      resolved since npx and npm global installs start the bin symlink — dist/cli/index.js, or the
+      executable in a packaged build, resolved too; never relay.js or main.js, so a relay and the
+      shared process it launches through that same resolved path stamp the same file, and the
+      stale-build check stats the same path — and the WHOLE environment minus a deny-list of
+      variables known to differ per session, so an unlisted variable can only split sharing, never
+      mix environments; the working folder is not in it. Only when the dispatcher is a TypeScript
+      file (run from source, src/cli/index.ts), the key also hashes the stamp's source fingerprint:
+      the sha256 over the sorted (relative path, modification time, size) list of the .ts files
+      under src/ of the dispatcher's package folder, found from the dispatcher's resolved path and
+      never from the working folder, so a session started after any source edit, addition, removal,
+      rename or move gets a new key; a built or packaged dispatcher hashes no source fingerprint.
+      The deny-list's categories are an AI host's per-session ids, ports and folders, an editor's
       per-window IPC handles and debug endpoints, a crash reporter's per-process pipe, the shell's
       per-process bookkeeping, and the variables a starter adds for the shared process. It starts
       as: WAIRON_PROJECT_DIR (set per project by the plugin's .mcp.json to ${CLAUDE_PROJECT_DIR} and
@@ -81,24 +83,27 @@ methods:
       sends the relay round again, removing nothing. A lock older than startBound plus a 5 s margin,
       or whose recorded process is no longer alive (process.kill(pid, 0)), is abandoned: it is
       removed and the relay goes round again. The holder removes this endpoint's start-failure file
-      of an earlier attempt and starts this same build through process_adapter.startDetached:
-      through the dispatcher this relay was started through (node with dist/cli/index.js; node with
-      this process's execArgv, the tsx loader flags, and src/cli/index.ts when the dispatcher is a
-      TypeScript file run from source, as readBuildFingerprint already carries them, so shared mode
-      run from source shares; or the packaged executable) with the hidden `mcp shared` command, no
-      V8 flag on its command line, the run folder as its working folder, and an environment built
-      for it alone: this relay's environment plus NODE_OPTIONS extended with
-      --max-old-space-size=<n> (n a quarter of the machine's memory, at least 4096 and at most 8192
-      MB), WAIRON_SHARED_HEAP_MB=<n> and WAIRON_SHARED_ATTEMPT=<attempt id>. This relay's own
-      process.env is never changed. The node build takes the limit through NODE_OPTIONS; the
-      packaged executable's node is built without NODE_OPTIONS support, so there the shared wairon
-      runs at V8's default heap limit (a known limit; building the limit in with pkg --options is a
-      follow-up). Every wait lasts up to startBound, each try of the endpoint bounded and judged as
-      the first. The holder then waits on its own attempt and its own starter only: the endpoint
-      being live, its own attempt's start-failure file, or its child's exit notice, whatever happens
-      to the lock file meanwhile; it never spawns a second child in that wait. A relay that finds
-      the lock held is a waiter: it rereads the lock record (attempt id and pid) on each round of
-      its wait and waits under the attempt id the record names; a lock file gone mid-wait leaves the
+      of an earlier attempt and starts this same build through process_adapter.startDetached,
+      through the one resolved dispatcher path the key stamps (fs.realpathSync(process.argv[1]),
+      symlinks resolved: node with dist/cli/index.js; node with this process's execArgv, the tsx
+      loader flags, and src/cli/index.ts when the dispatcher is a TypeScript file run from source,
+      as readBuildFingerprint already carries them, so shared mode run from source shares; or the
+      packaged executable, resolved too) with the hidden `mcp shared` command, no V8 flag on its
+      command line, the run folder as its working folder, and an environment built for it alone:
+      this relay's environment plus NODE_OPTIONS extended with --max-old-space-size=<n> (n a quarter
+      of the machine's memory, at least 4096 and at most 8192 MB), WAIRON_SHARED_HEAP_MB=<n> and
+      WAIRON_SHARED_ATTEMPT=<attempt id>. This relay's own process.env is never changed. The node
+      build takes the limit through NODE_OPTIONS; the packaged executable's node is built without
+      NODE_OPTIONS support, so there the shared wairon runs at V8's default heap limit (a known
+      limit; building the limit in with pkg --options is a follow-up). Every wait lasts up to
+      startBound, each try of the endpoint bounded and judged as the first. The holder then waits on
+      its own attempt and its own starter only: the endpoint being live, its own attempt's
+      start-failure file, or its child's exit notice, whatever happens to the lock file meanwhile;
+      it never spawns a second child in that wait. The holder bounds every try by what is left of
+      startBound, the try after its starter ended included, so a live holder's lock never reaches
+      the age (startBound plus 5 s) at which a waiter judges it abandoned. A relay that finds the
+      lock held is a waiter: it rereads the lock record (attempt id and pid) on each round of its
+      wait and waits under the attempt id the record names; a lock file gone mid-wait leaves the
       last attempt id read in force, so the holder's start-failure file still matches. When that
       holder's process dies, the record stays empty past its age, or the lock file is gone, before
       the endpoint is live, the waiter goes round again, tries the endpoint first, and only when
@@ -334,4 +339,4 @@ methods:
     effect: none
 status: complete
 createdAt: '2026-12-25T19:31:23.285Z'
-updatedAt: '2026-12-25T23:10:00.817Z'
+updatedAt: '2026-12-25T23:18:13.111Z'
