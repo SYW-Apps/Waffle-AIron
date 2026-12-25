@@ -6,9 +6,10 @@ description: >-
   (src/mcp/build.ts): the stamped entry is the dispatcher (dist/cli/index.js, src/cli/index.ts from
   source, the executable when packaged) rather than the server module's own file (SERVER_BUILD_STAMP
   in src/mcp/server.ts stamps process.argv[1] instead of __filename); run from source the stamp also
-  carries src/mcp/server.ts's own stamp; and fingerprintModuleFor (src/mcp/build.ts:116-118) maps
-  the source dispatcher src/cli/index.ts to src/index.ts, which exports schemaFingerprint, the way
-  it maps a built dispatcher to the package's library entry.
+  carries the source fingerprint of the dispatcher's package (the .ts files under its src/), so an
+  edit to any module is seen; and fingerprintModuleFor (src/mcp/build.ts:116-118) maps the source
+  dispatcher src/cli/index.ts to src/index.ts, which exports schemaFingerprint, the way it maps a
+  built dispatcher to the package's library entry.
 contract: imcp_build_adapter
 sourcePath: src/mcp/build.ts
 methods:
@@ -19,33 +20,35 @@ methods:
       failure to stat answers null. In a packaged executable the entry file lives in the
       executable's own snapshot, which never changes on disk however the executable is replaced, so
       the executable file itself is stamped instead: an update that swaps it is then seen. When the
-      entry is a TypeScript file (run from source), the stamp also carries the stamp of
-      src/mcp/server.ts beside it (alsoStamped), so an edit to the server module is seen as before
-      the dispatcher split.
+      entry is a TypeScript file (run from source), the stamp also carries the source fingerprint:
+      walk up from the entry's own path (never the working folder) to the package.json of its
+      package, and take the newest modification time and the count of the .ts files under that
+      package's src/; a built or packaged entry carries none.
     calls:
       - files_adapter.stat
   - name: isBuildStale
     narrative: []
     intent: >-
-      Stat the stamped file again, and the file of its alsoStamped stamp when it carries one, and
-      answer whether either's modification time or size differs from its stamp; a null stamp or a
-      file that can no longer be stat'd answers false.
+      Stat the stamped file again and answer whether its modification time or size differs from its
+      stamp; when the stamp carries a source fingerprint, also take the fingerprint again from the
+      same package folder and answer stale when it differs. A null stamp or a file that can no
+      longer be stat'd answers false.
   - name: readBuildFingerprint
     narrative: []
     intent: >-
-      Key the answer by the entry file's current size and modification time (and its alsoStamped
-      file's, when it carries one) and answer a cached fingerprint for that key. Otherwise locate
-      the module to ask: walking up from the stamped file to the package.json of @wairon/cli, the
-      package's library entry when the stamped file sits inside that package's dist, src/index.ts
-      when the stamped file is the source dispatcher src/cli/index.ts (it exports schemaFingerprint;
-      the dispatcher only dispatches), else the stamped module itself. Run node on it in a child
-      process (carrying this process's loader flags only for a TypeScript module), read the
-      fingerprint its schemaFingerprint export prints, cache it under the key and answer it. A child
-      that fails, times out or prints nothing throws, naming the module and the cause; a failure is
-      never cached, so the next call after a finished build tries again. A stamped packaged
-      executable cannot be asked at all (it runs wairon, not node): that throws at once, saying so,
-      so a swapped executable is judged unreadable and its writes refused until the server is
-      reconnected.
+      Key the answer by the entry file's current size and modification time (and the current source
+      fingerprint, when the stamp carries one) and answer a cached fingerprint for that key.
+      Otherwise locate the module to ask: walking up from the stamped file to the package.json of
+      @wairon/cli, the package's library entry when the stamped file sits inside that package's
+      dist, src/index.ts when the stamped file is the source dispatcher src/cli/index.ts (it exports
+      schemaFingerprint; the dispatcher only dispatches), else the stamped module itself. Run node
+      on it in a child process (carrying this process's loader flags only for a TypeScript module),
+      read the fingerprint its schemaFingerprint export prints, cache it under the key and answer
+      it. A child that fails, times out or prints nothing throws, naming the module and the cause; a
+      failure is never cached, so the next call after a finished build tries again. A stamped
+      packaged executable cannot be asked at all (it runs wairon, not node): that throws at once,
+      saying so, so a swapped executable is judged unreadable and its writes refused until the
+      server is reconnected.
     calls:
       - files_adapter.stat
       - process_adapter.run
@@ -61,4 +64,4 @@ methods:
     symbol: findNewerWriter
 status: complete
 createdAt: '2026-09-26T00:24:26.203Z'
-updatedAt: '2026-12-25T21:50:07.946Z'
+updatedAt: '2026-12-25T22:35:45.070Z'

@@ -21,18 +21,19 @@ methods:
       dispatcher stamp the same file — and the WHOLE environment minus a deny-list of variables
       known to differ per session, so an unlisted variable can only split sharing, never mix
       environments; the working folder is not in it. Only when the dispatcher is a TypeScript file
-      (run from source, src/cli/index.ts), the key also hashes a fingerprint of the source tree: the
-      newest modification time and the count of the .ts files under src/, so a session started after
-      any source edit gets a new key; a built or packaged dispatcher hashes no source fingerprint.
-      The deny-list's categories are an AI host's per-session ids, ports and folders, an editor's
-      per-window IPC handles and debug endpoints, a crash reporter's per-process pipe, the shell's
-      per-process bookkeeping, and the variables a starter adds for the shared process. It starts
-      as: WAIRON_PROJECT_DIR (set per project by the plugin's .mcp.json to ${CLAUDE_PROJECT_DIR} and
-      by the Gemini extension to ${workspacePath}; the session's own value travels in its hello as
-      projectDir), every CLAUDE_CODE_* variable (wairon reads none of them; CLAUDE_CONFIG_DIR, which
-      it reads, stays in the key), CLAUDE_PID, CLAUDE_EFFORT, every GEMINI_CLI_IDE_* variable,
-      BRIDGE_SESSION_ID, CHILD_SESSION, CHILD_NOTES_DIR, every VSCODE_*IPC* variable, every
-      VSCODE_GIT_ASKPASS_* variable, VSCODE_DEBUGPY_ADAPTER_ENDPOINTS,
+      (run from source, src/cli/index.ts), the key also hashes the stamp's source fingerprint: the
+      newest modification time and the count of the .ts files under src/ of the dispatcher's package
+      folder, found from the dispatcher's own path and never from the working folder, so a session
+      started after any source edit gets a new key; a built or packaged dispatcher hashes no source
+      fingerprint. The deny-list's categories are an AI host's per-session ids, ports and folders,
+      an editor's per-window IPC handles and debug endpoints, a crash reporter's per-process pipe,
+      the shell's per-process bookkeeping, and the variables a starter adds for the shared process.
+      It starts as: WAIRON_PROJECT_DIR (set per project by the plugin's .mcp.json to
+      ${CLAUDE_PROJECT_DIR} and by the Gemini extension to ${workspacePath}; the session's own value
+      travels in its hello as projectDir), every CLAUDE_CODE_* variable (wairon reads none of them;
+      CLAUDE_CONFIG_DIR, which it reads, stays in the key), CLAUDE_PID, CLAUDE_EFFORT, every
+      GEMINI_CLI_IDE_* variable, BRIDGE_SESSION_ID, CHILD_SESSION, CHILD_NOTES_DIR, every
+      VSCODE_*IPC* variable, every VSCODE_GIT_ASKPASS_* variable, VSCODE_DEBUGPY_ADAPTER_ENDPOINTS,
       VSCODE_JDWP_ADAPTER_ENDPOINTS, COPILOT_DEBUG_NONCE, every EFC_* variable,
       CHROME_CRASHPAD_PIPE_NAME, PYTHONSTARTUP, PWD, OLDPWD, SHLVL, `_`, TERM_SESSION_ID,
       WT_SESSION, ITERM_SESSION_ID, WAIRON_SHARED_HEAP_MB and WAIRON_SHARED_ATTEMPT; and
@@ -64,15 +65,18 @@ methods:
     effect: io
   - name: start
     description: >-
-      Bring up a shared wairon on the endpoint and wait for it: take the start lock (an
+      Bring up a shared wairon on the endpoint and wait for it. First try the endpoint: when it
+      accepts a connection (accepted is enough; nothing is read from it), answer none at once and
+      start nothing. A socket that accepts is never removed. Otherwise take the start lock (an
       exclusive-create file in the run folder recording this process's id and a fresh start attempt
-      id; a lock file that is empty or gone when read means no holder, and the relay tries to take
-      it again; a lock older than startBound plus a 5 s margin is abandoned and taken over, and one
-      whose process is no longer alive (process.kill(pid, 0)) is taken over sooner), remove this
-      endpoint's start-failure file of an earlier attempt, and start this same build through
-      process_adapter.startDetached: through the dispatcher this relay was started through (node
-      with dist/cli/index.js; node with this process's execArgv, the tsx loader flags, and
-      src/cli/index.ts when the dispatcher is a TypeScript file run from source, as
+      id). The holder creates the file before it writes the record, so an empty lock is judged by
+      its age only, never as no holder; a lock file gone when read sends the relay round again to
+      take it. A lock older than startBound plus a 5 s margin is abandoned and taken over, and one
+      whose recorded process is no longer alive (process.kill(pid, 0)) is taken over sooner. The
+      holder removes this endpoint's start-failure file of an earlier attempt and starts this same
+      build through process_adapter.startDetached: through the dispatcher this relay was started
+      through (node with dist/cli/index.js; node with this process's execArgv, the tsx loader flags,
+      and src/cli/index.ts when the dispatcher is a TypeScript file run from source, as
       readBuildFingerprint already carries them, so shared mode run from source shares; or the
       packaged executable) with the hidden `mcp shared` command, no V8 flag on its command line, the
       run folder as its working folder, and an environment built for it alone: this relay's
@@ -84,13 +88,16 @@ methods:
       the shared wairon runs at V8's default heap limit (a known limit; building the limit in with
       pkg --options is a follow-up). A relay that finds the lock held waits under the holder's
       attempt id; when the holder's process dies before the endpoint accepts, the waiting relay goes
-      back to the lock and takes it over, starting the shared wairon itself. Answers none once the
-      endpoint accepts, else why it did not: the run folder is not this user's alone, the shared
-      wairon's bind failed for a reason other than the address being in use (read from the
-      start-failure file of the attempt waited on, answered at once without waiting out the bound; a
-      file of another attempt is ignored, and a waiting relay never deletes it), this relay's
-      starter ended (the exit code its handle noted) or could not be started, or the bound passed.
-      Reading the lock or any run-folder file never throws, and neither does start.
+      round again, tries the endpoint first, and only when it does not accept takes the lock over
+      and starts the shared wairon itself. Before it concludes that its own starter ended, a relay
+      tries the endpoint once more, and answers none when it accepts (a starter that lost the bind
+      to another start ends while that one serves). Answers none once the endpoint accepts, else why
+      it did not: the run folder is not this user's alone, the shared wairon's bind failed for a
+      reason other than the address being in use (read from the start-failure file of the attempt
+      waited on, answered at once without waiting out the bound; a file of another attempt is
+      ignored, and a waiting relay never deletes it), this relay's starter ended (the exit code its
+      handle noted) or could not be started, or the bound passed. Reading the lock or any run-folder
+      file never throws, and neither does start.
     signature: 'start(endpoint: shared_endpoint): async string?'
     returns: async string?
     params:
@@ -102,15 +109,18 @@ methods:
     description: >-
       Reach the endpoint and have the session admitted, before any of the session's frames is sent.
       Refuses a run folder whose permissions or owner are not this user's alone (refused, nothing
-      sent). Then: send a fresh nonce and read the endpoint's answer; only then read the token file
-      (the shared wairon answers a challenge only once its token is written, so the file read is the
-      answering process's unless that one ended meanwhile); check the endpoint's proof,
-      HMAC-SHA256(token, "wairon-shared-server" ‖ relayNonce ‖ endpointNonce), compared in constant
-      time; prove this relay with HMAC-SHA256(token, "wairon-shared-relay" ‖ endpointNonce ‖
-      relayNonce) and send the hello with it; read the admission, the first frame the shared wairon
-      writes after its challenge. Each handshake read (the challenge answer, the admission) waits at
-      most the handshake bound it is given; a read that times out is taken as a close. Unreachable
-      when nothing accepts the connection, when the connection closes or a handshake read times out
+      sent). Then: connect to the endpoint's address; send a fresh nonce and read the endpoint's
+      answer; only then read the token file (the shared wairon answers a challenge only once its
+      token is written, so the file read is the answering process's unless that one ended
+      meanwhile); check the endpoint's proof, HMAC-SHA256(token, "wairon-shared-server" ‖ relayNonce
+      ‖ endpointNonce), compared in constant time; prove this relay with HMAC-SHA256(token,
+      "wairon-shared-relay" ‖ endpointNonce ‖ relayNonce) and send the hello with it; read the
+      admission, the first frame the shared wairon writes after its challenge. The connect itself
+      and each handshake read (the challenge answer, the admission) wait at most the handshake bound
+      it is given: a connect that has not opened within it is abandoned (past a few pending
+      connects, a stalled server makes further connects wait as long as it stalls, measured), and a
+      read that times out is taken as a close. Unreachable when nothing accepts the connection or it
+      does not open within the bound, when the connection closes or a handshake read times out
       before the challenge or the admission is read (a shared wairon ending or stuck at that
       moment), and when the token file is not there; the relay then retries within its retryBound
       and falls back after it. A failed proof is unproven the first time (retried within the relay's
@@ -133,8 +143,8 @@ methods:
       - name: handshakeBound
         type: duration
         description: >-
-          How long each handshake read may wait: 5 s, or what is left of the relay's retryBound when
-          that is less
+          How long the connect and each handshake read may wait: 5 s, or what is left of the relay's
+          retryBound when that is less
     effect: io
   - name: pump
     description: >-
@@ -299,4 +309,4 @@ methods:
     effect: none
 status: complete
 createdAt: '2026-12-25T19:31:23.285Z'
-updatedAt: '2026-12-25T22:06:29.375Z'
+updatedAt: '2026-12-25T22:36:31.181Z'

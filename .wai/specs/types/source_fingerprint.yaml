@@ -1,0 +1,25 @@
+kind: value-object
+id: source_fingerprint
+name: SourceFingerprint
+description: >-
+  What a wairon run from source stands for beyond its dispatcher: the .ts files under src/ of the
+  dispatcher's package folder, found by walking up from the dispatcher's own path to its
+  package.json (never from the working folder). Any source edit, addition or removal changes it,
+  since an edit gives its file the newest modification time and an addition or removal changes the
+  count.
+status: complete
+subsystem: sdd_mcp
+fields:
+  - name: newestMtimeMs
+    type: float
+    description: The newest modification time among those files
+    optional: false
+  - name: fileCount
+    type: int
+    description: How many .ts files there are
+    optional: false
+methods: []
+sourcePath: src/mcp/build.ts
+symbol: SourceFingerprint
+createdAt: '2026-12-25T22:35:33.353Z'
+updatedAt: '2026-12-25T22:35:34.139Z'

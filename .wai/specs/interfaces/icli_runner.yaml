@@ -783,12 +783,12 @@ methods:
     description: >-
       Name the project a command is about to act on: `project <id> at <root>` on one line, on stderr
       so a machine-readable stdout (`export`, `--json`) stays pure, and nothing under --silent.
-      Silent for a command that acts on no project (init, the hosted and login commands, `mcp serve`
-      and `dev`, which announce their own) and where no project binds the folder — the command
-      itself says that. A bound project whose .wai/project.yaml does not parse as YAML refuses the
-      command here, with one line naming the file, the line and the key (YamlSyntaxError) — every
-      command alike, none running on defaults — except doctor, which diagnoses the file in its own
-      words.
+      Silent for a command that acts on no project (init, the hosted and login commands, `mcp
+      serve`, `mcp shared` and `dev`, which announce their own or bind none) and where no project
+      binds the folder — the command itself says that. A bound project whose .wai/project.yaml does
+      not parse as YAML refuses the command here, with one line naming the file, the line and the
+      key (YamlSyntaxError) — every command alike, none running on defaults — except doctor, which
+      diagnoses the file in its own words.
     signature: 'announceBinding(commandPath: string): void'
     returns: void
     params:
@@ -1314,4 +1314,4 @@ methods:
     params: []
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-25T19:39:02.786Z'
+updatedAt: '2026-12-25T22:37:25.243Z'

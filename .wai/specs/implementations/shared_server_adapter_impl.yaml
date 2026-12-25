@@ -3,10 +3,10 @@ name: Shared Server Adapter Implementation
 description: >-
   Node's net module for the named pipe and the Unix socket, newline-delimited JSON-RPC frames as the
   MCP stdio transport writes them, node:crypto for the token, the nonces and the HMAC,
-  node:child_process to start the shared process detached and watch it until its endpoint accepts,
-  and the files adapter for the run folder's files. The deny-list is one constant in this file, next
-  to the key's hash. Part of the relay's small module set: it imports nothing of the MCP server, the
-  core or the validator.
+  process_adapter.startDetached to start the shared process detached (this file spawns nothing
+  itself) and the endpoint tried until it accepts, and the files adapter for the run folder's files.
+  The deny-list is one constant in this file, next to the key's hash. Part of the relay's small
+  module set: it imports nothing of the MCP server, the core or the validator.
 contract: ishared_server_adapter
 sourcePath: src/mcp/shared/server-adapter.ts
 methods:
@@ -24,14 +24,14 @@ methods:
         targetMethod: captureBuildStamp
       - stepNumber: 2
         description: >-
-          Hash the stamp (path, size, modification time, and its alsoStamped stamp when it carries
-          one) with every environment variable except those the contract's deny-list names (its one
+          Hash the stamp (path, size, modification time, and its source fingerprint when it carries
+          one: run from source only, the newest modification time and the count of the .ts files
+          under src/ of the dispatcher's package folder, found from the dispatcher's own path and
+          never from the working folder, so a session started after any source edit gets a new key)
+          with every environment variable except those the contract's deny-list names (its one
           constant in this file, exact names and patterns alike), sorted by name, NODE_OPTIONS taken
-          without the --max-old-space-size flag WAIRON_SHARED_HEAP_MB names when that is set; only
-          when the dispatcher is a TypeScript file (run from source), also hash a fingerprint of the
-          source tree: the newest modification time and the count of the .ts files under src/, so a
-          session started after any source edit gets a new key. Keep the dropped names; take a short
-          prefix of the hash as the key
+          without the --max-old-space-size flag WAIRON_SHARED_HEAP_MB names when that is set. Keep
+          the dropped names; take a short prefix of the hash as the key
         type: local
       - stepNumber: 3
         description: >-
@@ -82,17 +82,36 @@ methods:
         description: Safe to start in?
         type: branch
         condition: the run folder is this user's alone
-        onFalseStep: 18
+        onFalseStep: 21
       - stepNumber: 3
         label: lock
         description: >-
-          Take the start lock or wait on its holder, going round again when the lock is abandoned or
-          its holder dies before the endpoint accepts
+          Each round tries the endpoint first, then takes the start lock or waits on its holder,
+          going round again when the lock is gone, abandoned or its holder dies before the endpoint
+          accepts
         type: loop
         condition: no answer is settled yet
         loopKind: while
-        endStep: 15
+        endStep: 18
       - stepNumber: 4
+        label: try
+        title: A shared wairon that is up is used, never started again
+        description: >-
+          Try the endpoint once: does it accept a connection? Accepted is enough; nothing is read
+          from it, and the connection is closed at once. A socket that accepts is never removed
+        type: local
+      - stepNumber: 5
+        description: Did the endpoint accept?
+        type: branch
+        condition: the endpoint accepted the connection
+        onFalseStep: 7
+      - stepNumber: 6
+        description: >-
+          The endpoint is up: the answer is settled as none, nothing started; go to the end of the
+          round
+        type: jump
+        toStep: 18
+      - stepNumber: 7
         title: Only one relay starts the shared wairon
         description: >-
           Try to take the start lock: create the endpoint's lock file in the run folder exclusively,
@@ -100,49 +119,52 @@ methods:
         type: call
         targetComponent: files_adapter
         targetMethod: openNew
-      - stepNumber: 5
+      - stepNumber: 8
         description: Did this relay take the lock?
         type: branch
         condition: the lock file was created
-        onFalseStep: 7
-      - stepNumber: 6
+        onFalseStep: 10
+      - stepNumber: 9
         description: 'The lock is this relay''s: go and start the shared wairon'
         type: jump
-        toStep: 12
-      - stepNumber: 7
+        toStep: 15
+      - stepNumber: 10
         label: holder
         description: >-
           Another relay holds it, or held it: read the process id and the attempt id it recorded,
-          never throwing — a lock file gone by the time it is read (its holder released it) answers
-          nothing, as an empty one does
+          never throwing. The holder creates the file before it writes the record, so an empty file
+          is a lock just taken and judged by its age only; a file gone by the time it is read (its
+          holder released it) answers nothing
         type: call
         targetComponent: files_adapter
         targetMethod: readText
-      - stepNumber: 8
+      - stepNumber: 11
         description: How old is the lock file?
         type: call
         targetComponent: files_adapter
         targetMethod: statOrNull
-      - stepNumber: 9
+      - stepNumber: 12
         description: >-
-          Is there no holder (the lock file was empty or gone when read), or is the lock abandoned:
-          older than startBound plus 5 s (age is the authority), or held by a process that is no
-          longer alive (process.kill(pid, 0) fails)?
+          Is the lock gone (the stat answers none: go round to take it), or abandoned: older than
+          startBound plus 5 s (age is the authority, and the only judge of an empty lock), or
+          recording a process that is no longer alive (process.kill(pid, 0) fails)?
         type: branch
-        condition: the lock file was empty or gone when read, or the lock is abandoned
-        onFalseStep: 14
+        condition: the lock file is gone, or the lock is abandoned
+        onFalseStep: 17
         settings:
           - startBound
-      - stepNumber: 10
-        description: 'Take the abandoned or empty lock over: remove it when it is still there'
+      - stepNumber: 13
+        description: >-
+          Take the abandoned lock over: remove it when it is still there; the next round tries the
+          endpoint before it takes the lock
         type: call
         targetComponent: files_adapter
         targetMethod: removeFileIfPresent
-      - stepNumber: 11
+      - stepNumber: 14
         description: Go round again, to take the lock
         type: jump
-        toStep: 15
-      - stepNumber: 12
+        toStep: 18
+      - stepNumber: 15
         label: owned
         description: >-
           Remove this endpoint's start-failure file of an earlier attempt, so the wait reads only
@@ -150,7 +172,7 @@ methods:
         type: call
         targetComponent: files_adapter
         targetMethod: removeFileIfPresent
-      - stepNumber: 13
+      - stepNumber: 16
         description: >-
           Start this same build detached through the dispatcher this relay was started through (node
           with dist/cli/index.js; node with this process's execArgv — the tsx loader flags — and
@@ -168,7 +190,7 @@ methods:
         type: call
         targetComponent: process_adapter
         targetMethod: startDetached
-      - stepNumber: 14
+      - stepNumber: 17
         label: wait
         description: >-
           Wait, up to startBound, for the endpoint to accept a connection, trying it at short
@@ -176,28 +198,31 @@ methods:
           endpoint accepts, the answer is settled as none; when the endpoint's start-failure file
           names that attempt, it is settled with its reason, the file never deleted (a file of
           another attempt is ignored); when this relay's own starter ended (the exit code its handle
-          noted, or the refusal to start it), or the bound passed, it is settled saying so. When a
-          holder's process is no longer alive, the wait ends unsettled, so the relay goes round
-          again and takes the lock over
+          noted, or the refusal to start it), the endpoint is tried once more first, and the answer
+          is settled as none when it accepts (a starter that lost the bind to another start ends
+          while that one serves), else as the starter's end; when the bound passed, it is settled
+          saying so. When a holder's process is no longer alive, the wait ends unsettled, so the
+          relay goes round again: it tries the endpoint and takes the lock over only when it does
+          not accept
         type: local
         settings:
           - startBound
-      - stepNumber: 15
+      - stepNumber: 18
         label: next
         description: Go round again while no answer is settled
         type: local
-      - stepNumber: 16
+      - stepNumber: 19
         description: Release the lock when this relay holds it, whatever the wait answered
         type: call
         targetComponent: files_adapter
         targetMethod: removeFileIfPresent
-      - stepNumber: 17
+      - stepNumber: 20
         description: >-
           Answer the settled answer: none when the endpoint accepted, else the failure the attempt
           recorded, that the starter ended, or that the bound passed
         type: return
         outcome: none, or why not
-      - stepNumber: 18
+      - stepNumber: 21
         label: unsafe
         description: Answer that the run folder is not this user's alone, starting nothing
         type: return
@@ -215,10 +240,13 @@ methods:
         condition: the run folder is this user's alone
         onFalseStep: 20
       - stepNumber: 3
-        description: Connect to the endpoint's address
+        description: >-
+          Connect to the endpoint's address, waiting at most the handshake bound for the connection
+          to open; a connect not open by then is abandoned (past a few pending connects, a stalled
+          server makes further connects wait as long as it stalls)
         type: local
       - stepNumber: 4
-        description: Did anything accept the connection?
+        description: Did anything accept the connection within the bound?
         type: branch
         condition: the connection is open
         onFalseStep: 19
@@ -513,4 +541,4 @@ methods:
         outcome: right or wrong
 status: complete
 createdAt: '2026-12-25T19:32:17.654Z'
-updatedAt: '2026-12-25T22:06:05.442Z'
+updatedAt: '2026-12-25T22:36:52.055Z'

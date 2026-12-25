@@ -1514,14 +1514,16 @@ methods:
           Run the CLI's own lock at the bound root, unattended, with this client's name as --via and
           the session's id from the session scope as --session, as the invocation this server was
           started with spells it (no shell), asynchronously (process_adapter.runAsync with the
-          10-minute timeout as before, src/mcp/agent-lock.ts), in every mode, so this process's
-          other sessions and handshakes keep running while it does; it resolves with the same output
-          execFileSync gave. The CLI decides where it goes — local, or a hosted project its binding
-          or WAIRON_REMOTE_URL and WAIRON_REMOTE_PROJECT names with a credential for that instance —
-          and reports that routing before it acts in its LockRunReport, written as JSON to a fresh
-          file outside the repository this server names in WAIRON_LOCK_REPORT_FILE (never to its
-          output, which echoes repository text); locally it refuses before writing anything when the
-          approval settings are not satisfied and no record certifies the design
+          10-minute timeout as before, src/mcp/agent-lock.ts) in every mode, as intended: in the
+          shared process its other sessions and handshakes keep running, and with shared mode off
+          this session's own other tool calls may run while its lock runs; the answer is unchanged.
+          It resolves with the same output execFileSync gave. The CLI decides where it goes — local,
+          or a hosted project its binding or WAIRON_REMOTE_URL and WAIRON_REMOTE_PROJECT names with
+          a credential for that instance — and reports that routing before it acts in its
+          LockRunReport, written as JSON to a fresh file outside the repository this server names in
+          WAIRON_LOCK_REPORT_FILE (never to its output, which echoes repository text); locally it
+          refuses before writing anything when the approval settings are not satisfied and no record
+          certifies the design
         type: call
         targetComponent: process_adapter
         targetMethod: runAsync
@@ -1564,9 +1566,10 @@ methods:
           (the version asked), --dry-run and --reason as asked and this client's name as --via and
           the session's id from the session scope as --session, as the invocation this server was
           started with spells it (no shell), asynchronously (process_adapter.runAsync with the
-          10-minute timeout as before), so this process's other sessions keep running; the CLI
-          refuses with git (naming the pull request and stage check flow), gates the promotion and,
-          under approver human, answers an agent's promotion as its dry run
+          10-minute timeout as before) in every mode, as intended: other sessions keep running, and
+          with shared mode off this session's own other tool calls may run meanwhile; the answer is
+          unchanged. The CLI refuses with git (naming the pull request and stage check flow), gates
+          the promotion and, under approver human, answers an agent's promotion as its dry run
         type: call
         targetComponent: process_adapter
         targetMethod: runAsync
@@ -1606,8 +1609,9 @@ methods:
           Run the CLI's own `wairon checkpoint` for the action (take: [name] [--keep]; list; remove
           <name>) at the bound root, unattended, with this client's name as --via, as the invocation
           this server was started with spells it (no shell), asynchronously
-          (process_adapter.runAsync with the 10-minute timeout as before), so this process's other
-          sessions keep running
+          (process_adapter.runAsync with the 10-minute timeout as before) in every mode, as
+          intended: other sessions keep running, and with shared mode off this session's own other
+          tool calls may run meanwhile; the answer is unchanged
         type: call
         targetComponent: process_adapter
         targetMethod: runAsync
@@ -1625,7 +1629,9 @@ methods:
           Run the CLI's own `wairon reset <source>` at the bound root, unattended, with --discard
           and --dry-run as asked and this client's name as --via, as the invocation this server was
           started with spells it (no shell), asynchronously (process_adapter.runAsync with the
-          10-minute timeout as before), so this process's other sessions keep running
+          10-minute timeout as before) in every mode, as intended: other sessions keep running, and
+          with shared mode off this session's own other tool calls may run meanwhile; the answer is
+          unchanged
         type: call
         targetComponent: process_adapter
         targetMethod: runAsync
@@ -1655,4 +1661,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-25T22:04:21.845Z'
+updatedAt: '2026-12-25T22:37:49.480Z'

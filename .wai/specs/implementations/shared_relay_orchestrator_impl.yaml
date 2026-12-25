@@ -115,7 +115,11 @@ methods:
       - stepNumber: 14
         label: start
         title: Never start a build that is not this relay's own
-        description: Has the build on disk changed since this relay started (a reinstall or a rebuild)?
+        description: >-
+          Has the build on disk changed since this relay started (a reinstall or a rebuild; run from
+          source, any edit under src/, which the stamp's source fingerprint shows)? A shared wairon
+          started now would compute another key than this relay's, so a changed build serves here at
+          once and never waits on the old key
         type: call
         targetComponent: mcp_build_adapter
         targetMethod: isBuildStale
@@ -184,4 +188,4 @@ methods:
         outcome: serve_here
 status: complete
 createdAt: '2026-12-25T19:33:01.644Z'
-updatedAt: '2026-12-25T22:05:04.322Z'
+updatedAt: '2026-12-25T22:36:05.875Z'
