@@ -2,7 +2,12 @@ id: code_model_loader_impl
 name: Code Model Loader Implementation
 description: >-
   Fingerprint first, build only on a change: the stat walk costs milliseconds and a changed file one
-  read, where a build costs seconds.
+  read, where a build costs seconds. The fingerprint and the build run under one read trace; a build
+  is held, with the content fingerprint of everything it looked at, only when nothing it looked at
+  moved before that fingerprint and the build were both done, and a held build answers again only
+  while its fingerprint and that reads fingerprint both stand. So a long-lived process never reuses
+  a model built from content its fingerprints do not name, and a rewrite with the same bytes keeps
+  it.
 contract: icode_model_loader
 sourcePath: src/core/lookup/code-model-loader.ts
 simPath: tests/core/lookup/code-model-loader.sim.test.ts
@@ -63,39 +68,89 @@ methods:
   - name: modelFor
     narrative:
       - stepNumber: 1
+        description: >-
+          Open a read trace for the fingerprint and the build, so every file and folder they look at
+          is noted with its identity when first looked at
+        type: call
+        targetComponent: files_adapter
+        targetMethod: openReadTrace
+      - stepNumber: 2
         description: Fingerprint the inputs
         type: call
         targetComponent: code_model_loader
         targetMethod: fingerprint
-      - stepNumber: 2
+      - stepNumber: 3
         description: Ask the cache for the entry held under the project root
         type: call
         targetComponent: code_model_cache
         targetMethod: get
-      - stepNumber: 3
-        description: Is the held entry built from these inputs?
-        type: branch
-        condition: an entry is held and its fingerprint equals the one just taken
-        onFalseStep: 5
       - stepNumber: 4
+        description: >-
+          When an entry is held under the same fingerprint, fingerprint again everything its build
+          looked at (the files the compiler reads itself among them, and what the fingerprint does
+          not cover: a tsconfig, a package manifest)
+        type: call
+        targetComponent: content_fingerprint
+        targetMethod: digestReads
+      - stepNumber: 5
+        description: Is the held entry built from these inputs, as they stand now?
+        type: branch
+        condition: >-
+          an entry is held, its fingerprint equals the one just taken, and its reads still
+          fingerprint as it was held with
+        onFalseStep: 8
+      - stepNumber: 6
+        description: Close the trace
+        type: call
+        targetComponent: files_adapter
+        targetMethod: closeReadTrace
+      - stepNumber: 7
         description: Answer the held entry
         type: return
         outcome: cached
-      - stepNumber: 5
+      - stepNumber: 8
         label: rebuild
         description: Build the model from the same inputs
         type: call
         targetComponent: source_analysis_adapter
         targetMethod: buildCodeModel
-      - stepNumber: 6
-        description: Hold it with the fingerprint and the time it was built
+      - stepNumber: 9
+        description: Close the trace, also when the build threw
+        type: call
+        targetComponent: files_adapter
+        targetMethod: closeReadTrace
+      - stepNumber: 10
+        description: >-
+          Fingerprint everything the fingerprint and the build looked at, FIRST: the reads digest
+          the entry is to be held with
+        type: call
+        targetComponent: content_fingerprint
+        targetMethod: digestReads
+      - stepNumber: 11
+        description: >-
+          Then ask the trace whether anything the fingerprint or the build looked at moved since it
+          was first looked at: a write landing after the fingerprint and before the compiler read
+          the file, or an edit undone during the build
+        type: call
+        targetComponent: files_adapter
+        targetMethod: movedSince
+      - stepNumber: 12
+        description: May the build be held?
+        type: branch
+        condition: the build ran no program a trace cannot see and nothing it looked at moved
+        onFalseStep: 14
+      - stepNumber: 13
+        description: Hold it with the fingerprint, the time it was built, its reads and their digest
         type: call
         targetComponent: code_model_cache
         targetMethod: put
-      - stepNumber: 7
-        description: Answer the new entry
+      - stepNumber: 14
+        label: built
+        description: >-
+          Answer the new entry (held or not: a build some input of which moved is answered once,
+          never held)
         type: return
         outcome: built
 status: complete
 createdAt: '2026-10-25T19:16:01.704Z'
-updatedAt: '2026-11-10T22:55:22.880Z'
+updatedAt: '2026-12-25T05:40:48.955Z'

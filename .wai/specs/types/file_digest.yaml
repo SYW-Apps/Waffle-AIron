@@ -2,8 +2,10 @@ kind: value-object
 id: file_digest
 name: FileDigest
 description: >-
-  One file's content digest, with the size and modification time it was taken at: while both still
-  match, the digest is the file's without reading it again.
+  One file's content digest, with the identity it was taken at (inode, size, modification and change
+  times): while all four still match, the digest is the file's without reading it again. The change
+  time moves on every write, so a rewrite that keeps the size and puts the modification time back is
+  read again.
 fields:
   - name: size
     type: int
@@ -17,7 +19,15 @@ fields:
     type: string
     description: The sha256 of the file's content, hex
     optional: false
+  - name: changedAt
+    type: float
+    description: The file's change time (milliseconds) when it was digested
+    optional: false
+  - name: inode
+    type: int
+    description: 'The file''s inode when it was digested: a file replaced by another under its path moves it'
+    optional: false
 methods: []
 sourcePath: src/core/content-fingerprint.ts
 createdAt: '2026-11-10T19:01:33.364Z'
-updatedAt: '2026-11-10T19:01:34.895Z'
+updatedAt: '2026-12-25T05:40:55.081Z'
