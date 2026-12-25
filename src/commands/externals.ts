@@ -1,4 +1,5 @@
 import chalk from 'chalk';
+import { ownGet } from '../utils/own.js';
 import { logger } from '../utils/logger.js';
 import { WaironError } from '../utils/errors.js';
 import { assertProjectInitialized } from '../config/paths.js';
@@ -178,7 +179,7 @@ function printListings(rows: ExternalListing[], stages: Record<string, string> =
   }
   for (const r of rows) {
     const kind = r.relation ? `${r.sourceKind} (${r.relation})` : r.sourceKind;
-    const stage = stages[r.alias] ?? r.lock?.stage;
+    const stage = ownGet(stages, r.alias) ?? r.lock?.stage;
     const source = stage !== undefined ? `${kind}, stage ${stage}` : kind;
     const tail = r.problem ? chalk.yellow(r.problem) : r.lock ? `pinned ${r.lock.digest.slice(0, 19)}…` : chalk.gray('not pinned');
     logger.info(`${chalk.cyan(r.alias)} → ${r.project}: ${source}, audience ${r.audience} — ${tail}`);

@@ -1,4 +1,5 @@
 import * as path from 'path';
+import { ownGet } from '../utils/own.js';
 import { typeDialectFor, type TypeDialect } from './type-dialects.js';
 
 // ---------------------------------------------------------------------------
@@ -1108,22 +1109,12 @@ export function factsFor(model: CodeModel, sourcePath: string): SourceFileFacts 
 }
 
 /**
- * Own-property record lookup. Callee, function and binding names include
- * things like "toString" and "constructor", which a bare index would resolve
- * to Object.prototype members (functions — not arrays, not records), so every
- * read of a name-keyed facts record goes through this.
- */
-export function ownEntry<T>(record: Readonly<Record<string, T>> | undefined, key: string): T | undefined {
-  return record && Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined;
-}
-
-/**
  * source_file_facts.importBindingOf — the runtime import binding a file makes
  * under a local name, or undefined when the name is not an import of this
  * file (it is local, global, or bound type-only).
  */
 export function importBindingOf(facts: SourceFileFacts, name: string): ImportBindingFact | undefined {
-  return ownEntry(facts.importBindings, name);
+  return ownGet(facts.importBindings, name);
 }
 
 /** The empty answer a name the file annotates with nothing gives. */
@@ -1136,7 +1127,7 @@ const NO_DECLARED_TYPES: string[] = [];
  * keeps an unresolvable field from becoming a guess.
  */
 export function fieldTypesOf(facts: SourceFileFacts, field: string): string[] {
-  return ownEntry(facts.fieldTypes, field) ?? NO_DECLARED_TYPES;
+  return ownGet(facts.fieldTypes, field) ?? NO_DECLARED_TYPES;
 }
 
 /**
@@ -1147,7 +1138,7 @@ export function fieldTypesOf(facts: SourceFileFacts, field: string): string[] {
  * field.
  */
 export function localTypesOf(facts: SourceFileFacts, name: string): string[] {
-  return ownEntry(facts.localTypes, name) ?? NO_DECLARED_TYPES;
+  return ownGet(facts.localTypes, name) ?? NO_DECLARED_TYPES;
 }
 
 /**
@@ -1158,7 +1149,7 @@ export function localTypesOf(facts: SourceFileFacts, name: string): string[] {
  * chain from becoming a guess.
  */
 export function memberTypesOf(facts: SourceFileFacts, shape: string, property: string): string[] {
-  return ownEntry(facts.memberTypes, `${shape}.${property}`) ?? NO_DECLARED_TYPES;
+  return ownGet(facts.memberTypes, `${shape}.${property}`) ?? NO_DECLARED_TYPES;
 }
 
 /**
@@ -1167,7 +1158,7 @@ export function memberTypesOf(facts: SourceFileFacts, shape: string, property: s
  * side names no single type.
  */
 export function aliasTargetOf(facts: SourceFileFacts, name: string): string | undefined {
-  return ownEntry(facts.aliasTargets, name);
+  return ownGet(facts.aliasTargets, name);
 }
 
 /**
@@ -1177,7 +1168,7 @@ export function aliasTargetOf(facts: SourceFileFacts, name: string): string | un
  * name, which leaves the name local, global or ambient.
  */
 export function typeBindingOf(facts: SourceFileFacts, name: string): string | undefined {
-  return ownEntry(facts.typeOnlyBindings, name) ?? ownEntry(facts.importBindings, name)?.from;
+  return ownGet(facts.typeOnlyBindings, name) ?? ownGet(facts.importBindings, name)?.from;
 }
 
 /**
@@ -1187,7 +1178,7 @@ export function typeBindingOf(facts: SourceFileFacts, name: string): string | un
  * empty array is a body that calls nothing, undefined is nothing to read.
  */
 export function callSitesOf(facts: SourceFileFacts, fn: string): CallSiteFact[] | undefined {
-  return ownEntry(facts.functionCallSites, fn);
+  return ownGet(facts.functionCallSites, fn);
 }
 
 /** The bodies one name resolved to, and an identity a walk can de-duplicate on. */
@@ -1227,7 +1218,7 @@ export function bodySitesOf(
 ): ResolvedBody | undefined {
   const union = callSitesOf(facts, fn);
   if (!union) return undefined;
-  const bodies = ownEntry(facts.functionBodies, fn);
+  const bodies = ownGet(facts.functionBodies, fn);
   if (!bodies?.length) return { key: `*${fn}`, sites: union };
   const sitesOf = (picked: FunctionBodyFact[]): CallSiteFact[] => picked.flatMap(b => b.sites);
   if (container !== undefined) {
@@ -1317,7 +1308,7 @@ export function dialectOf(facts: SourceFileFacts): TypeDialect | null {
  * `fn().method()` receiver keeps when the code does not say what fn returns.
  */
 export function returnTypeOf(facts: SourceFileFacts, fn: string): string | undefined {
-  return ownEntry(facts.returnTypes, fn);
+  return ownGet(facts.returnTypes, fn);
 }
 
 /**
@@ -1340,7 +1331,7 @@ export function resolveImport(
   // A Rust binding the module resolver settled is the file it lands in, already; one it did not stays a path no file is.
   if (/\.rs$/.test(fromFile)) return knownPaths.has(specifier) ? specifier : undefined;
   if (!specifier.startsWith('.')) {
-    const mapped = ownEntry(packages, specifier);
+    const mapped = ownGet(packages, specifier);
     return mapped !== undefined && knownPaths.has(mapped) ? mapped : undefined;
   }
   const joined = pathKey(path.posix.normalize(path.posix.join(path.posix.dirname(fromFile), specifier)));

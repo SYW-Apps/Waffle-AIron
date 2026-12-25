@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { defineRuleFixture, runRuleFixture } from '../rules-matrix/harness.js';
-import { ownEntry } from '../../src/models/code-model.js';
+import { ownGet } from '../../src/utils/own.js';
 import colocationFixtures from '../rules-matrix/families/conformance-colocation.fixtures.js';
 
 // The code model keys a file's facts by function name in plain objects, so a
@@ -72,11 +72,11 @@ describe('COLOCATION_OUTGROWN with an unrealized second method named like a prot
 });
 
 describe('rules over functions named like prototype members', () => {
-  it('ownEntry answers only own entries', () => {
+  it('ownGet answers only own entries', () => {
     const record: Record<string, number[]> = { planRoute: [1] };
-    expect(ownEntry(record, 'planRoute')).toEqual([1]);
-    for (const name of ['constructor', 'toString', 'hasOwnProperty', '__proto__']) expect(ownEntry(record, name)).toBeUndefined();
-    expect(ownEntry({ constructor: [2] } as Record<string, number[]>, 'constructor')).toEqual([2]);
+    expect(ownGet(record, 'planRoute')).toEqual([1]);
+    for (const name of ['constructor', 'toString', 'hasOwnProperty', '__proto__']) expect(ownGet(record, name)).toBeUndefined();
+    expect(ownGet({ constructor: [2] } as Record<string, number[]>, 'constructor')).toEqual([2]);
   });
 
   it('validates a pure planner with a class constructor holding calls and functions named toString and hasOwnProperty', () => {

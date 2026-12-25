@@ -1,5 +1,5 @@
 import * as path from 'path';
-import { ownEntry } from '../models/code-model.js';
+import { ownGet } from '../utils/own.js';
 import { files } from '../io/index.js';
 import type { PracticeSelection } from '../models/project.js';
 import type { LoadedPractice } from './extensions.js';
@@ -280,9 +280,9 @@ export function fillSlots(
   const layers: [string, readonly string[] | undefined][] = [
     ['family', selection?.family],
     ['project', selection?.use],
-    [`subsystem:${scope.subsystem}`, scope.subsystem ? ownEntry(selection?.subsystems, scope.subsystem) : undefined],
-    [`component:${scope.component}`, scope.component ? ownEntry(selection?.components, scope.component) : undefined],
-    [`role:${scope.role}`, scope.role ? ownEntry(selection?.roles, scope.role) : undefined],
+    [`subsystem:${scope.subsystem}`, scope.subsystem ? ownGet(selection?.subsystems, scope.subsystem) : undefined],
+    [`component:${scope.component}`, scope.component ? ownGet(selection?.components, scope.component) : undefined],
+    [`role:${scope.role}`, scope.role ? ownGet(selection?.roles, scope.role) : undefined],
     ['session', scope.session],
   ];
   const inForce: { id: string; scope: string }[] = [];

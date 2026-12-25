@@ -74,7 +74,7 @@ import {
 import { fromOpenApi, isOpenApiDocument, toOpenApiSet, type OpenApiRenderContext } from './openapi.js';
 // design_exporter: the design export's projector, beside the snapshot's.
 import { exportDesign as projectDesign } from './design-export.js';
-import { ownGet } from '../utils/own.js';
+import { dict, ownGet, ownHas } from '../utils/own.js';
 // surface_projector: the module split out of this file.
 import { projectOwnSurface } from './surface-projector.js';
 import { boundProjectId, lastSegment } from './surfaces-shared.js';
@@ -148,7 +148,8 @@ export function unrecordedUses(): Record<string, string[]> {
     const carriesName = (name: string): boolean => snapshot.interfaces.some((e) => e.id === name) || (snapshot.exportedTypes ?? []).some((t) => t.id === name);
     const missing = new Set<string>();
     for (const use of usage?.used ?? []) {
-      const recorded = locked[use.publicName];
+      // Own entries only: a public name or member like toString or valueOf is an ordinary name.
+      const recorded = ownGet(locked, use.publicName);
       // A name recorded with no members covers the whole name, as the live comparison reads it.
       if (recorded !== undefined && Object.keys(recorded).length === 0) continue;
       if (use.members.length === 0) {
@@ -156,7 +157,7 @@ export function unrecordedUses(): Record<string, string[]> {
         continue;
       }
       for (const member of use.members) {
-        if (recorded !== undefined && member in recorded) continue;
+        if (ownHas(recorded, member)) continue;
         if (memberDigest(snapshot, use.publicName, member) === null) continue;
         missing.add(member === 'type' ? use.publicName : `${use.publicName}.${member}`);
       }
@@ -624,11 +625,11 @@ function readFailure(e: unknown): string {
  * answers a pin — the CLI line and the MCP answer alike — names it.
  */
 function usedDigests(usage: ExportUsage | undefined, snapshot: SurfaceSnapshot, alias: string): { used: Record<string, Record<string, string>>; missing: string[]; uncarried: CrossProjectReference[] } {
-  const used: Record<string, Record<string, string>> = {};
+  const used: Record<string, Record<string, string>> = dict();
   const missing: string[] = [];
   const uncarried: CrossProjectReference[] = [];
   for (const use of usage?.used ?? []) {
-    const members: Record<string, string> = {};
+    const members: Record<string, string> = dict();
     for (const member of use.members) {
       const digest = memberDigest(snapshot, use.publicName, member);
       if (digest !== null) {
@@ -703,7 +704,7 @@ function goneSincePin(binding: ExternalBinding, snapshot: SurfaceSnapshot, previ
   const { missing } = usedDigests(binding.usage, snapshot, binding.external.alias);
   const recorded = missing.filter((used) => {
     const at = used.lastIndexOf('.');
-    return ownGet(previous.used ?? {}, used.slice(0, at))?.[used.slice(at + 1)] !== undefined;
+    return ownHas(ownGet(previous.used ?? {}, used.slice(0, at)), used.slice(at + 1));
   });
   if (recorded.length === 0) return [];
   const narrower = binding.external.audience !== 'project' ? narrowerExports(binding.external, recorded, snapshot) : [];
@@ -1346,7 +1347,8 @@ function compareUses(entry: ExternalLockEntry | undefined, usage: ExportUsage | 
     return { publicName, ...(member !== undefined ? { member } : {}), state: 'unlocked', detail: entry === undefined ? 'used, and present in the live producer, but never pinned — pin it (`wairon externals pin`) to record what it is judged against' : 'used now, but not in the lock — re-pin' };
   };
   for (const use of usage?.used ?? []) {
-    if (!Object.prototype.hasOwnProperty.call(locked, use.publicName)) {
+    const recorded = ownGet(locked, use.publicName);
+    if (recorded === undefined) {
       const each = use.members.map((m) => unlocked(use.publicName, m));
       const gone = each.filter((u) => u.state !== 'unlocked');
       // Named member by member, as `wairon lock` names what it refuses; a bare
@@ -1356,7 +1358,7 @@ function compareUses(entry: ExternalLockEntry | undefined, usage: ExportUsage | 
       continue;
     }
     for (const member of use.members) {
-      if (!(member in locked[use.publicName])) uses.push(unlocked(use.publicName, member));
+      if (!ownHas(recorded, member)) uses.push(unlocked(use.publicName, member));
     }
   }
   // A reference that bound to no public name: one whose name the live table

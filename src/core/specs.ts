@@ -1,5 +1,4 @@
 import { files as ioFiles, gitHead } from '../io/index.js';
-import { ownEntry } from '../models/code-model.js';
 import * as path from 'path';
 import { z } from 'zod';
 import type { WaiPaths } from '../config/paths.js';
@@ -5352,7 +5351,7 @@ export class SpecWorkspace {
     const targetGroup = group || index.types.find((t) => t.id === id || t.id === plainId)?.group;
     if (targetGroup) {
       const { localId: plainGroup } = splitNamespace(targetGroup);
-      const groupPath = ownEntry(index.paths.group, targetGroup) || ownEntry(index.paths.group, plainGroup);
+      const groupPath = ownGet(index.paths.group, targetGroup) || ownGet(index.paths.group, plainGroup);
       if (groupPath) {
         const localId = id.split('::').pop()!;
         return path.join(path.dirname(groupPath), `${localId}.yaml`);
@@ -8677,7 +8676,7 @@ export class SpecWorkspace {
     for (const name of citedByMoved) {
       if (!sourceDeclares.has(name) || citedByKept.has(name)) continue;
       const bound = sourceImpls
-        .filter((impl) => ownEntry(impl.settingBindings, name) !== undefined)
+        .filter((impl) => ownGet(impl.settingBindings, name) !== undefined)
         .map((impl) => `${impl.id} binds it to ${impl.settingBindings![name]}`);
       out.push(`"${from}" declares setting "${name}", which no method left on it cites once the move is done: it may become SETTING_UNUSED there — cite it or remove it${bound.length ? ` (${bound.join('; ')}, left in place)` : ''}`);
     }

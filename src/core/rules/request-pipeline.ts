@@ -1,5 +1,5 @@
 import type { ComponentSpec, PortalAuth, PortalGuard } from '../../models/index.js';
-import { ownEntry } from '../../models/code-model.js';
+import { ownGet } from '../../utils/own.js';
 import type { RuleContext } from './types.js';
 
 // ---------------------------------------------------------------------------
@@ -45,6 +45,6 @@ export function verbSecurityOf(
   const resolved = ctx.resolveSurfaceRef(component, fromSubsystem);
   if (resolved.kind !== 'resolved') return null;
   const entry = resolved.entry;
-  const perVerb = ownEntry(entry.verbSecurity, method);
+  const perVerb = ownGet(entry.verbSecurity, method);
   return perVerb !== undefined ? perVerb : entry.auth ? [entry.auth] : [];
 }
