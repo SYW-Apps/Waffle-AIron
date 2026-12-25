@@ -4,8 +4,17 @@ description: >-
   The owner's gate and the as-complete gate, each answered from an earlier run with the same options
   while everything that run read still has the content it read: the project's and each declared
   member's .wai/ files, the source files the code model reads, and every other file and folder the
-  run looked at (traced), absences included. A run that started a program no trace sees, or whose
-  inputs moved while it ran, is answered but never remembered.
+  run looked at (traced), absences included. The guarantee: a run is remembered only when every file
+  and folder it or its fingerprints looked at kept, from the moment it was first looked at until
+  after every digest the entry carries was taken, the identity it had then (its inode, size,
+  modification and change times, or its absence; a folder by its entries). Since every write moves
+  an identity, a write undone included, the entry's fingerprints then name exactly the content the
+  run read, and an edit A -> B -> A is remembered only when no read saw B. A read outside the files
+  adapter (a source file the code model parses with its own reader) is held to the identity the code
+  fingerprint noted for that file before the run. A remembered answer is given only while the tree,
+  code and traced-inputs fingerprints all equal those of the content now; a file whose content
+  changed while its size and modification time did not is compared by its held digest, as with the
+  code model cache.
 component: validation_memo
 methods:
   - name: validateProject
@@ -15,20 +24,19 @@ methods:
       project and each declared member, .wai/.local left out), the code fingerprint (the source
       files the code model reads, the binding modules and the loaded packs) and the fingerprint of
       everything else the run looked at all equal what they are now, by content; otherwise a fresh
-      run, remembered in memory and in the result file only when nothing it was answered from moved
-      while it ran and it started no program a trace cannot see. The answer is a copy, so a caller
-      changing it never changes what is remembered. A file whose content changed while its size and
-      modification time did not is compared by its held digest, as with the code model cache.
+      run, remembered in memory and in the result file only under the interface's guarantee (nothing
+      it or its fingerprints looked at changed identity before its digests were all taken) and only
+      when it started no program a trace cannot see. The answer is a copy, so a caller changing it
+      never changes what is remembered.
     signatureFrom: spec_validator.validateProject
   - name: validateAsComplete
     description: >-
       The as-complete gate (spec_validator.validateAsComplete) for the bound project, remembered
-      like validateProject: the remembered result of an earlier as-complete run with the same
-      options while the tree, code and traced-inputs fingerprints all equal what they are now, by
-      content; otherwise a fresh run, remembered only when nothing it was answered from moved while
-      it ran. An as-complete run and an owner's-gate run are remembered apart, never answered for
-      each other. The answer is a copy.
+      like validateProject and under the same guarantee: the remembered result of an earlier
+      as-complete run with the same options while the tree, code and traced-inputs fingerprints all
+      equal what they are now, by content; otherwise a fresh run. An as-complete run and an
+      owner's-gate run are remembered apart, never answered for each other. The answer is a copy.
     signatureFrom: spec_validator.validateAsComplete
 status: complete
 createdAt: '2026-11-07T15:06:32.115Z'
-updatedAt: '2026-12-25T00:38:13.723Z'
+updatedAt: '2026-12-25T02:52:34.172Z'

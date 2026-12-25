@@ -9,9 +9,10 @@ description: >-
   the run itself looked at — each file and folder it read or listed and each path it found absent,
   wherever it lies (a specs folder outside .wai, a shared catalogue, a part's or a git member's
   folder, a checkout's refs), traced through the files adapter, with the spec scan's own inputs. A
-  run that started a program whose reads no trace sees is answered but never remembered. It looks in
-  this process's memory first, then in the result file a process before it left on disk, and
-  otherwise runs the gate and remembers the result in both, each gate under its own key.
+  fresh run is remembered only when nothing it or its fingerprints looked at changed identity before
+  every fingerprint it is remembered under was taken, and it started no program a trace cannot see.
+  It looks in this process's memory first, then in the result file a process before it left on disk,
+  and otherwise runs the gate and remembers the result in both, each gate under its own key.
 subsystem: sdd_validator
 group: val_memo_thread
 componentType: Orchestrator
@@ -26,4 +27,4 @@ dependsOn:
   - validation_result_file
 status: complete
 createdAt: '2026-11-07T15:06:17.840Z'
-updatedAt: '2026-12-24T19:39:48.029Z'
+updatedAt: '2026-12-25T02:44:02.529Z'
