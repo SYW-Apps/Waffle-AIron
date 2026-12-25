@@ -130,6 +130,28 @@ methods:
     returns: async void
     params: []
     effect: lifecycle
+  - name: resume
+    description: >-
+      Open the rest of a session that lost the shared wairon on this process's stdio: the transport
+      primed with the journal's initialize request and initialized notification (the server's answer
+      to the initialize swallowed when the client already had one, delivered when it had not), and
+      the session opened on it as open does, its hello carrying the journal's practice entries so
+      its practice store starts from them.
+    signature: >-
+      resume(hello: shared_session_hello, journal: relay_journal, buildServer: mcp_server_factory):
+      async string
+    returns: async string
+    params:
+      - name: hello
+        type: shared_session_hello
+        description: The session's hello, carrying the journal's practice entries
+      - name: journal
+        type: relay_journal
+        description: The session's journal, holding its initialization
+      - name: buildServer
+        type: mcp_server_factory
+        description: How the session's server is built
+    effect: lifecycle
 status: complete
 createdAt: '2026-12-25T19:31:40.294Z'
-updatedAt: '2026-12-25T21:11:54.193Z'
+updatedAt: '2026-12-25T21:21:33.243Z'

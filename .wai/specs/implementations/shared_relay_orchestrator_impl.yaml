@@ -2,14 +2,14 @@ id: shared_relay_orchestrator_impl
 name: Shared Relay Orchestrator Implementation
 description: >-
   The relay's workflow; the one place WAIRON_MCP_SHARED is read. src/mcp/shared/relay.ts and the
-  modules it imports (src/mcp/shared/server-adapter.ts, src/mcp/shared/types.ts and the io
-  adapters), with src/mcp/shared/serve-stdio.ts as their entry, form the relay's own small module
-  set, built as its own tsup entry (dist/cli/relay.js): they import nothing of the MCP server, the
-  core or the validator. The thin dispatcher dist/cli/index.js loads only that entry for `wairon mcp
-  serve` in shared mode; buildServer loads the full bundle (dist/cli/main.js) at run time, never
-  bundled into the relay entry, so the full server loads only when the session is served here (the
-  fallback). A test measures a relay's resident memory and holds it under 60 MB. The journal lives
-  in this one call, handed to each pump and answered back by it.
+  modules it imports (src/mcp/shared/server-adapter.ts, src/mcp/shared/types.ts and the
+  node-built-in mechanics of the io and build adapters), with src/mcp/shared/serve-stdio.ts as their
+  entry, are the relay's own bundle (dist/cli/relay.js): they import nothing of the MCP server, the
+  session supervision, the core or the validator, statically or dynamically (with tsup's cjs output
+  and splitting off, a dynamic import is inlined into the bundle). The relay never builds or serves
+  a session: it answers serve_here with the journal, and its caller serves the session here through
+  the full bundle. A test measures a relay's resident memory and holds it under 60 MB. The journal
+  lives in this one call, handed to each pump and answered back by it.
 contract: ishared_relay_orchestrator
 sourcePath: src/mcp/shared/relay.ts
 settingBindings:
@@ -21,7 +21,7 @@ methods:
         description: Is shared mode on?
         type: branch
         condition: shared mode is on
-        onFalseStep: 25
+        onFalseStep: 22
         settings:
           - sharedMode
       - stepNumber: 2
@@ -36,7 +36,7 @@ methods:
         type: local
       - stepNumber: 4
         label: reach
-        description: Relay the session until it ends or falls back to this process
+        description: Relay the session until it ends or is handed back to the caller
         type: loop
         condition: the session is being relayed
         loopKind: while
@@ -58,17 +58,18 @@ methods:
             step: 7
           - value: unreachable
             step: 13
+          - value: unproven
+            step: 18
           - value: impostor
             step: 20
           - value: refused
             step: 20
-          - value: unproven
-            step: 18
       - stepNumber: 7
         label: relay
         description: >-
           Write on stderr the shared wairon's process id, its log file and the session's binding
-          announcement from the admission; clear the start tried
+          announcement from the admission; clear the start tried and the failed-proof note, so a
+          later failed proof is a first one again
         type: local
       - stepNumber: 8
         description: >-
@@ -155,37 +156,18 @@ methods:
           this relay's own (so no shared wairon is started from it)
         type: local
       - stepNumber: 21
-        description: 'Was the session lost mid-way: does the journal hold its initialize?'
-        type: branch
-        condition: the journal holds an initialize request
-        onFalseStep: 25
-      - stepNumber: 22
         description: >-
-          Take this process's stdio as the session's transport, primed with the journal's
-          initialization
-        type: call
-        targetComponent: shared_server_adapter
-        targetMethod: resumeHere
-      - stepNumber: 23
-        title: The rest of the session, here, with its practices
-        description: >-
-          Serve the rest of the session in this process: open it with the hello carrying the
-          journal's practice entries, so its practice store starts from them, the server built by
-          buildServer
-        type: call
-        targetComponent: mcp_session_supervisor
-        targetMethod: open
-      - stepNumber: 24
-        description: Served
+          Hand the session back with its journal: empty when nothing was relayed yet, holding the
+          session's initialization and practice entries when it was lost mid-way
         type: return
-        outcome: relayed
-      - stepNumber: 25
+        outcome: serve_here
+      - stepNumber: 22
         label: fresh
         description: >-
-          Shared mode is off, or nothing was relayed yet: the caller serves the session here, as
-          before
+          Shared mode is off: hand the session back at once with an empty journal, so the caller
+          serves it exactly as today
         type: return
         outcome: serve_here
 status: complete
 createdAt: '2026-12-25T19:33:01.644Z'
-updatedAt: '2026-12-25T21:10:02.077Z'
+updatedAt: '2026-12-25T21:21:23.676Z'

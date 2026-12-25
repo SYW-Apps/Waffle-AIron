@@ -216,9 +216,10 @@ methods:
       and the announcement `project <id> at <root>` with how it resolved is still written on stderr
       per session (the shared wairon's log for a relayed one, and the relay's own stderr from the
       admission), never on stdout, which is the JSON-RPC channel. A relaying process sets no
-      process-wide project root. In shared mode the thin dispatcher (dist/cli/index.js, from
-      src/cli/dispatch.ts) loads only the relay entry, so this module and the CLI program are never
-      loaded; this method is the route when the full bundle runs. Runs until the transport closes.
+      process-wide project root. The thin dispatcher (dist/cli/index.js, from src/cli/dispatch.ts)
+      loads the relay bundle for every `wairon mcp serve`, whatever shared mode is, so this module
+      and the CLI program are not loaded for it; this method is the modelled route of that command,
+      whose links only forward. Runs until the transport closes.
     calls:
       - mcp_hosting_portal.serveStdio
     symbol: runMcpServe
@@ -264,4 +265,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-08-12T18:43:49.494Z'
-updatedAt: '2026-12-25T21:09:52.129Z'
+updatedAt: '2026-12-25T21:22:55.555Z'

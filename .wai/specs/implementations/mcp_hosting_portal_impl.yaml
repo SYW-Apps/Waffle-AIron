@@ -3,20 +3,26 @@ name: MCP Hosting Portal Implementation
 description: >-
   Realized inside src/mcp/server.ts, but for serveStdio: createMcpServer composes the MCP server
   supervisor's bare server with the MCP Portal's mount (its resource handlers and prompts), and for
-  a hosted caller advertises the hosted data-plane tools; serveStdio (startMcpServer) and
-  serveShared hand their sessions to the session supervision, passing createMcpServer as the way
-  each session's server is built. serveStdio lives in src/mcp/shared/serve-stdio.ts, the entry of
-  the relay's small module set. This changes the build layout: tsup.config.ts (planned change)
-  builds three entries where there was one CLI entry: the relay entry (src/mcp/shared/serve-stdio.ts
-  to dist/cli/relay.js, planned), the full bundle (src/cli/index.ts to dist/cli/main.js, which runs
-  nothing when it is loaded and exports its run entry and createMcpServer), and a thin dispatcher
-  (src/cli/dispatch.ts, planned, to dist/cli/index.js, the file package.json's bin already names).
-  The dispatcher loads only the relay entry for `wairon mcp serve` with shared mode on
-  (WAIRON_MCP_SHARED=1), and the full bundle otherwise; the relay entry reaches createMcpServer for
-  a session served here (its fallback) by loading the full bundle at run time, never bundled into
-  it, so a relayed session never loads the full server. package.json's pkg scripts (planned change)
-  list dist/cli/relay.js and dist/cli/main.js beside the validation runner, so the packaged
-  executable holds both. The dispatch takes the same route the modelled chain (cli_portal.mcpServe,
+  a hosted caller advertises the hosted data-plane tools; serveHere and serveShared hand their
+  sessions to the session supervision, passing createMcpServer as the way each session's server is
+  built. serveStdio lives in src/mcp/shared/serve-stdio.ts, the entry of the relay's bundle. This
+  changes the build layout: tsup.config.ts (planned change) builds three entries where there was one
+  CLI entry: the relay bundle (src/mcp/shared/serve-stdio.ts to dist/cli/relay.js, planned: the
+  relay orchestrator and the node-built-in mechanics of the shared server, io and build adapters,
+  and nothing of the session supervision, the MCP server or the core, statically or dynamically,
+  since tsup's cjs output with splitting off inlines a dynamic import), the full bundle
+  (src/cli/index.ts to dist/cli/main.js, which runs nothing when it is loaded and exports its CLI
+  run entry and serveHere), and a thin dispatcher (src/cli/dispatch.ts, planned, to
+  dist/cli/index.js, the file package.json's bin already names). The dispatcher never reads
+  WAIRON_MCP_SHARED: it loads relay.js for every `wairon mcp serve`, and main.js for every other
+  command (`wairon mcp shared` among them). relay.js reaches main.js only at run time, by a require
+  of the built file's path resolved next to the dispatcher, which the bundler leaves unresolved;
+  with shared mode off that is at once, so the session is served exactly as today. package.json's
+  pkg configuration (planned change) lists dist/cli/relay.js and dist/cli/main.js as scripts beside
+  the validation runner, so the packaged executable holds both where the run-time require resolves
+  them; the implementer verifies the require on the packaged binary. The build identity both sides
+  stamp is the dispatcher (dist/cli/index.js; the executable in a packaged build), never relay.js or
+  main.js. The dispatch takes the same route the modelled chain (cli_portal.mcpServe,
   cli_runner.runMcpServe, cli_mcp_adapter.serveMcpStdio) takes, whose links only forward.
 contract: imcp_hosting_portal
 sourcePath: src/mcp/server.ts
@@ -87,10 +93,10 @@ methods:
           process whoever serves it; no practice entries yet
         type: local
       - stepNumber: 2
-        title: Shared wairon first, when shared mode is on
+        title: The relay decides first
         description: >-
-          Relay the session to the shared wairon when shared mode is on, handing createMcpServer for
-          a remainder served here
+          Hand the session to the relay, which relays it to the shared wairon when shared mode is on
+          and otherwise answers at once
         type: call
         targetComponent: shared_relay_orchestrator
         targetMethod: serve
@@ -100,24 +106,21 @@ methods:
         condition: the relay answered relayed
         onFalseStep: 5
       - stepNumber: 4
-        description: 'Nothing more to do here: the relay or the session it opened runs until stdin closes'
+        description: 'Nothing more to do here: the AI tool ended the relayed session'
         type: return
         outcome: relayed
       - stepNumber: 5
         label: here
+        title: The full bundle, loaded only now
         description: >-
-          Serve it in this process as before: connect a stdio transport (stdout is the JSON-RPC
-          channel from here on)
-        type: local
-      - stepNumber: 6
-        description: >-
-          Open the one session of this process on it, with createMcpServer as the way its server is
-          built
+          Load the full bundle at run time (a require of dist/cli/main.js resolved next to the
+          dispatcher) and serve the session here through its serveHere entry, with the hello
+          carrying the journal's practice entries and the journal the relay answered
         type: call
-        targetComponent: mcp_session_supervisor
-        targetMethod: open
-      - stepNumber: 7
-        description: The session runs until the process is ended
+        targetComponent: mcp_hosting_portal
+        targetMethod: serveHere
+      - stepNumber: 6
+        description: The session runs until its transport closes
         type: return
         outcome: serving
     symbol: startMcpServer
@@ -132,6 +135,41 @@ methods:
         targetMethod: serveShared
       - stepNumber: 2
         description: The listener runs until the idle period ends the process
+        type: return
+        outcome: serving
+  - name: serveHere
+    narrative:
+      - stepNumber: 1
+        description: Does the journal hold the initialization of a session that lost the shared wairon?
+        type: branch
+        condition: the journal holds an initialize request
+        onFalseStep: 4
+      - stepNumber: 2
+        description: >-
+          Resume the rest of the session on the primed stdio transport, seeded with the journal's
+          practice entries, with createMcpServer as the way its server is built
+        type: call
+        targetComponent: mcp_session_supervisor
+        targetMethod: resume
+      - stepNumber: 3
+        description: The session runs until its transport closes
+        type: return
+        outcome: serving
+      - stepNumber: 4
+        label: today
+        description: >-
+          Serve it as before the shared wairon: connect a stdio transport (stdout is the JSON-RPC
+          channel from here on)
+        type: local
+      - stepNumber: 5
+        description: >-
+          Open the one session of this process on it, with createMcpServer as the way its server is
+          built
+        type: call
+        targetComponent: mcp_session_supervisor
+        targetMethod: open
+      - stepNumber: 6
+        description: The session runs until its transport closes
         type: return
         outcome: serving
 lint:
@@ -158,4 +196,4 @@ lint:
           which is defined at :2167 and installs the resources handlers on the server it is handed.
 status: complete
 createdAt: '2026-10-06T19:01:08.253Z'
-updatedAt: '2026-12-25T21:09:46.412Z'
+updatedAt: '2026-12-25T21:22:08.565Z'

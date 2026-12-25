@@ -291,6 +291,27 @@ methods:
         description: 'A session arrived meanwhile: keep running'
         type: return
         outcome: kept
+  - name: resume
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Take this process's stdio as the session's transport, primed with the journal's
+          initialization
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: resumeHere
+      - stepNumber: 2
+        title: The rest of the session, here, with its practices
+        description: >-
+          Open the session on that transport, its hello carrying the journal's practice entries, the
+          server built by buildServer
+        type: call
+        targetComponent: mcp_session_supervisor
+        targetMethod: open
+      - stepNumber: 3
+        description: Answer the session's announcement
+        type: return
+        outcome: open
 status: complete
 createdAt: '2026-12-25T19:32:50.344Z'
-updatedAt: '2026-12-25T21:11:26.483Z'
+updatedAt: '2026-12-25T21:21:38.640Z'

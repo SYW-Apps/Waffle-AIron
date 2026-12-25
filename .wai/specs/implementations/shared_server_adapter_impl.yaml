@@ -14,15 +14,19 @@ methods:
     narrative:
       - stepNumber: 1
         title: The build half of the key
-        description: 'Stamp this process''s own build: its entry file, or the executable in a packaged build'
+        description: >-
+          Stamp the dispatcher this process was started through (process.argv[1], dist/cli/index.js;
+          the executable in a packaged build), never relay.js or main.js nor this module's own file:
+          a relay and the shared process it starts, which the relay launches through that same
+          dispatcher, stamp the same file
         type: call
         targetComponent: mcp_build_adapter
         targetMethod: captureBuildStamp
       - stepNumber: 2
         description: >-
-          Hash the stamp (path, size, modification time) with every environment variable except the
-          deny-listed ones (exact names and the CLAUDE_CODE_*, GEMINI_CLI_IDE_* and VSCODE_*IPC*
-          patterns), sorted by name, NODE_OPTIONS taken without the --max-old-space-size flag
+          Hash the stamp (path, size, modification time) with every environment variable except
+          those the contract's deny-list names (its one constant in this file, exact names and
+          patterns alike), sorted by name, NODE_OPTIONS taken without the --max-old-space-size flag
           WAIRON_SHARED_HEAP_MB names when that is set; keep the dropped names; take a short prefix
           of the hash as the key
         type: local
@@ -141,13 +145,14 @@ methods:
         targetMethod: removeFileIfPresent
       - stepNumber: 13
         description: >-
-          Start this same build detached with the hidden `wairon mcp shared` command and no V8 flag
-          on its command line, its environment this process's plus NODE_OPTIONS extended with
-          --max-old-space-size=<n> (a quarter of the machine's memory, at least 4096 and at most
-          8192 MB), WAIRON_SHARED_HEAP_MB=<n> and WAIRON_SHARED_ATTEMPT=<this attempt's id>, so it
-          outlives this relay and computes the same endpoint; it makes the run folder its working
-          folder itself. The packaged executable ignores NODE_OPTIONS and runs at V8's default heap
-          limit (a known limit)
+          Start this same build detached through the dispatcher this relay was started through (node
+          with dist/cli/index.js, or the packaged executable) with the hidden `mcp shared` command
+          and no V8 flag on its command line, its environment this process's plus NODE_OPTIONS
+          extended with --max-old-space-size=<n> (a quarter of the machine's memory, at least 4096
+          and at most 8192 MB), WAIRON_SHARED_HEAP_MB=<n> and WAIRON_SHARED_ATTEMPT=<this attempt's
+          id>, so it outlives this relay and stamps and computes the same endpoint; it makes the run
+          folder its working folder itself. The packaged executable ignores NODE_OPTIONS and runs at
+          V8's default heap limit (a known limit)
         type: call
         targetComponent: process_adapter
         targetMethod: startChecked
@@ -479,4 +484,4 @@ methods:
         outcome: right or wrong
 status: complete
 createdAt: '2026-12-25T19:32:17.654Z'
-updatedAt: '2026-12-25T21:09:06.110Z'
+updatedAt: '2026-12-25T21:22:19.707Z'

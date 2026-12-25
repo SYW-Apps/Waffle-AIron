@@ -5,23 +5,24 @@ description: >-
   shared wairon when shared mode is on — reaching it, starting it when nothing listens, relaying the
   session to it, and when it is lost mid-session (ended, crashed, out of memory) answering the
   requests it left in flight, starting a new one and replaying the session's initialization to it —
-  or in this process when shared mode is off, when the build on disk is no longer the relay's own,
-  when what listens fails the token proof, when the shared wairon refuses the session, or when it
-  cannot be started or reached within the bound, saying which once on stderr. A session lost mid-way
-  that cannot be relayed again is served on in this process, initialized as the client believes it
-  is and seeded with the session's practice entries. The relay keeps the session's journal (its
-  session id, practice entries, initialization and requests in flight) across connections. Shared
-  mode is one setting, read here and nowhere else: on only when WAIRON_MCP_SHARED=1 in this phase.
-  The relay runs from a small module set of its own (this orchestrator, the shared server adapter
-  and the adapters they use), which the CLI entry dispatches to for `wairon mcp serve` in shared
-  mode before loading the rest of the CLI; the full MCP server is loaded only when the session is
-  served here. Target: a relay's resident memory under 60 MB.
+  or here, by its caller, when shared mode is off, when the build on disk is no longer the relay's
+  own, when what listens fails the token proof, when the shared wairon refuses the session, or when
+  it cannot be started or reached within the bound, saying which once on stderr. A session lost
+  mid-way that cannot be relayed again is handed back with its journal, so the caller serves the
+  rest here, initialized as the client believes it is and seeded with the session's practice
+  entries. The relay keeps the session's journal (its session id, practice entries, initialization
+  and requests in flight) across connections. Shared mode is one setting, read here and nowhere
+  else: on only when WAIRON_MCP_SHARED=1 in this phase. The relay runs from a small bundle of its
+  own (dist/cli/relay.js: this orchestrator, the shared server adapter and the node-built-in
+  mechanics of the adapters they use), which the CLI's thin dispatcher loads for every `wairon mcp
+  serve`; it never builds or serves a session, so it holds nothing of the MCP server, the session
+  supervision or the core. Target: a relay's resident memory under 60 MB, and with shared mode off a
+  session served exactly as today.
 subsystem: sdd_mcp
 componentType: Orchestrator
 owns: []
 dependsOn:
   - shared_server_adapter
-  - mcp_session_supervisor
   - mcp_build_adapter
 settings:
   - name: sharedMode
@@ -41,4 +42,4 @@ settings:
       serves the session here; the same length as the shared server adapter's startBound
 status: complete
 createdAt: '2026-12-25T19:31:02.569Z'
-updatedAt: '2026-12-25T20:38:53.923Z'
+updatedAt: '2026-12-25T21:21:03.612Z'

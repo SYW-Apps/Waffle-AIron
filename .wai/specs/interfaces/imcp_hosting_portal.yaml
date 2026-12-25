@@ -58,14 +58,16 @@ methods:
       - imcp_portal.advertiseHostedTools
   - name: serveStdio
     description: >-
-      Serve this process's stdio session until the transport closes. With shared mode on, the
-      session is relayed to the one shared wairon of this build and environment (started when none
-      runs), and served here only when that cannot be started or reached within the bound, or for
-      the rest of a session that lost it. Otherwise, as before, it is served here: one session,
-      opened through the session supervision on the stdio transport, bound to the project its launch
-      folder and WAIRON_PROJECT_DIR resolve to, and re-scoped to the client's workspace roots (again
-      whenever the client reports they changed). Behaviour for the AI tool is the same either way;
-      the build-freshness guard judges the build of the process that serves the session.
+      Serve this process's stdio session until the transport closes. The relay decides first: with
+      shared mode on, the session is relayed to the one shared wairon of this build and environment
+      (started when none runs); otherwise, or when that cannot be started or reached within the
+      bound, or for the rest of a session that lost it, it is served here through serveHere with the
+      journal the relay answered. Served here with an empty journal it is exactly today's session:
+      one session, opened through the session supervision on the stdio transport, bound to the
+      project its launch folder and WAIRON_PROJECT_DIR resolve to, and re-scoped to the client's
+      workspace roots (again whenever the client reports they changed). Behaviour for the AI tool is
+      the same either way; the build-freshness guard judges the build of the process that serves the
+      session.
     signature: 'serveStdio(): async void'
     returns: async void
     params: []
@@ -77,6 +79,25 @@ methods:
     signature: 'serveShared(): async void'
     returns: async void
     params: []
+  - name: serveHere
+    description: >-
+      Serve a session in this process, the full bundle's run-time entry the relay's bundle reaches
+      it by: with an empty journal, open it through the session supervision on a stdio transport
+      exactly as serveStdio did before the shared wairon; with a journal holding the initialization
+      of a session that lost the shared wairon, resume it on the primed stdio transport, seeded with
+      the journal's practice entries. Either way its server is built by createMcpServer.
+    signature: 'serveHere(hello: shared_session_hello, journal: relay_journal): async void'
+    returns: async void
+    params:
+      - name: hello
+        type: shared_session_hello
+        description: The session's hello
+      - name: journal
+        type: relay_journal
+        description: >-
+          The journal the relay answered: empty, or holding a lost session's initialization and
+          practice entries
+    effect: lifecycle
 status: complete
 createdAt: '2026-10-06T19:01:08.252Z'
-updatedAt: '2026-12-25T19:33:18.675Z'
+updatedAt: '2026-12-25T21:21:44.143Z'

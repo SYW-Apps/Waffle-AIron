@@ -15,8 +15,10 @@ methods:
   - name: endpoint
     description: >-
       The endpoint of this build and environment, computed alike by every relay and by the shared
-      process. The key hashes this process's own build stamp (entry path, size, modification time;
-      the executable in a packaged build) and the WHOLE environment minus a deny-list of variables
+      process. The key hashes the build stamp (path, size, modification time) of the dispatcher this
+      process was started through — dist/cli/index.js, or the executable in a packaged build; never
+      relay.js or main.js, so a relay and the shared process it launches through that same
+      dispatcher stamp the same file — and the WHOLE environment minus a deny-list of variables
       known to differ per session, so an unlisted variable can only split sharing, never mix
       environments; the working folder is not in it. The deny-list's categories are an AI host's
       per-session ids, ports and folders, an editor's per-window IPC handles and debug endpoints, a
@@ -33,11 +35,12 @@ methods:
       WAIRON_SHARED_ATTEMPT; and NODE_OPTIONS is hashed without the --max-old-space-size flag
       WAIRON_SHARED_HEAP_MB names, when it is set. The implementer completes the list from the
       environments of two real sessions of each AI host, with a test showing that two sessions of
-      the same AI host get the same key, and one comparing sessions started from two editor windows.
-      Makes the user's run folder when absent (Windows: under %LOCALAPPDATA%; POSIX:
-      XDG_RUNTIME_DIR's wairon folder when set, else under the wairon home, mode 0700, this user as
-      owner) and logs on stderr the names the deny-list dropped. A reinstall changes the stamp, so
-      new relays get a new key and start a new shared wairon.
+      the same AI host get the same key, one comparing sessions started from two editor windows, and
+      one showing that a relay and the shared process it starts compute the same key. Makes the
+      user's run folder when absent (Windows: under %LOCALAPPDATA%; POSIX: XDG_RUNTIME_DIR's wairon
+      folder when set, else under the wairon home, mode 0700, this user as owner) and logs on stderr
+      the names the deny-list dropped. A reinstall changes the stamp, so new relays get a new key
+      and start a new shared wairon.
     signature: 'endpoint(): shared_endpoint'
     returns: shared_endpoint
     params: []
@@ -61,10 +64,11 @@ methods:
       exclusive-create file in the run folder recording this process's id and a fresh start attempt
       id; a lock older than startBound plus a 5 s margin is abandoned and taken over, and one whose
       process is no longer alive (process.kill(pid, 0)) is taken over sooner), remove this
-      endpoint's start-failure file of an earlier attempt, start this same build detached with the
-      hidden `wairon mcp shared` command, no V8 flag on its command line, and this process's
-      environment plus NODE_OPTIONS extended with --max-old-space-size=<n> (n a quarter of the
-      machine's memory, at least 4096 and at most 8192 MB), WAIRON_SHARED_HEAP_MB=<n> and
+      endpoint's start-failure file of an earlier attempt, start this same build detached through
+      the dispatcher this relay was started through (node with dist/cli/index.js, or the packaged
+      executable) with the hidden `mcp shared` command, no V8 flag on its command line, and this
+      process's environment plus NODE_OPTIONS extended with --max-old-space-size=<n> (n a quarter of
+      the machine's memory, at least 4096 and at most 8192 MB), WAIRON_SHARED_HEAP_MB=<n> and
       WAIRON_SHARED_ATTEMPT=<attempt id>; then wait up to startBound for the endpoint to accept. The
       node build takes the limit through NODE_OPTIONS; the packaged executable's node is built
       without NODE_OPTIONS support, so there the shared wairon runs at V8's default heap limit (a
@@ -260,4 +264,4 @@ methods:
     effect: none
 status: complete
 createdAt: '2026-12-25T19:31:23.285Z'
-updatedAt: '2026-12-25T21:08:10.509Z'
+updatedAt: '2026-12-25T21:22:41.560Z'
