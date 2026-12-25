@@ -33,28 +33,50 @@ methods:
           from its parent's root and memberPath
         type: local
       - stepNumber: 2
+        description: Did the caller pass the identity its page's review showed?
+        type: branch
+        condition: an expected identity is passed
+        onFalseStep: 6
+      - stepNumber: 3
+        description: Compute the bound tree's approval identity
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: computeApprovalId
+      - stepNumber: 4
+        description: Is it the identity the review showed?
+        type: branch
+        condition: the identity rendered `<algorithm>:<digest>` differs from the expected one
+        onFalseStep: 6
+      - stepNumber: 5
+        description: >-
+          Refuse, writing nothing: the design moved since the review was shown; the refusal names
+          the identity as it now stands
+        type: throw
+        error: REVIEW_STATE_MOVED — the design changed since the review was shown
+      - stepNumber: 6
+        label: validate
         description: Validate the bound tree as-complete
         type: call
         targetComponent: host_validator_adapter
         targetMethod: validateAsComplete
-      - stepNumber: 3
+      - stepNumber: 7
         description: >-
           Take the design half of the result (ValidationResult.designOnly), the half that may refuse
           a lock: code-conformance findings never refuse
         type: local
-      - stepNumber: 4
+      - stepNumber: 8
         description: Does the design half report errors?
         type: branch
         condition: the design half reports errors
-        onTrueStep: 5
-        onFalseStep: 6
-      - stepNumber: 5
+        onTrueStep: 9
+        onFalseStep: 10
+      - stepNumber: 9
         description: >-
           Refuse, naming the error count and each error's code with its message and spec; warnings
           do not refuse
         type: throw
         error: 'Cannot lock: the spec tree does not validate as-complete (<N> error(s): <codes>)'
-      - stepNumber: 6
+      - stepNumber: 10
         description: The tree would lock; return without writing
         type: return
         outcome: nothing
@@ -99,38 +121,120 @@ methods:
         targetComponent: hosted_lock
         targetMethod: identity
       - stepNumber: 2
-        description: >-
-          Read the approval settings hosted for the project: its override, the instance default or
-          the built-in default
-        type: call
-        targetComponent: approval_policy_orchestrator
-        targetMethod: settings
-      - stepNumber: 3
-        description: Resolve the project's own root, where the review is held
+        description: Resolve the project's own root, where the review and the record are held
         type: call
         targetComponent: project_repository
         targetMethod: existingRoot
+      - stepNumber: 3
+        description: >-
+          Read the record on file at the project's root: whether there is one, and whether it
+          certifies exactly the captured identity
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: approvalRecord
       - stepNumber: 4
+        description: >-
+          Does a record certifying the captured identity lack its publish? A git-backed lock records
+          its commitSha only once it pushed
+        type: branch
+        condition: the record on file certifies the captured identity and carries no commitSha
+        onTrueStep: 5
+        onFalseStep: 6
+      - stepNumber: 5
+        description: >-
+          Read the project's git backing at its repository root: on a git-backed project that record
+          was never published (its push failed), so it is never kept — the lock runs again and
+          publishes it; a project with no git backing publishes nothing, and the record counts as
+          published
+        type: call
+        targetComponent: host_git_adapter
+        targetMethod: status
+      - stepNumber: 6
+        description: >-
+          Was the project ever approved? Only a tree with no record on file can be one with nothing
+          to approve
+        type: branch
+        condition: no record is on file
+        onTrueStep: 7
+        onFalseStep: 10
+      - stepNumber: 7
+        description: Read whether the tree holds anything below its L0 to approve
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: holdsDesign
+      - stepNumber: 8
+        description: Nothing below the L0?
+        type: branch
+        condition: the tree holds the L0 and nothing below it
+        onTrueStep: 9
+        onFalseStep: 10
+      - stepNumber: 9
+        description: >-
+          Answer nothing to approve: no design to lock, so nothing is executed or written (the local
+          lock's rule)
+        type: return
+        outcome: nothing to approve
+      - stepNumber: 10
+        label: humanLock
+        description: >-
+          Is this a human approver's own lock? Their lock is their approval, as a local `wairon
+          lock` is: no settings or readiness are read
+        type: branch
+        condition: a human approver was passed
+        onTrueStep: 11
+        onFalseStep: 12
+      - stepNumber: 11
+        description: >-
+          Answer the captured identity with that human as approver — and, when the record on file
+          already certifies this identity, names that human and is published, that record to keep,
+          byte for byte (a new lockedAt would record no new approval); an unpublished one is locked
+          again, which publishes it
+        type: return
+        outcome: HostedLockApproval
+      - stepNumber: 12
+        description: >-
+          Read the approval settings in force for the project: on a hosting server its override, the
+          instance default or the built-in default; on the local development server the checkout's
+          own
+        type: call
+        targetComponent: approval_policy_orchestrator
+        targetMethod: settings
+      - stepNumber: 13
         description: >-
           Read the lock readiness of the captured identity under those settings: the session as
           given, the project's root, the settings passed in
         type: call
         targetComponent: host_core_adapter
         targetMethod: lockReadiness
-      - stepNumber: 5
+      - stepNumber: 14
+        description: >-
+          Not approved as the settings require, but the record on file certifies the captured
+          identity? It stands as its own approval
+        type: branch
+        condition: the readiness is not ready and the record on file certifies the captured identity
+        onTrueStep: 15
+        onFalseStep: 16
+      - stepNumber: 15
+        description: >-
+          Answer that record to keep, its approver carried, when it is published; an unpublished one
+          answers its approver instead, so the lock runs again and publishes it
+        type: return
+        outcome: HostedLockApproval
+      - stepNumber: 16
         description: Is the design approved as the settings require?
         type: branch
         condition: the readiness is not ready
-        onTrueStep: 6
-        onFalseStep: 8
-      - stepNumber: 6
+        onTrueStep: 17
+        onFalseStep: 19
+      - stepNumber: 17
         description: >-
           Write each missing piece the readiness lists in its hosted form, through the mapping the
-          hosted status and readiness use too (the project's review page, an approver's own lock)
+          hosted status and readiness use too (the project's review page, an approver's own lock);
+          the local development server keeps the local form (the dev page, `wairon review approve`)
         type: call
         targetComponent: host_core_adapter
         targetMethod: hostedRoutes
-      - stepNumber: 7
+      - stepNumber: 18
         description: >-
           Refuse, executing nothing and writing no record: the error names each missing piece the
           readiness lists with how to supply it (for example: a review approval is needed: an
@@ -139,13 +243,27 @@ methods:
           gate blocks: fix it and re-review, or an approver ignores it on the review page)
         type: throw
         error: 'the design is not approved for the lock: <each missing piece of the readiness>'
-      - stepNumber: 8
+      - stepNumber: 19
         description: >-
-          Name the approver the lock record carries: the human whose approval of this identity the
-          readiness found (readiness.approval.reviewer, source hosted) under approver human; under
-          approver agent, the agent's own label with source agent (the lock then reads unratified)
+          Name the approver the lock record carries: the human whose approval of exactly this
+          identity the readiness reads (readiness.approval.reviewer, source hosted — a ratified
+          record of this identity reads as that approval), whatever the approver setting; else,
+          under approver agent, the agent's own label with source agent (the lock then reads
+          unratified)
         type: local
-      - stepNumber: 9
+      - stepNumber: 20
+        description: >-
+          Does the record on file already hold this approval and has it reached where the project
+          publishes? The same identity, the same approver and a publish is the same approval
+        type: branch
+        condition: the record on file certifies the captured identity, names that approver and is published
+        onTrueStep: 21
+        onFalseStep: 22
+      - stepNumber: 21
+        description: Answer that record to keep, byte for byte
+        type: return
+        outcome: HostedLockApproval
+      - stepNumber: 22
         description: Answer the captured identity and that approver
         type: return
         outcome: HostedLockApproval
@@ -391,4 +509,4 @@ methods:
         error: the failure certify raised
 status: complete
 createdAt: '2026-11-20T00:38:27.765Z'
-updatedAt: '2026-12-24T01:29:46.613Z'
+updatedAt: '2026-12-25T09:47:30.803Z'

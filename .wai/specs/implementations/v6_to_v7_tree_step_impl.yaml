@@ -7,7 +7,12 @@ description: >-
   it; the whole-tree design part is never compared across the majors, because wairon 7 reads it
   differently from the same files (a method taking its signature from a source no longer carries the
   params, returns and signature text its source supplies), so comparing it would report a design
-  change where no spec changed.
+  change where no spec changed. It proves the pack selection, which wairon 7 approves, by wairon 6's
+  packs part alone: wairon 6 digested the loaded packs (name, version, scope) together with the
+  doctrine they contributed, so the step re-takes that projection from the packs as they load now
+  (wairon's own shipped packs left out, which wairon 6 did not load), and only an equal digest
+  proves the selection unchanged. A pack selected, dropped or re-versioned and a content changed
+  since the approval look alike in that one digest, so none of them is carried.
 contract: iv6_to_v7_tree_step
 sourcePath: src/upgrade/steps/v6-to-v7/step.ts
 methods:
@@ -51,7 +56,7 @@ methods:
       - stepNumber: 4
         description: >-
           Refuse: this tree was written by wairon 5, which this release no longer reads; upgrade it
-          with wairon 6 first (`npx wairon@6 upgrade`), then run `wairon upgrade` again
+          with wairon 6 first (`npx @wairon/cli@6 upgrade`), then run `wairon upgrade` again
         type: throw
         error: written by wairon 5
       - stepNumber: 5
@@ -66,7 +71,7 @@ methods:
           gate parts beside it?
         type: branch
         condition: a record exists, its specsReading is `design` and it carries gateParts
-        onFalseStep: 14
+        onFalseStep: 15
       - stepNumber: 7
         description: Capture one design digest per own spec of the tree now
         type: call
@@ -79,40 +84,54 @@ methods:
         targetMethod: computeApprovalId
       - stepNumber: 9
         description: >-
-          Is the approval unchanged: every own spec's design digest equal to the record's (no spec
-          added or removed), and the rules, composition and network parts equal to the record's gate
-          parts of the same names? The design part is not compared: the per-spec digests already
-          prove every authored spec unchanged, and wairon 7 reads the whole tree differently from
-          the same files, so its design part never equals wairon 6's
-        type: branch
-        condition: the digests and the rules, composition and network parts all match
-        onFalseStep: 12
+          Load the packs as they load now, to re-take wairon 6's packs part from them: the loaded
+          packs (wairon's own shipped packs left out) by name, version and scope with the doctrine
+          they contributed, folded as wairon 6 folded it (a later pack's profile winning whole, a
+          language table merged entry by entry under its lower-cased name), in wairon 6's projection
+        type: call
+        targetComponent: upgrade_core_adapter
+        targetMethod: loadProjectExtensions
       - stepNumber: 10
         description: >-
+          Is the approval unchanged: every own spec's design digest equal to the record's (no spec
+          added or removed), the rules, composition and network parts equal to the record's gate
+          parts of the same names, and the packs part re-taken from the packs as they load equal to
+          the record's packs part? The design part is not compared: the per-spec digests already
+          prove every authored spec unchanged, and wairon 7 reads the whole tree differently from
+          the same files, so its design part never equals wairon 6's. The packs part is the only v6
+          evidence of the pack selection: a record without one proves no selection
+        type: branch
+        condition: the digests, the rules, composition and network parts and the packs part all match
+        onFalseStep: 13
+      - stepNumber: 11
+        description: >-
           Plan the record's rewrite: format <n> to 4, approval carried (the current identity and its
-          five parts written, upgraded {carried: true, compared: specs, rules, composition,
-          network}), lockedAt and lockedBy kept and every kept key of the record in its order, the
+          parts written, upgraded {carried: true, compared: specs, rules, composition, network,
+          packs}), lockedAt and lockedBy kept and every kept key of the record in its order, the
           keys format 4 adds taking the place of the first key it drops; not a design change
         type: local
-      - stepNumber: 11
+      - stepNumber: 12
         description: Go on with the inputs
         type: jump
-        toStep: 15
-      - stepNumber: 12
+        toStep: 16
+      - stepNumber: 13
         label: not-carried
         description: >-
-          Plan the record's rewrite without carrying it: format 4 with the old identity kept and
-          empty parts (upgraded {carried: false}), so it reads stale; report what moved in words a
-          reviewer can check: each own spec added, changed or removed by its key, and each part that
-          differs by what it covers (the rules part: the project's rule configuration; composition:
-          its composition settings; network: its declared network), and that one `wairon lock`
-          re-approves it
+          Plan the record's rewrite without carrying it: format 4 with the old record kept as
+          history (its identity, who approved it and when) and empty parts (upgraded {carried:
+          false}), so it reads stale; report what moved in words a reviewer can check: each own spec
+          added, changed or removed by its key, each part that differs by what it covers (the rules
+          part: the project's rule configuration; composition: its composition settings; network:
+          its declared network), and for the packs that the pack selection could not be proven
+          unchanged, since one wairon 6 digest cannot tell a pack selected, dropped or re-versioned
+          from a refreshed content (or that the record holds no packs part, or the packs cannot
+          load); and that one `wairon lock` re-approves it
         type: local
-      - stepNumber: 13
+      - stepNumber: 14
         description: Go on with the inputs
         type: jump
-        toStep: 15
-      - stepNumber: 14
+        toStep: 16
+      - stepNumber: 15
         label: not-comparable
         description: >-
           With no record: nothing to rewrite. With a record that cannot be compared (an older
@@ -120,13 +139,13 @@ methods:
           reporting that its approval predates what wairon 6 recorded to prove it, and that one
           `wairon lock` re-approves it
         type: local
-      - stepNumber: 15
+      - stepNumber: 16
         label: inputs
         description: Read the v6 externals lock
         type: call
         targetComponent: v6_lock_file_adapter
         targetMethod: readExternalsLock
-      - stepNumber: 16
+      - stepNumber: 17
         description: >-
           Read the project's configuration, whose external declarations tell a path producer (a
           `../` external, read live in v7) from a hosted or git one, and name the bare ones (no
@@ -134,19 +153,19 @@ methods:
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: loadProjectConfig
-      - stepNumber: 17
+      - stepNumber: 18
         description: >-
           Bind the declared externals through the family the project climbs to, for each bare one
           the family project that answers to its producer id and its folder
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: resolveExternals
-      - stepNumber: 18
+      - stepNumber: 19
         description: Resolve the selected packs as they load now
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: resolvedPacks
-      - stepNumber: 19
+      - stepNumber: 20
         description: >-
           Plan the inputs: .wai/externals.lock.yaml becomes .wai/inputs.lock.yaml, keeping each
           hosted or git entry and a part's parent entry, dropping each `../` producer's entry with
@@ -159,7 +178,7 @@ methods:
           the `sdd_update_external` source to give it. A project with no externals lock, no bare
           external and no pack writes none
         type: local
-      - stepNumber: 20
+      - stepNumber: 21
         description: >-
           Plan the retirement of wairon 6's `technologies` with apply false: each technology an
           implementation declares becomes a reach of a catalogue entry (written into the project's
@@ -171,7 +190,7 @@ methods:
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: retireTechnologies
-      - stepNumber: 21
+      - stepNumber: 22
         description: >-
           Plan the retirement of the narrative `detail` dial with apply false: each implementation
           declaring it is named as rewritten, a design change that re-opens its approval for one
@@ -184,7 +203,7 @@ methods:
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: retireNarrativeDetail
-      - stepNumber: 22
+      - stepNumber: 23
         description: >-
           Plan the fold of every write-path Registry into its Store with apply false: each Registry
           that would fold is named with its Store, a design change that re-opens the approval of
@@ -194,7 +213,7 @@ methods:
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: foldWriteRegistries
-      - stepNumber: 23
+      - stepNumber: 24
         description: >-
           Find whether a project above declares this root as its member (in the rehearsal, where the
           family is copied with its layout): a root with none is its family's top project or a
@@ -202,7 +221,7 @@ methods:
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: findChainingParent
-      - stepNumber: 24
+      - stepNumber: 25
         description: >-
           Plan selecting the built-in yagni-by-phase practice for the whole project (practices.use),
           from the configuration read above, unless the selection already names it at the project
@@ -212,7 +231,7 @@ methods:
           Process, never a design change, so it moves no approval. Named in the plan, so the default
           arrives as visible configuration
         type: local
-      - stepNumber: 25
+      - stepNumber: 26
         description: 'Answer the plan: its changes in order, and what is reported for an author'
         type: return
         outcome: StepPlan
@@ -227,7 +246,7 @@ methods:
         description: Is there a record to rewrite?
         type: branch
         condition: a record exists
-        onFalseStep: 7
+        onFalseStep: 8
       - stepNumber: 3
         description: Capture one design digest per own spec of the rehearsal tree
         type: call
@@ -239,66 +258,72 @@ methods:
         targetComponent: upgrade_core_adapter
         targetMethod: computeApprovalId
       - stepNumber: 5
-        description: >-
-          Assemble the format-4 record exactly as plan decided: when comparable and unchanged,
-          stateId = the identity just computed and parts = its five parts; otherwise stateId = the
-          record's old identity and parts empty. Either way specs, lockedAt, lockedBy,
-          validatorVersion, validationResult, code, projectId, commitSha and compareUrl are kept,
-          status ready, and upgraded = {at, by (the running wairon version), fromFormat, carried,
-          compared}; member pins, children, release stamps and re-expression traces are dropped
-        type: local
+        description: Load the packs as they load now, to re-take wairon 6's packs part as plan did
+        type: call
+        targetComponent: upgrade_core_adapter
+        targetMethod: loadProjectExtensions
       - stepNumber: 6
+        description: >-
+          Assemble the format-4 record exactly as plan decided: when comparable and unchanged (the
+          packs part included), stateId = the identity just computed and parts = its parts;
+          otherwise stateId = the record's old identity and parts empty, the old record kept as
+          history. Either way specs, lockedAt, lockedBy, validatorVersion, validationResult, code,
+          projectId, commitSha and compareUrl are kept, status ready, and upgraded = {at, by (the
+          running wairon version), fromFormat, carried, compared}; member pins, children, release
+          stamps and re-expression traces are dropped
+        type: local
+      - stepNumber: 7
         description: Write it onto the rehearsal root
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: writeLockRecord
-      - stepNumber: 7
+      - stepNumber: 8
         label: inputs
         description: Read the v6 externals lock
         type: call
         targetComponent: v6_lock_file_adapter
         targetMethod: readExternalsLock
-      - stepNumber: 8
+      - stepNumber: 9
         description: Read the project's external declarations
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: loadProjectConfig
-      - stepNumber: 9
+      - stepNumber: 10
         description: >-
           Bind the declared externals through the family, for each bare one its family project's
           folder
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: resolveExternals
-      - stepNumber: 10
+      - stepNumber: 11
         description: Resolve the selected packs as they load now
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: resolvedPacks
-      - stepNumber: 11
+      - stepNumber: 12
         description: >-
           Assemble the inputs lock: the hosted and git entries and a part's parent entry kept, a
           bare external's entry kept when the family does not resolve it to a folder on disk, each
           other path producer's entry dropped (a `../` one, and a bare one given its source below),
           the packs recorded
         type: local
-      - stepNumber: 12
+      - stepNumber: 13
         description: Write .wai/inputs.lock.yaml onto the rehearsal root
         type: call
         targetComponent: v6_lock_file_adapter
         targetMethod: writeInputsLock
-      - stepNumber: 13
+      - stepNumber: 14
         description: Give each bare external its source
         type: loop
         loopKind: forEach
         over: each bare external the family resolves to a folder on disk
-        endStep: 15
-      - stepNumber: 14
+        endStep: 16
+      - stepNumber: 15
         description: Take its declaration out of the rehearsal root's configuration
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: removeExternal
-      - stepNumber: 15
+      - stepNumber: 16
         label: sourced
         description: >-
           Write it back with its source: the relative path from this project to its family project
@@ -306,46 +331,46 @@ methods:
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: declareExternal
-      - stepNumber: 16
+      - stepNumber: 17
         description: For the v6 externals lock and each dropped path producer's snapshot
         type: loop
         loopKind: forEach
         over: .wai/externals.lock.yaml and the dropped snapshots
-        endStep: 17
-      - stepNumber: 17
+        endStep: 18
+      - stepNumber: 18
         description: Remove it from the rehearsal root
         type: call
         targetComponent: v6_lock_file_adapter
         targetMethod: removeFile
-      - stepNumber: 18
+      - stepNumber: 19
         description: >-
           Retire the `technologies` on the rehearsal root with apply true, after the lock files are
           written, so the approval comparison above read the tree as wairon 6 left it
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: retireTechnologies
-      - stepNumber: 19
+      - stepNumber: 20
         description: >-
           Retire the narrative `detail` dial on the rehearsal root with apply true, after the lock
           files are written, so the approval comparison above read the tree as wairon 6 left it
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: retireNarrativeDetail
-      - stepNumber: 20
+      - stepNumber: 21
         description: >-
           Fold the write-path Registries on the rehearsal root with apply true, after the lock files
           are written, so the approval comparison above read the tree as wairon 6 left it
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: foldWriteRegistries
-      - stepNumber: 21
+      - stepNumber: 22
         description: >-
           When plan selected it, add yagni-by-phase to practices.use on the rehearsal root (a
           ProjectChange stating only usePractices, not a dry run)
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: reviseProject
-      - stepNumber: 22
+      - stepNumber: 23
         description: Done
         type: return
         outcome: written
@@ -400,6 +425,22 @@ methods:
         description: Answer the kept roots
         type: return
         outcome: list<string>
+lint:
+  allow:
+    - code: EXCESSIVE_NARRATIVE_STEPS
+      at: plan
+      while:
+        steps: 26
+      reason: >-
+        plan carries wairon 6's whole upgrade decision in one flat order: the wairon 5 refusal, the
+        record's comparison (the per-spec digests, the identity, the packs part re-taken from the
+        packs as they load) with its two outcomes, the inputs, and the spec form retirements; each
+        step is a call to a different collaborator or the branch between them, and a helper would
+        only move them behind a method nothing else calls
+      evidence:
+        - >-
+          plan narrative: 26 steps after the packs part joined the comparison (one call added to the
+          25 it had)
 status: complete
 createdAt: '2026-11-20T01:25:12.264Z'
-updatedAt: '2026-12-23T20:20:54.133Z'
+updatedAt: '2026-12-24T22:27:51.246Z'

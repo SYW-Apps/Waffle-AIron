@@ -101,6 +101,8 @@ export {
   // clearLoaderIssues): the index relating each spec to its file, and the
   // diagnostics a read of the tree recorded. The validator needs both to run.
   scanAllSpecs,
+  // spec_tree_portal scanInputs: what that read looked at, for a caller that remembers a result computed from it.
+  scanInputs,
   getLoaderIssues,
   clearLoaderIssues,
   // spec_tree_portal findChainingParent: the walk up from a root the caller
@@ -760,8 +762,6 @@ export {
   fieldLines,
   // design_review.summary and review_report.fromInput: the types' own methods travel with them.
   summarizeReview,
-  // lock_readiness.stoppedOnChanges: the type's own method travels with it.
-  seriesStoppedOnChanges,
   reviewReportFromInput,
   // review_finding.blocks, review_report.blocking and design_review.judged: the types' own methods.
   findingBlocks,
@@ -779,3 +779,5 @@ export type {
   ReviewVerdict, DesignReview, ReviewSummary, FindingOrigin, FindingSeverity, FindingRuling, FindingRulingRequest, ReviewFinding, CheckedClaim, UncheckedClaim, ReviewReport, LockReadiness, ReviewBaselineDiff, AllowCensus,
   ReviewRoundKind, LedgerStatus, LedgerEntry, ReviewRound, ReviewSeries, SeriesState,
 } from './reviews.js';
+// lock_readiness.stoppedOnChanges: the type's own rule, from its home in the models layer.
+export { seriesStoppedOnChanges } from '../models/lock.js';

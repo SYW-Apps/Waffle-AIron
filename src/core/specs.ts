@@ -3606,6 +3606,22 @@ export class SpecWorkspace {
   }
 
   /**
+   * What the last scan read: every spec folder it walked (each project's and
+   * part's specs folder, wherever its configuration puts it) and the
+   * configuration and build-input files beside them, and whether all of it is
+   * still as the scan read it: the cache-hit test of the index (the tree's
+   * file signature against the one taken as each document was read), run
+   * now. Empty and not standing before a scan.
+   */
+  scannedInputs(): ScanInputs {
+    const standing = this.cachedIndex !== null
+      && this.cachedSignature !== null
+      && treeSignature(this.cachedSpecDirs, this.cachedConfigFiles) === this.cachedSignature
+      && treeSignature([], this.cachedInputFiles) === this.cachedInputSignature;
+    return { dirs: [...this.cachedSpecDirs], files: [...this.cachedConfigFiles, ...this.cachedInputFiles], standing };
+  }
+
+  /**
    * The id a scan-time loader issue is anchored to: the refused spec's own id
    * when the file got far enough to carry one, else its name on disk (the
    * containing directory in the nested layout, where every file is `.index` /
@@ -5335,7 +5351,7 @@ export class SpecWorkspace {
     const targetGroup = group || index.types.find((t) => t.id === id || t.id === plainId)?.group;
     if (targetGroup) {
       const { localId: plainGroup } = splitNamespace(targetGroup);
-      const groupPath = index.paths.group[targetGroup] || index.paths.group[plainGroup];
+      const groupPath = ownGet(index.paths.group, targetGroup) || ownGet(index.paths.group, plainGroup);
       if (groupPath) {
         const localId = id.split('::').pop()!;
         return path.join(path.dirname(groupPath), `${localId}.yaml`);
@@ -8660,7 +8676,7 @@ export class SpecWorkspace {
     for (const name of citedByMoved) {
       if (!sourceDeclares.has(name) || citedByKept.has(name)) continue;
       const bound = sourceImpls
-        .filter((impl) => impl.settingBindings?.[name] !== undefined)
+        .filter((impl) => ownGet(impl.settingBindings, name) !== undefined)
         .map((impl) => `${impl.id} binds it to ${impl.settingBindings![name]}`);
       out.push(`"${from}" declares setting "${name}", which no method left on it cites once the move is done: it may become SETTING_UNUSED there — cite it or remove it${bound.length ? ` (${bound.join('; ')}, left in place)` : ''}`);
     }
@@ -9701,6 +9717,19 @@ export function clearLoaderIssues(): void {
 
 export function scanAllSpecs(options?: SpecScanOptions): SpecIndex {
   return current().scanAll(options);
+}
+
+/** What a spec scan read: the spec folders it walked and the configuration and input files beside them, by path. */
+export interface ScanInputs {
+  dirs: string[];
+  files: string[];
+  /** Whether every spec document, folder and file the scan read is still as it read them. */
+  standing: boolean;
+}
+
+/** core_orchestrator.scanInputs — what the last scan of the bound project read: its spec folders and the configuration and input files beside them. */
+export function scanInputs(): ScanInputs {
+  return current().scannedInputs();
 }
 
 export function resolveSubprojectForNamespace(namespace: string): string | null {

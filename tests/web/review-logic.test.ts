@@ -208,3 +208,13 @@ describe('selection model', () => {
     expect(findingKey({ ref: 'a', text: 'b' }, 0)).toBe(findingKey({ ref: 'a', text: 'b' }, 0));
   });
 });
+
+describe('the page says what a Lock did (R6.3)', () => {
+  it('never says Locked for a lock that wrote nothing', async () => {
+    const { lockAnswerText } = await import('../../web/src/views/reviewLogic');
+    expect(lockAnswerText('kb', { status: 'completed', nothingToApprove: true } as never)).toBe('Nothing to approve in kb yet: it holds only its L0. Nothing was locked.');
+    expect(lockAnswerText('kb', { kept: true, lock: { status: 'ready' } })).toBe('kb was already locked for this design: the record was kept, nothing was written.');
+    expect(lockAnswerText('kb', { lock: { status: 'ready' } })).toBe('Locked kb');
+    expect(lockAnswerText('kb', { nothingToApprove: true })).not.toMatch(/^Locked/);
+  });
+});

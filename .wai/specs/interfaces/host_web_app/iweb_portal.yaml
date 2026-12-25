@@ -388,15 +388,28 @@ methods:
       makes the MCP lock tool's decision. CLIENT CONTRACT: Lock is an action, never a request: while
       the design is not approved the answer is refused, naming each missing piece (an approver
       approves the design on the project's review page; an agent review when the settings ask for
-      one), and the page shows it beside the review; ready, it answers a completed outcome carrying
-      the lock record. There is no pending-approval outcome and no approval request for a lock.
-    signature: 'projectLock(sessionId: string, projectId: string): ProjectActionOutcome'
+      one), and the page shows it beside the review; ready, it answers a completed outcome: carrying
+      the lock record written; carrying the record on file with kept when it already held this
+      approval (nothing written); or with nothingToApprove and no record when the tree holds only
+      its L0 (nothing written). The page says which — never "Locked" for a lock that wrote nothing.
+      The review page's Lock sends the readiness.stateId of the review it shows as expectedStateId:
+      a lock by a human approver is then their approval of exactly that design, and a design that
+      moved since is refused with 409 REVIEW_STATE_MOVED. A Lock sent without one (the project
+      list's) only carries out an approval already recorded, never approving a design nobody was
+      shown. There is no pending-approval outcome and no approval request for a lock.
+    signature: >-
+      projectLock(sessionId: string, projectId: string, expectedStateId?: string):
+      ProjectActionOutcome
     returns: ProjectActionOutcome
     params:
       - name: sessionId
         type: string
       - name: projectId
         type: string
+      - name: expectedStateId
+        type: string
+        description: The readiness.stateId of the review the page shows, when it shows one
+        optional: true
     endpoint:
       transport: HTTP
       method: POST
@@ -1646,10 +1659,23 @@ methods:
     description: >-
       Local development server only: run a human command the CLI handed the server — `lock`,
       `generate` or `doctor` (with --fix) — and answer what it printed
-      (dev_cockpit_orchestrator.run). Mounted only under devMode. CLIENT CONTRACT: the dev page
-      offers these in a Commands panel, each with a one-line explanation of what it does, and shows
-      the output when it finishes.
-    signature: 'runDevCommand(sessionId: string, command: string, member?: string): async DevCommandResult'
+      (dev_cockpit_orchestrator.run). A lock names, as expectedStateId, the readiness.stateId of the
+      review the page shows; a lock without it is refused, and one whose design moved since answers
+      a failed result naming REVIEW_STATE_MOVED, nothing written. Mounted only under devMode. CLIENT
+      CONTRACT: the dev page offers these in a Commands panel, each with a one-line explanation of
+      what it does, and shows the output when it finishes. The bar's Lock, Lock to ratify and the
+      review screen's Lock it yourself open a lock dialog that snapshots, when it opens, the
+      identity of the design it shows together with that design's findings, and Confirm sends that
+      snapshot. When the page's identity moves while the dialog is open, Confirm is disabled and
+      stays disabled — nothing re-arms it on its own: the dialog says that the design changed and
+      offers one explicit action (Show the new design) that reads the new findings ONCE and adopts
+      exactly that read with the identity it was read for — the findings the dialog shows are that
+      read, never a second one; a failed read keeps the old snapshot, says why, and leaves Confirm
+      off. Only after the human's click and a successful read does Confirm lock, and then the new
+      design. On REVIEW_STATE_MOVED the dialog says nothing was locked and offers the same action.
+    signature: >-
+      runDevCommand(sessionId: string, command: string, member?: string, expectedStateId?: string):
+      async DevCommandResult
     returns: async DevCommandResult
     params:
       - name: sessionId
@@ -1659,6 +1685,10 @@ methods:
       - name: member
         type: string
         description: 'With lock only: the alias of a direct member project to lock at its own root'
+        optional: true
+      - name: expectedStateId
+        type: string
+        description: 'With lock, and required there: the readiness.stateId of the review shown'
         optional: true
     endpoint:
       transport: HTTP
@@ -1824,14 +1854,21 @@ methods:
       path: /web/dev/review
   - name: approveDevDesign
     description: >-
-      Local development server only: the human's Approve (dev_cockpit_orchestrator.approve), refused
-      while open findings of the agent review at or above the review gate block it. Mounted only
-      under devMode.
-    signature: 'approveDevDesign(sessionId: string, member?: string): DesignReview'
+      Local development server only: the human's Approve (dev_cockpit_orchestrator.approve) of the
+      design the review showed, the body carrying that review's readiness.stateId as expectedStateId
+      (and the member when one is named); refused with 409 REVIEW_STATE_MOVED, carrying the identity
+      as it now stands, when the design moved since, and with 409 while open findings of the agent
+      review at or above the review gate block it. Mounted only under devMode. CLIENT CONTRACT: on
+      REVIEW_STATE_MOVED the review screen reads the review again, keeping the reviewer's seen
+      marks, shows the new changes and offers Approve again.
+    signature: 'approveDevDesign(sessionId: string, expectedStateId: string, member?: string): DesignReview'
     returns: DesignReview
     params:
       - name: sessionId
         type: string
+      - name: expectedStateId
+        type: string
+        description: The readiness.stateId of the review shown
       - name: member
         type: string
         description: The alias of a direct member project
@@ -1910,16 +1947,24 @@ methods:
       path: /web/projects/review
   - name: approveProjectDesign
     description: >-
-      The human's Approve of a project's design as it stands: forwards to
-      web_project_orchestrator.approve (approval:decide over the project's own record). Nothing is
-      validated or locked here.
-    signature: 'approveProjectDesign(sessionId: string, projectId: string): DesignReview'
+      The human's Approve of the design a project's review page showed: forwards to
+      web_project_orchestrator.approve (approval:decide over the project's own record) with the
+      review's readiness.stateId as expectedStateId; refused with 409 REVIEW_STATE_MOVED, carrying
+      the identity as it now stands, when the design moved since the review was shown. Nothing is
+      validated or locked here. CLIENT CONTRACT: on REVIEW_STATE_MOVED the page reads the review
+      again, shows the new changes and offers Approve again.
+    signature: >-
+      approveProjectDesign(sessionId: string, projectId: string, expectedStateId: string):
+      DesignReview
     returns: DesignReview
     params:
       - name: sessionId
         type: string
       - name: projectId
         type: string
+      - name: expectedStateId
+        type: string
+        description: The readiness.stateId of the review shown
     endpoint:
       transport: HTTP
       method: POST
@@ -2200,4 +2245,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-11T11:33:26.673Z'
-updatedAt: '2026-12-22T00:13:11.923Z'
+updatedAt: '2026-12-25T09:52:32.236Z'

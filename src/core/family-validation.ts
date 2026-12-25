@@ -41,7 +41,7 @@ import { admits, effectiveProjectId, projectIdentity, rangeProblem, requiredPoli
 import { packSettings, type PackSettings } from '../models/pack-impact.js';
 import type { LoadedExtensions } from './extensions.js';
 import type { IssueSeverity } from './rules/types.js';
-import { describeApprovalParts, gatePartsProblem, movedParts, releaseKey, type InputDebt, type ProjectApproval } from '../models/lock.js';
+import { describeApprovalParts, gatePartsProblem, lockRatified, movedParts, releaseKey, type InputDebt, type ProjectApproval } from '../models/lock.js';
 import type { NetworkDeclaration } from '../models/project.js';
 import type { ReachFinding, ReachModel } from '../models/reach.js';
 // reach_model_projector and network_arbiter: the family's reach model and its
@@ -1093,6 +1093,8 @@ function approvalAt(
     return {
       ...base,
       state: matches && owed === undefined ? 'approved' : 'drifted',
+      // Whether a human stands behind the record, judged at the project's own root.
+      ratified: lockRatified(record),
       ...(key !== undefined ? { releaseKey: key } : {}),
       ...(moved.length > 0 ? { partsMoved: moved } : {}),
       ...(owed !== undefined ? { owed } : {}),
@@ -1578,7 +1580,7 @@ export function judgeAdoption(requiring: string, member: string, requirements: P
     const manifest = packManifest(adopted.entry);
     if (!manifest) continue;
     // Step 20: the member's overrides against the pack's settings under the governing profile.
-    const governing = requirement.profile ?? (config.projectType in manifest.profiles ? config.projectType : null);
+    const governing = requirement.profile ?? (Object.prototype.hasOwnProperty.call(manifest.profiles, config.projectType) ? config.projectType : null);
     out.push(...policyDeviations(member, requirement, packSettings(manifest, governing)));
     // Step 21: judged.
   }
@@ -1596,7 +1598,7 @@ function keyDeviations(label: string, packValues: Record<string, unknown> | unde
   const out: { setting: string; pack: unknown; member: unknown }[] = [];
   for (const [key, value] of Object.entries(packValues ?? {})) {
     if (value === undefined || key === 'stereotypes') continue;
-    const mine = memberValues?.[key];
+    const mine = ownGet(memberValues, key);
     if (mine !== undefined && JSON.stringify(mine) !== JSON.stringify(value)) out.push({ setting: `${label}.${key}`, pack: value, member: mine });
   }
   return out;

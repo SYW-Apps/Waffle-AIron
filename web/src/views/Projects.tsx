@@ -17,6 +17,7 @@ import {
 import { UnitSelect } from '../components/UnitSelect';
 import { familyOrder, PackImpactSummary, type FamilyRow } from './ProjectOps';
 import type { GovernedProjectCreation, OrganizationUnitRecord, ProjectRecord } from '../types';
+import { lockAnswerText, type LockAnswer } from './reviewLogic';
 
 function statusTone(status: string): 'ok' | 'warn' | 'neutral' {
   if (status === 'ready') return 'ok';
@@ -127,8 +128,9 @@ export function Projects() {
 
   async function lock(id: string) {
     // The lock carries out an approval made on the review page; it is refused, naming what is missing, until then.
-    await post('/web/projects/lock', { projectId: id });
-    toast.ok(`Locked ${id}`);
+    const answer = await post<LockAnswer>('/web/projects/lock', { projectId: id });
+    // What the lock did: written, the record kept, or nothing to approve.
+    toast.ok(lockAnswerText(id, answer));
     projects.reload();
   }
   async function destroy(id: string) {

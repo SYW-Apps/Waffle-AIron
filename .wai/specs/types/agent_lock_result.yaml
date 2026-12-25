@@ -2,23 +2,30 @@ kind: value-object
 id: agent_lock_result
 name: AgentLockResult
 description: >-
-  What sdd_lock answers: whether the lock ran and was recorded, what it printed, and when it could
-  not run, what the approval settings still require.
+  What sdd_lock answers: what the lock did (its outcome, judged from the CLI's run: where it routed
+  and what it left on disk), whether a record certifies the design as it stands, whether the owed
+  build inputs it refreshed changed .wai/inputs.lock.yaml, what the run printed, and when it was not
+  approved, what the approval settings still require.
 subsystem: sdd_mcp
 fields:
   - name: locked
     type: bool
-    description: True when the lock ran and .wai/lock.json records the design as it stands
+    description: >-
+      True for outcome written, current and hosted (a record certifying the design as it stands
+      exists, locally or on the instance); false for nothing_to_approve, not_approved and refused
     optional: false
   - name: approver
     type: ApproverIdentity?
     description: >-
-      Who the record names as the approver, when locked: the human whose approval it carried out, or
-      the agent (unratified)
+      Who the record names as the approver, when locked: locally the record on file; routed, the
+      instance's record as the instance answered it (the human whose approval it carried out, or the
+      agent)
     optional: false
   - name: ratified
     type: bool
-    description: Whether a human stands behind the recorded approval; false when an agent approved
+    description: >-
+      Whether a human stands behind the recorded approval, read from that record: locally the one on
+      file, routed the instance's own
     optional: false
   - name: missing
     type: list<string>
@@ -32,7 +39,66 @@ fields:
       What the lock printed (its summary, or its refusal), colour codes removed; empty when it never
       ran
     optional: false
+  - name: outcome
+    type: AgentLockOutcome
+    description: >-
+      read from the report the run wrote to its report file (WAIRON_LOCK_REPORT_FILE, a fresh file
+      outside the repository), never from its output: written (the run wrote .wai/lock.json, which
+      now certifies the design as it stands: commit it); current (the run left the record as it was,
+      because it already certified this design: nothing moved since it was taken, or, while the
+      settings would now ask for more, the record stands as its own approval; owed build inputs are
+      still refreshed, and inputsRefreshed says whether .wai/inputs.lock.yaml changed and must be
+      committed); hosted (the run's report said it routed to a hosted project — the checkout's
+      binding or WAIRON_REMOTE_URL and WAIRON_REMOTE_PROJECT with a credential for that instance —
+      and the instance locked it as this agent's or kept the record it held: certified names the
+      identity it certified, kept whether it kept that record, matchesLocal whether it is the design
+      of this checkout's tree as it stands (absent when the checkout has no spec tree of its own to
+      compare), and the record is the instance's, nothing to commit here); nothing_to_approve (no
+      design below the L0, no record exists or was written); not_approved (the run stayed local and
+      refused before writing anything because the approval settings are not satisfied and no record
+      certifies the design: what is missing is named); refused (any other refusal, local or the
+      instance's, with its output). locked is true for written, current and hosted, false for the
+      rest
+    optional: false
+  - name: inputsRefreshed
+    type: bool
+    description: >-
+      Whether a local run changed .wai/inputs.lock.yaml (owed pins or packs recorded): commit it
+      beside any lock record, even when the outcome is current. False for a routed run, which writes
+      no local input
+    optional: false
+  - name: certified
+    type: string
+    description: >-
+      A routed run that locked: the identity the instance certified, `<algorithm>:<digest>`, as the
+      instance answered it
+    optional: true
+  - name: matchesLocal
+    type: bool
+    description: >-
+      A routed run that locked: whether the instance certified the design of this checkout's tree as
+      it stands (false: the instance holds another design, so the local tree is not what was
+      approved). Absent when the checkout has no spec tree of its own: there is nothing here to
+      compare, and the answer says so
+    optional: true
+  - name: kept
+    type: bool
+    description: 'A routed run that locked: whether the instance kept the record it already held'
+    optional: true
+  - name: routed
+    type: bool
+    description: >-
+      The run's report said it routed to the hosted project this checkout is bound to: what it
+      answers (hosted, nothing_to_approve or refused) is the instance's, and a refusal is worded
+      from the instance's answer, never as a local one
+    optional: true
+  - name: unreachable
+    type: bool
+    description: >-
+      A routed run that never reached its instance (its report says so): refused, worded as an
+      instance that could not be reached — never as one that refused
+    optional: true
 methods: []
 sourcePath: src/mcp/agent-lock.ts
 createdAt: '2026-12-03T16:59:14.189Z'
-updatedAt: '2026-12-03T16:59:14.946Z'
+updatedAt: '2026-12-25T09:52:45.552Z'

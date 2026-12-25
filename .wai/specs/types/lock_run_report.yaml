@@ -1,0 +1,104 @@
+kind: value-object
+id: lock_run_report
+name: LockRunReport
+description: >-
+  What an agent's lock run (`wairon lock --via`) says about itself, so sdd_lock judges the run by
+  what it did and never re-decides it: where it routed (before it acts), the refusal kind when it
+  refused for want of an approval, whether a routed run's instance found nothing to approve, and,
+  for a routed run that locked, what the instance recorded, from the instance's own answer. It
+  travels in a file of its own, never in the run's output, which echoes repository text (spec prose,
+  lock records, the instance's answer): sdd_lock names a fresh file outside the repository in
+  WAIRON_LOCK_REPORT_FILE, the run writes the report so far there as JSON each time it reports (its
+  parts merged in order), and sdd_lock reads that file and nothing else. A run without the variable
+  (a human's) reports nothing.
+status: draft
+fields:
+  - name: route
+    type: LockRoute
+    description: Where the run went
+    optional: false
+  - name: project
+    type: string
+    description: 'A routed run: the hosted project'
+    optional: true
+  - name: url
+    type: string
+    description: 'A routed run: its instance'
+    optional: true
+  - name: refusal
+    type: LockRefusalKind
+    description: The refusal kind, when the run refused for want of an approval
+    optional: true
+  - name: certified
+    type: string
+    description: 'A routed run that locked: the identity the instance certified, `<algorithm>:<digest>`'
+    optional: true
+  - name: approver
+    type: ApproverIdentity
+    description: 'A routed run that locked: the approver the instance''s record names'
+    optional: true
+  - name: ratified
+    type: bool
+    description: 'A routed run that locked: whether a human stands behind the instance''s record'
+    optional: true
+  - name: kept
+    type: bool
+    description: 'A routed run that locked: whether the instance kept the record it already held'
+    optional: true
+  - name: nothingToApprove
+    type: bool
+    description: >-
+      A routed run: the instance found nothing to approve (the project's tree holds the L0 and
+      nothing below it, never approved) and wrote nothing
+    optional: true
+  - name: unreachable
+    type: bool
+    description: >-
+      A routed run that never reached its instance: the instance answered nothing and nothing was
+      locked
+    optional: true
+methods:
+  - name: parse
+    signature: 'parse(text: string): LockRunReport?'
+    params:
+      - name: text
+        type: string
+        description: The report file's text
+    returns: LockRunReport?
+    description: >-
+      The report the file holds: none when the text is no JSON object, its route is neither local
+      nor hosted, or a field is not of its kind (a refusal other than not_approved, an approver
+      without an id and a source)
+    symbol: parseLockRun
+  - name: merge
+    signature: 'merge(report: LockRunReport?, next: LockRunReport): LockRunReport'
+    params:
+      - name: report
+        type: LockRunReport?
+        description: What the run reported so far, none before its first report
+      - name: next
+        type: LockRunReport
+        description: The part it reports now
+    returns: LockRunReport
+    description: The report so far with the fields of the later part laid over it
+    symbol: mergeLockRun
+sourcePath: src/models/lock.ts
+lint:
+  allow:
+    - code: UNUSED_TYPE
+      reason: >-
+        The report is a file contract between two processes, never a signature: the CLI runner
+        writes it as JSON to the file named in WAIRON_LOCK_REPORT_FILE and sdd_lock reads that file
+        back after the run, so no modelled contract or field carries it; only the narratives of
+        cli_runner.runLock and mcp_orchestrator.lock name it. It exists for the one format both
+        sides apply (problem).
+      evidence:
+        - >-
+          src/cli/runner.ts:246-248 reads WAIRON_LOCK_REPORT_FILE from the environment and merges
+          the report it writes there; src/mcp/agent-lock.ts:159 names the file in the run's
+          environment and :124 parses it back.
+        - >-
+          grep -rn LockRunReport .wai/specs/implementations: named only in the narratives of
+          cli_runner_impl.runLock and mcp_orchestrator_impl.lock.
+createdAt: '2026-12-25T05:26:54.313Z'
+updatedAt: '2026-12-25T09:52:43.394Z'

@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { get, post } from '../api';
-import { AsyncButton, AsyncView, Badge, Button, ErrorNote, Modal, Select, Spinner, useAsync, useToast } from '../ui';
+import { AsyncButton, AsyncView, Badge, Button, ErrorNote, Modal, Select, Spinner, useAsync, useToast, type Async } from '../ui';
 import { SywSegmented } from '@syw/design-react';
 import { ThemeSections } from '../ThemeControls';
 import { copyText } from '../components/CopyId';
@@ -14,6 +14,8 @@ import {
   reviewPrompt,
   type DiffToken,
   approveBody,
+  reviewStateMoved,
+  REVIEW_STATE_MOVED_LINE,
   barState,
   baselineLine,
   branchChipText,
@@ -29,6 +31,11 @@ import {
   isUnratified,
   levelLabel,
   lockBody,
+  lockStateMoved,
+  lockDialogState,
+  readNewDesign,
+  lockDialogNotice,
+  type LockSnapshot,
   memberName,
   membersToLock,
   memberReason,
@@ -233,8 +240,9 @@ export function CockpitProvider(props: { children: ReactNode }) {
       {lock && (
         <LockModal
           initialMember={lock.member}
-          run={async (member) => {
-            const res = await post<DevCommandResult>('/web/dev/commands', lockBody(member));
+          stateId={review?.readiness.stateId}
+          run={async (member, stateId) => {
+            const res = await post<DevCommandResult>('/web/dev/commands', lockBody(stateId, member));
             reload();
             return res;
           }}
@@ -706,7 +714,9 @@ export function useScopeNodes(): ScopeNode[] {
 export function LockModal(props: {
   /** Lock this member project (its alias) instead of the served project. */
   initialMember?: string;
-  run: (member?: string) => Promise<DevCommandResult>;
+  /** The approval identity of the review the page shows: the lock locks only that design. */
+  stateId?: string;
+  run: (member: string | undefined, stateId: string) => Promise<DevCommandResult>;
   onClose: () => void;
   /** Called when the modal is closed after a lock that succeeded. */
   onLocked?: () => void;
@@ -717,16 +727,47 @@ export function LockModal(props: {
   const [phase, setPhase] = useState<'confirm' | 'running' | 'done'>('confirm');
   const [result, setResult] = useState<DevCommandResult | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const findings = useAsync<Findings>(async () => {
+  const opened = useAsync<Findings>(async () => {
     return devFindings();
   }, []);
   const moved = parseMoved(approval?.verdict.moved);
+  // The identity the dialog shows, snapshotted with its findings: Confirm locks exactly this one, and
+  // only the human's Show the new design adopts a newer one — nothing re-arms Confirm on its own.
+  const [openedId] = useState<string | undefined>(props.stateId);
+  const [snapshot, setSnapshot] = useState<LockSnapshot<Findings> | undefined>(undefined);
+  const shown = snapshot ? snapshot.stateId : openedId;
+  // The findings shown are the read the snapshot holds: the one the dialog opened with until a new one is adopted.
+  const findings: Async<Findings> = snapshot
+    ? { data: snapshot.findings, loading: false, error: undefined, reload: async () => undefined }
+    : opened;
+  const [refreshing, setRefreshing] = useState(false);
+  const dialog = lockDialogState(shown, props.stateId, refreshing, phase === 'running');
+  const notice = lockDialogNotice(shown, props.stateId);
+  async function showNewDesign() {
+    setRefreshing(true);
+    setFailure(null);
+    // One read, adopted with the identity it was read for; a failed read keeps the old snapshot (Confirm stays off) and says why.
+    const next = await readNewDesign(snapshot, props.stateId, devFindings);
+    if (next.error === undefined && next.snapshot) {
+      setSnapshot(next.snapshot);
+      setResult(null);
+      setPhase('confirm');
+    } else {
+      setFailure(`The new design's findings could not be read, so nothing changed and Confirm stays off: ${next.error ?? 'no findings'}`);
+    }
+    setRefreshing(false);
+  }
 
   async function confirm() {
+    if (!dialog.canConfirm || shown === undefined) return;
     setPhase('running');
     setFailure(null);
     try {
-      setResult(await props.run(member));
+      const ran = await props.run(member, shown);
+      if (!ran.ok && lockStateMoved(ran.output)) {
+        setFailure('The design changed since this dialog was opened, so nothing was locked. Show the new design, review its findings, and lock again.');
+      }
+      setResult(ran);
     } catch (e) {
       setFailure(e instanceof Error ? e.message : String(e));
     }
@@ -749,7 +790,7 @@ export function LockModal(props: {
             {phase === 'done' ? 'Close' : 'Cancel'}
           </Button>
           {phase !== 'done' && (
-            <Button variant="primary" onClick={confirm} disabled={phase === 'running'}>
+            <Button variant="primary" onClick={confirm} disabled={!dialog.canConfirm}>
               {phase === 'running' ? <Spinner inline /> : 'Confirm lock'}
             </Button>
           )}
@@ -757,6 +798,19 @@ export function LockModal(props: {
       }
     >
       <div className="stack-lg">
+        {phase === 'confirm' && failure && <ErrorNote>{failure}</ErrorNote>}
+        {notice !== null && phase !== 'running' && (
+          <div className="row-actions">
+            <p className="hint review-blocked">
+              {notice === 'changed'
+                ? 'The design changed: review the new findings before you lock. Confirm stays off until you do.'
+                : 'This dialog opened before the design was read: read its findings before you lock. Confirm stays off until you do.'}
+            </p>
+            <Button onClick={() => void showNewDesign()} disabled={refreshing}>
+              {refreshing ? <Spinner inline /> : notice === 'changed' ? 'Show the new design' : 'Show the design'}
+            </Button>
+          </div>
+        )}
         {phase === 'confirm' && (
           <>
             <p className="hint">
@@ -1348,7 +1402,17 @@ function ReviewScreen(props: { onClose: () => void; initialMember?: string }) {
   };
 
   async function approve() {
-    const recorded = await post<DesignReview>('/web/dev/review/approve', approveBody(member));
+    if (!review) return;
+    let recorded: DesignReview;
+    try {
+      recorded = await post<DesignReview>('/web/dev/review/approve', approveBody(review.readiness.stateId, member));
+    } catch (err) {
+      if (!reviewStateMoved(err)) throw err;
+      // The design moved under the review shown: read it again (the seen marks are kept per spec digest) and ask again.
+      toast.bad(REVIEW_STATE_MOVED_LINE);
+      await Promise.all([reload(), memberReview.reload()]);
+      return;
+    }
     // The Approve response itself says the approval is recorded: the screen shows it now, and the review
     // read that follows (which also tells what the lock still needs) refreshes in the background.
     if (recorded.verdict === 'approved') setApprovedHere({ member });
@@ -1462,8 +1526,9 @@ function ReviewScreen(props: { onClose: () => void; initialMember?: string }) {
       {lockOpen && (
         <LockModal
           initialMember={member}
-          run={async (m) => {
-            const res = await post<DevCommandResult>('/web/dev/commands', lockBody(m));
+          stateId={review?.readiness.stateId}
+          run={async (m, stateId) => {
+            const res = await post<DevCommandResult>('/web/dev/commands', lockBody(stateId, m));
             await Promise.all([reload(), memberReview.reload()]);
             return res;
           }}

@@ -6,7 +6,8 @@ import { effectiveProjectId } from '../models/project.js';
 import { getProjectRoot, runWithProjectRoot } from '../utils/fs.js';
 import { CommitFailure } from '../core/commit-failure.js';
 import type { TreeImportResult } from '../core/treetransfer.js';
-import { detectHostedMcpSource } from './mcp.js';
+import { detectHostedMcpSource, type DetectedMcpSource } from './mcp.js';
+import { aiPathsAt } from '../config/paths.js';
 import {
   readBinding,
   writeBinding,
@@ -35,6 +36,7 @@ import {
   resetRemoteDev,
   initializeRemoteProject,
   type RemoteTarget,
+  type RemoteLockAnswer,
 } from './adapters/remote.js';
 export type { RemoteTarget } from './adapters/remote.js';
 
@@ -205,15 +207,44 @@ function reportCommitFailure(failure: CommitFailure, where: string): void {
 
 // ── remote_orchestrator: attachment ─────────────────────────────────────────
 
+/** Whether the root holds a spec tree of its own (an L0): such a project is acted on locally unless it chose a host explicitly. */
+function holdsOwnTree(root: string): boolean {
+  return files.exists(aiPathsAt(root).specsSystem());
+}
+
+/**
+ * The hosted MCP entry a checkout with no tree of its own may fall back to: one
+ * read from the project's OWN configuration (its .mcp.json or .gemini/settings.json).
+ * A machine-wide agent configuration (~/.claude.json, CLAUDE_CONFIG_DIR, the global
+ * Gemini/Antigravity file) never selects a target: nothing in the project chose it.
+ */
+function projectHostedSource(root: string): DetectedMcpSource | null {
+  if (holdsOwnTree(root)) return null;
+  const detected = detectHostedMcpSource(root);
+  if (!detected || detected.kind !== 'hosted' || !detected.url) return null;
+  const rel = path.relative(path.resolve(root), path.resolve(detected.configPath));
+  if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) return null;
+  return detected;
+}
+
+/** What chose a target, in words. */
+const VIA_WORDS: Record<NonNullable<RemoteTarget['via']>, string> = {
+  flags: 'the --url/--project flags or WAIRON_REMOTE_URL and WAIRON_REMOTE_PROJECT',
+  binding: 'the binding `wairon remote attach` recorded',
+  'project-mcp': "this checkout's own MCP configuration",
+};
+
 /**
  * Which hosted project THIS command addresses, and with which credential.
  *
- * Precedence: explicit flags, then the recorded binding, then the agent's own
- * MCP configuration. That last fallback is the point of the whole feature — a
- * developer whose agent already works against a hosted project never types the
- * connection twice, and the agent and CLI cannot drift onto different projects.
- * Returns null when nothing resolves: an unattached checkout is a normal state,
- * and the caller decides whether that is an error.
+ * Precedence: explicit flags, then the recorded binding, then — only for a
+ * checkout with no spec tree of its own — the project's own MCP configuration, so
+ * a developer whose agent already works against a hosted project never types the
+ * connection twice. A root holding its own tree stays local unless it chose a host
+ * explicitly, and a machine-wide agent configuration never chooses one. A resolved
+ * target is announced on stderr (instance, project, what chose it) before the caller
+ * acts. Returns null when nothing resolves: an unattached checkout is a normal
+ * state, and the caller decides whether that is an error.
  */
 export function resolveTarget(root: string, overrides: RemoteCommandOptions): RemoteTarget | null {
   const flagUrl = (overrides.url ?? process.env['WAIRON_REMOTE_URL'] ?? '').trim();
@@ -223,32 +254,39 @@ export function resolveTarget(root: string, overrides: RemoteCommandOptions): Re
   let url = '';
   let projectId = '';
   let token = flagToken;
+  let via: NonNullable<RemoteTarget['via']>;
 
   // Step 1–2: an explicit flag always wins over any recorded or derived binding.
   if (flagUrl && flagProject) {
     url = flagUrl;
     projectId = flagProject;
+    via = 'flags';
   } else {
     // Step 3–4: the recorded binding for this checkout.
     const binding = readBinding(root);
     if (binding) {
       url = flagUrl || binding.url;
       projectId = flagProject || binding.projectId;
+      via = 'binding';
     } else {
-      // Step 5–6: the agent's own MCP configuration.
-      const detected = detectHostedMcpSource(root);
-      if (!detected || detected.kind !== 'hosted' || !detected.url) return null;
-      url = flagUrl || detected.url;
+      // Steps 5–7: a root with its own tree stays local; otherwise only the project's own MCP configuration counts.
+      const detected = projectHostedSource(root);
+      if (!detected) return null;
+      url = flagUrl || (detected.url as string);
       projectId = flagProject || detected.projectId || '';
       if (!token && detected.token) token = detected.token;
+      via = 'project-mcp';
     }
   }
   if (!url || !projectId) return null;
-  // Step 7–8: fall back to the machine's stored credential for that instance.
+  // Step 8–9: fall back to the machine's stored credential for that instance.
   if (!token) token = readCredential(url) ?? '';
-  // Step 9: an instance with no usable credential is not a resolved target.
+  // An instance with no usable credential is not a resolved target.
   if (!token) return null;
-  return { url, projectId, token };
+  // Step 10: said before the caller acts, on stderr so a command's own output stays clean.
+  logger.warn(`Acting on the hosted project "${projectId}" at ${url}, chosen by ${VIA_WORDS[via]} — not on a local tree.`);
+  // Step 11.
+  return { url, projectId, token, via };
 }
 
 /** Record this checkout's standing binding — after proving it actually works. */
@@ -281,11 +319,11 @@ export function describeAttachment(root: string): RemoteBinding | null {
   // Step 1–2: an explicit binding wins.
   const binding = readBinding(root);
   if (binding) return binding;
-  // Step 3–4: otherwise report what the agent's MCP configuration points at, so
-  // an unattached checkout still explains where its agent is working.
-  const detected = detectHostedMcpSource(root);
-  if (!detected || detected.kind !== 'hosted' || !detected.url) return null;
-  return { url: detected.url, projectId: detected.projectId ?? '(unset)', source: 'mcp-config' };
+  // Steps 3–5: otherwise, for a checkout with no tree of its own, report what its own
+  // MCP configuration points at; a machine-wide configuration never attaches a project.
+  const detected = projectHostedSource(root);
+  if (!detected) return null;
+  return { url: detected.url as string, projectId: detected.projectId ?? '(unset)', source: 'mcp-config' };
 }
 
 /** Store a credential for an instance on this machine, after verifying it. */
@@ -337,9 +375,9 @@ export async function statusAttached(target: RemoteTarget, subsystem?: string): 
 }
 
 /** Freeze the ATTACHED project's tree, carrying an approval outcome back as such. */
-export async function lockAttached(target: RemoteTarget): Promise<string> {
+export async function lockAttached(target: RemoteTarget, agent?: string): Promise<RemoteLockAnswer> {
   // Step 1: forward to the remote adapter.
-  return lockRemoteProject(target);
+  return lockRemoteProject(target, agent);
 }
 
 /** remote_orchestrator.promoteAttached — promote the ATTACHED project's stage on the instance, as the agent when one runs it. */

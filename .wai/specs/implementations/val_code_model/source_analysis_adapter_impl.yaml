@@ -6,7 +6,20 @@ description: >-
   JavaScript compiler API (TypeScript 5 or 6), and wairon's own copy otherwise — so a project on
   TypeScript 7 (whose native compiler ships no JavaScript API), or with no TypeScript at all, is
   still read at exact grade. Pattern-table and generic-scan tiers keep conformance functional, at a
-  recorded lower grade, for every other language and for a file whose exact analysis fails.
+  recorded lower grade, for every other language and for a file whose exact analysis fails. Every
+  file the compiler reads for an analysis — the sources, each tsconfig and every config its
+  `extends` chain names, package manifests and their exports, type roots, lib files and module
+  resolution's probes — is read through the files adapter (its config reader, its config parser and
+  its compiler host are handed a file system routed there), so a read trace open over the analysis
+  notes each with its identity when first looked at. A tsconfig's include walk is answered by the
+  compiler's own matcher, and only the folders the matcher visits are listed through the adapter,
+  less those no source walk belongs in: a folder the config's exclude takes whole, its outDir, a
+  dependency folder (node_modules and its kin), the local-state folder (.wai/.local) and a nested
+  checkout (a folder below the walk's base holding a .git of its own, an agent worktree), each
+  answered with no entries and never listed. The walk's answer, a config's file list, is not read by
+  the analysis (only the parsed options and the config's diagnostics are), so leaving those folders
+  out changes no result; a file the matcher would include appearing in a folder it lists is still
+  seen.
 contract: isource_analysis_adapter
 sourcePath: src/core/source-analysis.ts
 simPath: tests/core/analyzer-reach.test.ts
@@ -199,19 +212,21 @@ methods:
         description: >-
           For each exact-grade ts/js file, decide whether decorator metadata applies BEFORE its
           facts are read: the nearest tsconfig.json at or above the file's directory, up to the
-          project root, is read through the compiler's own config reader (which FOLLOWS `extends`
-          chains — relative and package-named, arrays included — so a base config's
-          `emitDecoratorMetadata: true` counts exactly as the compiler would see it), and the answer
-          is its resolved compilerOptions.emitDecoratorMetadata === true, remembered per config path
-          and file modification time. No tsconfig found, a config the reader cannot parse or whose
-          `extends` cannot be resolved, or a solution-style tsconfig (references and no
-          files/include of its own, whose real options live in the configs it points at) keeps
-          today's behaviour: metadata treated as ON — the rule is only ever relaxed by a project
-          that visibly turns it off, so an unreadable config never produces a false 'type-only'
-          reading. When the answer is off, a decorated declaration's annotation is an ordinary type
-          position and the file's typePositionOnlyBindings includes it; when on, the per-declaration
-          decorator matching of source_file_facts.typePositionOnlyBindings applies. The switch is
-          analyzer input, not a fact of the file, and moves no approval.
+          project root, is read through the compiler's own config reader, over the file system
+          routed through the files adapter (which FOLLOWS `extends` chains — relative and
+          package-named, arrays included — so a base config's `emitDecoratorMetadata: true` counts
+          exactly as the compiler would see it, and every config of the chain is a traced read), and
+          the answer is its resolved compilerOptions.emitDecoratorMetadata === true, remembered per
+          config path for this build only (each build reads every config again). No tsconfig found,
+          a config the reader cannot parse or whose `extends` cannot be resolved, or a
+          solution-style tsconfig (references and no files/include of its own, whose real options
+          live in the configs it points at) keeps today's behaviour: metadata treated as ON — the
+          rule is only ever relaxed by a project that visibly turns it off, so an unreadable config
+          never produces a false 'type-only' reading. When the answer is off, a decorated
+          declaration's annotation is an ordinary type position and the file's
+          typePositionOnlyBindings includes it; when on, the per-declaration decorator matching of
+          source_file_facts.typePositionOnlyBindings applies. The switch is analyzer input, not a
+          fact of the file, and moves no approval.
         type: local
       - stepNumber: 10
         description: >-
@@ -619,4 +634,4 @@ methods:
       code that changed.
 status: complete
 createdAt: '2026-07-11T17:52:15.266Z'
-updatedAt: '2026-12-14T23:20:13.277Z'
+updatedAt: '2026-12-25T09:38:58.775Z'

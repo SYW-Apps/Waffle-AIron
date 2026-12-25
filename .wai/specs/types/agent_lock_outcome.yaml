@@ -1,0 +1,52 @@
+kind: enum
+id: agent_lock_outcome
+name: AgentLockOutcome
+description: >-
+  What sdd_lock did, judged from the CLI's run itself — where it routed (the report a run with --via
+  writes to the report file sdd_lock names, never its output) and what it left on disk — never
+  re-decided by the server, so a no-op is never read as a lock and a local lock never as a hosted
+  one.
+status: draft
+subsystem: sdd_mcp
+fields: []
+methods: []
+sourcePath: src/mcp/agent-lock.ts
+values:
+  - name: written
+    description: >-
+      The run stayed local and wrote .wai/lock.json, which now certifies the design as it stands:
+      commit it. Also the ratifying lock: an agent carrying out a human's approval of exactly this
+      design over an agent's unratified record records the human as approver (lockedVia the agent)
+  - name: current
+    description: >-
+      The run stayed local and left the record as it was, because it already certified the design:
+      nothing moved since, or the record stands as its own approval while the settings would now ask
+      for more. Owed build inputs were still refreshed (inputsRefreshed says whether
+      .wai/inputs.lock.yaml changed: commit it then)
+  - name: nothing_to_approve
+    description: >-
+      The tree holds the L0 and nothing below it and was never approved — this checkout's own, or,
+      when the run routed, the hosted project's (the instance's answer) — : there is no design to
+      lock, and no record exists or was written
+  - name: not_approved
+    description: >-
+      The run's report said it refused an agent's lock the approval settings do not allow (its
+      LockRunReport refusal not_approved), before writing anything (no record, no inputs refresh);
+      or, with no hosted route possible at all (no binding, no WAIRON_REMOTE pair, a tree of its
+      own), the run was not run. What is missing is named
+  - name: hosted
+    description: >-
+      The run reported that it routed to a hosted project (the checkout's binding or
+      WAIRON_REMOTE_URL and WAIRON_REMOTE_PROJECT, with a credential for that instance) and that the
+      instance locked it as this agent's: approver, ratified, the identity certified and whether the
+      record was kept are the instance's own answer, and matchesLocal says whether that identity is
+      the design of this checkout's tree. The record is the instance's, nothing to commit here
+  - name: refused
+    description: >-
+      Any other refusal — local (design errors, a design that moved after its approval, a member
+      unapproved) or the instance's for a routed run — or a run that ended without a record
+      certifying the design as it stands: nothing was recorded. A run that wrote no report, or one
+      that does not parse, is refused too, its output shown: nothing is claimed for a run that
+      cannot be judged
+createdAt: '2026-12-24T19:17:42.101Z'
+updatedAt: '2026-12-25T07:49:20.283Z'

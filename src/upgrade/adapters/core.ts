@@ -8,8 +8,8 @@ import type { ValidationIssue } from '../../core/validation.js';
 // Forwards, each at whatever root the caller bound, which during an upgrade is
 // the rehearsal copy's: the legacy spec file scan, the format-4 lock record
 // write, the project graph, the loader's diagnostics, the per-spec design
-// digests, the approval identity, the packs as they resolve and the project
-// configuration.
+// digests, the approval identity, the packs as they resolve and as they load,
+// and the project configuration.
 // ---------------------------------------------------------------------------
 export {
   findLegacySpecFiles, writeLockRecord, projectFamily, captureApprovedSpecs, loadProjectConfig,
@@ -24,6 +24,8 @@ export {
   reviseProject,
   // The walk up to the project that declares the bound root as its member: a root with none is its family's top.
   findChainingParent,
+  // The packs as they load at the bound root: what wairon 6's packs part is re-taken from, to prove the selection.
+  loadProjectExtensions,
 } from '../../core/index.js';
 export { computeApprovalId, resolvedPacks, validateProject, listRules } from '../../core/validation.js';
 

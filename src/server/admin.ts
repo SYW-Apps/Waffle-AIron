@@ -2,7 +2,6 @@ import * as crypto from 'crypto';
 import type { DiagramFormat } from '../core/diagram.js';
 import { runWithProjectBinding, runWithProjectRoot } from '../utils/fs.js';
 
-import type { LockRecord } from '../core/lockfile.js';
 import { authenticateMaster, authenticateCredential, signViewToken } from './auth.js';
 import { authorize } from './authorization.js';
 import { deletePlacement, placeProject, listOrganizationUnits } from './organization.js';
@@ -39,6 +38,7 @@ import type {
   HostedProjectRecord,
   Principal,
   PrincipalSubject,
+  ProjectActionOutcome,
   DisplayRole,
   RepositoryScope,
 } from './types.js';
@@ -279,7 +279,7 @@ export function listKeys(cfg: HostConfig, credential: string | null, project: st
   return listCredentials(cfg.dataDir, project);
 }
 
-export function lockProject(cfg: HostConfig, credential: string | null, project: string): LockRecord {
+export function lockProject(cfg: HostConfig, credential: string | null, project: string): ProjectActionOutcome {
   const principal = requirePrincipal(cfg, credential);
   // The admin plane's lock is the approver's: approval:decide over the project (a writer
   // locks through the project lifecycle on the data or web plane).
@@ -292,20 +292,37 @@ export function lockProject(cfg: HostConfig, credential: string | null, project:
   // The tree the way the lock would validate it: errors refuse, naming the count and each code.
   hostedLock.assertApprovable(cfg, project);
   // The admin plane's lock is a human approver's: it approves the design as it stands as it
-  // locks, as a local `wairon lock` does, with the caller as approver and no review required.
-  const expected = hostedLock.identity(cfg, project);
+  // locks, as a local `wairon lock` does, with the caller as approver and no review required —
+  // through the same approval the lifecycle's lock carries out, so a tree holding only its L0 is
+  // never approved and a published record already naming this approver is kept byte for byte.
   const approvedBy = principal.subject
     ? approver(principal.subject)
     : { id: 'master', name: 'instance master credential', source: 'hosted' as const };
-  const record = hostedLock.execute(cfg, project, approvedBy, expected).record;
-  // Steps 8-11: settle the project's review notices without letting a failure fail the lock.
+  // Steps 6-8: the approval, and nothing to approve.
+  const approval = hostedLock.requireApproval(cfg, project, undefined, undefined, approvedBy);
+  if (approval.nothingToApprove) {
+    return {
+      status: 'completed', action: 'project:lock', nothingToApprove: true,
+      summary: `Nothing approvable yet in project "${project}": the spec tree holds the L0 and nothing below it. Nothing was written.`,
+    };
+  }
+  // Steps 9-10: a published record that already holds this approval is kept.
+  if (approval.keep) {
+    return {
+      status: 'completed', action: 'project:lock', lock: approval.keep, kept: true,
+      summary: `Kept the lock record of project "${project}": it already certifies this design and names this approver. Nothing was written.`,
+    };
+  }
+  // Step 11.
+  const record = hostedLock.execute(cfg, project, approval.approver, approval.identity).record;
+  // Steps 12-15: settle the project's review notices without letting a failure fail the lock.
   try {
     reviewNotices.settle(cfg.dataDir, project);
   } catch (err) {
     console.error(`[admin] settling the review notices of "${project}" failed: ${err instanceof Error ? err.message : String(err)}`);
   }
-  // Step 12.
-  return record;
+  // Step 16.
+  return { status: 'completed', action: 'project:lock', lock: record, summary: `Locked project "${project}" (status: ${record.status}).` };
 }
 
 /**

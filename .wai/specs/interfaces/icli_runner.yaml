@@ -192,14 +192,22 @@ methods:
       design half of the as-complete dry-run validation (refusing to freeze an invalid design), lock
       the tree through the lock adapter (which refuses when composition.requireApprovedMembers finds
       a direct member drifted or never approved, when an agent runs it (--via) without the approval
-      its settings require, and when the identity moved while the lock ran), and refresh THIS
-      project's generated outputs. Run by the human, the lock is their approval; run by an agent
-      through sdd_lock, it carries one out. Code-conformance findings never refuse the lock: they
-      are recorded beside the approval (the record's `code`) and printed plainly — "code: N errors,
-      M warnings recorded beside the claim" — because CI enforces code conformance (`wairon validate
-      --ci` still fails on code errors), not the lock. A parent lock writes nothing into its members
-      — not their lock records, not their generated outputs: each member locks and generates at its
-      own root. Post-lock guidance points sessions at the live MCP briefs (sdd_get_agent_brief).
+      its settings require — unless the record on file already certifies the captured identity: it
+      then stands as its own approval (its approver carried, so the record is kept as it is, outcome
+      current, the owed inputs still refreshed) while the settings would now ask for more — and when
+      the identity moved while the lock ran), and refresh THIS project's generated outputs. Run by
+      the human, the lock is their approval; run by an agent through sdd_lock, it carries one out,
+      and it reports itself as a LockRunReport, written as JSON to the file sdd_lock names in
+      WAIRON_LOCK_REPORT_FILE and never to its output (which echoes repository text): where it
+      routed, before it acts; the refusal kind not_approved when it refused an agent's lock before
+      anything was written; and, routed to a hosted project, what the instance recorded (the
+      identity it certified, its approver, whether it is ratified and whether the record on file was
+      kept). Code-conformance findings never refuse the lock: they are recorded beside the approval
+      (the record's `code`) and printed plainly — "code: N errors, M warnings recorded beside the
+      claim" — because CI enforces code conformance (`wairon validate --ci` still fails on code
+      errors), not the lock. A parent lock writes nothing into its members — not their lock records,
+      not their generated outputs: each member locks and generates at its own root. Post-lock
+      guidance points sessions at the live MCP briefs (sdd_get_agent_brief).
     signature: 'runLock(options: LockOptions): async void'
     returns: async void
     params:
@@ -207,8 +215,10 @@ methods:
         type: LockOptions
         description: >-
           CLI flags: --yes (skip confirmation), --all (list every changed spec instead of
-          summarizing a long list), --via and --session (the agent running the lock, passed by
-          sdd_lock).
+          summarizing a long list), --state (the identity of the review the human read: a design
+          that moved since is refused, REVIEW_STATE_MOVED, no record written; the dev page's Lock
+          passes it), --via and --session (the agent running the lock, passed by sdd_lock; routed to
+          an attached hosted project, the instance runs it as that agent's lock).
   - name: runAgent
     description: >-
       Handle `wairon agent <action> <id>`: `brief` prints the agent's LIVE delegation brief
@@ -1025,26 +1035,29 @@ methods:
     returns: async void
   - name: runReview
     description: >-
-      `wairon review [approve | ignore <n...> --review <at> [--reason <text>] [--undo]]`: the
-      human's review of the design. Without an action it shows what changed since the human last
-      approved or locked (the specs added, changed and removed), the approval settings in force (the
-      review gate and the review round cap among them), the latest agent review of the design as it
-      stands with its recorded time, its round and kind, and its report (each finding numbered by
-      its stored position, with its series id, its severity, its security tag, its reference, new or
-      recurrence, and, when ignored, who ignored it, when and why, keeping its number; how many
-      claims were checked and left unchecked; the components whose code was and was not examined),
-      its verdict derived against the review gate, the review series (its rounds against the cap,
-      what the next round reads, why it stopped when it did, and its ledger: every finding of the
-      series with its id, the rounds that reported it and its status), the exact ignore command for
-      that review, and whether it is approved; `approve` records the human's approval of the design
-      as it stands, in a moment (nothing is validated or written to .wai/lock.json), refused while
-      agent review is on and the agent review of this design names an open finding at or above the
-      gate, and says whether the agent may now lock it (sdd_lock) or what is still missing; `ignore
-      <n...> --review <at>` ignores those findings of the agent review recorded at that time (as
-      `wairon review` printed it), by the numbers shown, with the reason given, and `ignore --undo
-      <n...> --review <at>` restores them; ignore without --review is refused, naming the command
-      `wairon review` prints, and a review replaced since is refused too. A human who disagrees with
-      the design tells the agent: no rejection is recorded.
+      `wairon review [approve [--state <id>] | ignore <n...> --review <at> [--reason <text>]
+      [--undo]]`: the human's review of the design. Without an action it shows what changed since
+      the human last approved or locked (the specs added, changed and removed), the approval
+      settings in force (the review gate and the review round cap among them), the latest agent
+      review of the design as it stands with its recorded time, its round and kind, and its report
+      (each finding numbered by its stored position, with its series id, its severity, its security
+      tag, its reference, new or recurrence, and, when ignored, who ignored it, when and why,
+      keeping its number; how many claims were checked and left unchecked; the components whose code
+      was and was not examined), its verdict derived against the review gate, the review series (its
+      rounds against the cap, what the next round reads, why it stopped when it did, and its ledger:
+      every finding of the series with its id, the rounds that reported it and its status), the
+      exact ignore command for that review, and whether it is approved, with the command that
+      approves exactly the design shown (`wairon review approve --state <its identity>`); `approve`
+      records the human's approval of the design as it stands, in a moment (nothing is validated or
+      written to .wai/lock.json) — with --state, only when it is still the design of the review the
+      human read (REVIEW_STATE_MOVED otherwise, recording nothing) — refused while agent review is
+      on and the agent review of this design names an open finding at or above the gate, and says
+      whether the agent may now lock it (sdd_lock) or what is still missing; `ignore <n...> --review
+      <at>` ignores those findings of the agent review recorded at that time (as `wairon review`
+      printed it), by the numbers shown, with the reason given, and `ignore --undo <n...> --review
+      <at>` restores them; ignore without --review is refused, naming the command `wairon review`
+      prints, and a review replaced since is refused too. A human who disagrees with the design
+      tells the agent: no rejection is recorded.
     signature: 'runReview(action?: string, findings?: list<int>, options?: ReviewOptions): async void'
     returns: async void
     params:
@@ -1291,4 +1304,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-21T21:22:16.218Z'
+updatedAt: '2026-12-25T07:49:32.904Z'

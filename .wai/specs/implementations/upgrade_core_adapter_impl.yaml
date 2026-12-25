@@ -140,6 +140,13 @@ methods:
         type: call
         targetComponent: spec_maintenance_portal
         targetMethod: foldWriteRegistries
+  - name: loadProjectExtensions
+    narrative:
+      - stepNumber: 1
+        description: Forward to the extension portal
+        type: call
+        targetComponent: extension_portal
+        targetMethod: loadProjectExtensions
 status: draft
 createdAt: '2026-10-18T14:14:23.627Z'
-updatedAt: '2026-12-23T20:20:48.415Z'
+updatedAt: '2026-12-24T20:25:26.255Z'

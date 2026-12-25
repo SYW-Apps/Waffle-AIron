@@ -5,7 +5,12 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { routeData } from '../../src/server/http.js';
-import { invalidateSpecCache, saveSystemSpec } from '../../src/core/specs.js';
+import { invalidateSpecCache, saveSystemSpec, saveSpec } from '../../src/core/specs.js';
+import { execFileSync } from 'node:child_process';
+import { lockDesign } from '../../src/mcp/orchestrator.js';
+import * as corePortal from '../../src/core/index.js';
+import type { SubsystemSpec } from '../../src/models/index.js';
+import { stampedProjectYaml } from '../helpers/stamped-config.js';
 import { setProjectRoot } from '../../src/utils/fs.js';
 import {
   attach,
@@ -23,7 +28,11 @@ import {
 import { runRemote, runLogin, runLogout } from '../../src/commands/remote-run.js';
 import { readBinding } from '../../src/commands/remotebinding.js';
 import { detectHostedMcpSource } from '../../src/commands/mcp.js';
-import { allow, mintUserToken, createPlacedProject } from '../server/helpers.js';
+import { allow, mintUserToken, createPlacedProject, seedSubsystem } from '../server/helpers.js';
+import { lockCommand } from '../../src/cli/runner.js';
+import { approveDesign as hostedApprove } from '../../src/server/projectlifecycle.js';
+import { identity as hostedIdentity } from '../../src/server/hosted-lock.js';
+import { existingProjectRoot } from '../../src/server/projects.js';
 import type { HostConfig } from '../../src/server/types.js';
 
 // ---------------------------------------------------------------------------
@@ -115,6 +124,7 @@ describe('remote attachment', () => {
 
   it('attaches, records a binding WITHOUT the credential, and resolves it back', async () => {
     createPlacedProject(cfg, MASTER, 'demo');
+    seedSubsystem(existingProjectRoot(dataDir, 'demo')!, 'core'); // a design below the L0 to lock
     const token = adminToken('demo');
 
     const binding = await attach(local, { url, projectId: 'demo', token });
@@ -131,11 +141,12 @@ describe('remote attachment', () => {
 
     // A later command resolves the whole target with no flags at all.
     const resolved = resolveTarget(local, {});
-    expect(resolved).toEqual({ url, projectId: 'demo', token });
+    expect(resolved).toEqual({ url, projectId: 'demo', token, via: 'binding' });
   });
 
   it('REFUSES to record a binding it cannot verify', async () => {
     createPlacedProject(cfg, MASTER, 'demo');
+    seedSubsystem(existingProjectRoot(dataDir, 'demo')!, 'core'); // a design below the L0 to lock
     // A token with no grants: the probe is refused, so the attach must fail.
     const stranger = mintUserToken(dataDir, { id: 'k-none', userId: 'u-none', projects: ['demo'] });
 
@@ -147,6 +158,7 @@ describe('remote attachment', () => {
 
   it('detach removes the binding but keeps the machine credential', async () => {
     createPlacedProject(cfg, MASTER, 'demo');
+    seedSubsystem(existingProjectRoot(dataDir, 'demo')!, 'core'); // a design below the L0 to lock
     await attach(local, { url, projectId: 'demo', token: adminToken('demo') });
 
     detach(local);
@@ -156,13 +168,13 @@ describe('remote attachment', () => {
     expect(storedCredentialFor(url)).toBeTruthy();
   });
 
-  it("falls back to the agent's own MCP configuration when nothing is attached", async () => {
+  it("falls back to the checkout's own MCP configuration only when it holds no tree of its own", async () => {
     createPlacedProject(cfg, MASTER, 'demo');
+    seedSubsystem(existingProjectRoot(dataDir, 'demo')!, 'core'); // a design below the L0 to lock
     const token = adminToken('demo');
+    const checkout = mkTmp('wairon-attach-treeless-');
     // Exactly what `wairon mcp install --hosted` writes.
-    fs.writeFileSync(
-      path.join(local, '.mcp.json'),
-      JSON.stringify({
+    for (const dir of [local, checkout]) fs.writeFileSync(path.join(dir, '.mcp.json'), JSON.stringify({
         mcpServers: {
           wairon: {
             type: 'http',
@@ -170,18 +182,101 @@ describe('remote attachment', () => {
             headers: { Authorization: `Bearer ${token}`, 'X-Wairon-Project': 'demo' },
           },
         },
-      }),
-    );
+      }));
 
-    const detected = detectHostedMcpSource(local);
+    const detected = detectHostedMcpSource(checkout);
     expect(detected?.kind).toBe('hosted');
     expect(detected?.url).toBe(url);
     expect(detected?.projectId).toBe('demo');
 
-    // No attach, no flags, no env — the CLI addresses the same project the agent does.
-    expect(resolveTarget(local, {})).toEqual({ url, projectId: 'demo', token });
+    // A checkout with no tree: no attach, no flags, no env — the CLI addresses the same project the agent does.
+    expect(resolveTarget(checkout, {})).toEqual({ url, projectId: 'demo', token, via: 'project-mcp' });
     // ...and reports it as DERIVED, not as an explicit attachment.
-    expect(describeAttachment(local)?.source).toBe('mcp-config');
+    expect(describeAttachment(checkout)?.source).toBe('mcp-config');
+    // A project holding its own tree is acted on locally: an MCP entry is no binding.
+    expect(resolveTarget(local, {})).toBeNull();
+    expect(describeAttachment(local)).toBeNull();
+  });
+
+  it('never lets a machine-wide agent configuration route a project to a hosted server', async () => {
+    createPlacedProject(cfg, MASTER, 'demo');
+    seedSubsystem(existingProjectRoot(dataDir, 'demo')!, 'core'); // a design below the L0 to lock
+    const token = adminToken('demo');
+    const configDir = mkTmp('wairon-attach-claude-config-');
+    process.env.CLAUDE_CONFIG_DIR = configDir;
+    fs.writeFileSync(path.join(configDir, '.claude.json'), JSON.stringify({
+        mcpServers: {
+          wairon: {
+            type: 'http',
+            url: `${url}/mcp`,
+            headers: { Authorization: `Bearer ${token}`, 'X-Wairon-Project': 'demo' },
+          },
+        },
+      }));
+    fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({
+        mcpServers: {
+          wairon: {
+            type: 'http',
+            url: `${url}/mcp`,
+            headers: { Authorization: `Bearer ${token}`, 'X-Wairon-Project': 'demo' },
+          },
+        },
+      }));
+    const checkout = mkTmp('wairon-attach-treeless-');
+    // The global entry is found by detection, yet it selects nothing: not for a project with its own tree, nor for a bare checkout.
+    expect(detectHostedMcpSource(local)?.kind).toBe('hosted');
+    expect(resolveTarget(local, {})).toBeNull();
+    expect(resolveTarget(checkout, {})).toBeNull();
+    expect(describeAttachment(local)).toBeNull();
+  });
+
+  it("a treeless checkout's own .gemini/settings.json wins over a machine-wide Claude entry", async () => {
+    createPlacedProject(cfg, MASTER, 'demo');
+    seedSubsystem(existingProjectRoot(dataDir, 'demo')!, 'core'); // a design below the L0 to lock
+    const token = adminToken('demo');
+    const entry = (project: string) => JSON.stringify({
+      mcpServers: { wairon: { type: 'http', url: `${url}/mcp`, headers: { Authorization: `Bearer ${token}`, 'X-Wairon-Project': project } } },
+    });
+    const configDir = mkTmp('wairon-attach-claude-config-');
+    process.env.CLAUDE_CONFIG_DIR = configDir;
+    fs.writeFileSync(path.join(configDir, '.claude.json'), entry('elsewhere'));
+    const checkout = mkTmp('wairon-attach-treeless-');
+    fs.mkdirSync(path.join(checkout, '.gemini'), { recursive: true });
+    fs.writeFileSync(path.join(checkout, '.gemini', 'settings.json'), entry('demo'));
+
+    const detected = detectHostedMcpSource(checkout);
+    expect(path.resolve(detected!.configPath)).toBe(path.resolve(checkout, '.gemini', 'settings.json'));
+    expect(resolveTarget(checkout, {})).toEqual({ url, projectId: 'demo', token, via: 'project-mcp' });
+  });
+
+  it('refuses a hosted lock only an MCP configuration chose, and locks (on the instance) once attached', async () => {
+    createPlacedProject(cfg, MASTER, 'demo');
+    seedSubsystem(existingProjectRoot(dataDir, 'demo')!, 'core'); // a design below the L0 to lock
+    const token = adminToken('demo');
+    const checkout = mkTmp('wairon-attach-treeless-');
+    fs.writeFileSync(path.join(checkout, '.mcp.json'), JSON.stringify({
+        mcpServers: {
+          wairon: {
+            type: 'http',
+            url: `${url}/mcp`,
+            headers: { Authorization: `Bearer ${token}`, 'X-Wairon-Project': 'demo' },
+          },
+        },
+      }));
+    setProjectRoot(checkout);
+    await expect(lockCommand({ yes: true })).rejects.toThrow(/not bound to the hosted project "demo".*wairon remote attach/);
+    // Attached, the lock routes to the instance (whose verdict is that nobody approved yet), announced first.
+    await attach(local, { url, projectId: 'demo', token });
+    setProjectRoot(local);
+    const said: string[] = [];
+    const warn = console.warn;
+    console.warn = (...args: unknown[]) => { said.push(args.join(' ')); };
+    try {
+      await expect(lockCommand({ yes: true })).rejects.toThrow(/not approved for the lock/);
+    } finally {
+      console.warn = warn;
+    }
+    expect(said.join('\n')).toContain(`Acting on the hosted project "demo" at ${url}`);
   });
 
   it('reads a LOCAL stdio MCP entry as not-hosted', () => {
@@ -201,6 +296,7 @@ describe('remote attachment', () => {
 
   it('runs validate, status and lock against the ATTACHED project', async () => {
     createPlacedProject(cfg, MASTER, 'demo');
+    seedSubsystem(existingProjectRoot(dataDir, 'demo')!, 'core'); // a design below the L0 to lock
     const token = adminToken('demo');
     const target = { url, projectId: 'demo', token };
 
@@ -220,8 +316,91 @@ describe('remote attachment', () => {
     await expect(lockAttached(target)).rejects.toThrow(/not approved for the lock.*review page/);
   });
 
+  it("an agent's lock (--via) routed to the attached hosted project is recorded there as the agent's, never the human's (R1.3)", async () => {
+    createPlacedProject(cfg, MASTER, 'demo');
+    seedSubsystem(existingProjectRoot(dataDir, 'demo')!, 'core'); // a design below the L0 to lock
+    const token = adminToken('demo');
+    allow(dataDir, 'u-k-cli', 'approval:decide', 'project', 'demo');
+    await attach(local, { url, projectId: 'demo', token });
+    setProjectRoot(local);
+    // An agent's lock needs the approval the hosted settings ask for: refused before a human approved.
+    await expect(lockCommand({ yes: true, via: 'claude-code', session: 's1' })).rejects.toThrow(/approv/i);
+    hostedApprove(cfg, token, 'demo', hostedIdentity(cfg, 'demo'));
+    await lockCommand({ yes: true, via: 'claude-code', session: 's1' });
+    const record = JSON.parse(fs.readFileSync(path.join(existingProjectRoot(dataDir, 'demo')!, '.wai', 'lock.json'), 'utf8')) as { lockedVia?: string };
+    expect(record.lockedVia).toBe('claude-code');
+    // --state binds a local lock only: refused on an attached checkout.
+    await expect(lockCommand({ yes: true, state: 'sha256:x' })).rejects.toThrow(/--state binds a local lock/);
+  });
+
+  describe("sdd_lock judges the CLI's own run, never a rule of its own (R1.3)", () => {
+    const DIST = path.resolve(__dirname, '..', '..', 'dist', 'cli', 'index.js');
+    /** The built CLI as sdd_lock runs it, in this test's environment (temporary home, config and agent config). */
+    const builtCli = (_command: string, args: readonly string[], cwd: string, env?: NodeJS.ProcessEnv): string =>
+      execFileSync(process.execPath, [DIST, ...args.slice(args.indexOf('lock'))], { cwd, env: env ?? process.env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    type Answer = { locked: boolean; outcome: string; approver: { id: string } | null };
+    const answerOf = (r: unknown): Answer => (r as { structuredContent: Answer }).structuredContent;
+
+    function lockable(): void {
+      // A design to lock, a local server entry, an empty agent configuration and approver agent: an agent may lock locally.
+      fs.writeFileSync(path.join(local, '.wai', 'project.yaml'), stampedProjectYaml({
+        schemaVersion: '1.0.0', name: 'Local System', projectType: 'backend', targets: [], rules: {}, createdAt: now, updatedAt: now,
+      }));
+      saveSpec('subsystem', { id: 'billing', name: 'billing', description: 'Manages invoices.', parentSystem: 'Local System', publicInterfaces: [], trustedLinks: [], status: 'draft', createdAt: now, updatedAt: now } as SubsystemSpec);
+      invalidateSpecCache();
+      fs.writeFileSync(path.join(local, '.mcp.json'), JSON.stringify({ mcpServers: { wairon: { command: 'wairon' } } }));
+      process.env.CLAUDE_CONFIG_DIR = mkTmp('wairon-attach-claude-');
+      process.env.WAIRON_CONFIG_DIR = mkTmp('wairon-attach-wcfg-');
+      setProjectRoot(local);
+      corePortal.configureApproval('project', { approver: 'agent' });
+    }
+
+    it('a binding with no credential for its instance locks locally, and says written', () => {
+      lockable();
+      fs.writeFileSync(path.join(local, '.wai', 'remote.json'), JSON.stringify({ url, projectId: 'demo', attachedAt: now }));
+      const answer = answerOf(lockDesign('claude-code', 's1', builtCli));
+      expect(answer, JSON.stringify(answer)).toMatchObject({ locked: true, outcome: 'written', approver: { id: 'claude-code' } });
+      expect(fs.existsSync(path.join(local, '.wai', 'lock.json'))).toBe(true);
+    }, 120_000);
+
+    it('the WAIRON_REMOTE_URL and WAIRON_REMOTE_PROJECT pair alone, with no credential, locks locally', () => {
+      lockable();
+      process.env.WAIRON_REMOTE_URL = url;
+      process.env.WAIRON_REMOTE_PROJECT = 'demo';
+      const answer = answerOf(lockDesign('claude-code', 's1', builtCli));
+      expect(answer).toMatchObject({ locked: true, outcome: 'written' });
+      expect(fs.existsSync(path.join(local, '.wai', 'lock.json'))).toBe(true);
+    }, 120_000);
+
+    it('an attached checkout with a credential routes to the instance: the run says so, and its answer is the instance\'s', async () => {
+      createPlacedProject(cfg, MASTER, 'demo');
+      seedSubsystem(existingProjectRoot(dataDir, 'demo')!, 'core'); // a design below the L0 to lock
+      const token = adminToken('demo');
+      lockable();
+      // A binding with a credential (here the token flag's environment variable) routes the run. The run is
+      // synchronous, so it is pointed at an instance that answers nothing: it routed there all the same (its
+      // routing line), and its refusal is the instance's, never a local outcome.
+      fs.writeFileSync(path.join(local, '.wai', 'remote.json'), JSON.stringify({ url: 'http://127.0.0.1:1', projectId: 'demo', attachedAt: now }));
+      process.env.WAIRON_REMOTE_TOKEN = token;
+      const answer = answerOf(lockDesign('claude-code', 's1', builtCli));
+      delete process.env.WAIRON_REMOTE_TOKEN;
+      await attach(local, { url, projectId: 'demo', token });
+      expect(answer, JSON.stringify(answer)).toMatchObject({ locked: false, outcome: 'refused', routed: true, unreachable: true });
+      expect((answer as unknown as { output: string }).output).toContain('Acting on the hosted project "demo"');
+      expect(fs.existsSync(path.join(local, '.wai', 'lock.json'))).toBe(false);
+      // The instance's own answer to the same routed lock, carried out as the agent's (lockedVia), is hosted.
+      allow(dataDir, 'u-k-cli', 'approval:decide', 'project', 'demo');
+      hostedApprove(cfg, token, 'demo', hostedIdentity(cfg, 'demo'));
+      setProjectRoot(local);
+      await lockCommand({ yes: true, via: 'claude-code', session: 's1' });
+      const record = JSON.parse(fs.readFileSync(path.join(existingProjectRoot(dataDir, 'demo')!, '.wai', 'lock.json'), 'utf8')) as { lockedVia?: string };
+      expect(record.lockedVia).toBe('claude-code');
+    }, 120_000);
+  });
+
   it('login stores a credential (verified when a project is named) and logout is honest', async () => {
     createPlacedProject(cfg, MASTER, 'demo');
+    seedSubsystem(existingProjectRoot(dataDir, 'demo')!, 'core'); // a design below the L0 to lock
     const token = adminToken('demo');
 
     await storeCredential(url, token, 'demo');
@@ -236,12 +415,14 @@ describe('remote attachment', () => {
 
   it('login refuses a credential the instance rejects', async () => {
     createPlacedProject(cfg, MASTER, 'demo');
+    seedSubsystem(existingProjectRoot(dataDir, 'demo')!, 'core'); // a design below the L0 to lock
     await expect(storeCredential(url, 'wk_bogus', 'demo')).rejects.toThrow();
     expect(storedCredentialFor(url)).toBeNull();
   });
 
   it('drives the whole flow through the command entry points', async () => {
     createPlacedProject(cfg, MASTER, 'demo');
+    seedSubsystem(existingProjectRoot(dataDir, 'demo')!, 'core'); // a design below the L0 to lock
     const token = adminToken('demo');
     setProjectRoot(local);
 

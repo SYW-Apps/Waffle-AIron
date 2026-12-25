@@ -93,6 +93,40 @@ export function head(root: string): GitHead | undefined {
   return /^[0-9a-f]{7,64}$/i.test(text) ? { commit: text } : undefined;
 }
 
+/**
+ * Read what a read of this checkout's history depends on, through the files
+ * adapter so an open read trace notes it: the git folder found from the
+ * folder, its HEAD, the shared folder's packed refs, shallow cut and every
+ * file under its refs. Commits themselves never change, so a history read
+ * (a log, a file at a commit, a ref's commit) answers the same while these do.
+ * Reads only, for what an open trace notes; answers nothing (a folder in no
+ * git checkout reads nothing).
+ */
+export function readHistoryState(root: string): void {
+  const git = gitFolder(root);
+  if (!git) return;
+  const common = commonFolder(git);
+  readOrNull(path.join(git, 'HEAD'));
+  for (const folder of new Set([git, common])) {
+    readOrNull(path.join(folder, 'packed-refs'));
+    readOrNull(path.join(folder, 'shallow'));
+    const walk = (dir: string): void => {
+      let entries: files.DirEntry[];
+      try {
+        entries = files.listEntries(dir);
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        const child = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(child);
+        else readOrNull(child);
+      }
+    };
+    walk(path.join(folder, 'refs'));
+  }
+}
+
 /** The path of the checkout's HEAD file; undefined when it is no git checkout. */
 export function headFile(root: string): string | undefined {
   const git = gitFolder(root);

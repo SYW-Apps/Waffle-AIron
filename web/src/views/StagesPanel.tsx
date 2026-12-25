@@ -625,7 +625,7 @@ function ResetModal(props: { projectId: string; initial: string; options: { valu
       <div className="stack-sm">
         <p>
           Replaces dev's design (its specs, catalogue, lock record, inputs and the policy of its configuration), and every project member's of its
-          family, with the source's: all or nothing. Every other setting stays dev's. The lock comes with it, so no approval is owed.
+          family, with the source's: all or nothing. Every other setting stays dev's. The lock record comes back with it; the result says whether it certifies the design restored, or a new approval is owed.
         </p>
         {props.options.length > 0 && (
           <Field label="Reset to">

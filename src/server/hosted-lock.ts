@@ -15,7 +15,7 @@ import * as approvalPolicy from './approval-policy.js';
 import { validateAsComplete, computeApprovalId, familyApprovals, resolvedPacks } from './adapters/validator.js';
 import { pinExternals, recordPacks } from './adapters/surfaces.js';
 import type { HostConfig, RepositoryScope } from './types.js';
-import { LockValidationError } from './errors.js';
+import { LockValidationError, assertReviewedState } from './errors.js';
 
 // ---------------------------------------------------------------------------
 // Hosted Lock (sdd_host)
@@ -79,8 +79,27 @@ export interface HostedLockOutcome {
 export interface HostedLockApproval {
   /** The approval identity (`<algorithm>:<digest>`) the readiness was read for: the lock expects exactly this identity. */
   identity: string;
-  /** The human whose approval the review recorded (source hosted) under approver human; the agent's own label (source agent) under approver agent. */
+  /** The human whose approval of exactly this identity the review recorded (source hosted), whatever the approver setting; else, under approver agent, the agent's own label (source agent). */
   approver: ApproverIdentity;
+  /** The record on file already certifies this identity and stays as it is, byte for byte: it stands as its own approval while the settings ask for more, or it already names this approver. */
+  keep?: LockRecord;
+  /** The tree holds the L0 and nothing below it and was never approved: there is no design to lock, and nothing is written. */
+  nothingToApprove?: boolean;
+}
+
+/**
+ * Whether a record that certifies the design reached where the project publishes: always for a project
+ * that is not git-backed; on a git-backed one only when the lock that wrote it pushed (its commitSha).
+ */
+function isPublished(cfg: HostConfig, projectId: string, record: LockRecord): boolean {
+  if (record.commitSha !== undefined) return true;
+  const scope = repositoryScopeOf(cfg, projectId);
+  return !runWithProjectRoot(scope.repositoryRoot, () => hostGit.status().enabled);
+}
+
+/** Whether two approvers are one: the same id and source. */
+function sameApprover(a: ApproverIdentity | undefined, b: ApproverIdentity): boolean {
+  return a !== undefined && a.id === b.id && a.source === b.source;
 }
 
 /** An approval identity rendered `<algorithm>:<digest>`. */
@@ -230,27 +249,45 @@ export function identity(cfg: HostConfig, projectId: string): string {
  * Not ready refuses with an error naming each missing piece, executing nothing.
  * Read-only: no sync, no validation, no write. Pre-authorized.
  */
-export function requireApproval(cfg: HostConfig, projectId: string, session?: string, agent?: string): HostedLockApproval {
+export function requireApproval(cfg: HostConfig, projectId: string, session?: string, agent?: string, human?: ApproverIdentity): HostedLockApproval {
   // Step 1: the identity the review, the readiness and the lock are bound to.
   const stateId = identity(cfg, projectId);
-  // Step 2: the settings hosted for the project.
-  const settings = approvalPolicy.settings(cfg, projectId);
-  // Step 3: the project's own root, where the review is held.
+  // Step 2: the project's own root, where the review and the record are held.
   const root = boundLifecycleRoot(cfg, projectId);
-  // Step 4: the readiness of that identity under those settings.
+  // Step 3: the record on file, and whether it certifies exactly this identity.
+  const onFile = runWithProjectRoot(root, () => hostCore.approvalRecord(root));
+  const certifying = onFile && renderIdentity(onFile.stateId) === stateId ? onFile : undefined;
+  // Steps 4-5: a record is kept only once it is published: on a git-backed project a record whose push
+  // failed carries no commitSha, so the lock runs again and publishes it rather than keeping it.
+  const kept = certifying && isPublished(cfg, projectId, certifying) ? certifying : undefined;
+  // Steps 6-9: a tree holding the L0 and nothing below it, never approved, has no design to approve.
+  if (!onFile && !runWithProjectRoot(root, () => hostCore.holdsDesign())) return { identity: stateId, approver: human ?? { id: agent || 'agent', source: 'agent' }, nothingToApprove: true };
+  // Steps 10-11: a human approver's own lock is their approval; a published record already naming them is kept as it is.
+  if (human) return kept && sameApprover(kept.lockedBy, human) ? { identity: stateId, approver: human, keep: kept } : { identity: stateId, approver: human };
+  // Step 12: the settings in force for the project.
+  const settings = approvalPolicy.settings(cfg, projectId);
+  // Step 13: the readiness of that identity under those settings.
   const readiness = runWithProjectRoot(root, () => hostCore.lockReadiness(stateId, session, root, settings));
-  // Steps 5-7: not approved as the settings require, each missing piece in its hosted form.
+  // Steps 14-18: not approved as the settings require, each missing piece in its hosted form — unless the
+  // record on file already certifies this identity: it then stands as its own approval, kept once
+  // published, and locked again under its own approver when its publish failed.
+  if (!readiness.ready && certifying) return kept ? { identity: stateId, approver: kept.lockedBy, keep: kept } : { identity: stateId, approver: certifying.lockedBy };
   if (!readiness.ready) {
     throw new LockRefusedError(
       `the design is not approved for the lock (approver ${settings.approver}, agent review ${settings.agentReview ? 'on' : 'off'}): `
-        + `${readiness.missing.map(hostCore.hostedRoutes).join(' ')} Nothing was written.`,
+        + `${readiness.missing.map((m) => (cfg.devMode === true ? m : hostCore.hostedRoutes(m))).join(' ')} Nothing was written.`,
     );
   }
-  // Step 8: the approver the record names.
-  const approver: ApproverIdentity = settings.approver === 'human' && readiness.approval
+  // Step 19: the approver the record names: a human's approval of exactly this design names that human,
+  // whatever the approver setting; else, under approver agent, the agent itself.
+  const approver: ApproverIdentity = readiness.approval
     ? readiness.approval.reviewer
     : { id: agent !== undefined && agent !== '' ? agent : 'agent', source: 'agent' };
-  // Step 9.
+  // Steps 20-21: a published record that already certifies this design and names this approver is the same approval: kept, byte for byte.
+  if (kept && sameApprover(kept.lockedBy, approver)) {
+    return { identity: stateId, approver, keep: kept };
+  }
+  // Step 22.
   return { identity: stateId, approver };
 }
 
@@ -260,11 +297,13 @@ export function requireApproval(cfg: HostConfig, projectId: string, session?: st
  * a LockValidationError naming the error count and each error's code. Warnings
  * and notices never refuse. Read-only: no sync, no lock record, no write.
  */
-export function assertApprovable(cfg: HostConfig, projectId: string): void {
+export function assertApprovable(cfg: HostConfig, projectId: string, expectedStateId?: string): void {
   // Step 1.
   const root = boundLifecycleRoot(cfg, projectId);
   runWithProjectRoot(root, () => {
-    // Steps 2-6.
+    // Steps 2-5: a lock run from a review is of the design its page showed.
+    if (expectedStateId !== undefined) assertReviewedState(expectedStateId, renderIdentity(computeApprovalId()));
+    // Steps 6-10.
     refuseDesignErrors(validateAsComplete());
   });
 }

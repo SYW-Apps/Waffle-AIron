@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { ReleaseKey } from './stages.js';
 import type { StagedSpecTree } from '../core/staged-tree.js';
 import type { TreeImportResult } from '../core/treetransfer.js';
+import type { StateId } from '../core/statehash.js';
 
 // ---------------------------------------------------------------------------
 // history — dev's history where no git holds it (sdd_core)
@@ -134,9 +135,28 @@ export interface ResetRequest {
   via?: string;
   /** On a hosting server: the project ids of the family's members the caller was authorized for. */
   members?: string[];
+  /**
+   * approval_identity_reader — the approval identity (design and policy) of the project bound
+   * when called: the caller's validator computeApprovalId. A written reset judges each restored
+   * lock record against it, as lock-check does.
+   */
+  identity: ApprovalIdentityReader;
 }
 
+/**
+ * approval_identity_reader — the approval identity (design and policy) of the project bound when
+ * it is called, as the validator computes it: the caller hands its validator's computeApprovalId.
+ */
+export type ApprovalIdentityReader = () => StateId;
+
 /** project_reset — one project of a reset. */
+/**
+ * restored_approval — what a written reset left of a project's approval, read from the
+ * lock record that came back with its design: current (it certifies the design restored),
+ * absent (none came back) or stale (it certifies an earlier design).
+ */
+export type RestoredApproval = 'current' | 'absent' | 'stale';
+
 export interface ProjectReset {
   projectId: string;
   /** Its alias path from the reset project; absent for the reset project itself. */
@@ -147,6 +167,8 @@ export interface ProjectReset {
   key?: string;
   /** Dry run only: what the reset would change in its design, dev as the baseline. */
   changes?: SpecChanges;
+  /** Once written: whether the lock record that came back certifies the design restored. */
+  approval?: RestoredApproval;
 }
 
 /**
@@ -235,6 +257,15 @@ export interface ResetOutcome {
   discarded: boolean;
   /** Whether dev was written: false on a dry run. */
   wrote: boolean;
+  /** A written reset: what it says of each project's approval (reset_outcome.approvalLines), the one wording every client prints. */
+  approvalLines?: ResetApprovalLine[];
+}
+
+/** reset_approval_line — one line a written reset says of the approval, and whether it says one is owed. */
+export interface ResetApprovalLine {
+  text: string;
+  /** The line says a new approval is owed (or that one was never given, or not reported). */
+  owed: boolean;
 }
 
 /** reset_plan_entry — one project of a reset as its source was read (internal to the workflow). */
@@ -262,4 +293,22 @@ export interface ResetStaging {
   problems: string[];
   /** Set once its design was swapped in: the backup that undoes it. */
   committed?: TreeImportResult;
+}
+
+/**
+ * reset_outcome.approvalLines — what a written reset says of each project's approval, read from
+ * the approval each project came back with (restored_approval): never absent, never stale, and
+ * reported for every project before it says no new approval is owed. Pure.
+ */
+export function resetApprovalLines(outcome: ResetOutcome): ResetApprovalLine[] {
+  const who = (p: ResetOutcome['projects'][number]): string => (p.alias !== undefined ? `${p.alias} (${p.projectId})` : p.projectId);
+  const absent = outcome.projects.filter((p) => p.approval === 'absent');
+  const stale = outcome.projects.filter((p) => p.approval === 'stale');
+  const unreported = outcome.projects.filter((p) => p.approval === undefined);
+  const lines: ResetApprovalLine[] = [];
+  if (absent.length > 0) lines.push({ owed: true, text: `Never approved: ${absent.map(who).join(', ')} came back with no lock record. Approve and lock the design before code follows it.` });
+  if (stale.length > 0) lines.push({ owed: true, text: `A new approval is owed: the lock record that came back with ${stale.map(who).join(', ')} certifies another approval identity than the one restored: the design or the policy (rule tuning, composition, network, pack selections) moved after it.` });
+  if (unreported.length > 0) lines.push({ owed: true, text: `The approval of ${unreported.map(who).join(', ')} was not reported by the reset: run \`wairon lock-check --strict\` there before code follows the design.` });
+  if (lines.length === 0) lines.push({ owed: false, text: 'The lock record came back with the design and certifies its approval identity, design and policy: no new approval is owed.' });
+  return lines;
 }

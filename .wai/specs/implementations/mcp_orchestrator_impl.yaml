@@ -184,26 +184,46 @@ methods:
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: resolveAgentTopology
+      - stepNumber: 3
+        description: >-
+          Append the wairon-briefing://full descriptor: the server instructions with no length
+          budget, which the initialize instructions point at when they leave a part out.
+        type: local
     symbol: listPublishedResources
   - name: readResource
     sourcePath: src/mcp/orchestrator.ts
     narrative:
       - stepNumber: 1
-        description: Route on the resource URI scheme
+        description: The full briefing first
         type: branch
-        condition: resourceId is a wairon-agent:// agent-brief id
+        condition: resourceId is wairon-briefing://full
         onTrueStep: 2
         onFalseStep: 4
       - stepNumber: 2
+        description: Compose the server instructions in full (full asked) via the skills client adapter
+        type: call
+        targetComponent: mcp_skills_adapter
+        targetMethod: buildServerInstructions
+      - stepNumber: 3
+        description: Return them as the resource's content
+        type: return
+        outcome: the full briefing
+      - stepNumber: 4
+        description: Route on the resource URI scheme
+        type: branch
+        condition: resourceId is a wairon-agent:// agent-brief id
+        onTrueStep: 5
+        onFalseStep: 7
+      - stepNumber: 5
         description: Compose that agent's live brief via the core client adapter
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: composeAgentBrief
-      - stepNumber: 3
+      - stepNumber: 6
         description: Render the brief as the resource's markdown content
         type: return
         outcome: agent brief rendered
-      - stepNumber: 4
+      - stepNumber: 7
         description: Read one built-in SDD skill resource via the skills client adapter.
         type: call
         targetComponent: mcp_skills_adapter
@@ -1457,39 +1477,65 @@ methods:
   - name: lock
     narrative:
       - stepNumber: 1
-        description: Compute the approval identity of the design as it stands
+        description: Compute the approval identity of the design as it stands, the one the run is to certify
         type: call
         targetComponent: mcp_validator_adapter
         targetMethod: computeApprovalId
       - stepNumber: 2
-        description: Read whether the settings are satisfied for that identity, as this session asks
+        description: >-
+          Read whether the settings are satisfied for that identity, as this session asks: only to
+          name what is missing should the run refuse for want of an approval
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: lockReadiness
       - stepNumber: 3
-        description: Not ready?
+        description: >-
+          Not approved, no record certifies the design, and no hosted route possible at all — no
+          binding, no WAIRON_REMOTE_URL and WAIRON_REMOTE_PROJECT pair, and a spec tree of its own?
+          The CLI could then only stay local and refuse before writing anything, so the run is
+          skipped. A necessary condition only: whenever a route is possible, the run alone says
+          where it went
         type: branch
-        condition: the readiness is not ready
+        condition: >-
+          the readiness is not ready, names no certifying record, and the checkout has no binding,
+          no WAIRON_REMOTE pair and a tree of its own
         onFalseStep: 5
       - stepNumber: 4
         description: >-
-          Answer not locked, with what is missing and how each is supplied (each blocking finding of
-          the agent review named with its number, severity and reference), without running anything
+          Answer not locked, outcome not_approved, with what is missing and how each is supplied
+          (each blocking finding of the agent review named with its number, severity and reference),
+          running and writing nothing
         type: return
         outcome: not approved
       - stepNumber: 5
+        label: runIt
         description: >-
           Run the CLI's own lock at the bound root, unattended, with this client's name as --via and
           this session's id as --session, as the invocation this server was started with spells it
-          (no shell); the lock re-checks the approval for the identity it captures and records it
+          (no shell). The CLI decides where it goes — local, or a hosted project its binding or
+          WAIRON_REMOTE_URL and WAIRON_REMOTE_PROJECT names with a credential for that instance —
+          and reports that routing before it acts in its LockRunReport, written as JSON to a fresh
+          file outside the repository this server names in WAIRON_LOCK_REPORT_FILE (never to its
+          output, which echoes repository text); locally it refuses before writing anything when the
+          approval settings are not satisfied and no record certifies the design
         type: call
         targetComponent: process_adapter
         targetMethod: run
       - stepNumber: 6
         description: >-
-          Answer whether it locked, the approver it recorded and whether a human stands behind it,
-          and what it printed with colour codes removed (a refusal, such as design errors or a
-          design that moved after the approval, answers not locked with its output)
+          Answer what the run did, judged from the run itself and never re-decided, by the
+          LockRunReport it wrote to that file and nothing it printed (a run that wrote no report, or
+          none that parses, is refused with its output; the file is removed): routed, hosted when
+          the instance locked or kept its record, every field (locked, approver, ratified, the
+          identity certified, whether the record was kept) from the instance's own answer, and
+          whether that identity is the design of this checkout's tree as it stands — only when the
+          checkout has a spec tree of its own, else the answer says there is none to compare;
+          nothing_to_approve when the instance found nothing to approve; refused when it routed and
+          failed, worded from the instance's answer — or, when its report says it never reached the
+          instance, as an instance that could not be reached; not_approved only when the report says
+          the run refused for that reason; otherwise, for a local run, by what is on disk afterwards
+          (written, current, nothing_to_approve, refused), with whether the owed inputs it refreshed
+          changed .wai/inputs.lock.yaml
         type: return
         outcome: the lock's result
     symbol: sdd_lock
@@ -1600,4 +1646,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-24T01:29:41.067Z'
+updatedAt: '2026-12-25T09:52:57.399Z'

@@ -18,7 +18,8 @@ import {
 } from '../../src/server/web-session.js';
 import { getGraph, getProjectCanvas, getWebProjectCanvasModel } from '../../src/server/web-graph.js';
 import { serveApp, serveLegacyApp } from '../../src/server/web.js';
-import { allow, seedUnit } from './helpers.js';
+import { allow, seedSubsystem, seedUnit } from './helpers.js';
+import { existingProjectRoot as recordRoot } from '../../src/server/projects.js';
 import { ensureInstanceIdentity } from '../../src/server/instance.js';
 import { signSsoState, verifySsoState, authenticate } from '../../src/server/auth.js';
 import { ForbiddenError, UnauthenticatedError, AdminAuthError } from '../../src/server/errors.js';
@@ -2031,6 +2032,9 @@ describe('web project routes over HTTP (sdd_host)', () => {
       raw({ method: 'GET', path: p, headers: { cookie } });
     const lockAs = (cookie: string): Promise<{ status: number; body: string }> => postAs(cookie, '/web/projects/lock', { projectId: 'lockable' });
     webproject.createProject(cfg, adminCookie().slice('wairon_session='.length), 'lockable', unit.id);
+    // A design below the L0, so the lock has something to approve.
+    seedSubsystem(recordRoot(dataDir, 'lockable')!, 'core');
+    invalidateSpecCache();
     allow(dataDir, 'route-writer', 'project:write', 'project', 'lockable');
     allow(dataDir, 'route-decider', 'approval:decide', 'project', 'lockable');
     allow(dataDir, 'route-reader', 'project:read', 'project', 'lockable');
@@ -2049,8 +2053,14 @@ describe('web project routes over HTTP (sdd_host)', () => {
     const review = await getAs(decider, '/web/projects/review?projectId=lockable');
     expect(review.status).toBe(200);
     expect(JSON.parse(review.body)).toMatchObject({ member: null, readiness: { ready: false, settings: { approver: 'human', approverFrom: 'default' } } });
-    expect((await postAs(cookieOf('route-writer'), '/web/projects/review/approve', { projectId: 'lockable' })).status).toBe(403);
-    const approved = await postAs(decider, '/web/projects/review/approve', { projectId: 'lockable' });
+    const shown = JSON.parse(review.body).readiness.stateId as string;
+    expect((await postAs(cookieOf('route-writer'), '/web/projects/review/approve', { projectId: 'lockable', expectedStateId: shown })).status).toBe(403);
+    // An Approve that names no review shown is refused (400); one naming an earlier design, 409.
+    expect((await postAs(decider, '/web/projects/review/approve', { projectId: 'lockable' })).status).toBe(400);
+    const stale = await postAs(decider, '/web/projects/review/approve', { projectId: 'lockable', expectedStateId: 'sha256:' + '0'.repeat(64) });
+    expect(stale.status).toBe(409);
+    expect(JSON.parse(stale.body)).toMatchObject({ code: 'REVIEW_STATE_MOVED', stateId: shown });
+    const approved = await postAs(decider, '/web/projects/review/approve', { projectId: 'lockable', expectedStateId: shown });
     expect(approved.status).toBe(200);
     expect(JSON.parse(approved.body)).toMatchObject({ by: 'human', verdict: 'approved', reviewer: { id: 'route-decider', source: 'hosted' } });
     expect(JSON.parse((await getAs(decider, '/web/projects/review?projectId=lockable')).body).readiness.ready).toBe(true);

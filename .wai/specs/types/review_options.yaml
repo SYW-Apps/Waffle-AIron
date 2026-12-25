@@ -2,8 +2,9 @@ kind: value-object
 id: review_options
 name: ReviewOptions
 description: >-
-  Flags of `wairon review ignore`: the review the numbers refer to (required), the reason recorded
-  with each ruling, or undo to restore the findings named instead.
+  Flags of `wairon review`: for approve, the identity of the review shown (--state); for ignore, the
+  review the numbers refer to (required), the reason recorded with each ruling, or undo to restore
+  the findings named instead.
 subsystem: sdd_cli
 fields:
   - name: reason
@@ -23,7 +24,14 @@ fields:
       review` prints it beside the review and in the ignore command it shows; required with ignore,
       passed as ruleFindings' reviewedAt
     optional: true
+  - name: state
+    type: string
+    description: >-
+      --state <id>: approve only — the approval identity (<algorithm>:<digest>) `wairon review`
+      printed with the review the human read; the approval is refused, recording nothing, when the
+      design moved since. Without it, approve records the design as it stands
+    optional: true
 methods: []
 sourcePath: src/commands/approval.ts
 createdAt: '2026-12-21T00:13:29.523Z'
-updatedAt: '2026-12-21T00:45:44.034Z'
+updatedAt: '2026-12-24T19:34:09.059Z'

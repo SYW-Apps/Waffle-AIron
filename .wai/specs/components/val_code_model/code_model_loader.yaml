@@ -19,6 +19,7 @@ dependsOn:
   - source_analysis_adapter
   - validator_core_adapter
   - content_fingerprint
+  - files_adapter
 status: complete
 createdAt: '2026-10-25T18:57:45.671Z'
-updatedAt: '2026-12-22T01:41:57.561Z'
+updatedAt: '2026-12-25T05:21:27.658Z'

@@ -382,7 +382,7 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
     if (sub && sub.profile) {
       return sub.profile;
     }
-    if ((BUILTIN_PROFILES as readonly string[]).includes(projectType) || projectType in extensions.profiles) {
+    if ((BUILTIN_PROFILES as readonly string[]).includes(projectType) || Object.prototype.hasOwnProperty.call(extensions.profiles, projectType)) {
       return projectType;
     }
     return 'backend';

@@ -1,0 +1,29 @@
+kind: value-object
+id: scan_inputs
+name: ScanInputs
+description: >-
+  What a spec scan read: the spec folders it walked (each project's and part's specs folder,
+  wherever its configuration puts it) and the configuration and build-input files beside them, by
+  path, and whether all of it is still as the scan read it.
+status: draft
+subsystem: sdd_core
+fields:
+  - name: dirs
+    type: list<string>
+    description: Every spec folder the scan walked
+    optional: false
+  - name: files
+    type: list<string>
+    description: Each walked root's project configuration, inputs lock and pinned snapshots
+    optional: false
+  - name: standing
+    type: bool
+    description: >-
+      Whether every spec document, folder and file the scan read is still as it read them: the
+      index's cache-hit test (the tree's file signature against the one taken as each document was
+      read), run now. False before a scan
+    optional: false
+methods: []
+sourcePath: src/core/specs.ts
+createdAt: '2026-12-24T19:38:33.126Z'
+updatedAt: '2026-12-24T22:17:18.480Z'

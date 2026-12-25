@@ -1,4 +1,5 @@
 import * as path from 'path';
+import { ownGet } from '../../utils/own.js';
 import {
   scanAllSpecs,
   projectFamily,
@@ -9,9 +10,9 @@ import {
 import { current } from './code-model-loader.js';
 import { find } from './spec-search.js';
 import { findTestsReferencing } from '../source-analysis.js';
-import { buildCodeIndex } from '../rules/read-model.js';
+import { buildCodeIndex, closedCallSites } from '../rules/read-model.js';
 import { getProjectRoot } from '../../utils/fs.js';
-import { factsFor, languageOfSourcePath, pathKey, type CodeModel, type ResolvedCallFact, type SourceFileFacts } from '../../models/code-model.js';
+import { callSitesOf, factsFor, languageOfSourcePath, pathKey, type CodeModel, type ResolvedCallFact, type SourceFileFacts } from '../../models/code-model.js';
 import { methodCodeNames, siblingIndex, siblingNamesOf, type SiblingIndex } from '../../models/method-names.js';
 import { specIndexReferencesTo, specIndexMethodReferences, type SpecRef, type SpecReference } from '../../models/specs.js';
 import type { ResolvedExport } from '../../models/exports.js';
@@ -262,7 +263,7 @@ function importsFile(model: CodeModel, from: string, specifier: string, target: 
     const t = strip(pathKey(target));
     return bare === t || `${bare}/index` === t;
   }
-  const packaged = model.packages?.[specifier];
+  const packaged = ownGet(model.packages, specifier);
   return packaged !== undefined && pathKey(packaged) === pathKey(target);
 }
 
@@ -372,7 +373,7 @@ export function collect(target: string, includeText?: boolean): LookupReferences
     for (const use of usage.used) {
       if (!publicNames.has(use.publicName)) continue;
       if (subject.method && !use.members.includes(subject.method.name)) continue;
-      const specs = subject.method ? use.memberSpecs?.[subject.method.name] ?? use.specs : use.specs;
+      const specs = subject.method ? ownGet(use.memberSpecs, subject.method.name) ?? use.specs : use.specs;
       for (const spec of specs ?? [undefined]) {
         references.push({
           kind: 'export-use', evidence: 'declared', agreement: 'unjudged',
@@ -397,9 +398,47 @@ export function collect(target: string, includeText?: boolean): LookupReferences
     pathKey(impl.sourcePath ?? '') === file || impl.methods.some((m) => pathKey(m.sourcePath ?? '') === file));
   const codeCalls: LookupReference[] = [];
   const codeCallFiles = new Map<LookupReference, string>();
+  /** The one modelled method each code-call entry stands for, when a method makes it (read off the function the compiler says encloses the call). */
+  const codeCallCaller = new Map<LookupReference, { impl: string; method: string }>();
   /** Calls written inside the target's own files: they confirm a declared caller living there, and are never observed-only news. */
   const ownCalls = new Set<LookupReference>();
   const code = buildCodeIndex(model);
+  /**
+   * Each method realized in a file, with the bodies a call in it may be
+   * written in — the method's own function and the same-file helpers its body
+   * reaches, stopping at another modelled method of the file — exactly the
+   * reading call conformance takes (closedCallSites). `bodies` is undefined
+   * when the file holds no body under any of the method's code names.
+   */
+  const bodiesMemo = new Map<string, { impl: string; method: string; bodies: Set<string> | undefined }[]>();
+  const methodBodiesAt = (file: string): { impl: string; method: string; bodies: Set<string> | undefined }[] => {
+    const held = bodiesMemo.get(file);
+    if (held) return held;
+    const named = owners(file).flatMap((impl) => impl.methods
+      .filter((m) => pathKey(m.sourcePath ?? impl.sourcePath ?? '') === file)
+      .map((m) => ({ impl, m, names: codeNamesOf({ name: m.name, symbol: m.symbol, sourcePath: m.sourcePath ?? impl.sourcePath, siblings: implSiblings(index, impl, m.name, memo) }) })));
+    const modelled = new Set(named.flatMap((n) => n.names));
+    const out = named.map(({ impl, m, names }) => {
+      const another = (name: string): boolean => modelled.has(name) && !names.includes(name);
+      let bodies: Set<string> | undefined;
+      for (const fn of names) {
+        const sites = closedCallSites(code, file, fn, (site) => pathKey(site.from ?? file) === file && another(site.name), (m as { exportedVia?: string }).exportedVia);
+        if (!sites) continue;
+        bodies ??= new Set<string>();
+        bodies.add(fn);
+        for (const site of sites) {
+          if (another(site.name)) continue;
+          if (pathKey(site.from ?? file) === file && (!site.member || site.enclosingClass)) bodies.add(site.name);
+        }
+      }
+      return { impl: impl.id, method: m.name, bodies };
+    });
+    bodiesMemo.set(file, out);
+    return out;
+  };
+  /** The methods a call written in `enclosing` of `file` is a call of: none when the compiler names no enclosing function, or no method's body reaches it. */
+  const methodsCalling = (file: string, enclosing: string | undefined): { impl: string; method: string }[] =>
+    enclosing === undefined ? [] : methodBodiesAt(file).filter((b) => b.bodies?.has(enclosing)).map(({ impl, method }) => ({ impl, method }));
   const landings = landingsOf(code, model, targetFiles, subject.symbols);
   const seenSites = new Set<string>();
   if (targetFiles.size > 0) {
@@ -408,9 +447,6 @@ export function collect(target: string, includeText?: boolean): LookupReferences
       if (facts.status !== 'analyzed') continue;
       const own = targetFiles.has(file);
       const holder = owners(file)[0];
-      const place = holder ? placeOfSpec(index, project, { kind: 'implementation', id: holder.id }) : { project };
-      const memberOf = (enclosing: string | undefined): string | undefined =>
-        holder?.methods.find((m) => enclosing !== undefined && codeNamesOf({ name: m.name, symbol: m.symbol, sourcePath: m.sourcePath ?? holder.sourcePath, siblings: implSiblings(index, holder, m.name, memo) }).includes(enclosing))?.name;
       const importsTarget = !own && (facts.imports ?? []).some((spec) => [...targetFiles].some((t) => importsFile(model, file, spec, t)));
       for (const rc of facts.resolvedCalls ?? []) {
         // A call lands on the target in its own files, or — through a file that
@@ -429,22 +465,36 @@ export function collect(target: string, includeText?: boolean): LookupReferences
           const site = `${file}|${line ?? `${rc.enclosing ?? ''}|${rc.written}`}`;
           if (seenSites.has(site)) continue;
           seenSites.add(site);
-          const entry: LookupReference = {
-            kind: 'code-call', evidence: resolved ? 'resolved' : 'unresolved', agreement: 'unjudged',
-            ...(holder ? { fromSpec: holder.id } : {}),
-            ...(memberOf(rc.enclosing) ? { fromMember: memberOf(rc.enclosing) } : {}),
-            file: facts.path, ...(line !== undefined ? { line } : {}), place, inTest: isTest(facts.path, testRoots), linked: resolved,
-          };
-          codeCalls.push(entry);
-          codeCallFiles.set(entry, file);
-          if (own) ownCalls.add(entry);
+          // The methods the call is made in, read as call conformance reads it:
+          // each method whose body, or a same-file helper it reaches, encloses
+          // the call. A helper two methods share is a call of each, so each gets
+          // its own entry: one declaring the call never hides one that does not.
+          const callers = methodsCalling(file, rc.enclosing);
+          const froms: ({ impl: string; method: string | undefined } | undefined)[] = callers.length > 0
+            ? callers
+            : [holder ? { impl: holder.id, method: undefined } : undefined];
+          for (const from of froms) {
+            const entry: LookupReference = {
+              kind: 'code-call', evidence: resolved ? 'resolved' : 'unresolved', agreement: 'unjudged',
+              ...(from ? { fromSpec: from.impl } : {}),
+              ...(from?.method ? { fromMember: from.method } : {}),
+              file: facts.path, ...(line !== undefined ? { line } : {}),
+              place: from ? placeOfSpec(index, project, { kind: 'implementation', id: from.impl }) : { project },
+              inTest: isTest(facts.path, testRoots), linked: resolved,
+            };
+            codeCalls.push(entry);
+            codeCallFiles.set(entry, file);
+            if (from?.method !== undefined) codeCallCaller.set(entry, { impl: from.impl, method: from.method });
+            if (own) ownCalls.add(entry);
+          }
         }
       }
       if (importsTarget) {
         references.push({
           kind: 'import', evidence: 'syntactic', agreement: 'unjudged',
           ...(holder ? { fromSpec: holder.id } : {}),
-          file: facts.path, place, inTest: isTest(facts.path, testRoots), linked: true,
+          file: facts.path, place: holder ? placeOfSpec(index, project, { kind: 'implementation', id: holder.id }) : { project },
+          inTest: isTest(facts.path, testRoots), linked: true,
         });
       }
     }
@@ -495,19 +545,33 @@ export function collect(target: string, includeText?: boolean): LookupReferences
     }
   }
 
-  // Step 16: join the design with the code.
-  const confirmedFiles = new Set<string>();
+  // Step 16: join the design with the code, METHOD by method: a declared call
+  // is confirmed only by a call the code makes in that very method (its body or
+  // the same-file helpers it reaches, as call conformance reads it), never by
+  // another call in the same file.
   const gradeExact = (file: string): boolean => {
     const facts = factsFor(model, file);
     return facts?.status === 'analyzed' && facts.analysisGrade === 'exact' && facts.resolvedCalls !== undefined;
   };
-  const calledFrom = new Set([...codeCallFiles.entries()].filter(([e]) => e.evidence === 'resolved').map(([, f]) => f));
+  /** The code calls, resolved and outside tests, each with the one method its entry stands for (none when no method makes it). */
+  const attributed = new Map<LookupReference, { impl: string; method: string }[]>();
+  for (const entry of codeCalls) {
+    if (entry.evidence !== 'resolved' || entry.inTest) continue;
+    const caller = codeCallCaller.get(entry);
+    attributed.set(entry, caller ? [caller] : []);
+  }
+  const makes = (entry: LookupReference, impl: string | undefined, method: string | undefined): boolean =>
+    (attributed.get(entry) ?? []).some((c) => c.impl === impl && c.method === method);
+  /** The declared call steps of one method: the methods a code call confirms. */
+  const declaredBy = new Set<string>();
   for (const [ref, files] of callerFiles) {
+    declaredBy.add(`${ref.fromSpec}|${ref.fromMember}`);
     let agreement: LookupAgreement = 'unjudged';
-    if (files.every(gradeExact)) {
-      const confirmed = files.some((f) => calledFrom.has(f));
+    // The method's body must be found to say anything about what it calls.
+    const found = files.every((f) => methodBodiesAt(f).some((b) => b.impl === ref.fromSpec && b.method === ref.fromMember && b.bodies !== undefined));
+    if (files.every(gradeExact) && found) {
+      const confirmed = [...attributed.keys()].some((e) => files.includes(codeCallFiles.get(e)!) && makes(e, ref.fromSpec, ref.fromMember));
       agreement = confirmed ? 'confirmed' : 'declared-only';
-      if (confirmed) for (const f of files) confirmedFiles.add(f);
     }
     ref.agreement = agreement;
   }
@@ -541,10 +605,18 @@ export function collect(target: string, includeText?: boolean): LookupReferences
   for (const entry of codeCalls) {
     const file = codeCallFiles.get(entry)!;
     if (ownCalls.has(entry) && !declaredFiles.has(file)) continue;
+    const callers = attributed.get(entry) ?? [];
     // A test is no part of the design, so its calls are never a disagreement with it.
     if (entry.evidence !== 'resolved' || entry.inTest) entry.agreement = 'unjudged';
-    else if (declaredFiles.has(file)) entry.agreement = confirmedFiles.has(file) ? 'confirmed' : 'unjudged';
+    // Made in a method that declares the call.
+    else if (callers.some((c) => declaredBy.has(`${c.impl}|${c.method}`))) entry.agreement = 'confirmed';
     else if (viaForwarder.has(file)) entry.agreement = 'confirmed';
+    // A file no spec realizes: a caller the design does not model at all.
+    else if (owners(file).length === 0) entry.agreement = gradeExact(file) ? 'observed-only' : 'unjudged';
+    // A realized file, but no modelled method's body makes the call (top-level
+    // code, an unreached helper): the caller cannot be named, so the call is
+    // unjudged, its file and line the evidence.
+    else if (callers.length === 0) entry.agreement = 'unjudged';
     else entry.agreement = gradeExact(file) ? 'observed-only' : 'unjudged';
     references.push(entry);
   }
@@ -641,7 +713,9 @@ function linesOf(facts: SourceFileFacts, rc: ResolvedCallFact): number[] {
   const name = /([A-Za-z_$][\w$]*)$/.exec(callee)?.[1] ?? rc.name;
   const member = callee.includes('.');
   const receiver = member ? /^([A-Za-z_$][\w$]*)\.[A-Za-z_$][\w$]*$/.exec(callee)?.[1] : undefined;
-  const sites = facts.functionCallSites?.[rc.enclosing] ?? [];
+  // Read as an own entry: `constructor`, `toString` and every other name the
+  // object prototype carries are ordinary function names in code.
+  const sites = callSitesOf(facts, rc.enclosing) ?? [];
   return [...new Set(sites
     .filter((s) => s.name === name && s.member === member && (receiver === undefined || s.via === undefined || s.via === receiver) && s.line !== undefined)
     .map((s) => s.line as number))].sort((a, b) => a - b);

@@ -34,6 +34,9 @@ import { stageStore } from '../../src/core/stage-store.js';
 import { exportSpecTree } from '../../src/core/tree-transfer-orchestrator.js';
 import { touchTree } from '../../src/core/spec-files.js';
 import { StageVersionSchema, type StageVersion } from '../../src/models/stages.js';
+import { writeLockRecord } from '../../src/core/lockfile.js';
+import { captureApprovedSpecs } from '../../src/core/approval.js';
+import { computeApprovalId } from '../../src/core/validation.js';
 
 const now = '2026-12-20T00:00:00.000Z';
 const cleanups: string[] = [];
@@ -82,7 +85,7 @@ function take(name?: string, keep = false) {
 }
 
 function reset(source: string, extra: { discard?: boolean; dryRun?: boolean } = {}) {
-  return devHistory.reset({ source, discard: extra.discard ?? false, dryRun: extra.dryRun ?? false, by: 'robbe' });
+  return devHistory.reset({ source, discard: extra.discard ?? false, dryRun: extra.dryRun ?? false, by: 'robbe', identity: () => { invalidateSpecCache(); return computeApprovalId(); } });
 }
 
 function stagingLeft(dir: string): string[] {
@@ -278,7 +281,9 @@ describe('reset', () => {
     expect(() => reset('one')).toThrow(/or reset with discard to drop those changes/);
     expect(visionOf(root)).toBe('v2');
     const outcome = reset('one', { discard: true });
-    expect(outcome).toEqual({ source: 'one', projects: [{ projectId: 'shop', from: 'one' }], discarded: true, wrote: true });
+    expect(outcome).toMatchObject({ source: 'one', projects: [{ projectId: 'shop', from: 'one', approval: 'absent' }], discarded: true, wrote: true });
+    // The reset words its approval once, for every client to print (R6.9).
+    expect(outcome.approvalLines).toEqual([{ owed: true, text: 'Never approved: shop came back with no lock record. Approve and lock the design before code follows it.' }]);
     expect(visionOf(root)).toBe('v1');
     expect(stagingLeft(root)).toEqual([]);
     expect(logLines(root).at(-1)).toMatchObject({ kind: 'reset', source: 'one', discarded: true, by: 'robbe' });
@@ -426,6 +431,8 @@ describe('reset', () => {
     expect(after).toMatch(/projectType: backend/);
     expect(after).toMatch(/- name: prod/);
     expect(fs.readFileSync(path.join(root, '.wai', 'lock.json'), 'utf8')).toBe('{"recorded":"at one"}\n');
+    // A lock record that cannot be read certifies nothing.
+    expect(reset('one', { discard: true }).projects[0]?.approval).toBe('stale');
     expect(fs.readFileSync(path.join(root, '.wai', 'context', 'note.md'), 'utf8')).toBe('kept');
     expect(devHistory.checkpoints().map((c) => c.name)).toEqual(['one']);
   });
@@ -468,7 +475,7 @@ describe('reset', () => {
     setVision(api, 'api v2');
     bind(root);
     const outcome = reset('family', { discard: true });
-    expect(outcome.projects).toEqual([{ projectId: 'shop', from: 'family' }, { projectId: 'api', alias: 'api', from: 'family' }]);
+    expect(outcome.projects).toEqual([{ projectId: 'shop', from: 'family', approval: 'absent' }, { projectId: 'api', alias: 'api', from: 'family', approval: 'absent' }]);
     expect(visionOf(root)).toBe('root v1');
     expect(visionOf(api)).toBe('api v1');
     expect(logLines(api).at(-1)).toMatchObject({ kind: 'reset', source: 'family' });
@@ -599,5 +606,66 @@ describe('the checkpoint store', () => {
     expect(() => checkpointStore.write({ ...first }, [new Uint8Array([1])])).toThrow(/a checkpoint named "one" exists/);
     // Refused before any clean-up: the stale temporary folder is still there.
     expect(fs.readdirSync(dir).sort()).toEqual(['.writing-other-1-stale', 'one']);
+  });
+});
+
+/** A lock record at dir certifying its design as it stands. */
+function lockNow(dir: string): void {
+  runWithProjectRoot(dir, () => {
+    invalidateSpecCache();
+    writeLockRecord({
+      stateId: computeApprovalId(), lockedAt: now, lockedBy: { id: 'robbe <r@example.com>', source: 'git' },
+      validatorVersion: 'test', validationResult: { valid: true, errors: 0, warnings: 0 }, status: 'ready',
+      specs: captureApprovedSpecs(dir), format: 4, parts: {},
+    });
+    invalidateSpecCache();
+  });
+}
+
+describe('a reset restores what it promises (R5)', () => {
+  it('refuses a checkpoint, a reset and an export of a project keeping its specs outside .wai, writing nothing', () => {
+    const root = mkTmp();
+    initProject(root, 'shop', 'v1', 'paths:\n  specsDir: blueprints\n');
+    bind(root);
+    expect(fs.existsSync(path.join(root, 'blueprints', '.index.yaml'))).toBe(true);
+    expect(() => take('original')).toThrow(/keeps its specs in blueprints \(paths\.specsDir\), outside its \.wai/);
+    expect(checkpointStore.list()).toEqual([]);
+    expect(() => exportSpecTree()).toThrow(/this project keeps its specs in blueprints \(paths\.specsDir\), outside \.wai/);
+    // A checkpoint taken before (by an earlier build) is never restored over specs it does not hold.
+    expect(() => reset('original', { discard: true })).toThrow(/keeps its specs in blueprints/);
+    expect(() => reset('original', { dryRun: true })).toThrow(/keeps its specs in blueprints/);
+    expect(visionOf(root)).toBe('v1');
+  });
+
+  it('reports the approval each project holds after a written reset: current, stale or absent, never assumed', () => {
+    const root = mkTmp();
+    initProject(root, 'shop', 'v1');
+    bind(root);
+    // A draft never approved.
+    take('draft');
+    // A design locked as it stands.
+    lockNow(root);
+    bind(root);
+    take('locked');
+    // The same lock, the design edited after it.
+    setVision(root, 'v2');
+    bind(root);
+    take('edited');
+    expect(reset('draft').projects[0]?.approval).toBe('absent');
+    bind(root);
+    expect(reset('locked').projects[0]?.approval).toBe('current');
+    bind(root);
+    expect(reset('edited').projects[0]?.approval).toBe('stale');
+    // A policy that moved after the lock (rule tuning) leaves the record certifying an earlier identity: stale (R1.5).
+    bind(root);
+    reset('locked');
+    bind(root);
+    fs.appendFileSync(path.join(root, '.wai', 'project.yaml'), 'rules:\n  sddRuleSeverity:\n    UNUSED_COMPONENT: error\n');
+    bind(root);
+    take('policy-moved');
+    expect(reset('policy-moved').projects[0]?.approval).toBe('stale');
+    // A dry run answers no approval: nothing was restored.
+    bind(root);
+    expect(reset('locked', { dryRun: true }).projects[0]?.approval).toBeUndefined();
   });
 });

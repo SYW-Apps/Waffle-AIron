@@ -1,28 +1,51 @@
 id: ivalidation_memo
 name: Validation Memo Interface
 description: >-
-  The owner's gate and the as-complete gate, each answered from the last identical run while nothing
-  it reads has changed.
+  The owner's gate and the as-complete gate, each answered from an earlier run with the same options
+  while everything that run read still has the content it read: the project's and each declared
+  member's .wai/ files, the source files the code model reads, and every other file and folder the
+  run looked at (traced), absences included. The guarantee: a run is remembered only when every file
+  and folder it or its fingerprints looked at kept, from the moment it was first looked at until
+  after every digest the entry carries was taken, the identity it had then (its inode, size,
+  modification and change times, or its absence; a folder by its entries). Since every write moves
+  an identity, a write undone included, the entry's fingerprints then name exactly the content the
+  run read, and an edit A -> B -> A is remembered only when no read saw B. The compiler reads
+  through the files adapter too — the sources, each tsconfig and every config its `extends` chain
+  names, package manifests, type roots, lib files and module resolution's probes — so its reads are
+  traced like every other; of a tsconfig's include walk only the folders the compiler's matcher
+  visits are traced, never an excluded folder, an outDir, a dependency folder, .wai/.local or a
+  nested checkout. A remembered answer is given only while the tree, code and traced-inputs
+  fingerprints all equal those of the content now, each file's held digest reused only while its
+  identity stands. What a long-lived process holds across runs and the gate reads through is held to
+  the same discipline: the code model is kept only when nothing its fingerprint and build looked at
+  moved during the build, and reused only while those reads still fingerprint the same; the spec
+  index is signed by each document's identity when read, re-verifies that signature at least every
+  two seconds and on every new root binding (each validation job binds its own), and a run answered
+  from an index whose documents moved since is never remembered; a tsconfig's decorator answer is
+  kept for one build only, so every build reads each config and its `extends` chain again under the
+  build's trace.
 component: validation_memo
 methods:
   - name: validateProject
     description: >-
       The owner's gate (spec_validator.validateProject) for the bound project: the remembered result
-      of the last run with the same options when the project's .wai/ files and the gate's source
-      files are unchanged by path, size and modification time; otherwise a fresh run, remembered.
-      The answer is a copy, so a caller changing it never changes what is remembered. An edit that
-      keeps a file's size and time within the clock's resolution is not seen, as with the code model
-      cache.
+      of an earlier run with the same options when the tree fingerprint (the .wai/ files of the
+      project and each declared member, .wai/.local left out), the code fingerprint (the source
+      files the code model reads, the binding modules and the loaded packs) and the fingerprint of
+      everything else the run looked at all equal what they are now, by content; otherwise a fresh
+      run, remembered in memory and in the result file only under the interface's guarantee (nothing
+      it or its fingerprints looked at changed identity before its digests were all taken) and only
+      when it started no program a trace cannot see. The answer is a copy, so a caller changing it
+      never changes what is remembered.
     signatureFrom: spec_validator.validateProject
   - name: validateAsComplete
     description: >-
       The as-complete gate (spec_validator.validateAsComplete) for the bound project, remembered
-      like validateProject: the remembered result of the last as-complete run with the same options
-      while the project's .wai/ files, each declared member's .wai/ files and the gate's source
-      files are unchanged by path, size and modification time; otherwise a fresh run, remembered. An
-      as-complete run and an owner's-gate run are remembered apart, never answered for each other.
-      The answer is a copy.
+      like validateProject and under the same guarantee: the remembered result of an earlier
+      as-complete run with the same options while the tree, code and traced-inputs fingerprints all
+      equal what they are now, by content; otherwise a fresh run. An as-complete run and an
+      owner's-gate run are remembered apart, never answered for each other. The answer is a copy.
     signatureFrom: spec_validator.validateAsComplete
 status: complete
 createdAt: '2026-11-07T15:06:32.115Z'
-updatedAt: '2026-11-08T19:55:56.610Z'
+updatedAt: '2026-12-25T09:39:01.568Z'

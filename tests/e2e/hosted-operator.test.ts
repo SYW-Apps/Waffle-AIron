@@ -99,6 +99,11 @@ describe('hosted operator journey (built server)', () => {
       name: PROJECT, vision: 'A team knowledge base for notes and pages.', targetLanguage: 'typescript',
     });
     expect(init.isError).toBe(false);
+    // A design below the L0, so the lock has something to approve.
+    const sub = await tool(keys.alice, 'sdd_add_subsystem', {
+      id: 'notes', name: 'notes', description: 'Keeps the notes and pages of the knowledge base.',
+    });
+    expect(sub.isError, sub.text).toBe(false);
   });
 
   afterAll(async () => {

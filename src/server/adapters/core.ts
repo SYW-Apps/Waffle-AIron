@@ -74,14 +74,14 @@ export {
   ruleFindings,
   // design_review.summary and review_report.fromInput: the hosted sdd_review reads the report and answers the summary.
   summarizeReview,
-  // lock_readiness.stoppedOnChanges: whether a wait ended on a stopped review series.
-  seriesStoppedOnChanges,
   reviewReportFromInput,
   // review_report.blocking: which findings of the hosted sdd_review's answer block under the gate.
   blockingFindings,
   // The dev page's approval state: the bound project's lock record, and what that lock says
   // about the tree as it stands.
   approvalRecord,
+  // spec_tree_portal.holdsDesign: whether the bound tree holds anything below its L0 to approve.
+  holdsDesign,
   approvalVerdict,
   // A hosted clone (spec_maintenance_portal cloneProject): the bound source copied into a new
   // record's folder with the hosted records, so it records no server path.

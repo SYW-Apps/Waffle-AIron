@@ -40,16 +40,26 @@ methods:
       runs the lock (the data plane's sdd_lock passes it); a human's lock from the CLI or the web
       page passes none. A human holding approval:decide approves as they lock, as a local `wairon
       lock` does: the design as it stands is locked with them as approver, and no review is
-      required. Every other lock (an agent's, or a writer's without approval:decide) requires the
-      approval the project's hosted settings ask for (hosted_lock.requireApproval, the caller's
-      token or session id as the session): not approved refuses with an error naming each missing
-      piece, executing nothing; approved locks through the pre-authorized hosted_lock.execute,
-      expecting the identity it was approved for, as approver the human who approved on the review
-      page under approver human, or the agent's own label with source agent under approver agent,
-      recording the agent's label as lockedVia when an agent ran it. Audits, and answers a completed
-      ProjectActionOutcome carrying the lock record. A member is a record of its own, so locking a
-      member is locking its record.
-    signature: 'lockProject(credential: string, projectId: string, agent?: string): ProjectActionOutcome'
+      required. The approval comes from hosted_lock.requireApproval, the human passed for a human
+      approver's own lock. Every other lock (an agent's, or a writer's without approval:decide)
+      requires the approval the project's hosted settings ask for (hosted_lock.requireApproval, the
+      caller's token or session id as the session): not approved refuses with an error naming each
+      missing piece, executing nothing; approved locks through the pre-authorized
+      hosted_lock.execute, expecting the identity it was approved for, as approver the human whose
+      approval of exactly this design the readiness reads (source hosted), whatever the approver
+      setting, else under approver agent the agent's own label with source agent, recording the
+      agent's label as lockedVia when an agent ran it. When the approval answers a record to keep (a
+      published record that already certifies this design and names this approver, or that stands as
+      its own approval), nothing is executed: the record stays byte for byte, the outcome says kept,
+      and no review notice is settled — only a lock that wrote one may settle them. A tree holding
+      the L0 and nothing below it, never approved, has nothing to approve: nothing is executed or
+      written, and the outcome says so (nothingToApprove). Audits what it did — a written record, a
+      kept one, or nothing to approve — and answers a completed ProjectActionOutcome carrying the
+      lock record when there is one. A member is a record of its own, so locking a member is locking
+      its record.
+    signature: >-
+      lockProject(credential: string, projectId: string, agent?: string, expectedStateId?: string?):
+      ProjectActionOutcome
     returns: ProjectActionOutcome
     params:
       - name: credential
@@ -61,6 +71,15 @@ methods:
         description: >-
           The label of the agent whose MCP call runs the lock; none for a human's lock from the CLI
           or the web page
+        optional: true
+      - name: expectedStateId
+        type: string?
+        description: >-
+          The approval identity the caller's page showed in its review: a design that moved since is
+          refused with REVIEW_STATE_MOVED, and a human approver's lock approves exactly it. Null
+          when the caller showed no review (the web page's project list): the lock then only carries
+          out an approval already recorded. Omitted for the remote CLI lock (sdd_host_lock_project)
+          and an agent's sdd_lock, which lock the design as it stands, as a local `wairon lock` does
         optional: true
     guarantees:
       - atomic
@@ -192,21 +211,27 @@ methods:
     effect: read
   - name: approveDesign
     description: >-
-      The human's Approve of a hosted design as it stands: approving is deciding, so authenticate
-      the caller and require approval:decide over the project's OWN record (never project:write);
-      read the project's hosted approval settings, capture the approval identity and record it as
-      approved through the core review under those settings, naming the caller's authenticated
-      subject as the reviewer with source hosted (refused, naming each blocking finding, while agent
-      review is on and the agent review of this identity names an open finding at or above the
-      project's review gate). Nothing is validated or locked here: the lock does that, and refuses a
-      design that moved after this approval. Audited at security level.
-    signature: 'approveDesign(credential: string, projectId: string): DesignReview'
+      The human's Approve of the hosted design their review showed: approving is deciding, so
+      authenticate the caller and require approval:decide over the project's OWN record (never
+      project:write); read the project's hosted approval settings, capture the approval identity of
+      the design as it stands and compare it with the one the review showed: a design that moved
+      since is refused with REVIEW_STATE_MOVED, recording nothing and naming the identity as it now
+      stands. The same identity is then recorded as approved through the core review under those
+      settings, in the same uninterrupted operation, naming the caller's authenticated subject as
+      the reviewer with source hosted (refused, naming each blocking finding, while agent review is
+      on and the agent review of this identity names an open finding at or above the project's
+      review gate). Nothing is validated or locked here: the lock does that, and refuses a design
+      that moved after this approval. Audited at security level.
+    signature: 'approveDesign(credential: string, projectId: string, expectedStateId: string): DesignReview'
     returns: DesignReview
     params:
       - name: credential
         type: string
       - name: projectId
         type: string
+      - name: expectedStateId
+        type: string
+        description: The approval identity of the review the human was shown (its readiness.stateId)
     guarantees:
       - atomic
     effect: write
@@ -579,4 +604,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-16T00:08:59.412Z'
-updatedAt: '2026-12-24T01:56:42.293Z'
+updatedAt: '2026-12-25T09:52:39.606Z'

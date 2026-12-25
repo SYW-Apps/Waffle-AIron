@@ -138,13 +138,13 @@ describe('wairon upgrade — a v6 family', () => {
     expect(snapshot(root)).toEqual(before);
   });
 
-  it('refuses a project older than the window, naming npx wairon@6 upgrade for a wairon 5 stamp', () => {
+  it('refuses a project older than the window, naming npx @wairon/cli@6 upgrade for a wairon 5 stamp', () => {
     const { root } = v6Family();
     const file = path.join(root, '.wai', 'project.yaml');
     fs.writeFileSync(file, `waironMajor: 5\n${fs.readFileSync(file, 'utf8')}`);
     const plan = upgrade.plan(root);
     expect(plan.standings[0].state).toBe('out_of_window');
-    expect(plan.refusal).toContain('npx wairon@6 upgrade');
+    expect(plan.refusal).toContain('npx @wairon/cli@6 upgrade');
     expect(plan.rehearsal).toBeUndefined();
   });
 });

@@ -14,8 +14,10 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Forward to the project lifecycle orchestrator passing the sessionId as the credential (the
-          lock is an action refused until the design is approved; who may run it is enforced there)
+          Forward to the project lifecycle orchestrator passing the sessionId as the credential and,
+          as the expected identity, the one the page's review showed, or null when it showed none
+          (the lock is an action refused until the design is approved; who may run it, and the
+          refusal of a design that moved, are enforced there)
         type: call
         targetComponent: project_lifecycle_orchestrator
         targetMethod: lockProject
@@ -164,8 +166,9 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Forward to the project lifecycle orchestrator passing the sessionId as the credential
-          (approval:decide over the project enforced there)
+          Forward to the project lifecycle orchestrator passing the sessionId as the credential and
+          the identity the review showed (approval:decide over the project, and the refusal of a
+          design that moved since, enforced there)
         type: call
         targetComponent: project_lifecycle_orchestrator
         targetMethod: approveDesign
@@ -198,4 +201,4 @@ methods:
         targetMethod: ruleFindings
 status: complete
 createdAt: '2026-07-13T20:36:25.016Z'
-updatedAt: '2026-12-23T07:45:54.744Z'
+updatedAt: '2026-12-24T19:33:32.808Z'

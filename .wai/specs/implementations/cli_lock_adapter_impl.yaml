@@ -31,11 +31,12 @@ methods:
         targetMethod: familyApprovals
       - stepNumber: 3
         description: >-
-          Refuse, writing nothing and before any summary is printed, what no lock may approve
-          (cli_lock_adapter.assertApprovable, given the members): a tree the loader could not read
-          whole or a family that could not be composed, and a project that requires approved members
-          with a member project not approved. A refused lock never prints that `wairon validate
-          --ci` would pass or any line of a summary it will not act on
+          Refuse before any summary is printed, writing no lock record (what the inputs refresh
+          before it recorded in .wai/inputs.lock.yaml stays recorded, and the runner says so), what
+          no lock may approve (cli_lock_adapter.assertApprovable, given the members): a tree the
+          loader could not read whole or a family that could not be composed, and a project that
+          requires approved members with a member project not approved. A refused lock never prints
+          that wairon validate --ci would pass, or any line of a summary it will not act on
         type: call
         targetComponent: cli_lock_adapter
         targetMethod: assertApprovable
@@ -54,16 +55,24 @@ methods:
         targetComponent: approval_portal
         targetMethod: lockReadiness
       - stepNumber: 6
-        description: Not approved?
+        description: >-
+          Not approved, and no record on file certifies the captured identity? A record that does
+          stands as its own approval: its approver is carried, so the assembled record is the same
+          approval and is kept as it is (outcome current), its evidence refreshed. Who the record
+          names: a human approval of exactly this design names that human, whatever the approver
+          setting, so an agent carrying it out over an unratified agent record writes the ratifying
+          record (lockedBy the human, lockedVia the agent); with no human approval, under approver
+          agent, the agent itself (source agent, unratified)
         type: branch
-        condition: the readiness is not ready
+        condition: the readiness is not ready and the record on file does not certify the captured identity
         onFalseStep: 8
       - stepNumber: 7
         description: >-
-          Refuse, writing nothing and before any summary is printed, naming each missing piece and
-          how it is supplied (a human approval of exactly this design, through `wairon review
-          approve` or the dev page; an approving agent review by another session); a design that
-          moved after its approval names the specs that moved
+          Refuse before any summary is printed, writing no lock record (what the inputs refresh
+          before it recorded in .wai/inputs.lock.yaml stays recorded, and the runner says so),
+          naming each missing piece and how it is supplied (a human approval of exactly this design,
+          through wairon review approve or the dev page; an approving agent review by another
+          session); a design that moved after its approval names the specs that moved
         type: throw
         error: the design is not approved for an agent's lock
       - stepNumber: 8
@@ -144,9 +153,12 @@ methods:
       - stepNumber: 15
         description: >-
           Resolve who is approving. Run by the human: the git author identity, else user@hostname.
-          Run by an agent, the approver the readiness carried replaces it: under approver human, the
-          human whose approval of this identity the lock carries out; under approver agent, the
-          agent's own label (--via) with source agent, which leaves the record unratified
+          Run by an agent, the approver the readiness carried replaces it: a human's approval of
+          exactly this identity names that human, whatever the approver setting (an agent carrying
+          it out over an agent's unratified record writes the ratifying record); with no human
+          approval, under approver agent, the agent's own label (--via) with source agent, which
+          leaves the record unratified; and while the settings are not satisfied, a record on file
+          that certifies the captured identity carries its own approver, so it is kept (step 6)
         type: call
         targetComponent: approval_portal
         targetMethod: localApprover
@@ -165,8 +177,10 @@ methods:
         onFalseStep: 19
       - stepNumber: 18
         description: >-
-          Refuse, writing nothing: a spec or the policy changed while the lock ran, so the
-          validation the human saw does not describe what would be recorded. Run the lock again
+          Refuse, writing no lock record (what the inputs refresh before it recorded in
+          .wai/inputs.lock.yaml stays recorded, and the runner says so): a spec or the policy
+          changed while the lock ran, so the validation the human saw does not describe what would
+          be recorded. Run the lock again
         type: throw
         error: the design changed while the lock ran
       - stepNumber: 19
@@ -193,9 +207,14 @@ methods:
           Is the assembled record the same APPROVAL as the record on file: the same identity, specs,
           format, project id and approver? The evidence recorded beside it (lockedAt,
           validatorVersion, parts, validationResult, code, members, an `upgraded` trace) is not the
-          approval: when the approval is the same, nothing was approved anew
+          approval: when the approval is the same, nothing was approved anew. So is an agent's lock
+          (--via) of the identity a ratified record on file already certifies, when its own record
+          would read unratified: an agent never lowers a human's approval of the same design
         type: branch
-        condition: a record is on file and is the same approval as the assembled one
+        condition: >-
+          a record is on file and is the same approval as the assembled one, or an agent runs the
+          lock, the record on file certifies the captured identity and is ratified, and the
+          assembled one is not
         onFalseStep: 22
       - stepNumber: 21
         description: >-
@@ -292,9 +311,11 @@ methods:
         targetComponent: validator_portal
         targetMethod: familyApprovals
       - stepNumber: 9
-        description: Does a member project's own approval not cover it at its own root?
+        description: >-
+          Does a member project's own approval not cover it at its own root, or does one approved
+          there have build inputs that owe (its entry's inputs: a pack to sync, an external to pin)?
         type: branch
-        condition: a member project is drifted
+        condition: a member project is drifted, or approved with inputs that owe
         onFalseStep: 12
       - stepNumber: 10
         description: >-
@@ -305,15 +326,19 @@ methods:
         targetMethod: projectFamily
       - stepNumber: 11
         description: >-
-          Refuse at every strictness: the family's merge gate is never green while a member's own
-          approval does not cover it. Name each drifted member with its folder and its real state,
-          in the member's own terms: its `owed` sentence (a moved project id), the approval parts
-          that moved (partsMoved), else that its design changed since its own approval ("spec
-          changes nobody approved" only when its specs did move); the remedy: `wairon lock` at that
-          member's own root, then commit its .wai/lock.json. This project's own approval is not
-          touched by it: a member's re-lock never re-opens it
+          Refuse at every strictness, as this project's own drift and input debt refuse: the
+          family's merge gate is never green while a member project is not covered at its own root.
+          Name each drifted member with its folder and its real state, in the member's own terms:
+          its `owed` sentence (a moved project id), the approval parts that moved (partsMoved), else
+          that its design changed since its own approval ("spec changes nobody approved" only when
+          its specs did move), with the remedy `wairon lock` at that member's own root, then commit
+          its .wai/lock.json. Name each member owing inputs by its alias and folder with each debt's
+          sentence (which carries its command, `wairon pack sync` or `wairon externals pin
+          <alias>`), with the remedy: clear each in that member's own folder and commit its
+          .wai/inputs.lock.yaml. This project's own approval is not touched by either: a member's
+          re-lock never re-opens it
         type: return
-        outcome: member drifted
+        outcome: member drifted or member inputs owed
       - stepNumber: 12
         label: coverage
         description: >-
@@ -333,41 +358,52 @@ methods:
         type: return
         outcome: stale (configuration or project id) or inputs owed
       - stepNumber: 15
+        label: require-human
+        description: >-
+          Was --require-human asked for while no human stands behind an approval of the family: this
+          project's own (LockRecord.ratified() false: an agent approved it), or a member project's
+          approved at its own root at any depth (its entry's ratified false)? Asked whatever
+          --strict says and whether or not this project was ever approved, so the root's verdict on
+          its members is the one each member gives itself; a stale own approval refuses below in its
+          own terms
+        type: branch
+        condition: >-
+          requireHuman was asked for, this project's own approval is not stale, and its record or an
+          approved member project's is not ratified
+        onFalseStep: 17
+      - stepNumber: 16
+        description: >-
+          Refuse: for this project's own approval, the agent, when it locked and the agent review it
+          carried; for each member project, its alias and folder; the remedy for each: a human runs
+          `wairon lock` on the same design at that project's own root (it ratifies the approval) and
+          commits its .wai/lock.json. The verdict keeps this project's own state (locked, or
+          unlocked when it was never approved). A member re-locked by a human never re-opens this
+          project's approval
+        type: return
+        outcome: unratified
+      - stepNumber: 17
         label: dispatch-state
         description: Turn this project's own lock state into the decision
         type: switch
         'on': the resolved lock state
         cases:
           - value: locked
-            step: 16
+            step: 18
           - value: stale
             step: 21
         defaultStep: 23
-      - stepNumber: 16
+      - stepNumber: 18
         label: member-never
         description: Was --strict asked for while a member project was never approved at its own root?
         type: branch
         condition: strict was asked for and a member project has no approval of its own
-        onFalseStep: 18
-      - stepNumber: 17
+        onFalseStep: 20
+      - stepNumber: 19
         description: >-
           Refuse: --strict asks for an approved family, and these members were never approved by
           anyone. Name each with its folder and the remedy (`wairon lock` at its own root)
         type: return
         outcome: member never approved
-      - stepNumber: 18
-        description: >-
-          Was --require-human asked for while no human stands behind the approval
-          (LockRecord.ratified() false: an agent approved it)?
-        type: branch
-        condition: requireHuman was asked for and the record is not ratified
-        onFalseStep: 20
-      - stepNumber: 19
-        description: >-
-          Refuse: the approval is an agent's, naming the agent, when it locked and the agent review
-          it carried; a human ratifies it by running `wairon lock` on the same design
-        type: return
-        outcome: unratified
       - stepNumber: 20
         label: verdict-locked
         description: >-
@@ -603,9 +639,11 @@ methods:
         onFalseStep: 4
       - stepNumber: 3
         description: >-
-          Refuse, writing nothing, naming each loader error with its member or file: the approval
-          records one digest per spec read, so a tree read in part would be approved as if the rest
-          did not exist. --force does not override it: fix the declaration, then lock
+          Refuse, writing no lock record (what the inputs refresh before it recorded in
+          .wai/inputs.lock.yaml stays recorded, and the runner says so), naming each loader error
+          with its member or file: the approval records one digest per spec read, so a tree read in
+          part would be approved as if the rest did not exist. --force does not override it: fix the
+          declaration, then lock
         type: throw
         error: the tree could not be read whole
       - stepNumber: 4
@@ -628,10 +666,11 @@ methods:
         onFalseStep: 7
       - stepNumber: 6
         description: >-
-          Refuse, writing nothing, naming each problem with its member and what to do (restore its
-          directory or remove the declaration; give each project its own id): a family composed in
-          part would be approved as if the missing member did not exist. --force does not override
-          it
+          Refuse, writing no lock record (what the inputs refresh before it recorded in
+          .wai/inputs.lock.yaml stays recorded, and the runner says so), naming each problem with
+          its member and what to do (restore its directory or remove the declaration; give each
+          project its own id): a family composed in part would be approved as if the missing member
+          did not exist. --force does not override it
         type: throw
         error: the family could not be composed
       - stepNumber: 7
@@ -648,9 +687,10 @@ methods:
         onFalseStep: 10
       - stepNumber: 9
         description: >-
-          Refuse, writing nothing, naming each drifted or never-approved direct member with its
-          state and the remedy: lock each at its own root first. A parent never approves below
-          itself
+          Refuse, writing no lock record (what the inputs refresh before it recorded in
+          .wai/inputs.lock.yaml stays recorded, and the runner says so), naming each drifted or
+          never-approved direct member with its state and the remedy: lock each at its own root
+          first. A parent never approves below itself
         type: throw
         error: composition.requireApprovedMembers
       - stepNumber: 10
@@ -747,6 +787,17 @@ methods:
         description: Allowed
         type: return
         outcome: allowed
+  - name: assertAgentMayLock
+    narrative: []
+    intent: >-
+      Read the readiness of the captured identity as the session asks; ready passes. Not ready
+      passes when the lock record on file certifies exactly the captured identity (the record stands
+      as its own approval, and lockTree keeps it); otherwise refuse with a LockRefusedError naming
+      the approver setting, whether agent review is on and each missing piece, saying that nothing
+      was written.
+    calls:
+      - approval_portal.lockReadiness
+      - approval_portal.readLockRecord
 lint:
   allow:
     - code: UNDECLARED_EXPORT
@@ -772,4 +823,4 @@ lint:
           src/commands/upgrade.ts:13 and used at upgrade.ts:234, plus lock.ts:193/247/289/302.
 status: complete
 createdAt: '2026-07-24T18:05:34.695Z'
-updatedAt: '2026-12-20T00:26:42.083Z'
+updatedAt: '2026-12-25T05:28:09.188Z'

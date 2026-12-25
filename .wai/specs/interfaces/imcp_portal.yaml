@@ -1893,15 +1893,32 @@ methods:
   - name: lock
     description: >-
       Tool: lock the design as it stands once it is approved — the long mechanical run (validate as
-      complete, write .wai/lock.json, refresh the generated outputs) carried out for the approver.
-      The approval settings decide what must exist first: by default a human's approval of exactly
-      this design (`wairon review approve`, or Approve in `wairon dev`); with agent review on, also
-      an agent review of it (sdd_review, by a reviewer the sdd-review skill describes) with no open
-      finding at or above the review gate; with the approver set to agent, the agent itself approves
-      and the record reads unratified until a human locks the same design. Not approved yet: answers
-      what is missing, each blocking finding named, and runs nothing. A design that moved after its
-      approval needs a new one. Answers whether it locked, the approver recorded, and what the lock
-      printed. Commit .wai/lock.json with the change.
+      complete, write .wai/lock.json, refresh the owed build inputs and the generated outputs)
+      carried out for the approver. The approval settings decide what must exist first: by default a
+      human's approval of exactly this design (`wairon review approve`, or Approve in `wairon dev`);
+      with agent review on, also an agent review of it (sdd_review, by a reviewer the sdd-review
+      skill describes) with no open finding at or above the review gate; with the approver set to
+      agent, the agent itself approves and the record reads unratified until a human locks the same
+      design. A human's approval of exactly this design always records that human as the approver,
+      so an agent carrying it out over an agent's unratified record ratifies it. A record that
+      already certifies the design stands as its own approval: the run keeps it (current) and still
+      refreshes owed inputs. Not approved and no certifying record: the run refuses before writing
+      anything, naming what is missing. In a checkout attached to a hosted project (its binding, or
+      WAIRON_REMOTE_URL and WAIRON_REMOTE_PROJECT, with a credential for that instance) the instance
+      judges and records the lock as this agent's. Answers what the lock did as its outcome, read
+      from the report the run writes to a fresh file outside the repository
+      (WAIRON_LOCK_REPORT_FILE), never from its output — written (commit .wai/lock.json with the
+      change), current (the record already certified this design: nothing to commit, unless the owed
+      build inputs it refreshed changed .wai/inputs.lock.yaml — inputsRefreshed — which is then
+      committed), hosted (routed to the hosted project this checkout is bound to: the instance
+      locked it, or kept the record it held; certified names the identity the instance certified,
+      kept whether it kept its record, and matchesLocal whether that is the design of this
+      checkout's tree as it stands — absent, and said so, when the checkout has no spec tree of its
+      own to compare), nothing_to_approve (no design below the L0, here or on the instance: no
+      record exists), not_approved, or refused (a refusal of the instance is worded from its answer,
+      and an instance the run never reached is said to be unreachable, never to have refused; a run
+      that wrote no report is refused) — with locked true only for written, current and hosted, the
+      approver recorded, and what the lock printed.
     signatureFrom: mcp_orchestrator.lock
     endpoint:
       transport: JSONRPC
@@ -1976,10 +1993,12 @@ methods:
       Tool: reset dev to a checkpoint (its name) or a released version (<stage>@<number>): the
       specs, catalogue, lock record, inputs and the policy fields of project.yaml replaced by the
       source's, for a family root every project member's too, all or nothing; every other setting
-      stays dev's. The lock comes with it, so no approval is owed. Refused while dev holds changes
-      no checkpoint holds (take one, or pass discard), a dry run excepted (its discarded says the
-      reset would drop them), when the source's project id or parts differ, when an alias the source
-      uses is declared differently, and with git (cut a hotfix branch from the released version's
+      stays dev's. The lock record comes back with it, and each project's approval answers whether
+      that record certifies the design restored (current), another identity (stale: a new approval
+      is owed) or none came back (absent: never approved). Refused while dev holds changes no
+      checkpoint holds (take one, or pass discard), a dry run excepted (its discarded says the reset
+      would drop them), when the source's project id or parts differ, when an alias the source uses
+      is declared differently, and with git (cut a hotfix branch from the released version's
       stage-branch commit instead). A dry run also names, per project, the specs the reset would
       add, change, remove and move. Locally it runs `wairon reset` with this agent as the one
       running it (--via); attached to a hosted project it resets on the instance. On the hosted data
@@ -1992,4 +2011,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-24T01:46:04.425Z'
+updatedAt: '2026-12-25T09:52:48.053Z'

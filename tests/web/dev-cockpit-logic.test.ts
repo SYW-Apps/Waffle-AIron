@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   agentApproves, agentReviewLine, diffSummary, diffWords, formatValue, reviewPrompt, bannerState, barState, baselineLine, branchChipText, changeCount, changeMarks, designApproved, groupMoved, isUnratified, levelLabel,
-  approveBody, canvasRefs, lockBody, markedSpecs, memberName, membersToLock, memberReason, memberReviewOffer, movedKind, offersLockInPlace, parseMoved, refComponent, refEdge, refMethod, refStep, reviewMoved, reviewQuery, reviewableMembers,
+  approveBody, reviewStateMoved, lockDialogState, lockDialogNotice, readNewDesign, canvasRefs, lockBody, markedSpecs, memberName, membersToLock, memberReason, memberReviewOffer, movedKind, offersLockInPlace, parseMoved, refComponent, refEdge, refMethod, refStep, reviewMoved, reviewQuery, reviewableMembers,
   fieldChangeRow, fieldChangesOf, missingLine, offersApprove, settingsBody, specRoute, subsystemOfRoute, subsystemOfSpec, toggled,
   projectActionsFor, type DevApprovalData, type ScopeNode,
 } from '../../web/src/views/devCockpitLogic.js';
@@ -193,8 +193,10 @@ describe('dev cockpit review screen', () => {
   it('addresses a member project in the review request and the approval', () => {
     expect(reviewQuery()).toBe('');
     expect(reviewQuery('pay ments')).toBe('?member=pay%20ments');
-    expect(approveBody()).toEqual({});
-    expect(approveBody('payments')).toEqual({ member: 'payments' });
+    expect(approveBody('sha256:aa')).toEqual({ expectedStateId: 'sha256:aa' });
+    expect(approveBody('sha256:aa', 'payments')).toEqual({ expectedStateId: 'sha256:aa', member: 'payments' });
+    expect(reviewStateMoved(new Error('REVIEW_STATE_MOVED: the design changed'))).toBe(true);
+    expect(reviewStateMoved(new Error('REVIEW_FINDINGS_OPEN: ...'))).toBe(false);
     expect(reviewableMembers(undefined)).toEqual([]);
     expect(reviewableMembers({ members: [
       { key: 'a', alias: 'alpha', state: 'drifted' },
@@ -219,7 +221,7 @@ describe('dev cockpit specs', () => {
   it('finds the subsystem a canvas route is inside and builds the lock body', () => {
     expect(subsystemOfRoute('sub/b/x', nodes)).toBe('b');
     expect(subsystemOfRoute('', nodes)).toBeUndefined();
-    expect(lockBody()).toEqual({ command: 'lock' });
+    expect(lockBody('sha256:aa')).toEqual({ command: 'lock', expectedStateId: 'sha256:aa' });
   });
 });
 
@@ -284,7 +286,7 @@ describe('dev cockpit changes and member projects', () => {
   it('builds spec routes, member lock bodies and kinds', () => {
     expect(specRoute('component', 'x::y z')).toBe('/specs/component/x/y%20z');
     expect(movedKind({ folder: 'interfaces' })).toBe('interface');
-    expect(lockBody('svc')).toEqual({ command: 'lock', member: 'svc' });
+    expect(lockBody('sha256:aa', 'svc')).toEqual({ command: 'lock', expectedStateId: 'sha256:aa', member: 'svc' });
   });
 });
 
@@ -310,5 +312,51 @@ describe('dev cockpit project actions (the canvas sidebar)', () => {
     expect(projectActionsFor(withMembers, undefined, { kind: 'member', alias: 'services/new' })?.status).toBe('Member project fresh is not approved.');
     expect(projectActionsFor(withMembers, undefined, { kind: 'member', alias: 'ok' })?.actions[0].primary).toBe(false);
     expect(projectActionsFor(withMembers, undefined, { kind: 'member', alias: 'nobody' })).toBeNull();
+  });
+});
+
+describe('the lock dialog is bound to what it shows (R2.1)', () => {
+  it('confirms only the identity it snapshotted, while it is still the live one and nothing reloads', () => {
+    expect(lockDialogState('sha256:a', 'sha256:a', false, false)).toEqual({ canConfirm: true, moved: false });
+    // Edited while the dialog is open: Confirm is off and stays off, whatever the page reads next —
+    // nothing re-arms it on its own, the reload of the findings included.
+    expect(lockDialogState('sha256:a', 'sha256:b', false, false)).toEqual({ canConfirm: false, moved: true });
+    expect(lockDialogState('sha256:a', 'sha256:b', true, false)).toEqual({ canConfirm: false, moved: true });
+    expect(lockDialogState('sha256:a', 'sha256:c', false, false)).toEqual({ canConfirm: false, moved: true });
+    // Only the human's Show the new design adopts the live identity as the one shown; then Confirm sends it.
+    expect(lockDialogState('sha256:c', 'sha256:c', false, false)).toEqual({ canConfirm: true, moved: false });
+    // No identity yet, or a lock already running: no Confirm.
+    expect(lockDialogState(undefined, undefined, false, false).canConfirm).toBe(false);
+    expect(lockDialogState('sha256:a', 'sha256:a', false, true).canConfirm).toBe(false);
+  });
+
+  it('Show the new design reads the findings once and adopts exactly that read, with the identity it was read for', async () => {
+    let reads = 0;
+    const old = { stateId: 'sha256:a', findings: { errors: ['old'] } };
+    const adopted = await readNewDesign(old, 'sha256:c', async () => {
+      reads += 1;
+      return { errors: [`read ${reads}`] };
+    });
+    expect(reads).toBe(1);
+    // The findings shown are the one read, never a second one the dialog did not check.
+    expect(adopted).toEqual({ snapshot: { stateId: 'sha256:c', findings: { errors: ['read 1'] } } });
+    expect(lockDialogState(adopted.snapshot?.stateId, 'sha256:c', false, false).canConfirm).toBe(true);
+  });
+
+  it('a dialog opened before the identity was read never says the design changed (R2.1)', () => {
+    expect(lockDialogNotice(undefined, 'sha256:a')).toBe('unread');
+    expect(lockDialogNotice(undefined, undefined)).toBeNull();
+    expect(lockDialogNotice('sha256:a', 'sha256:a')).toBeNull();
+    expect(lockDialogNotice('sha256:a', 'sha256:b')).toBe('changed');
+  });
+
+  it('a failed read adopts nothing: the old snapshot stays, the error is answered, and Confirm stays off', async () => {
+    const old = { stateId: 'sha256:a', findings: { errors: [] } };
+    const failed = await readNewDesign(old, 'sha256:c', async () => {
+      throw new Error('validation thread busy');
+    });
+    expect(failed.snapshot).toBe(old);
+    expect(failed.error).toBe('validation thread busy');
+    expect(lockDialogState(failed.snapshot?.stateId, 'sha256:c', false, false).canConfirm).toBe(false);
   });
 });

@@ -44,7 +44,10 @@ methods:
           and count any project root without a .wai as skipped (no-spec-tree). When a mount is
           skipped and allowPartial is not set, refuse, naming each skipped mount and why, rather
           than pack an archive that looks complete: a project's parts are its own subsystems, so
-          leaving one out would lose design.
+          leaving one out would lose design. A root whose configured specs folder (paths.specsDir)
+          lies outside its .wai is refused whatever allowPartial says, naming the root and the
+          folder: an archive holds only .wai, so it would hold none of that root's specs (a
+          checkpoint, a stage version or a clone of it would restore nothing of its design)
         type: local
       - stepNumber: 6
         description: >-
@@ -473,4 +476,4 @@ methods:
         outcome: digest
 status: complete
 createdAt: '2026-08-12T17:26:02.381Z'
-updatedAt: '2026-12-19T23:54:22.980Z'
+updatedAt: '2026-12-24T19:54:01.260Z'

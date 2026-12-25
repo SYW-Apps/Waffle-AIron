@@ -617,6 +617,15 @@ methods:
           holds
         optional: true
     effect: io
+  - name: scanInputs
+    description: >-
+      Published read: what the last scan of the bound tree read — its spec folders and the
+      configuration and input files beside them — for a caller that remembers a result computed from
+      the tree.
+    signature: 'scanInputs(): scan_inputs'
+    returns: scan_inputs
+    params: []
+    effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-19T17:02:00.956Z'
+updatedAt: '2026-12-24T19:38:43.334Z'

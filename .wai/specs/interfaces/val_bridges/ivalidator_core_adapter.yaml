@@ -348,6 +348,14 @@ methods:
       staged external's producer is read through).
     signatureFrom: spec_tree_portal.memberSource
     effect: io
+  - name: scanInputs
+    description: >-
+      Forward to spec_tree_portal.scanInputs: what the last scan read, which the validation memo
+      fingerprints
+    signature: 'scanInputs(): scan_inputs'
+    returns: scan_inputs
+    params: []
+    effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-19T17:02:04.424Z'
+updatedAt: '2026-12-24T19:38:48.846Z'

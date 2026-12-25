@@ -6,6 +6,46 @@ import { invalidateSpecCache } from '../../src/core/specs.js';
 import { captureApprovedSpecs } from '../../src/core/approval.js';
 import { computeApprovalId } from '../../src/core/validation.js';
 import { writeYamlFile } from '../../src/utils/yaml.js';
+import * as crypto from 'crypto';
+import { canonicalize, compareOrdinal } from '../../src/utils/canonical-json.js';
+import { loadProjectExtensions } from '../../src/core/extensions.js';
+
+/**
+ * The `packs` gate part wairon 6 recorded (gate_identity.parts): the loaded
+ * packs by name, version and scope with the doctrine they contributed, digested
+ * in wairon 6's projection. Taken from the packs as they load at the bound root;
+ * wairon's own shipped packs are not among them (wairon 6 did not load them).
+ */
+export function v6PacksPart(): string {
+  const loaded = loadProjectExtensions();
+  const byKey = <T>(items: T[], key: (item: T) => string): T[] => [...items].sort((a, b) => compareOrdinal(key(a), key(b)));
+  const installed = loaded.packs.filter((p) => p.scope !== 'builtin');
+  const names = new Set(installed.map((p) => p.name));
+  const profiles: Record<string, unknown> = {};
+  const languages: Record<string, { unsupportedFlow: Record<string, string> }> = {};
+  const guarantees = new Set<string>();
+  const rules: { name: string; codes: string[] }[] = [];
+  for (const pack of installed) {
+    const c = loaded.contributions[pack.name];
+    if (!c) continue;
+    Object.assign(profiles, c.profiles);
+    for (const [lang, def] of Object.entries(c.languages)) {
+      const key = lang.toLowerCase();
+      languages[key] = { unsupportedFlow: { ...languages[key]?.unsupportedFlow, ...def.unsupportedFlow } };
+    }
+    for (const g of c.guarantees) guarantees.add(g);
+    for (const r of c.rules) rules.push({ name: r.name, codes: r.codes.map((x) => x.code).sort() });
+  }
+  return crypto.createHash('sha256').update(canonicalize({
+    packs: byKey(installed.map((p) => ({ name: p.name, version: p.version ?? null, scope: p.scope })), (p) => `${p.name}@${p.version ?? ''}#${p.scope}`),
+    profiles,
+    languages,
+    patterns: byKey(loaded.patterns.filter((p) => names.has(p.pack)).map((p) => ({ id: p.id, version: p.version, pack: p.pack })), (p) => `${p.pack}/${p.id}@${p.version}`),
+    guarantees: [...guarantees].sort(),
+    assertions: byKey(loaded.assertions.filter((a) => names.has(a.pack)).map((a) => ({ ...a })), (a) => a.fullCode),
+    rules: byKey(rules, (r) => r.name),
+  })).digest('hex');
+}
 
 // ---------------------------------------------------------------------------
 // A project as wairon 6 left it, on a real temp directory: a project.yaml (no
@@ -66,7 +106,7 @@ export function writeV6Lock(root: string, options: V6LockOptions = {}): Record<s
   let record: Record<string, unknown>;
   try {
     const identity = computeApprovalId();
-    const gateParts = { ...(identity.parts ?? {}), release: 'abc' };
+    const gateParts: Record<string, string> = { ...(identity.parts ?? {}), packs: v6PacksPart(), release: 'abc' };
     if (options.tamperPart) gateParts[options.tamperPart.name] = options.tamperPart.digest;
     record = {
       ...(options.format === null ? {} : { format: options.format ?? 3 }),

@@ -18,16 +18,21 @@ methods:
       (skipped under --yes, and when an agent runs the lock), then, immediately before writing,
       recompute the approval identity and refuse when it differs from the one the caller captured
       before validation. Run by the human, the lock IS their approval. Run by an agent (`--via`,
-      which sdd_lock passes), it carries out an approval instead: it is refused, writing nothing,
-      unless the approval settings in force are satisfied for the captured identity
-      (approval_portal.lockReadiness), and records as the approver the human whose approval it
-      carries, or, under settings that let an agent approve, the agent (unratified), with the agent
-      that ran it as lockedVia and the agent review it carried. Writes a format-4 record: stateId =
-      the captured identity, parts = its five parts, specs = one design digest per own spec, `code`
-      (the code-conformance results and analyzer identity, beside the claim), validationResult = the
-      design half's counts, and the project's effective id. Records no member and never writes into
-      the spec tree or below this project. Returns the written record, or null when the human
-      declined.
+      which sdd_lock passes), it carries out an approval instead: it is refused, writing no lock
+      record, unless the approval settings in force are satisfied for the captured identity
+      (approval_portal.lockReadiness) — unless the record on file already certifies the captured
+      identity: it then stands as its own approval (its approver carried, so the record is kept as
+      it is, outcome current, the owed inputs still refreshed) while the settings would now ask for
+      more — and records as the approver the human whose approval of exactly this identity it
+      carries (whatever the approver setting: over an agent's unratified record, the ratifying
+      record), or, with no human approval under settings that let an agent approve, the agent
+      (unratified), with the agent that ran it as lockedVia and the agent review it carried; an
+      agent's lock never replaces a ratified record of the same identity with an unratified one.
+      Writes a format-4 record: stateId = the captured identity, parts = its five parts, specs = one
+      design digest per own spec, `code` (the code-conformance results and analyzer identity, beside
+      the claim), validationResult = the design half's counts, and the project's effective id.
+      Records no member and never writes into the spec tree or below this project. Returns the
+      written record, the record kept, or null when the human declined.
     signature: 'lockTree(options: LockOptions, gate: ValidationResult, captured: StateId): async LockRecord?'
     returns: async LockRecord?
     params:
@@ -155,6 +160,27 @@ methods:
     signature: 'assertDevBranch(): void'
     returns: void
     params: []
+  - name: assertAgentMayLock
+    description: >-
+      Refuse, before anything is written, an agent's lock the approval settings in force do not
+      allow for the captured identity, naming each missing piece and how it is supplied — unless the
+      record on file already certifies that identity: it then stands as its own approval, nothing is
+      approved anew, and the lock keeps it. The runner calls it for a lock run with --via before the
+      build inputs are refreshed, so a refused agent lock writes nothing.
+    signature: 'assertAgentMayLock(via: string, captured: StateId, session?: string): void'
+    returns: void
+    params:
+      - name: via
+        type: string
+        description: The label of the agent running the lock
+      - name: captured
+        type: StateId
+        description: The approval identity the lock is to certify
+      - name: session
+        type: string
+        description: The MCP session running it
+        optional: true
+    effect: read
 status: complete
 createdAt: '2026-07-24T18:05:14.406Z'
-updatedAt: '2026-12-18T10:45:40.470Z'
+updatedAt: '2026-12-25T05:28:01.810Z'

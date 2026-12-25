@@ -24,7 +24,7 @@ import { CodeIndex, ForwardedName, ResolvedMethod, RuleContext, SddRule } from '
 import { dispatchBindingsOf } from '../../../models/index.js';
 import { signatureDrifts } from './param-conformance.js';
 import { guardRunsFor } from '../request-pipeline.js';
-import { bodyNameAt, codeNamesAt, contractMethodsByCodeName, siblingsIn } from '../read-model.js';
+import { bodyNameAt, closedCallSites, codeNamesAt, contractMethodsByCodeName, siblingsIn } from '../read-model.js';
 
 // ---------------------------------------------------------------------------
 // Call realization (code↔spec Level 3), both directions.
@@ -75,59 +75,9 @@ import { bodyNameAt, codeNamesAt, contractMethodsByCodeName, siblingsIn } from '
 // ---------------------------------------------------------------------------
 
 
-/**
- * Every call site the function makes, closed transitively over the named
- * helpers it calls (so extract-helper refactors stay clean), each carrying the
- * file its names resolve in. Undefined when the file holds no BODY under `fn`
- * — the answer METHOD_BODY_NOT_FOUND reports, and never confused with an empty
- * list, which is a body that calls nothing.
- *
- * The function is read as the ONE body its anchor means — `container` is the
- * anchor's `exportedVia` handle — and each hop as the one body its call
- * reaches, told apart from same-named neighbours by where each is bound
- * (bodySitesOf). Where the code does not settle which body a name means, the
- * walk reads every body of that name, as it always has.
- *
- * `stopAt` says which callees the walk RECORDS but does not descend into — a
- * modelled method, whose own callees belong to its own narrative, so the
- * converse direction stops there instead of attributing them to the caller. It
- * is asked with the site and the identity of the body the site resolved to.
- */
-export function closedCallSites(
-  code: CodeIndex,
-  file: string,
-  fn: string,
-  stopAt?: (site: CallSiteFact, bodyKey: string | undefined) => boolean,
-  container?: string,
-): CallSiteFact[] | undefined {
-  const facts = code.factsAt(file);
-  const direct = facts && bodySitesOf(facts, fn, container);
-  if (!direct) return undefined;
-  const here = pathKey(file);
-  const out: CallSiteFact[] = [];
-  const descended = new Set<string>([`${here}|${direct.key}`]);
-  const queue: CallSiteFact[] = direct.sites.map(s => ({ ...s, from: s.from ?? here }));
-  while (queue.length) {
-    const site = queue.pop()!;
-    out.push(site);
-    // Descend into the body the scope file holds under that name — a member
-    // call's plain-identifier receiver naming the container it may reach: the one
-    // the call reaches where the code settles it, every one where it does
-    // not. The union is permissive on purpose — a wider callee set can only
-    // make the forward direction ACCEPT more, never accuse — so a
-    // `this.helper()` hop into a same-file method stays closed over, as it
-    // always was.
-    const scope = code.factsAt(site.from!);
-    const next = scope ? bodySitesOf(scope, site.name, site.via, site.member) : undefined;
-    if (stopAt?.(site, next?.key)) continue;
-    if (!next) continue;
-    const key = `${site.from}|${next.key}`;
-    if (descended.has(key)) continue;
-    descended.add(key);
-    queue.push(...next.sites.map(s => ({ ...s, from: s.from ?? site.from })));
-  }
-  return out;
-}
+// closedCallSites lives in the shared read model, so lookup (reference_finder)
+// attributes a call to a method exactly as these rules do.
+export { closedCallSites } from '../read-model.js';
 
 /** One resolved call or reference a component's code makes, with the unowned functions it was reached through, outermost first. */
 export interface ReachedCall {

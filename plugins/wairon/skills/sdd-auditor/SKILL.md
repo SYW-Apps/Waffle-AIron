@@ -1,6 +1,6 @@
 ---
 name: sdd-auditor
-description: Audit the SDD spec tree for syntax, reference, completeness, and boundary violations before implementation, coordinating .wai/phased_design.md Stage 6. Use when validating or auditing specifications for conformance.
+description: Audit the SDD spec tree for reference, completeness and boundary violations. Use to validate specs before implementation.
 ---
 
 # Skill: sdd-auditor

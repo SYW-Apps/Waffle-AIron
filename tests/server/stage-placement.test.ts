@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { seedSubsystem } from './helpers.js';
 import * as fs from 'node:fs';
 import * as net from 'node:net';
 import * as os from 'node:os';
@@ -181,6 +182,9 @@ describe('stage placement over the hosting server lifecycle', () => {
     amend(demo, { stages: [{ name: 'dev' }, { name: 'staging' }] });
     const web = createProjectRecord(dir, 'web').rootPath;
     runWithProjectRoot(web, () => hostCore.provisionProject('web'));
+    // Designs below the L0, so the locks have something to approve.
+    seedSubsystem(demo, 'core');
+    seedSubsystem(web, 'site');
     amend(web, { externals: { demo: { source: path.relative(web, demo).split(path.sep).join('/'), stage: 'staging' } } });
     const handle = start(config(dir));
     const { adminPort } = await handle.listening;

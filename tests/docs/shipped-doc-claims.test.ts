@@ -57,7 +57,8 @@ describe('the shipped docs pin no version a reader cannot install', () => {
     for (const rel of shippedTexts()) {
       read(rel).split(/\r?\n/).forEach((line, i) => {
         if (/\b\d+\.\d+\.\d+-dev\.\d+\b/.test(line)) found.push(`${rel}:${i + 1}: a dev version — ${line.trim()}`);
-        if (/@wairon\/cli@\d/.test(line)) found.push(`${rel}:${i + 1}: @wairon/cli pinned to a fixed version — ${line.trim()}`);
+        // A major range (`@wairon/cli@6`) always installs, the last release of that major; a fixed x.y pin ages.
+        if (/@wairon\/cli@\d+\.\d/.test(line)) found.push(`${rel}:${i + 1}: @wairon/cli pinned to a fixed version — ${line.trim()}`);
         if (/(lock-check\.yml|setup-wairon)@v\d/.test(line)) found.push(`${rel}:${i + 1}: the workflow pinned to a fixed tag — ${line.trim()}`);
         if (/wairon-version:\s*'\d/.test(line)) found.push(`${rel}:${i + 1}: wairon-version pinned to a fixed version — ${line.trim()}`);
       });

@@ -1,3 +1,4 @@
+import { identity as shownIdentity } from '../../src/server/hosted-lock.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
@@ -132,7 +133,7 @@ describe('raise', () => {
 
   it('answers none when nothing waits for a human', async () => {
     const lead = person('u-lead', ['project:read', 'approval:decide']);
-    approveDesign(cfg, lead, PROJECT);
+    approveDesign(cfg, lead, PROJECT, shownIdentity(cfg, PROJECT));
     expect(await raiseAs(lead)).toBeNull();
     // An agent review still owed: the agent's next step, not the human's.
     configureProject(cfg, MASTER, PROJECT, { agentReview: true });
@@ -258,7 +259,7 @@ describe('settle, forget and rename', () => {
   it('settles on the human approval and on the lock, data plane and admin plane', async () => {
     const lead = person('u-lead', ['project:read', 'approval:decide']);
     const n1 = await raiseAs(lead);
-    approveDesign(cfg, lead, PROJECT);
+    approveDesign(cfg, lead, PROJECT, shownIdentity(cfg, PROJECT));
     expect(stored()).toEqual([]);
     expect(() => openLink(cfg, lead, n1!.id)).toThrow(/not found/);
 
@@ -279,7 +280,7 @@ describe('settle, forget and rename', () => {
     const lead = person('u-lead', ['project:read', 'approval:decide']);
     fs.writeFileSync(noticesFile(), '{ not json');
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    expect(approveDesign(cfg, lead, PROJECT).verdict).toBe('approved');
+    expect(approveDesign(cfg, lead, PROJECT, shownIdentity(cfg, PROJECT)).verdict).toBe('approved');
     expect(errors.mock.calls.some((c) => String(c[0]).includes('settling the review notices'))).toBe(true);
   });
 

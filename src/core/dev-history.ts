@@ -14,12 +14,15 @@ import {
   type CheckpointTaken,
   type HistoryEntry,
   type ProjectReset,
+  type RestoredApproval,
+  type ApprovalIdentityReader,
   type ResetOutcome,
   type ResetPlanEntry,
   type ResetRequest,
   type ResetStaging,
   type SpecChanges,
   specChanges,
+  resetApprovalLines,
 } from '../models/history.js';
 import type { SpecDigest } from '../models/clone-origin.js';
 import type { ProjectNode } from '../models/project-family.js';
@@ -29,7 +32,8 @@ import { checkpointStore } from './checkpoint-store.js';
 import { stageStore } from './stage-store.js';
 // tree_transfer_orchestrator: the tree export, the design digest and the staged reset's halves.
 import { exportSpecTree } from './tree-transfer-orchestrator.js';
-import { designDigests } from './approval.js';
+import { designDigests, approvalRecord } from './approval.js';
+import { aiPathsAt } from '../config/paths.js';
 import { commitStagedDesign, designDigest, discardStagedSpecTree, restoreStagedDesign, stageSpecTree } from './staged-tree.js';
 // spec_loader: the family's project graph, the chaining parent and the tree write lock.
 import { findChainingParent, graph, lockTree, touchTree, unlockTree } from './specs.js';
@@ -231,6 +235,31 @@ function describeNode(node: ProjectNode, nodes: ProjectNode[]): string {
 }
 
 /** The outcome line of one staging. */
+/** A root's configured specs folder, project-relative, when it lies outside its .wai (which no tree archive holds). */
+function specsOutsideWai(root: string): string | undefined {
+  const paths = aiPathsAt(root);
+  const rel = path.relative(paths.root(), paths.specsDir());
+  if (rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel)) return undefined;
+  return path.relative(path.resolve(root), paths.specsDir()).split(path.sep).join('/') || '.';
+}
+
+/**
+ * What the lock record at a root says of the design there, compared as lock-check compares it:
+ * the record's identity against the approval identity (design and policy) as it stands now. None
+ * is absent; another identity, or a record or identity that cannot be read, is stale (it
+ * certifies nothing). Never raises: the design is already swapped in, and the receipt only reports.
+ */
+function restoredApproval(root: string, identity: ApprovalIdentityReader): RestoredApproval {
+  try {
+    const record = approvalRecord(root);
+    if (record === null) return 'absent';
+    const now = identity();
+    return record.stateId.algorithm === now.algorithm && record.stateId.digest === now.digest ? 'current' : 'stale';
+  } catch {
+    return 'stale';
+  }
+}
+
 function projectReset(staging: ResetStaging): ProjectReset {
   const { entry } = staging;
   return {
@@ -550,6 +579,10 @@ export const devHistory: DevHistory = {
         if (part.storage !== 'contained') {
           refusals.push(`the part "${part.alias}" of ${describeNode(node, nodes)} is stored outside its project's root, which no archive holds: store it inside, or make it a project member`);
         }
+      }
+      const specsOutside = specsOutsideWai(node.directory);
+      if (specsOutside !== undefined) {
+        refusals.push(`${describeNode(node, nodes)} keeps its specs in ${specsOutside} (paths.specsDir), outside its .wai, which no checkpoint or released version holds and a reset would leave as they are: move them inside .wai to checkpoint, reset or promote it`);
       }
     }
     for (const problem of problems) {
@@ -898,18 +931,22 @@ export const devHistory: DevHistory = {
       throw new WaironError(`the reset failed while swapping ${who}: ${(cause as Error)?.message ?? String(cause)}. ${left.length === 0 ? 'Every project was put back: dev is as it was.' : `Left behind: ${left.join(', ')}`}`);
     }
     const at_ = new Date().toISOString();
-    // Step 9: for each project reset.
-    for (const staging of stagings) {
-      // Step 10: renew the family's locks before this project's log entry.
+    // Step 13: for each project reset.
+    stagings.forEach((staging, i) => {
+      // Step 14: renew the family's locks before this project's log entry.
       devHistory.renewFamily(stagingRoots(stagings));
-      // Step 11: a reset entry at the project's own root (best effort).
+      // Step 15: the approval the lock record that came back gives the design restored, read, never assumed.
+      projects[i] = { ...projects[i]!, approval: at(staging.entry.directory, () => restoredApproval(staging.entry.directory, request.identity)) };
+      // Step 16: a reset entry at the project's own root (best effort).
       at(staging.entry.directory, () => devHistory.log({
         kind: 'reset', at: at_, by: request.by, ...(request.via !== undefined ? { via: request.via } : {}),
         source: staging.entry.from, discarded,
       }));
-    }
-    // Step 12: what each project was reset to, wrote true.
-    return { source: request.source, projects, discarded, wrote: true };
+    });
+    // Step 17: what each project was reset to and the approval it holds now, wrote true, with the one
+    // wording of that approval every client prints.
+    const written: ResetOutcome = { source: request.source, projects, discarded, wrote: true };
+    return { ...written, approvalLines: resetApprovalLines(written) };
   },
 
   renewFamily(roots) {

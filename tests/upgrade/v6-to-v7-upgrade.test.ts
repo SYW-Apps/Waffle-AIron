@@ -75,7 +75,7 @@ describe('the lock record, v6 to v7', () => {
     expect(lock).not.toHaveProperty('gateParts');
     expect(lock).not.toHaveProperty('specsReading');
     expect(lock).not.toHaveProperty('reexpressed');
-    expect(lock.upgraded).toMatchObject({ fromFormat: 3, carried: true, compared: ['specs', 'rules', 'composition', 'network'] });
+    expect(lock.upgraded).toMatchObject({ fromFormat: 3, carried: true, compared: ['specs', 'rules', 'composition', 'network', 'packs'] });
 
     // The v7 core reads it and finds the identity it computes now.
     setProjectRoot(root);
@@ -179,6 +179,107 @@ describe('the lock record, v6 to v7', () => {
   });
 });
 
+describe('the pack selection, v6 to v7', () => {
+  // A local declarative pack, selected by path: wairon 6 recorded it, with what it contributed, in its packs part.
+  const PACK = 'name: tester\nversion: 0.1.0\nguarantees:\n  - audited\n';
+  const SELECTED = { extensions: { packs: ['.wai/packs/tester.yaml'], useGlobalPacks: false } };
+
+  function withPack(root: string, text = PACK): void {
+    fs.mkdirSync(path.join(root, '.wai', 'packs'), { recursive: true });
+    fs.writeFileSync(path.join(root, '.wai', 'packs', 'tester.yaml'), text);
+  }
+  function select(root: string, selected: boolean): void {
+    const file = path.join(root, '.wai', 'project.yaml');
+    const config = parseYaml(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
+    writeYamlFile(file, { ...config, extensions: selected ? SELECTED.extensions : { packs: [], useGlobalPacks: false } });
+  }
+  const reported = (root: string): string => {
+    const plan = upgrade.plan(root);
+    try {
+      return plan.steps[0].reported.join('\n');
+    } finally {
+      upgrade.discard(plan);
+    }
+  };
+  const PROOF_FAILS = 'the pack selection could not be proven unchanged';
+
+  it('carries an approval whose pack selection, and the content it loads, are unchanged', () => {
+    const root = project(SELECTED);
+    withPack(root);
+    writeV6Lock(root);
+    upgraded(root);
+    const lock = readLockJson(root);
+    expect(lock.upgraded).toMatchObject({ carried: true, compared: ['specs', 'rules', 'composition', 'network', 'packs'] });
+    setProjectRoot(root);
+    invalidateSpecCache();
+    expect(readLockRecord()!.stateId.digest).toBe(computeApprovalId().digest);
+  });
+
+  it('does not carry an approval when a pack was selected after it, and keeps the old record as history', () => {
+    const root = project();
+    const old = writeV6Lock(root);
+    withPack(root);
+    select(root, true);
+    expect(reported(root)).toContain(PROOF_FAILS);
+    const report = upgraded(root);
+    expect(report.relock).toEqual([root]);
+    const lock = readLockJson(root);
+    expect(lock.upgraded).toMatchObject({ carried: false, compared: ['packs'] });
+    expect(lock.stateId).toEqual(old.stateId);
+    expect(lock.lockedBy).toEqual(old.lockedBy);
+    expect(lock.lockedAt).toBe(old.lockedAt);
+    expect(lock.parts).toEqual({});
+  });
+
+  it('does not carry an approval when its pack was unselected after it', () => {
+    const root = project(SELECTED);
+    withPack(root);
+    writeV6Lock(root);
+    select(root, false);
+    expect(reported(root)).toContain(PROOF_FAILS);
+    upgraded(root);
+    expect(readLockJson(root).upgraded).toMatchObject({ carried: false, compared: ['packs'] });
+  });
+
+  it('does not carry an approval when the pack was re-versioned after it', () => {
+    const root = project(SELECTED);
+    withPack(root);
+    writeV6Lock(root);
+    withPack(root, PACK.replace('0.1.0', '0.2.0'));
+    upgraded(root);
+    expect(readLockJson(root).upgraded).toMatchObject({ carried: false, compared: ['packs'] });
+  });
+
+  it('carries across a content refresh that changes no doctrine (the pack file rewritten, its selection the same)', () => {
+    const root = project(SELECTED);
+    withPack(root);
+    writeV6Lock(root);
+    withPack(root, `# refreshed\n${PACK}\n`);
+    upgraded(root);
+    expect(readLockJson(root).upgraded).toMatchObject({ carried: true });
+  });
+
+  it('does not carry across a content change of the same selection: one wairon 6 digest cannot tell it from a selection change', () => {
+    const root = project(SELECTED);
+    withPack(root);
+    writeV6Lock(root);
+    withPack(root, PACK.replace('  - audited\n', '  - audited\n  - replayed\n'));
+    expect(reported(root)).toContain('cannot be told from a refreshed content');
+    upgraded(root);
+    expect(readLockJson(root).upgraded).toMatchObject({ carried: false, compared: ['packs'] });
+  });
+
+  it('does not carry a record holding no packs part, saying so', () => {
+    const root = project();
+    const old = writeV6Lock(root) as { gateParts: Record<string, string> };
+    delete old.gateParts.packs;
+    fs.writeFileSync(path.join(root, '.wai', 'lock.json'), JSON.stringify(old, null, 2) + '\n');
+    expect(reported(root)).toContain('the record holds no packs part to prove it by');
+    upgraded(root);
+    expect(readLockJson(root).upgraded).toMatchObject({ carried: false, compared: ['packs'] });
+  });
+});
+
 describe('the pins, v6 to v7', () => {
   const GIT = 'git@example.com:acme/sdk.git#' + 'a'.repeat(40);
   const entry = (name: string, role?: string): Record<string, unknown> => ({
@@ -266,7 +367,7 @@ describe('an unfinished upgrade and a wairon 5 tree', () => {
     expect(upgrade.plan(root).steps).toEqual([]);
   });
 
-  it('refuses a tree still holding a wairon 5 form, naming npx wairon@6 upgrade, and writes nothing', () => {
+  it('refuses a tree still holding a wairon 5 form, naming npx @wairon/cli@6 upgrade, and writes nothing', () => {
     const root = project();
     // A Gateway is a wairon 5 form the running release refuses.
     const gateway = path.join(root, '.wai', 'specs', 'shop-core', 'shop-gate', '.index.yaml');
@@ -276,7 +377,7 @@ describe('an unfinished upgrade and a wairon 5 tree', () => {
     });
     const plan = upgrade.plan(root);
     expect(plan.rehearsal).toBeUndefined();
-    expect(plan.refusal).toContain('npx wairon@6 upgrade');
+    expect(plan.refusal).toContain('npx @wairon/cli@6 upgrade');
     expect(plan.refusal).toContain('written by wairon 5');
     expect(upgrade.apply(plan)).toMatchObject({ committed: false });
     expect(read(root)).toBeNull();

@@ -666,19 +666,62 @@ member's agents by reference (`delegatesTo: <alias>::<agentId>`) instead of
 copying them, and a brief for `<alias>::<agent>` composes at the member's own
 root. `--family` also generates each member's own layer, in its own root.
 
-### `wairon lock [-y, --yes] [--all]`
+### `wairon lock [-y, --yes] [--all] [--state <id>]`
 Review and approve the design. Validates the spec tree **as if complete** (full
 strictness, no draft-status relaxation) and — only if the **design** passes —
 records the current tree as approved and refreshes this project's generated
 outputs (agent files only when `rules.materializeAgentFiles` is on).
 
-**A human's lock, and an agent's.** This command is the human's lock: it records
-your git identity as the approver. An agent locks through `sdd_lock` instead,
-after the approval its settings ask for (see `wairon review` and
-`wairon approval` below), and the record it writes names the agent as the
-approver and reads **unratified**: no human stands behind it yet. Running
-`wairon lock` on the same design ratifies it. `wairon lock-check
---require-human` holds an unratified approval in CI.
+**A human's lock, and an agent's.** This command is the human's lock: it
+records your git identity as the approver (`lockedBy`), and no `lockedVia`. An
+agent locks through `sdd_lock` instead, after the approval its settings ask for
+(see `wairon review` and `wairon approval` below), and the record says who
+approved and who ran it:
+
+- **Approver human** (the default): the agent only *executes* an approval a
+  human gave (`wairon review approve`, or Approve on the dev page) of exactly
+  this design. `lockedBy` is that human, `lockedVia` the agent's label, and the
+  record is ratified: a human stands behind it.
+- **Approver agent** (`wairon approval --by agent`): the agent approves itself.
+  `lockedBy` is the agent (`source: agent`), `lockedVia` its label, and the
+  record reads **unratified** until a human runs `wairon lock` on the same
+  design, which ratifies it. `wairon lock-check --require-human` holds an
+  unratified approval in CI.
+- **A human's approval always names the human.** Whatever the approver setting,
+  when a human approved exactly this design the agent's run records that human
+  (`lockedVia` the agent): over an agent's unratified record of the same design
+  that is the ratifying lock, outcome `written`. An agent's lock never lowers a
+  ratified record of the same design: a record that already certifies the design
+  and names the approver the run carries stays byte for byte.
+- **A record that already certifies the design stands as its own approval.** The
+  agent's run keeps it as it is (outcome `current`), even while the settings
+  would now ask for more, and still refreshes the owed build inputs.
+
+Run by an agent (`--via`, which `sdd_lock` passes), the lock reports itself in
+a file of its own, never in its output (which echoes repository text):
+`sdd_lock` names a fresh file outside the repository in
+`WAIRON_LOCK_REPORT_FILE`, and the run writes its report there as JSON —
+where it goes, before it acts (`{"route":"local"}`, or
+`{"route":"hosted","project":…,"url":…}`); `"refusal":"not_approved"` when it
+refused an agent's lock the approval settings do not allow — locally that
+happens before anything is written, the inputs refresh included, unless a record
+already certifies the design; and, routed, what the instance recorded
+(`certified`, `approver`, `ratified`, `kept`) or that it found nothing to
+approve (`nothingToApprove`), from the instance's own answer. `sdd_lock` reads
+that file and nothing else: a run that wrote no report, or one that does not
+parse, is `refused`, its output shown. It answers what the run did as its
+`outcome`, judged from the report and the disk, never re-decided:
+
+| Outcome | When | Commit |
+| --- | --- | --- |
+| `written` | the run stayed local and wrote `.wai/lock.json` | `.wai/lock.json` (and `.wai/inputs.lock.yaml` when `inputsRefreshed`) |
+| `current` | the run stayed local and left the record as it was: it already certified the design | nothing, unless `inputsRefreshed`: then `.wai/inputs.lock.yaml` |
+| `hosted` | the run routed to the hosted project (a binding or `WAIRON_REMOTE_URL` and `WAIRON_REMOTE_PROJECT`, with a credential for that instance) and the instance locked it as this agent's, or kept the record it held; `approver`, `ratified`, `certified` and `kept` are the instance's, and `matchesLocal` says whether it certified this checkout's tree as it stands (absent, and the answer says so, when the checkout has no spec tree of its own) | nothing here: the instance holds the record |
+| `nothing_to_approve` | the tree holds the L0 and nothing below it — this checkout's, or, routed, the hosted project's | nothing |
+| `not_approved` | the run said it refused an agent's lock the settings do not allow, before writing anything; `missing` names what to supply | nothing |
+| `refused` | any other refusal, local or the instance's (worded from the instance's answer), or a run that wrote no report, with its output | nothing |
+
+`locked` is true for `written`, `current` and `hosted`, false for the rest.
 
 **It approves; it does not change statuses.** No spec's `status` is rewritten:
 approval lives in `.wai/lock.json`. Implementation gates on that approval —
@@ -693,16 +736,14 @@ included, with the draft-related warnings CI waives counted apart), or that it
 would pass. Run `validate --ci` until it passes before asking someone to
 approve a design meant to be finished. Re-running it when nothing it records moved
 keeps the record on file — its `lockedAt` included — so `.wai/lock.json` stays
-unmodified; a change of approver or verdict writes a new record. A
-new wairon release writes nothing by itself: when its built-in design rules are
-the same as the ones the record was taken under (the record's `gateParts.release`
-is unchanged), the approval simply still matches and the record — its release
-stamp included — is left as it is; when they moved, the approval carries over
-by re-validation and one `wairon lock` refreshes the stamp (see *Upgrading
-wairon* under `lock-check`). Evidence recorded *beside* the approval (the code
-results with the analyzer's version, the design counts, gate parts, a release
-stamp that is missing, no version or newer than the running wairon) is refreshed
-and named; the summary says when this run left the file untouched.
+unmodified; a change of approver or verdict writes a new record. A new wairon
+release writes nothing by itself and never stales an approval: the record
+(format 4) certifies the project's own design and policy, and the wairon version
+that took it (`validatorVersion`) is informational, never an input of the
+approval. Evidence recorded *beside* the approval (the code results with the
+analyzer's version, the design counts, the `parts` digests, a family root's
+member release keys) is refreshed and named; the summary says when this run
+left the file untouched.
 
 **What it certifies is the design.** Only design findings can refuse a lock.
 Code-conformance findings (the code↔spec checks) are recorded **beside** the
@@ -717,53 +758,59 @@ CI enforces them:
 `wairon validate --ci` still fails on a code error. A design can be approved
 before its code exists.
 
-**It approves this project only.** The gate identity it records covers this
-project's own specs, the design doctrine, its declared inputs, its `composition`
-block, and each direct member's **composition subject** — the `stateId` in the
-member's own lock record. The record (format 3) lists each direct member under
-`members` with its subject and state (`approved`, `drifted`, `never`). Nothing is
-written below the project: each member locks at its own root. With
-`composition.requireApprovedMembers: true` in `project.yaml`, the lock refuses
-while a direct member is drifted or never approved, naming each.
+**It approves this project only.** The approval identity it records (format 4,
+`sha256+design+policy`) covers this project's **own** design and its policy —
+project type, rule tuning, its `composition` block, its network declaration and
+its pack selections — each half digested on its own under `parts`. Never a
+member's design, never an input it consumes: a member's approval is that
+member's own. A family root records each direct project member's **release key**
+under `members`, keyed by project id, as **evidence beside the approval**, never
+part of it: a member re-locking changes the root's release key, not its approval.
+The build inputs (external pins, resolved packs) live in `.wai/inputs.lock.yaml`,
+beside the approval too. Nothing is written below the project: each member locks
+at its own root. With `composition.requireApprovedMembers: true` in
+`project.yaml`, the lock refuses while a direct member is drifted or never
+approved, naming each.
 
 The identity is captured **before** validating and confirmed **before** writing:
-if a spec, the doctrine, an input or a member's approval moves while the lock
-runs, it refuses and writes nothing. A lock never reaches below its project.
+if a spec or the project's policy (rule tuning, `composition`, the network
+declaration, pack selections) moves while the lock runs, it refuses and writes
+no record. With `--state <id>` (the identity `wairon review` prints, which the
+dev page's Lock sends) it also refuses a design that moved since the review you
+read (`REVIEW_STATE_MOVED`), before anything is written, the build inputs
+refresh included. A lock never reaches below its
+project.
 
-**Code linkage is not part of the approval.** The gate identity and the per-spec
+**Code linkage is not part of the approval.** The approval identity and the per-spec
 digests read each spec's **design**: where it is realized — `sourcePath`,
 `symbol`, `exportedVia`, `simPath`, `injectedParams`, conformance tiers, a Portal's
 `router`, `externalLinks` — and the `createdAt`/`updatedAt` timestamps are left
-out (`specsReading: design`). Linking code to an approved design, or a change and
+out: each spec is read as its design view. Linking code to an approved design, or a change and
 its revert, never stales the lock; declare planned `sourcePath`s at design time.
 
 **Readiness is not part of the approval either.** A spec's `status` (`draft`,
 `design`, `complete`) says how far authoring is, never what the design says, so
 it is left out of the design view: promoting a spec to `complete` after the lock
-never reopens it. A format-3 record taken while the view still carried `status`
-keeps passing when nothing but a status moved — it is judged in the reading it
-was taken in, each spec's approved status recovered from its digest — and
-`wairon upgrade` carries it into the current reading without a review.
+never reopens it.
 
-A **format-2** record (written before code linkage left the approval) still passes
-`lock-check` while nothing it covered moved. `wairon upgrade` re-expresses it
-as format 3 in place — before any other step touches a spec — keeping
-`lockedAt`, `lockedBy` and the results, and recording
-`reexpressed: { at, fromAlgorithm, fromReading, by }`. When no spec file moved
-but the record still does not match, what moved is the **gate** it was judged
-under — the design rules of a newer wairon release, the project's rule tuning,
-`composition`, the network declaration, consumed contracts or a member's
-approval — never your design: `wairon upgrade` still carries the record into the
-design reading (its claim stays as certified), and the record is then judged as
-any record from before gate parts is when the release changed (below). A format-2 record whose specs moved reads stale
-once; one `wairon lock` clears it for good.
+**Only format 4 is read.** A record an earlier wairon major wrote (format 2 or
+3) is refused, naming `wairon upgrade`, which rewrites it as format 4. It
+carries the approval — writing the current identity and its `parts`, keeping
+`lockedAt` and `lockedBy`, and recording how under `upgraded: { at, by,
+fromFormat, compared, carried }` — only when it proves the approved design and
+policy unchanged. Otherwise it keeps the old identity, so the record reads stale
+until one `wairon lock` re-approves the design.
 
 It writes **nothing into your spec tree**. The approval is one sha256 per spec
 (over its design view) on `.wai/lock.json`, the record that was always committed — so your
 teammates, a fresh clone and CI all see the same approval you gave, and
 `wairon status` elsewhere can name what has drifted from it. Keys are sorted, so
 re-approving a one-spec change shows up as a two-line diff. A failed or
-cancelled lock changes nothing at all.
+cancelled lock leaves the approval as it was: `.wai/lock.json` and every spec are
+unchanged. The owed build inputs are refreshed *before* the design is judged (so
+it is judged against them), and what that refresh recorded in
+`.wai/inputs.lock.yaml` stays recorded, as a build's lockfile does; the refusal
+says so when it did.
 
 `lockedBy` records who approved **and how that identity was established**: your
 git author identity where there is one (so a reviewer can match it against the
@@ -784,21 +831,20 @@ a human is actually answering:
 `--yes` skips the confirmation (for CI). `--all` lists every changed spec in the summary instead of summarizing a long list. A lock always approves the whole design: there is no scoped lock, and no flag forces one past another branch's review.
 When
 nothing changed, `lock` leaves the approval on record as it is — its `lockedAt`
-and restamp trace — and `.wai/lock.json` untouched by that run; only evidence
-recorded *beside* the approval (the code results, the design counts, gate parts
-that are missing or do not match the identity, a release stamp that is missing,
-no version or newer than this wairon — replaced with this release) is refreshed,
-and it says which. When a lock records the project's own inputs for the first
-time (a first approval, or a record from before gate parts) or the rule tuning
-or packs moved, it prints the inputs it records — projectType, each rule
+— and `.wai/lock.json` untouched by that run; only evidence recorded *beside*
+the approval (the code results, the design counts, `parts` that are missing or
+do not match the identity, a family root's member release keys) is refreshed,
+and it says which. When a lock records the project's own policy for the first
+time (a first approval) or the rule tuning or packs moved, it prints the policy
+it records — projectType, each rule
 severity override, the selected packs, a declared network, `composition` — so
 the tuning you approve is shown, not only digested.
 
-**In a family, each project locks at its own root.** A project's approval covers its own design and its own policy only: a parent's record names no member, and a member re-locking never moves its parent. A member that is not approved is no reason to lock it first, unless the parent sets `composition.requireApprovedMembers`, which makes it a debt the parent reports (see *Inputs* below). `wairon lock` reads each member's own committed lock and writes nothing below the project it runs in.
+**In a family, each project locks at its own root.** A project's approval covers its own design and its own policy only: a parent's approval names no member's design (its record keeps each direct project member's release key beside it, as evidence), and a member re-locking never moves its parent's approval. A member that is not approved is no reason to lock it first, unless the parent sets `composition.requireApprovedMembers`, which makes it a debt the parent reports (see *Inputs* below). `wairon lock` reads each member's own committed lock and writes nothing below the project it runs in.
 Another approver locking an unchanged design records their own approval. A shell
 with no terminal and no `--yes` writes nothing.
 
-### `wairon review [approve | ignore <n...> --review <at> [--reason <text>] [--undo]]`
+### `wairon review [approve [--state <id>] | ignore <n...> --review <at> [--reason <text>] [--undo]]`
 Without an action, show what the human is asked to look at: the specs added,
 changed and removed since the baseline (your last approval or lock, named with
 its time and approver), the approval settings in force (the review gate and the
@@ -845,8 +891,15 @@ rulings are the human's.
 identity against the design's approval identity, nothing else (no validation, no
 lock). While agent review is on, it is refused while the agent review of this
 design names an open finding at or above the review gate; the refusal names each
-such finding and the `wairon review ignore` command for them. The dev page's Approve
-button does the same. An approval covers exactly the design it was given for: a
+such finding and the `wairon review ignore` command for them. `wairon review`
+prints the design's approval identity in the command it offers,
+`wairon review approve --state <id>`: with `--state`, the approval is refused,
+recording nothing (`REVIEW_STATE_MOVED`), when the design moved since the review
+you read, so you never approve a design you were not shown; without it, the
+design as it stands on disk is approved. The dev page's Approve button, and the
+hosted review page's, always send the identity of the review they show and are
+refused the same way: the page then shows the new changes and asks again. An
+approval covers exactly the design it was given for: a
 spec that moves afterwards makes it count for nothing, and the agent's lock
 refuses until the design is approved again. The agent then locks it with
 `sdd_lock`, or you lock it yourself with `wairon lock`.
@@ -878,7 +931,7 @@ from.
 
 ### `wairon lock-check [--strict] [--require-human]`
 The **merge gate**. One question, one exit code: *is the design in this working
-tree the design that was approved?* It compares the tree's gate identity against
+tree the design that was approved?* It compares the tree's approval identity (its own design and policy) against
 the one recorded in `.wai/lock.json` **as it is in the working tree**. In CI that
 is the file committed in the checked-out revision; locally an uncommitted lock
 record counts too, so commit it before you rely on a local pass.
@@ -895,6 +948,7 @@ record counts too, so commit it before you rely on a local pass.
 | a member project was never approved by anyone | pass, naming it as *not gated* (0) | **fail (1)** |
 | only a member's own approval moved (it re-locked) | pass (0): the root records nothing about it | pass (0) |
 | a build input is owed (an unpinned git or hosted external, a use beyond its pin, an unrecorded pack) | **fail (1)**, naming it and the command | **fail (1)** |
+| a member project, at any depth, owes a build input at its own root | **fail (1)**, naming the member, the debt and the command to run in its folder | **fail (1)** |
 
 **What plain `lock-check` guarantees:** that a *committed* approval still covers the
 design, and that no member project carries unapproved changes. Nothing more: a
@@ -904,13 +958,13 @@ pull request* — passes, because it reads exactly like one that never opted in.
 `strict: true`) once the project has been locked: then a missing record, or a
 member nobody ever approved, fails.
 
-**`--require-human`** also fails an approval no human stands behind: a lock an agent took under approver `agent` (see `wairon approval`) reads unratified, and the check refuses it, naming the command, until a human runs `wairon lock` on the same design. Without the flag an unratified approval passes like any other.
+**`--require-human`** also fails an approval no human stands behind: a lock an agent took under approver `agent` (see `wairon approval`) reads unratified, and the check refuses it, naming the command, until a human runs `wairon lock` on the same design. At a family root it asks the same of every member project at every depth, each judged at its own root: a member an agent approved that no human ratified fails the root's check, naming the member and its folder (parts have no approval of their own), with or without `--strict` and whether or not the root itself was ever approved. Without the flag an unratified approval passes like any other.
 
-**Members.** The approval covers the project's own design and policy only, so the root records nothing about its members. `lock-check` passes when the root's own record is approved, no build input is owed, and each member project's own approval holds at its own root, read from its last committed lock. A member whose specs moved past its own approval fails the root's check: run `wairon lock` in that member's folder. A member that re-locked changes nothing at the root. A path external (`../x` declared under `externals`) is not a member: it is read live and judged for validity only, never as an approval.
+**Members.** The approval covers the project's own design and policy only, so the root records nothing about its members. `lock-check` passes when the root's own record is approved, no build input is owed, and each member project's own approval holds at its own root, read from its last committed lock, with no build input owed there either. `validate --ci` stays the design gate: at the root it fails when a member's design fails, never for an input a member owes (as it never does for the root's own); input debt is `lock-check`'s, at every root alike. A member whose specs moved past its own approval fails the root's check: run `wairon lock` in that member's folder. A member that re-locked changes nothing at the root. A path external (`../x` declared under `externals`) is not a member: it is read live and judged for validity only, never as an approval.
 
 **Inputs.** What the build consumes is recorded in `.wai/inputs.lock.yaml`: the pin of each git or hosted external, a part's parent, and the packs as they resolve. A path external is read live and never pinned. The lock owes an input when an external is not pinned, a use goes beyond its pin, or a selected pack is not recorded; an owed input fails `lock-check` and is reported beside the approval, never inside it. `wairon lock` refreshes only what is owed, records the packs, then approves; it never moves a pin that is up to date.
 
-**Upgrading wairon never moves an approval.** The approval is the sha256 of the project's own design and policy (its design, rules, composition, network and selections), so a new release, a re-pin or a member's re-lock never re-opens it. A record from wairon 6 is moved by `wairon upgrade`, which carries the approval when it can prove the design, rules, composition and network unchanged and otherwise keeps the old identity, so the record reads stale until one `wairon lock`. A lock record or `externals.lock.yaml` of the earlier form is refused with *run `wairon upgrade`*; a tree written by wairon 5 is first moved with `npx wairon@6 upgrade`.
+**Upgrading wairon never moves an approval.** The approval is the sha256 of the project's own design and policy (its design, rules, composition, network and selections), so a new release, a re-pin or a member's re-lock never re-opens it. A record from wairon 6 is moved by `wairon upgrade`, which carries the approval when it can prove the design, rules, composition, network and pack selection unchanged and otherwise keeps the old record as history, so it reads stale until one `wairon lock`. wairon 6 recorded the packs and their content in one digest, so the pack selection is proven only when the packs load now exactly as they did: a pack selected, dropped or re-versioned since the approval, or a content changed, needs that one `wairon lock`, and the plan says so. A lock record or `externals.lock.yaml` of the earlier form is refused with *run `wairon upgrade`*; a tree written by wairon 5 is first moved with `npx @wairon/cli@6 upgrade`.
 
 A `lock.json` that names one key twice (what a careless
 conflict resolution leaves) cannot be read, like one with conflict markers.
@@ -941,11 +995,12 @@ one JSON file, which is why it is safe to run on every pull request. The two are
 independent — a tree can be approved and illegal, or legal and unapproved — so
 run both.
 
-It gates on the **gate identity** (the hashed parsed tree plus the governing
-doctrine), not on the per-spec content digests the same lock record carries.
-Those answer "has this file changed since you approved it": a whitespace-only
-edit moves them, and a gate that demands a re-lock for reformatting is one people
-learn to bypass.
+It gates on the **approval identity** (`sha256+design+policy`: the project's own
+design, each spec read as its design view, plus its policy), compared whole. The
+per-spec digests the same record carries say *which* spec moved, and the `parts`
+digests which half; neither is the gate. A reformatting edit moves none of them,
+since they read the design, not the file's bytes. A wairon release is no input:
+the version that took the lock is recorded beside it, as information.
 
 **What it proves:** that the design in the commit being merged is the design that
 was approved. **What it does not prove:** *who* approved. `lockedBy` is a claim,
@@ -997,8 +1052,9 @@ With inputs (all optional):
 Pin `@<ref>` to a **tag**, never to `main` or `dev`. A moving branch means the
 check that gates your merges can change under you between two runs of the same
 commit — and this one decides whether code merges. Pin `wairon-version` too, to
-the version you lock with: the gate identity's algorithm can change between
-releases, and the default `latest` moves.
+the version you lock with: the default `latest` moves, and a new major can change
+the record format (wairon 7 reads only format 4; `wairon upgrade` moves older
+records).
 
 On a `pull_request` event the default checkout is the merge commit, so what the
 gate judges is literally the design that would land.
@@ -1125,15 +1181,18 @@ commit there.
   names the checkpoints there are.
 
 While the checkout is attached to a hosted project (`wairon remote attach`), each of these acts on that
-project on the instance. The MCP tool `sdd_checkpoint` does the same (take, list or remove).
+project on the instance, saying so first. A project with its own spec tree is never routed by an MCP
+configuration alone. The MCP tool `sdd_checkpoint` does the same (take, list or remove).
 
 ### `wairon reset <checkpoint | stage@version> [--discard] [--dry-run]`
 Reset dev's design to a checkpoint (its name) or a released version (`<stage>@<number>`, for example
 `prod@3`; dev itself holds no versions). It replaces the specs, the catalogue, the policy fields of
 `project.yaml` (project type, rules, composition, network, pack selections, catalogue folder), the lock
 record and the inputs (`inputs.lock.yaml` and the pinned snapshots); the rest of `project.yaml` (stages,
-history, externals, members, settings) stays dev's. The lock record comes with the design, so no new
-approval is owed. For a family root every project member is reset too, all or nothing: when one cannot
+history, externals, members, settings) stays dev's. The lock record comes back with the design, and the
+reset says, per project, whether it certifies the design restored (no new approval is owed), certifies
+another identity (stale: a new approval is owed) or none came back (never approved); a reset of an
+attached checkout prints what the instance answered. For a family root every project member is reset too, all or nothing: when one cannot
 be, nothing is written. Resetting a family root to a released version takes each member's newest version
 with the release key the root's version recorded.
 
@@ -2062,7 +2121,7 @@ decision is recorded as theirs, and their `approval:decide` grant is checked as 
 | `wairon host key mint --project <id\|*> --owner <userId> [--label <label>]` | Mint an API key acting as the owner's live permissions (plaintext shown once). The project must exist (`*` aside); a token naming a project covers its members, and a member is named by its own record id. A key never narrows to a subsystem: confine a person to one with `wairon host permission set --project <id> --subsystem <id>`. Without `--owner` (the legacy `--role editor\|admin` mint) the key resolves to **zero** permissions and the command warns |
 | `wairon host key list [--project <id>]` | List API keys |
 | `wairon host key revoke --id <id>` | Revoke a key |
-| `wairon host lock --project <id>` | The same lock flow as `wairon lock` (design gate, `members`, `code` beside the claim, format 3) against the hosted project |
+| `wairon host lock --project <id>` | The same lock flow as `wairon lock` (design gate, `members`, `code` beside the claim, format 4) against the hosted project, under the same rules as every hosted lock: a project holding only its L0 has nothing to approve (nothing is written), and a published record that already names this approver is kept byte for byte. The command says which it did; `POST /admin/projects/<id>/lock` answers the same outcome (`lock`, `kept`, `nothingToApprove`) |
 | `wairon host git enable \| disable \| sync \| commit \| status \| sync-config` | Bind a hosted project to its real repository (wairon commits only `.wai/`) |
 | `wairon host producer configure \| produce \| remove \| list` | Project a hosted project to Notion or Miro |
 | `wairon host secret set \| list` | Set integration secrets at runtime (`git-token`, `notion-token`, `miro-token`, `signing-secret`) — no restart |
@@ -2183,7 +2242,7 @@ again.
 | `wairon login <url> [--token <token>] [--project <id>]` | Store a bearer credential for a hosted instance on this machine (`--project` verifies it against that project first; the token defaults to `WAIRON_REMOTE_TOKEN`) |
 | `wairon logout [url]` | Forget a stored credential (local only — it does not revoke it), or list what is stored |
 | `wairon remote push \| pull [--url] [--project] [--token] [--unit <id>] [--force] …` | Migrate a spec tree to or from a hosted project (`--unit` creates the destination project first). `--project` is a project id; a member is a project of its own and is named by its own id. A key is never narrowed to a subsystem — confine a person to one with `wairon host permission set --project <id> --subsystem <id>` |
-| `wairon remote attach \| detach \| status` | Bind this checkout to a hosted project; while attached, `wairon lock` locks the hosted project |
+| `wairon remote attach \| detach \| status` | Bind this checkout to a hosted project; while attached, `wairon lock` locks the hosted project. Only an explicit choice routes a project to a hosted server: this binding, or `WAIRON_REMOTE_URL` and `WAIRON_REMOTE_PROJECT`. A project holding its own spec tree is acted on locally otherwise, whatever an MCP configuration names; a checkout with no tree of its own may follow its own `.mcp.json` (or `.gemini/settings.json`), but a hosted `lock` still needs the binding. A machine-wide agent configuration (`~/.claude.json`, `CLAUDE_CONFIG_DIR`) never selects a target. Every routed command says first, on stderr, which instance and project it acts on and what chose them |
 
 ## Surfaces, externals and producers
 

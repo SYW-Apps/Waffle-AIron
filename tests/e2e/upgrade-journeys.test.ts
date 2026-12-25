@@ -11,7 +11,7 @@ import { writeYamlFile } from '../../src/utils/yaml.js';
 //
 //  - A project written by wairon 5 (tests/fixtures/upgrade-v5.1.0/, written and
 //    locked by the published v5.1.0): wairon 7 no longer reads wairon 5 forms.
-//    It refuses, by name, points at `npx wairon@6 upgrade`, and writes nothing.
+//    It refuses, by name, points at `npx @wairon/cli@6 upgrade`, and writes nothing.
 //    (The v5.1.0 -> current conversion journey is gone by design: wairon 6
 //    owns that step.)
 //  - A project written by wairon 6 (lock format 3, .wai/externals.lock.yaml):
@@ -73,7 +73,7 @@ describe('e2e upgrade: a project written by wairon 5 is refused and pointed at w
       expect(r.code, transcript(r)).toBe(1);
       expect(r.all).toContain('written by wairon 5');
       expect(r.all).toContain('no longer reads');
-      expect(r.all).toContain('npx wairon@6 upgrade');
+      expect(r.all).toContain('npx @wairon/cli@6 upgrade');
     }
     expect(snapshot(dir)).toEqual(before);
   });
@@ -84,7 +84,7 @@ describe('e2e upgrade: a project written by wairon 5 is refused and pointed at w
       const r = await sandbox.run(args, dir);
       expect(r.code, transcript(r)).toBe(1);
       expect(r.all).toContain('written by an older wairon major');
-      expect(r.all).toContain('npx wairon@6 upgrade');
+      expect(r.all).toContain('npx @wairon/cli@6 upgrade');
     }
     expect(snapshot(dir)).toEqual(before);
     expect(fs.readFileSync(path.join(dir, '.wai', 'project.yaml'), 'utf8')).not.toContain('waironMajor');

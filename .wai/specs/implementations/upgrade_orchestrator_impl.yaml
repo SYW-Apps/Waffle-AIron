@@ -142,7 +142,7 @@ methods:
       - stepNumber: 16
         description: >-
           Plan the v6 to v7 step for the root, bound on the root's rehearsal copy; a tree still in
-          wairon 5 forms is refused here, naming `npx wairon@6 upgrade`
+          wairon 5 forms is refused here, naming `npx @wairon/cli@6 upgrade`
         type: call
         targetComponent: v6_to_v7_tree_step
         targetMethod: plan
@@ -331,4 +331,4 @@ lint:
           between the stamps and the diff at 27; the answer at 29
 status: draft
 createdAt: '2026-10-18T14:14:37.637Z'
-updatedAt: '2026-12-11T12:05:54.079Z'
+updatedAt: '2026-12-24T19:17:30.259Z'

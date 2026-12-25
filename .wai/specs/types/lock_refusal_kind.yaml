@@ -1,0 +1,15 @@
+kind: enum
+id: lock_refusal_kind
+name: LockRefusalKind
+description: The refusal of a lock run its caller tells apart from every other refusal.
+status: draft
+fields: []
+methods: []
+sourcePath: src/models/lock.ts
+values:
+  - name: not_approved
+    description: >-
+      An agent's lock the approval settings do not allow, refused before anything is written (no
+      record, no inputs refresh)
+createdAt: '2026-12-25T05:26:47.177Z'
+updatedAt: '2026-12-25T05:26:47.576Z'

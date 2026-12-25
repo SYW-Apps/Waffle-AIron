@@ -1,3 +1,4 @@
+import { identity as shownIdentity } from '../../src/server/hosted-lock.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -169,6 +170,9 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
   function seedProject(projectId: string): OrganizationUnitRecord {
     const unit = seedUnit(`unit-${projectId}`);
     createProject(cfg, MASTER, projectId, unit.id);
+    // A design below the L0, so the lock has something to approve.
+    seedSubsystem(existingProjectRoot(dataDir, projectId)!, 'core');
+    invalidateSpecCache();
     return unit;
   }
 
@@ -178,7 +182,7 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
 
   /** The human's Approve on the review page (MASTER approves), then the lock by `credential`: the lock is an action that carries out an approval. */
   function approveAndLock(credential: string, projectId: string): ReturnType<typeof lockProject> {
-    approveDesign(cfg, MASTER, projectId);
+    approveDesign(cfg, MASTER, projectId, shownIdentity(cfg, projectId));
     return lockProject(cfg, credential, projectId);
   }
 
@@ -365,6 +369,50 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
     expect(byMaster.lock?.lockedVia).toBeUndefined();
   });
 
+  it('a human approver locking a design their own record already certifies keeps it byte for byte; a kept lock settles no notice and is audited as kept (R1.7, R5.8, R5.13)', () => {
+    seedProject('lock-keep');
+    const decider = mintToken('lk', 'u-lk');
+    allow('u-lk', 'approval:decide', 'project', 'lock-keep', 'yes');
+    const first = lockProject(cfg, decider, 'lock-keep');
+    expect(first.kept).toBeUndefined();
+    const file = path.join(existingProjectRoot(dataDir, 'lock-keep')!, '.wai', 'lock.json');
+    const before = fs.readFileSync(file, 'utf8');
+    // An open notice of the project: a lock that writes nothing never settles it.
+    const notice = {
+      id: 'n'.repeat(43), projectId: 'lock-keep', stateId: shownIdentity(cfg, 'lock-keep'), kind: 'approval', reason: 'waits',
+      recipients: ['u-lk'], raisedBy: 'agent', at: new Date().toISOString(), expiresAt: new Date(Date.now() + 86_400_000).toISOString(), dismissedBy: [],
+    };
+    fs.writeFileSync(path.join(dataDir, 'review-notices.json'), JSON.stringify([notice]));
+
+    const again = lockProject(cfg, decider, 'lock-keep');
+    expect(again.kept).toBe(true);
+    expect(again.summary).toContain('Kept the lock record');
+    expect(fs.readFileSync(file, 'utf8')).toBe(before);
+    const notices = JSON.parse(fs.readFileSync(path.join(dataDir, 'review-notices.json'), 'utf8')) as { projectId: string }[];
+    expect(notices.map((n) => n.projectId)).toEqual(['lock-keep']);
+    // The audit tells a kept lock from a written one.
+    const results = queryAuditEvents(dataDir, { action: 'lifecycle.completed' })
+      .filter((e) => e.projectId === 'lock-keep')
+      .map((e) => (JSON.parse(e.metadata ?? '{}') as { result?: string }).result);
+    expect(results.sort()).toEqual(['kept', 'written']);
+  });
+
+  it('a hosted lock of a tree holding the L0 and nothing below it writes nothing and says there is nothing to approve (R5.9)', () => {
+    const unit = seedUnit('unit-bare');
+    createProject(cfg, MASTER, 'bare', unit.id);
+    const decider = mintToken('lb', 'u-lb');
+    allow('u-lb', 'approval:decide', 'project', 'bare', 'yes');
+    for (const via of [undefined, 'claude-code']) {
+      const outcome = lockProject(cfg, decider, 'bare', via);
+      expect(outcome).toMatchObject({ status: 'completed', nothingToApprove: true });
+      expect(outcome.lock).toBeUndefined();
+      expect(outcome.summary).toContain('Nothing approvable yet');
+    }
+    expect(fs.existsSync(path.join(existingProjectRoot(dataDir, 'bare')!, '.wai', 'lock.json'))).toBe(false);
+    const results = queryAuditEvents(dataDir, { action: 'lifecycle.completed' }).map((e) => (JSON.parse(e.metadata ?? '{}') as { result?: string }).result);
+    expect(results).toEqual(['nothing_to_approve', 'nothing_to_approve']);
+  });
+
   it('the same decider locking as an agent (an agent label) is gated: refused until approved, then locks under the approver with lockedVia', () => {
     seedProject('lock-agent');
     const decider = mintToken('la', 'u-la');
@@ -373,7 +421,7 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
     expect(() => lockProject(cfg, decider, 'lock-agent', '')).toThrow(/not approved for the lock/);
     expect(fs.existsSync(lockPathOf(existingProjectRoot(dataDir, 'lock-agent')!))).toBe(false);
 
-    approveDesign(cfg, decider, 'lock-agent');
+    approveDesign(cfg, decider, 'lock-agent', shownIdentity(cfg, 'lock-agent'));
     const outcome = lockProject(cfg, decider, 'lock-agent', '');
     expect(outcome.status).toBe('completed');
     expect(outcome.lock?.lockedVia).toContain('la');
@@ -382,7 +430,7 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
   it('MASTER (instance-admin) approves the design, then locks it: completed outcome carrying the lock record, recorded under the approver', () => {
     seedProject('lock-now');
 
-    const review = approveDesign(cfg, MASTER, 'lock-now');
+    const review = approveDesign(cfg, MASTER, 'lock-now', shownIdentity(cfg, 'lock-now'));
     expect(review.by).toBe('human');
     expect(review.reviewer.source).toBe('hosted');
     const outcome = lockProject(cfg, MASTER, 'lock-now');
@@ -404,9 +452,9 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
 
     // Refused until approved — and the writer cannot approve.
     expect(() => lockProject(cfg, writer, 'lock-later')).toThrow(/not approved for the lock/);
-    expect(() => approveDesign(cfg, writer, 'lock-later')).toThrow(/approval:decide/);
+    expect(() => approveDesign(cfg, writer, 'lock-later', shownIdentity(cfg, 'lock-later'))).toThrow(/approval:decide/);
 
-    approveDesign(cfg, MASTER, 'lock-later');
+    approveDesign(cfg, MASTER, 'lock-later', shownIdentity(cfg, 'lock-later'));
     const outcome = lockProject(cfg, writer, 'lock-later');
     expect(outcome.status).toBe('completed');
     expect(outcome.lock?.lockedBy.id).toBe('bootstrap');
@@ -417,7 +465,7 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
 
   it('a design that moved after its approval is refused: the approval was for another identity', () => {
     seedProject('moved');
-    approveDesign(cfg, MASTER, 'moved');
+    approveDesign(cfg, MASTER, 'moved', shownIdentity(cfg, 'moved'));
     const root = existingProjectRoot(dataDir, 'moved')!;
     seedSubsystem(root, 'late-sub');
     invalidateSpecCache();
@@ -468,6 +516,7 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
     const parent = existingProjectRoot(dataDir, projectId)!;
     const child = seedChainedMember(parent, mountId, `packages/${mountId}`);
     runWithProjectRoot(child, () => hostCore.provisionProject(mountId));
+    seedSubsystem(child, `${mountId}-core`); // the member's own design below its L0
     seedSubsystem(parent, 'plain'); // exists, but carries no projectPath
     invalidateSpecCache();
     const upgrade = upgradeMemberRecords({ dataDir }, true);
@@ -485,7 +534,7 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
     const writer = mintToken('cw', 'u-cw');
     allow('u-cw', 'approval:decide', 'project', 'confine-lock', 'yes');
 
-    approveDesign(cfg, writer, 'billing');
+    approveDesign(cfg, writer, 'billing', shownIdentity(cfg, 'billing'));
     const outcome = lockProject(cfg, writer, 'billing');
 
     expect(outcome.status).toBe('completed');
@@ -689,7 +738,7 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
     allow('u-ca', 'project:write', 'project', 'confine-appr', 'yes');
 
     // The approval is a human's, on the member's own record; the writer then runs the lock.
-    approveDesign(cfg, MASTER, 'billing');
+    approveDesign(cfg, MASTER, 'billing', shownIdentity(cfg, 'billing'));
     const outcome = lockProject(cfg, writer, 'billing');
     expect(outcome.status).toBe('completed');
     expect(outcome.lock?.projectId).toBe('billing');
@@ -702,7 +751,7 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
 
   it("the parent's approval never carries to its member: the member's own design is approved on its own record", () => {
     seedChainedSubproject('confine-appr2', 'billing');
-    approveDesign(cfg, MASTER, 'confine-appr2');
+    approveDesign(cfg, MASTER, 'confine-appr2', shownIdentity(cfg, 'confine-appr2'));
 
     expect(() => lockProject(cfg, MASTER, 'billing', '')).toThrow(/not approved for the lock/);
   });

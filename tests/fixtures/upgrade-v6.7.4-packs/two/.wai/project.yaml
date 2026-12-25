@@ -1,0 +1,37 @@
+schemaVersion: 1.0.0
+id: two
+name: two
+projectType: backend
+targets:
+  - type: claude
+    outputDir: .claude/agents
+    enabled: true
+execution:
+  tier: 'off'
+  overrides: {}
+rules:
+  noOverlappingOwnership: true
+  requireOwnedPaths: true
+  metaAgentTags:
+    - meta
+    - guardian
+    - architect
+  enforceReproducibility: true
+  materializeAgentFiles: false
+  sddRuleSeverity: {}
+paths:
+  specsDir: .wai/specs
+createdAt: '2026-12-24T22:24:52.830Z'
+updatedAt: '2026-12-24T22:24:52.830Z'
+extensions:
+  packs:
+    - name: alpha
+      version: 0.1.0
+      integrity: sha256-5ab0bb604c84df06b43d4a41a3c3377c5c1a2111b5d6853dbc758920c75ed07f
+      bundle: true
+    - name: beta
+      version: 0.1.0
+      integrity: sha256-59880ea266ca944b5e38201cd591f295ebe57b618e15a3e3355223b153f0f52a
+      bundle: true
+  useGlobalPacks: false
+waironMajor: 6

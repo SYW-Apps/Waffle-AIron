@@ -29,39 +29,52 @@ methods:
         targetComponent: authentication
         targetMethod: authenticateSession
       - stepNumber: 4
+        description: A lock that names no identity the page showed?
+        type: branch
+        condition: the command is lock and no expected identity is given
+        onFalseStep: 6
+      - stepNumber: 5
+        description: >-
+          Refuse, running nothing: the page's Lock is the human's approval, so it locks only the
+          design the page showed
+        type: throw
+        error: a lock from the page names the identity of the review it shows
+      - stepNumber: 6
+        label: memberNamed
         description: Is a member project named?
         type: branch
         condition: a member alias is named
-        onFalseStep: 9
-      - stepNumber: 5
+        onFalseStep: 11
+      - stepNumber: 7
         description: Name the direct member projects
         type: call
         targetComponent: host_validator_adapter
         targetMethod: familyApprovals
-      - stepNumber: 6
+      - stepNumber: 8
         description: Is it a lock of one of them?
         type: branch
         condition: >-
           the command is not lock, or the alias names no direct member project (a part is approved
           with the served project)
-        onFalseStep: 8
-      - stepNumber: 7
+        onFalseStep: 10
+      - stepNumber: 9
         description: 'Refuse: only a direct member project''s lock runs at another root'
         type: throw
         error: only a direct member project can be locked from here
-      - stepNumber: 8
+      - stepNumber: 10
         label: memberRoot
         description: >-
           Resolve the member's folder from the served project's member declarations: the lock runs
           there, as `wairon lock` in that folder would
         type: local
-      - stepNumber: 9
+      - stepNumber: 11
         label: runIt
         description: >-
           Run the command the CLI handed over, at the member's folder when one is named, capturing
-          every line it prints with colour codes removed
+          every line it prints with colour codes removed; a lock is handed the identity the page
+          showed, and refuses a design that moved since (REVIEW_STATE_MOVED), writing nothing
         type: local
-      - stepNumber: 10
+      - stepNumber: 12
         description: Answer whether it succeeded and its output
         type: return
         outcome: the command's result
@@ -504,13 +517,30 @@ methods:
         targetMethod: computeApprovalId
       - stepNumber: 11
         description: >-
+          Is it the identity the review the human was shown carried? Computed, compared and recorded
+          in one uninterrupted operation, so no other request lands between them
+        type: branch
+        condition: the identity as it stands differs from expectedStateId
+        onFalseStep: 13
+      - stepNumber: 12
+        description: >-
+          Refuse, recording nothing: the design moved since the review was shown (another tab, an
+          agent or an editor changed it); the refusal names the identity as it now stands, so the
+          page reads the review again, shows the new changes and asks again
+        type: throw
+        error: >-
+          REVIEW_STATE_MOVED — the design changed since the review was shown; read it again and
+          approve what it shows
+      - stepNumber: 13
+        label: recordIt
+        description: >-
           Record the human's approval of that identity (refused, naming each blocking finding, while
           agent review is on and the agent review of this identity names an open finding at or above
           the review gate)
         type: call
         targetComponent: host_core_adapter
         targetMethod: approveDesign
-      - stepNumber: 12
+      - stepNumber: 14
         description: Answer the approval
         type: return
         outcome: the approval
@@ -714,4 +744,4 @@ lint:
           :153 and :452, and tested at :143, :311, :429, :484 to refuse a second command.
 status: complete
 createdAt: '2026-11-07T02:41:56.569Z'
-updatedAt: '2026-12-21T19:05:05.220Z'
+updatedAt: '2026-12-24T22:14:16.961Z'

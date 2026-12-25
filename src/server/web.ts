@@ -117,9 +117,26 @@ export function getDevReview(cfg: HostConfig, sessionId: string, member?: string
   return devCockpit.review(cfg, sessionId, member); // step 1 (call)
 }
 
-/** Forward the session to the dev cockpit orchestrator: the human's Approve of the design as it stands. */
-export function approveDevDesign(cfg: HostConfig, sessionId: string, member?: string): DesignReview {
-  return devCockpit.approve(cfg, sessionId, member); // step 1 (call)
+/** Forward the session, the identity the review showed and the member to the dev cockpit orchestrator: the human's Approve of that design. */
+export function approveDevDesign(cfg: HostConfig, sessionId: string, expectedStateId: string, member?: string): DesignReview {
+  return devCockpit.approve(cfg, sessionId, expectedStateId, member); // step 1 (call)
+}
+
+/** The approval identity an Approve body names as the one its review showed: required text. */
+function expectedStateOf(body: Record<string, unknown> | undefined | null): string {
+  const id = body?.expectedStateId;
+  if (typeof id !== 'string' || id === '') {
+    throw new Error('expectedStateId is required: the readiness.stateId of the review shown, so only the design the reviewer saw is approved');
+  }
+  return id;
+}
+
+/** The identity a Lock body names as the one its review showed, when the page shows one. */
+function shownStateOf(body: Record<string, unknown> | undefined | null): string | undefined {
+  const id = body?.expectedStateId;
+  if (id === undefined || id === null || id === '') return undefined;
+  if (typeof id !== 'string') throw new Error('expectedStateId must be text');
+  return id;
 }
 
 /** The rulings a review rule route's body names: a non-empty list of { index, reason? }, each index a 0-based finding position. */
@@ -145,7 +162,8 @@ function reviewedAtOf(body: Record<string, unknown> | undefined | null): string 
 /** A refusal of the core review (a stale review, an unknown position, no agent review) as a 409 naming its code; anything else rethrown. */
 function sendReviewRefusal(res: ServerResponse, err: unknown): void {
   if (err instanceof Error && err.name === 'ReviewError') {
-    sendJson(res, 409, { error: err.message, code: (err as Error & { code?: string }).code });
+    const moved = (err as Error & { stateId?: string }).stateId;
+    sendJson(res, 409, { error: err.message, code: (err as Error & { code?: string }).code, ...(typeof moved === 'string' ? { stateId: moved } : {}) });
     return;
   }
   throw err;
@@ -195,8 +213,8 @@ export function getDevFindings(cfg: HostConfig, sessionId: string): Promise<Vali
 }
 
 /** Forward the session and the decoded arguments to the dev cockpit orchestrator: run one command the CLI handed the server. */
-export function runDevCommand(cfg: HostConfig, sessionId: string, command: string, member?: string): Promise<DevCommandResult> {
-  return devCockpit.run(cfg, sessionId, command, member); // step 1 (call)
+export function runDevCommand(cfg: HostConfig, sessionId: string, command: string, member?: string, expectedStateId?: string): Promise<DevCommandResult> {
+  return devCockpit.run(cfg, sessionId, command, member, expectedStateId); // step 1 (call)
 }
 
 /** Forward the session to the dev cockpit orchestrator: the trees an older major wrote, or null when none. */
@@ -856,8 +874,8 @@ details.adv summary { cursor:pointer; color:var(--dim); font-size:12px; margin-b
     }).then(function (g) {
       var nodes = (g.nodes || []).filter(function (n) { return n.kind === 'unit' || n.kind === 'project'; });
       if (!nodes.length) { box.innerHTML = '<div class="hint">No organization units or projects in your scope yet.</div>'; return; }
-      var byParent = {};
-      var byId = {};
+      var byParent = Object.create(null);
+      var byId = Object.create(null);
       nodes.forEach(function (n) { byId[n.id] = n; });
       nodes.forEach(function (n) {
         // Treat a parent that is not itself in the visible set as a root (the
@@ -1340,7 +1358,7 @@ details.adv summary { cursor:pointer; color:var(--dim); font-size:12px; margin-b
       else {
         // Order the units as a hierarchy: each child after its parent, indented
         // by its depth in the qualified dot-path.
-        var byId = {}; units.forEach(function (u) { byId[u.id] = u; });
+        var byId = Object.create(null); units.forEach(function (u) { byId[u.id] = u; });
         var roots = units.filter(function (u) { return !u.parentId || !byId[u.parentId]; });
         var ordered = [];
         (function walk(list, depth) {
@@ -2435,8 +2453,8 @@ function projectCreate(
 }
 
 /** Lock a project; forwards to web_project_orchestrator.lockProject. */
-function projectLock(cfg: HostConfig, sessionId: string, projectId: string): ProjectActionOutcome {
-  return webproject.lockProject(cfg, sessionId, projectId);
+function projectLock(cfg: HostConfig, sessionId: string, projectId: string, expectedStateId?: string): ProjectActionOutcome {
+  return webproject.lockProject(cfg, sessionId, projectId, expectedStateId);
 }
 
 /** Destroy a project; forwards to web_project_orchestrator.destroyProject. */
@@ -2723,8 +2741,8 @@ function getProjectReview(cfg: HostConfig, sessionId: string, projectId: string)
 }
 
 /** The human's Approve of a project's design as it stands; forwards to web_project_orchestrator.approve. */
-function approveProjectDesign(cfg: HostConfig, sessionId: string, projectId: string): DesignReview {
-  return webproject.approve(cfg, sessionId, projectId);
+function approveProjectDesign(cfg: HostConfig, sessionId: string, projectId: string, expectedStateId: string): DesignReview {
+  return webproject.approve(cfg, sessionId, projectId, expectedStateId);
 }
 
 /** Ignore or (with undo) restore findings of a project's agent review; forwards to web_project_orchestrator.ruleFindings. */
@@ -2956,9 +2974,15 @@ export async function handleWebRequest(
       if (change === null || typeof change !== 'object' || Array.isArray(change)) throw new Error('change must be an object');
       return sendJson(res, 200, setDevApprovalSettings(cfg, sessionId, level, change as ApprovalSettingsOverride, body?.reset === true));
     }
-    // POST /web/dev/review/approve { member? } → the human's approval, as recorded.
+    // POST /web/dev/review/approve { expectedStateId, member? } → the human's approval, as recorded; 409 when the design moved since the review shown.
     if (cfg.devMode === true && req.method === 'POST' && parts.length === 4 && parts[1] === 'dev' && parts[2] === 'review' && parts[3] === 'approve') {
-      return sendJson(res, 200, approveDevDesign(cfg, sessionId, memberOf(body)));
+      let approved: DesignReview;
+      try {
+        approved = approveDevDesign(cfg, sessionId, expectedStateOf(body), memberOf(body));
+      } catch (err) {
+        return sendReviewRefusal(res, err);
+      }
+      return sendJson(res, 200, approved);
     }
     // POST /web/dev/review/rule { reviewedAt, rulings: [{ index, reason? }], undo?, member? } → the review as now stored.
     if (cfg.devMode === true && req.method === 'POST' && parts.length === 4 && parts[1] === 'dev' && parts[2] === 'review' && parts[3] === 'rule') {
@@ -2984,13 +3008,14 @@ export async function handleWebRequest(
     if (cfg.devMode === true && req.method === 'GET' && parts.length === 3 && parts[1] === 'dev' && parts[2] === 'approval') {
       return sendJson(res, 200, getDevApproval(cfg, sessionId));
     }
-    // POST /web/dev/commands { command, member? } → { command, ok, output }.
+    // POST /web/dev/commands { command, member?, expectedStateId? (required for lock) } → { command, ok, output }.
     if (cfg.devMode === true && req.method === 'POST' && parts.length === 3 && parts[1] === 'dev' && parts[2] === 'commands') {
       return sendJson(res, 200, await runDevCommand(
         cfg,
         sessionId,
         String(body?.command ?? ''),
         memberOf(body),
+        shownStateOf(body),
       ));
     }
     // GET /web/dev/upgrade → { trees, runningMajor, uncommitted, command } | null.
@@ -3125,18 +3150,29 @@ export async function handleWebRequest(
           ),
         );
       }
-      // POST /web/projects/lock { projectId } — the lock, an action: refused naming what is missing until the design is approved on its review page.
+      // POST /web/projects/lock { projectId, expectedStateId? } — the lock, an action: refused naming what is missing until the design is approved on its review page.
       if (req.method === 'POST' && parts.length === 3 && parts[2] === 'lock') {
-        return sendJson(res, 200, projectLock(cfg, sessionId, String(body?.projectId ?? '')));
+        let locked: ProjectActionOutcome;
+        try {
+          locked = projectLock(cfg, sessionId, String(body?.projectId ?? ''), shownStateOf(body));
+        } catch (err) {
+          return sendReviewRefusal(res, err);
+        }
+        return sendJson(res, 200, locked);
       }
       // GET /web/projects/review?projectId= — what the human reviewing the design is shown (project:read).
       if (req.method === 'GET' && parts.length === 3 && parts[2] === 'review') {
         return sendJson(res, 200, getProjectReview(cfg, sessionId, projectIdParam(url)));
       }
-      // POST /web/projects/review/approve { projectId } — the human's Approve (approval:decide over the project).
+      // POST /web/projects/review/approve { projectId, expectedStateId } — the human's Approve (approval:decide over the project); 409 when the design moved since the review shown.
       if (req.method === 'POST' && parts.length === 4 && parts[2] === 'review' && parts[3] === 'approve') {
         const approvedProject = String(body?.projectId ?? '');
-        const review = approveProjectDesign(cfg, sessionId, approvedProject);
+        let review: DesignReview;
+        try {
+          review = approveProjectDesign(cfg, sessionId, approvedProject, expectedStateOf(body));
+        } catch (err) {
+          return sendReviewRefusal(res, err);
+        }
         // The review pages open on this project (another reviewer's, an agent's wait) read it again.
         publishNudge('project:' + approvedProject);
         return sendJson(res, 200, review);

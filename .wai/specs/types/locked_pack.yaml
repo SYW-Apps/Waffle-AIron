@@ -23,8 +23,8 @@ fields:
   - name: source
     type: string
     description: >-
-      Where it was resolved from: the bundled path, the source URL, or the install location's kind
-      (`installed`)
+      Where it was resolved from: the bundled path relative to the project root, the source URL, or
+      the install location's kind (`installed`)
     optional: true
   - name: digest
     type: string
@@ -33,4 +33,4 @@ fields:
 methods: []
 sourcePath: src/models/specs.ts
 createdAt: '2026-11-19T21:54:22.613Z'
-updatedAt: '2026-11-20T14:17:54.012Z'
+updatedAt: '2026-12-24T19:20:20.936Z'

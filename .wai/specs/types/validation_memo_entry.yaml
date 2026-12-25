@@ -2,8 +2,10 @@ kind: value-object
 id: validation_memo_entry
 name: ValidationMemoEntry
 description: >-
-  One remembered owner's-gate run: the options it ran with, the fingerprints of what it read, and
-  its result. Trusted only while both fingerprints still match.
+  One remembered gate run: the options it ran with, the fingerprints of what it read, everything
+  else it looked at with that set's fingerprint, and its result. Kept only when nothing the run or
+  its fingerprints looked at changed identity before all its fingerprints were taken, so they name
+  exactly the content the run read; trusted only while all three match the content now.
 fields:
   - name: optionsKey
     type: string
@@ -13,7 +15,8 @@ fields:
     type: string
     description: >-
       Every file under the project's .wai/ folder and each declared member's, its local-state folder
-      (.wai/.local) left out: path and content, folded in a stable order (content_fingerprint)
+      (.wai/.local) left out: path and content, folded in a stable order (content_fingerprint),
+      taken under the read trace whose identities the proof after the run holds them to
     optional: false
   - name: codeFingerprint
     type: string
@@ -25,8 +28,21 @@ fields:
     type: ValidationResult
     description: The run's result as it was answered
     optional: false
+  - name: inputs
+    type: read_set
+    description: >-
+      What the run looked at beyond the two fingerprints, by absolute path: each path read or found
+      absent and each folder listed, the spec scan's folders and input files included
+    optional: false
+  - name: inputsFingerprint
+    type: string
+    description: >-
+      The fingerprint of those inputs as the run read them (content_fingerprint.digestReads), taken
+      after the run and before the identity proof, and kept only when the proof found every traced
+      path and folder still what it was when first looked at
+    optional: false
 methods: []
 componentClass: validation_memo_cache
 sourcePath: src/core/validation-memo.ts
 createdAt: '2026-11-07T15:06:12.244Z'
-updatedAt: '2026-11-10T19:03:54.386Z'
+updatedAt: '2026-12-25T02:44:00.378Z'

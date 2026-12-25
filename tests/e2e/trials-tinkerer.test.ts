@@ -132,10 +132,10 @@ describe('tinkerer: upgrading a lock taken by an older wairon (format 2)', () =>
     expectExit(refused, 1);
     expect(refused.all).toContain('wairon upgrade');
     const plan = await sb.run(['upgrade', '--report'], dir);
-    expect(plan.all).toContain('npx wairon@6 upgrade');
+    expect(plan.all).toContain('npx @wairon/cli@6 upgrade');
     const fix = await sb.run(['upgrade', '--yes'], dir);
     expect(fix.code, transcript(fix)).not.toBe(0);
-    expect(fix.all).toContain('npx wairon@6 upgrade');
+    expect(fix.all).toContain('npx @wairon/cli@6 upgrade');
     expect(readFile(dir, '.wai/lock.json')).toBe(before); // nothing was carried or rewritten
     expect(lockRecord(dir).format).toBe(2);
     expect(lockRecord(dir).lockedAt).toBe(lockedAt);
@@ -159,7 +159,7 @@ describe('tinkerer: upgrading a lock taken by an older wairon (format 2)', () =>
     writeFile(edited, '.wai/project.yaml', yaml.dump(config, { noRefs: true, lineWidth: 200 }));
     const fix = await sb.run(['upgrade', '--yes'], edited);
     expect(fix.code, transcript(fix)).not.toBe(0);
-    expect(fix.all).toContain('npx wairon@6 upgrade');
+    expect(fix.all).toContain('npx @wairon/cli@6 upgrade');
     expect(lockRecord(edited).format).toBe(2);
   });
 });
@@ -322,7 +322,7 @@ describe('tinkerer: lock messages say what they approve', () => {
     expect(validate.all).toContain('[PROJECT_ID_CHANGED]');
     const lock = await sb.run(['lock', '--yes'], dir);
     expectExit(lock, 1);
-    expect(lock.all).toContain('Nothing was changed.');
+    expect(lock.all).toContain('The approval was not changed');
     // r3: lock-check stayed green here. The approval verdict now matches the
     // lock's refusal at every strictness, and names the id change and its fix.
     for (const args of [['lock-check'], ['lock-check', '--strict']]) {

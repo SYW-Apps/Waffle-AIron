@@ -2,7 +2,7 @@ import { authenticateSession } from './auth.js';
 import { existingProjectRoot } from './projects.js';
 import { runWithProjectRoot } from '../utils/fs.js';
 import * as hostCore from './adapters/core.js';
-import { ForbiddenError, UnauthenticatedError } from './errors.js';
+import { ForbiddenError, UnauthenticatedError, assertReviewedState } from './errors.js';
 import type { ApprovalVerdict } from '../core/approval.js';
 import type { ApprovalSettings, ApprovalSettingsLevel, ApprovalSettingsOverride, DesignReview, LockReadiness, OriginReport, ReviewBaselineDiff } from '../core/index.js';
 import type { FindingRulingRequest } from '../core/reviews.js';
@@ -43,9 +43,12 @@ export interface DevCommandResult {
 /** One human command the CLI that started the dev server hands it to run on the page's behalf; `root` is the project folder to run at (the served project's when absent). */
 export type DevCommand = (root?: string) => Promise<DevCommandResult>;
 
+/** The CLI's own lock: `wairon lock --yes --state <the identity the page showed>` at `root` (the served project's when absent). */
+export type DevLockCommand = (root: string | undefined, expectedStateId: string) => Promise<DevCommandResult>;
+
 /** The human commands `wairon dev` hands its server: the CLI's own lock, generate and doctor --fix. */
 export interface DevCommands {
-  lock: DevCommand;
+  lock: DevLockCommand;
   generate: DevCommand;
   doctor: DevCommand;
   /** The family panel's commands: one checked family command, run through the CLI's own command parser. */
@@ -142,14 +145,16 @@ function servedRoot(cfg: HostConfig, sessionId: string): string {
 }
 
 /** Run one handed command (never overlapping another), turning a thrown error into a failed result. */
-async function runHanded(cfg: HostConfig, name: string, root?: string): Promise<DevCommandResult> {
+async function runHanded(cfg: HostConfig, name: string, root?: string, expectedStateId?: string): Promise<DevCommandResult> {
   const handed = cfg.devCommands;
   if (cfg.devMode !== true || !handed || !COMMAND_NAMES.has(name) || running) {
     throw new Error('the command cannot run');
   }
   running = true;
   try {
-    const result = await (handed as unknown as Record<string, DevCommand>)[name](root);
+    const result = name === 'lock'
+      ? await handed.lock(root, expectedStateId as string)
+      : await (handed as unknown as Record<string, DevCommand>)[name](root);
     return { command: name, ok: result.ok, output: plain(result.output) };
   } catch (e) {
     return { command: name, ok: false, output: plain([e instanceof Error ? e.message : String(e)]) };
@@ -260,16 +265,25 @@ export function review(cfg: HostConfig, sessionId: string, member?: string): Dev
   });
 }
 
-/** dev_cockpit_orchestrator.approve — the human's Approve: record their approval of the design as it stands, so the agent can lock it. */
-export function approve(cfg: HostConfig, sessionId: string, member?: string): DesignReview {
+/**
+ * dev_cockpit_orchestrator.approve — the human's Approve: record their approval of the design the
+ * review showed them, so the agent can lock it. Computed, compared and recorded synchronously, so no
+ * other request of this server lands between them; a design that moved since the review was shown is
+ * refused (REVIEW_STATE_MOVED), recording nothing.
+ */
+export function approve(cfg: HostConfig, sessionId: string, expectedStateId: string, member?: string): DesignReview {
   // Steps 1-4.
   const served = servedRoot(cfg, sessionId);
   // Steps 5-9.
   const root = reviewRoot(served, member);
   return runWithProjectRoot(root, () => {
-    // Steps 10-12: the identity as it stands, and the approval recorded for it.
+    // Step 10: the identity as it stands.
     const id = computeApprovalId();
-    return hostCore.approveDesign(`${id.algorithm}:${id.digest}`);
+    const stateId = `${id.algorithm}:${id.digest}`;
+    // Steps 11-12: only the design the review showed is approved.
+    assertReviewedState(expectedStateId, stateId);
+    // Steps 13-14: the approval recorded for it.
+    return hostCore.approveDesign(stateId);
   });
 }
 
@@ -383,7 +397,7 @@ export function approval(cfg: HostConfig, sessionId: string): DevApproval {
 }
 
 /** dev_cockpit_orchestrator.run — one human command the CLI handed the server, and what it printed. */
-export async function run(cfg: HostConfig, sessionId: string, command: string, member?: string): Promise<DevCommandResult> {
+export async function run(cfg: HostConfig, sessionId: string, command: string, member?: string, expectedStateId?: string): Promise<DevCommandResult> {
   // Steps 1-2: refused outside the local development server, for a command it was not handed, or while one runs.
   if (cfg.devMode !== true || !cfg.devCommands || !COMMAND_NAMES.has(command) || running) {
     throw new Error('the command cannot run');
@@ -391,7 +405,11 @@ export async function run(cfg: HostConfig, sessionId: string, command: string, m
   // Step 3: authenticate the session.
   const principal = authenticateSession(cfg.dataDir, sessionId);
   if (!principal.authenticated) throw new UnauthenticatedError();
-  // Steps 4-8: a named member project is only ever locked, at its own folder.
+  // Steps 4-5: the page's Lock is the human's approval: it locks only the design the page showed.
+  if (command === 'lock' && (expectedStateId === undefined || expectedStateId === '')) {
+    throw new Error('a lock from the page names the identity of the review it shows (expectedStateId), so only the design its reviewer saw is locked');
+  }
+  // Steps 6-10: a named member project is only ever locked, at its own folder.
   let memberRoot: string | undefined;
   if (member !== undefined && member !== '') {
     const served = servedRoot(cfg, sessionId);
@@ -400,8 +418,8 @@ export async function run(cfg: HostConfig, sessionId: string, command: string, m
     }
     memberRoot = memberRootOf(served, member);
   }
-  // Steps 9-10.
-  return runHanded(cfg, command, memberRoot);
+  // Steps 11-12.
+  return runHanded(cfg, command, memberRoot, expectedStateId);
 }
 
 // ── The family panel's commands ──────────────────────────────────────────────

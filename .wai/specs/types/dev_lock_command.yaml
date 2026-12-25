@@ -1,0 +1,24 @@
+kind: signature
+id: dev_lock_command
+name: DevLockCommand
+description: >-
+  The CLI's own lock the CLI that started the dev server hands it: `wairon lock --yes --state <the
+  identity the page showed>`, so the page's Lock locks only the design its reviewer was shown.
+status: draft
+subsystem: sdd_host
+fields: []
+methods: []
+sourcePath: src/server/dev-commands.ts
+params:
+  - name: root
+    type: string
+    description: 'The project folder to lock at: a direct member''s; the served project''s when absent'
+    optional: true
+  - name: expectedStateId
+    type: string
+    description: >-
+      The approval identity of the review the page showed (its readiness.stateId), passed as
+      --state: a design that moved since is refused (REVIEW_STATE_MOVED) before anything is written
+returns: async DevCommandResult
+createdAt: '2026-12-24T22:12:00.002Z'
+updatedAt: '2026-12-25T00:37:09.697Z'

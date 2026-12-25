@@ -37,11 +37,19 @@ methods:
   - name: resolveTarget
     description: >-
       Resolve which hosted project THIS command addresses, and with which credential, in a fixed
-      precedence: explicit flags, then the recorded binding for this project root, then the agent's
-      own MCP configuration. The credential comes from the flag, else the environment, else the
-      user's credential store for that instance, else the token carried on the agent's MCP entry.
-      Returns null when nothing resolves — an unattached checkout is a normal state, and the caller
-      decides whether that is an error.
+      precedence: explicit flags, then the recorded binding for this project root, then — for a
+      checkout with no spec tree of its own — the project's own MCP configuration. A project whose
+      root holds its own spec tree (an L0) is acted on locally unless it chose a hosted project
+      explicitly: flags (or their environment variables) or the binding `wairon remote attach`
+      records. Only a checkout with no tree of its own falls back to an MCP configuration, and only
+      to one of its own (its .mcp.json or .gemini/settings.json): a machine-wide agent configuration
+      (the user's .claude.json, CLAUDE_CONFIG_DIR, the global Gemini/Antigravity file) never selects
+      a target, since nothing in the project chose it. The credential comes from the flag, else the
+      environment, else the user's credential store for that instance, else the token carried on the
+      project's MCP entry. A resolved target names what chose it (via), and is announced on stderr —
+      the instance, the project and what chose it — before the caller acts. Returns null when
+      nothing resolves — an unattached checkout is a normal state, and the caller decides whether
+      that is an error.
     signature: 'resolveTarget(root: string, overrides: remote_command_options): RemoteTarget?'
     returns: RemoteTarget?
     params:
@@ -77,8 +85,14 @@ methods:
   - name: describeAttachment
     description: >-
       What this checkout is attached to and how it was resolved (explicit binding, or derived from
-      the agent's MCP configuration), plus whether a credential is available for that instance —
-      never the credential itself.
+      the project's own MCP configuration under the rules resolveTarget applies), plus whether a
+      credential is available for that instance — never the credential itself. A project whose root
+      holds its own spec tree (an L0) is acted on locally unless it chose a hosted project
+      explicitly: flags (or their environment variables) or the binding `wairon remote attach`
+      records. Only a checkout with no tree of its own falls back to an MCP configuration, and only
+      to one of its own (its .mcp.json or .gemini/settings.json): a machine-wide agent configuration
+      (the user's .claude.json, CLAUDE_CONFIG_DIR, the global Gemini/Antigravity file) never selects
+      a target, since nothing in the project chose it.
     signature: 'describeAttachment(root: string): RemoteBinding?'
     returns: RemoteBinding?
     params:
@@ -118,11 +132,18 @@ methods:
       Lock the ATTACHED hosted project's tree. The instance refuses until the design is approved on
       the project's review page: that refusal, naming what is missing, is reported as such - never
       as a completed lock.
-    signature: 'lockAttached(target: remote_target): async string'
-    returns: async string
+    signature: 'lockAttached(target: remote_target, agent?: string): async RemoteLockAnswer'
+    returns: async RemoteLockAnswer
     params:
       - name: target
         type: remote_target
+      - name: agent
+        type: string
+        description: >-
+          The label of the agent running the lock (sdd_lock's --via): the instance runs it as that
+          agent's lock, requiring the approval its hosted settings ask for and recording the label
+          as lockedVia; none for the human's own lock
+        optional: true
   - name: storeCredential
     description: >-
       Store a bearer credential for a hosted instance on this machine, after verifying the instance
@@ -270,4 +291,4 @@ methods:
     signatureFrom: cli_remote_adapter.resetRemoteDev
 status: complete
 createdAt: '2026-08-12T18:31:56.292Z'
-updatedAt: '2026-12-19T23:59:08.098Z'
+updatedAt: '2026-12-25T05:30:37.279Z'
