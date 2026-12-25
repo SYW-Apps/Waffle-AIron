@@ -46,13 +46,13 @@ settings:
     check: at least 1s
     description: >-
       How long, from the relay's start, the relay may take to have the session admitted by the
-      shared wairon before it serves the session here: the first connect, a start (its deadline
-      capped by what is left of the budget) and the retries (retryBound cut by what is left of it)
-      all fit inside it. The AI tools time out a server's startup (Claude Code after 30 s by
+      shared wairon before it serves the session here: every connect's deadline, a start (its
+      deadline capped by the budget's end) and the retries (retryBound cut by the budget's end) all
+      end by it. The AI tools time out a server's startup (Claude Code and Codex after 30 s by
       default, the MCP SDK and Gemini after 60 s) and the relay answers initialize only after the
       admission or the fallback, whose load takes 0.5–4 s, so the first answer stays under about 25
       s. It bounds the first admission only; a reach after a connection dropped mid-session keeps
       the start deadline and retryBound uncut
 status: complete
 createdAt: '2026-12-25T19:31:02.569Z'
-updatedAt: '2026-12-25T23:47:10.304Z'
+updatedAt: '2026-12-25T23:56:47.911Z'

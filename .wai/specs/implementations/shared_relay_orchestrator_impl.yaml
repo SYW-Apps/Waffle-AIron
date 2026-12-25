@@ -59,10 +59,10 @@ methods:
         title: Mutual proof first, then the hello
         description: >-
           Reach the endpoint and have the session admitted, the hello carrying the journal's
-          practice entries, telling it whether an earlier connect answered unproven, and bounding
-          the connect and each handshake read by 5 s, or by what is left of retryBound since the
-          last start or the first unproven answer, or (before the first admission) of the admission
-          budget, whichever is least
+          practice entries, telling it whether an earlier connect answered unproven, and passing one
+          deadline for the whole connect: the earliest of now plus the 5 s handshake bound, the end
+          of retryBound since the last start or the first unproven answer, and (before the first
+          admission) the end of the admission budget
         type: call
         targetComponent: shared_server_adapter
         targetMethod: connect
@@ -209,4 +209,4 @@ methods:
         outcome: serve_here
 status: complete
 createdAt: '2026-12-25T19:33:01.644Z'
-updatedAt: '2026-12-25T23:48:10.377Z'
+updatedAt: '2026-12-25T23:56:30.696Z'

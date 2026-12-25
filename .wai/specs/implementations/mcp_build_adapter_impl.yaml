@@ -31,8 +31,9 @@ methods:
       readBuildFingerprint walks up from. When the entry is a TypeScript file (run from source), the
       stamp also carries the source fingerprint: walk up from the entry's resolved path (never the
       working folder) to the package.json of its package, list every file under that package's src/
-      with its path relative to src/, modification time and size, sort the list by path and take its
-      sha256; a built or packaged entry carries none.
+      and, when they exist, its package.json and package-lock.json, each with its path relative to
+      the package folder, modification time and size, sort the list by path and take its sha256; a
+      built or packaged entry carries none.
     calls:
       - files_adapter.stat
   - name: isBuildStale
@@ -78,4 +79,4 @@ methods:
     symbol: findNewerWriter
 status: complete
 createdAt: '2026-09-26T00:24:26.203Z'
-updatedAt: '2026-12-25T23:48:35.121Z'
+updatedAt: '2026-12-25T23:56:55.398Z'

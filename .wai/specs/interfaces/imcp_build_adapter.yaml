@@ -17,8 +17,9 @@ methods:
       snapshot, which never changes however the executable is replaced, so the executable file
       (resolved the same way) is stamped instead: an update that swaps it underneath a running
       server is the change to see. When the entry is a TypeScript file (run from source), the stamp
-      also carries the source fingerprint of the entry's package (every file under its src/, found
-      from the entry's resolved path). Null when the file cannot be resolved or read.
+      also carries the source fingerprint of the entry's package (every file under its src/, with
+      its package.json and package-lock.json, found from the entry's resolved path). Null when the
+      file cannot be resolved or read.
     signature: 'captureBuildStamp(entryPath: string): BuildStamp?'
     returns: BuildStamp?
     params:
@@ -36,12 +37,12 @@ methods:
     description: >-
       True once the stamped entry file has changed on disk: a rebuild or an update since the server
       started; run from source, also once the source fingerprint differs from the stamp's, so any
-      source edit, addition, removal, rename or move of any file under src/ makes it stale. The walk
-      of src/ is cached for at most 2 s per process, so a burst of tool calls walks it once (about
-      10 ms on this repository). A missing stamp, or a file that has since vanished, answers false:
-      the server cannot tell, and saying it is stale would be a claim it cannot back. Run from
-      source, `wairon dev` therefore shows its build-changed banner after a source edit, as
-      intended: the process runs the code it loaded, not the edit.
+      edit, addition, removal, rename or move under src/, or an npm install that changes the
+      manifest or the lockfile, makes it stale. The walk is cached for at most 2 s per process, so a
+      burst of tool calls walks it once (about 10 ms on this repository). A missing stamp, or a file
+      that has since vanished, answers false: the server cannot tell, and saying it is stale would
+      be a claim it cannot back. Run from source, `wairon dev` therefore shows its build-changed
+      banner after a source edit, as intended: the process runs the code it loaded, not the edit.
     signature: 'isBuildStale(stamp: BuildStamp?): bool'
     returns: bool
     params:
@@ -89,4 +90,4 @@ methods:
       - idempotent
 status: complete
 createdAt: '2026-09-26T00:24:18.727Z'
-updatedAt: '2026-12-25T23:38:16.246Z'
+updatedAt: '2026-12-25T23:57:33.876Z'
