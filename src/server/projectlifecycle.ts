@@ -19,6 +19,7 @@ import type { StageHolding } from '../validator/stages.js';
 import * as approvalPolicy from './approval-policy.js';
 import * as reviewNotices from './review-notices.js';
 import * as hostCore from './adapters/core.js';
+import { computeApprovalId } from './adapters/validator.js';
 import { runWithProjectRoot } from '../utils/fs.js';
 import type { DevReviewState } from './dev-commands.js';
 import type { DesignReview, LockReadiness, ReviewBaselineDiff, ReviewReport } from '../core/index.js';
@@ -1614,7 +1615,8 @@ export function resetDev(
   const by = describeApprover(approverOf(principal.subject));
   const via = historyViaOf(principal, credential, agent);
   // Step 7.
-  const outcome = hostedDevHistory.reset(cfg, projectId, { source, discard: discard === true, dryRun: dryRun === true, by, via }, members);
+  // Steps 7-8: the validator's approval identity as the reader a written reset judges each restored record by, as lock-check does.
+  const outcome = hostedDevHistory.reset(cfg, projectId, { source, discard: discard === true, dryRun: dryRun === true, by, via, identity: computeApprovalId }, members);
   // Steps 8-12: a reset that wrote is audited, best effort.
   if (outcome.wrote) {
     const byProject = new Map(members.map((m) => [m.projectId, m] as const));

@@ -32,6 +32,7 @@ import {
   levelLabel,
   lockBody,
   lockStateMoved,
+  lockDialogState,
   memberName,
   membersToLock,
   memberReason,
@@ -727,13 +728,28 @@ export function LockModal(props: {
     return devFindings();
   }, []);
   const moved = parseMoved(approval?.verdict.moved);
+  // The identity the dialog shows, snapshotted with its findings: Confirm locks exactly this one.
+  const [shown, setShown] = useState<string | undefined>(props.stateId);
+  const [refreshing, setRefreshing] = useState(false);
+  useEffect(() => {
+    if (props.stateId === undefined || props.stateId === shown || phase !== 'confirm') return;
+    // The design moved while the dialog was open (or its identity arrived late): reload what it shows, then take the new one.
+    const next = props.stateId;
+    setRefreshing(true);
+    void findings.reload().finally(() => {
+      setShown(next);
+      setRefreshing(false);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.stateId]);
+  const dialog = lockDialogState(shown, props.stateId, refreshing, phase === 'running');
 
   async function confirm() {
-    if (!props.stateId) return;
+    if (!dialog.canConfirm || shown === undefined) return;
     setPhase('running');
     setFailure(null);
     try {
-      const ran = await props.run(member, props.stateId);
+      const ran = await props.run(member, shown);
       if (!ran.ok && lockStateMoved(ran.output)) {
         setFailure('The design changed since this review was shown, so nothing was locked. The review now shows the new changes: look at them and lock again.');
       }
@@ -760,7 +776,7 @@ export function LockModal(props: {
             {phase === 'done' ? 'Close' : 'Cancel'}
           </Button>
           {phase !== 'done' && (
-            <Button variant="primary" onClick={confirm} disabled={phase === 'running' || !props.stateId}>
+            <Button variant="primary" onClick={confirm} disabled={!dialog.canConfirm}>
               {phase === 'running' ? <Spinner inline /> : 'Confirm lock'}
             </Button>
           )}
@@ -768,6 +784,9 @@ export function LockModal(props: {
       }
     >
       <div className="stack-lg">
+        {phase === 'confirm' && dialog.moved && (
+          <p className="hint review-blocked">The design changed while this dialog was open: what it shows is being read again, and Confirm waits until it shows the design as it stands.</p>
+        )}
         {phase === 'confirm' && (
           <>
             <p className="hint">

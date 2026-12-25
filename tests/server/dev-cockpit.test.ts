@@ -684,6 +684,25 @@ describe('dev cockpit (sdd_host)', () => {
       expect(`${record.stateId.algorithm}:${record.stateId.digest}`).toBe(again);
     }, 60_000);
 
+    it('refuses sdd_host_lock_project on /mcp, with the page session and without one, locking nothing', async () => {
+      await startServer(cfg);
+      const rpc = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'sdd_host_lock_project', arguments: {} } };
+      for (const headers of [
+        { cookie: `wairon_session=${session}`, 'x-wairon-web': '1' },
+        {} as Record<string, string>,
+      ]) {
+        const res = await fetch(`${base}/mcp?project=local`, {
+          method: 'POST',
+          headers: { ...headers, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+          body: JSON.stringify(rpc),
+        });
+        const text = await res.text();
+        expect(text).toMatch(/not served by the local development server/);
+        expect(text).not.toMatch(/"status":"completed"/);
+      }
+      expect(fs.existsSync(path.join(root, '.wai', 'lock.json'))).toBe(false);
+    });
+
     it('runs a family command through the family route, and refuses a malformed one', async () => {
       await startServer(cfg);
       const planned = await call('POST', '/web/dev/family', { action: 'member-promote', args: ['billing'], options: { id: 'billing' }, report: true });

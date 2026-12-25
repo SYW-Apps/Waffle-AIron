@@ -81,7 +81,11 @@ describe('--state binds approve and lock to the review read (built CLI)', () => 
       const lock = cli(dir, env, 'lock', '--yes', '--state', shown);
       expect(lock.code, lock.out).toBe(1);
       expect(lock.out).toContain('REVIEW_STATE_MOVED');
+      // Refused before anything is written: no record, and no inputs refresh either (R2.9).
       expect(fs.existsSync(path.join(dir, '.wai', 'lock.json'))).toBe(false);
+      expect(fs.existsSync(path.join(dir, '.wai', 'inputs.lock.yaml'))).toBe(false);
+      // The identity is printed with its digest, never the algorithm alone (R2.8).
+      expect(lock.out).toMatch(/shown sha256[^,\s]*:[0-9a-f]{12}…/);
 
       const again = shownState(cli(dir, env, 'review').out);
       expect(again).not.toBe(shown);

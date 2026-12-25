@@ -59,6 +59,12 @@ import {
 // lock
 // ---------------------------------------------------------------------------
 
+/** An approval identity for a message: its algorithm and the first 12 hex of its digest (`sha256+design+policy:0123456789ab…`). */
+function shortIdentity(id: string): string {
+  const at = id.lastIndexOf(':');
+  return at < 0 ? `${id.slice(0, 12)}…` : `${id.slice(0, at)}:${id.slice(at + 1, at + 13)}…`;
+}
+
 /** Print what the lock refreshed in the inputs lock: each pin outcome and the packs section. */
 function reportInputs(refresh: InputsRefresh): void {
   for (const pin of refresh.pins) {
@@ -117,7 +123,20 @@ async function runLock(options: LockOptions): Promise<void> {
     return;
   }
 
-  // Step 10: refresh the owed build inputs BEFORE anything is judged, so the gate
+  // Step 12: capture the identity the record will certify, before anything is judged
+  // or written. The build inputs are no part of it, so the refresh below never moves it.
+  const captured = computeApprovalId();
+  const capturedId = `${captured.algorithm}:${captured.digest}`;
+  // Steps 13-14: with --state, only the design of the review the human read is locked;
+  // refused before anything is written, the inputs refresh included.
+  if (options.state !== undefined && options.state !== capturedId) {
+    throw new WaironError(
+      `REVIEW_STATE_MOVED: the design changed since that review (shown ${shortIdentity(options.state)}, now ${shortIdentity(capturedId)}), so nothing was locked and nothing was written. `
+        + 'Read the review again (`wairon review`, or the dev page) and lock what it shows.',
+    );
+  }
+
+  // Step 15: refresh the owed build inputs before the design is judged, so the gate
   // validates against the inputs being recorded. A refused pin never stops the
   // lock: inputs are not the approval, and lock-check refuses what stays owed.
   // What it writes stays written whatever the lock decides, and a refusal says so.
@@ -127,16 +146,6 @@ async function runLock(options: LockOptions): Promise<void> {
   const inputsKept = readFileOrNull(inputsPath) !== inputsBefore
     ? ' The build inputs refreshed before the check stay recorded in .wai/inputs.lock.yaml: they are a resolution result, not the approval.'
     : '';
-
-  // Step 13: capture the identity the record will certify, before anything is judged.
-  const captured = computeApprovalId();
-  // Steps 14-15: with --state, only the design of the review the human read is locked.
-  if (options.state !== undefined && options.state !== `${captured.algorithm}:${captured.digest}`) {
-    throw new WaironError(
-      `REVIEW_STATE_MOVED: the design changed since that review (shown ${options.state.slice(0, 19)}…, now ${captured.algorithm}:${captured.digest.slice(0, 12)}…), so nothing was locked. `
-        + `Read the review again (\`wairon review\`, or the dev page) and lock what it shows.${inputsKept}`,
-    );
-  }
 
   logger.info('Analyzing and validating specifications in-memory...');
   const dry = validateAsComplete({
