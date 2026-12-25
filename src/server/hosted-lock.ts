@@ -6,7 +6,7 @@ import type { StateId } from '../core/statehash.js';
 import type { ValidationResult } from '../core/validation.js';
 import type { ProjectConfig } from '../models/project.js';
 import type { ExternalPin } from '../models/specs.js';
-import { designOnly, lockMembers, lockRatified, type ApproverIdentity, type CodeAnalysis, type InputDebt, type ProjectApproval } from '../models/lock.js';
+import { designOnly, lockMembers, type ApproverIdentity, type CodeAnalysis, type InputDebt, type ProjectApproval } from '../models/lock.js';
 import { effectiveProjectId } from '../models/project.js';
 import { existingProjectRoot, projectRepositoryScope } from './projects.js';
 import * as hostCore from './adapters/core.js';
@@ -81,8 +81,15 @@ export interface HostedLockApproval {
   identity: string;
   /** The human whose approval of exactly this identity the review recorded (source hosted), whatever the approver setting; else, under approver agent, the agent's own label (source agent). */
   approver: ApproverIdentity;
-  /** The record on file already certifies this identity and stays as it is: it stands as its own approval while the settings ask for more, and an agent never lowers a ratified record. */
+  /** The record on file already certifies this identity and stays as it is, byte for byte: it stands as its own approval while the settings ask for more, or it already names this approver. */
   keep?: LockRecord;
+  /** The tree holds the L0 and nothing below it and was never approved: there is no design to lock, and nothing is written. */
+  nothingToApprove?: boolean;
+}
+
+/** Whether two approvers are one: the same id and source. */
+function sameApprover(a: ApproverIdentity | undefined, b: ApproverIdentity): boolean {
+  return a !== undefined && a.id === b.id && a.source === b.source;
 }
 
 /** An approval identity rendered `<algorithm>:<digest>`. */
@@ -232,19 +239,23 @@ export function identity(cfg: HostConfig, projectId: string): string {
  * Not ready refuses with an error naming each missing piece, executing nothing.
  * Read-only: no sync, no validation, no write. Pre-authorized.
  */
-export function requireApproval(cfg: HostConfig, projectId: string, session?: string, agent?: string): HostedLockApproval {
+export function requireApproval(cfg: HostConfig, projectId: string, session?: string, agent?: string, human?: ApproverIdentity): HostedLockApproval {
   // Step 1: the identity the review, the readiness and the lock are bound to.
   const stateId = identity(cfg, projectId);
-  // Step 2: the settings hosted for the project.
-  const settings = approvalPolicy.settings(cfg, projectId);
-  // Step 3: the project's own root, where the review is held.
+  // Step 2: the project's own root, where the review and the record are held.
   const root = boundLifecycleRoot(cfg, projectId);
-  // Step 4: the readiness of that identity under those settings.
-  const readiness = runWithProjectRoot(root, () => hostCore.lockReadiness(stateId, session, root, settings));
-  // The record on file, when it certifies exactly this identity.
+  // Step 3: the record on file, and whether it certifies exactly this identity.
   const onFile = runWithProjectRoot(root, () => hostCore.approvalRecord(root));
   const certifying = onFile && renderIdentity(onFile.stateId) === stateId ? onFile : undefined;
-  // Steps 5-7: not approved as the settings require, each missing piece in its hosted form — unless the
+  // Steps 4-7: a tree holding the L0 and nothing below it, never approved, has no design to approve.
+  if (!onFile && !runWithProjectRoot(root, () => hostCore.holdsDesign())) return { identity: stateId, approver: human ?? { id: agent || 'agent', source: 'agent' }, nothingToApprove: true };
+  // Steps 8-9: a human approver's own lock is their approval; a record already naming them is kept as it is.
+  if (human) return certifying && sameApprover(certifying.lockedBy, human) ? { identity: stateId, approver: human, keep: certifying } : { identity: stateId, approver: human };
+  // Step 10: the settings in force for the project.
+  const settings = approvalPolicy.settings(cfg, projectId);
+  // Step 11: the readiness of that identity under those settings.
+  const readiness = runWithProjectRoot(root, () => hostCore.lockReadiness(stateId, session, root, settings));
+  // Steps 12-16: not approved as the settings require, each missing piece in its hosted form — unless the
   // record on file already certifies this identity: it then stands as its own approval and is kept.
   if (!readiness.ready && certifying) return { identity: stateId, approver: certifying.lockedBy, keep: certifying };
   if (!readiness.ready) {
@@ -253,16 +264,16 @@ export function requireApproval(cfg: HostConfig, projectId: string, session?: st
         + `${readiness.missing.map((m) => (cfg.devMode === true ? m : hostCore.hostedRoutes(m))).join(' ')} Nothing was written.`,
     );
   }
-  // Step 8: the approver the record names: a human's approval of exactly this design names that human,
+  // Step 17: the approver the record names: a human's approval of exactly this design names that human,
   // whatever the approver setting; else, under approver agent, the agent itself.
   const approver: ApproverIdentity = readiness.approval
     ? readiness.approval.reviewer
     : { id: agent !== undefined && agent !== '' ? agent : 'agent', source: 'agent' };
-  // An agent never lowers a ratified record of the same design: it is kept.
-  if (certifying && lockRatified(certifying) && !lockRatified({ lockedBy: approver })) {
-    return { identity: stateId, approver: certifying.lockedBy, keep: certifying };
+  // Steps 18-19: a record that already certifies this design and names this approver is the same approval: kept, byte for byte.
+  if (certifying && sameApprover(certifying.lockedBy, approver)) {
+    return { identity: stateId, approver, keep: certifying };
   }
-  // Step 9.
+  // Step 20.
   return { identity: stateId, approver };
 }
 

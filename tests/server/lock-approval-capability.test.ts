@@ -1,5 +1,6 @@
 import { identity as shownIdentity } from '../../src/server/hosted-lock.js';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { seedSubsystem } from './helpers.js';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -13,6 +14,7 @@ import { AdminAuthError, ForbiddenError } from '../../src/server/errors.js';
 import { createUnit } from '../../src/server/organization.js';
 import { createCredential, hashToken } from '../../src/server/credentials.js';
 import { existingProjectRoot } from '../../src/server/projects.js';
+import { invalidateSpecCache } from '../../src/core/specs.js';
 import { listApprovalRequests } from '../../src/server/approvals.js';
 import { setAssignment } from '../../src/server/permissions.js';
 import { computeApprovalId } from '../../src/server/adapters/validator.js';
@@ -45,6 +47,9 @@ describe('a hosted lock carries out an approval, per role', () => {
       createdBy: { userId: 'u-admin', kind: 'human', issuer: 'local' },
     });
     createProject(cfg, MASTER, PROJECT, unit.id);
+    // A design below the L0, so the lock has something to approve.
+    seedSubsystem(existingProjectRoot(dataDir, PROJECT)!, 'core');
+    invalidateSpecCache();
   });
 
   afterEach(() => {

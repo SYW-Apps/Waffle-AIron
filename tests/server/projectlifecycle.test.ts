@@ -170,6 +170,9 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
   function seedProject(projectId: string): OrganizationUnitRecord {
     const unit = seedUnit(`unit-${projectId}`);
     createProject(cfg, MASTER, projectId, unit.id);
+    // A design below the L0, so the lock has something to approve.
+    seedSubsystem(existingProjectRoot(dataDir, projectId)!, 'core');
+    invalidateSpecCache();
     return unit;
   }
 
@@ -366,6 +369,50 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
     expect(byMaster.lock?.lockedVia).toBeUndefined();
   });
 
+  it('a human approver locking a design their own record already certifies keeps it byte for byte; a kept lock settles no notice and is audited as kept (R1.7, R5.8, R5.13)', () => {
+    seedProject('lock-keep');
+    const decider = mintToken('lk', 'u-lk');
+    allow('u-lk', 'approval:decide', 'project', 'lock-keep', 'yes');
+    const first = lockProject(cfg, decider, 'lock-keep');
+    expect(first.kept).toBeUndefined();
+    const file = path.join(existingProjectRoot(dataDir, 'lock-keep')!, '.wai', 'lock.json');
+    const before = fs.readFileSync(file, 'utf8');
+    // An open notice of the project: a lock that writes nothing never settles it.
+    const notice = {
+      id: 'n'.repeat(43), projectId: 'lock-keep', stateId: shownIdentity(cfg, 'lock-keep'), kind: 'approval', reason: 'waits',
+      recipients: ['u-lk'], raisedBy: 'agent', at: new Date().toISOString(), expiresAt: new Date(Date.now() + 86_400_000).toISOString(), dismissedBy: [],
+    };
+    fs.writeFileSync(path.join(dataDir, 'review-notices.json'), JSON.stringify([notice]));
+
+    const again = lockProject(cfg, decider, 'lock-keep');
+    expect(again.kept).toBe(true);
+    expect(again.summary).toContain('Kept the lock record');
+    expect(fs.readFileSync(file, 'utf8')).toBe(before);
+    const notices = JSON.parse(fs.readFileSync(path.join(dataDir, 'review-notices.json'), 'utf8')) as { projectId: string }[];
+    expect(notices.map((n) => n.projectId)).toEqual(['lock-keep']);
+    // The audit tells a kept lock from a written one.
+    const results = queryAuditEvents(dataDir, { action: 'lifecycle.completed' })
+      .filter((e) => e.projectId === 'lock-keep')
+      .map((e) => (JSON.parse(e.metadata ?? '{}') as { result?: string }).result);
+    expect(results.sort()).toEqual(['kept', 'written']);
+  });
+
+  it('a hosted lock of a tree holding the L0 and nothing below it writes nothing and says there is nothing to approve (R5.9)', () => {
+    const unit = seedUnit('unit-bare');
+    createProject(cfg, MASTER, 'bare', unit.id);
+    const decider = mintToken('lb', 'u-lb');
+    allow('u-lb', 'approval:decide', 'project', 'bare', 'yes');
+    for (const via of [undefined, 'claude-code']) {
+      const outcome = lockProject(cfg, decider, 'bare', via);
+      expect(outcome).toMatchObject({ status: 'completed', nothingToApprove: true });
+      expect(outcome.lock).toBeUndefined();
+      expect(outcome.summary).toContain('Nothing approvable yet');
+    }
+    expect(fs.existsSync(path.join(existingProjectRoot(dataDir, 'bare')!, '.wai', 'lock.json'))).toBe(false);
+    const results = queryAuditEvents(dataDir, { action: 'lifecycle.completed' }).map((e) => (JSON.parse(e.metadata ?? '{}') as { result?: string }).result);
+    expect(results).toEqual(['nothing_to_approve', 'nothing_to_approve']);
+  });
+
   it('the same decider locking as an agent (an agent label) is gated: refused until approved, then locks under the approver with lockedVia', () => {
     seedProject('lock-agent');
     const decider = mintToken('la', 'u-la');
@@ -469,6 +516,7 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
     const parent = existingProjectRoot(dataDir, projectId)!;
     const child = seedChainedMember(parent, mountId, `packages/${mountId}`);
     runWithProjectRoot(child, () => hostCore.provisionProject(mountId));
+    seedSubsystem(child, `${mountId}-core`); // the member's own design below its L0
     seedSubsystem(parent, 'plain'); // exists, but carries no projectPath
     invalidateSpecCache();
     const upgrade = upgradeMemberRecords({ dataDir }, true);

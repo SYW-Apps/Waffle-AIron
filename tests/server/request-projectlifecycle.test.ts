@@ -21,7 +21,7 @@ import { setAssignment } from '../../src/server/permissions.js';
 import { createUnit } from '../../src/server/organization.js';
 import * as packs from '../../src/server/packs.js';
 import { setPackPolicyRecord } from '../../src/server/policy.js';
-import { mintUserToken, allow as grant, seedChainedMember } from './helpers.js';
+import { mintUserToken, allow as grant, seedChainedMember, seedSubsystem } from './helpers.js';
 import type {
   ApiKeyRecord,
   Capability,
@@ -79,6 +79,8 @@ describe('handleMcpRequest project-lifecycle dispatch (end-to-end)', () => {
     // execute-primary means a yes-valued lock really validates the tree.
     const demo = createProjectRecord(dataDir, 'demo');
     runWithProjectRoot(demo.rootPath, () => hostCore.provisionProject('demo'));
+    // A design below the L0, so the lock has something to approve.
+    seedSubsystem(demo.rootPath, 'core');
 
     server = http.createServer((req, res) => {
       const chunks: Buffer[] = [];
@@ -540,6 +542,8 @@ describe('handleMcpRequest member-bound credential (end-to-end, stage 7)', () =>
     runWithProjectRoot(demoRoot, () => hostCore.provisionProject('demo'));
     childRoot = seedChainedMember(demoRoot, 'billing', 'packages/billing');
     runWithProjectRoot(childRoot, () => hostCore.provisionProject('billing'));
+    seedSubsystem(demoRoot, 'core');
+    seedSubsystem(childRoot, 'billing-core'); // the member's own design below its L0
     invalidateSpecCache();
     // Stage 7: billing becomes a hosted record of its own.
     expect(upgradeMemberRecords({ dataDir }, true).applied).toBe(true);

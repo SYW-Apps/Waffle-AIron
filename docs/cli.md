@@ -691,29 +691,35 @@ approved and who ran it:
   when a human approved exactly this design the agent's run records that human
   (`lockedVia` the agent): over an agent's unratified record of the same design
   that is the ratifying lock, outcome `written`. An agent's lock never lowers a
-  ratified record of the same design.
+  ratified record of the same design: a record that already certifies the design
+  and names the approver the run carries stays byte for byte.
 - **A record that already certifies the design stands as its own approval.** The
   agent's run keeps it as it is (outcome `current`), even while the settings
   would now ask for more, and still refreshes the owed build inputs.
 
-Run by an agent (`--via`, which `sdd_lock` passes), the lock reports itself as
-machine lines on stdout, one `wairon:lock-run <json>` line per report: where it
-goes, before it acts (`{"route":"local"}`, or `{"route":"hosted","project":…,"url":…}`);
-`{"refusal":"not_approved"}` when it refused an agent's lock the approval
-settings do not allow — locally that happens before anything is written, the
-inputs refresh included, unless a record already certifies the design; and,
-routed, what the instance recorded (`certified`, `approver`, `ratified`,
-`kept`), from the instance's own answer. `sdd_lock` answers what that run did
-as its `outcome`, judged from those reports and the disk, never re-decided:
+Run by an agent (`--via`, which `sdd_lock` passes), the lock reports itself in
+a file of its own, never in its output (which echoes repository text):
+`sdd_lock` names a fresh file outside the repository in
+`WAIRON_LOCK_REPORT_FILE`, and the run writes its report there as JSON —
+where it goes, before it acts (`{"route":"local"}`, or
+`{"route":"hosted","project":…,"url":…}`); `"refusal":"not_approved"` when it
+refused an agent's lock the approval settings do not allow — locally that
+happens before anything is written, the inputs refresh included, unless a record
+already certifies the design; and, routed, what the instance recorded
+(`certified`, `approver`, `ratified`, `kept`) or that it found nothing to
+approve (`nothingToApprove`), from the instance's own answer. `sdd_lock` reads
+that file and nothing else: a run that wrote no report, or one that does not
+parse, is `refused`, its output shown. It answers what the run did as its
+`outcome`, judged from the report and the disk, never re-decided:
 
 | Outcome | When | Commit |
 | --- | --- | --- |
 | `written` | the run stayed local and wrote `.wai/lock.json` | `.wai/lock.json` (and `.wai/inputs.lock.yaml` when `inputsRefreshed`) |
 | `current` | the run stayed local and left the record as it was: it already certified the design | nothing, unless `inputsRefreshed`: then `.wai/inputs.lock.yaml` |
-| `hosted` | the run routed to the hosted project (a binding or `WAIRON_REMOTE_URL` and `WAIRON_REMOTE_PROJECT`, with a credential for that instance) and the instance locked it as this agent's; `approver`, `ratified`, `certified` and `kept` are the instance's, and `matchesLocal` says whether it certified this checkout's tree as it stands | nothing here: the instance holds the record |
-| `nothing_to_approve` | the tree holds the L0 and nothing below it | nothing |
+| `hosted` | the run routed to the hosted project (a binding or `WAIRON_REMOTE_URL` and `WAIRON_REMOTE_PROJECT`, with a credential for that instance) and the instance locked it as this agent's, or kept the record it held; `approver`, `ratified`, `certified` and `kept` are the instance's, and `matchesLocal` says whether it certified this checkout's tree as it stands (absent, and the answer says so, when the checkout has no spec tree of its own) | nothing here: the instance holds the record |
+| `nothing_to_approve` | the tree holds the L0 and nothing below it — this checkout's, or, routed, the hosted project's | nothing |
 | `not_approved` | the run said it refused an agent's lock the settings do not allow, before writing anything; `missing` names what to supply | nothing |
-| `refused` | any other refusal, local or the instance's, with its output | nothing |
+| `refused` | any other refusal, local or the instance's (worded from the instance's answer), or a run that wrote no report, with its output | nothing |
 
 `locked` is true for `written`, `current` and `hosted`, false for the rest.
 
@@ -1183,8 +1189,10 @@ Reset dev's design to a checkpoint (its name) or a released version (`<stage>@<n
 `prod@3`; dev itself holds no versions). It replaces the specs, the catalogue, the policy fields of
 `project.yaml` (project type, rules, composition, network, pack selections, catalogue folder), the lock
 record and the inputs (`inputs.lock.yaml` and the pinned snapshots); the rest of `project.yaml` (stages,
-history, externals, members, settings) stays dev's. The lock record comes with the design, so no new
-approval is owed. For a family root every project member is reset too, all or nothing: when one cannot
+history, externals, members, settings) stays dev's. The lock record comes back with the design, and the
+reset says, per project, whether it certifies the design restored (no new approval is owed), certifies
+another identity (stale: a new approval is owed) or none came back (never approved); a reset of an
+attached checkout prints what the instance answered. For a family root every project member is reset too, all or nothing: when one cannot
 be, nothing is written. Resetting a family root to a released version takes each member's newest version
 with the release key the root's version recorded.
 

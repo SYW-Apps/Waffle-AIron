@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { get, post } from '../api';
-import { AsyncButton, AsyncView, Badge, Button, ErrorNote, Modal, Select, Spinner, useAsync, useToast } from '../ui';
+import { AsyncButton, AsyncView, Badge, Button, ErrorNote, Modal, Select, Spinner, useAsync, useToast, type Async } from '../ui';
 import { SywSegmented } from '@syw/design-react';
 import { ThemeSections } from '../ThemeControls';
 import { copyText } from '../components/CopyId';
@@ -33,7 +33,8 @@ import {
   lockBody,
   lockStateMoved,
   lockDialogState,
-  adoptedIdentity,
+  readNewDesign,
+  type LockSnapshot,
   memberName,
   membersToLock,
   memberReason,
@@ -725,33 +726,34 @@ export function LockModal(props: {
   const [phase, setPhase] = useState<'confirm' | 'running' | 'done'>('confirm');
   const [result, setResult] = useState<DevCommandResult | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const findings = useAsync<Findings>(async () => {
+  const opened = useAsync<Findings>(async () => {
     return devFindings();
   }, []);
   const moved = parseMoved(approval?.verdict.moved);
   // The identity the dialog shows, snapshotted with its findings: Confirm locks exactly this one, and
   // only the human's Show the new design adopts a newer one — nothing re-arms Confirm on its own.
-  const [shown, setShown] = useState<string | undefined>(props.stateId);
+  const [openedId] = useState<string | undefined>(props.stateId);
+  const [snapshot, setSnapshot] = useState<LockSnapshot<Findings> | undefined>(undefined);
+  const shown = snapshot ? snapshot.stateId : openedId;
+  // The findings shown are the read the snapshot holds: the one the dialog opened with until a new one is adopted.
+  const findings: Async<Findings> = snapshot
+    ? { data: snapshot.findings, loading: false, error: undefined, reload: async () => undefined }
+    : opened;
   const [refreshing, setRefreshing] = useState(false);
   const dialog = lockDialogState(shown, props.stateId, refreshing, phase === 'running');
   async function showNewDesign() {
-    const next = props.stateId;
     setRefreshing(true);
     setFailure(null);
-    try {
-      // The new identity is adopted only once its findings were read: a failed read keeps the old
-      // snapshot (Confirm stays off) and says why.
-      await devFindings();
-      await findings.reload();
-      setShown(adoptedIdentity(shown, next, true));
+    // One read, adopted with the identity it was read for; a failed read keeps the old snapshot (Confirm stays off) and says why.
+    const next = await readNewDesign(snapshot, props.stateId, devFindings);
+    if (next.error === undefined && next.snapshot) {
+      setSnapshot(next.snapshot);
       setResult(null);
       setPhase('confirm');
-    } catch (e) {
-      setShown(adoptedIdentity(shown, next, false));
-      setFailure(`The new design's findings could not be read, so nothing changed and Confirm stays off: ${e instanceof Error ? e.message : String(e)}`);
-    } finally {
-      setRefreshing(false);
+    } else {
+      setFailure(`The new design's findings could not be read, so nothing changed and Confirm stays off: ${next.error ?? 'no findings'}`);
     }
+    setRefreshing(false);
   }
 
   async function confirm() {

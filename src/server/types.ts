@@ -1653,6 +1653,8 @@ export interface ProjectActionOutcome {
   lock?: LockRecord;
   /** A project:lock that kept the record on file: it already certified the design (nothing was written). */
   kept?: boolean;
+  /** A project:lock of a tree holding the L0 and nothing below it, never approved: nothing to approve, nothing written. */
+  nothingToApprove?: boolean;
   /** A project:init executed in this call only: the created record with the
    *  impacts of every pack and of the governing-profile step the init applied. */
   creation?: GovernedProjectCreation;

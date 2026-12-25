@@ -153,12 +153,20 @@ describe('lock-check --require-human', () => {
     project();
     await runLock({ yes: true }, gate, computeApprovalId());
     const file = path.join(root, '.wai', 'lock.json');
+    // Another human than this checkout's approved it.
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/"lockedBy":\s*\{[^}]*\}/, '"lockedBy": { "id": "Human One <one@example.com>", "source": "git" }'));
     const ratified = fs.readFileSync(file, 'utf8');
+    expect(ratified).toContain('Human One');
     expect(checkApproval(false, true).approved).toBe(true);
     portal.configureApproval('project', { approver: 'agent' });
+    const lines: string[] = [];
+    vi.spyOn(logger, 'info').mockImplementation((m?: string) => { lines.push(String(m ?? '')); });
     const kept = (await runLock({ via: 'claude', session: 's1' }, gate, computeApprovalId()))!;
     expect(lockRatified(kept)).toBe(true);
     expect(fs.readFileSync(file, 'utf8')).toBe(ratified);
+    // The summary says what the run does: the record stays; it never claims to record anyone's new approval (R5.12).
+    expect(lines.join('\n')).toContain('the approval on record stays as it is');
+    expect(lines.join('\n')).not.toMatch(/YOUR approval|new lockedAt/);
     expect(checkApproval(false, true).approved).toBe(true);
   });
 

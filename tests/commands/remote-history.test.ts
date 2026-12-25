@@ -106,6 +106,24 @@ describe('the reset over the instance', () => {
     expect(text).toMatch(/api \(api\): before-fix/);
   });
 
+  it('says what the instance answered of each project\'s approval, never that none is owed when one is (R1.5)', async () => {
+    answer({ source: 'before-fix', projects: [{ projectId: 'shop', from: 'before-fix', approval: 'current' }], discarded: false, wrote: true });
+    expect(await resetRemoteDev(target, 'before-fix', false, false)).toContain('no new approval is owed');
+    answer({ source: 'before-fix', projects: [{ projectId: 'shop', from: 'before-fix', approval: 'stale' }, { projectId: 'api', alias: 'api', from: 'before-fix', approval: 'absent' }], discarded: false, wrote: true });
+    const owed = await resetRemoteDev(target, 'before-fix', false, false);
+    expect(owed).toMatch(/A new approval is owed: the lock record that came back with shop/);
+    expect(owed).toMatch(/Never approved: api \(api\) came back with no lock record/);
+    expect(owed).not.toContain('no new approval is owed');
+    // An instance that answered no approval for a project is never read as current.
+    answer({ source: 'before-fix', projects: [{ projectId: 'shop', from: 'before-fix' }], discarded: false, wrote: true });
+    const unreported = await resetRemoteDev(target, 'before-fix', false, false);
+    expect(unreported).toMatch(/The approval of shop was not reported by the reset/);
+    expect(unreported).not.toContain('no new approval is owed');
+    // A dry run writes nothing and says nothing of the approval.
+    answer({ source: 'before-fix', projects: [{ projectId: 'shop', from: 'before-fix', approval: 'stale' }], discarded: false, wrote: false });
+    expect(await resetRemoteDev(target, 'before-fix', false, true)).not.toMatch(/approval/);
+  });
+
   it('names the agent running the reset when one does', async () => {
     answer({ source: 'one', projects: [{ projectId: 'shop', from: 'one' }], discarded: false, wrote: true });
     await resetRemoteDev(target, 'one', false, true, 'claude');

@@ -12,7 +12,7 @@ import { approval, approve, configure, family, familyProblem, findings, origin, 
 import { recordAgentReview as recordCoreAgentReview } from '../../src/core/index.js';
 import { devStatus } from '../../src/server/webproject.js';
 import { devCommandsFor } from '../../src/commands/host.js';
-import { settings as hostedSettings } from '../../src/server/approval-policy.js';
+import { configureInstance as hostedConfigureInstance, configureProject as hostedConfigureProject, settings as hostedSettings } from '../../src/server/approval-policy.js';
 import { lockProject as lifecycleLock, readiness as lifecycleReadiness } from '../../src/server/projectlifecycle.js';
 import { dispatchProjectLifecycleTool } from '../../src/server/request.js';
 import { cloneProject } from '../../src/core/index.js';
@@ -218,6 +218,33 @@ describe('dev cockpit (sdd_host)', () => {
       const ready = await lifecycleReadiness(cfg, session, 'local');
       expect(ready.ready).toBe(false);
       expect(ready.settings).toMatchObject({ approver: 'agent', agentReview: true });
+    });
+
+    it('the settings writers write what the readers read: the project write is the checkout\'s own, the instance default is refused (R4.2)', () => {
+      const written = hostedConfigureProject(cfg, session, 'local', { approver: 'agent', agentReview: true });
+      expect(written).toMatchObject({ approver: 'agent', agentReview: true });
+      // Every reader on the dev server reads the write back: the dev page, the lifecycle, the checkout.
+      expect(settings(cfg, session)).toMatchObject({ approver: 'agent', approverFrom: 'project', agentReview: true });
+      expect(hostedSettings(cfg, 'local')).toMatchObject({ approver: 'agent', agentReview: true });
+      // Nothing was written to the hosted policy the dev server never reads.
+      const policy = path.join(dataDir, 'approval-policy.json');
+      expect(fs.existsSync(policy) ? fs.readFileSync(policy, 'utf8') : '').not.toContain('"local"');
+      // A reset through the same writer is read back too.
+      hostedConfigureProject(cfg, session, 'local', {}, true);
+      expect(settings(cfg, session)).toMatchObject({ approver: 'human', agentReview: false });
+      // The instance default holds nowhere on the dev server: refused, writing nothing.
+      expect(() => hostedConfigureInstance(cfg, session, { approver: 'agent' })).toThrow(/no instance approval default/);
+      expect(settings(cfg, session).approver).toBe('human');
+    });
+
+    it('a lock of a served tree holding the L0 and nothing below it writes nothing (R5.9)', () => {
+      for (const entry of fs.readdirSync(path.join(root, '.wai', 'specs'), { withFileTypes: true })) {
+        if (entry.isDirectory()) fs.rmSync(path.join(root, '.wai', 'specs', entry.name), { recursive: true, force: true });
+      }
+      invalidateSpecCache();
+      const outcome = lifecycleLock(cfg, session, 'local', 'claude-code');
+      expect(outcome).toMatchObject({ status: 'completed', nothingToApprove: true });
+      expect(fs.existsSync(path.join(root, '.wai', 'lock.json'))).toBe(false);
     });
 
     it('a timed-out wait answers in the local wording, never the hosted one (R4.9)', async () => {

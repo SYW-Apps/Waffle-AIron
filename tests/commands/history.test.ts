@@ -131,7 +131,7 @@ describe('wairon reset', () => {
   });
 
   it('prints what each project was reset to', async () => {
-    mocks.resetDev.mockReturnValue({ source: 'one', projects: [{ projectId: 'shop', from: 'one' }, { projectId: 'api', alias: 'api', from: 'one' }], discarded: false, wrote: true });
+    mocks.resetDev.mockReturnValue({ source: 'one', projects: [{ projectId: 'shop', from: 'one', approval: 'current' }, { projectId: 'api', alias: 'api', from: 'one', approval: 'current' }], discarded: false, wrote: true });
     await runReset('one');
     expect(mocks.resetDev).toHaveBeenCalledWith({ source: 'one', discard: false, dryRun: false, by: 'robbe <r@example.com>', identity: expect.any(Function) });
     const text = out.join('\n');

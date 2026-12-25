@@ -669,25 +669,21 @@ export function seriesStoppedOnChanges(readiness: LockReadiness): boolean {
     && readiness.lastAgentReview !== undefined && readiness.lastAgentReview.verdict !== 'approved';
 }
 
-/**
- * lock_run_report — what an agent's lock run (`wairon lock --via`) says about itself, as machine
- * lines on its stdout, so sdd_lock judges the run by what it did and never re-decides it: where it
- * routed (before it acts), the refusal kind when it refused for want of an approval, and, for a
- * routed run, what the instance recorded. One line per report, `wairon:lock-run <json>`; a run's
- * reports merge in order.
- */
 /** lock_route — where a lock run went: this checkout's own tree, or the hosted project it is bound to. */
 export type LockRoute = 'local' | 'hosted';
 
 /** lock_refusal_kind — the refusal of a lock run its caller tells apart from every other refusal. */
 export type LockRefusalKind = 'not_approved';
 
-/** lock_run_parse — a lock run's output read back: its merged report and the rest of what it printed. */
-export interface LockRunParse {
-  report: LockRunReport | null;
-  output: string;
-}
-
+/**
+ * lock_run_report — what an agent's lock run (`wairon lock --via`) says about itself, so sdd_lock
+ * judges the run by what it did and never re-decides it: where it routed, the refusal kind when it
+ * refused for want of an approval or found nothing to approve, and, for a routed run that locked,
+ * what the instance recorded. It travels in a file of its own, never in the run's output, which
+ * echoes repository text: sdd_lock names a fresh file outside the repository in
+ * WAIRON_LOCK_REPORT_FILE, the run writes the report there as JSON, and sdd_lock reads that file
+ * and nothing else.
+ */
 export interface LockRunReport {
   /** Where the run went: this checkout's tree, or the hosted project it is bound to. */
   route: LockRoute;
@@ -696,6 +692,8 @@ export interface LockRunReport {
   url?: string;
   /** A refusal the caller tells apart: not_approved (an agent's lock the settings do not allow, refused before anything is written). */
   refusal?: LockRefusalKind;
+  /** A routed run whose instance found nothing to approve (an L0 alone): nothing was written. */
+  nothingToApprove?: boolean;
   /** A routed run that locked: the identity the instance certified (`<algorithm>:<digest>`), its approver, whether a human stands behind it, and whether the record already on file was kept. */
   certified?: string;
   approver?: ApproverIdentity;
@@ -703,32 +701,33 @@ export interface LockRunReport {
   kept?: boolean;
 }
 
-/** The prefix of a lock_run_report line. */
-export const LOCK_RUN_LINE = 'wairon:lock-run';
+/** The environment variable naming the file a lock run writes its report to. */
+export const LOCK_REPORT_FILE_ENV = 'WAIRON_LOCK_REPORT_FILE';
 
-/** lock_run_report.render — the report as its one machine line (with its newline). Pure. */
-export function renderLockRun(report: LockRunReport): string {
-  return `${LOCK_RUN_LINE} ${JSON.stringify(report)}\n`;
+/** lock_run_report.merge — this report with the fields of a later one laid over it. Pure. */
+export function mergeLockRun(report: LockRunReport | null, next: LockRunReport): LockRunReport {
+  return { ...(report ?? {}), ...next };
 }
 
 /**
- * lock_run_report.parse — the reports a run printed, merged in order (null when it printed none),
- * and its output with those lines removed. A line that does not parse is left in the output. Pure.
+ * lock_run_report.parse — a report file's text read back: the report when it is one (its route
+ * local or hosted, every other field of its type), null otherwise. Pure.
  */
-export function parseLockRun(text: string): LockRunParse {
-  let report: LockRunReport | null = null;
-  const kept: string[] = [];
-  for (const line of text.split(/\r?\n/)) {
-    if (line.startsWith(`${LOCK_RUN_LINE} `)) {
-      try {
-        const part = JSON.parse(line.slice(LOCK_RUN_LINE.length + 1)) as LockRunReport;
-        report = { ...(report ?? {}), ...part };
-        continue;
-      } catch {
-        // Not a report after all: it stays in the output.
-      }
-    }
-    kept.push(line);
+export function parseLockRun(text: string): LockRunReport | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return null;
   }
-  return { report, output: kept.join('\n').trim() };
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
+  const r = value as Record<string, unknown>;
+  if (r.route !== 'local' && r.route !== 'hosted') return null;
+  const text_ = (k: string): boolean => r[k] === undefined || typeof r[k] === 'string';
+  const flag = (k: string): boolean => r[k] === undefined || typeof r[k] === 'boolean';
+  if (!text_('project') || !text_('url') || !text_('certified') || !flag('ratified') || !flag('kept') || !flag('nothingToApprove')) return null;
+  if (r.refusal !== undefined && r.refusal !== 'not_approved') return null;
+  const approver = r.approver as { id?: unknown; source?: unknown } | undefined;
+  if (approver !== undefined && (approver === null || typeof approver !== 'object' || typeof approver.id !== 'string' || typeof approver.source !== 'string')) return null;
+  return r as unknown as LockRunReport;
 }

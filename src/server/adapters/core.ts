@@ -80,6 +80,8 @@ export {
   // The dev page's approval state: the bound project's lock record, and what that lock says
   // about the tree as it stands.
   approvalRecord,
+  // spec_tree_portal.holdsDesign: whether the bound tree holds anything below its L0 to approve.
+  holdsDesign,
   approvalVerdict,
   // A hosted clone (spec_maintenance_portal cloneProject): the bound source copied into a new
   // record's folder with the hosted records, so it records no server path.

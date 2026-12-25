@@ -28,7 +28,7 @@ import {
 import { runRemote, runLogin, runLogout } from '../../src/commands/remote-run.js';
 import { readBinding } from '../../src/commands/remotebinding.js';
 import { detectHostedMcpSource } from '../../src/commands/mcp.js';
-import { allow, mintUserToken, createPlacedProject } from '../server/helpers.js';
+import { allow, mintUserToken, createPlacedProject, seedSubsystem } from '../server/helpers.js';
 import { lockCommand } from '../../src/cli/runner.js';
 import { approveDesign as hostedApprove } from '../../src/server/projectlifecycle.js';
 import { identity as hostedIdentity } from '../../src/server/hosted-lock.js';
@@ -124,6 +124,7 @@ describe('remote attachment', () => {
 
   it('attaches, records a binding WITHOUT the credential, and resolves it back', async () => {
     createPlacedProject(cfg, MASTER, 'demo');
+    seedSubsystem(existingProjectRoot(dataDir, 'demo')!, 'core'); // a design below the L0 to lock
     const token = adminToken('demo');
 
     const binding = await attach(local, { url, projectId: 'demo', token });
@@ -145,6 +146,7 @@ describe('remote attachment', () => {
 
   it('REFUSES to record a binding it cannot verify', async () => {
     createPlacedProject(cfg, MASTER, 'demo');
+    seedSubsystem(existingProjectRoot(dataDir, 'demo')!, 'core'); // a design below the L0 to lock
     // A token with no grants: the probe is refused, so the attach must fail.
     const stranger = mintUserToken(dataDir, { id: 'k-none', userId: 'u-none', projects: ['demo'] });
 
@@ -156,6 +158,7 @@ describe('remote attachment', () => {
 
   it('detach removes the binding but keeps the machine credential', async () => {
     createPlacedProject(cfg, MASTER, 'demo');
+    seedSubsystem(existingProjectRoot(dataDir, 'demo')!, 'core'); // a design below the L0 to lock
     await attach(local, { url, projectId: 'demo', token: adminToken('demo') });
 
     detach(local);
@@ -167,6 +170,7 @@ describe('remote attachment', () => {
 
   it("falls back to the checkout's own MCP configuration only when it holds no tree of its own", async () => {
     createPlacedProject(cfg, MASTER, 'demo');
+    seedSubsystem(existingProjectRoot(dataDir, 'demo')!, 'core'); // a design below the L0 to lock
     const token = adminToken('demo');
     const checkout = mkTmp('wairon-attach-treeless-');
     // Exactly what `wairon mcp install --hosted` writes.
@@ -196,6 +200,7 @@ describe('remote attachment', () => {
 
   it('never lets a machine-wide agent configuration route a project to a hosted server', async () => {
     createPlacedProject(cfg, MASTER, 'demo');
+    seedSubsystem(existingProjectRoot(dataDir, 'demo')!, 'core'); // a design below the L0 to lock
     const token = adminToken('demo');
     const configDir = mkTmp('wairon-attach-claude-config-');
     process.env.CLAUDE_CONFIG_DIR = configDir;
@@ -227,6 +232,7 @@ describe('remote attachment', () => {
 
   it("a treeless checkout's own .gemini/settings.json wins over a machine-wide Claude entry", async () => {
     createPlacedProject(cfg, MASTER, 'demo');
+    seedSubsystem(existingProjectRoot(dataDir, 'demo')!, 'core'); // a design below the L0 to lock
     const token = adminToken('demo');
     const entry = (project: string) => JSON.stringify({
       mcpServers: { wairon: { type: 'http', url: `${url}/mcp`, headers: { Authorization: `Bearer ${token}`, 'X-Wairon-Project': project } } },
@@ -245,6 +251,7 @@ describe('remote attachment', () => {
 
   it('refuses a hosted lock only an MCP configuration chose, and locks (on the instance) once attached', async () => {
     createPlacedProject(cfg, MASTER, 'demo');
+    seedSubsystem(existingProjectRoot(dataDir, 'demo')!, 'core'); // a design below the L0 to lock
     const token = adminToken('demo');
     const checkout = mkTmp('wairon-attach-treeless-');
     fs.writeFileSync(path.join(checkout, '.mcp.json'), JSON.stringify({
@@ -289,6 +296,7 @@ describe('remote attachment', () => {
 
   it('runs validate, status and lock against the ATTACHED project', async () => {
     createPlacedProject(cfg, MASTER, 'demo');
+    seedSubsystem(existingProjectRoot(dataDir, 'demo')!, 'core'); // a design below the L0 to lock
     const token = adminToken('demo');
     const target = { url, projectId: 'demo', token };
 
@@ -310,6 +318,7 @@ describe('remote attachment', () => {
 
   it("an agent's lock (--via) routed to the attached hosted project is recorded there as the agent's, never the human's (R1.3)", async () => {
     createPlacedProject(cfg, MASTER, 'demo');
+    seedSubsystem(existingProjectRoot(dataDir, 'demo')!, 'core'); // a design below the L0 to lock
     const token = adminToken('demo');
     allow(dataDir, 'u-k-cli', 'approval:decide', 'project', 'demo');
     await attach(local, { url, projectId: 'demo', token });
@@ -327,8 +336,8 @@ describe('remote attachment', () => {
   describe("sdd_lock judges the CLI's own run, never a rule of its own (R1.3)", () => {
     const DIST = path.resolve(__dirname, '..', '..', 'dist', 'cli', 'index.js');
     /** The built CLI as sdd_lock runs it, in this test's environment (temporary home, config and agent config). */
-    const builtCli = (_command: string, args: readonly string[], cwd: string): string =>
-      execFileSync(process.execPath, [DIST, ...args.slice(args.indexOf('lock'))], { cwd, env: process.env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const builtCli = (_command: string, args: readonly string[], cwd: string, env?: NodeJS.ProcessEnv): string =>
+      execFileSync(process.execPath, [DIST, ...args.slice(args.indexOf('lock'))], { cwd, env: env ?? process.env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     type Answer = { locked: boolean; outcome: string; approver: { id: string } | null };
     const answerOf = (r: unknown): Answer => (r as { structuredContent: Answer }).structuredContent;
 
@@ -365,6 +374,7 @@ describe('remote attachment', () => {
 
     it('an attached checkout with a credential routes to the instance: the run says so, and its answer is the instance\'s', async () => {
       createPlacedProject(cfg, MASTER, 'demo');
+      seedSubsystem(existingProjectRoot(dataDir, 'demo')!, 'core'); // a design below the L0 to lock
       const token = adminToken('demo');
       lockable();
       // A binding with a credential (here the token flag's environment variable) routes the run. The run is
@@ -390,6 +400,7 @@ describe('remote attachment', () => {
 
   it('login stores a credential (verified when a project is named) and logout is honest', async () => {
     createPlacedProject(cfg, MASTER, 'demo');
+    seedSubsystem(existingProjectRoot(dataDir, 'demo')!, 'core'); // a design below the L0 to lock
     const token = adminToken('demo');
 
     await storeCredential(url, token, 'demo');
@@ -404,12 +415,14 @@ describe('remote attachment', () => {
 
   it('login refuses a credential the instance rejects', async () => {
     createPlacedProject(cfg, MASTER, 'demo');
+    seedSubsystem(existingProjectRoot(dataDir, 'demo')!, 'core'); // a design below the L0 to lock
     await expect(storeCredential(url, 'wk_bogus', 'demo')).rejects.toThrow();
     expect(storedCredentialFor(url)).toBeNull();
   });
 
   it('drives the whole flow through the command entry points', async () => {
     createPlacedProject(cfg, MASTER, 'demo');
+    seedSubsystem(existingProjectRoot(dataDir, 'demo')!, 'core'); // a design below the L0 to lock
     const token = adminToken('demo');
     setProjectRoot(local);
 

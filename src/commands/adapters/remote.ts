@@ -3,7 +3,7 @@ import type { LockRecord } from '../../core/lockfile.js';
 import { WaironError } from '../../utils/errors.js';
 import type { TreeExportResult, TreeImportResult } from '../../core/treetransfer.js';
 import { CommitFailure } from '../../core/commit-failure.js';
-import { specChangeLines, type Checkpoint, type CheckpointAnswer, type ResetOutcome } from '../../models/history.js';
+import { resetApprovalLines, specChangeLines, type Checkpoint, type CheckpointAnswer, type ResetOutcome } from '../../models/history.js';
 
 // ---------------------------------------------------------------------------
 // cli_remote_adapter — sdd_cli's client hop onto a REMOTE sdd_host instance.
@@ -205,7 +205,7 @@ export async function lockRemoteProject(target: RemoteTarget, agent?: string): P
   // Step 1: call the hosted lock. A design not approved on its review page yet is
   // refused, naming what is missing — surfaced verbatim, never reshaped into a success.
   const outcome = (await (agent !== undefined ? callTool(target, 'sdd_lock', { agent }) : callTool(target, 'sdd_host_lock_project', {}))) as
-    | { status?: string; summary?: string; lock?: LockRecord; kept?: boolean }
+    | { status?: string; summary?: string; lock?: LockRecord; kept?: boolean; nothingToApprove?: boolean }
     | string;
   if (typeof outcome === 'string') return { text: outcome };
   // The instance's own answer: the record it holds now, and whether it kept the one already on file.
@@ -213,6 +213,7 @@ export async function lockRemoteProject(target: RemoteTarget, agent?: string): P
     text: `${outcome.status ?? 'completed'}: ${outcome.summary ?? 'locked'}`.trim(),
     ...(outcome.lock ? { lock: outcome.lock } : {}),
     ...(outcome.kept === true ? { kept: true } : {}),
+    ...(outcome.nothingToApprove === true ? { nothingToApprove: true } : {}),
   };
 }
 
@@ -221,6 +222,8 @@ export interface RemoteLockAnswer {
   text: string;
   lock?: LockRecord;
   kept?: boolean;
+  /** The instance found nothing to approve (the L0 alone): nothing was written. */
+  nothingToApprove?: boolean;
 }
 
 /** A tool's payload as the text the CLI prints: a string as it is, anything else as indented JSON. */
@@ -356,7 +359,8 @@ export async function resetRemoteDev(target: RemoteTarget, source: string, disca
       ? 'Dev held changes no checkpoint held: they were discarded (--discard).'
       : 'Dev holds changes no checkpoint holds: the reset would discard them (--discard).');
   }
-  if (outcome.wrote) lines.push('The lock record came with the design: no new approval is owed.');
+  // What the instance answers each project's approval is, never a promise of the CLI's.
+  if (outcome.wrote) lines.push(...resetApprovalLines(outcome).map((l) => l.text));
   return lines.join('\n');
 }
 

@@ -237,6 +237,8 @@ export function restoredApprovalLines(outcome: ResetOutcome): string[] {
   const lines: string[] = [];
   if (absent.length > 0) lines.push(`Never approved: ${absent.map(who).join(', ')} came back with no lock record. Approve and lock the design before code follows it.`);
   if (stale.length > 0) lines.push(`A new approval is owed: the lock record that came back with ${stale.map(who).join(', ')} certifies another approval identity than the one restored: the design or the policy (rule tuning, composition, network, pack selections) moved after it.`);
+  const unreported = outcome.projects.filter((p) => p.approval === undefined);
+  if (unreported.length > 0) lines.push(`The approval of ${unreported.map(who).join(', ')} was not reported by the reset: check it before code follows the design.`);
   if (lines.length === 0) lines.push('The lock record came back with the design and certifies its approval identity, design and policy: no new approval is owed.');
   return lines;
 }

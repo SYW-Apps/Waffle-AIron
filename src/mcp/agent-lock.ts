@@ -3,7 +3,9 @@ import { files, processes } from '../io/index.js';
 import { getProjectRoot } from '../utils/fs.js';
 import { aiPathsAt } from '../config/paths.js';
 import { approvalRecord } from './adapters/core.js';
-import { lockRatified, parseLockRun } from '../models/lock.js';
+import * as os from 'node:os';
+import { randomUUID } from 'node:crypto';
+import { lockRatified, parseLockRun, LOCK_REPORT_FILE_ENV, type LockRunReport } from '../models/lock.js';
 import type { ApproverIdentity } from '../models/lock.js';
 
 // ---------------------------------------------------------------------------
@@ -42,6 +44,8 @@ export interface AgentLockResult {
   matchesLocal?: boolean;
   /** A routed run that locked: whether the instance kept the record it already held. */
   kept?: boolean;
+  /** The run said it routed to the hosted project: what it answers is the instance's, not this checkout's. */
+  routed?: boolean;
 }
 
 /** A program and its leading arguments: how this process spells a call of its own CLI. */
@@ -114,16 +118,29 @@ function inputsText(root: string): string | null {
   return files.exists(file) ? files.readText(file) : null;
 }
 
+/** The report the run wrote to its report file, or null when there is none or it is no report. */
+function reportOf(file: string): LockRunReport | null {
+  try {
+    return files.exists(file) ? parseLockRun(files.readText(file)) : null;
+  } catch {
+    return null;
+  } finally {
+    try { files.removeFileIfPresent(file); } catch { /* a temp file left behind is harmless */ }
+  }
+}
+
 /**
  * Run the CLI's own lock at `root`, unattended, as this agent: `lock --yes --via
- * <client> --session <session>`. Where it went is the run's own routing line, never a
- * rule of this module's: a run that routed to a hosted project is hosted when it
- * succeeded and refused when it failed. A local run is judged by what is on disk
- * afterwards, never by its exit alone: a record certifying `identity`
- * (`<algorithm>:<digest>`) that the run wrote is written, one it left as it was is
- * current; a normal exit leaving no record at all is nothing_to_approve; a failed run,
- * or a record certifying another identity, is refused (the caller tells a refusal for
- * want of an approval apart). Without an identity, any record counts.
+ * <client> --session <session>`. What the run did is read from the report it writes to a
+ * fresh file outside the repository (named in WAIRON_LOCK_REPORT_FILE), never from its
+ * output, which echoes repository text: a missing or invalid report is refused, its output
+ * shown. Routed, the report's own fields are the instance's answer: hosted when the instance
+ * locked (or kept), nothing_to_approve when it found nothing to approve, refused otherwise;
+ * not_approved only when the report says that is why the run refused. A local run is judged
+ * by what is on disk afterwards: a record certifying `identity` (`<algorithm>:<digest>`)
+ * that the run wrote is written, one it left as it was is current; a normal exit leaving no
+ * record at all is nothing_to_approve; a failed run, or a record certifying another identity,
+ * is refused. matchesLocal is answered only for a checkout with a spec tree of its own.
  */
 export function runAgentLock(
   client: string,
@@ -137,49 +154,57 @@ export function runAgentLock(
   const before = lockFileText(root);
   const inputsBefore = inputsText(root);
   const none = { approver: null, ratified: false, missing: [] as string[] };
+  // A fresh file outside the repository, which no repository text can reach.
+  const reportFile = path.join(os.tmpdir(), `wairon-lock-report-${randomUUID()}.json`);
+  const env = { ...(invocation.env ?? process.env), [LOCK_REPORT_FILE_ENV]: reportFile };
   let output: string;
   try {
-    output = run(invocation.command, args, root, invocation.env);
+    output = stripAnsi(run(invocation.command, args, root, env)).trim();
   } catch (e) {
-    const failed = parseLockRun(stripAnsi(failureOutput(e)));
-    const hosted = failed.report?.route === 'hosted';
-    // The run's own refusal kind, never a guess: not_approved only when the run said that is why it refused.
-    if (!hosted && failed.report?.refusal === 'not_approved') {
-      return { locked: false, outcome: 'not_approved', ...none, missing: options.unapproved ?? [], output: failed.output, inputsRefreshed: inputsText(root) !== inputsBefore };
+    const failed = stripAnsi(failureOutput(e)).trim();
+    const report = reportOf(reportFile);
+    const hosted = report?.route === 'hosted';
+    // The run's own refusal kind, never a guess: not_approved only when its report says that is why it refused.
+    if (report?.route === 'local' && report.refusal === 'not_approved') {
+      return { locked: false, outcome: 'not_approved', ...none, missing: options.unapproved ?? [], output: failed, inputsRefreshed: inputsText(root) !== inputsBefore };
     }
-    return { locked: false, outcome: 'refused', ...none, output: failed.output, inputsRefreshed: !hosted && inputsText(root) !== inputsBefore };
+    return { locked: false, outcome: 'refused', ...none, output: failed, inputsRefreshed: !hosted && report !== null && inputsText(root) !== inputsBefore, ...(hosted ? { routed: true } : {}) };
   }
-  const ran = parseLockRun(stripAnsi(output));
-  if (ran.report?.route === 'hosted') {
-    // Every field from the instance's own answer, and whether it certified this checkout's design.
-    const r = ran.report;
+  const report = reportOf(reportFile);
+  // No report, or none that parses: the run cannot be judged, so nothing is claimed for it.
+  if (report === null) return { locked: false, outcome: 'refused', ...none, output, inputsRefreshed: inputsText(root) !== inputsBefore };
+  if (report.route === 'hosted') {
+    if (report.nothingToApprove) return { locked: false, outcome: 'nothing_to_approve', ...none, output, inputsRefreshed: false, routed: true };
+    // Every field from the instance's own answer; compared with this checkout's design only when it has one.
+    const ownTree = files.exists(aiPathsAt(root).specsSystem());
     return {
-      locked: r.certified !== undefined,
-      outcome: r.certified !== undefined ? 'hosted' : 'refused',
-      approver: r.approver ?? null,
-      ratified: r.ratified === true,
+      locked: report.certified !== undefined,
+      outcome: report.certified !== undefined ? 'hosted' : 'refused',
+      approver: report.approver ?? null,
+      ratified: report.ratified === true,
       missing: [],
-      output: ran.output,
+      output,
       inputsRefreshed: false,
-      ...(r.certified !== undefined ? { certified: r.certified, kept: r.kept === true } : {}),
-      ...(r.certified !== undefined && options.identity !== undefined ? { matchesLocal: r.certified === options.identity } : {}),
+      routed: true,
+      ...(report.certified !== undefined ? { certified: report.certified, kept: report.kept === true } : {}),
+      ...(report.certified !== undefined && options.identity !== undefined && ownTree ? { matchesLocal: report.certified === options.identity } : {}),
     };
   }
   const inputsRefreshed = inputsText(root) !== inputsBefore;
   const record = approvalRecord(root);
   if (!record) {
     const outcome: AgentLockOutcome = lockFileText(root) === null ? 'nothing_to_approve' : 'refused';
-    return { locked: false, outcome, ...none, output: ran.output, inputsRefreshed };
+    return { locked: false, outcome, ...none, output, inputsRefreshed };
   }
   const certifies = options.identity === undefined || `${record.stateId.algorithm}:${record.stateId.digest}` === options.identity;
-  if (!certifies) return { locked: false, outcome: 'refused', ...none, output: ran.output, inputsRefreshed };
+  if (!certifies) return { locked: false, outcome: 'refused', ...none, output, inputsRefreshed };
   return {
     locked: true,
     outcome: before !== null && lockFileText(root) === before ? 'current' : 'written',
     approver: record.lockedBy ?? null,
     ratified: lockRatified(record),
     missing: [],
-    output: ran.output,
+    output,
     inputsRefreshed,
   };
 }

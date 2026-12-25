@@ -18,7 +18,8 @@ import {
 } from '../../src/server/web-session.js';
 import { getGraph, getProjectCanvas, getWebProjectCanvasModel } from '../../src/server/web-graph.js';
 import { serveApp, serveLegacyApp } from '../../src/server/web.js';
-import { allow, seedUnit } from './helpers.js';
+import { allow, seedSubsystem, seedUnit } from './helpers.js';
+import { existingProjectRoot as recordRoot } from '../../src/server/projects.js';
 import { ensureInstanceIdentity } from '../../src/server/instance.js';
 import { signSsoState, verifySsoState, authenticate } from '../../src/server/auth.js';
 import { ForbiddenError, UnauthenticatedError, AdminAuthError } from '../../src/server/errors.js';
@@ -2031,6 +2032,9 @@ describe('web project routes over HTTP (sdd_host)', () => {
       raw({ method: 'GET', path: p, headers: { cookie } });
     const lockAs = (cookie: string): Promise<{ status: number; body: string }> => postAs(cookie, '/web/projects/lock', { projectId: 'lockable' });
     webproject.createProject(cfg, adminCookie().slice('wairon_session='.length), 'lockable', unit.id);
+    // A design below the L0, so the lock has something to approve.
+    seedSubsystem(recordRoot(dataDir, 'lockable')!, 'core');
+    invalidateSpecCache();
     allow(dataDir, 'route-writer', 'project:write', 'project', 'lockable');
     allow(dataDir, 'route-decider', 'approval:decide', 'project', 'lockable');
     allow(dataDir, 'route-reader', 'project:read', 'project', 'lockable');

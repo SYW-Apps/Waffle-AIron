@@ -753,7 +753,7 @@ function ciOutlook(gate: ValidationResult, hasDrafts: boolean): { failing: numbe
 }
 
 /** Print what is being approved: the own spec diff, the code half, and each direct member. */
-function summarize(gate: ValidationResult, members: ProjectApproval[], captured: StateId, options: LockOptions): void {
+function summarize(gate: ValidationResult, members: ProjectApproval[], captured: StateId, options: LockOptions, carried?: ApproverIdentity): void {
   // Against the previous approval, not against each spec's stored status: the
   // human is deciding about a CHANGE, and "3 specs moved since you last said
   // yes" is the question they can answer. A first approval has nothing to
@@ -783,9 +783,14 @@ function summarize(gate: ValidationResult, members: ProjectApproval[], captured:
       logger.info(`No spec changed since the last approval, but what the design is approved under did: ${moved.join('; ')}. This re-approves the unchanged design under it, and refreshes the generated outputs of this project.`);
     } else {
       const previous = readLockRecord();
-      const me = localApprover();
-      if (previous && !sameApprover(previous.lockedBy, me)) {
-        logger.info(`Nothing has changed since the last approval (${approvalStamp(previous)}), but you (${describeApprover(me)}) are not its approver: this records YOUR approval of the unchanged design, with a new lockedAt, and refreshes the generated outputs of this project (guides, skills, and agent files when materialized).`);
+      // The approver this run records: an agent's run carries the approval it found, never the checkout's human.
+      const me = carried ?? localApprover();
+      // An agent's run keeps a ratified record of the same design as it is (lockTree's keepsRatified).
+      const keeps = previous !== null && options.via !== undefined && lockRatified(previous) && !lockRatified({ lockedBy: me });
+      if (previous && !keeps && !sameApprover(previous.lockedBy, me)) {
+        logger.info(options.via !== undefined
+          ? `Nothing has changed since the last approval (${approvalStamp(previous)}), but it names another approver than this run carries (${describeApprover(me)}): this records that approval of the unchanged design, with a new lockedAt, and refreshes the generated outputs of this project (guides, skills, and agent files when materialized).`
+          : `Nothing has changed since the last approval (${approvalStamp(previous)}), but you (${describeApprover(me)}) are not its approver: this records YOUR approval of the unchanged design, with a new lockedAt, and refreshes the generated outputs of this project (guides, skills, and agent files when materialized).`);
       } else {
         const refreshed = previous ? evidenceRefresh(previous, gate, captured, lockMembers(members)) : null;
         logger.info('Nothing has changed since the last approval — the approval on record stays as it is: its lockedAt is kept, and '
@@ -996,7 +1001,7 @@ export async function runLock(options: LockOptions, gate: ValidationResult, capt
   assertApprovable(members);
   // Steps 4-7: an agent's lock carries out an approval; it is refused, before any summary, without it.
   const carried = options.via !== undefined ? agentApproval(options.via, options.session, captured, 'No lock record was written.') : undefined;
-  summarize(gate, members, captured, options);
+  summarize(gate, members, captured, options, carried?.approver);
   const config = loadProjectConfig();
   logger.blank();
   logger.warn('This records the current design as approved in .wai/lock.json (no spec file is rewritten) and refreshes the generated outputs of this project.');
