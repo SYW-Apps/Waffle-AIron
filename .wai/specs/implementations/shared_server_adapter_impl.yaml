@@ -83,17 +83,19 @@ methods:
         description: Safe to start in?
         type: branch
         condition: the run folder is this user's alone
-        onFalseStep: 24
+        onFalseStep: 22
       - stepNumber: 3
         label: lock
         description: >-
           Each round tries the endpoint first, then takes the start lock or waits on its holder,
           going round again when the lock is gone, abandoned or its holder dies before the endpoint
-          accepts
+          is live. The lock is advisory: it only makes duplicate starts rare, and no step relies on
+          two relays never both holding it. Two shared processes may still race; the bind settles
+          which one serves, the loser exits quietly, and each process removes only what it owns
         type: loop
         condition: no answer is settled yet
         loopKind: while
-        endStep: 21
+        endStep: 19
       - stepNumber: 4
         label: try
         title: A shared wairon that is up is used, never started again
@@ -115,7 +117,7 @@ methods:
           The endpoint is live: the answer is settled as none, nothing started; go to the end of the
           round
         type: jump
-        toStep: 21
+        toStep: 19
       - stepNumber: 7
         title: Only one relay starts the shared wairon
         description: >-
@@ -132,7 +134,7 @@ methods:
       - stepNumber: 9
         description: 'The lock is this relay''s: go and start the shared wairon'
         type: jump
-        toStep: 18
+        toStep: 16
       - stepNumber: 10
         label: holder
         description: >-
@@ -154,7 +156,7 @@ methods:
           take it, removing nothing
         type: branch
         condition: the lock file is still there
-        onFalseStep: 21
+        onFalseStep: 19
         settings: []
       - stepNumber: 13
         description: >-
@@ -163,37 +165,22 @@ methods:
           0) fails)?
         type: branch
         condition: the lock is abandoned
-        onFalseStep: 20
+        onFalseStep: 18
         settings:
           - startBound
       - stepNumber: 14
         description: >-
-          Take the abandoned lock over: rename it atomically to a name unique to this attempt in the
-          run folder. Only one relay's rename succeeds; a rename that fails (another relay took it,
-          or its holder released it) removes nothing
-        type: call
-        targetComponent: files_adapter
-        targetMethod: rename
-      - stepNumber: 15
-        description: >-
-          Did this relay's rename succeed, and does the renamed file still hold what this relay
-          judged abandoned (the same attempt id and pid, or still empty)? Otherwise leave it as it
-          is and go round again
-        type: branch
-        condition: the rename succeeded and the renamed file holds the record judged
-        onFalseStep: 21
-      - stepNumber: 16
-        description: >-
-          Remove the renamed lock, which only this relay now holds; the next round tries the
-          endpoint before it takes the lock
+          Take the abandoned lock over: remove it when it is still there (should a relay remove a
+          lock just taken in the meantime, both may start a shared wairon, and the bind settles it);
+          the next round tries the endpoint before it takes the lock
         type: call
         targetComponent: files_adapter
         targetMethod: removeFileIfPresent
-      - stepNumber: 17
+      - stepNumber: 15
         description: Go round again, to take the lock
         type: jump
-        toStep: 21
-      - stepNumber: 18
+        toStep: 19
+      - stepNumber: 16
         label: owned
         description: >-
           Remove this endpoint's start-failure file of an earlier attempt, so the wait reads only
@@ -201,7 +188,7 @@ methods:
         type: call
         targetComponent: files_adapter
         targetMethod: removeFileIfPresent
-      - stepNumber: 19
+      - stepNumber: 17
         description: >-
           Start this same build detached through the dispatcher this relay was started through (node
           with dist/cli/index.js; node with this process's execArgv — the tsx loader flags — and
@@ -219,7 +206,7 @@ methods:
         type: call
         targetComponent: process_adapter
         targetMethod: startDetached
-      - stepNumber: 20
+      - stepNumber: 18
         label: wait
         description: >-
           Wait, up to startBound, for the endpoint to accept a connection, trying it at short
@@ -227,34 +214,36 @@ methods:
           ENOENT or ECONNREFUSED means nothing listens). On each round of the wait, reread the lock
           record (its attempt id and pid): the wait runs under the attempt id the record names now
           (this relay's own, or the holder's), and a record still empty is judged by its age. When
-          the endpoint is live, the answer is settled as none; when the endpoint's start-failure
-          file names that attempt, it is settled with its reason, the file never deleted (a file of
-          another attempt is ignored); when this relay's own starter ended (the exit code its handle
-          noted, or the refusal to start it), the endpoint is tried once more first, and the answer
-          is settled as none when it is live (a starter that lost the bind to another start ends
-          while that one serves), else as the starter's end; when the bound passed, it is settled
-          saying so. When the holder the record names is no longer alive, or the record is empty
-          past its age, the wait ends unsettled, so the relay goes round again: it tries the
-          endpoint and takes the lock over only when nothing listens
+          the lock file is gone mid-wait, keep the last attempt id read, so a start-failure file of
+          the holder's attempt still matches. When the endpoint is live, the answer is settled as
+          none; when the endpoint's start-failure file names that attempt, it is settled with its
+          reason, the file never deleted (a file of another attempt is ignored); when this relay's
+          own starter ended (the exit code its handle noted, or the refusal to start it), the
+          endpoint is tried once more first, and the answer is settled as none when it is live (a
+          starter that lost the bind to another start ends while that one serves), else as the
+          starter's end; when the bound passed, it is settled saying so. When the holder the record
+          names is no longer alive, the record is empty past its age, or the lock file is gone with
+          neither the endpoint live nor a failure recorded, the wait ends unsettled, so the relay
+          goes round again: it tries the endpoint and takes the lock only when nothing listens
         type: local
         settings:
           - startBound
-      - stepNumber: 21
+      - stepNumber: 19
         label: next
         description: Go round again while no answer is settled
         type: local
-      - stepNumber: 22
+      - stepNumber: 20
         description: Release the lock when this relay holds it, whatever the wait answered
         type: call
         targetComponent: files_adapter
         targetMethod: removeFileIfPresent
-      - stepNumber: 23
+      - stepNumber: 21
         description: >-
           Answer the settled answer: none when the endpoint accepted, else the failure the attempt
           recorded, that the starter ended, or that the bound passed
         type: return
         outcome: none, or why not
-      - stepNumber: 24
+      - stepNumber: 22
         label: unsafe
         description: Answer that the run folder is not this user's alone, starting nothing
         type: return
@@ -582,4 +571,4 @@ methods:
         outcome: right or wrong
 status: complete
 createdAt: '2026-12-25T19:32:17.654Z'
-updatedAt: '2026-12-25T22:50:19.759Z'
+updatedAt: '2026-12-25T22:57:17.877Z'

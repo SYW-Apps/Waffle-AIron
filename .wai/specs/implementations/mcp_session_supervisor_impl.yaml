@@ -68,10 +68,12 @@ methods:
         description: >-
           Keep the server factory for the sessions to come, and listen on the endpoint's address: on
           Windows a pipe name another process already holds fails the listen with EADDRINUSE, so the
-          shared wairon never shares a pipe; on POSIX a socket file is removed before the bind only
-          when a connection to it is refused (nothing accepts it: a crashed shared wairon's
-          leftover). A socket that accepts a connection is never removed, whether or not anything is
-          read from it, since a shared wairon that is up but busy accepts before it answers. Each
+          shared wairon never shares a pipe. On POSIX the socket path is unlinked before the bind
+          only when a connect to it answers ECONNREFUSED (a crashed shared wairon's leftover); a
+          path that accepts, or answers anything else, is never removed, since a shared wairon that
+          is up but busy accepts before it answers. After the bind, keep the inode (dev and ino) of
+          the socket this process bound. Two shared processes may still race past the advisory start
+          lock: the bind settles which one serves, and each one removes only what it owns. Each
           connection's frames are handed to shared_endpoint_portal's verbs, the listener serving
           that Portal as a host serves a Portal (described, not modelled: nothing here calls a
           Portal)
@@ -128,7 +130,14 @@ methods:
   - name: prove
     narrative:
       - stepNumber: 1
-        description: Wait until the token is written, when the bind has only just happened
+        description: >-
+          Wait until the token is written, when the bind has only just happened. On POSIX, check
+          first that the socket path still holds the inode this process bound: when it holds another
+          (another shared wairon won a race past the start lock), answer nothing and end the process
+          quietly without closing its server, as idleExpired's step 2 does for that case. While the
+          path is this process's own, a token file that no longer holds this process's token is
+          written again with it, so the process at the path is always the one whose token the relays
+          read
         type: local
       - stepNumber: 2
         description: Prove the token over the relay's nonce, with a nonce of this endpoint's
@@ -304,8 +313,12 @@ methods:
         onFalseStep: 6
       - stepNumber: 2
         description: >-
-          Stop listening by closing this process's own server, so no relay connects to a process
-          that is ending; on POSIX closing it removes its own socket file, and no path is unlinked
+          Stop listening, so no relay connects to a process that is ending. On POSIX close this
+          process's own server only while the socket path still holds the inode it bound (libuv
+          unlinks the path by name on close); when the path holds another inode, end without closing
+          the server, so another process's socket is never removed. The same check holds on every
+          other exit of the process (a signal, a fatal error, a lost race). A Windows pipe is closed
+          always
         type: local
       - stepNumber: 3
         description: Remove the token file, only while it still holds the token this process wrote
@@ -367,4 +380,4 @@ methods:
         outcome: connected
 status: complete
 createdAt: '2026-12-25T19:32:50.344Z'
-updatedAt: '2026-12-25T22:49:10.119Z'
+updatedAt: '2026-12-25T22:57:46.483Z'

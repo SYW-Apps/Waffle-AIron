@@ -73,31 +73,33 @@ methods:
       starts nothing, and when the relay's connect then answers unreachable the relay falls back as
       it does for that. A socket that accepts is never removed. When nothing listens, take the start
       lock (an exclusive-create file in the run folder recording this process's id and a fresh start
-      attempt id). The holder creates the file before it writes the record, so an empty lock is
-      judged by its age only, never as no holder; a lock file gone when read sends the relay round
-      again to take it, removing nothing. A lock older than startBound plus a 5 s margin is
-      abandoned, and one whose recorded process is no longer alive (process.kill(pid, 0)) is
-      abandoned sooner; an abandoned lock is taken over by an atomic rename to a name unique to this
-      attempt, and only the relay whose rename succeeds, and whose renamed file still holds the
-      record it judged abandoned, removes it and goes on; any other leaves it and goes round again.
-      The holder removes this endpoint's start-failure file of an earlier attempt and starts this
-      same build through process_adapter.startDetached: through the dispatcher this relay was
-      started through (node with dist/cli/index.js; node with this process's execArgv, the tsx
-      loader flags, and src/cli/index.ts when the dispatcher is a TypeScript file run from source,
-      as readBuildFingerprint already carries them, so shared mode run from source shares; or the
-      packaged executable) with the hidden `mcp shared` command, no V8 flag on its command line, the
-      run folder as its working folder, and an environment built for it alone: this relay's
-      environment plus NODE_OPTIONS extended with --max-old-space-size=<n> (n a quarter of the
-      machine's memory, at least 4096 and at most 8192 MB), WAIRON_SHARED_HEAP_MB=<n> and
-      WAIRON_SHARED_ATTEMPT=<attempt id>. This relay's own process.env is never changed. Then wait
-      up to startBound for the endpoint to be live, each try bounded and judged as the first,
-      rereading the lock record (attempt id and pid) on each round of the wait. The node build takes
-      the limit through NODE_OPTIONS; the packaged executable's node is built without NODE_OPTIONS
-      support, so there the shared wairon runs at V8's default heap limit (a known limit; building
-      the limit in with pkg --options is a follow-up). A relay that finds the lock held waits under
-      the attempt id the record names; when that holder's process dies, or the record stays empty
-      past its age, before the endpoint is live, the waiting relay goes round again, tries the
-      endpoint first, and only when nothing listens takes the lock over and starts the shared wairon
+      attempt id). The lock is advisory: it makes duplicate starts rare, and nothing relies on two
+      relays never both holding it. Two shared processes may race; the bind settles which one
+      serves, the loser exits quietly, and each process removes only what it owns (its own socket,
+      its own token), so correctness never rests on the lock. The holder creates the file before it
+      writes the record, so an empty lock is judged by its age only; a lock file gone when read
+      sends the relay round again, removing nothing. A lock older than startBound plus a 5 s margin,
+      or whose recorded process is no longer alive (process.kill(pid, 0)), is abandoned: it is
+      removed and the relay goes round again. The holder removes this endpoint's start-failure file
+      of an earlier attempt and starts this same build through process_adapter.startDetached:
+      through the dispatcher this relay was started through (node with dist/cli/index.js; node with
+      this process's execArgv, the tsx loader flags, and src/cli/index.ts when the dispatcher is a
+      TypeScript file run from source, as readBuildFingerprint already carries them, so shared mode
+      run from source shares; or the packaged executable) with the hidden `mcp shared` command, no
+      V8 flag on its command line, the run folder as its working folder, and an environment built
+      for it alone: this relay's environment plus NODE_OPTIONS extended with
+      --max-old-space-size=<n> (n a quarter of the machine's memory, at least 4096 and at most 8192
+      MB), WAIRON_SHARED_HEAP_MB=<n> and WAIRON_SHARED_ATTEMPT=<attempt id>. This relay's own
+      process.env is never changed. Then wait up to startBound for the endpoint to be live, each try
+      bounded and judged as the first, rereading the lock record (attempt id and pid) on each round
+      of the wait; a lock file gone mid-wait leaves the last attempt id read in force, so the
+      holder's start-failure file still matches. The node build takes the limit through
+      NODE_OPTIONS; the packaged executable's node is built without NODE_OPTIONS support, so there
+      the shared wairon runs at V8's default heap limit (a known limit; building the limit in with
+      pkg --options is a follow-up). A relay that finds the lock held waits under the attempt id the
+      record names; when that holder's process dies, the record stays empty past its age, or the
+      lock file is gone, before the endpoint is live, the waiting relay goes round again, tries the
+      endpoint first, and only when nothing listens takes the lock and starts the shared wairon
       itself. Before it concludes that its own starter ended, a relay tries the endpoint once more,
       and answers none when it is live (a starter that lost the bind to another start ends while
       that one serves). Answers none once the endpoint is live, else why it did not: the run folder
@@ -105,8 +107,8 @@ methods:
       being in use (read from the start-failure file of the attempt waited on, answered at once
       without waiting out the bound; a file of another attempt is ignored, and a waiting relay never
       deletes it), this relay's starter ended (the exit code its handle noted) or could not be
-      started, or the bound passed. Reading the lock or any run-folder file never throws, a failed
-      rename is caught, and start never throws.
+      started, or the bound passed. Reading the lock or any run-folder file never throws, and start
+      never throws.
     signature: 'start(endpoint: shared_endpoint, handshakeBound: duration): async string?'
     returns: async string?
     params:
@@ -254,10 +256,11 @@ methods:
   - name: clearEndpoint
     description: >-
       Remove what this shared wairon left in the run folder when it exits, and only its own: its
-      token file, and only while that file still holds the token this process wrote, so a process
-      that ends never removes a later shared wairon's token. On POSIX its socket file goes with the
-      closing of its own server, never through an unlink of the path, so it never removes another
-      process's socket. An absent file is no error.
+      token file, and only while that file still holds the token this process wrote. On POSIX its
+      socket goes only with the closing of its own server, which the caller does only while the
+      socket path still holds the inode this process bound, never through an unlink of the path. So
+      a process that ends never removes another process's socket or token, whatever the start lock
+      did. An absent file is no error.
     signature: 'clearEndpoint(endpoint: shared_endpoint, token: string): void'
     returns: void
     params:
@@ -327,4 +330,4 @@ methods:
     effect: none
 status: complete
 createdAt: '2026-12-25T19:31:23.285Z'
-updatedAt: '2026-12-25T22:50:29.709Z'
+updatedAt: '2026-12-25T22:57:29.489Z'
