@@ -1,4 +1,4 @@
-import { methodSourceFile, pathKey, type ComponentSpec, type ImplementationSpec } from '../../../models/index.js';
+import { methodSourceFile, ownEntry, pathKey, type ComponentSpec, type ImplementationSpec } from '../../../models/index.js';
 import { RuleContext, SddRule } from '../types.js';
 import { implementationTargetLanguage, methodAnchorAt, siblingsIn } from '../read-model.js';
 
@@ -111,7 +111,7 @@ export const colocationRule: SddRule = {
         }
       }
       const unsettled = (anchor: string): boolean =>
-        (claimedBy.get(anchor)?.size ?? 0) > 1 || (facts.functionBodies?.[anchor]?.length ?? 0) > 1;
+        (claimedBy.get(anchor)?.size ?? 0) > 1 || (ownEntry(facts.functionBodies, anchor)?.length ?? 0) > 1;
       const withBodies = [...modules.values()].filter(m => m.statements > 0);
 
       // Step 4: fewer than two modules with bodies is no colocation.

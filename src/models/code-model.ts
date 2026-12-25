@@ -1113,7 +1113,7 @@ export function factsFor(model: CodeModel, sourcePath: string): SourceFileFacts 
  * to Object.prototype members (functions — not arrays, not records), so every
  * read of a name-keyed facts record goes through this.
  */
-function ownEntry<T>(record: Record<string, T> | undefined, key: string): T | undefined {
+export function ownEntry<T>(record: Readonly<Record<string, T>> | undefined, key: string): T | undefined {
   return record && Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined;
 }
 
