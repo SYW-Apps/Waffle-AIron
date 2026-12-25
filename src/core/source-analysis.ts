@@ -3683,10 +3683,21 @@ interface TracedSystem {
   readDirectory(rootDir: string, extensions?: readonly string[], excludes?: readonly string[], includes?: readonly string[], depth?: number): string[];
 }
 
-/** Folders the compiler's directory walk never enters unless a pattern names them: left out of the listing walk too. */
+/** The outDir a config states itself, resolved against its folder: build output, which its include walk leaves out. */
+function outDirOf(config: unknown, configFile: string): string[] {
+  const outDir = (config as { compilerOptions?: { outDir?: unknown } } | null)?.compilerOptions?.outDir;
+  return typeof outDir === 'string' && outDir.trim() !== '' ? [path.resolve(path.dirname(configFile), outDir)] : [];
+}
+
+/** Folders no walk of a project's sources enters: dependency folders and git data. */
 const UNWALKED_FOLDERS = new Set(['node_modules', 'bower_components', 'jspm_packages', '.git']);
 
-function tracedSystem(ts: TsModule): TracedSystem {
+/** Whether a folder is, or lies in, a project's local-state folder (.wai/.local), which no source walk reads. */
+function isLocalState(absolute: string): boolean {
+  return /[\\/]\.wai[\\/]\.local([\\/]|$)/i.test(absolute);
+}
+
+function tracedSystem(ts: TsModule, outDirs: readonly string[] = []): TracedSystem {
   const decode = (bytes: Buffer): string => {
     if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
       const swapped = Buffer.from(bytes.subarray(2));
@@ -3704,18 +3715,67 @@ function tracedSystem(ts: TsModule): TracedSystem {
       return undefined;
     }
   };
-  /** Each folder under a walk root, listed through the adapter, to the depth the walk takes. */
-  const listWalk = (dir: string, depth: number | undefined): void => {
+  /**
+   * The entries of one folder the compiler's include/exclude matcher asks for,
+   * listed through the adapter: only the folders the matcher visits are
+   * listed, so the config's include, its exclude and outDir and the default
+   * excludes (all applied by the matcher before it descends) bound what is
+   * traced. A folder no walk of the project's sources belongs in answers no
+   * entries and is not listed: the local-state folder (.wai/.local), a nested
+   * checkout (a folder below the walk's base holding a `.git` of its own, an
+   * agent worktree), and a dependency folder (node_modules and its kin), whose
+   * paths module resolution touches are read through the other calls.
+   */
+  const walkEntries = (bases: string[], excluded: (folder: string) => boolean) => (dir: string): { files: string[]; directories: string[] } => {
+    const none = { files: [] as string[], directories: [] as string[] };
+    const at = path.resolve(dir);
+    if (UNWALKED_FOLDERS.has(path.basename(at)) || isLocalState(at)) return none;
+    // A folder the config excludes whole (its exclude, its outDir), or that holds only build output.
+    if (excluded(at) || outDirs.some((o) => path.resolve(o).toLowerCase() === at.toLowerCase())) return none;
+    // A nested checkout is told by the compiler's own probe, so nothing of it is traced.
+    const isBase = bases.some((b) => path.resolve(b).toLowerCase() === at.toLowerCase());
+    const dotGit = path.join(at, '.git');
+    if (!isBase && (ts.sys.fileExists(dotGit) || ts.sys.directoryExists(dotGit))) return none;
     let entries: ioFiles.DirEntry[];
     try {
-      entries = ioFiles.listEntries(dir);
+      entries = ioFiles.listEntries(at);
     } catch {
-      return;
+      return none;
     }
-    if (depth !== undefined && depth <= 0) return;
+    const files: string[] = [];
+    const directories: string[] = [];
     for (const e of entries) {
-      if (e.isDirectory() && !UNWALKED_FOLDERS.has(e.name)) listWalk(path.join(dir, e.name), depth === undefined ? undefined : depth - 1);
+      if (e.isFile()) files.push(e.name);
+      else if (e.isDirectory()) directories.push(e.name);
     }
+    return { files, directories };
+  };
+  const internals = ts as unknown as {
+    matchFiles?: (
+      path: string, extensions: readonly string[] | undefined, excludes: readonly string[] | undefined, includes: readonly string[] | undefined,
+      useCaseSensitiveFileNames: boolean, currentDirectory: string, depth: number | undefined,
+      getFileSystemEntries: (path: string) => { files: readonly string[]; directories: readonly string[] }, realpath: (path: string) => string,
+    ) => string[];
+    getFileMatcherPatterns?: (path: string, excludes: readonly string[] | undefined, includes: readonly string[] | undefined, useCaseSensitiveFileNames: boolean, currentDirectory: string) => { excludePattern?: string };
+    getRegexFromPattern?: (pattern: string, useCaseSensitiveFileNames: boolean) => RegExp;
+  };
+  const matchFiles = internals.matchFiles;
+  /**
+   * Whether the config's exclude takes a whole folder: the compiler visits an
+   * excluded folder and drops each file in it, so a folder whose every child
+   * and grandchild the exclude pattern matches is answered with no entries
+   * (and not listed) rather than walked.
+   */
+  const excludedWhole = (rootDir: string, excludes: readonly string[] | undefined, includes: readonly string[] | undefined) => {
+    if (!excludes || excludes.length === 0 || !internals.getFileMatcherPatterns || !internals.getRegexFromPattern) return () => false;
+    const useCase = ts.sys.useCaseSensitiveFileNames;
+    const pattern = internals.getFileMatcherPatterns(rootDir, excludes, includes, useCase, ts.sys.getCurrentDirectory()).excludePattern;
+    if (!pattern) return () => false;
+    const regex = internals.getRegexFromPattern(pattern, useCase);
+    return (folder: string): boolean => {
+      const posix = folder.split(path.sep).join('/');
+      return regex.test(`${posix}/zz`) && regex.test(`${posix}/zz/zz`);
+    };
   };
   return {
     useCaseSensitiveFileNames: ts.sys.useCaseSensitiveFileNames,
@@ -3742,9 +3802,17 @@ function tracedSystem(ts: TsModule): TracedSystem {
         return p;
       }
     },
+    // The include walk, answered by the compiler's own matcher over walkEntries. Its answer (a
+    // config's file list) is not what the analysis reads — only the parsed options and the
+    // config's diagnostics are — but what the matcher looked at is traced, so a matched file
+    // appearing is seen. A compiler without the matcher answers no files (its only effect is the
+    // "no inputs" diagnostic, which the readers ignore).
     readDirectory: (rootDir, extensions, excludes, includes, depth) => {
-      listWalk(rootDir, depth);
-      return ts.sys.readDirectory(rootDir, extensions, excludes, includes, depth);
+      if (!matchFiles) return [];
+      const root = path.resolve(rootDir);
+      const bases = [root, ...(includes ?? []).map((inc) => path.resolve(root, inc.split(/[*?]/)[0] || '.'))];
+      return matchFiles(rootDir, extensions, excludes, includes, ts.sys.useCaseSensitiveFileNames, ts.sys.getCurrentDirectory(), depth,
+        walkEntries(bases, excludedWhole(rootDir, excludes, includes)), (p) => ts.sys.realpath?.(p) ?? p);
     },
   };
 }
@@ -3760,11 +3828,11 @@ function checkerOptions(ts: TsModule, projectRoot: string): import('typescript')
   const configFile = path.join(projectRoot, 'tsconfig.json');
   if (isFile(configFile)) {
     try {
-      // Read through the traced system: the config, its extends chain and its include walk are inputs.
-      const sys = tracedSystem(ts);
-      const read = ts.readConfigFile(configFile, sys.readFile);
+      // Read through the traced system: the config and its extends chain are inputs, and so is
+      // what its include walk looks at (its outDir left out).
+      const read = ts.readConfigFile(configFile, tracedSystem(ts).readFile);
       if (!read.error && read.config) {
-        const parsed = ts.parseJsonConfigFileContent(read.config, sys, projectRoot, undefined, configFile);
+        const parsed = ts.parseJsonConfigFileContent(read.config, tracedSystem(ts, outDirOf(read.config, configFile)), projectRoot, undefined, configFile);
         options = { ...parsed.options };
       }
     } catch {
@@ -3827,12 +3895,11 @@ function decoratorMetadataApplies(ts: TsModule, file: string, projectRoot: strin
   if (cached !== undefined) return cached;
   let applies = true;
   try {
-    const sys = tracedSystem(ts);
-    const read = ts.readConfigFile(configFile, sys.readFile);
+    const read = ts.readConfigFile(configFile, tracedSystem(ts).readFile);
     if (!read.error && read.config) {
       const raw = read.config as { files?: unknown; include?: unknown; references?: unknown };
       const solutionStyle = Array.isArray(raw.references) && raw.files === undefined && raw.include === undefined;
-      const parsed = ts.parseJsonConfigFileContent(read.config, sys, path.dirname(configFile), undefined, configFile);
+      const parsed = ts.parseJsonConfigFileContent(read.config, tracedSystem(ts, outDirOf(read.config, configFile)), path.dirname(configFile), undefined, configFile);
       // A diagnostic about the config itself (an extends that is not found, a syntax error) leaves it unresolved; "no inputs found" (18003) is only the file list.
       const unresolved = parsed.errors.some((e) => e.code !== 18003);
       if (!solutionStyle && !unresolved) applies = parsed.options.emitDecoratorMetadata === true;
