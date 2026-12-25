@@ -36,6 +36,7 @@ import {
   resetRemoteDev,
   initializeRemoteProject,
   type RemoteTarget,
+  type RemoteLockAnswer,
 } from './adapters/remote.js';
 export type { RemoteTarget } from './adapters/remote.js';
 
@@ -374,7 +375,7 @@ export async function statusAttached(target: RemoteTarget, subsystem?: string): 
 }
 
 /** Freeze the ATTACHED project's tree, carrying an approval outcome back as such. */
-export async function lockAttached(target: RemoteTarget, agent?: string): Promise<string> {
+export async function lockAttached(target: RemoteTarget, agent?: string): Promise<RemoteLockAnswer> {
   // Step 1: forward to the remote adapter.
   return lockRemoteProject(target, agent);
 }

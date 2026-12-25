@@ -207,6 +207,14 @@ export function lockDialogState(
   return { moved, canConfirm: !running && !refreshing && shown !== undefined && shown === live };
 }
 
+/**
+ * The identity the lock dialog shows after the human's Show the new design: the live one only when its
+ * findings were read; a failed read keeps the old snapshot, so Confirm stays off (lockDialogState).
+ */
+export function adoptedIdentity(shown: string | undefined, live: string | undefined, findingsRead: boolean): string | undefined {
+  return findingsRead ? live : shown;
+}
+
 /** Whether a lock's printed output says it was refused because the design moved since the review shown. */
 export function lockStateMoved(output: readonly string[]): boolean {
   return output.some((line) => line.includes('REVIEW_STATE_MOVED'));

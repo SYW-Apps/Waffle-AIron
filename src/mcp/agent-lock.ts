@@ -3,7 +3,7 @@ import { files, processes } from '../io/index.js';
 import { getProjectRoot } from '../utils/fs.js';
 import { aiPathsAt } from '../config/paths.js';
 import { approvalRecord } from './adapters/core.js';
-import { lockRatified } from '../models/lock.js';
+import { lockRatified, parseLockRun } from '../models/lock.js';
 import type { ApproverIdentity } from '../models/lock.js';
 
 // ---------------------------------------------------------------------------
@@ -19,14 +19,6 @@ import type { ApproverIdentity } from '../models/lock.js';
  */
 export type AgentLockOutcome = 'written' | 'current' | 'nothing_to_approve' | 'not_approved' | 'hosted' | 'refused';
 
-/** The routing line a lock run with --via prints before it acts (cli_runner.runLock step 1). */
-const ROUTE = /^wairon:lock-route (local|hosted)(?: project=(\S+) url=(\S+))?\s*$/m;
-
-/** Where the run said it went, and its output without the routing line. */
-function routed(text: string): { hosted: boolean; output: string } {
-  const m = ROUTE.exec(text);
-  return { hosted: m?.[1] === 'hosted', output: text.replace(/^wairon:lock-route [^\n]*\n?/gm, '').trim() };
-}
 
 /** What sdd_lock answers (agent_lock_result). */
 export interface AgentLockResult {
@@ -44,6 +36,12 @@ export interface AgentLockResult {
   output: string;
   /** Whether a local run changed .wai/inputs.lock.yaml (owed pins or packs recorded): commit it, even beside current. */
   inputsRefreshed: boolean;
+  /** A routed run that locked: the identity the instance certified (`<algorithm>:<digest>`), as the instance answered it. */
+  certified?: string;
+  /** A routed run that locked: whether the instance certified the design of this checkout's tree as it stands. */
+  matchesLocal?: boolean;
+  /** A routed run that locked: whether the instance kept the record it already held. */
+  kept?: boolean;
 }
 
 /** A program and its leading arguments: how this process spells a call of its own CLI. */
@@ -143,15 +141,30 @@ export function runAgentLock(
   try {
     output = run(invocation.command, args, root, invocation.env);
   } catch (e) {
-    const failed = routed(stripAnsi(failureOutput(e)));
-    // A local run refused while the caller found the design unapproved refused for that, before writing anything.
-    if (!failed.hosted && options.unapproved) {
-      return { locked: false, outcome: 'not_approved', ...none, missing: options.unapproved, output: failed.output, inputsRefreshed: inputsText(root) !== inputsBefore };
+    const failed = parseLockRun(stripAnsi(failureOutput(e)));
+    const hosted = failed.report?.route === 'hosted';
+    // The run's own refusal kind, never a guess: not_approved only when the run said that is why it refused.
+    if (!hosted && failed.report?.refusal === 'not_approved') {
+      return { locked: false, outcome: 'not_approved', ...none, missing: options.unapproved ?? [], output: failed.output, inputsRefreshed: inputsText(root) !== inputsBefore };
     }
-    return { locked: false, outcome: 'refused', ...none, output: failed.output, inputsRefreshed: !failed.hosted && inputsText(root) !== inputsBefore };
+    return { locked: false, outcome: 'refused', ...none, output: failed.output, inputsRefreshed: !hosted && inputsText(root) !== inputsBefore };
   }
-  const ran = routed(stripAnsi(output));
-  if (ran.hosted) return { locked: true, outcome: 'hosted', ...none, output: ran.output, inputsRefreshed: false };
+  const ran = parseLockRun(stripAnsi(output));
+  if (ran.report?.route === 'hosted') {
+    // Every field from the instance's own answer, and whether it certified this checkout's design.
+    const r = ran.report;
+    return {
+      locked: r.certified !== undefined,
+      outcome: r.certified !== undefined ? 'hosted' : 'refused',
+      approver: r.approver ?? null,
+      ratified: r.ratified === true,
+      missing: [],
+      output: ran.output,
+      inputsRefreshed: false,
+      ...(r.certified !== undefined ? { certified: r.certified, kept: r.kept === true } : {}),
+      ...(r.certified !== undefined && options.identity !== undefined ? { matchesLocal: r.certified === options.identity } : {}),
+    };
+  }
   const inputsRefreshed = inputsText(root) !== inputsBefore;
   const record = approvalRecord(root);
   if (!record) {

@@ -690,7 +690,7 @@ export async function dispatchProjectLifecycleTool(
         {
           const waited = Number(args.timeoutSeconds ?? 300);
           const ready = await readiness(cfg, credential, projectId, undefined, waited);
-          value = waitEndedUnready(ready, waited) ? { ...ready, next: HOSTED_WAIT_ENDED } : ready;
+          value = waitEndedUnready(ready, waited) ? { ...ready, next: cfg.devMode === true ? DEV_WAIT_ENDED : HOSTED_WAIT_ENDED } : ready;
         }
         break;
       case 'sdd_host_await_approval':
@@ -909,6 +909,11 @@ export async function dispatchProjectLifecycleTool(
  */
 const HOSTED_WAIT_ENDED = 'Not approved yet: the wait ended unapproved, which is a normal outcome — it is bounded (at most 300 seconds on a hosted project) so this session is never stuck. '
   + "Now make sure the human has your summary — what changed and what to look at — and that an approver approves it on the project's review page (`missing` names each piece still owed), then end your turn. "
+  + 'When they say it is approved, call sdd_lock. To keep waiting while they review, call sdd_await_review again.';
+
+/** The same answer on the local development server, in its local wording: the human approves on the dev page or with `wairon review approve`. */
+const DEV_WAIT_ENDED = 'Not approved yet: the wait ended unapproved, which is a normal outcome — it is bounded (at most 300 seconds) so this session is never stuck. '
+  + 'Now make sure the human has your summary — what changed and what to look at — and that they approve it on the dev page or with `wairon review approve` (`missing` names each piece still owed), then end your turn. '
   + 'When they say it is approved, call sdd_lock. To keep waiting while they review, call sdd_await_review again.';
 
 /** Whether a hosted wait ran (a timeout above 0) and ended unready, other than on a stopped review series (answered at once: the human decides). */

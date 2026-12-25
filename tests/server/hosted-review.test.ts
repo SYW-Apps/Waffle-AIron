@@ -385,3 +385,47 @@ describe('Approve and Lock bound to the review shown (R1)', () => {
     expect(lockProject(cfg, decider, PROJECT, undefined, null).status).toBe('completed');
   });
 });
+
+describe('the hosted lock keeps the local lock\'s invariants (R1.7)', () => {
+  const recordOf = (): { lockedBy: { id: string; source: string }; lockedVia?: string; lockedAt: string } =>
+    JSON.parse(fs.readFileSync(path.join(existingProjectRoot(dataDir, PROJECT)!, '.wai', 'lock.json'), 'utf8'));
+
+  it('an agent never lowers a ratified record of the same design: under approver agent it is kept', () => {
+    const decider = person('u-decider', ['project:read', 'approval:decide']);
+    // A human's own lock: ratified.
+    lockProject(cfg, decider, PROJECT);
+    const ratified = recordOf();
+    expect(ratified.lockedBy.source).not.toBe('agent');
+    configureProject(cfg, MASTER, PROJECT, { approver: 'agent' });
+    // The human's own lock is their approval of this design, so the agent's run names the human, never itself.
+    const outcome = lockProject(cfg, decider, PROJECT, 'claude-code');
+    expect(outcome.lock?.lockedBy.id).toBe(ratified.lockedBy.id);
+    expect(recordOf().lockedBy.source).not.toBe('agent');
+  });
+
+  it('a record that already certifies the design stands as its own approval: kept as it is while the settings ask for more', async () => {
+    const decider = person('u-decider', ['project:read', 'approval:decide']);
+    lockProject(cfg, decider, PROJECT);
+    const ratified = recordOf();
+    // The settings now ask for an agent review nobody recorded: not ready, yet the record certifies this design.
+    configureProject(cfg, MASTER, PROJECT, { agentReview: true });
+    const outcome = lockProject(cfg, decider, PROJECT, 'claude-code');
+    expect(outcome.kept).toBe(true);
+    expect(outcome.lock?.lockedBy.id).toBe(ratified.lockedBy.id);
+    expect(recordOf()).toEqual(ratified);
+  });
+
+  it('a human\'s approval of exactly this design names the human, whatever the approver setting', () => {
+    const decider = person('u-decider', ['project:read', 'approval:decide']);
+    configureProject(cfg, MASTER, PROJECT, { approver: 'agent' });
+    // An agent's unratified lock first.
+    lockProject(cfg, decider, PROJECT, 'claude-code');
+    expect(recordOf().lockedBy.source).toBe('agent');
+    // Then a human approves exactly this design, and the agent carries it out: the ratifying record.
+    approveDesign(cfg, decider, PROJECT, shownIdentity(cfg, PROJECT));
+    const outcome = lockProject(cfg, decider, PROJECT, 'claude-code');
+    expect(outcome.kept).toBeUndefined();
+    expect(recordOf().lockedBy.source).not.toBe('agent');
+    expect(recordOf().lockedVia).toBe('claude-code');
+  });
+});

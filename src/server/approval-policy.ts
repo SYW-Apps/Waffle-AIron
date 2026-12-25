@@ -6,6 +6,8 @@ import { authenticateCredential } from './auth.js';
 import { authorize } from './authorization.js';
 import { appendAuditEvent, effectiveAuditPolicy } from './audit.js';
 import { UnauthenticatedError, ForbiddenError } from './errors.js';
+import { existingProjectRoot } from './projects.js';
+import * as hostCore from './adapters/core.js';
 import type { ApprovalApprover, ApprovalSettings, ApprovalSettingsOverride } from '../core/approval-settings.js';
 import type { FindingSeverity } from '../core/reviews.js';
 import type { AuditEvent, HostConfig, Principal, PrincipalSubject } from './types.js';
@@ -322,9 +324,15 @@ function fieldsOf(change: ApprovalSettingsOverride | HostedApprovalDefault): str
  * callers authorize first; nothing here authenticates. Read fresh on every call.
  */
 export function settings(cfg: HostConfig, projectId: string): ApprovalSettings {
-  // Step 1: the stored policy, fresh; an absent file is the empty policy.
+  // Steps 1-4: the local development server serves one checkout: its settings are the project's own,
+  // the ones `wairon approval` and the dev page set for it, never the dev instance's default policy.
+  if (cfg.devMode === true) {
+    const root = existingProjectRoot(cfg.dataDir, projectId);
+    if (root) return hostCore.approvalSettings(root);
+  }
+  // Step 5: the stored policy, fresh; an absent file is the empty policy.
   const policy = new ApprovalPolicyStore(cfg.dataDir).load();
-  // Steps 2-3: resolved per field.
+  // Steps 6-7: resolved per field.
   return resolveApprovalSettings(projectId, policy);
 }
 
@@ -340,8 +348,8 @@ export function settingsFor(cfg: HostConfig, credential: string | null, projectI
   if (authorize(cfg.dataDir, principal, 'project:read', 'project', projectId).value !== 'yes') {
     throw new ForbiddenError('reading the approval settings requires project:read over the project');
   }
-  // Steps 5-7.
-  return resolveApprovalSettings(projectId, new ApprovalPolicyStore(cfg.dataDir).load());
+  // Steps 5-6: the settings in force, as settings answers them (the checkout's own on the local development server).
+  return settings(cfg, projectId);
 }
 
 /** The project's override after a change: dropped first on reset, then the fields the change states merged in. */

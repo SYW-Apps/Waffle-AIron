@@ -668,3 +668,67 @@ export function seriesStoppedOnChanges(readiness: LockReadiness): boolean {
   return !readiness.ready && readiness.series?.stopped !== undefined
     && readiness.lastAgentReview !== undefined && readiness.lastAgentReview.verdict !== 'approved';
 }
+
+/**
+ * lock_run_report — what an agent's lock run (`wairon lock --via`) says about itself, as machine
+ * lines on its stdout, so sdd_lock judges the run by what it did and never re-decides it: where it
+ * routed (before it acts), the refusal kind when it refused for want of an approval, and, for a
+ * routed run, what the instance recorded. One line per report, `wairon:lock-run <json>`; a run's
+ * reports merge in order.
+ */
+/** lock_route — where a lock run went: this checkout's own tree, or the hosted project it is bound to. */
+export type LockRoute = 'local' | 'hosted';
+
+/** lock_refusal_kind — the refusal of a lock run its caller tells apart from every other refusal. */
+export type LockRefusalKind = 'not_approved';
+
+/** lock_run_parse — a lock run's output read back: its merged report and the rest of what it printed. */
+export interface LockRunParse {
+  report: LockRunReport | null;
+  output: string;
+}
+
+export interface LockRunReport {
+  /** Where the run went: this checkout's tree, or the hosted project it is bound to. */
+  route: LockRoute;
+  /** A routed run: the hosted project and its instance. */
+  project?: string;
+  url?: string;
+  /** A refusal the caller tells apart: not_approved (an agent's lock the settings do not allow, refused before anything is written). */
+  refusal?: LockRefusalKind;
+  /** A routed run that locked: the identity the instance certified (`<algorithm>:<digest>`), its approver, whether a human stands behind it, and whether the record already on file was kept. */
+  certified?: string;
+  approver?: ApproverIdentity;
+  ratified?: boolean;
+  kept?: boolean;
+}
+
+/** The prefix of a lock_run_report line. */
+export const LOCK_RUN_LINE = 'wairon:lock-run';
+
+/** lock_run_report.render — the report as its one machine line (with its newline). Pure. */
+export function renderLockRun(report: LockRunReport): string {
+  return `${LOCK_RUN_LINE} ${JSON.stringify(report)}\n`;
+}
+
+/**
+ * lock_run_report.parse — the reports a run printed, merged in order (null when it printed none),
+ * and its output with those lines removed. A line that does not parse is left in the output. Pure.
+ */
+export function parseLockRun(text: string): LockRunParse {
+  let report: LockRunReport | null = null;
+  const kept: string[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    if (line.startsWith(`${LOCK_RUN_LINE} `)) {
+      try {
+        const part = JSON.parse(line.slice(LOCK_RUN_LINE.length + 1)) as LockRunReport;
+        report = { ...(report ?? {}), ...part };
+        continue;
+      } catch {
+        // Not a report after all: it stays in the output.
+      }
+    }
+    kept.push(line);
+  }
+  return { report, output: kept.join('\n').trim() };
+}

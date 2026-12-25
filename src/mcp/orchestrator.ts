@@ -54,7 +54,7 @@ export function onlyHumanMissing(readiness: LockReadiness): boolean {
 }
 
 // lock_readiness.stoppedOnChanges: the type's own rule, from its home in the models layer.
-import { seriesStoppedOnChanges } from '../models/lock.js';
+import { seriesStoppedOnChanges, shortIdentity } from '../models/lock.js';
 
 /**
  * The desktop notice for the human's next step: a stopped review series (why, and that the agent brings the
@@ -281,7 +281,7 @@ export function lockDesign(client: string, session: string, run?: LockRunner): C
       : answer.outcome === 'current'
         ? `Already locked${by}: .wai/lock.json already certified this design and was left as it was.${inputs || ' There is nothing to commit.'}`
         : answer.outcome === 'hosted'
-          ? 'Locked on the hosted project this checkout is attached to, as this agent\'s lock: the instance holds the record, so there is nothing to commit here.'
+          ? `${answer.kept ? 'Already locked' : 'Locked'} on the hosted project this checkout is attached to${by}: the instance certified ${answer.certified ? shortIdentity(answer.certified) : 'a design'}${answer.matchesLocal === false ? ', which is NOT the design of this checkout\'s tree as it stands: pull the hosted tree, or push this one, before you implement against it' : answer.matchesLocal === true ? ', the design of this checkout\'s tree as it stands' : ''}. The instance holds the record, so there is nothing to commit here.`
           : answer.outcome === 'nothing_to_approve'
             ? 'Not locked: there is nothing to approve yet (the tree holds the L0 and nothing below it). No record exists and none was written: add the design first.'
             : answer.outcome === 'not_approved'

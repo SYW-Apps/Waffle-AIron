@@ -1649,8 +1649,10 @@ export interface ProjectActionOutcome {
   summary: string;
   /** The pending approval request — only when status is 'pending-approval'. */
   approval?: ApprovalRequest;
-  /** The lock record, present when a project:lock completed. */
+  /** The lock record, present when a project:lock completed: the one written, or the one kept. */
   lock?: LockRecord;
+  /** A project:lock that kept the record on file: it already certified the design (nothing was written). */
+  kept?: boolean;
   /** A project:init executed in this call only: the created record with the
    *  impacts of every pack and of the governing-profile step the init applied. */
   creation?: GovernedProjectCreation;

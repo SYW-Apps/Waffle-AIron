@@ -33,6 +33,7 @@ import {
   lockBody,
   lockStateMoved,
   lockDialogState,
+  adoptedIdentity,
   memberName,
   membersToLock,
   memberReason,
@@ -738,10 +739,16 @@ export function LockModal(props: {
     setRefreshing(true);
     setFailure(null);
     try {
+      // The new identity is adopted only once its findings were read: a failed read keeps the old
+      // snapshot (Confirm stays off) and says why.
+      await devFindings();
       await findings.reload();
-      setShown(next);
+      setShown(adoptedIdentity(shown, next, true));
       setResult(null);
       setPhase('confirm');
+    } catch (e) {
+      setShown(adoptedIdentity(shown, next, false));
+      setFailure(`The new design's findings could not be read, so nothing changed and Confirm stays off: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setRefreshing(false);
     }
@@ -787,6 +794,7 @@ export function LockModal(props: {
       }
     >
       <div className="stack-lg">
+        {phase === 'confirm' && failure && <ErrorNote>{failure}</ErrorNote>}
         {(dialog.moved || (shown === undefined && props.stateId !== undefined)) && phase !== 'running' && (
           <div className="row-actions">
             <p className="hint review-blocked">The design changed: review the new findings before you lock. Confirm stays off until you do.</p>
