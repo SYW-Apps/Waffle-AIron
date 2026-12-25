@@ -1,5 +1,5 @@
 import { files as ioFiles } from '../io/index.js';
-import { ownEntry } from '../models/code-model.js';
+import { ownGet } from '../utils/own.js';
 import * as path from 'path';
 import { createRequire } from 'module';
 import { readRust } from './rust-reader.js';
@@ -7083,7 +7083,7 @@ function foldPythonRoutes(files: SourceFileFacts[], routing: Map<string, PythonD
     const key = `${file}#${name}`;
     if (visited.has(key)) return undefined;
     visited.add(key);
-    const binding = ownEntry(byPath.get(file)?.importBindings, name);
+    const binding = ownGet(byPath.get(file)?.importBindings, name);
     if (!binding) return routing.get(file)?.has(name) ? { file, name } : undefined;
     if (binding.namespace) return undefined;
     const target = resolveImport(file, binding.from, known);
@@ -7093,7 +7093,7 @@ function foldPythonRoutes(files: SourceFileFacts[], routing: Map<string, PythonD
   const resolveRef = (file: string, ref: string): { file: string; name: string } | undefined => {
     const facts = byPath.get(file);
     const [head, attr] = ref.split('.');
-    const binding = ownEntry(facts?.importBindings, head);
+    const binding = ownGet(facts?.importBindings, head);
     if (attr !== undefined) {
       if (!binding?.namespace) return undefined;
       const target = resolveImport(file, binding.from, known);
@@ -7107,7 +7107,7 @@ function foldPythonRoutes(files: SourceFileFacts[], routing: Map<string, PythonD
   const joinedUnread = new Set<string>();
   for (const [file, routers] of routing) {
     for (const [name, router] of routers) {
-      const binding = ownEntry(byPath.get(file)?.importBindings, name);
+      const binding = ownGet(byPath.get(file)?.importBindings, name);
       if (!binding || binding.namespace) continue;
       const home = resolveRef(file, name);
       if (!home || home.file === file) continue;

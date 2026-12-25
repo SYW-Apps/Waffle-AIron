@@ -1,5 +1,5 @@
 import { defaultConformanceTier, importBindingOf, pathKey, resolveImport, routerLinkage, siblingIndex, type ClassMemberFact, type FunctionBodyFact, type ResolvedCallFact, type SourceFileFacts } from '../../../models/index.js';
-import { ownEntry } from '../../../models/code-model.js';
+import { ownGet } from '../../../utils/own.js';
 import { RuleContext, SddRule } from '../types.js';
 import { declaringShapeNames } from '../read-model.js';
 import { codeNamesAt, contractMethodsByCodeName, implementationTargetLanguage, methodAnchorAt, siblingsIn } from '../read-model.js';
@@ -693,7 +693,7 @@ export const exportConformanceRule: SddRule = {
         const named = new Set(contractMethodsByCodeName(ctx, component.id).keys());
         for (const impl of impls) for (const method of impl.methods ?? []) { named.add(method.name); if (method.symbol) named.add(method.symbol); }
         for (const shapeName of [...declaringShapeNames(facts, named, component)].sort()) {
-          const shape = ownEntry(facts.typeShapes, shapeName);
+          const shape = ownGet(facts.typeShapes, shapeName);
           if (!shape?.signatures) continue;
           for (const member of Object.keys(shape.signatures)) {
             if (named.has(member) || member.startsWith('_') || IMPOSED_MEMBERS.has(member)) continue;

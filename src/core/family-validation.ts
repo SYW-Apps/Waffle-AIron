@@ -1598,7 +1598,7 @@ function keyDeviations(label: string, packValues: Record<string, unknown> | unde
   const out: { setting: string; pack: unknown; member: unknown }[] = [];
   for (const [key, value] of Object.entries(packValues ?? {})) {
     if (value === undefined || key === 'stereotypes') continue;
-    const mine = memberValues?.[key];
+    const mine = ownGet(memberValues, key);
     if (mine !== undefined && JSON.stringify(mine) !== JSON.stringify(value)) out.push({ setting: `${label}.${key}`, pack: value, member: mine });
   }
   return out;

@@ -1,4 +1,5 @@
 import * as path from 'path';
+import { ownGet } from '../../utils/own.js';
 import {
   scanAllSpecs,
   projectFamily,
@@ -11,7 +12,7 @@ import { find } from './spec-search.js';
 import { findTestsReferencing } from '../source-analysis.js';
 import { buildCodeIndex, closedCallSites } from '../rules/read-model.js';
 import { getProjectRoot } from '../../utils/fs.js';
-import { callSitesOf, factsFor, ownEntry, languageOfSourcePath, pathKey, type CodeModel, type ResolvedCallFact, type SourceFileFacts } from '../../models/code-model.js';
+import { callSitesOf, factsFor, languageOfSourcePath, pathKey, type CodeModel, type ResolvedCallFact, type SourceFileFacts } from '../../models/code-model.js';
 import { methodCodeNames, siblingIndex, siblingNamesOf, type SiblingIndex } from '../../models/method-names.js';
 import { specIndexReferencesTo, specIndexMethodReferences, type SpecRef, type SpecReference } from '../../models/specs.js';
 import type { ResolvedExport } from '../../models/exports.js';
@@ -262,7 +263,7 @@ function importsFile(model: CodeModel, from: string, specifier: string, target: 
     const t = strip(pathKey(target));
     return bare === t || `${bare}/index` === t;
   }
-  const packaged = ownEntry(model.packages, specifier);
+  const packaged = ownGet(model.packages, specifier);
   return packaged !== undefined && pathKey(packaged) === pathKey(target);
 }
 
@@ -372,7 +373,7 @@ export function collect(target: string, includeText?: boolean): LookupReferences
     for (const use of usage.used) {
       if (!publicNames.has(use.publicName)) continue;
       if (subject.method && !use.members.includes(subject.method.name)) continue;
-      const specs = subject.method ? ownEntry(use.memberSpecs, subject.method.name) ?? use.specs : use.specs;
+      const specs = subject.method ? ownGet(use.memberSpecs, subject.method.name) ?? use.specs : use.specs;
       for (const spec of specs ?? [undefined]) {
         references.push({
           kind: 'export-use', evidence: 'declared', agreement: 'unjudged',

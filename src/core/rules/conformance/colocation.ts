@@ -1,4 +1,5 @@
-import { methodSourceFile, ownEntry, pathKey, type ComponentSpec, type ImplementationSpec } from '../../../models/index.js';
+import { methodSourceFile, pathKey, type ComponentSpec, type ImplementationSpec } from '../../../models/index.js';
+import { ownGet } from '../../../utils/own.js';
 import { RuleContext, SddRule } from '../types.js';
 import { implementationTargetLanguage, methodAnchorAt, siblingsIn } from '../read-model.js';
 
@@ -89,10 +90,10 @@ export const colocationRule: SddRule = {
           if (!file || pathKey(file) !== path) continue;
           // The function under the method's code names (naming_rule_config.methodCodeNames in this file's language).
           const name = methodAnchorAt(code, path, method.name, method.symbol, implementationTargetLanguage(ctx, impl), siblingsIn(ctx, { contract: impl.contract }, method.name, impl));
-          const statements = ownEntry(facts.functionStatements, name) ?? 0;
+          const statements = ownGet(facts.functionStatements, name) ?? 0;
           // A method with no body in the file (a barrel's re-export carries the complexity of the
           // body it republishes, never a statement) reads as zero on both counts.
-          const complexity = statements > 0 ? ownEntry(facts.functionComplexity, name) ?? 0 : 0;
+          const complexity = statements > 0 ? ownGet(facts.functionComplexity, name) ?? 0 : 0;
           entry.methods.push({ name: method.name, anchor: name, complexity, statements });
           entry.statements += statements;
         }
@@ -111,7 +112,7 @@ export const colocationRule: SddRule = {
         }
       }
       const unsettled = (anchor: string): boolean =>
-        (claimedBy.get(anchor)?.size ?? 0) > 1 || (ownEntry(facts.functionBodies, anchor)?.length ?? 0) > 1;
+        (claimedBy.get(anchor)?.size ?? 0) > 1 || (ownGet(facts.functionBodies, anchor)?.length ?? 0) > 1;
       const withBodies = [...modules.values()].filter(m => m.statements > 0);
 
       // Step 4: fewer than two modules with bodies is no colocation.

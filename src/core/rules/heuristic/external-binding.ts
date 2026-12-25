@@ -1,5 +1,5 @@
 import { SddRule, type RuleContext } from '../types.js';
-import { ownEntry } from '../../../models/code-model.js';
+import { ownGet } from '../../../utils/own.js';
 import { externalSystemPackages, implementationReaches, isRuntimeSystem, readReach, methodSourceFile, pathKey, type CallSiteFact, type ImplementationSpec, type SourceFileFacts } from '../../../models/index.js';
 
 /**
@@ -39,10 +39,10 @@ const leadingName = (type: string): string => type.split(/[.<\s]/)[0];
 function viaImport(site: CallSiteFact, facts: SourceFileFacts, locals: ReadonlySet<string>): boolean {
   const declared = (types: string[] | undefined): boolean => (types ?? []).some((t) => locals.has(leadingName(t)));
   if (!site.member) return locals.has(site.name);
-  if (site.via !== undefined) return locals.has(site.via) || declared(ownEntry(facts.localTypes, site.via));
+  if (site.via !== undefined) return locals.has(site.via) || declared(ownGet(facts.localTypes, site.via));
   if (site.constructed !== undefined) return locals.has(site.constructed);
-  if (site.field !== undefined) return declared(ownEntry(facts.fieldTypes, site.field));
-  if (site.receiverPath?.length) return declared(ownEntry(facts.localTypes, site.receiverPath[0]));
+  if (site.field !== undefined) return declared(ownGet(facts.fieldTypes, site.field));
+  if (site.receiverPath?.length) return declared(ownGet(facts.localTypes, site.receiverPath[0]));
   return false;
 }
 

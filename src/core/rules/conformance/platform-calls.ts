@@ -1,4 +1,5 @@
-import { callSitesOf, methodSourceFile, ownEntry, pathKey, type CallSiteFact, type ComponentSpec, type ImplementationSpec, type ImportBindingFact, type SourceFileFacts } from '../../../models/index.js';
+import { callSitesOf, methodSourceFile, pathKey, type CallSiteFact, type ComponentSpec, type ImplementationSpec, type ImportBindingFact, type SourceFileFacts } from '../../../models/index.js';
+import { ownGet } from '../../../utils/own.js';
 import { SddRule } from '../types.js';
 
 // ---------------------------------------------------------------------------
@@ -215,7 +216,7 @@ export const platformCallsRule: SddRule = {
         for (const line of lines) note(fn, CONSTRUCTION, 'time', line);
       }
       for (const fn of Object.keys(facts.functionCallSites)) {
-        const bodies = ownEntry(facts.functionBodies, fn);
+        const bodies = ownGet(facts.functionBodies, fn);
         const groups = bodies && bodies.length > 0
           ? bodies.map((b) => ({ sites: b.sites, own: b.importBindings }))
           : [{ sites: callSitesOf(facts, fn) ?? [], own: undefined }];

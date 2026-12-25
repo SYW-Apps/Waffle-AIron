@@ -1,5 +1,5 @@
 import { posix } from 'path';
-import { ownEntry } from '../../../models/code-model.js';
+import { ownGet } from '../../../utils/own.js';
 import {
   fieldTypesOf, implementationSourceFiles, importBindingOf, localTypesOf, methodSourceFile, pathKey, resolveImport,
   claimsContribution, claimsTechnologyRow, externalSystemPackages, implementationReaches, isRuntimeSystem, TECHNOLOGY_PACKAGES, type CallSiteFact, type ComponentSpec, type ImplementationSpec, type ResolvedCallFact,
@@ -604,7 +604,7 @@ export const dependencyConformanceRule: SddRule = {
       else if (site.via && !importBindingOf(facts, site.via)) typeNames = localTypesOf(facts, site.via);
       const out: Array<{ toPath: string; typeOnly: boolean; implementor?: boolean }> = [];
       for (const typeName of typeNames) {
-        const typeOnly = ownEntry(facts.typeOnlyBindings, typeName);
+        const typeOnly = ownGet(facts.typeOnlyBindings, typeName);
         const runtime = typeOnly === undefined ? importBindingOf(facts, typeName) : undefined;
         const specifier = typeOnly ?? (runtime && !runtime.namespace ? runtime.from : undefined);
         if (!specifier) continue;
