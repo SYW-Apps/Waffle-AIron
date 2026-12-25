@@ -3661,6 +3661,94 @@ function releaseParsedSources(): void {
   parsedSources.clear();
 }
 
+/**
+ * The file system the compiler reads through, routed through the files
+ * adapter: every file it reads or asks about (a tsconfig and each config its
+ * `extends` chain names, a package.json's exports, a type root, a lib file, a
+ * source file) and every folder it lists is noted in the open read traces with
+ * its identity when first looked at, as the adapter notes every read. A
+ * directory walk (a tsconfig's include patterns) is answered by the compiler's
+ * own matcher over folders this lists first through the adapter (dependency
+ * folders the compiler never walks left out), so a file appearing in one is
+ * seen. Text is decoded as the compiler decodes it (a UTF-8 byte order mark
+ * dropped, UTF-16 by its mark).
+ */
+interface TracedSystem {
+  useCaseSensitiveFileNames: boolean;
+  readFile(path: string): string | undefined;
+  fileExists(path: string): boolean;
+  directoryExists(path: string): boolean;
+  getDirectories(path: string): string[];
+  realpath(path: string): string;
+  readDirectory(rootDir: string, extensions?: readonly string[], excludes?: readonly string[], includes?: readonly string[], depth?: number): string[];
+}
+
+/** Folders the compiler's directory walk never enters unless a pattern names them: left out of the listing walk too. */
+const UNWALKED_FOLDERS = new Set(['node_modules', 'bower_components', 'jspm_packages', '.git']);
+
+function tracedSystem(ts: TsModule): TracedSystem {
+  const decode = (bytes: Buffer): string => {
+    if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
+      const swapped = Buffer.from(bytes.subarray(2));
+      for (let i = 0; i + 1 < swapped.length; i += 2) { const a = swapped[i]; swapped[i] = swapped[i + 1]; swapped[i + 1] = a; }
+      return swapped.toString('utf16le');
+    }
+    if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) return bytes.subarray(2).toString('utf16le');
+    if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) return bytes.subarray(3).toString('utf8');
+    return bytes.toString('utf8');
+  };
+  const stat = (p: string) => {
+    try {
+      return ioFiles.statOrNull(p);
+    } catch {
+      return undefined;
+    }
+  };
+  /** Each folder under a walk root, listed through the adapter, to the depth the walk takes. */
+  const listWalk = (dir: string, depth: number | undefined): void => {
+    let entries: ioFiles.DirEntry[];
+    try {
+      entries = ioFiles.listEntries(dir);
+    } catch {
+      return;
+    }
+    if (depth !== undefined && depth <= 0) return;
+    for (const e of entries) {
+      if (e.isDirectory() && !UNWALKED_FOLDERS.has(e.name)) listWalk(path.join(dir, e.name), depth === undefined ? undefined : depth - 1);
+    }
+  };
+  return {
+    useCaseSensitiveFileNames: ts.sys.useCaseSensitiveFileNames,
+    readFile: (p) => {
+      try {
+        return decode(ioFiles.readBytes(p));
+      } catch {
+        return undefined;
+      }
+    },
+    fileExists: (p) => stat(p)?.isFile() ?? false,
+    directoryExists: (p) => stat(p)?.isDirectory() ?? false,
+    getDirectories: (p) => {
+      try {
+        return ioFiles.listEntries(p).filter((e) => e.isDirectory()).map((e) => e.name);
+      } catch {
+        return [];
+      }
+    },
+    realpath: (p) => {
+      try {
+        return ioFiles.realPath(p);
+      } catch {
+        return p;
+      }
+    },
+    readDirectory: (rootDir, extensions, excludes, includes, depth) => {
+      listWalk(rootDir, depth);
+      return ts.sys.readDirectory(rootDir, extensions, excludes, includes, depth);
+    },
+  };
+}
+
 /** The compiler options the program is built under: the project's tsconfig module resolution, with emit, ambient types and the DOM library left out. */
 function checkerOptions(ts: TsModule, projectRoot: string): import('typescript').CompilerOptions {
   let options: import('typescript').CompilerOptions = {
@@ -3672,9 +3760,11 @@ function checkerOptions(ts: TsModule, projectRoot: string): import('typescript')
   const configFile = path.join(projectRoot, 'tsconfig.json');
   if (isFile(configFile)) {
     try {
-      const read = ts.readConfigFile(configFile, ts.sys.readFile);
+      // Read through the traced system: the config, its extends chain and its include walk are inputs.
+      const sys = tracedSystem(ts);
+      const read = ts.readConfigFile(configFile, sys.readFile);
       if (!read.error && read.config) {
-        const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, projectRoot, undefined, configFile);
+        const parsed = ts.parseJsonConfigFileContent(read.config, sys, projectRoot, undefined, configFile);
         options = { ...parsed.options };
       }
     } catch {
@@ -3699,8 +3789,14 @@ function checkerOptions(ts: TsModule, projectRoot: string): import('typescript')
   };
 }
 
-/** The answer for one tsconfig.json, by its path: its identity when read (inode, size, modification and change times) and whether metadata applies. */
-const decoratorMetadataByConfig = new Map<string, { identity: string; applies: boolean }>();
+/**
+ * The answer for one tsconfig.json within ONE build, by its path: whether
+ * metadata applies. Emptied at the start of every build, so each build reads
+ * every config and its `extends` chain again through the traced system, and a
+ * read trace open over the build sees them: a base config's edit is never
+ * answered from an earlier build.
+ */
+const decoratorMetadataByConfig = new Map<string, boolean>();
 
 /**
  * Whether decorator metadata (`emitDecoratorMetadata`) applies to a file
@@ -3710,7 +3806,8 @@ const decoratorMetadataByConfig = new Map<string, { identity: string; applies: b
  * only if the resolved option is true. No tsconfig, one that cannot be parsed
  * or whose `extends` cannot be resolved, or a solution-style one (references,
  * and no files/include of its own) keeps it ON: the rule is only relaxed by a
- * project that visibly turns it off. Remembered per config path and mtime.
+ * project that visibly turns it off. Remembered per config path for the
+ * build only.
  */
 function decoratorMetadataApplies(ts: TsModule, file: string, projectRoot: string): boolean {
   const root = path.resolve(projectRoot);
@@ -3726,27 +3823,16 @@ function decoratorMetadataApplies(ts: TsModule, file: string, projectRoot: strin
     dir = up;
   }
   if (configFile === null) return true;
-  // The configuration's identity before it is read: what the held answer is kept under, and it is kept
-  // only when the file still has that identity after the read (an edit, or one undone, moves it).
-  const identityOf = (): string | null => {
-    try {
-      const s = ioFiles.stat(configFile);
-      return `${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`;
-    } catch {
-      return null;
-    }
-  };
-  const identity = identityOf();
-  if (identity === null) return true;
   const cached = decoratorMetadataByConfig.get(configFile);
-  if (cached && cached.identity === identity) return cached.applies;
+  if (cached !== undefined) return cached;
   let applies = true;
   try {
-    const read = ts.readConfigFile(configFile, ts.sys.readFile);
+    const sys = tracedSystem(ts);
+    const read = ts.readConfigFile(configFile, sys.readFile);
     if (!read.error && read.config) {
       const raw = read.config as { files?: unknown; include?: unknown; references?: unknown };
       const solutionStyle = Array.isArray(raw.references) && raw.files === undefined && raw.include === undefined;
-      const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, path.dirname(configFile), undefined, configFile);
+      const parsed = ts.parseJsonConfigFileContent(read.config, sys, path.dirname(configFile), undefined, configFile);
       // A diagnostic about the config itself (an extends that is not found, a syntax error) leaves it unresolved; "no inputs found" (18003) is only the file list.
       const unresolved = parsed.errors.some((e) => e.code !== 18003);
       if (!solutionStyle && !unresolved) applies = parsed.options.emitDecoratorMetadata === true;
@@ -3754,7 +3840,7 @@ function decoratorMetadataApplies(ts: TsModule, file: string, projectRoot: strin
   } catch {
     applies = true;
   }
-  if (identityOf() === identity) decoratorMetadataByConfig.set(configFile, { identity, applies });
+  decoratorMetadataByConfig.set(configFile, applies);
   return applies;
 }
 
@@ -3783,6 +3869,14 @@ function resolveCalls(
   const options = checkerOptions(ts, projectRoot);
   const settings = JSON.stringify(options);
   const host = ts.createCompilerHost(options, true);
+  // Every read the compiler makes (sources, lib files, package.json exports, type roots, module
+  // resolution's probes) goes through the traced system.
+  const sys = tracedSystem(ts);
+  host.readFile = sys.readFile;
+  host.fileExists = sys.fileExists;
+  host.directoryExists = sys.directoryExists;
+  host.getDirectories = sys.getDirectories;
+  host.realpath = sys.realpath;
   const readSource = host.getSourceFile.bind(host);
   host.getSourceFile = (fileName, languageVersionOrOptions, onError, shouldCreate) => {
     const text = host.readFile(fileName);
@@ -5100,6 +5194,8 @@ export function buildCodeModel(
   exclude: readonly string[] = [],
 ): CodeModel {
   const { rootFiles, declaredPaths, claimed } = sourceFileSet(implementations, types, projectRoot, sourceRoots, exclude);
+  // Each build reads every tsconfig (and what it extends) again, under the build's read trace.
+  decoratorMetadataByConfig.clear();
   const files: SourceFileFacts[] = [];
   const seen = new Set<string>();
   const exactCache = new Map<string, ExactFacts | null>();
