@@ -68,9 +68,9 @@ export function runShell(commandLine: string, options: RunOptions = {}): string 
  * once, and `input` is written to it and then it is ended.
  */
 export function runAsync(command: string, args: readonly string[], options: RunOptions = {}): Promise<string> {
-  const { stdio, input, ...rest } = childOptions(options);
+  const { stdio, input, cwd, env, timeout, windowsHide } = childOptions(options);
   return new Promise((resolve, reject) => {
-    const child = execFile(command, args, { maxBuffer: OUTPUT_LIMIT, ...rest, encoding: 'utf8' }, (error, stdout, stderr) => {
+    const child = execFile(command, args, { cwd, env, timeout, windowsHide, maxBuffer: OUTPUT_LIMIT, encoding: 'utf8' }, (error, stdout, stderr) => {
       if (error) {
         reject(Object.assign(error, { stdout, stderr }));
         return;
