@@ -41,7 +41,7 @@ methods:
       uncommitted changes do not matter here, because the answer is provenance and the content
       digest is what a verdict compares.
     calls:
-      - git_head_adapter.historyState
+      - git_head_adapter.readHistoryState
       - process_adapter.run
   - name: repositoryRoot
     narrative: []
@@ -58,7 +58,7 @@ methods:
       --is-shallow-repository` answers true: that commit is the shallow clone's cut, not the file's
       last change.
     calls:
-      - git_head_adapter.historyState
+      - git_head_adapter.readHistoryState
       - process_adapter.run
   - name: commitOf
     narrative: []
@@ -66,7 +66,7 @@ methods:
       Run `git rev-parse --verify --quiet <ref>^{commit}` in the directory and answer the trimmed
       commit, or none when the ref names no commit or git fails.
     calls:
-      - git_head_adapter.historyState
+      - git_head_adapter.readHistoryState
       - process_adapter.run
   - name: commitTime
     narrative: []
@@ -75,7 +75,7 @@ methods:
       answer the parsed committer time, or none when the commit is unknown or git fails (no work
       tree, no git).
     calls:
-      - git_head_adapter.historyState
+      - git_head_adapter.readHistoryState
       - process_adapter.run
   - name: fileAt
     narrative: []
@@ -85,7 +85,7 @@ methods:
       prompting for credentials, and answer its stdout, or none when git fails (the commit does not
       hold the path, no work tree, no git).
     calls:
-      - git_head_adapter.historyState
+      - git_head_adapter.readHistoryState
       - process_adapter.run
   - name: isShallow
     narrative: []
@@ -93,7 +93,7 @@ methods:
       Run `git rev-parse --is-shallow-repository` in the directory, never prompting for credentials,
       and answer whether it printed true; false when git fails (no work tree, no git).
     calls:
-      - git_head_adapter.historyState
+      - git_head_adapter.readHistoryState
       - process_adapter.run
   - name: mirror
     narrative:

@@ -25,20 +25,23 @@ methods:
         type: string
         description: The checkout's folder (a project root)
     effect: io
-  - name: historyState
+  - name: readHistoryState
     description: >-
-      What a read of the history of the checkout at this folder depends on, read through the files
+      Read what a read of the history of the checkout at this folder depends on, through the files
       adapter so an open read trace notes each file: the git folder found from the folder, its HEAD,
       the shared folder's packed refs and shallow cut, and every file under its refs. Commits never
       change, so a history read (a log, a file at a commit, a ref's commit) answers the same while
-      these do. None when the folder is in no git checkout.
-    signature: 'historyState(root: string): string?'
-    returns: string?
+      these do. Answers nothing: it is called for what a trace notes; a folder in no git checkout
+      reads nothing.
+    signature: 'readHistoryState(root: string): void'
+    returns: void
     params:
       - name: root
         type: string
         description: A folder inside the checkout (a project root)
     effect: io
+    previousNames:
+      - igit_head_adapter.historyState
 status: complete
 createdAt: '2026-11-10T18:57:12.881Z'
-updatedAt: '2026-12-24T19:37:44.169Z'
+updatedAt: '2026-12-25T00:37:06.994Z'
