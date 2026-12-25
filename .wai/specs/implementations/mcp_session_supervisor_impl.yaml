@@ -325,8 +325,8 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Take this process's stdio as the session's transport, primed with the journal's
-          initialization
+          Take this process's stdio as the session's transport, primed with the journal's initialize
+          request, initialized notification and pending client bytes, delivered before any new frame
         type: call
         targetComponent: shared_server_adapter
         targetMethod: resumeHere
@@ -362,4 +362,4 @@ methods:
         outcome: connected
 status: complete
 createdAt: '2026-12-25T19:32:50.344Z'
-updatedAt: '2026-12-25T21:36:48.232Z'
+updatedAt: '2026-12-25T21:51:06.376Z'

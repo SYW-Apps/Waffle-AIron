@@ -65,21 +65,23 @@ methods:
       id; a lock older than startBound plus a 5 s margin is abandoned and taken over, and one whose
       process is no longer alive (process.kill(pid, 0)) is taken over sooner), remove this
       endpoint's start-failure file of an earlier attempt, start this same build detached through
-      the dispatcher this relay was started through (node with dist/cli/index.js, or the packaged
-      executable) with the hidden `mcp shared` command, no V8 flag on its command line, and this
-      process's environment plus NODE_OPTIONS extended with --max-old-space-size=<n> (n a quarter of
-      the machine's memory, at least 4096 and at most 8192 MB), WAIRON_SHARED_HEAP_MB=<n> and
-      WAIRON_SHARED_ATTEMPT=<attempt id>; then wait up to startBound for the endpoint to accept. The
-      node build takes the limit through NODE_OPTIONS; the packaged executable's node is built
-      without NODE_OPTIONS support, so there the shared wairon runs at V8's default heap limit (a
-      known limit; building the limit in with pkg --options is a follow-up). A relay that finds the
-      lock held waits under the holder's attempt id; when the holder's process dies before the
-      endpoint accepts, the waiting relay goes back to the lock and takes it over, starting the
-      shared wairon itself. Answers none once the endpoint accepts, else why it did not: the run
-      folder is not this user's alone, the shared wairon's bind failed for a reason other than the
-      address being in use (read from the start-failure file of the attempt waited on, answered at
-      once without waiting out the bound; a file of another attempt is ignored, and a waiting relay
-      never deletes it), or the bound passed. Never throws.
+      the dispatcher this relay was started through (node with dist/cli/index.js; node with this
+      process's execArgv, the tsx loader flags, and src/cli/index.ts when the dispatcher is a
+      TypeScript file run from source, as readBuildFingerprint already carries them, so shared mode
+      run from source shares; or the packaged executable) with the hidden `mcp shared` command, no
+      V8 flag on its command line, and this process's environment plus NODE_OPTIONS extended with
+      --max-old-space-size=<n> (n a quarter of the machine's memory, at least 4096 and at most 8192
+      MB), WAIRON_SHARED_HEAP_MB=<n> and WAIRON_SHARED_ATTEMPT=<attempt id>; then wait up to
+      startBound for the endpoint to accept. The node build takes the limit through NODE_OPTIONS;
+      the packaged executable's node is built without NODE_OPTIONS support, so there the shared
+      wairon runs at V8's default heap limit (a known limit; building the limit in with pkg
+      --options is a follow-up). A relay that finds the lock held waits under the holder's attempt
+      id; when the holder's process dies before the endpoint accepts, the waiting relay goes back to
+      the lock and takes it over, starting the shared wairon itself. Answers none once the endpoint
+      accepts, else why it did not: the run folder is not this user's alone, the shared wairon's
+      bind failed for a reason other than the address being in use (read from the start-failure file
+      of the attempt waited on, answered at once without waiting out the bound; a file of another
+      attempt is ignored, and a waiting relay never deletes it), or the bound passed. Never throws.
     signature: 'start(endpoint: shared_endpoint): async string?'
     returns: async string?
     params:
@@ -142,10 +144,12 @@ methods:
       Initialize a server taking the session over on a new admitted connection as the client
       believes it stands: send the noted initialize request and, when the client sent it, the
       initialized notification, then the journal's pending client bytes, before any new frame from
-      stdin. When the client already had its initialize answer, the duplicate answer is swallowed;
-      when it had not (the connection dropped while initialize was unanswered), the answer is
-      delivered to the client as the one it waits for. On a first connection the journal holds no
-      initialize and no pending bytes, and nothing is sent.
+      stdin. Only the server's answer to the replayed initialize is held back: when the client
+      already had its initialize answer, that duplicate is swallowed; when it had not (the
+      connection dropped while initialize was unanswered), it is delivered to the client as the one
+      it waits for. Every other server frame, including one that arrives before that answer (the
+      roots/list request of the server's rescope), passes to the client in order. On a first
+      connection the journal holds no initialize and no pending bytes, and nothing is sent.
     signature: 'replay(connection: shared_connection, journal: relay_journal): async void'
     returns: async void
     params:
@@ -171,9 +175,11 @@ methods:
   - name: resumeHere
     description: >-
       The transport a session goes on in this process after losing the shared wairon: this process's
-      stdio, first delivering the journal's initialize request and initialized notification to the
-      server connected to it, swallowing that server's answer to the initialize when the client
-      already had one and delivering it when it had not.
+      stdio, first delivering the journal's initialize request, initialized notification and pending
+      client bytes to the server connected to it, before any new frame from stdin, the same as
+      replay. Only the server's answer to that initialize is held back: swallowed when the client
+      already had one, delivered when it had not; every other server frame passes to the client in
+      order.
     signature: 'resumeHere(journal: relay_journal): mcp_transport'
     returns: mcp_transport
     params:
@@ -276,4 +282,4 @@ methods:
     effect: none
 status: complete
 createdAt: '2026-12-25T19:31:23.285Z'
-updatedAt: '2026-12-25T21:34:24.029Z'
+updatedAt: '2026-12-25T21:50:55.949Z'

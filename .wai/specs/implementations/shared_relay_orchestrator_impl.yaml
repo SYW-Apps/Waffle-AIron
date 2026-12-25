@@ -166,8 +166,9 @@ methods:
         description: >-
           Hand the session back with its journal and the relay's build stamp: the journal empty when
           nothing was relayed yet, holding the session's initialization, practice entries and
-          pending client bytes when it was lost mid-way; after a rebuild the server built here
-          stands for the relay's own build, so the freshness guard refuses writes as today
+          pending client bytes when it was lost mid-way. After a rebuild the caller loads the new
+          build, which serves the session: the guard allows writes and warns that the build changed,
+          and the client keeps its tool list until it reconnects
         type: return
         outcome: serve_here
       - stepNumber: 23
@@ -179,4 +180,4 @@ methods:
         outcome: serve_here
 status: complete
 createdAt: '2026-12-25T19:33:01.644Z'
-updatedAt: '2026-12-25T21:37:55.976Z'
+updatedAt: '2026-12-25T21:50:26.841Z'

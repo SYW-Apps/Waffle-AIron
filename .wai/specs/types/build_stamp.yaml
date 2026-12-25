@@ -2,15 +2,18 @@ kind: value-object
 id: build_stamp
 name: BuildStamp
 description: >-
-  The wairon build a running MCP server stands for: its entry file as it was when the server
+  The wairon build a running MCP server stands for: the dispatcher it was started through
+  (dist/cli/index.js, or src/cli/index.ts run from source) as it was when the server or its relay
   started, or, in a packaged executable, the executable file. A rebuild or an update changes the
   file's size or modification time, which is how the server learns that the code on disk is no
-  longer the code it runs.
+  longer the code it runs. Run from source, an edit to src/mcp/server.ts changes nothing in the
+  dispatcher, so the stamp also carries that module's own stamp, and a change to either makes it
+  stale, as an edit to server.ts did before the dispatcher split.
 subsystem: sdd_mcp
 fields:
   - name: path
     type: string
-    description: The build entry file the server was loaded from, or the packaged executable it runs as.
+    description: The dispatcher the server was started through, or the packaged executable it runs as.
     optional: false
   - name: mtimeMs
     type: float
@@ -26,7 +29,14 @@ fields:
       Set when the stamp is of a packaged executable: that build cannot be asked for its schema
       fingerprint, so a change to it is judged unreadable.
     optional: true
+  - name: alsoStamped
+    type: build_stamp?
+    description: >-
+      Run from source only: the stamp of src/mcp/server.ts, the module whose edits the freshness
+      guard saw before the dispatcher split; a change to it makes the stamp stale as a change to the
+      dispatcher does. None for a built or packaged run
+    optional: true
 methods: []
 sourcePath: src/mcp/build.ts
 createdAt: '2026-09-26T00:23:58.755Z'
-updatedAt: '2026-12-10T01:07:47.985Z'
+updatedAt: '2026-12-25T21:49:55.767Z'

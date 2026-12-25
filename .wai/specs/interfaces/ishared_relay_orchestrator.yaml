@@ -17,9 +17,10 @@ methods:
       session, or when it could not be started or reached within the bound — the journal empty when
       nothing was relayed yet, and holding the session's initialization, practice entries and
       pending client bytes when it was lost mid-way. Either answer carries the build stamp the relay
-      took of its dispatcher at its start, the build a server built here stands for, so after a
-      rebuild the freshness guard refuses writes exactly as today. The caller then serves the
-      session here with that journal; the relay itself never builds or serves a session.
+      took of its dispatcher at its start, the build a server built here stands for: after a rebuild
+      the session is then served by the new build, with writes allowed and the guard warning that
+      the build changed. The caller then serves the session here with that journal; the relay itself
+      never builds or serves a session.
     signature: 'serve(hello: shared_session_hello): async relay_result'
     returns: async relay_result
     params:
@@ -30,4 +31,4 @@ methods:
           entries yet
 status: complete
 createdAt: '2026-12-25T19:31:43.862Z'
-updatedAt: '2026-12-25T21:38:00.501Z'
+updatedAt: '2026-12-25T21:50:24.232Z'

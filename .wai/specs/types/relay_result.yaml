@@ -19,12 +19,15 @@ fields:
   - name: buildStamp
     type: build_stamp?
     description: >-
-      The build stamp the relay took at its own start (of the dispatcher it was started through):
-      the build a server built here stands for, so after a rebuild the freshness guard judges it
-      stale and refuses writes exactly as today; none when the dispatcher could not be stamped
+      The build stamp the relay took of its dispatcher at its own start: the build a server built
+      here stands for. After a rebuild the fallback loads the new build, so the session is served by
+      the new code; the guard finds the running and the on-disk fingerprints equal, allows writes
+      (the new server knows every schema the new build has) and warns that the build changed; the
+      client keeps the tool list it read at initialize until it reconnects, which is safe. None when
+      the dispatcher could not be stamped
     optional: false
 methods: []
 sourcePath: src/mcp/shared/types.ts
 symbol: RelayResult
 createdAt: '2026-12-25T21:20:33.512Z'
-updatedAt: '2026-12-25T21:34:07.095Z'
+updatedAt: '2026-12-25T21:50:17.064Z'

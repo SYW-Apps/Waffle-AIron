@@ -144,10 +144,11 @@ methods:
   - name: resume
     description: >-
       Open the rest of a session that lost the shared wairon on this process's stdio: the transport
-      primed with the journal's initialize request and initialized notification (the server's answer
-      to the initialize swallowed when the client already had one, delivered when it had not), the
-      session opened on it as open does, its hello carrying the journal's practice entries so its
-      practice store starts from them, and only then connected, in the same order as an admission.
+      primed with the journal's initialize request, initialized notification and pending client
+      bytes, delivered before any new frame (only the server's answer to the initialize held back:
+      swallowed when the client already had one, delivered when it had not), the session opened on
+      it as open does, its hello carrying the journal's practice entries so its practice store
+      starts from them, and only then connected, in the same order as an admission.
     signature: >-
       resume(hello: shared_session_hello, journal: relay_journal, buildServer: mcp_server_factory):
       async string
@@ -178,4 +179,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-12-25T19:31:40.294Z'
-updatedAt: '2026-12-25T21:35:52.963Z'
+updatedAt: '2026-12-25T21:51:00.618Z'

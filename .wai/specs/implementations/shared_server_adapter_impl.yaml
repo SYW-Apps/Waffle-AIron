@@ -146,13 +146,16 @@ methods:
       - stepNumber: 13
         description: >-
           Start this same build detached through the dispatcher this relay was started through (node
-          with dist/cli/index.js, or the packaged executable) with the hidden `mcp shared` command
-          and no V8 flag on its command line, its environment this process's plus NODE_OPTIONS
-          extended with --max-old-space-size=<n> (a quarter of the machine's memory, at least 4096
-          and at most 8192 MB), WAIRON_SHARED_HEAP_MB=<n> and WAIRON_SHARED_ATTEMPT=<this attempt's
-          id>, so it outlives this relay and stamps and computes the same endpoint; it makes the run
-          folder its working folder itself. The packaged executable ignores NODE_OPTIONS and runs at
-          V8's default heap limit (a known limit)
+          with dist/cli/index.js, node with this process's execArgv — the tsx loader flags — and
+          src/cli/index.ts when the dispatcher is a TypeScript file run from source, as
+          readBuildFingerprint already carries them, or the packaged executable) with the hidden
+          `mcp shared` command and no V8 flag on its command line, its environment this process's
+          plus NODE_OPTIONS extended with --max-old-space-size=<n> (a quarter of the machine's
+          memory, at least 4096 and at most 8192 MB), WAIRON_SHARED_HEAP_MB=<n> and
+          WAIRON_SHARED_ATTEMPT=<this attempt's id>, so it outlives this relay and stamps and
+          computes the same endpoint (from source too, so shared mode run from source shares, as the
+          tests require); it makes the run folder its working folder itself. The packaged executable
+          ignores NODE_OPTIONS and runs at V8's default heap limit (a known limit)
         type: call
         targetComponent: process_adapter
         targetMethod: startChecked
@@ -347,7 +350,10 @@ methods:
         condition: the journal says the initialize was answered
         onFalseStep: 6
       - stepNumber: 4
-        description: Swallow the server's answer to the replayed initialize
+        description: >-
+          Hold back only the server's answer to the replayed initialize and swallow it; every server
+          frame arriving before it (a roots/list request of the server's rescope among them) passes
+          to the client in order
         type: local
       - stepNumber: 5
         description: Done
@@ -355,7 +361,9 @@ methods:
         outcome: replayed
       - stepNumber: 6
         label: deliver
-        description: 'Let the server''s answer through to the client: it is the answer the client is waiting for'
+        description: >-
+          Let the server's answer through to the client: it is the answer the client is waiting for;
+          every server frame arriving before it passes to the client in order, as it comes
         type: local
       - stepNumber: 7
         description: Done
@@ -382,9 +390,11 @@ methods:
       - stepNumber: 1
         description: >-
           Wrap this process's stdio in a transport that first delivers the journal's initialize
-          request and initialized notification to the server connected to it, swallowing that
-          server's initialize answer when the client already had one and letting it through when it
-          had not, then carries stdin and stdout as the stdio transport does
+          request, its initialized notification and then its pending client bytes to the server
+          connected to it, before any new frame from stdin, swallowing that server's initialize
+          answer when the client already had one and letting it through when it had not, every other
+          server frame passing to stdout in order; then it carries stdin and stdout as the stdio
+          transport does
         type: local
       - stepNumber: 2
         description: Answer the transport
@@ -488,4 +498,4 @@ methods:
         outcome: right or wrong
 status: complete
 createdAt: '2026-12-25T19:32:17.654Z'
-updatedAt: '2026-12-25T21:34:51.226Z'
+updatedAt: '2026-12-25T21:50:41.354Z'
