@@ -1,10 +1,10 @@
 id: file_digest_cache
 name: File Digest Cache
 description: >-
-  Each file's content digest by absolute path, with the size and modification time it was taken at.
-  Evictable and loss-safe: a reader trusts an entry only while the file's size and modification time
-  still match it, and a lost entry costs one read of the file. Held in the process only; bounded,
-  cleared when full.
+  Each file's content digest by absolute path, with the identity (inode, size, modification and
+  change times) it was taken at. Evictable and loss-safe: a reader trusts an entry only while the
+  file's identity still matches it, and a lost entry costs one read of the file. Held in the process
+  only; bounded, cleared when full.
 subsystem: sdd_validator
 group: val_code_model
 componentType: Store
@@ -15,4 +15,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-11-10T19:01:42.173Z'
-updatedAt: '2026-12-22T01:42:03.650Z'
+updatedAt: '2026-12-25T07:18:18.852Z'

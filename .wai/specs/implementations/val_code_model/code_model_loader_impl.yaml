@@ -87,8 +87,10 @@ methods:
       - stepNumber: 4
         description: >-
           When an entry is held under the same fingerprint, fingerprint again everything its build
-          looked at (the files the compiler reads itself among them, and what the fingerprint does
-          not cover: a tsconfig, a package manifest)
+          looked at (every file the compiler read, read through the files adapter, among them, with
+          what the fingerprint does not cover: each tsconfig and the configs it extends, a package
+          manifest); reading them again through the adapter also notes them in any read trace open
+          over this call
         type: call
         targetComponent: content_fingerprint
         targetMethod: digestReads
@@ -153,4 +155,4 @@ methods:
         outcome: built
 status: complete
 createdAt: '2026-10-25T19:16:01.704Z'
-updatedAt: '2026-12-25T05:40:48.955Z'
+updatedAt: '2026-12-25T07:18:30.096Z'
