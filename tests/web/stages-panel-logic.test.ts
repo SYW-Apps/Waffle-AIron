@@ -163,13 +163,16 @@ describe('stages panel: dev history', () => {
     ]);
   });
 
-  it('says what approval a written reset left, never promising one it did not bring (R5)', () => {
-    expect(resetLines({ source: 'a', projects: [{ projectId: 'p', from: 'a', approval: 'current' }], discarded: false, wrote: true }).at(-1))
-      .toBe('The lock record came back with the design and certifies its approval identity, design and policy: no new approval is owed.');
-    const owed = resetLines({ source: 'a', projects: [{ projectId: 'p', from: 'a', approval: 'absent' }, { projectId: 'q', alias: 'm', from: 'a', approval: 'stale' }], discarded: false, wrote: true });
-    expect(owed).toContain('Never approved: this project (p) came back with no lock record. Approve and lock the design before code follows it.');
-    expect(owed).toContain('A new approval is owed: the lock record that came back with member m (q) certifies another approval identity than the one restored: the design or the policy (rule tuning, composition, network, pack selections) moved after it.');
-    expect(owed.join(' ')).not.toContain('no new approval is owed');
+  it('says what approval a written reset left in the reset\'s own words, never promising one it did not bring (R5, R6.9)', () => {
+    const lines = [{ owed: true, text: 'Never approved: p came back with no lock record.' }, { owed: true, text: 'A new approval is owed: m (q) …' }];
+    const owed = resetLines({ source: 'a', projects: [{ projectId: 'p', from: 'a', approval: 'absent' }], discarded: false, wrote: true, approvalLines: lines });
+    expect(owed.slice(-2)).toEqual(lines.map((l) => l.text));
+    // A reset that worded no approval is never read as none being owed.
+    const silent = resetLines({ source: 'a', projects: [{ projectId: 'p', from: 'a', approval: 'current' }], discarded: false, wrote: true });
+    expect(silent.at(-1)).toBe('The reset did not report the approval of the projects it restored: check it before code follows the design.');
+    expect(silent.join(' ')).not.toContain('no new approval is owed');
+    // A dry run says nothing of the approval.
+    expect(resetLines({ source: 'a', projects: [{ projectId: 'p', from: 'a' }], discarded: false, wrote: false, approvalLines: lines }).join(' ')).not.toContain('approval');
   });
 
   it('builds take arguments and names a checkpoint’s projects', () => {

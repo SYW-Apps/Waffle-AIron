@@ -294,7 +294,9 @@ export function lockDesign(client: string, session: string, run?: LockRunner): C
               : 'Not locked: there is nothing to approve yet (the tree holds the L0 and nothing below it). No record exists and none was written: add the design first.'
             : answer.outcome === 'not_approved'
               ? ['Not locked: the design is not approved yet, and nothing was written.', ...readiness.missing.map((m) => `- ${m}`), ...ignoredLines(readiness)].join('\n')
-              : answer.routed
+              : answer.unreachable
+                ? 'Not locked: the hosted instance this checkout is attached to could not be reached, so it answered nothing and nothing was locked, there or here.'
+                : answer.routed
                 ? 'Not locked: the hosted instance this checkout is attached to refused the lock; its answer follows. Nothing was recorded here.'
                 : `Not locked: the lock refused, and no record certifies this design.${inputs}`;
     return structured(answer.output ? `${head}\n${answer.output}` : head, answer);

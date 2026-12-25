@@ -119,6 +119,9 @@ describe('the reset over the instance', () => {
     const unreported = await resetRemoteDev(target, 'before-fix', false, false);
     expect(unreported).toMatch(/The approval of shop was not reported by the reset/);
     expect(unreported).not.toContain('no new approval is owed');
+    // The instance's own wording, when it answers one, is what is printed.
+    answer({ source: 'before-fix', projects: [{ projectId: 'shop', from: 'before-fix', approval: 'current' }], discarded: false, wrote: true, approvalLines: [{ owed: true, text: 'Worded by the instance.' }] });
+    expect(await resetRemoteDev(target, 'before-fix', false, false)).toContain('Worded by the instance.');
     // A dry run writes nothing and says nothing of the approval.
     answer({ source: 'before-fix', projects: [{ projectId: 'shop', from: 'before-fix', approval: 'stale' }], discarded: false, wrote: false });
     expect(await resetRemoteDev(target, 'before-fix', false, true)).not.toMatch(/approval/);

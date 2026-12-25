@@ -281,7 +281,9 @@ describe('reset', () => {
     expect(() => reset('one')).toThrow(/or reset with discard to drop those changes/);
     expect(visionOf(root)).toBe('v2');
     const outcome = reset('one', { discard: true });
-    expect(outcome).toEqual({ source: 'one', projects: [{ projectId: 'shop', from: 'one', approval: 'absent' }], discarded: true, wrote: true });
+    expect(outcome).toMatchObject({ source: 'one', projects: [{ projectId: 'shop', from: 'one', approval: 'absent' }], discarded: true, wrote: true });
+    // The reset words its approval once, for every client to print (R6.9).
+    expect(outcome.approvalLines).toEqual([{ owed: true, text: 'Never approved: shop came back with no lock record. Approve and lock the design before code follows it.' }]);
     expect(visionOf(root)).toBe('v1');
     expect(stagingLeft(root)).toEqual([]);
     expect(logLines(root).at(-1)).toMatchObject({ kind: 'reset', source: 'one', discarded: true, by: 'robbe' });

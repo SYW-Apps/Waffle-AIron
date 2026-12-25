@@ -924,4 +924,6 @@ export interface ResetOutcome {
   /** A written reset: whether it dropped changes no checkpoint held; a dry run: whether a real reset would. */
   discarded: boolean;
   wrote: boolean;
+  /** A written reset: what it says of each project's approval, worded once by the reset itself. */
+  approvalLines?: { text: string; owed: boolean }[];
 }

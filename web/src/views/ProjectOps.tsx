@@ -24,7 +24,7 @@ import { GitCredentialCard, GitPatSummary } from '../components/GitCredentialCar
 import { SharingTab } from './Sharing';
 import { CopyRef, FieldChanges, ReviewFindings } from './DevCockpit';
 import { SeverityCounts, useFindingRuling, type RuleFindings } from './ReviewCards';
-import { approveBlockLine, blockingCount, findingTarget, gateOf, REVIEW_GATES } from './reviewLogic';
+import { approveBlockLine, blockingCount, findingTarget, gateOf, lockAnswerText, REVIEW_GATES, type LockAnswer } from './reviewLogic';
 import {
   agentReviewLine,
   baselineLine,
@@ -1220,12 +1220,14 @@ export function ProjectReviewTab({ projectId }: { projectId: string }) {
   }
   async function lock() {
     const shown = review.data?.readiness.stateId;
+    let answer: LockAnswer;
     try {
-      await post('/web/projects/lock', shown ? { projectId, expectedStateId: shown } : { projectId });
+      answer = await post<LockAnswer>('/web/projects/lock', shown ? { projectId, expectedStateId: shown } : { projectId });
     } catch (err) {
       return refusedMoved(err);
     }
-    toast.ok(`Locked ${projectId}`);
+    // What the lock did: written, the record kept, or nothing to approve.
+    toast.ok(lockAnswerText(projectId, answer));
     review.reload();
   }
 

@@ -257,6 +257,15 @@ export interface ResetOutcome {
   discarded: boolean;
   /** Whether dev was written: false on a dry run. */
   wrote: boolean;
+  /** A written reset: what it says of each project's approval (reset_outcome.approvalLines), the one wording every client prints. */
+  approvalLines?: ResetApprovalLine[];
+}
+
+/** reset_approval_line — one line a written reset says of the approval, and whether it says one is owed. */
+export interface ResetApprovalLine {
+  text: string;
+  /** The line says a new approval is owed (or that one was never given, or not reported). */
+  owed: boolean;
 }
 
 /** reset_plan_entry — one project of a reset as its source was read (internal to the workflow). */
@@ -291,12 +300,12 @@ export interface ResetStaging {
  * the approval each project came back with (restored_approval): never absent, never stale, and
  * reported for every project before it says no new approval is owed. Pure.
  */
-export function resetApprovalLines(outcome: ResetOutcome): { text: string; owed: boolean }[] {
+export function resetApprovalLines(outcome: ResetOutcome): ResetApprovalLine[] {
   const who = (p: ResetOutcome['projects'][number]): string => (p.alias !== undefined ? `${p.alias} (${p.projectId})` : p.projectId);
   const absent = outcome.projects.filter((p) => p.approval === 'absent');
   const stale = outcome.projects.filter((p) => p.approval === 'stale');
   const unreported = outcome.projects.filter((p) => p.approval === undefined);
-  const lines: { text: string; owed: boolean }[] = [];
+  const lines: ResetApprovalLine[] = [];
   if (absent.length > 0) lines.push({ owed: true, text: `Never approved: ${absent.map(who).join(', ')} came back with no lock record. Approve and lock the design before code follows it.` });
   if (stale.length > 0) lines.push({ owed: true, text: `A new approval is owed: the lock record that came back with ${stale.map(who).join(', ')} certifies another approval identity than the one restored: the design or the policy (rule tuning, composition, network, pack selections) moved after it.` });
   if (unreported.length > 0) lines.push({ owed: true, text: `The approval of ${unreported.map(who).join(', ')} was not reported by the reset: run \`wairon lock-check --strict\` there before code follows the design.` });

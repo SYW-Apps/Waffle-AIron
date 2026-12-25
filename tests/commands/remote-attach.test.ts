@@ -385,7 +385,7 @@ describe('remote attachment', () => {
       const answer = answerOf(lockDesign('claude-code', 's1', builtCli));
       delete process.env.WAIRON_REMOTE_TOKEN;
       await attach(local, { url, projectId: 'demo', token });
-      expect(answer, JSON.stringify(answer)).toMatchObject({ locked: false, outcome: 'refused' });
+      expect(answer, JSON.stringify(answer)).toMatchObject({ locked: false, outcome: 'refused', routed: true, unreachable: true });
       expect((answer as unknown as { output: string }).output).toContain('Acting on the hosted project "demo"');
       expect(fs.existsSync(path.join(local, '.wai', 'lock.json'))).toBe(false);
       // The instance's own answer to the same routed lock, carried out as the agent's (lockedVia), is hosted.

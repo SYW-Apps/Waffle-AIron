@@ -1050,8 +1050,12 @@ export async function runHostLock(options: HostOptions = {}): Promise<void> {
   const cfg = resolveHostConfig(options);
   if (!options.project) throw new WaironError('`--project <id>` is required for `host lock`.');
   try {
-    const rec = localAdmin.lockProject(cfg, masterCredential(), options.project);
-    logger.success(`Locked "${options.project}" @ ${shortIdentity(`${rec.stateId.algorithm}:${rec.stateId.digest}`)} (status ${rec.status}).`);
+    const outcome = localAdmin.lockProject(cfg, masterCredential(), options.project);
+    const rec = outcome.lock;
+    // What the lock did: nothing to approve, the record kept, or a record written.
+    if (!rec) logger.info(outcome.summary);
+    else if (outcome.kept) logger.info(`${outcome.summary} (@ ${shortIdentity(`${rec.stateId.algorithm}:${rec.stateId.digest}`)})`);
+    else logger.success(`Locked "${options.project}" @ ${shortIdentity(`${rec.stateId.algorithm}:${rec.stateId.digest}`)} (status ${rec.status}).`);
   } catch (e) {
     throw mapAdminError(e);
   }
