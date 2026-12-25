@@ -46,6 +46,9 @@ beforeEach(() => {
   process.env.WAIRON_ADMIN_TOKEN = MASTER;
   cfg = { host: '127.0.0.1', port: 0, adminHost: '127.0.0.1', adminPort: 0, dataDir, authEnabled: true };
   createPlacedProject(cfg, MASTER, PROJECT);
+  // A design below the L0, so the lock has something to approve.
+  seedSubsystem(existingProjectRoot(dataDir, PROJECT)!, 'core');
+  invalidateSpecCache();
 });
 
 afterEach(() => {

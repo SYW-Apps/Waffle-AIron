@@ -4,7 +4,7 @@ import { getProjectRoot } from '../utils/fs.js';
 import { computeApprovalId } from './validate.js';
 import { resolveTarget, checkpointAttached, checkpointsAttached, removeCheckpointAttached, resetAttached } from './remote.js';
 import { localApprover, takeCheckpoint, listCheckpoints, removeCheckpoint, resetDev } from './adapters/core.js';
-import { specChangeLines, type Checkpoint, type ResetOutcome } from '../models/history.js';
+import { resetApprovalLines, specChangeLines, type Checkpoint, type ResetOutcome } from '../models/history.js';
 
 // ---------------------------------------------------------------------------
 // `wairon checkpoint [name] [--keep] | list | remove <name>` and
@@ -138,20 +138,9 @@ function printReset(outcome: ResetOutcome): void {
       ? 'Dev held changes no checkpoint held: they were discarded (--discard).'
       : 'Dev holds changes no checkpoint holds: the reset would discard them (--discard).');
   }
-  if (outcome.wrote) for (const line of restoredApprovalLines(outcome)) (line.owed ? logger.warn : logger.info)(line.text);
+  if (outcome.wrote) for (const line of resetApprovalLines(outcome)) (line.owed ? logger.warn : logger.info)(line.text);
 }
 
-/** What a written reset says of each project's approval, as the lock record that came back reads now. */
-function restoredApprovalLines(outcome: ResetOutcome): { text: string; owed: boolean }[] {
-  const who = (p: ResetOutcome['projects'][number]): string => (p.alias !== undefined ? `${p.alias} (${p.projectId})` : p.projectId);
-  const absent = outcome.projects.filter((p) => p.approval === 'absent');
-  const stale = outcome.projects.filter((p) => p.approval === 'stale');
-  const lines: { text: string; owed: boolean }[] = [];
-  if (absent.length > 0) lines.push({ owed: true, text: `Never approved: ${absent.map(who).join(', ')} came back with no lock record. Approve and lock the design before code follows it.` });
-  if (stale.length > 0) lines.push({ owed: true, text: `A new approval is owed: the lock record that came back with ${stale.map(who).join(', ')} certifies another approval identity than the one restored: the design or the policy (rule tuning, composition, network, pack selections) moved after it.` });
-  if (lines.length === 0) lines.push({ owed: false, text: 'The lock record came back with the design and certifies its approval identity, design and policy: no new approval is owed.' });
-  return lines;
-}
 
 /**
  * cli_runner.runReset — replace dev's design, for a family root its project

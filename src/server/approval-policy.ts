@@ -402,11 +402,34 @@ export function configureProject(
   }
   // Steps 5-6: a gate of note is refused, writing nothing.
   refuseNoteGate(change);
-  // Steps 7-8: a hosted server shows no desktop notification, so notify is a local setting only.
+  let now: ApprovalSettings;
+  // Step 7: the local development server's settings are the checkout's own.
+  if (cfg.devMode === true) {
+    // Steps 8-10: the write is the one `wairon approval` makes for the project, and the answer is what
+    // every reader there (the dev page, the lifecycle, the checkout's own CLI) reads back.
+    const root = existingProjectRoot(cfg.dataDir, projectId);
+    if (!root) throw new Error(`Unknown project "${projectId}".`);
+    now = hostCore.configureApproval('project', change, reset, root);
+  } else {
+    now = configureHosted(cfg, projectId, change, reset);
+  }
+  // Steps 15-18.
+  tryAppendAudit(cfg, principal, 'approval.settings.changed', {
+    target: projectId,
+    projectId,
+    metadata: JSON.stringify({ fields: fieldsOf(change), reset: reset === true, ...(cfg.devMode === true ? { level: 'checkout' } : {}) }),
+  });
+  // Step 19.
+  return now;
+}
+
+/** Steps 11-14 of configureProject: the hosted policy's write. */
+function configureHosted(cfg: HostConfig, projectId: string, change: ApprovalSettingsOverride, reset?: boolean): ApprovalSettings {
+  // Steps 11-12: a hosted server shows no desktop notification, so notify is a local setting only.
   if ((change as { notify?: unknown }).notify !== undefined) {
     throw new Error('notify is a local setting: a hosted server shows no desktop notification (`wairon approval --notify` on your own machine). Nothing was written.');
   }
-  // Step 9: runs under the store's lock, so the enforced check and the write see one policy.
+  // Step 13: runs under the store's lock, so the enforced check and the write see one policy.
   const written = new ApprovalPolicyStore(cfg.dataDir).update((policy) => {
     const locked = enforcedFieldsSet(change, policy?.instance);
     if (locked.length > 0) {
@@ -420,16 +443,8 @@ export function configureProject(
     else projects[projectId] = next;
     return { ...(policy?.instance !== undefined ? { instance: policy.instance } : {}), projects };
   });
-  // Step 10.
-  const now = resolveApprovalSettings(projectId, written);
-  // Steps 11-14.
-  tryAppendAudit(cfg, principal, 'approval.settings.changed', {
-    target: projectId,
-    projectId,
-    metadata: JSON.stringify({ fields: fieldsOf(change), reset: reset === true }),
-  });
-  // Step 15.
-  return now;
+  // Step 14.
+  return resolveApprovalSettings(projectId, written);
 }
 
 /** The empty default, for a reader of an instance that has none. */
@@ -471,9 +486,15 @@ export function configureInstance(
 ): HostedApprovalDefault {
   // Steps 1-4.
   const principal = requireInstanceAdmin(cfg, credential);
-  // Steps 5-6: a gate of note is refused, writing nothing.
+  // Steps 5-6: the local development server reads no instance default (its settings are the checkout's
+  // own), so a write there would answer what holds nowhere: refused, naming where the settings live.
+  // Read-only of the policy: nothing is written.
+  if (cfg.devMode === true) {
+    throw new Error('the local development server has no instance approval default: its settings are the checkout\'s own — set them with `wairon approval` (`--machine` for every project on this machine) or the dev page. Nothing was written.');
+  }
+  // Steps 7-8: a gate of note is refused, writing nothing.
   refuseNoteGate(change);
-  // Step 7.
+  // Step 9.
   const written = new ApprovalPolicyStore(cfg.dataDir).update((policy) => {
     const next: HostedApprovalDefault = reset ? {} : { ...(policy?.instance ?? {}) };
     if (change.approver !== undefined) next.approver = change.approver;

@@ -239,8 +239,20 @@ methods:
           note: >-
             The resolved bearer credential; gated on project:write over the bound project and over
             each family member
+      - stepNumber: 2
+        description: >-
+          Render the answer: each project with where it was reset from (and, for a dry run, what
+          would change in its design); for a written reset, what the instance answered of each
+          project's approval (reset_outcome.approvalLines: absent, stale and unreported named, no
+          new approval owed only when every record certifies the design restored) — never a promise
+          of the CLI's own
+        type: local
+      - stepNumber: 3
+        description: The rendered answer
+        type: return
+        outcome: the reset
 lint:
   allow: []
 status: complete
 createdAt: '2026-08-12T18:32:35.043Z'
-updatedAt: '2026-12-24T22:20:41.736Z'
+updatedAt: '2026-12-25T07:49:57.905Z'

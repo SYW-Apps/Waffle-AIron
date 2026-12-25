@@ -45,7 +45,11 @@ methods:
       that sets a field the instance default enforces is refused, naming the field. With reset the
       project's override is dropped first, so a field the change leaves out falls back to the
       instance default. Persists through the store, audits at security level, and answers the
-      settings now in force for the project.
+      settings now in force for the project. On the local development server the settings are the
+      checkout's own: the change is the one `wairon approval` makes for the project
+      (host_core_adapter.configureApproval at the project's root), audited the same way, and the
+      settings answered are the ones every reader there (the dev page, the lifecycle's lock and
+      wait, the checkout's CLI) reads back; the hosted policy is never written there.
     signature: >-
       configureProject(credential: string, projectId: string, change: ApprovalSettingsOverride,
       reset?: bool): ApprovalSettings
@@ -84,7 +88,10 @@ methods:
       setting: a hosted server shows none. With reset the stored default is dropped first, so a
       field the change leaves out states nothing; otherwise a field left out keeps its stored value.
       Persists through the store, audits at security level, and answers the default now stored.
-      Tightening it (enforced) takes effect for the next lock of every project.
+      Tightening it (enforced) takes effect for the next lock of every project. Refused on the local
+      development server, writing nothing: no reader there reads an instance default (its settings
+      are the checkout's own, set with `wairon approval`, `--machine` for every project on the
+      machine, or the dev page).
     signature: >-
       configureInstance(credential: string, change: HostedApprovalDefault, reset?: bool):
       HostedApprovalDefault
@@ -104,4 +111,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-12-03T20:06:24.387Z'
-updatedAt: '2026-12-25T05:33:08.655Z'
+updatedAt: '2026-12-25T07:50:04.636Z'

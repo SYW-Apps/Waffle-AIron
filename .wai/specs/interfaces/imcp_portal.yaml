@@ -1905,19 +1905,18 @@ methods:
       refreshes owed inputs. Not approved and no certifying record: the run refuses before writing
       anything, naming what is missing. In a checkout attached to a hosted project (its binding, or
       WAIRON_REMOTE_URL and WAIRON_REMOTE_PROJECT, with a credential for that instance) the instance
-      judges and records the lock as this agent's. Answers what the lock did as its outcome: written
-      (the run wrote .wai/lock.json, which now certifies the design as it stands: commit it);
-      current (the run left the record as it was, because it already certified this design: nothing
-      moved since it was taken, or, while the settings would now ask for more, the record stands as
-      its own approval; owed build inputs are still refreshed, and inputsRefreshed says whether
-      .wai/inputs.lock.yaml changed and must be committed); hosted (the CLI's run said it routed to
-      a hosted project — the checkout's binding or WAIRON_REMOTE_URL and WAIRON_REMOTE_PROJECT with
-      a credential for that instance — and the instance locked it as this agent's: the record is the
-      instance's, nothing to commit here); nothing_to_approve (no design below the L0, no record
-      exists or was written); not_approved (the run stayed local and refused before writing anything
-      because the approval settings are not satisfied and no record certifies the design: what is
-      missing is named); refused (any other refusal, local or the instance's, with its output).
-      locked is true for written, current and hosted, false for the rest.
+      judges and records the lock as this agent's. Answers what the lock did as its outcome, read
+      from the report the run writes to a fresh file outside the repository
+      (WAIRON_LOCK_REPORT_FILE), never from its output — written (commit .wai/lock.json with the
+      change), current (the record already certified this design: nothing to commit), hosted (routed
+      to the hosted project this checkout is bound to: the instance locked it, or kept the record it
+      held; certified names the identity the instance certified, kept whether it kept its record,
+      and matchesLocal whether that is the design of this checkout's tree as it stands — absent, and
+      said so, when the checkout has no spec tree of its own to compare), nothing_to_approve (no
+      design below the L0, here or on the instance: no record exists), not_approved, or refused (a
+      refusal of the instance is worded from its answer; a run that wrote no report is refused) —
+      with locked true only for written, current and hosted, the approver recorded, and what the
+      lock printed.
     signatureFrom: mcp_orchestrator.lock
     endpoint:
       transport: JSONRPC
@@ -1992,10 +1991,12 @@ methods:
       Tool: reset dev to a checkpoint (its name) or a released version (<stage>@<number>): the
       specs, catalogue, lock record, inputs and the policy fields of project.yaml replaced by the
       source's, for a family root every project member's too, all or nothing; every other setting
-      stays dev's. The lock comes with it, so no approval is owed. Refused while dev holds changes
-      no checkpoint holds (take one, or pass discard), a dry run excepted (its discarded says the
-      reset would drop them), when the source's project id or parts differ, when an alias the source
-      uses is declared differently, and with git (cut a hotfix branch from the released version's
+      stays dev's. The lock record comes back with it, and each project's approval answers whether
+      that record certifies the design restored (current), another identity (stale: a new approval
+      is owed) or none came back (absent: never approved). Refused while dev holds changes no
+      checkpoint holds (take one, or pass discard), a dry run excepted (its discarded says the reset
+      would drop them), when the source's project id or parts differ, when an alias the source uses
+      is declared differently, and with git (cut a hotfix branch from the released version's
       stage-branch commit instead). A dry run also names, per project, the specs the reset would
       add, change, remove and move. Locally it runs `wairon reset` with this agent as the one
       running it (--via); attached to a hosted project it resets on the instance. On the hosted data
@@ -2008,4 +2009,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-25T02:44:16.108Z'
+updatedAt: '2026-12-25T07:49:50.018Z'

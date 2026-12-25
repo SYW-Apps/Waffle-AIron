@@ -285,3 +285,21 @@ export interface ResetStaging {
   /** Set once its design was swapped in: the backup that undoes it. */
   committed?: TreeImportResult;
 }
+
+/**
+ * reset_outcome.approvalLines — what a written reset says of each project's approval, read from
+ * the approval each project came back with (restored_approval): never absent, never stale, and
+ * reported for every project before it says no new approval is owed. Pure.
+ */
+export function resetApprovalLines(outcome: ResetOutcome): { text: string; owed: boolean }[] {
+  const who = (p: ResetOutcome['projects'][number]): string => (p.alias !== undefined ? `${p.alias} (${p.projectId})` : p.projectId);
+  const absent = outcome.projects.filter((p) => p.approval === 'absent');
+  const stale = outcome.projects.filter((p) => p.approval === 'stale');
+  const unreported = outcome.projects.filter((p) => p.approval === undefined);
+  const lines: { text: string; owed: boolean }[] = [];
+  if (absent.length > 0) lines.push({ owed: true, text: `Never approved: ${absent.map(who).join(', ')} came back with no lock record. Approve and lock the design before code follows it.` });
+  if (stale.length > 0) lines.push({ owed: true, text: `A new approval is owed: the lock record that came back with ${stale.map(who).join(', ')} certifies another approval identity than the one restored: the design or the policy (rule tuning, composition, network, pack selections) moved after it.` });
+  if (unreported.length > 0) lines.push({ owed: true, text: `The approval of ${unreported.map(who).join(', ')} was not reported by the reset: run \`wairon lock-check --strict\` there before code follows the design.` });
+  if (lines.length === 0) lines.push({ owed: false, text: 'The lock record came back with the design and certifies its approval identity, design and policy: no new approval is owed.' });
+  return lines;
+}

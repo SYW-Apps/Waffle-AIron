@@ -40,15 +40,22 @@ methods:
       runs the lock (the data plane's sdd_lock passes it); a human's lock from the CLI or the web
       page passes none. A human holding approval:decide approves as they lock, as a local `wairon
       lock` does: the design as it stands is locked with them as approver, and no review is
-      required. Every other lock (an agent's, or a writer's without approval:decide) requires the
-      approval the project's hosted settings ask for (hosted_lock.requireApproval, the caller's
-      token or session id as the session): not approved refuses with an error naming each missing
-      piece, executing nothing; approved locks through the pre-authorized hosted_lock.execute,
-      expecting the identity it was approved for, as approver the human who approved on the review
-      page under approver human, or the agent's own label with source agent under approver agent,
-      recording the agent's label as lockedVia when an agent ran it. Audits, and answers a completed
-      ProjectActionOutcome carrying the lock record. A member is a record of its own, so locking a
-      member is locking its record.
+      required. The approval comes from hosted_lock.requireApproval, the human passed for a human
+      approver's own lock. Every other lock (an agent's, or a writer's without approval:decide)
+      requires the approval the project's hosted settings ask for (hosted_lock.requireApproval, the
+      caller's token or session id as the session): not approved refuses with an error naming each
+      missing piece, executing nothing; approved locks through the pre-authorized
+      hosted_lock.execute, expecting the identity it was approved for, as approver the human who
+      approved on the review page under approver human, or the agent's own label with source agent
+      under approver agent, recording the agent's label as lockedVia when an agent ran it. When the
+      approval answers a record to keep (it already certifies this design and names this approver,
+      or stands as its own approval), nothing is executed: the record stays byte for byte, the
+      outcome says kept, and no review notice is settled — only a lock that wrote one may settle
+      them. A tree holding the L0 and nothing below it, never approved, has nothing to approve:
+      nothing is executed or written, and the outcome says so (nothingToApprove). Audits what it did
+      — a written record, a kept one, or nothing to approve — and answers a completed
+      ProjectActionOutcome carrying the lock record when there is one. A member is a record of its
+      own, so locking a member is locking its record.
     signature: >-
       lockProject(credential: string, projectId: string, agent?: string, expectedStateId?: string?):
       ProjectActionOutcome
@@ -596,4 +603,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-16T00:08:59.412Z'
-updatedAt: '2026-12-24T19:30:03.802Z'
+updatedAt: '2026-12-25T07:51:00.130Z'

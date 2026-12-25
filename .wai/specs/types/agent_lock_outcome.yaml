@@ -2,9 +2,10 @@ kind: enum
 id: agent_lock_outcome
 name: AgentLockOutcome
 description: >-
-  What sdd_lock did, judged from the CLI's run itself — where it routed (the one routing line a run
-  with --via prints) and what it left on disk — never re-decided by the server, so a no-op is never
-  read as a lock and a local lock never as a hosted one.
+  What sdd_lock did, judged from the CLI's run itself — where it routed (the report a run with --via
+  writes to the report file sdd_lock names, never its output) and what it left on disk — never
+  re-decided by the server, so a no-op is never read as a lock and a local lock never as a hosted
+  one.
 status: draft
 subsystem: sdd_mcp
 fields: []
@@ -24,11 +25,12 @@ values:
       .wai/inputs.lock.yaml changed: commit it then)
   - name: nothing_to_approve
     description: >-
-      The run stayed local; the tree holds the L0 and nothing below it and was never approved: there
-      is no design to lock, and no record exists or was written
+      The tree holds the L0 and nothing below it and was never approved — this checkout's own, or,
+      when the run routed, the hosted project's (the instance's answer) — : there is no design to
+      lock, and no record exists or was written
   - name: not_approved
     description: >-
-      The run reported that it refused an agent's lock the approval settings do not allow (its
+      The run's report said it refused an agent's lock the approval settings do not allow (its
       LockRunReport refusal not_approved), before writing anything (no record, no inputs refresh);
       or, with no hosted route possible at all (no binding, no WAIRON_REMOTE pair, a tree of its
       own), the run was not run. What is missing is named
@@ -43,6 +45,8 @@ values:
     description: >-
       Any other refusal — local (design errors, a design that moved after its approval, a member
       unapproved) or the instance's for a routed run — or a run that ended without a record
-      certifying the design as it stands: nothing was recorded
+      certifying the design as it stands: nothing was recorded. A run that wrote no report, or one
+      that does not parse, is refused too, its output shown: nothing is claimed for a run that
+      cannot be judged
 createdAt: '2026-12-24T19:17:42.101Z'
-updatedAt: '2026-12-25T05:34:04.522Z'
+updatedAt: '2026-12-25T07:49:20.283Z'

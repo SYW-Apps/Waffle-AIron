@@ -1128,9 +1128,10 @@ methods:
         description: >-
           Is this checkout ATTACHED to a hosted project? A hosted lock is the instance's
           execute-primary workflow, not a local freeze. Run with --via (an agent's run: sdd_lock),
-          the lock reports where it goes before it acts, as a LockRunReport line (route local, or
-          hosted with the project and instance), so sdd_lock judges the run by where it went, never
-          by a rule of its own
+          the lock reports where it goes before it acts, in its LockRunReport (route local, or
+          hosted with the project and instance), written to the report file WAIRON_LOCK_REPORT_FILE
+          names, never to its output, so sdd_lock judges the run by where it went, never by a rule
+          of its own
         type: call
         targetComponent: remote_orchestrator
         targetMethod: resolveTarget
@@ -1169,8 +1170,9 @@ methods:
           Report the outcome verbatim — an instance whose design is not approved yet refuses until
           it is approved on the project's review page, naming what is missing; that refusal must
           never be printed as a completed lock. Run by an agent, report what the instance recorded,
-          from its own answer, as a LockRunReport line: the identity it certified, its approver,
-          whether it is ratified, and whether it kept the record it held
+          from its own answer, in its LockRunReport: the identity it certified, its approver,
+          whether it is ratified, and whether it kept the record it held; or that the instance found
+          nothing to approve
         type: return
         outcome: locked or refused
       - stepNumber: 7
@@ -1240,8 +1242,8 @@ methods:
         description: >-
           Run by an agent (--via): refuse before anything is written, the inputs refresh included,
           unless the approval the settings ask for exists or the record on file already certifies
-          the captured identity; a refusal here reports its kind (not_approved) as a LockRunReport
-          line before it is raised
+          the captured identity; a refusal here reports its kind (not_approved) in its LockRunReport
+          before it is raised
         type: call
         targetComponent: cli_lock_adapter
         targetMethod: assertAgentMayLock
@@ -5728,4 +5730,4 @@ lint:
           repair plans, generated files, skills, lock, packs, baselines, plugins, MCP)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-25T05:27:45.554Z'
+updatedAt: '2026-12-25T07:49:35.990Z'

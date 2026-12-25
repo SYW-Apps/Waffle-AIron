@@ -11,7 +11,7 @@ import { createProjectRecord, recordStageFolder } from '../../src/server/project
 import * as hostCore from '../../src/server/adapters/core.js';
 import { addStagePlacement, removeStagePlacement, runWithProjectRoot, type StagePlacement } from '../../src/utils/fs.js';
 import { invalidateSpecCache } from '../../src/core/specs.js';
-import { mintUserToken, allow } from './helpers.js';
+import { mintUserToken, allow, seedSubsystem } from './helpers.js';
 import type { HostConfig, TransferLinkRecord } from '../../src/server/types.js';
 
 // ---------------------------------------------------------------------------
@@ -118,6 +118,8 @@ describe('hosted stage export and import', () => {
     placement = addStagePlacement((dir) => recordStageFolder(dataDir, dir));
     const root = createProjectRecord(dataDir, 'demo').rootPath;
     runWithProjectRoot(root, () => hostCore.provisionProject('demo'));
+    // A design below the L0, so the lock has something to approve.
+    seedSubsystem(root, 'core');
     const file = path.join(root, '.wai', 'project.yaml');
     const config = yaml.load(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
     fs.writeFileSync(file, yaml.dump({ ...config, stages: [{ name: 'dev' }, { name: 'staging' }, { name: 'prod' }] }, { noRefs: true, lineWidth: 200 }));

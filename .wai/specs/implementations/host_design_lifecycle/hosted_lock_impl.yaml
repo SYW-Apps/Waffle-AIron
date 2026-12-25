@@ -121,47 +121,100 @@ methods:
         targetComponent: hosted_lock
         targetMethod: identity
       - stepNumber: 2
-        description: >-
-          Read the approval settings hosted for the project: its override, the instance default or
-          the built-in default
-        type: call
-        targetComponent: approval_policy_orchestrator
-        targetMethod: settings
-      - stepNumber: 3
-        description: Resolve the project's own root, where the review is held
+        description: Resolve the project's own root, where the review and the record are held
         type: call
         targetComponent: project_repository
         targetMethod: existingRoot
+      - stepNumber: 3
+        description: >-
+          Read the record on file at the project's root: whether there is one, and whether it
+          certifies exactly the captured identity
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: approvalRecord
       - stepNumber: 4
+        description: >-
+          Was the project ever approved? Only a tree with no record on file can be one with nothing
+          to approve
+        type: branch
+        condition: no record is on file
+        onTrueStep: 5
+        onFalseStep: 8
+      - stepNumber: 5
+        description: Read whether the tree holds anything below its L0 to approve
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: holdsDesign
+      - stepNumber: 6
+        description: Nothing below the L0?
+        type: branch
+        condition: the tree holds the L0 and nothing below it
+        onTrueStep: 7
+        onFalseStep: 8
+      - stepNumber: 7
+        description: >-
+          Answer nothing to approve: no design to lock, so nothing is executed or written (the local
+          lock's rule)
+        type: return
+        outcome: nothing to approve
+      - stepNumber: 8
+        label: humanLock
+        description: >-
+          Is this a human approver's own lock? Their lock is their approval, as a local `wairon
+          lock` is: no settings or readiness are read
+        type: branch
+        condition: a human approver was passed
+        onTrueStep: 9
+        onFalseStep: 10
+      - stepNumber: 9
+        description: >-
+          Answer the captured identity with that human as approver — and, when the record on file
+          already certifies this identity and names that human, that record to keep, byte for byte
+          (a new lockedAt would record no new approval)
+        type: return
+        outcome: HostedLockApproval
+      - stepNumber: 10
+        description: >-
+          Read the approval settings in force for the project: on a hosting server its override, the
+          instance default or the built-in default; on the local development server the checkout's
+          own
+        type: call
+        targetComponent: approval_policy_orchestrator
+        targetMethod: settings
+      - stepNumber: 11
         description: >-
           Read the lock readiness of the captured identity under those settings: the session as
           given, the project's root, the settings passed in
         type: call
         targetComponent: host_core_adapter
         targetMethod: lockReadiness
-      - stepNumber: 5
+      - stepNumber: 12
         description: >-
-          Read the record on file at the project's root: whether it certifies exactly the captured
-          identity
-        type: call
-        targetComponent: host_core_adapter
-        targetMethod: approvalRecord
-      - stepNumber: 6
-        description: >-
-          Is the design approved as the settings require? Not approved, a record certifying the
-          captured identity stands as its own approval: answer it to keep, its approver carried
+          Not approved as the settings require, but the record on file certifies the captured
+          identity? It stands as its own approval
         type: branch
-        condition: the readiness is not ready and no record on file certifies the captured identity
-        onTrueStep: 7
-        onFalseStep: 9
-      - stepNumber: 7
+        condition: the readiness is not ready and the record on file certifies the captured identity
+        onTrueStep: 13
+        onFalseStep: 14
+      - stepNumber: 13
+        description: Answer that record to keep, its approver carried
+        type: return
+        outcome: HostedLockApproval
+      - stepNumber: 14
+        description: Is the design approved as the settings require?
+        type: branch
+        condition: the readiness is not ready
+        onTrueStep: 15
+        onFalseStep: 17
+      - stepNumber: 15
         description: >-
           Write each missing piece the readiness lists in its hosted form, through the mapping the
-          hosted status and readiness use too (the project's review page, an approver's own lock)
+          hosted status and readiness use too (the project's review page, an approver's own lock);
+          the local development server keeps the local form (the dev page, `wairon review approve`)
         type: call
         targetComponent: host_core_adapter
         targetMethod: hostedRoutes
-      - stepNumber: 8
+      - stepNumber: 16
         description: >-
           Refuse, executing nothing and writing no record: the error names each missing piece the
           readiness lists with how to supply it (for example: a review approval is needed: an
@@ -170,17 +223,28 @@ methods:
           gate blocks: fix it and re-review, or an approver ignores it on the review page)
         type: throw
         error: 'the design is not approved for the lock: <each missing piece of the readiness>'
-      - stepNumber: 9
+      - stepNumber: 17
         description: >-
-          Name the approver the lock record carries: a human's approval of exactly this identity
-          names that human (readiness.approval.reviewer, source hosted), whatever the approver
-          setting; else, under approver agent, the agent's own label with source agent (the lock
-          then reads unratified). An agent never lowers a ratified record: when the record on file
-          certifies this identity, is ratified and this approver would not be, answer it to keep
-          instead
+          Name the approver the lock record carries: the human whose approval of exactly this
+          identity the readiness reads (readiness.approval.reviewer, source hosted — a ratified
+          record of this identity reads as that approval), whatever the approver setting; else,
+          under approver agent, the agent's own label with source agent (the lock then reads
+          unratified)
         type: local
-      - stepNumber: 10
-        description: Answer the captured identity and that approver, or the record to keep
+      - stepNumber: 18
+        description: >-
+          Does the record on file already hold this approval? The same identity and the same
+          approver is the same approval
+        type: branch
+        condition: the record on file certifies the captured identity and names that approver
+        onTrueStep: 19
+        onFalseStep: 20
+      - stepNumber: 19
+        description: Answer that record to keep, byte for byte
+        type: return
+        outcome: HostedLockApproval
+      - stepNumber: 20
+        description: Answer the captured identity and that approver
         type: return
         outcome: HostedLockApproval
   - name: certify
@@ -425,4 +489,4 @@ methods:
         error: the failure certify raised
 status: complete
 createdAt: '2026-11-20T00:38:27.765Z'
-updatedAt: '2026-12-25T05:32:42.139Z'
+updatedAt: '2026-12-25T07:50:57.256Z'

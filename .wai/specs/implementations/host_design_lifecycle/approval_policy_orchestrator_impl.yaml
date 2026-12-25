@@ -116,17 +116,43 @@ methods:
         type: throw
         error: the review gate is warning, error or critical; the review round cap is at least 1
       - stepNumber: 7
+        label: devSettings
+        description: >-
+          Is this the local development server? Its settings are the checkout's own, so the write is
+          the checkout's too
+        type: branch
+        condition: the server runs as the local development server
+        onTrueStep: 8
+        onFalseStep: 11
+      - stepNumber: 8
+        description: Resolve the served project's own root
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 9
+        description: >-
+          Write the change as `wairon approval` writes it for the project, at that root (level
+          project, reset as given), and take the settings it answers: what every reader on the dev
+          server reads back
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: configureApproval
+      - stepNumber: 10
+        description: 'Written: continue to the audit, skipping the hosted policy write'
+        type: jump
+        toStep: 15
+      - stepNumber: 11
         description: Does the change set the desktop notification?
         type: branch
         condition: the change states notify
-        onFalseStep: 9
-      - stepNumber: 8
+        onFalseStep: 13
+      - stepNumber: 12
         description: >-
           Refuse, writing nothing: a hosted server shows no desktop notification, so notify is a
           local setting only (`wairon approval --notify` on the human's machine)
         type: throw
         error: notify is a local setting
-      - stepNumber: 9
+      - stepNumber: 13
         description: >-
           Replace the policy through the store with a change that runs under its lock: it names the
           fields the change sets that the instance default enforces (HostedApprovalDefault.lockedBy)
@@ -136,31 +162,31 @@ methods:
         type: call
         targetComponent: approval_policy_store
         targetMethod: update
-      - stepNumber: 10
+      - stepNumber: 14
         description: Resolve the project's settings from the policy just written (HostedApprovalPolicy.resolve)
         type: local
-      - stepNumber: 11
+      - stepNumber: 15
         description: Append a redacted audit event without letting a failure fail the change
         type: try
-        endStep: 13
+        endStep: 17
         catches:
           - error: audit append failure
-            step: 14
-      - stepNumber: 12
+            step: 18
+      - stepNumber: 16
         description: >-
           Append the redacted approval.settings.changed audit event (security level) naming the
           project and the fields set
         type: call
         targetComponent: audit_repository
         targetMethod: append
-      - stepNumber: 13
+      - stepNumber: 17
         description: On a successful append, continue to the return and skip the audit-failure handler
         type: jump
-        toStep: 15
-      - stepNumber: 14
+        toStep: 19
+      - stepNumber: 18
         description: Record the audit append failure as a server diagnostic and continue
         type: local
-      - stepNumber: 15
+      - stepNumber: 19
         description: Return the settings now in force
         type: return
         outcome: the approval settings now in force for the project
@@ -218,18 +244,30 @@ methods:
         type: throw
         error: Forbidden — the instance approval default requires instance-level project:admin
       - stepNumber: 5
+        description: Is this the local development server? No reader there reads an instance default
+        type: branch
+        condition: the server runs as the local development server
+        onTrueStep: 6
+        onFalseStep: 7
+      - stepNumber: 6
+        description: >-
+          Refuse, writing nothing, naming where the settings live: the checkout's own (`wairon
+          approval`, `--machine` for every project on the machine, or the dev page)
+        type: throw
+        error: the local development server has no instance approval default
+      - stepNumber: 7
         description: Does the change set the review gate to note, or the review round cap below 1?
         type: branch
         condition: the change states reviewGate note, or reviewRounds below 1
-        onFalseStep: 7
-      - stepNumber: 6
+        onFalseStep: 9
+      - stepNumber: 8
         description: >-
           Refuse, writing nothing, naming the field: a gate of note would block approval on wording
           (the gate is warning, error or critical), and the review round cap is a whole number of
           rounds, at least 1
         type: throw
         error: the review gate is warning, error or critical; the review round cap is at least 1
-      - stepNumber: 7
+      - stepNumber: 9
         description: >-
           Replace the policy through the store with a change that runs under its lock: the stored
           default is dropped first when reset is set, and the fields the change states are merged
@@ -237,31 +275,31 @@ methods:
         type: call
         targetComponent: approval_policy_store
         targetMethod: update
-      - stepNumber: 8
+      - stepNumber: 10
         description: Append a redacted audit event without letting a failure fail the change
         type: try
-        endStep: 10
+        endStep: 12
         catches:
           - error: audit append failure
-            step: 11
-      - stepNumber: 9
+            step: 13
+      - stepNumber: 11
         description: >-
           Append the redacted approval.default.changed audit event (security level) naming the
           fields set
         type: call
         targetComponent: audit_repository
         targetMethod: append
-      - stepNumber: 10
+      - stepNumber: 12
         description: On a successful append, continue to the return and skip the audit-failure handler
         type: jump
-        toStep: 12
-      - stepNumber: 11
+        toStep: 14
+      - stepNumber: 13
         description: Record the audit append failure as a server diagnostic and continue
         type: local
-      - stepNumber: 12
+      - stepNumber: 14
         description: Return the default now stored
         type: return
         outcome: the instance approval default now stored
 status: complete
 createdAt: '2026-12-03T20:06:52.461Z'
-updatedAt: '2026-12-25T05:33:12.421Z'
+updatedAt: '2026-12-25T07:51:29.328Z'

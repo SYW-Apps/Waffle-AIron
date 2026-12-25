@@ -404,37 +404,41 @@ export function lockProject(
   // A page that showed a review passed the identity it showed: a design that moved since is refused there too.
   hostedLock.assertApprovable(cfg, projectId, typeof expectedStateId === 'string' ? expectedStateId : undefined);
   const via = agent === undefined ? undefined : agentLabelOf(principal, agent);
-  let approval: { identity: string; approver: ApproverIdentity; keep?: LockRecord };
-  if (decide.value === 'yes' && via === undefined && expectedStateId !== null) {
-    // Steps 11-13: a human approver's lock is their approval, as a local `wairon lock` is:
-    // the design as it stands (the one the page showed, when it passed one), with the caller
-    // as approver, and no review required. A page that showed no review (null) never approves.
-    approval = { identity: hostedLock.identity(cfg, projectId), approver: approverOf(principal.subject) };
-  } else {
-    // Step 14: the approval the project's hosted settings ask for, or a refusal naming what is missing.
-    approval = hostedLock.requireApproval(cfg, projectId, sessionOf(principal), via);
-  }
-  // Step 15: lock the project's own record, expecting the identity approved — unless the record on file
-  // already certifies it and stays: it stands as its own approval, or an agent would lower a ratified one.
+  // Step 11: the approval this lock carries out — a human approver's own lock is their approval, as a local
+  // `wairon lock` is (the design as it stands; a page that showed no review, null, never approves); any other
+  // lock, the one the project's settings ask for, or a refusal naming what is missing. It may answer a record
+  // to keep, or that there is nothing to approve.
+  const human = decide.value === 'yes' && via === undefined && expectedStateId !== null ? approverOf(principal.subject) : undefined;
+  const approval = hostedLock.requireApproval(cfg, projectId, sessionOf(principal), via, human);
+  // Step 12: nothing to write — no design to approve, or a record that stays as it is?
   const kept = approval.keep;
-  const lock = kept ?? hostedLock.execute(cfg, projectId, approval.approver, approval.identity, via).record;
-  // Steps 16-19: the design is locked, so no inbox keeps saying it waits; a failure never fails the lock.
-  try {
-    reviewNotices.settle(cfg.dataDir, projectId);
-  } catch (err) {
-    console.error(`[projectlifecycle] settling the review notices of "${projectId}" failed: ${err instanceof Error ? err.message : String(err)}`);
+  const nothing = approval.nothingToApprove === true;
+  let lock: LockRecord | undefined = kept;
+  if (!kept && !nothing) {
+    // Step 13: lock the project's own record, expecting the identity approved.
+    lock = hostedLock.execute(cfg, projectId, approval.approver, approval.identity, via).record;
+    // Steps 14-17: the design is locked, so no inbox keeps saying it waits; a failure never fails the lock.
+    // A kept record settles nothing: only a lock that wrote may.
+    try {
+      reviewNotices.settle(cfg.dataDir, projectId);
+    } catch (err) {
+      console.error(`[projectlifecycle] settling the review notices of "${projectId}" failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
-  // Step 20.
+  // Step 18.
   const outcome: ProjectActionOutcome = {
     status: 'completed',
     action: 'project:lock',
-    summary: kept
-      ? `Kept the lock record of project "${projectId}": it already certifies this design (approver ${describeApprover(lock.lockedBy)}). Nothing was written.`
-      : `Locked project "${projectId}" (status: ${lock.status}). ${codeBesideClaim(lock)}.`,
-    lock,
+    summary: nothing
+      ? `Nothing approvable yet in project "${projectId}": the spec tree holds the L0 and nothing below it. Nothing was written.`
+      : kept
+        ? `Kept the lock record of project "${projectId}": it already certifies this design (approver ${describeApprover(kept.lockedBy)}). Nothing was written.`
+        : `Locked project "${projectId}" (status: ${lock!.status}). ${codeBesideClaim(lock!)}.`,
+    ...(lock ? { lock } : {}),
     ...(kept ? { kept: true } : {}),
+    ...(nothing ? { nothingToApprove: true } : {}),
   };
-  // Steps 21-24.
+  // Steps 19-22.
   tryAppendAudit(
     cfg,
     buildAuditEvent(principal, 'lifecycle.completed', 'security', {
@@ -442,12 +446,14 @@ export function lockProject(
       projectId,
       metadata: JSON.stringify({
         kind: 'project:lock',
+        // What the lock did: wrote a record, kept the one on file, or found nothing to approve.
+        result: nothing ? 'nothing_to_approve' : kept ? 'kept' : 'written',
         approver: approval.approver.id,
         ...(via !== undefined ? { via } : {}),
       }),
     }),
   );
-  // Step 21.
+  // Step 23.
   return outcome;
 }
 

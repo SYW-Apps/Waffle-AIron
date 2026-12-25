@@ -993,99 +993,90 @@ methods:
         targetComponent: hosted_lock
         targetMethod: assertApprovable
       - stepNumber: 11
-        label: humanLock
+        label: approval
         description: >-
-          Is this a human approver's lock? A human holding approval:decide approves as they lock, as
-          a local `wairon lock` does — unless the caller passed null: a page that showed no review
-          only carries out an approval already recorded
-        type: branch
-        condition: >-
-          the caller's approval:decide resolved yes (step 3), no agent label was passed, and
-          expectedStateId is not null
-        onTrueStep: 12
-        onFalseStep: 14
-      - stepNumber: 12
-        description: >-
-          Capture the approval identity of the design as it stands (the one compared above when the
-          page passed one): the human's lock approves exactly this design, with the caller's
-          authenticated subject as approver, and no review is required
-        type: call
-        targetComponent: hosted_lock
-        targetMethod: identity
-      - stepNumber: 13
-        description: 'Skip the approval requirement: the lock itself is the human''s approval'
-        type: jump
-        toStep: 15
-      - stepNumber: 14
-        description: >-
-          Require the approval the project's hosted settings ask for: the caller's token id (or
-          session id) as the session, and the label of the agent whose token runs the lock when one
-          does. Not approved refuses, executing nothing, naming each missing piece (for example: a
-          review approval is needed: an approver approves the design on the project's review page);
-          approved answers the identity it was approved for and the approver the lock record names
+          Take the approval this lock carries out: for a human approver's own lock (approval:decide
+          resolved yes at step 3, no agent label, and a page that showed a review: expectedStateId
+          not null) the caller's authenticated subject passed as the human, whose lock is their
+          approval with no review required; for every other lock the approval the project's settings
+          ask for, the caller's token id (or session id) as the session and the label of the agent
+          whose token runs it. Not approved refuses, executing nothing, naming each missing piece.
+          It answers the identity and approver, a record on file to keep, or that there is nothing
+          to approve
         type: call
         targetComponent: hosted_lock
         targetMethod: requireApproval
-      - stepNumber: 15
+      - stepNumber: 12
+        description: >-
+          Nothing to write? The approval answered a record to keep (it already holds this approval,
+          or stands as its own), or nothing to approve (the L0 alone): nothing is executed, no
+          record is written and no review notice is settled
+        type: branch
+        condition: the approval answered a record to keep or nothing to approve
+        onTrueStep: 18
+        onFalseStep: 13
+      - stepNumber: 13
         description: >-
           Lock through the pre-authorized lock entry on the project's own record id (a member's own
-          record when a member is locked), expecting the identity captured for a human's lock (step
-          12) or the one the approval was read for (step 14), so the lock never certifies a design
-          other than the one approved; as approver the caller on a human's lock, else the approver
-          the approval answered, and the agent's label as via when an agent runs it. When the
-          approval answered a record to keep, nothing is executed: the record on file stays, and the
-          outcome carries it with kept
+          record when a member is locked), expecting the identity the approval was read for, so the
+          lock never certifies a design other than the one approved; as approver the one the
+          approval answered, and the agent's label as via when an agent runs it
         type: call
         targetComponent: hosted_lock
         targetMethod: execute
-      - stepNumber: 16
-        description: Settle the project's review notices without letting a failure fail the lock
+      - stepNumber: 14
+        description: >-
+          Settle the project's review notices without letting a failure fail the lock — only after a
+          lock that wrote a record
         type: try
-        endStep: 18
+        endStep: 16
         catches:
           - error: settle failure
-            step: 19
-      - stepNumber: 17
+            step: 17
+      - stepNumber: 15
         description: >-
           Settle the project's review notices: the design is locked, so no inbox keeps saying it
           waits
         type: call
         targetComponent: review_notice_orchestrator
         targetMethod: settle
-      - stepNumber: 18
+      - stepNumber: 16
         description: 'Settled: continue and skip the settle-failure handler'
         type: jump
-        toStep: 20
-      - stepNumber: 19
+        toStep: 18
+      - stepNumber: 17
         description: Record the settle failure as a server diagnostic and continue
         type: local
-      - stepNumber: 20
+      - stepNumber: 18
+        label: outcome
         description: >-
-          Build a completed ProjectActionOutcome (action project:lock) carrying the lock record of
-          the HostedLockOutcome the lock answered
+          Build a completed ProjectActionOutcome (action project:lock): nothing to approve (no
+          record), the record kept (kept, nothing written), or the lock record the HostedLockOutcome
+          answered
         type: local
-      - stepNumber: 21
+      - stepNumber: 19
         description: Append a redacted audit event without letting a failure fail the action
         type: try
-        endStep: 23
+        endStep: 21
         catches:
           - error: audit append failure
-            step: 24
-      - stepNumber: 22
+            step: 22
+      - stepNumber: 20
         description: >-
-          Append the redacted project-lifecycle audit event (security level) naming the approver
-          and, for an agent's lock, the label it ran under
+          Append the redacted project-lifecycle audit event (security level) naming what the lock
+          did (result written, kept or nothing_to_approve), the approver and, for an agent's lock,
+          the label it ran under
         type: call
         targetComponent: audit_repository
         targetMethod: append
-      - stepNumber: 23
+      - stepNumber: 21
         description: On a successful append, continue to the return and skip the audit-failure handler
         type: jump
-        toStep: 25
-      - stepNumber: 24
+        toStep: 23
+      - stepNumber: 22
         description: Record the audit append failure as a server diagnostic and continue
         type: local
-      - stepNumber: 25
+      - stepNumber: 23
         description: Return the completed project action outcome
         type: return
         outcome: the project action outcome
@@ -1992,4 +1983,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-12-25T05:32:59.901Z'
+updatedAt: '2026-12-25T07:51:02.389Z'

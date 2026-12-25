@@ -2,8 +2,8 @@ kind: value-object
 id: hosted_lock_approval
 name: HostedLockApproval
 description: >-
-  The approval a hosted lock carries out, once the design is approved as the project's hosted
-  settings require: the identity it was approved for and the approver the lock record names.
+  The approval a hosted lock carries out: the identity it was approved for and the approver the lock
+  record names — or that the record on file stays as it is, or that there is nothing to approve.
 subsystem: sdd_host
 fields:
   - name: identity
@@ -22,11 +22,18 @@ fields:
   - name: keep
     type: LockRecord
     description: >-
-      The record on file, when it certifies exactly this identity and stays as it is: it stands as
-      its own approval while the settings are not satisfied, or the lock would replace a ratified
-      record with an agent's unratified one (an agent never lowers a ratified record)
+      The record on file, when it certifies exactly this identity and stays as it is, byte for byte:
+      it stands as its own approval while the settings are not satisfied, or it already names the
+      approver this lock would record (the same approval: a human's re-lock of their own record, an
+      agent carrying out the approval that record holds)
+    optional: true
+  - name: nothingToApprove
+    type: bool
+    description: >-
+      The tree holds the L0 and nothing below it and was never approved: there is no design to lock,
+      and nothing is executed or written
     optional: true
 methods: []
 sourcePath: src/server/hosted-lock.ts
 createdAt: '2026-12-03T20:17:34.448Z'
-updatedAt: '2026-12-25T05:32:40.524Z'
+updatedAt: '2026-12-25T07:50:53.053Z'

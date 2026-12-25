@@ -207,12 +207,28 @@ export function lockDialogState(
   return { moved, canConfirm: !running && !refreshing && shown !== undefined && shown === live };
 }
 
+/** What the lock dialog shows: one read of the findings and the identity it was read for. */
+export interface LockSnapshot<F> {
+  stateId: string | undefined;
+  findings: F;
+}
+
 /**
- * The identity the lock dialog shows after the human's Show the new design: the live one only when its
- * findings were read; a failed read keeps the old snapshot, so Confirm stays off (lockDialogState).
+ * Show the new design: read its findings ONCE and adopt exactly that read with the identity it was
+ * read for — never a second read the dialog did not check. A failed read adopts nothing: the old
+ * snapshot stays (Confirm stays off) and the error is answered.
  */
-export function adoptedIdentity(shown: string | undefined, live: string | undefined, findingsRead: boolean): string | undefined {
-  return findingsRead ? live : shown;
+export async function readNewDesign<F>(
+  shown: LockSnapshot<F> | undefined,
+  live: string | undefined,
+  read: () => Promise<F>,
+): Promise<{ snapshot: LockSnapshot<F> | undefined; error?: string }> {
+  try {
+    const findings = await read();
+    return { snapshot: { stateId: live, findings } };
+  } catch (e) {
+    return { snapshot: shown, error: e instanceof Error ? e.message : String(e) };
+  }
 }
 
 /** Whether a lock's printed output says it was refused because the design moved since the review shown. */

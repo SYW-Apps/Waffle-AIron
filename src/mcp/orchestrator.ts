@@ -276,17 +276,27 @@ export function lockDesign(client: string, session: string, run?: LockRunner): C
     const answer: AgentLockResult = runAgentLock(client, session, { identity, ...(unapproved ? { unapproved } : {}), ...(run ? { run } : {}) });
     const by = answer.approver ? ` (approver ${answer.approver.id}${answer.ratified ? '' : ', unratified: a human still locks the same design'})` : '';
     const inputs = answer.inputsRefreshed ? ' The owed build inputs were refreshed: commit .wai/inputs.lock.yaml.' : '';
+    // A routed run's comparison with this checkout: its own tree as it stands, or none to compare with.
+    const compared = answer.matchesLocal === false
+      ? ', which is NOT the design of this checkout\'s tree as it stands: pull the hosted tree, or push this one, before you implement against it'
+      : answer.matchesLocal === true
+        ? ', the design of this checkout\'s tree as it stands'
+        : '; this checkout has no spec tree of its own to compare it with';
     const head = answer.outcome === 'written'
       ? `Locked${by}. Commit .wai/lock.json with the change.${inputs}`
       : answer.outcome === 'current'
         ? `Already locked${by}: .wai/lock.json already certified this design and was left as it was.${inputs || ' There is nothing to commit.'}`
         : answer.outcome === 'hosted'
-          ? `${answer.kept ? 'Already locked' : 'Locked'} on the hosted project this checkout is attached to${by}: the instance certified ${answer.certified ? shortIdentity(answer.certified) : 'a design'}${answer.matchesLocal === false ? ', which is NOT the design of this checkout\'s tree as it stands: pull the hosted tree, or push this one, before you implement against it' : answer.matchesLocal === true ? ', the design of this checkout\'s tree as it stands' : ''}. The instance holds the record, so there is nothing to commit here.`
+          ? `${answer.kept ? 'Already locked' : 'Locked'} on the hosted project this checkout is attached to${by}: the instance certified ${answer.certified ? shortIdentity(answer.certified) : 'a design'}${compared}. The instance holds the record, so there is nothing to commit here.`
           : answer.outcome === 'nothing_to_approve'
-            ? 'Not locked: there is nothing to approve yet (the tree holds the L0 and nothing below it). No record exists and none was written: add the design first.'
+            ? answer.routed
+              ? 'Not locked: the hosted project this checkout is attached to has nothing to approve yet (its tree holds the L0 and nothing below it). The instance wrote no record: add the design first.'
+              : 'Not locked: there is nothing to approve yet (the tree holds the L0 and nothing below it). No record exists and none was written: add the design first.'
             : answer.outcome === 'not_approved'
               ? ['Not locked: the design is not approved yet, and nothing was written.', ...readiness.missing.map((m) => `- ${m}`), ...ignoredLines(readiness)].join('\n')
-              : `Not locked: the lock refused, and no record certifies this design.${inputs}`;
+              : answer.routed
+                ? 'Not locked: the hosted instance this checkout is attached to refused the lock; its answer follows. Nothing was recorded here.'
+                : `Not locked: the lock refused, and no record certifies this design.${inputs}`;
     return structured(answer.output ? `${head}\n${answer.output}` : head, answer);
   } catch (e) {
     return errMessage(e);

@@ -1514,21 +1514,27 @@ methods:
           this session's id as --session, as the invocation this server was started with spells it
           (no shell). The CLI decides where it goes — local, or a hosted project its binding or
           WAIRON_REMOTE_URL and WAIRON_REMOTE_PROJECT names with a credential for that instance —
-          and prints that routing as one line before it acts; locally it refuses before writing
-          anything when the approval settings are not satisfied and no record certifies the design
+          and reports that routing before it acts in its LockRunReport, written as JSON to a fresh
+          file outside the repository this server names in WAIRON_LOCK_REPORT_FILE (never to its
+          output, which echoes repository text); locally it refuses before writing anything when the
+          approval settings are not satisfied and no record certifies the design
         type: call
         targetComponent: process_adapter
         targetMethod: run
       - stepNumber: 6
         description: >-
-          Answer what the run did, judged from the run itself and never re-decided, by its
-          LockRunReport lines: hosted when it routed and the instance locked, every field (locked,
-          approver, ratified, the identity certified, whether the record was kept) from the
-          instance's own answer, and whether that identity is the design of this checkout's tree as
-          it stands; refused when it routed and failed; not_approved only when the run reported that
-          refusal kind; otherwise, for a local run, by what is on disk afterwards (written, current,
-          nothing_to_approve, refused), with whether the owed inputs it refreshed changed
-          .wai/inputs.lock.yaml
+          Answer what the run did, judged from the run itself and never re-decided, by the
+          LockRunReport it wrote to that file and nothing it printed (a run that wrote no report, or
+          none that parses, is refused with its output; the file is removed): routed, hosted when
+          the instance locked or kept its record, every field (locked, approver, ratified, the
+          identity certified, whether the record was kept) from the instance's own answer, and
+          whether that identity is the design of this checkout's tree as it stands — only when the
+          checkout has a spec tree of its own, else the answer says there is none to compare;
+          nothing_to_approve when the instance found nothing to approve; refused when it routed and
+          failed, worded from the instance's answer; not_approved only when the report says the run
+          refused for that reason; otherwise, for a local run, by what is on disk afterwards
+          (written, current, nothing_to_approve, refused), with whether the owed inputs it refreshed
+          changed .wai/inputs.lock.yaml
         type: return
         outcome: the lock's result
     symbol: sdd_lock
@@ -1639,4 +1645,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-25T05:28:20.521Z'
+updatedAt: '2026-12-25T07:49:46.424Z'

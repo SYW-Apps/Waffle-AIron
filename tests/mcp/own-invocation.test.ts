@@ -41,6 +41,8 @@ describe('the server calling its own CLI', () => {
     });
     expect(seen).toHaveLength(1);
     expect(seen[0]!.args.slice(0, 1)).toEqual(['lock']);
-    expect(seen[0]!.env).toEqual({ PKG_EXECPATH: '' });
+    // The invocation's environment, and the report file the run is to write its report to.
+    expect(seen[0]!.env).toMatchObject({ PKG_EXECPATH: '' });
+    expect(Object.keys(seen[0]!.env ?? {}).sort()).toEqual(['PKG_EXECPATH', 'WAIRON_LOCK_REPORT_FILE']);
   });
 });
