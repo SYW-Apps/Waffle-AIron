@@ -2,8 +2,8 @@
 // content_fingerprint + file_digest_cache (sdd_validator).
 //
 // A stable fingerprint of a list of files' content: a stat per file, a read
-// and a sha256 only for a file whose size or modification time moved since its
-// digest was taken. Equal paths and bytes fingerprint equally, whatever the
+// and a sha256 only for a file whose identity (inode, size, modification or
+// change time) moved since its digest was taken. Equal paths and bytes fingerprint equally, whatever the
 // modification times, so a branch switched away and back is recognised.
 // ---------------------------------------------------------------------------
 import * as path from 'path';
@@ -11,10 +11,14 @@ import { createHash } from 'crypto';
 import * as ioFiles from '../io/files.js';
 import { pathKey } from '../models/code-model.js';
 
-/** One file's content digest with the size and modification time it was taken at. */
+/** One file's content digest with the identity (inode, size, modification and change times) it was taken at. */
 export interface FileDigest {
   size: number;
   modifiedAt: number;
+  /** The change time (milliseconds) when it was digested: every write moves it, one that puts the modification time back included. */
+  changedAt: number;
+  /** The inode when it was digested: a file replaced by another under its path moves it. */
+  inode: number;
   digest: string;
 }
 
@@ -60,7 +64,7 @@ export function digest(root: string, files: readonly string[]): string {
       lines.set(key, `${key} escaped`);
       continue;
     }
-    // Step 4: size and modification time.
+    // Step 4: the file's identity: inode, size, modification and change times.
     const stat = ioFiles.statOrNull(absolute);
     if (!stat || !stat.isFile()) {
       lines.set(key, `${key} missing`);
@@ -68,7 +72,7 @@ export function digest(root: string, files: readonly string[]): string {
     }
     // Steps 5-8: the held digest, or read and hold a new one.
     let entry = get(absolute);
-    if (!entry || entry.size !== stat.size || entry.modifiedAt !== stat.mtimeMs) {
+    if (!entry || !sameStat(entry, stat)) {
       let bytes: Uint8Array;
       try {
         bytes = ioFiles.readBytes(absolute);
@@ -76,7 +80,7 @@ export function digest(root: string, files: readonly string[]): string {
         lines.set(key, `${key} missing`);
         continue;
       }
-      entry = { size: stat.size, modifiedAt: stat.mtimeMs, digest: createHash('sha256').update(bytes).digest('hex') };
+      entry = { size: stat.size, modifiedAt: stat.mtimeMs, changedAt: stat.ctimeMs, inode: stat.ino, digest: createHash('sha256').update(bytes).digest('hex') };
       put(absolute, entry);
     }
     // Step 9: fold the path with its digest.
@@ -85,6 +89,11 @@ export function digest(root: string, files: readonly string[]): string {
   const hash = createHash('sha256');
   for (const key of [...lines.keys()].sort()) hash.update(`${lines.get(key)}\n`);
   return hash.digest('hex');
+}
+
+/** Whether a held digest was taken of the file as it stands: the same inode, size, modification and change times. */
+function sameStat(entry: FileDigest, stat: ioFiles.FileStat): boolean {
+  return entry.size === stat.size && entry.modifiedAt === stat.mtimeMs && entry.changedAt === stat.ctimeMs && entry.inode === stat.ino;
 }
 
 /** What a traced computation looked at, by absolute path: what it read or asked about, and the folders it listed. */
@@ -118,7 +127,7 @@ export function digestReads(reads: ReadSet): string {
   return hash.digest('hex');
 }
 
-/** One path's state: absent, a folder, unreadable, or its content digest (held while its size and modification time stand). */
+/** One path's state: absent, a folder, unreadable, or its content digest (held while its inode, size, modification and change times stand). */
 function pathState(absolute: string): string {
   let stat: ioFiles.FileStat | undefined;
   try {
@@ -130,9 +139,9 @@ function pathState(absolute: string): string {
   if (stat.isDirectory()) return 'folder';
   if (!stat.isFile()) return 'other';
   let entry = get(absolute);
-  if (!entry || entry.size !== stat.size || entry.modifiedAt !== stat.mtimeMs) {
+  if (!entry || !sameStat(entry, stat)) {
     try {
-      entry = { size: stat.size, modifiedAt: stat.mtimeMs, digest: createHash('sha256').update(ioFiles.readBytes(absolute)).digest('hex') };
+      entry = { size: stat.size, modifiedAt: stat.mtimeMs, changedAt: stat.ctimeMs, inode: stat.ino, digest: createHash('sha256').update(ioFiles.readBytes(absolute)).digest('hex') };
     } catch {
       return 'unreadable';
     }

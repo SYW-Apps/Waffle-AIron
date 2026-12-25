@@ -3698,8 +3698,8 @@ function checkerOptions(ts: TsModule, projectRoot: string): import('typescript')
   };
 }
 
-/** The answer for one tsconfig.json, by its path: its modification time and whether metadata applies. */
-const decoratorMetadataByConfig = new Map<string, { mtimeMs: number; applies: boolean }>();
+/** The answer for one tsconfig.json, by its path: its identity when read (inode, size, modification and change times) and whether metadata applies. */
+const decoratorMetadataByConfig = new Map<string, { identity: string; applies: boolean }>();
 
 /**
  * Whether decorator metadata (`emitDecoratorMetadata`) applies to a file
@@ -3725,10 +3725,20 @@ function decoratorMetadataApplies(ts: TsModule, file: string, projectRoot: strin
     dir = up;
   }
   if (configFile === null) return true;
-  let mtimeMs = 0;
-  try { mtimeMs = ioFiles.stat(configFile).mtimeMs; } catch { return true; }
+  // The configuration's identity before it is read: what the held answer is kept under, and it is kept
+  // only when the file still has that identity after the read (an edit, or one undone, moves it).
+  const identityOf = (): string | null => {
+    try {
+      const s = ioFiles.stat(configFile);
+      return `${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`;
+    } catch {
+      return null;
+    }
+  };
+  const identity = identityOf();
+  if (identity === null) return true;
   const cached = decoratorMetadataByConfig.get(configFile);
-  if (cached && cached.mtimeMs === mtimeMs) return cached.applies;
+  if (cached && cached.identity === identity) return cached.applies;
   let applies = true;
   try {
     const read = ts.readConfigFile(configFile, ts.sys.readFile);
@@ -3743,7 +3753,7 @@ function decoratorMetadataApplies(ts: TsModule, file: string, projectRoot: strin
   } catch {
     applies = true;
   }
-  decoratorMetadataByConfig.set(configFile, { mtimeMs, applies });
+  if (identityOf() === identity) decoratorMetadataByConfig.set(configFile, { identity, applies });
   return applies;
 }
 
