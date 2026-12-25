@@ -9,18 +9,19 @@ description: >-
   after every digest the entry carries was taken, the identity it had then (its inode, size,
   modification and change times, or its absence; a folder by its entries). Since every write moves
   an identity, a write undone included, the entry's fingerprints then name exactly the content the
-  run read, and an edit A -> B -> A is remembered only when no read saw B. A read outside the files
-  adapter (a source file the code model parses with its own reader) is held to the identity the code
-  fingerprint noted for that file before the run. A remembered answer is given only while the tree,
-  code and traced-inputs fingerprints all equal those of the content now, each file's held digest
-  reused only while its identity stands. What a long-lived process holds across runs and the gate
-  reads through is held to the same discipline: the code model is kept only when nothing its
-  fingerprint and build looked at moved during the build, and reused only while those reads still
-  fingerprint the same; the spec index is signed by each document's identity when read, re-verifies
-  that signature at least every two seconds and on every new root binding (each validation job binds
-  its own), and a run answered from an index whose documents moved since is never remembered; a
-  tsconfig's decorator answer is kept under its identity when read, only when it still had that
-  identity after the read.
+  run read, and an edit A -> B -> A is remembered only when no read saw B. The compiler reads
+  through the files adapter too — the sources, each tsconfig and every config its `extends` chain
+  names, package manifests, type roots, lib files and module resolution's probes — so its reads are
+  traced like every other. A remembered answer is given only while the tree, code and traced-inputs
+  fingerprints all equal those of the content now, each file's held digest reused only while its
+  identity stands. What a long-lived process holds across runs and the gate reads through is held to
+  the same discipline: the code model is kept only when nothing its fingerprint and build looked at
+  moved during the build, and reused only while those reads still fingerprint the same; the spec
+  index is signed by each document's identity when read, re-verifies that signature at least every
+  two seconds and on every new root binding (each validation job binds its own), and a run answered
+  from an index whose documents moved since is never remembered; a tsconfig's decorator answer is
+  kept for one build only, so every build reads each config and its `extends` chain again under the
+  build's trace.
 component: validation_memo
 methods:
   - name: validateProject
@@ -45,4 +46,4 @@ methods:
     signatureFrom: spec_validator.validateAsComplete
 status: complete
 createdAt: '2026-11-07T15:06:32.115Z'
-updatedAt: '2026-12-25T05:40:58.261Z'
+updatedAt: '2026-12-25T07:18:26.453Z'
