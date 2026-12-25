@@ -15,10 +15,10 @@ import { ProjectNotInitializedError, WaironError, YamlSyntaxError } from '../uti
 // commands barrel) so the physical import graph mirrors the declared
 // cli_runner → adapter edges (dependency conformance).
 import { runGenerate } from '../commands/generate.js';
-import { runLock as lockTree, refreshInputs, checkApproval, holdsNoDesign, treeVerdict, assertDevBranch, NOTHING_TO_APPROVE } from '../commands/lock.js';
+import { runLock as lockTree, assertAgentMayLock, refreshInputs, checkApproval, holdsNoDesign, treeVerdict, assertDevBranch, NOTHING_TO_APPROVE } from '../commands/lock.js';
 import type { LockOptions, LockCheckOptions, InputsRefresh } from '../commands/lock.js';
 import { runValidate, validateAsComplete, computeApprovalId } from '../commands/validate.js';
-import { designOnly } from '../models/lock.js';
+import { designOnly, shortIdentity } from '../models/lock.js';
 import { assertProjectInitialized, AI_PATHS } from '../config/paths.js';
 import { pathExists, readFileOrNull, writeFile, getProjectRoot, getProjectRootOverride, resolveProjectBinding, runWithProjectRoot } from '../utils/fs.js';
 import { effectiveProjectId } from '../models/project.js';
@@ -59,11 +59,6 @@ import {
 // lock
 // ---------------------------------------------------------------------------
 
-/** An approval identity for a message: its algorithm and the first 12 hex of its digest (`sha256+design+policy:0123456789ab…`). */
-function shortIdentity(id: string): string {
-  const at = id.lastIndexOf(':');
-  return at < 0 ? `${id.slice(0, 12)}…` : `${id.slice(0, at)}:${id.slice(at + 1, at + 13)}…`;
-}
 
 /** Print what the lock refreshed in the inputs lock: each pin outcome and the packs section. */
 function reportInputs(refresh: InputsRefresh): void {
@@ -136,7 +131,11 @@ async function runLock(options: LockOptions): Promise<void> {
     );
   }
 
-  // Step 15: refresh the owed build inputs before the design is judged, so the gate
+  // Step 15: run by an agent, refused before anything is written unless the approval the settings ask
+  // for exists or the record on file already certifies the captured identity.
+  if (options.via !== undefined) assertAgentMayLock(options.via, captured, options.session);
+
+  // Step 16: refresh the owed build inputs before the design is judged, so the gate
   // validates against the inputs being recorded. A refused pin never stops the
   // lock: inputs are not the approval, and lock-check refuses what stays owed.
   // What it writes stays written whatever the lock decides, and a refusal says so.
@@ -227,9 +226,17 @@ async function runLock(options: LockOptions): Promise<void> {
 // guidance to `wairon remote pull` rather than silently doing nothing.
 // ---------------------------------------------------------------------------
 
+/** The routing line an agent's lock run prints before it acts (parsed by sdd_lock). */
+const LOCK_ROUTE_LINE = 'wairon:lock-route';
+
 /** cli_runner.runLock — hosted when attached, else the local approval. */
 export async function lockCommand(options: { yes?: boolean; all?: boolean; via?: string; session?: string; state?: string }): Promise<void> {
   const target = resolveTarget(getProjectRoot(), {});
+  // Step 1: an agent's run (--via, sdd_lock) says where it goes, as one machine line, before it acts:
+  // sdd_lock judges the run by where it went, never by a rule of its own.
+  if (options.via !== undefined) {
+    process.stdout.write(target ? `${LOCK_ROUTE_LINE} hosted project=${target.projectId} url=${target.url}\n` : `${LOCK_ROUTE_LINE} local\n`);
+  }
   if (target) {
     if (options.state !== undefined) {
       throw new WaironError('--state binds a local lock to the review read here; this checkout is attached to a hosted project, whose review page binds its own Lock. Nothing was locked.');

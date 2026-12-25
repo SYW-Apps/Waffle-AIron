@@ -12,11 +12,11 @@ import type {
 } from '../core/index.js';
 import { getProjectRoot } from '../utils/fs.js';
 import { notices } from '../io/index.js';
-import { loadProjectConfig, recordAgentReview, lockReadiness, seriesStoppedOnChanges, composeAgentBrief, resolveAgentTopology, summarizeReview, findingBlocks } from './adapters/core.js';
+import { loadProjectConfig, recordAgentReview, lockReadiness, composeAgentBrief, resolveAgentTopology, summarizeReview, findingBlocks } from './adapters/core.js';
 import { validateFamily, listRules } from './adapters/validator.js';
 import { listResources, readResource, buildServerInstructions } from './adapters/skills.js';
 import { FULL_BRIEFING_URI } from '../models/pack-instructions.js';
-import { attachedHost, recordedApproval, runAgentLock, type AgentLockResult, type LockRunner } from './agent-lock.js';
+import { mayRouteHosted, runAgentLock, type AgentLockResult, type LockRunner } from './agent-lock.js';
 import { SKILL_RESOURCE_MIME, SERVER_SESSION_ID, structured, errText, errMessage, currentApprovalId, type ToolExtra } from './server-shared.js';
 
 /** How a review wait polls and reports; the defaults are the tool's, a test passes shorter ones (and its own notice, or none). */
@@ -53,12 +53,8 @@ export function onlyHumanMissing(readiness: LockReadiness): boolean {
   return review?.verdict === 'approved' && (review.kind !== 'delta' || readiness.series?.stopped !== undefined);
 }
 
-/**
- * lock_readiness.stoppedOnChanges — whether the review series stopped converging while the latest agent
- * review asks for changes: only the human can say how to go on then, so a wait answers at once. The
- * type's own rule, passed on, never a copy of it.
- */
-export { seriesStoppedOnChanges };
+// lock_readiness.stoppedOnChanges: the type's own rule, from its home in the models layer.
+import { seriesStoppedOnChanges } from '../models/lock.js';
 
 /**
  * The desktop notice for the human's next step: a stopped review series (why, and that the agent brings the
@@ -263,41 +259,34 @@ export function reviewDesign(client: string, session: string, report: ReviewRepo
  */
 export function lockDesign(client: string, session: string, run?: LockRunner): CallToolResult {
   try {
-    // Steps 1-2: attached by an explicit choice, the instance judges the approval and holds the record.
-    const host = attachedHost();
-    if (host) {
-      const answer = runAgentLock(client, session, run ? { run } : {});
-      const head = answer.outcome === 'hosted'
-        ? `Locked on the hosted project "${host.projectId}" at ${host.url}, as this agent's lock: the instance holds the record, so there is nothing to commit here.`
-        : `Not locked: the hosted project "${host.projectId}" at ${host.url} refused the lock.`;
-      return structured(answer.output ? `${head}\n${answer.output}` : head, answer);
-    }
-    // Steps 3-4.
+    // Step 1: the identity the run is to certify.
     const identity = currentApprovalId();
+    // Step 2: the readiness, read only to name what is missing should the run refuse for want of an approval.
     const readiness = lockReadiness(identity, session);
-    // Steps 5-7: a record that already certifies this identity is current, whatever the settings would now ask.
-    if (!readiness.ready && readiness.locked !== undefined) {
-      const { approver, ratified } = recordedApproval();
-      const answer: AgentLockResult = { locked: true, outcome: 'current', approver, ratified, missing: [], output: '' };
-      return structured(`Already locked: .wai/lock.json already certifies this design (${readiness.locked}), so nothing was run and there is nothing to commit.`, answer);
+    // Step 3: the CLI's own lock decides where it goes and says so; locally it refuses, writing nothing,
+    // an agent's lock the settings do not allow unless the record on file already certifies the design.
+    const unapproved = !readiness.ready && readiness.locked === undefined ? readiness.missing : undefined;
+    // Steps 3-4: not approved, no record certifies it, and no hosted route possible at all (no binding, no
+    // WAIRON_REMOTE pair, a tree of its own): the run could only stay local and refuse, so it is not run.
+    if (unapproved && !mayRouteHosted()) {
+      const answer: AgentLockResult = { locked: false, outcome: 'not_approved', approver: null, ratified: false, missing: unapproved, output: '', inputsRefreshed: false };
+      return structured(['Not locked: the design is not approved yet, and nothing was run or written.', ...unapproved.map((m) => `- ${m}`), ...ignoredLines(readiness)].join('\n'), answer);
     }
-    // Step 8: not ready answers what is missing and runs nothing.
-    if (!readiness.ready) {
-      const answer: AgentLockResult = { locked: false, outcome: 'not_approved', approver: null, ratified: false, missing: readiness.missing, output: '' };
-      const lines = ['Not locked: the design is not approved yet.', ...readiness.missing.map((m) => `- ${m}`), ...ignoredLines(readiness)];
-      return structured(lines.join('\n'), answer);
-    }
-    // Steps 5-6.
-    // Step 6: what the lock did, judged by what is on disk afterwards.
-    const answer = runAgentLock(client, session, { identity, ...(run ? { run } : {}) });
+    // Steps 5-6: what the run did, judged from the run itself.
+    const answer: AgentLockResult = runAgentLock(client, session, { identity, ...(unapproved ? { unapproved } : {}), ...(run ? { run } : {}) });
     const by = answer.approver ? ` (approver ${answer.approver.id}${answer.ratified ? '' : ', unratified: a human still locks the same design'})` : '';
+    const inputs = answer.inputsRefreshed ? ' The owed build inputs were refreshed: commit .wai/inputs.lock.yaml.' : '';
     const head = answer.outcome === 'written'
-      ? `Locked${by}. Commit .wai/lock.json with the change.`
+      ? `Locked${by}. Commit .wai/lock.json with the change.${inputs}`
       : answer.outcome === 'current'
-        ? `Already locked${by}: .wai/lock.json already certified this design and was left as it was, so there is nothing to commit.`
-        : answer.outcome === 'nothing_to_approve'
-          ? 'Not locked: there is nothing to approve yet (the tree holds the L0 and nothing below it). No record exists and none was written: add the design first.'
-          : 'Not locked: the lock refused, and no record certifies this design.';
+        ? `Already locked${by}: .wai/lock.json already certified this design and was left as it was.${inputs || ' There is nothing to commit.'}`
+        : answer.outcome === 'hosted'
+          ? 'Locked on the hosted project this checkout is attached to, as this agent\'s lock: the instance holds the record, so there is nothing to commit here.'
+          : answer.outcome === 'nothing_to_approve'
+            ? 'Not locked: there is nothing to approve yet (the tree holds the L0 and nothing below it). No record exists and none was written: add the design first.'
+            : answer.outcome === 'not_approved'
+              ? ['Not locked: the design is not approved yet, and nothing was written.', ...readiness.missing.map((m) => `- ${m}`), ...ignoredLines(readiness)].join('\n')
+              : `Not locked: the lock refused, and no record certifies this design.${inputs}`;
     return structured(answer.output ? `${head}\n${answer.output}` : head, answer);
   } catch (e) {
     return errMessage(e);

@@ -73,7 +73,7 @@ describe('lock --via: an agent carries out an approval', () => {
       vi.spyOn(logger, level).mockImplementation((m?: string) => { lines.push(String(m ?? '')); });
     }
     await expect(runLock({ via: 'claude', session: 's1' }, gate, computeApprovalId()))
-      .rejects.toThrow(/not approved for an agent's lock[\s\S]*wairon review approve[\s\S]*Nothing was written/);
+      .rejects.toThrow(/not approved for an agent's lock[\s\S]*wairon review approve[\s\S]*No lock record was written/);
     expect(readLockRecordAt(root)).toBeNull();
     expect(lines).toEqual([]);
   });

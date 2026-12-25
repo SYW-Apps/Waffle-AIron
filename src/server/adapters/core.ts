@@ -74,8 +74,6 @@ export {
   ruleFindings,
   // design_review.summary and review_report.fromInput: the hosted sdd_review reads the report and answers the summary.
   summarizeReview,
-  // lock_readiness.stoppedOnChanges: whether a wait ended on a stopped review series.
-  seriesStoppedOnChanges,
   reviewReportFromInput,
   // review_report.blocking: which findings of the hosted sdd_review's answer block under the gate.
   blockingFindings,

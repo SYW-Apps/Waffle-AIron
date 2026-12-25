@@ -38,6 +38,7 @@ import type {
   ScopeKind,
 } from '../server/types.js';
 import type { PackImpact } from '../models/pack-impact.js';
+import { shortIdentity } from '../models/lock.js';
 
 // ---------------------------------------------------------------------------
 // CLI Host Client Adapter + host command runners (sdd_cli → sdd_host)
@@ -1050,7 +1051,7 @@ export async function runHostLock(options: HostOptions = {}): Promise<void> {
   if (!options.project) throw new WaironError('`--project <id>` is required for `host lock`.');
   try {
     const rec = localAdmin.lockProject(cfg, masterCredential(), options.project);
-    logger.success(`Locked "${options.project}" @ ${rec.stateId.algorithm}:${rec.stateId.digest.slice(0, 12)}… (status ${rec.status}).`);
+    logger.success(`Locked "${options.project}" @ ${shortIdentity(`${rec.stateId.algorithm}:${rec.stateId.digest}`)} (status ${rec.status}).`);
   } catch (e) {
     throw mapAdminError(e);
   }

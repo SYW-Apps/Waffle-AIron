@@ -1,3 +1,5 @@
+import { shortIdentity } from '../models/lock.js';
+
 // Shared control-plane error classes. They live outside identity.ts so planes
 // that identity itself imports from (e.g. policy's IdP-config storage) can use
 // them without forming a module-level import cycle.
@@ -30,11 +32,6 @@ export class LockValidationError extends Error {
   }
 }
 
-/** An approval identity for a message: its algorithm and the first 12 hex of its digest (`sha256+design+policy:0123456789ab…`). */
-function shortIdentity(id: string): string {
-  const at = id.lastIndexOf(':');
-  return at < 0 ? `${id.slice(0, 12)}…` : `${id.slice(0, at)}:${id.slice(at + 1, at + 13)}…`;
-}
 
 /**
  * Raised when an approval (or a lock that is one) names the identity of the review

@@ -1,7 +1,7 @@
 import { logger } from '../utils/logger.js';
 import { WaironError } from '../utils/errors.js';
 import { computeApprovalId } from './validate.js';
-import { describeApprover } from '../models/lock.js';
+import { describeApprover, shortIdentity } from '../models/lock.js';
 import {
   approvalSettings,
   approveDesign,
@@ -61,11 +61,6 @@ export interface ReviewOptions {
   state?: string;
 }
 
-/** An approval identity for a message: its algorithm and the first 12 hex of its digest (`sha256+design+policy:0123456789ab…`). */
-function shortIdentity(id: string): string {
-  const at = id.lastIndexOf(':');
-  return at < 0 ? `${id.slice(0, 12)}…` : `${id.slice(0, at)}:${id.slice(at + 1, at + 13)}…`;
-}
 
 /** The review gates a human may set: note is never one (it would block approval on wording). */
 const REVIEW_GATES: readonly FindingSeverity[] = ['warning', 'error', 'critical'];

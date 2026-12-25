@@ -192,9 +192,10 @@ export function lockBody(expectedStateId: string, member?: string): { command: '
 
 /**
  * The lock dialog's Confirm, bound to what the dialog shows: `shown` is the identity it snapshotted
- * with its findings when it opened (or last reloaded), `live` the identity the page reads now.
- * Confirm sends `shown`, and only while it is still the live one and nothing is reloading, so a
- * design edited while the dialog is open is never locked under a dialog that shows an older one.
+ * with its findings when it opened (or when the human last asked to see the new design), `live` the
+ * identity the page reads now. Confirm sends `shown`, and only while it is still the live one and
+ * nothing is reloading. Once the design moves, nothing re-arms Confirm on its own: `moved` stays true
+ * until the human's explicit Show the new design adopts the live identity (the dialog's own action).
  */
 export function lockDialogState(
   shown: string | undefined,

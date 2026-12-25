@@ -422,15 +422,6 @@ export interface LockReadiness {
   next?: string;
 }
 
-/**
- * lock_readiness.stoppedOnChanges: whether the review series stopped converging while
- * the latest agent review asks for changes — only a human can say how to go on then,
- * so a wait answers at once, and a hosted wait that ends there did not run out.
- */
-export function seriesStoppedOnChanges(readiness: LockReadiness): boolean {
-  return !readiness.ready && readiness.series?.stopped !== undefined
-    && readiness.lastAgentReview !== undefined && readiness.lastAgentReview.verdict !== 'approved';
-}
 
 /**
  * How many lint.allow entries the bound project's own specs hold, split by

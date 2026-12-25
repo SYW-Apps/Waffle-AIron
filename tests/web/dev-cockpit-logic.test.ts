@@ -318,11 +318,13 @@ describe('dev cockpit project actions (the canvas sidebar)', () => {
 describe('the lock dialog is bound to what it shows (R2.1)', () => {
   it('confirms only the identity it snapshotted, while it is still the live one and nothing reloads', () => {
     expect(lockDialogState('sha256:a', 'sha256:a', false, false)).toEqual({ canConfirm: true, moved: false });
-    // Edited while the dialog is open: it says so and waits for the reload.
+    // Edited while the dialog is open: Confirm is off and stays off, whatever the page reads next —
+    // nothing re-arms it on its own, the reload of the findings included.
     expect(lockDialogState('sha256:a', 'sha256:b', false, false)).toEqual({ canConfirm: false, moved: true });
     expect(lockDialogState('sha256:a', 'sha256:b', true, false)).toEqual({ canConfirm: false, moved: true });
-    // Reloaded: the new identity is the one shown, and Confirm sends it.
-    expect(lockDialogState('sha256:b', 'sha256:b', false, false).canConfirm).toBe(true);
+    expect(lockDialogState('sha256:a', 'sha256:c', false, false)).toEqual({ canConfirm: false, moved: true });
+    // Only the human's Show the new design adopts the live identity as the one shown; then Confirm sends it.
+    expect(lockDialogState('sha256:c', 'sha256:c', false, false)).toEqual({ canConfirm: true, moved: false });
     // No identity yet, or a lock already running: no Confirm.
     expect(lockDialogState(undefined, undefined, false, false).canConfirm).toBe(false);
     expect(lockDialogState('sha256:a', 'sha256:a', false, true).canConfirm).toBe(false);

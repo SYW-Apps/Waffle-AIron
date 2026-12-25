@@ -687,14 +687,32 @@ approved and who ran it:
   record reads **unratified** until a human runs `wairon lock` on the same
   design, which ratifies it. `wairon lock-check --require-human` holds an
   unratified approval in CI.
+- **A human's approval always names the human.** Whatever the approver setting,
+  when a human approved exactly this design the agent's run records that human
+  (`lockedVia` the agent): over an agent's unratified record of the same design
+  that is the ratifying lock, outcome `written`. An agent's lock never lowers a
+  ratified record of the same design.
+- **A record that already certifies the design stands as its own approval.** The
+  agent's run keeps it as it is (outcome `current`), even while the settings
+  would now ask for more, and still refreshes the owed build inputs.
 
-`sdd_lock` answers what the lock did as its `outcome`: `written` (commit
-`.wai/lock.json`), `current` (the record already certifies this design: nothing
-runs and there is nothing to commit, whatever the settings would now ask),
-`hosted` (the checkout is attached by its binding or `WAIRON_REMOTE_URL` and
-`WAIRON_REMOTE_PROJECT`: the instance judged the approval and locked the project as
-this agent's, so nothing is committed here), `nothing_to_approve`, `not_approved`
-or `refused`; `locked` is true only for `written`, `current` and `hosted`.
+Run by an agent (`--via`, which `sdd_lock` passes), the lock prints where it goes
+as one line before it acts (`wairon:lock-route local`, or `wairon:lock-route
+hosted project=<id> url=<url>`), and locally it refuses before anything is written
+(the inputs refresh included) when the approval its settings ask for is missing
+and no record certifies the design. `sdd_lock` answers what that run did as its
+`outcome`, judged from the run itself, never re-decided:
+
+| Outcome | When | Commit |
+| --- | --- | --- |
+| `written` | the run stayed local and wrote `.wai/lock.json` | `.wai/lock.json` (and `.wai/inputs.lock.yaml` when `inputsRefreshed`) |
+| `current` | the run stayed local and left the record as it was: it already certified the design | nothing, unless `inputsRefreshed`: then `.wai/inputs.lock.yaml` |
+| `hosted` | the run routed to the hosted project (a binding or `WAIRON_REMOTE_URL` and `WAIRON_REMOTE_PROJECT`, with a credential for that instance) and the instance locked it as this agent's | nothing here: the instance holds the record |
+| `nothing_to_approve` | the tree holds the L0 and nothing below it | nothing |
+| `not_approved` | the run stayed local and refused before writing anything; `missing` names what to supply | nothing |
+| `refused` | any other refusal, local or the instance's, with its output | nothing |
+
+`locked` is true for `written`, `current` and `hosted`, false for the rest.
 
 **It approves; it does not change statuses.** No spec's `status` is rewritten:
 approval lives in `.wai/lock.json`. Implementation gates on that approval —
