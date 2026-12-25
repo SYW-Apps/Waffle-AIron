@@ -1,4 +1,5 @@
 import type { PracticeSelection } from './project.js';
+import { ownEntry } from './code-model.js';
 
 /**
  * The agent roles a practice selection may name under `roles`: the built-in
@@ -25,9 +26,9 @@ export function resolvePractices(selection: PracticeSelection | undefined, scope
   const layers: (readonly string[] | undefined)[] = [
     selection?.family,
     selection?.use,
-    scope.subsystem ? selection?.subsystems?.[scope.subsystem] : undefined,
-    scope.component ? selection?.components?.[scope.component] : undefined,
-    scope.role ? selection?.roles?.[scope.role] : undefined,
+    scope.subsystem ? ownEntry(selection?.subsystems, scope.subsystem) : undefined,
+    scope.component ? ownEntry(selection?.components, scope.component) : undefined,
+    scope.role ? ownEntry(selection?.roles, scope.role) : undefined,
     scope.session,
   ];
   const inForce: string[] = [];

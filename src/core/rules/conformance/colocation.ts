@@ -89,10 +89,10 @@ export const colocationRule: SddRule = {
           if (!file || pathKey(file) !== path) continue;
           // The function under the method's code names (naming_rule_config.methodCodeNames in this file's language).
           const name = methodAnchorAt(code, path, method.name, method.symbol, implementationTargetLanguage(ctx, impl), siblingsIn(ctx, { contract: impl.contract }, method.name, impl));
-          const statements = facts.functionStatements?.[name] ?? 0;
+          const statements = ownEntry(facts.functionStatements, name) ?? 0;
           // A method with no body in the file (a barrel's re-export carries the complexity of the
           // body it republishes, never a statement) reads as zero on both counts.
-          const complexity = statements > 0 ? facts.functionComplexity?.[name] ?? 0 : 0;
+          const complexity = statements > 0 ? ownEntry(facts.functionComplexity, name) ?? 0 : 0;
           entry.methods.push({ name: method.name, anchor: name, complexity, statements });
           entry.statements += statements;
         }

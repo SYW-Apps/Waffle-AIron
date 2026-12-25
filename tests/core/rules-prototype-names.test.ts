@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { defineRuleFixture, runRuleFixture } from '../rules-matrix/harness.js';
 import { ownEntry } from '../../src/models/code-model.js';
+import colocationFixtures from '../rules-matrix/families/conformance-colocation.fixtures.js';
 
 // The code model keys a file's facts by function name in plain objects, so a
 // function named like a member of the object prototype (`constructor`,
@@ -50,6 +51,25 @@ const SOURCE = [
   '}',
   '',
 ].join('\n');
+
+describe('COLOCATION_OUTGROWN with an unrealized second method named like a prototype member', () => {
+  // The rule's own firing fixture: the slot scorer's scoreSlot outgrew the shared file.
+  const outgrown = colocationFixtures.find((f) => f.code === 'COLOCATION_OUTGROWN' && f.expectFire)!;
+  for (const second of ['describeSelf', 'toString', 'valueOf', 'hasOwnProperty']) {
+    it(`fires when the guest also declares ${second}, which has no body in the file`, () => {
+      const tree = structuredClone(outgrown.tree) as typeof outgrown.tree & {
+        interfaces: { id: string; methods: { name: string; description?: string }[] }[];
+        implementations: { id: string; methods: { name: string; narrative: unknown[] }[] }[];
+      };
+      tree.interfaces.find((i) => i.id === 'islot_scorer')!.methods.push({ name: second, description: 'Describe the scorer.' });
+      tree.implementations.find((i) => i.id === 'slot_scorer_impl')!.methods.push({
+        name: second, narrative: [{ stepNumber: 1, type: 'local', description: 'Describe the scorer by name.' }],
+      });
+      const run = runRuleFixture(defineRuleFixture({ ...outgrown, tree }));
+      expect(run.matching.map((i) => i.specId)).toContain('slot_scorer_impl');
+    });
+  }
+});
 
 describe('rules over functions named like prototype members', () => {
   it('ownEntry answers only own entries', () => {

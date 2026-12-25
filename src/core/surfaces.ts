@@ -1346,7 +1346,7 @@ function compareUses(entry: ExternalLockEntry | undefined, usage: ExportUsage | 
     return { publicName, ...(member !== undefined ? { member } : {}), state: 'unlocked', detail: entry === undefined ? 'used, and present in the live producer, but never pinned — pin it (`wairon externals pin`) to record what it is judged against' : 'used now, but not in the lock — re-pin' };
   };
   for (const use of usage?.used ?? []) {
-    if (!(use.publicName in locked)) {
+    if (!Object.prototype.hasOwnProperty.call(locked, use.publicName)) {
       const each = use.members.map((m) => unlocked(use.publicName, m));
       const gone = each.filter((u) => u.state !== 'unlocked');
       // Named member by member, as `wairon lock` names what it refuses; a bare
