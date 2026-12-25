@@ -5352,7 +5352,7 @@ export class SpecWorkspace {
     const targetGroup = group || index.types.find((t) => t.id === id || t.id === plainId)?.group;
     if (targetGroup) {
       const { localId: plainGroup } = splitNamespace(targetGroup);
-      const groupPath = index.paths.group[targetGroup] || index.paths.group[plainGroup];
+      const groupPath = ownEntry(index.paths.group, targetGroup) || ownEntry(index.paths.group, plainGroup);
       if (groupPath) {
         const localId = id.split('::').pop()!;
         return path.join(path.dirname(groupPath), `${localId}.yaml`);

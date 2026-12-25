@@ -874,8 +874,8 @@ details.adv summary { cursor:pointer; color:var(--dim); font-size:12px; margin-b
     }).then(function (g) {
       var nodes = (g.nodes || []).filter(function (n) { return n.kind === 'unit' || n.kind === 'project'; });
       if (!nodes.length) { box.innerHTML = '<div class="hint">No organization units or projects in your scope yet.</div>'; return; }
-      var byParent = {};
-      var byId = {};
+      var byParent = Object.create(null);
+      var byId = Object.create(null);
       nodes.forEach(function (n) { byId[n.id] = n; });
       nodes.forEach(function (n) {
         // Treat a parent that is not itself in the visible set as a root (the
@@ -1358,7 +1358,7 @@ details.adv summary { cursor:pointer; color:var(--dim); font-size:12px; margin-b
       else {
         // Order the units as a hierarchy: each child after its parent, indented
         // by its depth in the qualified dot-path.
-        var byId = {}; units.forEach(function (u) { byId[u.id] = u; });
+        var byId = Object.create(null); units.forEach(function (u) { byId[u.id] = u; });
         var roots = units.filter(function (u) { return !u.parentId || !byId[u.parentId]; });
         var ordered = [];
         (function walk(list, depth) {

@@ -109,7 +109,7 @@ function totals(config: ProjectConfig, result: ValidationResult): ProjectVerdict
 function governingProfiles(manifest: ExtensionPack | null, config: ProjectConfig): string[] {
   if (!manifest) return [];
   const named = [config.projectType, ...loadSubsystemSpecs().map((s) => s.profile ?? '')];
-  return [...new Set(named.filter((p) => p !== '' && p in manifest.profiles))];
+  return [...new Set(named.filter((p) => p !== '' && Object.prototype.hasOwnProperty.call(manifest.profiles, p)))];
 }
 
 /**

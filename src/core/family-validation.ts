@@ -1580,7 +1580,7 @@ export function judgeAdoption(requiring: string, member: string, requirements: P
     const manifest = packManifest(adopted.entry);
     if (!manifest) continue;
     // Step 20: the member's overrides against the pack's settings under the governing profile.
-    const governing = requirement.profile ?? (config.projectType in manifest.profiles ? config.projectType : null);
+    const governing = requirement.profile ?? (Object.prototype.hasOwnProperty.call(manifest.profiles, config.projectType) ? config.projectType : null);
     out.push(...policyDeviations(member, requirement, packSettings(manifest, governing)));
     // Step 21: judged.
   }

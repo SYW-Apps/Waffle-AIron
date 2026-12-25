@@ -1,4 +1,5 @@
 import { extractTypeIdentifiers, methodTypeRefs, nameKey, qualifiedTypeId } from '../../../models/type-references.js';
+import { ownEntry } from '../../../models/code-model.js';
 import type { ImplementationSpec, SurfaceContractEntry, SurfaceTypeDef, TypeSpec } from '../../../models/specs.js';
 import type { ProjectNode } from '../../../models/project-family.js';
 import type { BindingDeclaration, BindingMember, BindingModule } from '../../binding-modules.js';
@@ -99,7 +100,7 @@ function memberSurface(ctx: RuleContext, node: ProjectNode, alias: string): { en
         formerly: (m.previousNames ?? []).map(lastSegment),
       }));
       // The names the member's approved surface held that the live entry neither holds nor traces: removed since.
-      const approved = ctx.memberApprovedSurfaces?.[alias]?.interfaces.find((x) => x.id === e.publicName);
+      const approved = ownEntry(ctx.memberApprovedSurfaces, alias)?.interfaces.find((x) => x.id === e.publicName);
       const kept = new Set(methods.flatMap((m) => [m.name, ...(m.formerly ?? [])]).map(nameKey));
       const retired = (approved?.methods ?? []).map((m) => m.name).filter((n) => !kept.has(nameKey(n)));
       entries.push({

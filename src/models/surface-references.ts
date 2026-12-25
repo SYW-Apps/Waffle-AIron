@@ -1,4 +1,5 @@
 import { createHash } from 'crypto';
+import { ownEntry } from './code-model.js';
 import { SURFACE_AUDIENCES, type MethodSignature, type PortalAuth, type SurfaceCapability, type SurfaceContractEntry, type SurfaceGuard, type SurfaceSnapshot, type SurfaceTypeDef } from './specs.js';
 import { extractTypeIdentifiers, matchTypeRef, methodTypeRefs, nameKey } from './type-references.js';
 import { canonicalTypeText, isTypeVocabulary, parseTypeExpression, type TypeExpression } from './type-grammar.js';
@@ -254,7 +255,7 @@ function pipelineNames(entry: SurfaceContractEntry): string[] {
 
 /** The schemes that secure a verb or capability: its guards' (verbSecurity), else the entry's auth. */
 function securityOf(entry: SurfaceContractEntry, name: string): PortalAuth[] {
-  return entry.verbSecurity?.[name] ?? (entry.auth ? [entry.auth] : []);
+  return ownEntry(entry.verbSecurity, name) ?? (entry.auth ? [entry.auth] : []);
 }
 
 /** Schemes as a fact compares them: each scheme with its token audience. */
