@@ -1,0 +1,23 @@
+kind: signature
+id: mcp_server_factory
+name: McpServerFactory
+description: >-
+  How a session's server is built: the hosting portal's createMcpServer, handed to the session
+  supervision so that each session gets a server with the MCP Portal's surface mounted without the
+  supervision depending on a Portal.
+status: complete
+subsystem: sdd_mcp
+fields: []
+methods: []
+sourcePath: src/mcp/shared/types.ts
+symbol: McpServerFactory
+params:
+  - name: options
+    type: mcp_server_options
+    description: >-
+      What the caller asks of the server; a session's server is built with none (no hosted tools,
+      this process's own build)
+    optional: true
+returns: mcp_server_instance
+createdAt: '2026-12-25T19:30:38.495Z'
+updatedAt: '2026-12-25T19:30:39.035Z'

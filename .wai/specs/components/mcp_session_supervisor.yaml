@@ -1,0 +1,27 @@
+id: mcp_session_supervisor
+name: MCP Session Supervisor
+description: >-
+  Supervises the live MCP sessions of this process: opens a session Actor for each session it is
+  handed (the one stdio session of `wairon mcp serve`, or each connection the shared wairon admits),
+  counts it live until its transport closes, and closes it then. In the shared process it is also
+  the process's lifetime: it takes the endpoint, sends stderr to the log, listens and then writes
+  the connection token, admits only connections whose hello carries that token, and ends the process
+  after it has had no session for the idle period. Owns the live sessions (live handles, no domain
+  state), the token it issued and the idle timer; holds no persistence.
+subsystem: sdd_mcp
+componentType: Supervisor
+owns: []
+dependsOn:
+  - mcp_session
+  - shared_server_adapter
+settings:
+  - name: idlePeriod
+    type: duration
+    default: 10m
+    check: at least 1s
+    description: >-
+      How long the shared wairon keeps running with no session before it exits; tests set a short
+      one
+status: complete
+createdAt: '2026-12-25T19:30:58.098Z'
+updatedAt: '2026-12-25T19:40:05.204Z'

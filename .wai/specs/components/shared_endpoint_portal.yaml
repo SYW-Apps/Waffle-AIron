@@ -1,0 +1,25 @@
+id: shared_endpoint_portal
+name: Shared Session Portal
+description: >-
+  The shared wairon's front door: the endpoint each relay connects to (a Windows named pipe, a Unix
+  socket in the user's 0700 run folder on POSIX). A connection's first frame is the session's hello,
+  which the Portal hands to the session supervision to admit; from then on the connection is that
+  session's MCP transport, and the frames on it are the MCP Portal's JSON-RPC verbs served by the
+  session's own server.
+subsystem: sdd_mcp
+componentType: Portal
+owns: []
+dependsOn:
+  - mcp_session_supervisor
+transport: NamedPipe
+invokedBy:
+  kind: entry
+  caller: >-
+    The relay of each of this user's AI sessions — `wairon mcp serve` in shared mode, through
+    shared_server_adapter.relay — from its own process, over the endpoint's named pipe or Unix
+    socket
+previousIds:
+  - shared_session_portal
+status: complete
+createdAt: '2026-12-25T19:31:05.899Z'
+updatedAt: '2026-12-25T19:35:34.401Z'

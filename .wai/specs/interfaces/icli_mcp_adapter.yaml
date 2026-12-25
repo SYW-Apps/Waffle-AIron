@@ -50,10 +50,12 @@ methods:
       - idempotent
   - name: serveMcpStdio
     description: >-
-      Run the wairon MCP server on the stdio transport, resolving the project root it attaches to
-      (pinned env, else the nearest .wai above the cwd) and announcing the resolution on stderr so a
-      silent mis-attachment is observable. The entry point an AI tool spawns; it does not return
-      until the transport closes.
+      Run the wairon MCP server for the AI tool that spawned this process, on its stdio: relayed to
+      the shared wairon of this build and environment when shared mode is on, served in this process
+      otherwise or when that cannot be reached. The project root a session attaches to (pinned env,
+      else the binding rule from the launch folder) is resolved and announced on stderr per session,
+      so a silent mis-attachment stays observable. The entry point an AI tool spawns; it does not
+      return until the transport closes.
     signature: 'serveMcpStdio(): Promise<void>'
     returns: async void
   - name: planInstall
@@ -92,6 +94,14 @@ methods:
     signature: 'retireLegacyPlugin(): string?'
     returns: string?
     params: []
+  - name: serveMcpShared
+    description: >-
+      Run the shared wairon MCP server of this build and environment: the process a relay starts
+      detached with the hidden `wairon mcp shared` command. Returns when the process ends after its
+      idle period.
+    signature: 'serveMcpShared(): async void'
+    returns: async void
+    params: []
 status: complete
 createdAt: '2026-08-12T18:42:15.287Z'
-updatedAt: '2026-11-15T02:14:11.852Z'
+updatedAt: '2026-12-25T19:38:36.894Z'

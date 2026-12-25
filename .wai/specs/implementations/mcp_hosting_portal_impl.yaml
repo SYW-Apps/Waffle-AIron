@@ -3,7 +3,9 @@ name: MCP Hosting Portal Implementation
 description: >-
   Realized inside src/mcp/server.ts: createMcpServer composes the MCP server supervisor's bare
   server with the MCP Portal's mount (its resource handlers and prompts), and for a hosted caller
-  advertises the hosted data-plane tools.
+  advertises the hosted data-plane tools; serveStdio (startMcpServer) and serveShared hand their
+  sessions to the session supervision, passing createMcpServer as the way each session's server is
+  built.
 contract: imcp_hosting_portal
 sourcePath: src/mcp/server.ts
 methods:
@@ -66,34 +68,58 @@ methods:
   - name: serveStdio
     narrative:
       - stepNumber: 1
-        description: Build the server for the bound project, hosted tools not advertised
-        type: call
-        targetComponent: mcp_hosting_portal
-        targetMethod: createMcpServer
+        description: >-
+          Make the session's hello: the folder this process was launched in and WAIRON_PROJECT_DIR
+          when set, with no token
+        type: local
       - stepNumber: 2
-        description: 'Connect it to a stdio transport: stdout is the JSON-RPC channel from here on'
-        type: local
-      - stepNumber: 3
+        title: Shared wairon first, when shared mode is on
         description: >-
-          Ask, of each folder it may bind — WAIRON_PROJECT_DIR at launch, then each root the client
-          names — whether it holds a spec tree
+          Relay the session to the shared wairon when shared mode is on, handing createMcpServer for
+          a remainder served here
         type: call
-        targetComponent: mcp_server
-        targetMethod: holdsTree
+        targetComponent: shared_relay_orchestrator
+        targetMethod: serve
+      - stepNumber: 3
+        description: Is the session served already?
+        type: branch
+        condition: the relay answered relayed
+        onFalseStep: 5
       - stepNumber: 4
-        description: >-
-          Prefer the client's workspace over the launch cwd: ask the client for its roots and rebind
-          the project root to the first one holding a tree, logging the choice on stderr. Record the
-          session's folder — the first root the client names, else WAIRON_PROJECT_DIR, else the
-          launch cwd — so a write that may only be made from the bound project's own root
-          (initializing its L0) can tell a session opened in a subfolder that bound upward
-        type: local
+        description: 'Nothing more to do here: the relay or the session it opened runs until stdin closes'
+        type: return
+        outcome: relayed
       - stepNumber: 5
+        label: here
         description: >-
-          Re-scope the same way whenever the client reports its roots changed; a client without
-          roots notifications is ignored. The server then runs until the process is ended
+          Serve it in this process as before: connect a stdio transport (stdout is the JSON-RPC
+          channel from here on)
         type: local
+      - stepNumber: 6
+        description: >-
+          Open the one session of this process on it, with createMcpServer as the way its server is
+          built
+        type: call
+        targetComponent: mcp_session_supervisor
+        targetMethod: open
+      - stepNumber: 7
+        description: The session runs until the process is ended
+        type: return
+        outcome: serving
     symbol: startMcpServer
+  - name: serveShared
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Be the shared wairon, with createMcpServer as the way each admitted session's server is
+          built
+        type: call
+        targetComponent: mcp_session_supervisor
+        targetMethod: serveShared
+      - stepNumber: 2
+        description: The listener runs until the idle period ends the process
+        type: return
+        outcome: serving
 lint:
   allow:
     - code: UNDECLARED_COLOCATED_CALL
@@ -118,4 +144,4 @@ lint:
           which is defined at :2167 and installs the resources handlers on the server it is handed.
 status: complete
 createdAt: '2026-10-06T19:01:08.253Z'
-updatedAt: '2026-12-11T12:03:40.112Z'
+updatedAt: '2026-12-25T19:33:48.106Z'

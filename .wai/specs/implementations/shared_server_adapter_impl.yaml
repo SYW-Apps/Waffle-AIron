@@ -1,0 +1,273 @@
+id: shared_server_adapter_impl
+name: Shared Server Adapter Implementation
+description: >-
+  Node's net module for the named pipe and the Unix socket, newline-delimited JSON-RPC frames as the
+  MCP stdio transport writes them, the files adapter for the run folder's files and the process
+  adapter for the detached start. The deny-list is one constant in this file, next to the key's
+  hash.
+contract: ishared_server_adapter
+sourcePath: src/mcp/shared/server-adapter.ts
+methods:
+  - name: endpoint
+    narrative:
+      - stepNumber: 1
+        title: The build half of the key
+        description: 'Stamp this process''s own build: its entry file, or the executable in a packaged build'
+        type: call
+        targetComponent: mcp_build_adapter
+        targetMethod: captureBuildStamp
+      - stepNumber: 2
+        description: >-
+          Hash the stamp (path, size, modification time) with every environment variable except the
+          deny-listed per-session ones, sorted by name, and keep the dropped names; take a short
+          prefix of the hash as the key
+        type: local
+      - stepNumber: 3
+        description: >-
+          Settle the run folder: XDG_RUNTIME_DIR's wairon folder when that variable is set, else the
+          run folder under the wairon home; derive the address from the key (\\.\pipe\wairon-<key>
+          on Windows, <run folder>/<key>.sock on POSIX)
+        type: local
+      - stepNumber: 4
+        description: Make the run folder when it is absent
+        type: call
+        targetComponent: files_adapter
+        targetMethod: ensureDir
+      - stepNumber: 5
+        description: 'Keep it this user''s own: mode 0700 on POSIX (Windows keeps the profile folder''s ACL)'
+        type: call
+        targetComponent: files_adapter
+        targetMethod: chmod
+      - stepNumber: 6
+        description: Log on stderr the names the deny-list dropped from the key (names only, never values)
+        type: local
+      - stepNumber: 7
+        description: Answer the key, the address, the run folder and the dropped names
+        type: return
+        outcome: the endpoint
+  - name: start
+    narrative:
+      - stepNumber: 1
+        description: 'Settle the start lock: take it, or find who holds it'
+        type: loop
+        condition: this relay holds no start lock and no live process holds it
+        loopKind: while
+        endStep: 7
+      - stepNumber: 2
+        title: Only one relay starts the shared wairon
+        description: >-
+          Try to take the start lock: create the endpoint's lock file in the run folder exclusively,
+          with this process's id in it
+        type: call
+        targetComponent: files_adapter
+        targetMethod: openNew
+      - stepNumber: 3
+        description: Did this relay take the lock?
+        type: branch
+        condition: the lock file was created
+        onFalseStep: 5
+      - stepNumber: 4
+        description: 'The lock is this relay''s: go and start the shared wairon'
+        type: jump
+        toStep: 8
+      - stepNumber: 5
+        label: holder
+        description: 'Another relay holds it: read the process id it wrote'
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 6
+        description: Is that process gone (it crashed holding the lock)?
+        type: branch
+        condition: no process with the lock's id is running
+        onFalseStep: 8
+      - stepNumber: 7
+        label: retry
+        description: 'Take the abandoned lock over: remove it, and try again'
+        type: call
+        targetComponent: files_adapter
+        targetMethod: removeFileIfPresent
+      - stepNumber: 8
+        label: settled
+        description: Does this relay hold the lock?
+        type: branch
+        condition: this relay created the lock file
+        onFalseStep: 10
+      - stepNumber: 9
+        description: >-
+          Start this same build detached with the hidden `wairon mcp shared` command and this
+          process's environment, so it outlives this relay and computes the same endpoint
+        type: call
+        targetComponent: process_adapter
+        targetMethod: startChecked
+      - stepNumber: 10
+        label: wait
+        description: >-
+          Wait, up to startBound, for the endpoint to accept a connection with its token file
+          written, trying it at short intervals
+        type: local
+        settings:
+          - startBound
+      - stepNumber: 11
+        description: Release the lock when this relay holds it, whatever the wait answered
+        type: call
+        targetComponent: files_adapter
+        targetMethod: removeFileIfPresent
+      - stepNumber: 12
+        description: Answer true when the endpoint accepted within the bound, else false
+        type: return
+        outcome: whether the endpoint accepts
+  - name: relay
+    narrative:
+      - stepNumber: 1
+        description: Relay over one connection after another while the session lasts
+        type: loop
+        condition: the session has not ended
+        loopKind: while
+        endStep: 15
+      - stepNumber: 2
+        description: Connect to the endpoint's address
+        type: local
+      - stepNumber: 3
+        description: Did anything accept the connection?
+        type: branch
+        condition: the connection is open
+        onFalseStep: 16
+      - stepNumber: 4
+        description: Read the connection token the shared wairon wrote in the run folder
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 5
+        description: Send the hello, with the token, as the connection's first frame
+        type: local
+      - stepNumber: 6
+        description: Is this a reconnection of a session already initialized?
+        type: branch
+        condition: the session's initialize request was already relayed
+        onFalseStep: 8
+      - stepNumber: 7
+        description: >-
+          Replay the noted initialize request and initialized notification on the new connection,
+          and swallow the answer to that initialize when it comes back
+        type: local
+      - stepNumber: 8
+        label: pump
+        description: >-
+          Carry each frame from stdin to the connection and each frame from the connection to
+          stdout, noting the session's initialize request and initialized notification and the id of
+          every request in flight (an answer clears its id), until stdin closes or the connection
+          drops (a connection closed right after the hello counts as a drop)
+        type: local
+      - stepNumber: 9
+        description: Did the session end?
+        type: branch
+        condition: stdin closed
+        onFalseStep: 12
+      - stepNumber: 10
+        description: Close the connection
+        type: local
+      - stepNumber: 11
+        description: Answer ended
+        type: return
+        outcome: ended
+      - stepNumber: 12
+        label: dropped
+        description: >-
+          The connection dropped: answer each request still in flight on stdout with a JSON-RPC
+          error saying the shared wairon stopped and to call again
+        type: local
+      - stepNumber: 13
+        description: Bring the shared wairon back within startBound, starting it when nothing listens
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: start
+        settings:
+          - startBound
+      - stepNumber: 14
+        description: Does the endpoint accept again?
+        type: branch
+        condition: the endpoint accepts within the bound
+        onFalseStep: 16
+      - stepNumber: 15
+        label: again
+        description: Reconnect on the next round
+        type: local
+      - stepNumber: 16
+        label: out
+        description: Was anything relayed before the endpoint could not be reached?
+        type: branch
+        condition: the session's initialize request was already relayed
+        onFalseStep: 18
+      - stepNumber: 17
+        description: Answer lost, with the noted initialize request and initialized notification to replay
+        type: return
+        outcome: lost
+      - stepNumber: 18
+        label: unreachable
+        description: 'Answer unreachable: nothing of the session was sent'
+        type: return
+        outcome: unreachable
+  - name: resumeHere
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Wrap this process's stdio in a transport that first delivers the replayed frames to the
+          server connected to it and drops that server's answer to the replayed initialize, then
+          carries stdin and stdout as the stdio transport does
+        type: local
+      - stepNumber: 2
+        description: Answer the transport
+        type: return
+        outcome: the primed transport
+  - name: redirectLog
+    narrative:
+      - stepNumber: 1
+        description: Open the run folder's log file for appending
+        type: call
+        targetComponent: files_adapter
+        targetMethod: openWriteStream
+      - stepNumber: 2
+        description: >-
+          Write everything this process sends to stderr to that file from now on, each line stamped
+          with the time
+        type: local
+      - stepNumber: 3
+        description: Done
+        type: return
+        outcome: redirected
+  - name: writeToken
+    narrative:
+      - stepNumber: 1
+        description: Draw a random token from the platform's cryptographic random source
+        type: local
+      - stepNumber: 2
+        description: >-
+          Write it to the endpoint's token file, readable by this user only (mode 0600), replacing
+          any earlier one
+        type: call
+        targetComponent: files_adapter
+        targetMethod: writeText
+      - stepNumber: 3
+        description: Answer the token
+        type: return
+        outcome: the token
+  - name: clearEndpoint
+    narrative:
+      - stepNumber: 1
+        description: Remove the token file
+        type: call
+        targetComponent: files_adapter
+        targetMethod: removeFileIfPresent
+      - stepNumber: 2
+        description: Remove the socket file on POSIX (a Windows pipe leaves none)
+        type: call
+        targetComponent: files_adapter
+        targetMethod: removeFileIfPresent
+      - stepNumber: 3
+        description: Done
+        type: return
+        outcome: cleared
+status: complete
+createdAt: '2026-12-25T19:32:17.654Z'
+updatedAt: '2026-12-25T19:38:18.346Z'

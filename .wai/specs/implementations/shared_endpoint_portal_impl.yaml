@@ -1,0 +1,29 @@
+id: shared_endpoint_portal_impl
+name: Shared Session Portal Implementation
+description: The handler the supervisor's listener runs on each connection's first frame.
+contract: ishared_endpoint_portal
+sourcePath: src/mcp/shared/listener.ts
+methods:
+  - name: openSession
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the first frame as the hello; a frame that is not one closes the connection
+          unanswered
+        type: local
+      - stepNumber: 2
+        description: >-
+          Hand the hello and the connection, as the session's transport, to the session supervision
+          to admit
+        type: call
+        targetComponent: mcp_session_supervisor
+        targetMethod: admit
+      - stepNumber: 3
+        description: From the next frame on, the session's own server answers on the connection
+        type: return
+        outcome: handed over
+previousIds:
+  - shared_session_portal_impl
+status: complete
+createdAt: '2026-12-25T19:33:04.472Z'
+updatedAt: '2026-12-25T19:35:35.093Z'

@@ -1,0 +1,176 @@
+id: mcp_session_supervisor_impl
+name: MCP Session Supervisor Implementation
+description: >-
+  One per process: a map of live sessions by the number it gives each, the token it issued (shared
+  process only), the server factory it was handed and one idle timer. The listener is Node's net
+  server on the endpoint's address; a connection's first newline-delimited frame is parsed as the
+  hello and handed to shared_endpoint_portal.openSession, after which the connection, framed as the
+  MCP stdio transport frames it, is the session's transport.
+contract: imcp_session_supervisor
+sourcePath: src/mcp/shared/sessions.ts
+methods:
+  - name: serveShared
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Take the endpoint of this build and environment: the same one the relay that started this
+          process computed
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: endpoint
+      - stepNumber: 2
+        description: Send this process's stderr to the shared wairon's log file
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: redirectLog
+      - stepNumber: 3
+        description: >-
+          Hand the validation runner its composition setting for this process: up to two validation
+          threads (validation_runner maxThreads = 2), so one long gate does not hold every other
+          session's validation
+        type: local
+      - stepNumber: 4
+        description: >-
+          Keep the server factory for the sessions to come, and listen on the endpoint's address (on
+          POSIX a socket file nothing answers on is a crashed shared wairon's leftover, removed
+          before the bind): each connection's first frame is handed to
+          shared_endpoint_portal.openSession, the listener serving that Portal's verb as a host
+          serves a Portal (described, not modelled: nothing here calls a Portal)
+        type: local
+      - stepNumber: 5
+        description: Could the listener bind?
+        type: branch
+        condition: the address was free
+        onFalseStep: 9
+      - stepNumber: 6
+        description: >-
+          Issue the connection token now that this process holds the endpoint, and keep it for the
+          admissions: a hello that arrived before it was written is refused, and its relay tries
+          again within its bound. Written only after the bind, so a process that lost the start race
+          never replaces the winner's token
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: writeToken
+      - stepNumber: 7
+        description: 'Start the idle countdown now: no session has arrived yet'
+        type: register
+        targetComponent: mcp_session_supervisor
+        targetMethod: idleExpired
+        settings:
+          - idlePeriod
+      - stepNumber: 8
+        description: The listener keeps the process running until idleExpired ends it
+        type: return
+        outcome: serving
+      - stepNumber: 9
+        label: taken
+        description: >-
+          Another shared wairon already listens on this endpoint (a start race lost): log it and end
+          this process quietly, leaving that one's token file alone
+        type: local
+      - stepNumber: 10
+        description: Done
+        type: return
+        outcome: already served
+  - name: admit
+    narrative:
+      - stepNumber: 1
+        description: Does the hello carry the token this process issued?
+        type: branch
+        condition: the hello's token equals the issued token
+        onFalseStep: 4
+      - stepNumber: 2
+        description: Open the session on the connection, with the server factory kept at start
+        type: call
+        targetComponent: mcp_session_supervisor
+        targetMethod: open
+      - stepNumber: 3
+        description: Answer true
+        type: return
+        outcome: admitted
+      - stepNumber: 4
+        label: refuse
+        description: Close the connection unanswered and log the refusal (never the token)
+        type: local
+      - stepNumber: 5
+        description: Answer false
+        type: return
+        outcome: refused
+  - name: open
+    narrative:
+      - stepNumber: 1
+        description: Give the session its number, count it live and stop the idle countdown when one runs
+        type: local
+      - stepNumber: 2
+        description: Start the session's Actor on its transport
+        type: call
+        targetComponent: mcp_session
+        targetMethod: open
+      - stepNumber: 3
+        description: Close the session when its transport closes
+        type: register
+        targetComponent: mcp_session_supervisor
+        targetMethod: close
+      - stepNumber: 4
+        description: Done
+        type: return
+        outcome: open
+  - name: close
+    narrative:
+      - stepNumber: 1
+        description: Close the session's Actor
+        type: call
+        targetComponent: mcp_session
+        targetMethod: close
+      - stepNumber: 2
+        description: Stop counting the session
+        type: local
+      - stepNumber: 3
+        description: Was it the last session of a shared wairon?
+        type: branch
+        condition: this process serves the shared endpoint and no session is live
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Start the idle countdown
+        type: register
+        targetComponent: mcp_session_supervisor
+        targetMethod: idleExpired
+        settings:
+          - idlePeriod
+      - stepNumber: 5
+        label: done
+        description: Done
+        type: return
+        outcome: closed
+  - name: idleExpired
+    narrative:
+      - stepNumber: 1
+        description: Is still no session live?
+        type: branch
+        condition: no session is live
+        onFalseStep: 6
+      - stepNumber: 2
+        description: Stop listening, so no relay connects to a process that is ending
+        type: local
+      - stepNumber: 3
+        description: Remove the token file and the socket
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: clearEndpoint
+      - stepNumber: 4
+        description: >-
+          End the process: its caches and its validation threads go with it, and the next relay
+          starts a fresh shared wairon
+        type: local
+      - stepNumber: 5
+        description: Done
+        type: return
+        outcome: ended
+      - stepNumber: 6
+        label: stay
+        description: 'A session arrived meanwhile: keep running'
+        type: return
+        outcome: kept
+status: complete
+createdAt: '2026-12-25T19:32:50.344Z'
+updatedAt: '2026-12-25T19:36:55.834Z'

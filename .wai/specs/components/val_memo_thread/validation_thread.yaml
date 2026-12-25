@@ -2,15 +2,24 @@ id: validation_thread
 name: Validation Thread
 description: >-
   Owns one worker thread that runs the remembered gates off the serving process's request path, one
-  job at a time. For each job it binds the job's project root for the run and answers through the
-  validation memo, so the thread keeps its own memory of recent runs and shares the result file with
-  every other process. A serving process stays responsive while a cold validation runs here.
+  job at a time; the validation runner keeps up to two of these in a process. For each job it binds
+  the job's project root for the run and answers through the validation memo, so the thread keeps
+  its own memory of recent runs and shares the result file with every other process. A serving
+  process stays responsive while a cold validation runs here. A thread that has had no job for its
+  idle period ends, and the memory it held goes with it; the next job starts a new one, cold but
+  still answered from the shared result file where that holds.
 subsystem: sdd_validator
 group: val_memo_thread
 componentType: Actor
 owns: []
 dependsOn:
   - validation_memo
+settings:
+  - name: idlePeriod
+    type: duration
+    default: 5m
+    check: at least 1s
+    description: How long the thread lives with no job before it ends and its caches are released
 status: complete
 createdAt: '2026-11-11T23:25:32.853Z'
-updatedAt: '2026-12-22T01:42:16.484Z'
+updatedAt: '2026-12-25T19:39:43.950Z'

@@ -1,8 +1,9 @@
 id: validation_runner_impl
 name: Validation Runner Implementation
 description: >-
-  Keys each run by root, gate and options; an identical request while one is in flight shares it. A
-  thread that exits is replaced on the next job.
+  Keys each run by root, gate and options; an identical request while one is in flight shares it.
+  Keeps up to maxThreads validation threads and which root keeps to which; a thread that exits
+  (lost, or ended idle) is forgotten with the roots that kept to it and replaced on the next job.
 contract: ivalidation_runner
 sourcePath: src/core/validation-gate-runner.ts
 simPath: tests/core/validation-runner.test.ts
@@ -33,15 +34,25 @@ methods:
         type: return
         outcome: the in-flight run's result
       - stepNumber: 6
+        label: pick
+        description: >-
+          Pick the job's thread: the one its root keeps to, unless that one is running another
+          root's job while another thread is free; else a free thread, or a new one while fewer than
+          maxThreads run; else the one with the fewest jobs waiting. The root keeps to the thread
+          picked
+        type: local
+        settings:
+          - maxThreads
+      - stepNumber: 7
         label: start
         description: Hand the thread the job, holding the run in flight under the key
         type: call
         targetComponent: validation_thread
         targetMethod: run
-      - stepNumber: 7
+      - stepNumber: 8
         description: Release the key once the run settles, answered or failed
         type: local
-      - stepNumber: 8
+      - stepNumber: 9
         description: Answer the result
         type: return
         outcome: the gate's result
@@ -50,7 +61,7 @@ methods:
     sourcePath: src/core/validation-gate-runner.ts
     narrative:
       - stepNumber: 1
-        description: Stop the validation thread
+        description: Stop each validation thread that runs
         type: call
         targetComponent: validation_thread
         targetMethod: stop
@@ -61,4 +72,4 @@ methods:
     symbol: stop
 status: complete
 createdAt: '2026-11-11T23:26:23.500Z'
-updatedAt: '2026-12-10T18:41:05.328Z'
+updatedAt: '2026-12-25T19:39:31.675Z'

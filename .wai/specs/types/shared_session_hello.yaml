@@ -1,0 +1,33 @@
+kind: value-object
+id: shared_session_hello
+name: SharedSessionHello
+description: >-
+  What a session tells the wairon that serves it before its first MCP message: the folder its AI
+  tool launched `wairon mcp serve` in and the pinned project folder, from which the session's root
+  and session folder are resolved by the binding rule, and, over the shared wairon's endpoint, the
+  connection token that proves the caller is this user. The relay sends it as the first frame of a
+  connection; a session served in its own process builds the same value with no token.
+status: complete
+subsystem: sdd_mcp
+fields:
+  - name: launchFolder
+    type: string
+    description: The working folder the session's `wairon mcp serve` was started in (its cwd), absolute
+    optional: false
+  - name: projectDir
+    type: string
+    description: >-
+      WAIRON_PROJECT_DIR as the session's process saw it, when set: the project folder an install
+      pinned
+    optional: true
+  - name: token
+    type: string
+    description: >-
+      The connection token read from the run folder's token file; carried only over the shared
+      endpoint, never by a session served in its own process
+    optional: true
+methods: []
+sourcePath: src/mcp/shared/types.ts
+symbol: SharedSessionHello
+createdAt: '2026-12-25T19:30:15.538Z'
+updatedAt: '2026-12-25T19:30:16.245Z'

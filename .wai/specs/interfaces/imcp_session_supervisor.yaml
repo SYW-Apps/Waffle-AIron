@@ -1,0 +1,83 @@
+id: imcp_session_supervisor
+name: MCP Session Supervisor Interface
+description: Opens, admits and closes this process's MCP sessions, and runs the shared wairon's lifetime.
+component: mcp_session_supervisor
+methods:
+  - name: serveShared
+    description: >-
+      Be the shared wairon: take this build's and environment's endpoint (the same key its relays
+      computed, since it is the same build started with their environment), send stderr to the log,
+      allow two validation threads, listen on the endpoint, handing each connection's hello to the
+      shared endpoint portal, and then write the connection token (never before the bind, so a
+      process that lost the start race leaves the winner's token alone); then keep the process
+      running until it has had no session for the idle period. A listener that cannot bind because
+      another shared wairon already listens there ends the process quietly.
+    signature: 'serveShared(buildServer: mcp_server_factory): async void'
+    returns: async void
+    params:
+      - name: buildServer
+        type: mcp_server_factory
+        description: 'How each admitted session''s server is built: the hosting portal''s createMcpServer'
+    effect: lifecycle
+  - name: admit
+    description: >-
+      Admit one connection to the shared wairon: a hello whose token is not the one this process
+      issued closes the connection unanswered (logged); one that carries it opens the session on the
+      connection. True when admitted.
+    signature: 'admit(hello: shared_session_hello, transport: mcp_transport): async bool'
+    returns: async bool
+    params:
+      - name: hello
+        type: shared_session_hello
+        description: The connection's first frame
+      - name: transport
+        type: mcp_transport
+        description: The connection, as the session's transport
+    effect: lifecycle
+  - name: open
+    description: >-
+      Open a session on a transport: start its session Actor, count it live (which stops the idle
+      countdown of a shared wairon), and close it when its transport closes. The stdio session of a
+      process serving itself, and a lost session's remainder, are opened here directly.
+    signature: >-
+      open(hello: shared_session_hello, transport: mcp_transport, buildServer: mcp_server_factory):
+      async void
+    returns: async void
+    params:
+      - name: hello
+        type: shared_session_hello
+        description: The session's hello
+      - name: transport
+        type: mcp_transport
+        description: The channel the session's messages travel on
+      - name: buildServer
+        type: mcp_server_factory
+        description: How the session's server is built
+    effect: lifecycle
+    previousNames:
+      - imcp_session_supervisor.openSession
+  - name: close
+    description: >-
+      A session's transport closed: close its Actor and stop counting it; in the shared wairon, the
+      last one closing starts the idle countdown.
+    signature: 'close(sessionId: string): async void'
+    returns: async void
+    params:
+      - name: sessionId
+        type: string
+        description: The number this supervisor gave the session when it opened it
+    effect: lifecycle
+    previousNames:
+      - imcp_session_supervisor.closeSession
+  - name: idleExpired
+    description: >-
+      The idle countdown ran out: when still no session is live, stop listening, remove the token
+      file and the socket, and end the shared process; a session that arrived meanwhile keeps it
+      running.
+    signature: 'idleExpired(): async void'
+    returns: async void
+    params: []
+    effect: lifecycle
+status: complete
+createdAt: '2026-12-25T19:31:40.294Z'
+updatedAt: '2026-12-25T19:37:00.191Z'

@@ -1,0 +1,103 @@
+id: shared_relay_orchestrator_impl
+name: Shared Relay Orchestrator Implementation
+description: The relay's workflow; the one place WAIRON_MCP_SHARED is read.
+contract: ishared_relay_orchestrator
+sourcePath: src/mcp/shared/relay.ts
+settingBindings:
+  sharedMode: WAIRON_MCP_SHARED
+methods:
+  - name: serve
+    narrative:
+      - stepNumber: 1
+        description: Is shared mode on?
+        type: branch
+        condition: shared mode is on
+        onFalseStep: 16
+        settings:
+          - sharedMode
+      - stepNumber: 2
+        description: Take the endpoint of this build and environment
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: endpoint
+      - stepNumber: 3
+        title: Try the shared wairon that may already run
+        description: Relay the session to the shared wairon when one already listens there
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: relay
+      - stepNumber: 4
+        description: Did nothing listen?
+        type: branch
+        condition: the relay ended unreachable
+        onFalseStep: 8
+      - stepNumber: 5
+        description: Start the shared wairon, or wait for the one another relay is starting
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: start
+      - stepNumber: 6
+        description: Does it accept connections within the bound?
+        type: branch
+        condition: the endpoint accepts
+        onFalseStep: 14
+      - stepNumber: 7
+        description: Relay the session to it
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: relay
+      - stepNumber: 8
+        label: end
+        description: How did the relay end?
+        type: switch
+        'on': the relay's end kind
+        cases:
+          - value: ended
+            step: 9
+          - value: lost
+            step: 10
+          - value: unreachable
+            step: 14
+      - stepNumber: 9
+        label: served
+        description: The session ended through the shared wairon
+        type: return
+        outcome: relayed
+      - stepNumber: 10
+        label: lost
+        description: >-
+          Say once on stderr that the shared wairon stopped and could not be reached again within
+          the bound, so the rest of the session is served in this process
+        type: local
+      - stepNumber: 11
+        description: Take this process's stdio, primed with the session's replayed initialization
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: resumeHere
+      - stepNumber: 12
+        description: Serve the rest of the session here
+        type: call
+        targetComponent: mcp_session_supervisor
+        targetMethod: open
+      - stepNumber: 13
+        description: The session is served in this process from here on
+        type: return
+        outcome: relayed
+      - stepNumber: 14
+        label: unreachable
+        description: >-
+          Say once on stderr that the shared wairon could not be started or reached within the
+          bound, so this session is served in its own process
+        type: local
+      - stepNumber: 15
+        description: The caller serves the session here, as before
+        type: return
+        outcome: serve_here
+      - stepNumber: 16
+        label: own
+        description: 'Shared mode is off: the caller serves the session here, as before, saying nothing'
+        type: return
+        outcome: serve_here
+status: complete
+createdAt: '2026-12-25T19:33:01.644Z'
+updatedAt: '2026-12-25T19:35:28.254Z'

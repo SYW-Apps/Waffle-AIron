@@ -1,0 +1,21 @@
+kind: enum
+id: relay_end_kind
+name: RelayEndKind
+description: Why a relay over the shared endpoint stopped.
+status: complete
+subsystem: sdd_mcp
+fields: []
+methods: []
+sourcePath: src/mcp/shared/types.ts
+symbol: RelayEndKind
+values:
+  - name: ended
+    description: 'The session''s own input closed: the AI tool ended the session'
+  - name: unreachable
+    description: Nothing accepted the connection at the outset, so no frame was relayed
+  - name: lost
+    description: >-
+      The connection dropped mid-session and could not be made again within the bound, the shared
+      wairon restarted included
+createdAt: '2026-12-25T19:30:26.609Z'
+updatedAt: '2026-12-25T19:30:27.145Z'

@@ -285,8 +285,10 @@ methods:
         optional: true
   - name: runMcpServe
     description: >-
-      `wairon mcp serve` — run the wairon MCP server on stdio for an AI tool that spawned it,
-      attached to the resolved project root.
+      `wairon mcp serve` — serve the wairon MCP session of the AI tool that spawned it on stdio:
+      relayed to the one shared wairon of this build and environment when shared mode is on
+      (WAIRON_MCP_SHARED=1), else served in this process, attached per session to the project its
+      launch folder resolves to.
     signature: 'runMcpServe(): async void'
     returns: async void
     params: []
@@ -1302,6 +1304,14 @@ methods:
         type: string
         description: '--via: the agent running it (sdd_reset_dev passes it), recorded beside who reset'
         optional: true
+  - name: runMcpShared
+    description: >-
+      `wairon mcp shared` (hidden) — be the one shared wairon MCP server of this build and
+      environment for this user, until it has had no session for its idle period. Started detached
+      by the relay of a `wairon mcp serve` session in shared mode, never by a user.
+    signature: 'runMcpShared(): async void'
+    returns: async void
+    params: []
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-25T07:49:32.904Z'
+updatedAt: '2026-12-25T19:39:02.786Z'

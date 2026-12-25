@@ -1,0 +1,111 @@
+id: ishared_server_adapter
+name: Shared Server Adapter Interface
+description: >-
+  The shared wairon's endpoint, start, relay and run-folder files as each end needs them. Only this
+  user may reach the endpoint: the run folder is the user's own (0700) and a connection's hello must
+  carry the token from a file only this user can read.
+component: shared_server_adapter
+methods:
+  - name: endpoint
+    description: >-
+      The endpoint of this build and environment, alike in every relay and in the shared process:
+      the key hashes this process's own build stamp (entry path, size, modification time; the
+      executable in a packaged build) and the WHOLE environment minus a short deny-list of variables
+      known to differ per session (terminal and AI-tool session ids, the parent process's own
+      markers), so an unlisted variable can only split sharing, never mix environments; the working
+      folder is not in it. Makes the user's run folder when absent (XDG_RUNTIME_DIR's wairon folder
+      when set, else a run folder under the wairon home, mode 0700) and logs on stderr the names the
+      deny-list dropped. A reinstall changes the stamp, so new relays get a new key and start a new
+      shared wairon.
+    signature: 'endpoint(): shared_endpoint'
+    returns: shared_endpoint
+    params: []
+    effect: io
+  - name: start
+    description: >-
+      Make sure a shared wairon listens on the endpoint: take the start lock (an exclusive-create
+      file in the run folder; a lock whose process is gone is taken over), start this same build
+      detached with the hidden `wairon mcp shared` command and this process's environment, so it
+      outlives the relay, and wait up to startBound for the endpoint to accept a connection; a relay
+      that loses the race for the lock only waits. True once the endpoint accepts, false when the
+      bound passed first. Never throws.
+    signature: 'start(endpoint: shared_endpoint): async bool'
+    returns: async bool
+    params:
+      - name: endpoint
+        type: shared_endpoint
+        description: The endpoint to bring up
+    effect: io
+  - name: relay
+    description: >-
+      Serve this process's stdio session through the shared wairon: connect to the endpoint, send
+      the hello with the token read from the run folder as the first frame, then carry every frame
+      from stdin to the connection and every frame from the connection to stdout until stdin closes
+      (ended). Nothing accepting at the outset answers unreachable with nothing sent. When the
+      connection drops mid-session, each request still in flight is answered on stdout with a
+      JSON-RPC error saying the shared wairon stopped and to call again; then the shared wairon is
+      reached again (started when nothing listens) within startBound, the hello is sent again, the
+      session's initialize request and initialized notification are replayed, and the duplicate
+      initialize answer is swallowed, so the client never sees the restart. A drop that cannot be
+      mended within the bound answers lost with the frames to replay.
+    signature: 'relay(endpoint: shared_endpoint, hello: shared_session_hello): async relay_end'
+    returns: async relay_end
+    params:
+      - name: endpoint
+        type: shared_endpoint
+        description: Where the shared wairon listens
+      - name: hello
+        type: shared_session_hello
+        description: The session's hello; the token is filled from the run folder's token file
+    effect: io
+  - name: resumeHere
+    description: >-
+      The transport a lost session goes on in this process: this process's stdio, first delivering
+      the replayed initialize request and initialized notification to the server it is connected to
+      and swallowing that server's answer to the initialize, so the client, already initialized,
+      sees only answers to what it sends from here on.
+    signature: 'resumeHere(replayFrames: list<bytes>): mcp_transport'
+    returns: mcp_transport
+    params:
+      - name: replayFrames
+        type: list<bytes>
+        description: The lost session's initialize request and initialized notification, in order
+    effect: io
+  - name: redirectLog
+    description: >-
+      Send this process's stderr to the shared wairon's log file in the run folder (appended), so
+      what the shared process logs — each session's binding, the deny-list's dropped names, a
+      refused connection — can be read after its relays are gone.
+    signature: 'redirectLog(endpoint: shared_endpoint): void'
+    returns: void
+    params:
+      - name: endpoint
+        type: shared_endpoint
+        description: The endpoint whose run folder holds the log
+    effect: io
+  - name: writeToken
+    description: >-
+      Draw a fresh random connection token and write it to the endpoint's token file in the run
+      folder, readable by this user only (mode 0600; on Windows the user's own profile folder),
+      replacing a token an earlier shared wairon left; answers the token.
+    signature: 'writeToken(endpoint: shared_endpoint): string'
+    returns: string
+    params:
+      - name: endpoint
+        type: shared_endpoint
+        description: The endpoint the token admits connections to
+    effect: io
+  - name: clearEndpoint
+    description: >-
+      Remove what the shared wairon left in the run folder when it exits: its token file and, on
+      POSIX, its socket file. An absent file is no error.
+    signature: 'clearEndpoint(endpoint: shared_endpoint): void'
+    returns: void
+    params:
+      - name: endpoint
+        type: shared_endpoint
+        description: The endpoint being given up
+    effect: io
+status: complete
+createdAt: '2026-12-25T19:31:23.285Z'
+updatedAt: '2026-12-25T19:31:23.878Z'

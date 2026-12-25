@@ -1,0 +1,23 @@
+kind: enum
+id: relay_outcome
+name: RelayOutcome
+description: >-
+  What the relay did with a session: it is served (by the shared wairon, or after losing it by this
+  process), or the caller serves it here as it always did.
+status: complete
+subsystem: sdd_mcp
+fields: []
+methods: []
+sourcePath: src/mcp/shared/types.ts
+symbol: RelayOutcome
+values:
+  - name: relayed
+    description: >-
+      The session is served: through the shared wairon, or, after it was lost mid-session, by a
+      session this process opened for the rest of it; the caller has nothing more to do
+  - name: serve_here
+    description: >-
+      Shared mode is off, or the shared wairon could not be started or reached within the bound: the
+      caller serves the session in its own process exactly as before
+createdAt: '2026-12-25T19:30:23.995Z'
+updatedAt: '2026-12-25T19:30:24.579Z'

@@ -1,9 +1,10 @@
 id: imcp_hosting_portal
 name: MCP Hosting Portal Interface
 description: >-
-  In-process contract a hosting process calls to stand up the MCP server: the stdio command and the
-  hosted data plane each build a server for the bound project with the MCP Portal's JSON-RPC verbs
-  mounted on it.
+  In-process contract a hosting process calls to stand up the MCP server: the stdio command serves
+  (or relays) its session, the shared wairon's command serves every relayed session of its build and
+  environment, and the hosted data plane builds a server for the bound project with the MCP Portal's
+  JSON-RPC verbs mounted on it.
 component: mcp_hosting_portal
 methods:
   - name: createMcpServer
@@ -57,13 +58,25 @@ methods:
       - imcp_portal.advertiseHostedTools
   - name: serveStdio
     description: >-
-      Serve the MCP Portal over this process's stdio until the transport closes: build a server,
-      connect it to the stdio transport, and scope the bound project to the client's workspace roots
-      (again whenever the client reports its roots changed). The stdio command's whole job once it
-      has resolved the project root.
+      Serve this process's stdio session until the transport closes. With shared mode on, the
+      session is relayed to the one shared wairon of this build and environment (started when none
+      runs), and served here only when that cannot be started or reached within the bound, or for
+      the rest of a session that lost it. Otherwise, as before, it is served here: one session,
+      opened through the session supervision on the stdio transport, bound to the project its launch
+      folder and WAIRON_PROJECT_DIR resolve to, and re-scoped to the client's workspace roots (again
+      whenever the client reports they changed). Behaviour for the AI tool is the same either way;
+      the build-freshness guard judges the build of the process that serves the session.
     signature: 'serveStdio(): async void'
+    returns: async void
+    params: []
+  - name: serveShared
+    description: >-
+      `wairon mcp shared`: be the shared wairon of this build and environment until it has had no
+      session for the idle period — listen on its endpoint and serve each admitted session through
+      its own server, built by createMcpServer. Started detached by a relay, never by a user.
+    signature: 'serveShared(): async void'
     returns: async void
     params: []
 status: complete
 createdAt: '2026-10-06T19:01:08.252Z'
-updatedAt: '2026-12-20T00:34:51.962Z'
+updatedAt: '2026-12-25T19:33:18.675Z'

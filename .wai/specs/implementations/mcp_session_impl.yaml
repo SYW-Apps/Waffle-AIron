@@ -1,0 +1,130 @@
+id: mcp_session_impl
+name: MCP Session Implementation
+description: >-
+  One instance per session. The session's scope (its bound root and its session folder) is carried
+  by the request scope of src/utils/fs.ts: the transport is wrapped so that each delivered message
+  is handled inside runWithProjectRoot with the session folder beside the root, and the server is
+  built inside the same scope; every reader of the bound root or the session folder reads the scope
+  first (getRequestProjectRoot before the process-wide override or process.cwd()), which retires the
+  module-level sessionFolder and setProjectRoot of src/mcp/server.ts for sessions. The root rule
+  that src/commands/mcp.ts applies today (serveRoot) moves here, unchanged.
+contract: imcp_session
+sourcePath: src/mcp/shared/session.ts
+methods:
+  - name: open
+    narrative:
+      - stepNumber: 1
+        title: A pinned folder binds only when it holds a tree
+        description: Does the pinned project folder from the hello, when there is one, hold a spec tree?
+        type: call
+        targetComponent: mcp_server
+        targetMethod: holdsTree
+      - stepNumber: 2
+        description: >-
+          Resolve the root the session binds and how: the pinned folder when it holds a tree, else
+          the binding rule from the hello's launch folder (the nearest folder with an L0, never past
+          the repository root unless an ancestor declares the crossing as a member), else a launch
+          folder with a .wai of its own, else the launch folder; and the session folder: the pinned
+          folder when it holds a tree, else the launch folder
+        type: local
+      - stepNumber: 3
+        description: >-
+          Announce `project <id> at <root>`, how it resolved and whether a .wai was found on stderr
+          (the shared wairon's log, prefixed with the session's number) — never on the JSON-RPC
+          channel
+        type: local
+      - stepNumber: 4
+        description: >-
+          Build the session's server with buildServer, no options, inside the session's scope, so
+          what it reads while it is built (the instructions, the chaining announcement) is this
+          session's project
+        type: local
+      - stepNumber: 5
+        description: >-
+          Wrap the transport so that every message it delivers is handled inside the session's scope
+          (runWithProjectRoot with the bound root, the session folder beside it), and connect the
+          server to it
+        type: local
+      - stepNumber: 6
+        description: Prefer the client's workspace over the launch folder
+        type: call
+        targetComponent: mcp_session
+        targetMethod: rescope
+      - stepNumber: 7
+        description: >-
+          Re-scope the same way whenever the client reports its roots changed; a client without
+          roots notifications is ignored
+        type: register
+        targetComponent: mcp_session
+        targetMethod: rescope
+      - stepNumber: 8
+        description: The session runs until its transport closes
+        type: return
+        outcome: connected
+  - name: rescope
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Ask the client for its workspace roots; a client that did not advertise the roots
+          capability keeps the binding the session has
+        type: local
+      - stepNumber: 2
+        description: Did the client name any root?
+        type: branch
+        condition: the client named at least one root
+        onFalseStep: 11
+      - stepNumber: 3
+        description: >-
+          Take the first root that names a folder as the session folder, whether or not it holds a
+          tree: a session opened in a subfolder stays one
+        type: local
+      - stepNumber: 4
+        label: each
+        description: Look at each root in the client's order
+        type: loop
+        loopKind: forEach
+        over: the client's roots
+        endStep: 9
+      - stepNumber: 5
+        description: Does this root hold a spec tree?
+        type: call
+        targetComponent: mcp_server
+        targetMethod: holdsTree
+      - stepNumber: 6
+        description: Bind to it?
+        type: branch
+        condition: the root holds a tree
+        onFalseStep: 9
+      - stepNumber: 7
+        description: Bind the session's scope to that root and log the choice on stderr
+        type: local
+      - stepNumber: 8
+        description: Done
+        type: return
+        outcome: rescoped
+      - stepNumber: 9
+        label: next
+        description: Go on to the next root
+        type: local
+      - stepNumber: 10
+        description: Log on stderr that none of the client's roots holds a .wai, keeping the current root
+        type: local
+      - stepNumber: 11
+        label: keep
+        description: The binding stands
+        type: return
+        outcome: unchanged
+  - name: close
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Close the session's server and its transport; the process caches its tools filled stay for
+          the other sessions
+        type: local
+      - stepNumber: 2
+        description: Done
+        type: return
+        outcome: closed
+status: complete
+createdAt: '2026-12-25T19:32:32.336Z'
+updatedAt: '2026-12-25T19:32:32.627Z'

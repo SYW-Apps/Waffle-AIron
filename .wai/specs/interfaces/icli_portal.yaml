@@ -591,6 +591,15 @@ methods:
     endpoint:
       transport: CLI
       command: wairon reset
+  - name: mcpShared
+    description: >-
+      `wairon mcp shared` (hidden from the command list): be the shared wairon MCP server of this
+      build and environment. Started detached by the relay of a `wairon mcp serve` session in shared
+      mode, never typed by a user.
+    signatureFrom: cli_runner.runMcpShared
+    endpoint:
+      transport: CLI
+      command: wairon mcp shared
 status: complete
 createdAt: '2026-10-04T18:13:03.017Z'
-updatedAt: '2026-12-24T22:16:36.122Z'
+updatedAt: '2026-12-25T19:38:56.575Z'

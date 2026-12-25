@@ -206,14 +206,17 @@ methods:
   - name: serveMcpStdio
     narrative: []
     intent: >-
-      Resolve the project root to attach to — a pinned WAIRON_PROJECT_DIR, else the project the
-      binding rule binds from the cwd (WaiPaths: the nearest folder with an L0, never past the
-      repository root unless an ancestor declares the crossing as a member — the very root every CLI
-      command and `wairon dev` bind), else a cwd that holds a .wai of its own (a project not yet
-      bootstrapped), else the cwd — and record HOW it resolved, announcing `project <id> at <root>`
-      and the method on stderr (never stdout, which is the JSON-RPC channel) so an attachment to an
-      ancestor tree is observable rather than mysterious. Then start the MCP server on the stdio
-      transport and run until the transport closes.
+      Hand this process's stdio session to the hosting portal's serveStdio, which relays it to the
+      shared wairon when shared mode is on and otherwise serves it here. Resolving the project root
+      moved into the session (mcp_session.open applies the rule this method applied: a pinned
+      WAIRON_PROJECT_DIR, else the project the binding rule binds from the launch folder — the
+      nearest folder with an L0, never past the repository root unless an ancestor declares the
+      crossing as a member — else a launch folder that holds a .wai of its own, else the launch
+      folder), so a session served by the shared wairon is bound by its own launch folder and the
+      announcement `project <id> at <root>` with how it resolved is still written on stderr per
+      session (the shared wairon's log for a relayed one), never on stdout, which is the JSON-RPC
+      channel. A relaying process sets no process-wide project root. Runs until the transport
+      closes.
     calls:
       - mcp_hosting_portal.serveStdio
     symbol: runMcpServe
@@ -247,8 +250,16 @@ methods:
       home>/config/wairon-plugin.wairon-backup-<timestamp>` — out of the plugins directory, so it no
       longer loads and no longer collides with the MCP server — and answer that path; null when
       there is none, and a warning (never a throw) when the move fails. Nothing is deleted.
+  - name: serveMcpShared
+    narrative: []
+    intent: >-
+      Start the shared wairon through the hosting portal's serveShared and run until it ends the
+      process after its idle period. Writes nothing on stdout, which no one reads: the shared wairon
+      sends its stderr to the log file in the run folder.
+    calls:
+      - mcp_hosting_portal.serveShared
 lint:
   allow: []
 status: complete
 createdAt: '2026-08-12T18:43:49.494Z'
-updatedAt: '2026-12-24T22:16:05.874Z'
+updatedAt: '2026-12-25T19:38:44.728Z'

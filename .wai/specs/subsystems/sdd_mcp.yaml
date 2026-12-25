@@ -1,8 +1,10 @@
 id: sdd_mcp
 name: SDD MCP Server
 description: >-
-  Hosts the stdio Model Context Protocol (MCP) server, exposing the sdd_* authoring, validation, and
-  status tools for AI specification manipulation.
+  Hosts the Model Context Protocol (MCP) server, exposing the sdd_* authoring, validation, and
+  status tools for AI specification manipulation: over each AI session's stdio, or, in shared mode,
+  through one shared wairon per user, build and environment that every session's `wairon mcp serve`
+  relays to, each session served by its own server in its own scope.
 parentSystem: Waffle-AIron
 publicInterfaces:
   - details: >-
@@ -12,8 +14,9 @@ publicInterfaces:
     component: mcp_portal
   - details: >-
       In-process hosting of the MCP server: build a server for the bound project with the sdd_*
-      surface mounted (the hosted data plane, one per request), or serve it over this process's
-      stdio (`wairon mcp serve`).
+      surface mounted (the hosted data plane, one per request), serve this process's stdio session
+      (`wairon mcp serve`), relayed to the shared wairon in shared mode, or be that shared wairon
+      (`wairon mcp shared`).
     component: mcp_hosting_portal
     consumers:
       - sdd_cli
@@ -26,4 +29,4 @@ publicInterfaces:
 trustedLinks: []
 status: complete
 createdAt: '2026-06-10T19:28:00.000Z'
-updatedAt: '2026-12-23T07:45:45.405Z'
+updatedAt: '2026-12-25T19:40:07.267Z'

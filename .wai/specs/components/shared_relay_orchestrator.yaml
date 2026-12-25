@@ -1,0 +1,27 @@
+id: shared_relay_orchestrator
+name: Shared Relay Orchestrator
+description: >-
+  Decides how a `wairon mcp serve` session is served: through the shared wairon when shared mode is
+  on — reaching it, starting it when nothing listens, and relaying the session to it — or in this
+  process as before when shared mode is off or the shared wairon cannot be started or reached within
+  the bound, saying so once on stderr. When the shared wairon is lost mid-session and cannot be
+  reached again, it serves the rest of the session in this process, initialized as the client
+  believes it is. Shared mode is one setting, read here and nowhere else: on only when
+  WAIRON_MCP_SHARED=1 in this phase.
+subsystem: sdd_mcp
+componentType: Orchestrator
+owns: []
+dependsOn:
+  - shared_server_adapter
+  - mcp_session_supervisor
+settings:
+  - name: sharedMode
+    type: bool
+    default: 'false'
+    description: >-
+      Whether a session is relayed to the one shared wairon of this build and environment
+      (WAIRON_MCP_SHARED=1) or served in its own process; a later release turns the default on, and
+      WAIRON_MCP_SHARED=0 then keeps the old way
+status: complete
+createdAt: '2026-12-25T19:31:02.569Z'
+updatedAt: '2026-12-25T19:31:02.819Z'

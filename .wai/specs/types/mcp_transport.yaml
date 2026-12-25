@@ -1,0 +1,37 @@
+kind: value-object
+id: mcp_transport
+name: McpTransport
+description: >-
+  The channel one MCP session's JSON-RPC messages travel on, which a server connects to: this
+  process's stdio, one connection to the shared endpoint, or this process's stdio primed with a lost
+  session's replayed frames. An opaque handle — its concrete interface is the MCP protocol
+  library's, an implementation choice, so no contract depends on its members.
+status: complete
+subsystem: sdd_mcp
+fields: []
+methods: []
+sourcePath: src/mcp/shared/types.ts
+symbol: McpTransport
+lint:
+  allow:
+    - code: HOLLOW_TYPE
+      reason: >-
+        An opaque handle, not a placeholder: the channel an MCP server connects to. Its concrete
+        interface is the MCP protocol library's Transport (start, send, close and the message
+        callbacks), an implementation choice, and no contract reads its members, so a field or
+        method here would leak that library into the design — the same reading as
+        mcp_server_instance.
+      evidence:
+        - >-
+          node_modules/@modelcontextprotocol/sdk/dist/esm/shared/transport.d.ts:51 `export interface
+          Transport`: the concrete shape is the protocol library's.
+        - >-
+          src/mcp/server.ts:2 imports StdioServerTransport from
+          '@modelcontextprotocol/sdk/server/stdio.js' and :5217 constructs it for the stdio session:
+          the transports a session connects to are that library's.
+        - >-
+          No contract reads a member of mcp_transport: imcp_session.open,
+          imcp_session_supervisor.admit and .open, and ishared_server_adapter.resumeHere only pass
+          it on or answer it.
+createdAt: '2026-12-25T19:30:35.733Z'
+updatedAt: '2026-12-25T19:40:00.404Z'

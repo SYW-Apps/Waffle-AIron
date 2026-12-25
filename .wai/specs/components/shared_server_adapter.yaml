@@ -1,0 +1,32 @@
+id: shared_server_adapter
+name: Shared Server Adapter
+description: >-
+  The operating-system side of the one shared wairon per user, build and environment, for both of
+  its ends. For a relay (`wairon mcp serve` in shared mode): the endpoint key and address of this
+  build and environment, the per-user run folder, the start lock and starting the shared process
+  detached, connecting with the session's hello, and relaying the session's JSON-RPC frames between
+  this process's stdio and the connection, reconnecting and replaying the session's initialization
+  when the connection drops. For the shared process: the same endpoint, its stderr sent to the log
+  file in the run folder, the connection token written to a file only this user can read, and the
+  token file and socket removed at exit. Reaches named pipes, Unix sockets, processes and files;
+  holds no state between calls: what a relay notes about its session (the initialization frames, the
+  requests in flight) lives for the one relay call.
+subsystem: sdd_mcp
+componentType: Adapter
+owns: []
+dependsOn:
+  - mcp_build_adapter
+  - files_adapter
+  - process_adapter
+settings:
+  - name: startBound
+    type: duration
+    default: 15s
+    check: at least 1s
+    description: >-
+      How long a relay waits for a shared wairon it started (or another relay is starting) to accept
+      connections, and for a dropped connection to be made again, before it gives up on the shared
+      wairon
+status: complete
+createdAt: '2026-12-25T19:30:45.562Z'
+updatedAt: '2026-12-25T19:30:45.890Z'
