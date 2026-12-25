@@ -34,6 +34,7 @@ import {
   lockStateMoved,
   lockDialogState,
   readNewDesign,
+  lockDialogNotice,
   type LockSnapshot,
   memberName,
   membersToLock,
@@ -741,6 +742,7 @@ export function LockModal(props: {
     : opened;
   const [refreshing, setRefreshing] = useState(false);
   const dialog = lockDialogState(shown, props.stateId, refreshing, phase === 'running');
+  const notice = lockDialogNotice(shown, props.stateId);
   async function showNewDesign() {
     setRefreshing(true);
     setFailure(null);
@@ -797,11 +799,15 @@ export function LockModal(props: {
     >
       <div className="stack-lg">
         {phase === 'confirm' && failure && <ErrorNote>{failure}</ErrorNote>}
-        {(dialog.moved || (shown === undefined && props.stateId !== undefined)) && phase !== 'running' && (
+        {notice !== null && phase !== 'running' && (
           <div className="row-actions">
-            <p className="hint review-blocked">The design changed: review the new findings before you lock. Confirm stays off until you do.</p>
+            <p className="hint review-blocked">
+              {notice === 'changed'
+                ? 'The design changed: review the new findings before you lock. Confirm stays off until you do.'
+                : 'This dialog opened before the design was read: read its findings before you lock. Confirm stays off until you do.'}
+            </p>
             <Button onClick={() => void showNewDesign()} disabled={refreshing}>
-              {refreshing ? <Spinner inline /> : 'Show the new design'}
+              {refreshing ? <Spinner inline /> : notice === 'changed' ? 'Show the new design' : 'Show the design'}
             </Button>
           </div>
         )}

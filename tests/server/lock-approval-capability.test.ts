@@ -20,6 +20,10 @@ import { setAssignment } from '../../src/server/permissions.js';
 import { computeApprovalId } from '../../src/server/adapters/validator.js';
 import { runWithProjectRoot } from '../../src/utils/fs.js';
 import { gatePartsProblem } from '../../src/models/lock.js';
+import { startHostServer } from '../../src/server/http.js';
+import { runHostLock } from '../../src/commands/host.js';
+import { logger } from '../../src/utils/logger.js';
+import { vi } from 'vitest';
 import type { ApiKeyRecord, Capability, HostConfig, PermissionValue, ScopeKind } from '../../src/server/types.js';
 
 // ---------------------------------------------------------------------------
@@ -120,6 +124,53 @@ describe('a hosted lock carries out an approval, per role', () => {
     fs.rmSync(lockFile());
     adminLockProject(cfg, approver, PROJECT);
     expect(lockedBy()).toMatchObject({ id: 'u-approver', source: 'hosted' });
+  });
+
+  it('the admin plane keeps a published record that already names its approver, byte for byte, on both doors (R5.9)', async () => {
+    const approver = mintToken('u-admin-lock');
+    allow('u-admin-lock', 'approval:decide', 'project', PROJECT, 'yes');
+    const first = adminLockProject(cfg, approver, PROJECT);
+    expect(first.lock?.lockedBy).toMatchObject({ id: 'u-admin-lock' });
+    const before = fs.readFileSync(lockFile(), 'utf8');
+    const again = adminLockProject(cfg, approver, PROJECT);
+    expect(again).toMatchObject({ status: 'completed', kept: true });
+    expect(fs.readFileSync(lockFile(), 'utf8')).toBe(before);
+    const handle = startHostServer(cfg);
+    try {
+      const ports = await handle.listening;
+      const res = await fetch(`http://127.0.0.1:${ports.adminPort}/admin/projects/${PROJECT}/lock`, { method: 'POST', headers: { authorization: `Bearer ${approver}`, 'content-type': 'application/json' }, body: '{}' });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ kept: true });
+      expect(fs.readFileSync(lockFile(), 'utf8')).toBe(before);
+    } finally {
+      handle.close();
+    }
+  });
+
+  it('the admin plane never approves a tree holding only its L0, on the HTTP door and through `wairon host lock` (R5.9)', async () => {
+    const unit = createUnit(dataDir, {
+      id: '', name: 'bare-team', slug: 'bare-team', kind: 'team', status: 'active', createdAt: '',
+      createdBy: { userId: 'u-admin', kind: 'human', issuer: 'local' },
+    });
+    createProject(cfg, MASTER, 'bare', unit.id);
+    const bareLock = path.join(existingProjectRoot(dataDir, 'bare')!, '.wai', 'lock.json');
+    expect(adminLockProject(cfg, MASTER, 'bare')).toMatchObject({ status: 'completed', nothingToApprove: true });
+    const handle = startHostServer(cfg);
+    try {
+      const ports = await handle.listening;
+      const res = await fetch(`http://127.0.0.1:${ports.adminPort}/admin/projects/bare/lock`, { method: 'POST', headers: { authorization: `Bearer ${MASTER}`, 'content-type': 'application/json' }, body: '{}' });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ nothingToApprove: true });
+    } finally {
+      handle.close();
+    }
+    const lines: string[] = [];
+    for (const level of ['info', 'success'] as const) vi.spyOn(logger, level).mockImplementation((m?: string) => { lines.push(`${level}: ${String(m ?? '')}`); });
+    await runHostLock({ dataDir, project: 'bare' });
+    vi.restoreAllMocks();
+    expect(lines.join('\n')).toContain('info: Nothing approvable yet in project "bare"');
+    expect(lines.join('\n')).not.toContain('Locked');
+    expect(fs.existsSync(bareLock)).toBe(false);
   });
 
   it('a design approved by a decider is locked by a writer, the record naming the approver and never the writer', () => {

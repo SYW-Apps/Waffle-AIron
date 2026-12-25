@@ -22,6 +22,7 @@ import {
   type ResetStaging,
   type SpecChanges,
   specChanges,
+  resetApprovalLines,
 } from '../models/history.js';
 import type { SpecDigest } from '../models/clone-origin.js';
 import type { ProjectNode } from '../models/project-family.js';
@@ -942,8 +943,10 @@ export const devHistory: DevHistory = {
         source: staging.entry.from, discarded,
       }));
     });
-    // Step 17: what each project was reset to and the approval it holds now, wrote true.
-    return { source: request.source, projects, discarded, wrote: true };
+    // Step 17: what each project was reset to and the approval it holds now, wrote true, with the one
+    // wording of that approval every client prints.
+    const written: ResetOutcome = { source: request.source, projects, discarded, wrote: true };
+    return { ...written, approvalLines: resetApprovalLines(written) };
   },
 
   renewFamily(roots) {

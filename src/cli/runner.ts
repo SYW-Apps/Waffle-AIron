@@ -234,6 +234,9 @@ async function runLock(options: LockOptions): Promise<void> {
 // guidance to `wairon remote pull` rather than silently doing nothing.
 // ---------------------------------------------------------------------------
 
+/** How the remote adapter words a call that never reached the instance (its own message, never the instance's). */
+const UNREACHABLE = 'Could not reach the hosted instance';
+
 /** What this run has reported so far (lock_run_report). */
 let lockRunReport: LockRunReport | null = null;
 
@@ -269,7 +272,14 @@ export async function lockCommand(options: { yes?: boolean; all?: boolean; via?:
       );
     }
     // Step 5: an agent's lock (--via) is the agent's on the instance too, never the human's whose credential this checkout holds.
-    const outcome = await lockAttached(target, options.via);
+    let outcome: Awaited<ReturnType<typeof lockAttached>>;
+    try {
+      outcome = await lockAttached(target, options.via);
+    } catch (e) {
+      // An instance the run never reached answered nothing: the report says so, so sdd_lock never words it as a refusal.
+      if (options.via !== undefined && e instanceof Error && e.message.startsWith(UNREACHABLE)) reportLockRun({ route: 'hosted', unreachable: true });
+      throw e;
+    }
     logger.success(`Hosted lock of "${target.projectId}" on ${target.url}: ${outcome.text}`);
     // Step 6: an agent's run says what the instance recorded, from the instance's own answer.
     if (options.via !== undefined && outcome.nothingToApprove) reportLockRun({ route: 'hosted', nothingToApprove: true });

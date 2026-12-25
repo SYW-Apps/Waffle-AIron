@@ -25,11 +25,18 @@ fields:
     type: bool
     description: 'Whether dev was written: false on a dry run'
     optional: false
+  - name: approvalLines
+    type: list<ResetApprovalLine>
+    description: >-
+      A written reset: what it says of each project's approval (approvalLines), worded once by the
+      reset itself so the CLI, an attached CLI and the dev page print the same lines; absent on a
+      dry run
+    optional: true
 methods:
   - name: approvalLines
-    signature: 'approvalLines(): list<string>'
+    signature: 'approvalLines(): list<ResetApprovalLine>'
     params: []
-    returns: list<string>
+    returns: list<ResetApprovalLine>
     description: >-
       What a written reset says of each project's approval, read from the approval each project came
       back with: the projects never approved (absent), those whose record certifies another identity
@@ -39,4 +46,4 @@ methods:
     symbol: resetApprovalLines
 sourcePath: src/models/history.ts
 createdAt: '2026-12-19T23:52:00.706Z'
-updatedAt: '2026-12-25T07:49:55.359Z'
+updatedAt: '2026-12-25T09:53:08.815Z'

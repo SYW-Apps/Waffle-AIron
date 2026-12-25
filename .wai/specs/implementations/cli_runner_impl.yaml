@@ -1161,7 +1161,9 @@ methods:
         description: >-
           Lock the ATTACHED project on the instance — with --via, as that agent (its label passed),
           so the instance records an agent's lock, never the human's whose credential the checkout
-          holds. --state applies to a local lock only and is refused here
+          holds. --state applies to a local lock only and is refused here. A call that never reached
+          the instance is reported (unreachable) before its failure is raised, so sdd_lock never
+          words it as a refusal
         type: call
         targetComponent: remote_orchestrator
         targetMethod: lockAttached
@@ -5627,7 +5629,8 @@ methods:
         description: >-
           Print what each project was, or would be, reset to, and whether changes no checkpoint held
           were discarded; on a dry run also each project's changes: the specs the reset would add,
-          change, remove and move, by path
+          change, remove and move, by path; on a written reset what it says of each project's
+          approval (reset_outcome.approvalLines), a line saying an approval is owed as a warning
         type: return
         outcome: reset
 lint:
@@ -5730,4 +5733,4 @@ lint:
           repair plans, generated files, skills, lock, packs, baselines, plugins, MCP)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-25T07:49:35.990Z'
+updatedAt: '2026-12-25T09:53:15.900Z'

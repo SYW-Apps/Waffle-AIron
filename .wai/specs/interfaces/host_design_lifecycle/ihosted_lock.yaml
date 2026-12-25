@@ -127,8 +127,10 @@ methods:
       (source hosted; a ratified record of this identity reads as that approval), whatever the
       approver setting, else under approver agent the agent's own label with source agent; a record
       on file that already certifies this identity and names that approver is the same approval,
-      answered to keep, byte for byte. Read-only: no sync, no validation, no write. Pre-authorized:
-      its callers authorize first.
+      answered to keep, byte for byte. A record is kept only once it is published: on a git-backed
+      project a record whose push failed carries no commitSha, so the lock runs again and publishes
+      it instead of keeping it. Read-only: no sync, no validation, no write. Pre-authorized: its
+      callers authorize first.
     signature: >-
       requireApproval(projectId: string, session?: string, agent?: string, human?:
       ApproverIdentity): HostedLockApproval
@@ -195,4 +197,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-11-20T00:38:27.764Z'
-updatedAt: '2026-12-25T07:50:17.106Z'
+updatedAt: '2026-12-25T09:47:50.388Z'

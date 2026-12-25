@@ -92,7 +92,13 @@ fields:
       answers (hosted, nothing_to_approve or refused) is the instance's, and a refusal is worded
       from the instance's answer, never as a local one
     optional: true
+  - name: unreachable
+    type: bool
+    description: >-
+      A routed run that never reached its instance (its report says so): refused, worded as an
+      instance that could not be reached — never as one that refused
+    optional: true
 methods: []
 sourcePath: src/mcp/agent-lock.ts
 createdAt: '2026-12-03T16:59:14.189Z'
-updatedAt: '2026-12-25T07:49:17.978Z'
+updatedAt: '2026-12-25T09:52:45.552Z'

@@ -39,11 +39,15 @@ methods:
         type: string?
   - name: lockProject
     description: >-
-      Lock a project; refused until the design is approved on the project's review page (naming what
-      is missing), and refuses a tree that does not validate as complete with the lock's validation
-      failure.
-    signature: 'lockProject(credential: string?, project: string): LockRecord'
-    returns: LockRecord
+      Lock a project as its approver (`wairon host lock`): approved as it locks, through the same
+      rules as every hosted lock — a tree holding only its L0 is never approved (nothingToApprove,
+      nothing written) and a published record that already holds this approval is kept byte for byte
+      (kept); a tree that does not validate as complete is refused with the lock's validation
+      failure. Answers a ProjectActionOutcome (action project:lock): nothingToApprove when the tree
+      holds only its L0 (no record), kept with the record on file when it already holds this
+      approval and is published, else the record written, and the command says which.
+    signature: 'lockProject(credential: string?, project: string): ProjectActionOutcome'
+    returns: ProjectActionOutcome
     params:
       - name: credential
         type: string?
@@ -478,4 +482,4 @@ methods:
         type: string
 status: complete
 createdAt: '2026-09-25T22:39:47.086Z'
-updatedAt: '2026-12-03T20:14:47.714Z'
+updatedAt: '2026-12-25T09:51:27.722Z'

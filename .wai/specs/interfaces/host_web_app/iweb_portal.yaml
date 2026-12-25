@@ -388,12 +388,15 @@ methods:
       makes the MCP lock tool's decision. CLIENT CONTRACT: Lock is an action, never a request: while
       the design is not approved the answer is refused, naming each missing piece (an approver
       approves the design on the project's review page; an agent review when the settings ask for
-      one), and the page shows it beside the review; ready, it answers a completed outcome carrying
-      the lock record. The review page's Lock sends the readiness.stateId of the review it shows as
-      expectedStateId: a lock by a human approver is then their approval of exactly that design, and
-      a design that moved since is refused with 409 REVIEW_STATE_MOVED. A Lock sent without one (the
-      project list's) only carries out an approval already recorded, never approving a design nobody
-      was shown. There is no pending-approval outcome and no approval request for a lock.
+      one), and the page shows it beside the review; ready, it answers a completed outcome: carrying
+      the lock record written; carrying the record on file with kept when it already held this
+      approval (nothing written); or with nothingToApprove and no record when the tree holds only
+      its L0 (nothing written). The page says which — never "Locked" for a lock that wrote nothing.
+      The review page's Lock sends the readiness.stateId of the review it shows as expectedStateId:
+      a lock by a human approver is then their approval of exactly that design, and a design that
+      moved since is refused with 409 REVIEW_STATE_MOVED. A Lock sent without one (the project
+      list's) only carries out an approval already recorded, never approving a design nobody was
+      shown. There is no pending-approval outcome and no approval request for a lock.
     signature: >-
       projectLock(sessionId: string, projectId: string, expectedStateId?: string):
       ProjectActionOutcome
@@ -2242,4 +2245,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-11T11:33:26.673Z'
-updatedAt: '2026-12-25T07:50:01.465Z'
+updatedAt: '2026-12-25T09:52:32.236Z'

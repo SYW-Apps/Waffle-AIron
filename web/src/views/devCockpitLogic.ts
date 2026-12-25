@@ -207,6 +207,17 @@ export function lockDialogState(
   return { moved, canConfirm: !running && !refreshing && shown !== undefined && shown === live };
 }
 
+/**
+ * What the lock dialog says above Confirm while it is off for want of a read: `changed` when the design
+ * moved after the identity it shows, `unread` when it opened before the page had read any identity (the
+ * design did not change: it was never shown), none otherwise. Both offer the one action that reads the
+ * findings and adopts that read.
+ */
+export function lockDialogNotice(shown: string | undefined, live: string | undefined): 'changed' | 'unread' | null {
+  if (shown === undefined) return live !== undefined ? 'unread' : null;
+  return live !== undefined && shown !== live ? 'changed' : null;
+}
+
 /** What the lock dialog shows: one read of the findings and the identity it was read for. */
 export interface LockSnapshot<F> {
   stateId: string | undefined;

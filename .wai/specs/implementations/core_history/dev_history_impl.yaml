@@ -905,7 +905,8 @@ methods:
       - stepNumber: 17
         description: >-
           Answer what each project was reset to, whether the design as it stood was discarded, wrote
-          true
+          true, and what the reset says of each project's approval (reset_outcome.approvalLines),
+          the one wording every client prints
         type: return
         outcome: reset
       - stepNumber: 18
@@ -1027,4 +1028,4 @@ methods:
         outcome: renewed
 status: complete
 createdAt: '2026-12-19T23:55:55.909Z'
-updatedAt: '2026-12-24T22:21:03.056Z'
+updatedAt: '2026-12-25T09:53:12.269Z'

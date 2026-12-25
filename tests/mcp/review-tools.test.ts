@@ -534,6 +534,20 @@ describe('approval tools', () => {
     });
   });
 
+  describe('sdd_lock, routed to an instance it never reached (R3.4)', () => {
+    it('says the instance could not be reached, never that it refused', () => {
+      root = project();
+      fs.writeFileSync(path.join(root, '.wai', 'remote.json'), JSON.stringify({ url: 'https://wairon.example.test', projectId: 'demo' }));
+      const answer = lockDesign('review-test', 'sess-1', reporting(
+        [{ route: 'hosted', project: 'demo', url: 'https://wairon.example.test' }, { route: 'hosted', unreachable: true }],
+        fails('', 'Could not reach the hosted instance at https://wairon.example.test — fetch failed\n'),
+      ));
+      expect(dataOf<{ outcome: string; unreachable: boolean }>(answer)).toMatchObject({ outcome: 'refused', unreachable: true });
+      expect(textOf(answer)).toContain('could not be reached');
+      expect(textOf(answer)).not.toContain('refused the lock');
+    });
+  });
+
   describe('runAgentLock', () => {
     it('spells the call with the invocation it is given and strips colour codes', () => {
       root = project();

@@ -360,7 +360,7 @@ export async function resetRemoteDev(target: RemoteTarget, source: string, disca
       : 'Dev holds changes no checkpoint holds: the reset would discard them (--discard).');
   }
   // What the instance answers each project's approval is, never a promise of the CLI's.
-  if (outcome.wrote) lines.push(...resetApprovalLines(outcome).map((l) => l.text));
+  if (outcome.wrote) lines.push(...(outcome.approvalLines ?? resetApprovalLines(outcome)).map((l) => l.text));
   return lines.join('\n');
 }
 

@@ -46,6 +46,8 @@ export interface AgentLockResult {
   kept?: boolean;
   /** The run said it routed to the hosted project: what it answers is the instance's, not this checkout's. */
   routed?: boolean;
+  /** A routed run that never reached its instance: refused, though the instance refused nothing. */
+  unreachable?: boolean;
 }
 
 /** A program and its leading arguments: how this process spells a call of its own CLI. */
@@ -168,7 +170,7 @@ export function runAgentLock(
     if (report?.route === 'local' && report.refusal === 'not_approved') {
       return { locked: false, outcome: 'not_approved', ...none, missing: options.unapproved ?? [], output: failed, inputsRefreshed: inputsText(root) !== inputsBefore };
     }
-    return { locked: false, outcome: 'refused', ...none, output: failed, inputsRefreshed: !hosted && report !== null && inputsText(root) !== inputsBefore, ...(hosted ? { routed: true } : {}) };
+    return { locked: false, outcome: 'refused', ...none, output: failed, inputsRefreshed: !hosted && report !== null && inputsText(root) !== inputsBefore, ...(hosted ? { routed: true } : {}), ...(hosted && report?.unreachable ? { unreachable: true } : {}) };
   }
   const report = reportOf(reportFile);
   // No report, or none that parses: the run cannot be judged, so nothing is claimed for it.

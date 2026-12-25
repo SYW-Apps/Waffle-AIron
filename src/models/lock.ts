@@ -694,6 +694,8 @@ export interface LockRunReport {
   refusal?: LockRefusalKind;
   /** A routed run whose instance found nothing to approve (an L0 alone): nothing was written. */
   nothingToApprove?: boolean;
+  /** A routed run that never reached its instance: nothing was answered, and nothing was locked. */
+  unreachable?: boolean;
   /** A routed run that locked: the identity the instance certified (`<algorithm>:<digest>`), its approver, whether a human stands behind it, and whether the record already on file was kept. */
   certified?: string;
   approver?: ApproverIdentity;
@@ -725,7 +727,7 @@ export function parseLockRun(text: string): LockRunReport | null {
   if (r.route !== 'local' && r.route !== 'hosted') return null;
   const text_ = (k: string): boolean => r[k] === undefined || typeof r[k] === 'string';
   const flag = (k: string): boolean => r[k] === undefined || typeof r[k] === 'boolean';
-  if (!text_('project') || !text_('url') || !text_('certified') || !flag('ratified') || !flag('kept') || !flag('nothingToApprove')) return null;
+  if (!text_('project') || !text_('url') || !text_('certified') || !flag('ratified') || !flag('kept') || !flag('nothingToApprove') || !flag('unreachable')) return null;
   if (r.refusal !== undefined && r.refusal !== 'not_approved') return null;
   const approver = r.approver as { id?: unknown; source?: unknown } | undefined;
   if (approver !== undefined && (approver === null || typeof approver !== 'object' || typeof approver.id !== 'string' || typeof approver.source !== 'string')) return null;

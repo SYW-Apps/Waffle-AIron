@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   agentApproves, agentReviewLine, diffSummary, diffWords, formatValue, reviewPrompt, bannerState, barState, baselineLine, branchChipText, changeCount, changeMarks, designApproved, groupMoved, isUnratified, levelLabel,
-  approveBody, reviewStateMoved, lockDialogState, readNewDesign, canvasRefs, lockBody, markedSpecs, memberName, membersToLock, memberReason, memberReviewOffer, movedKind, offersLockInPlace, parseMoved, refComponent, refEdge, refMethod, refStep, reviewMoved, reviewQuery, reviewableMembers,
+  approveBody, reviewStateMoved, lockDialogState, lockDialogNotice, readNewDesign, canvasRefs, lockBody, markedSpecs, memberName, membersToLock, memberReason, memberReviewOffer, movedKind, offersLockInPlace, parseMoved, refComponent, refEdge, refMethod, refStep, reviewMoved, reviewQuery, reviewableMembers,
   fieldChangeRow, fieldChangesOf, missingLine, offersApprove, settingsBody, specRoute, subsystemOfRoute, subsystemOfSpec, toggled,
   projectActionsFor, type DevApprovalData, type ScopeNode,
 } from '../../web/src/views/devCockpitLogic.js';
@@ -341,6 +341,13 @@ describe('the lock dialog is bound to what it shows (R2.1)', () => {
     // The findings shown are the one read, never a second one the dialog did not check.
     expect(adopted).toEqual({ snapshot: { stateId: 'sha256:c', findings: { errors: ['read 1'] } } });
     expect(lockDialogState(adopted.snapshot?.stateId, 'sha256:c', false, false).canConfirm).toBe(true);
+  });
+
+  it('a dialog opened before the identity was read never says the design changed (R2.1)', () => {
+    expect(lockDialogNotice(undefined, 'sha256:a')).toBe('unread');
+    expect(lockDialogNotice(undefined, undefined)).toBeNull();
+    expect(lockDialogNotice('sha256:a', 'sha256:a')).toBeNull();
+    expect(lockDialogNotice('sha256:a', 'sha256:b')).toBe('changed');
   });
 
   it('a failed read adopts nothing: the old snapshot stays, the error is answered, and Confirm stays off', async () => {

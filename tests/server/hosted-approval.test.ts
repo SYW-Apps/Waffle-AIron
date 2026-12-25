@@ -311,7 +311,7 @@ describe('hosted property: parent-lock-writes-nothing-below', () => {
 describe('lockProject routes through the hosted lock', () => {
   it('the admin plane@@s lockProject needs no prior approval: it approves the design as it stands as it locks, then writes the same format-4 record, naming the approver', () => {
     expect(fs.existsSync(lockFile(fam.top))).toBe(false);
-    const record = admin.lockProject(cfg, MASTER, 'top');
+    const record = admin.lockProject(cfg, MASTER, 'top').lock!;
     expect(record.format).toBe(4);
     expect(record.lockedBy).toMatchObject({ source: 'hosted' });
     expect(readLockRecordAt(fam.top)).toMatchObject({ stateId: record.stateId });

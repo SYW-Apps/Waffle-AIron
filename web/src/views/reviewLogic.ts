@@ -593,3 +593,23 @@ export function nodesFromModel(model: unknown): ScopeNode[] {
   for (const t of m.types ?? []) out.push({ id: t.id, kind: 'type', ...(t.subsystem ? { parentId: t.subsystem } : {}) });
   return out;
 }
+
+// ── The lock's answer ────────────────────────────────────────────────────────
+
+/** What a hosted project:lock answered, as far as the page reads it. */
+export interface LockAnswer {
+  kept?: boolean;
+  nothingToApprove?: boolean;
+  lock?: { status?: string } | null;
+}
+
+/**
+ * What the page says after a Lock: that nothing was approvable (nothing written), that the record on
+ * file was kept (nothing written), or that the project was locked — never "Locked" for a lock that
+ * wrote nothing.
+ */
+export function lockAnswerText(projectId: string, answer: LockAnswer | null | undefined): string {
+  if (answer?.nothingToApprove) return `Nothing to approve in ${projectId} yet: it holds only its L0. Nothing was locked.`;
+  if (answer?.kept) return `${projectId} was already locked for this design: the record was kept, nothing was written.`;
+  return `Locked ${projectId}`;
+}

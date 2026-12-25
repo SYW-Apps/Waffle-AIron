@@ -1908,15 +1908,17 @@ methods:
       judges and records the lock as this agent's. Answers what the lock did as its outcome, read
       from the report the run writes to a fresh file outside the repository
       (WAIRON_LOCK_REPORT_FILE), never from its output — written (commit .wai/lock.json with the
-      change), current (the record already certified this design: nothing to commit), hosted (routed
-      to the hosted project this checkout is bound to: the instance locked it, or kept the record it
-      held; certified names the identity the instance certified, kept whether it kept its record,
-      and matchesLocal whether that is the design of this checkout's tree as it stands — absent, and
-      said so, when the checkout has no spec tree of its own to compare), nothing_to_approve (no
-      design below the L0, here or on the instance: no record exists), not_approved, or refused (a
-      refusal of the instance is worded from its answer; a run that wrote no report is refused) —
-      with locked true only for written, current and hosted, the approver recorded, and what the
-      lock printed.
+      change), current (the record already certified this design: nothing to commit, unless the owed
+      build inputs it refreshed changed .wai/inputs.lock.yaml — inputsRefreshed — which is then
+      committed), hosted (routed to the hosted project this checkout is bound to: the instance
+      locked it, or kept the record it held; certified names the identity the instance certified,
+      kept whether it kept its record, and matchesLocal whether that is the design of this
+      checkout's tree as it stands — absent, and said so, when the checkout has no spec tree of its
+      own to compare), nothing_to_approve (no design below the L0, here or on the instance: no
+      record exists), not_approved, or refused (a refusal of the instance is worded from its answer,
+      and an instance the run never reached is said to be unreachable, never to have refused; a run
+      that wrote no report is refused) — with locked true only for written, current and hosted, the
+      approver recorded, and what the lock printed.
     signatureFrom: mcp_orchestrator.lock
     endpoint:
       transport: JSONRPC
@@ -2009,4 +2011,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-25T07:49:50.018Z'
+updatedAt: '2026-12-25T09:52:48.053Z'

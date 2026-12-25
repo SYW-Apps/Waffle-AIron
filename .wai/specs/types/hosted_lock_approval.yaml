@@ -22,10 +22,12 @@ fields:
   - name: keep
     type: LockRecord
     description: >-
-      The record on file, when it certifies exactly this identity and stays as it is, byte for byte:
-      it stands as its own approval while the settings are not satisfied, or it already names the
-      approver this lock would record (the same approval: a human's re-lock of their own record, an
-      agent carrying out the approval that record holds)
+      The record on file, when it certifies exactly this identity, has reached where the project
+      publishes (on a git-backed project, a record whose push failed carries no commitSha and is
+      never kept: the lock runs again and publishes it) and stays as it is, byte for byte: it stands
+      as its own approval while the settings are not satisfied, or it already names the approver
+      this lock would record (the same approval: a human's re-lock of their own record, an agent
+      carrying out the approval that record holds)
     optional: true
   - name: nothingToApprove
     type: bool
@@ -36,4 +38,4 @@ fields:
 methods: []
 sourcePath: src/server/hosted-lock.ts
 createdAt: '2026-12-03T20:17:34.448Z'
-updatedAt: '2026-12-25T07:50:53.053Z'
+updatedAt: '2026-12-25T09:47:46.878Z'
