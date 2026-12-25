@@ -17,6 +17,41 @@ import * as path from 'node:path';
 // ---------------------------------------------------------------------------
 
 let afterGate: (() => void) | undefined;
+/** Fires once, right after the next inputs digest (armed after the gate: the digest the memo stores). */
+let afterDigest: (() => void) | undefined;
+/** Fires once, at the scan-standing read inside the memo's proof (the second scanInputs after the gate). */
+let atProof: (() => void) | undefined;
+let scanCalls = 0;
+
+vi.mock('../../src/core/content-fingerprint.js', async (orig) => {
+  const actual = await orig<typeof import('../../src/core/content-fingerprint.js')>();
+  return {
+    ...actual,
+    digestReads: (...args: Parameters<typeof actual.digestReads>) => {
+      const digest = actual.digestReads(...args);
+      const hook = afterDigest;
+      afterDigest = undefined;
+      hook?.();
+      return digest;
+    },
+  };
+});
+
+vi.mock('../../src/core/adapters/validator-core.js', async (orig) => {
+  const actual = await orig<typeof import('../../src/core/adapters/validator-core.js')>();
+  return {
+    ...actual,
+    scanInputs: () => {
+      scanCalls += 1;
+      if (atProof && scanCalls === 2) {
+        const hook = atProof;
+        atProof = undefined;
+        hook();
+      }
+      return actual.scanInputs();
+    },
+  };
+});
 
 vi.mock('../../src/core/spec-validator.js', async (orig) => {
   const actual = await orig<typeof import('../../src/core/spec-validator.js')>();
@@ -74,6 +109,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   afterGate = undefined;
+  afterDigest = undefined;
+  atProof = undefined;
   if (previousCache === undefined) delete process.env.WAIRON_CACHE_DIR; else process.env.WAIRON_CACHE_DIR = previousCache;
   invalidateSpecCache();
   try { fs.rmSync(base, { recursive: true, force: true }); } catch { /* windows file locks */ }
@@ -92,6 +129,28 @@ describe('validation memo: a write landing while the gate runs', () => {
     afterGate = () => write(path.join(root, 'blueprints', 'billing', '.index.yaml'), billing('group: missing_group\n'));
     expect(codes(run())).toEqual([]);
     // Not remembered: the next run runs the gate over the content now on disk.
+    expect(codes(run())).toContain('GROUP_UNKNOWN');
+  });
+
+  it('a write landing right after the stored digest, before the proof: the proof sees it, nothing is remembered', () => {
+    expect(codes(run())).toEqual([]);
+    write(path.join(base, 'catalogue', 'beta.yaml'), 'id: beta\nname: Beta\nkind: api\n');
+    afterGate = () => {
+      afterDigest = () => write(path.join(root, 'blueprints', 'billing', '.index.yaml'), billing('group: missing_group\n'));
+    };
+    expect(codes(run())).toEqual([]);
+    expect(codes(run())).toContain('GROUP_UNKNOWN');
+  });
+
+  it('a write landing inside the proof, after the digest: the stored digest names what the run read, so the next run runs again', () => {
+    expect(codes(run())).toEqual([]);
+    write(path.join(base, 'catalogue', 'beta.yaml'), 'id: beta\nname: Beta\nkind: api\n');
+    afterGate = () => {
+      scanCalls = 0;
+      atProof = () => write(path.join(root, 'blueprints', 'billing', '.index.yaml'), billing('group: missing_group\n'));
+    };
+    expect(codes(run())).toEqual([]);
+    expect(atProof).toBeUndefined();
     expect(codes(run())).toContain('GROUP_UNKNOWN');
   });
 
