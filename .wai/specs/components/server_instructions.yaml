@@ -18,7 +18,9 @@ description: >-
   the closing notice is kept first, then pack skills' pointers, the practices section and pack
   blocks take what is left in order, any number of them, and a part that does not fit is left out
   and named (pointers counted) in that notice that points at the wairon-briefing://full resource,
-  which serves the text with no budget.
+  which serves the text with no budget. In the session briefing every name it interpolates (a pack,
+  the profile, a practice) is cut to 48 characters and the loaded packs are listed within a bound,
+  the rest counted, so the budget holds for any input.
 subsystem: sdd_skills
 componentType: Orchestrator
 owns: []
@@ -31,4 +33,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-29T10:49:01.675Z'
-updatedAt: '2026-12-24T22:16:28.424Z'
+updatedAt: '2026-12-25T00:35:03.740Z'

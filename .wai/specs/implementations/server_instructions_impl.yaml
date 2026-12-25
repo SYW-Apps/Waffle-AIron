@@ -45,7 +45,9 @@ methods:
           from it — briefs are always current, so no session restart follows a re-lock. When the
           loaded packs declare practices, one short section names the practices the project selects
           for itself and points at sdd_use_practices, which lists every practice and lets this
-          session pick its own.
+          session pick its own. In the session briefing every name it interpolates (a pack, the
+          profile, a practice) is cut to 48 characters and the loaded packs are listed within a
+          bound, the rest counted, so the budget holds for any input.
         type: local
       - stepNumber: 5
         description: >-
@@ -93,4 +95,4 @@ methods:
     symbol: buildServerInstructions
 status: complete
 createdAt: '2026-07-29T10:50:20.337Z'
-updatedAt: '2026-12-24T22:16:38.918Z'
+updatedAt: '2026-12-25T00:35:05.886Z'
