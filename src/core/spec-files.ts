@@ -2,6 +2,7 @@ import * as crypto from 'crypto';
 import { files } from '../io/index.js';
 import * as path from 'path';
 import { currentFolder, installTreeFileGuard, listFilesRecursive, readFileOrNull, removeFile } from '../utils/fs.js';
+import type { RootRelease } from '../utils/root-release.js';
 import { acquireFileLock, inspectFileLock, releaseFileLock, type FileLockHandle, type FileLockLimits, type FileLockOptions } from '../utils/file-lock.js';
 import { currentHolder, holderIsLocal, parseHolder, pidAlive, serializeHolder, type LockHolder } from '../utils/lock-holder.js';
 import { SpecWriteConflictError } from '../utils/errors.js';
@@ -287,6 +288,28 @@ function forgetParsed(file: string, under: boolean): void {
   if (!under) return;
   const prefix = key.endsWith(path.sep) ? key : `${key}${path.sep}`;
   for (const kept of [...parsedDocuments.keys()]) if (kept.startsWith(prefix)) dropKept(kept);
+}
+
+/**
+ * spec_file_store.releaseRoot — forget every kept parse of a spec document
+ * under a root to release, except under a kept root, giving back its memory; a
+ * later read parses again. For a long-lived process serving many roots (the
+ * shared MCP wairon). Nothing on disk changes.
+ */
+export function releaseRoot(release: RootRelease): void {
+  // Step 1: the kept parses under a released root and under no kept root go, their weight with them.
+  const released = release.roots.map(folderPrefix);
+  const kept = release.keep.map(folderPrefix);
+  for (const key of [...parsedDocuments.keys()]) {
+    if (released.some((r) => key.startsWith(r)) && !kept.some((k) => key.startsWith(k))) dropKept(key);
+  }
+  // Step 2: done.
+}
+
+/** A root as the kept parses' keys spell it, with a trailing separator, so a prefix test never matches a sibling folder. */
+function folderPrefix(root: string): string {
+  const key = normalized(root);
+  return key.endsWith(path.sep) ? key : `${key}${path.sep}`;
 }
 
 /**
