@@ -51,11 +51,21 @@ export const INSTRUCTIONS_BUDGET = 4096;
  */
 const NOTICE_RESERVE = 360;
 
-/** The resource that serves the briefing in full, whatever the budget left out. */
-export { FULL_BRIEFING_URI };
-
 /** The most of the loaded packs' names the briefing lists before counting the rest. */
 const PACK_NAMES_ROOM = 240;
+
+/**
+ * The most of any one name the briefing interpolates (a pack, the profile, a
+ * practice): a name is the project's input, so each is cut here and the
+ * budget holds however long a name is (the full text keeps a pack block's
+ * heading whole).
+ */
+const NAME_ROOM = 48;
+
+/** A name cut to NAME_ROOM characters, marked when cut. */
+function clip(name: string): string {
+  return name.length <= NAME_ROOM ? name : `${name.slice(0, NAME_ROOM - 1)}…`;
+}
 
 /** The practices the bound project selects for itself, or none when its configuration cannot be read. */
 function projectPractices(): string[] {
@@ -69,7 +79,7 @@ function projectPractices(): string[] {
 /** The short practices section: the project's own, and the session tool. */
 function practicesSection(project: string[]): string {
   const own = project.length > 0
-    ? `This project works under the practices ${project.map((id) => `\`${id}\``).join(', ')}; their slot texts are in the skills, and \`sdd_get_status\` lists what a skill does not carry.`
+    ? `This project works under the practices ${project.map((id) => `\`${clip(id)}\``).join(', ')}; their slot texts are in the skills, and \`sdd_get_status\` lists what a skill does not carry.`
     : 'This project selects no practice for itself.';
   return `## Practices\n\n${own} \`sdd_use_practices\` lists the declared practices and picks this session's own.`;
 }
@@ -112,7 +122,7 @@ function packList(names: string[]): string {
   const shown: string[] = [];
   let used = 0;
   for (const name of names) {
-    const item = `\`${name}\``;
+    const item = `\`${clip(name)}\``;
     if (shown.length > 0 && used + item.length + 2 > PACK_NAMES_ROOM) break;
     shown.push(item);
     used += item.length + 2;
@@ -174,7 +184,7 @@ The stereotypes carry enforced rules (a Portal never depends on a Store);
 3. \`sdd_validate_tree\` early and per subsystem; edit with \`sdd_update_spec\`.
 
 Every tool's input schema is self-describing: read it rather than guess field
-names. Specs are ${profile === null ? 'validated against the project\'s configured profile' : `governed by the **\`${profile}\`** profile`}, which decides the legal
+names. Specs are ${profile === null ? 'validated against the project\'s configured profile' : `governed by the **\`${clip(profile)}\`** profile`}, which decides the legal
 stereotypes and rules. Loaded extension packs: ${packNames.length === 0 ? 'None — only wairon\'s built-in doctrine applies.' : `${packList(packNames)} — enforced by the same gate.`}
 A piece that needs its own folder is a **part** (\`sdd_add_member\`); make it a
 **project** only for its own team, release or approval (\`sdd_promote_member\`).`,
@@ -290,8 +300,8 @@ export function buildServerInstructions(full = false): string {
     if (!blockReaches(block, 'server', profile)) continue;
     // Attribution is what keeps a pack's delta legible AS a delta instead of
     // blending into wairon's own doctrine.
-    const text = `## From pack "${block.pack}"\n\n${block.text.trim()}`;
-    parts.push({ text, label: `pack "${block.pack}" (${text.length.toLocaleString('en-US')} characters)` });
+    const text = `## From pack "${full ? block.pack : clip(block.pack)}"\n\n${block.text.trim()}`;
+    parts.push({ text, label: `pack "${clip(block.pack)}" (${text.length.toLocaleString('en-US')} characters)` });
   }
 
   /** The briefing with these parts placed: the pack skills' pointers under one heading, then the rest in order. */

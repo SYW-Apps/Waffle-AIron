@@ -7,7 +7,8 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { invalidateSpecCache } from '../../src/core/specs.js';
 import { loadProjectExtensions } from '../../src/core/extensions.js';
 import { execFileSync } from 'child_process';
-import { buildServerInstructions, INSTRUCTIONS_BUDGET, FULL_BRIEFING_URI } from '../../src/core/instructions.js';
+import { buildServerInstructions, INSTRUCTIONS_BUDGET } from '../../src/core/instructions.js';
+import { FULL_BRIEFING_URI } from '../../src/models/pack-instructions.js';
 
 /** How much of the briefing must stand on its own (Codex's guidance). */
 const SELF_CONTAINED_HEAD = 512;
@@ -243,6 +244,38 @@ describe('the briefing fits what hosts deliver (4,096 characters)', () => {
       } finally { proj.cleanup(); }
     });
   }
+
+  it('holds the budget for a 900-character pack name, the name cut where it is interpolated', () => {
+    const name = `p${'x'.repeat(899)}`;
+    const proj = createTempProject({ packs: ['.wai/packs/long.yaml'] });
+    proj.writeFile('.wai/packs/long.yaml', `name: ${name}\ninstructions: Long-named pack delta.\n`);
+    proj.activate();
+    try {
+      const text = buildServerInstructions();
+      expect(text.length).toBeLessThanOrEqual(INSTRUCTIONS_BUDGET);
+      expect(text).not.toContain(name);
+      expect(text).toContain(`\`${name.slice(0, 47)}…\``);
+      expect(text).toContain('Long-named pack delta.');
+    } finally { proj.cleanup(); }
+  });
+
+  it('holds the budget for 60 packs with long names, each with a block and skills', () => {
+    const packs = Array.from({ length: 60 }, (_, i) => `.wai/packs/p${i}`);
+    const proj = createTempProject({ packs });
+    for (let i = 0; i < 60; i++) {
+      const name = `pack-${i}-${'n'.repeat(300)}`;
+      proj.writeFile(`.wai/packs/p${i}/pack.yaml`, `name: ${name}\nversion: 1.0.0\ninstructions: Delta of pack ${i}.\nskills:\n  - id: s${i}\n    source: skills/s${i}/SKILL.md\n`);
+      proj.writeFile(`.wai/packs/p${i}/skills/s${i}/SKILL.md`, `---\nname: ${'T'.repeat(500)}\ndescription: ${'D'.repeat(500)}\n---\nbody`);
+    }
+    proj.activate();
+    try {
+      const text = buildServerInstructions();
+      expect(text.length).toBeLessThanOrEqual(INSTRUCTIONS_BUDGET);
+      expect(text).toMatch(/and \d+ more — enforced by the same gate/);
+      for (const id of ['sdd-architect', 'sdd-review']) expect(text).toContain(`wairon-skill://${id}`);
+      expect(text.trimEnd().endsWith(`\`${FULL_BRIEFING_URI}\`.`)).toBe(true);
+    } finally { proj.cleanup(); }
+  });
 
   it('with 50 pack skills, counts the pointers it leaves out rather than naming each', () => {
     const proj = skillPacks(50);
