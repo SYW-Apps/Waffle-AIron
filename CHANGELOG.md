@@ -179,12 +179,13 @@ A design approved under 6.7.4 stays approved when `wairon upgrade` finds it unch
   - **A family root's `lock-check`** fails when a member project at any depth owes a build input, and with `--require-human` when a member's agent approval was never ratified, with or without `--strict` and whether or not the root itself was ever approved, naming the member and the command to run there.
   - **Checkpoints, stage versions, exports and resets** refuse a project whose `paths.specsDir` lies outside `.wai`, rather than restoring part of it, and a reset says whether the approval is current, absent or stale, judged by the whole approval identity, policy included.
   - **A refused `wairon lock`** names the build inputs it kept in `.wai/inputs.lock.yaml`.
-  - **`sdd_find_references`** judges each declared call by the method that makes it: a call elsewhere in the same file no longer confirms it.
+  - **`sdd_find_references`** judges each declared call by the method that makes it: a call elsewhere in the same file no longer confirms it. Validation and lookup read a function or method named `constructor`, `toString` or `hasOwnProperty` as an ordinary name.
   - **No routing from a machine-wide agent config:** a project with its own spec tree is never sent to a hosted server because some agent configuration names one. Only `wairon remote attach` or `WAIRON_REMOTE_URL`/`WAIRON_REMOTE_PROJECT` route it, and a routed command names the instance and project before it acts.
   - **`generate` and `lock` delete only agent files carrying the `wairon:managed` marker,** never another tool's file named like one of wairon's.
   - **A Registry fold** whose Registry and Store name different harnesses, default tiers or ext data is refused, naming both, instead of dropping one.
   - **The MCP server instructions fit what hosts deliver** (4,096 characters, with a self-contained first 512), however many skills packs publish and however long their names. What does not fit is named and served at `wairon-briefing://full`.
   - **A bundled pack's recorded source** is project-relative.
+  - **The dev server judges by the project's own approval settings:** its `sdd_lock` and `sdd_await_review` read what `wairon approval` set for the project. A hosted lock never lowers a ratified record and names the human whose approval it carries out, and `sdd_lock`'s hosted answer comes from the instance's record, saying whether it certified this checkout's design.
 
 - **Validation pages its findings, and survives more.**
   - **Paging:** `sdd_validate_tree` answers 25 findings per page (errors first) with the whole run's `valid`, `totals` and `byCode`. It takes `codes`, `severity` and `spec` filters, `limit` (1 to 500), `cursor` and `all`.
