@@ -12,9 +12,15 @@ description: >-
   run read, and an edit A -> B -> A is remembered only when no read saw B. A read outside the files
   adapter (a source file the code model parses with its own reader) is held to the identity the code
   fingerprint noted for that file before the run. A remembered answer is given only while the tree,
-  code and traced-inputs fingerprints all equal those of the content now; a file whose content
-  changed while its size and modification time did not is compared by its held digest, as with the
-  code model cache.
+  code and traced-inputs fingerprints all equal those of the content now, each file's held digest
+  reused only while its identity stands. What a long-lived process holds across runs and the gate
+  reads through is held to the same discipline: the code model is kept only when nothing its
+  fingerprint and build looked at moved during the build, and reused only while those reads still
+  fingerprint the same; the spec index is signed by each document's identity when read, re-verifies
+  that signature at least every two seconds and on every new root binding (each validation job binds
+  its own), and a run answered from an index whose documents moved since is never remembered; a
+  tsconfig's decorator answer is kept under its identity when read, only when it still had that
+  identity after the read.
 component: validation_memo
 methods:
   - name: validateProject
@@ -39,4 +45,4 @@ methods:
     signatureFrom: spec_validator.validateAsComplete
 status: complete
 createdAt: '2026-11-07T15:06:32.115Z'
-updatedAt: '2026-12-25T02:52:34.172Z'
+updatedAt: '2026-12-25T05:40:58.261Z'

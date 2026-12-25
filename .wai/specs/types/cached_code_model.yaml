@@ -13,7 +13,21 @@ fields:
   - name: builtAt
     type: datetime
     optional: false
+  - name: reads
+    type: read_set
+    description: >-
+      What the fingerprint and the build looked at, by absolute path: each path read or found absent
+      and each folder listed (the files the compiler reads itself among them, through the
+      fingerprint's stat of each). Absent on an entry no build traced
+    optional: true
+  - name: readsDigest
+    type: string
+    description: >-
+      The content fingerprint of those reads (content_fingerprint.digestReads), taken after the
+      build and kept only when none of them moved during it, so it names what the build read; the
+      entry answers again only while they still fingerprint the same
+    optional: true
 methods: []
 sourcePath: src/models/lookup.ts
 createdAt: '2026-10-25T19:07:43.886Z'
-updatedAt: '2026-10-25T19:07:44.649Z'
+updatedAt: '2026-12-25T05:40:52.069Z'

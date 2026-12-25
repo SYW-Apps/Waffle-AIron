@@ -7,8 +7,10 @@ import {
 import { buildCodeModel, compilerIdentity, sourceFiles } from '../source-analysis.js';
 import * as contentFingerprint from '../content-fingerprint.js';
 import * as cache from './code-model-cache.js';
+import * as files from '../../io/files.js';
 import { getProjectRoot } from '../../utils/fs.js';
 import type { CachedCodeModel } from '../../models/lookup.js';
+import type { CodeModel } from '../../models/code-model.js';
 import type { ImplementationSpec, TypeSpec } from '../../models/specs.js';
 
 /**
@@ -45,8 +47,16 @@ export function fingerprint(
 
 /**
  * The code model for these specs: the cached entry when its fingerprint
- * matches theirs, else a fresh build, held in the cache and answered. The
- * model answered is shared: a caller never changes it.
+ * matches theirs and everything its build looked at still has the content it
+ * read, else a fresh
+ * build. The fingerprint and the build run under one read trace, so every file
+ * and folder they looked at is noted with its identity when first looked at
+ * (a file the compiler reads itself through the fingerprint's stat of it,
+ * taken before the build); the build is held only when none of it moved
+ * before the build ended — a write landing after the fingerprint, an edit
+ * undone during the build included — so a held model is always one built from
+ * the content its fingerprint names. The model answered is shared: a caller
+ * never changes it.
  */
 export function modelFor(
   implementations: ImplementationSpec[],
@@ -55,11 +65,24 @@ export function modelFor(
   sourceRoots: readonly string[] = [],
   exclude: readonly string[] = [],
 ): CachedCodeModel {
-  const taken = fingerprint(implementations, types, projectRoot, sourceRoots, exclude);
-  const held = cache.get(projectRoot);
-  if (held && held.fingerprint === taken) return held;
-  const model = buildCodeModel(implementations, types, projectRoot, sourceRoots, exclude);
-  const entry: CachedCodeModel = { fingerprint: taken, model, builtAt: new Date().toISOString() };
-  cache.put(projectRoot, entry);
+  // Steps 1-3, traced: fingerprint the inputs and ask the cache.
+  const trace = files.openReadTrace();
+  let taken: string;
+  let model: CodeModel;
+  try {
+    taken = fingerprint(implementations, types, projectRoot, sourceRoots, exclude);
+    const held = cache.get(projectRoot);
+    // Steps 4-7: a held entry answers only while everything its build looked at has the content it read.
+    if (held && held.fingerprint === taken && held.reads && held.readsDigest === contentFingerprint.digestReads(held.reads)) return held;
+    // Step 8: build it.
+    model = buildCodeModel(implementations, types, projectRoot, sourceRoots, exclude);
+  } finally {
+    files.closeReadTrace(trace);
+  }
+  // Steps 9-14: digest what it looked at FIRST, then prove none of it moved since it was first looked
+  // at (a write landing after the fingerprint, an edit undone during the build); hold it only then.
+  const reads = { paths: [...trace.paths.keys()], listed: [...trace.listed.keys()] };
+  const entry: CachedCodeModel = { fingerprint: taken, model, builtAt: new Date().toISOString(), reads, readsDigest: contentFingerprint.digestReads(reads) };
+  if (trace.untraceable === undefined && files.movedSince(trace) === undefined) cache.put(projectRoot, entry);
   return entry;
 }
