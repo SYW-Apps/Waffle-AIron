@@ -87,8 +87,10 @@ methods:
         description: >-
           Issue the connection token now that this process holds the endpoint, and keep it for the
           proofs: a challenge that arrived before it was written is answered only once it is, so a
-          relay reads the token file only after this process wrote it. Written only after the bind,
-          so a process that lost the start race never replaces the winner's token
+          relay reads the token file only after this process wrote it. A process that lost a race
+          past the advisory start lock may still write its token last; the process that serves the
+          path rewrites its own token on the next challenge (prove step 1), so such a token is
+          repaired before any proof is checked against it
         type: call
         targetComponent: shared_server_adapter
         targetMethod: writeToken
@@ -133,11 +135,13 @@ methods:
         description: >-
           Wait until the token is written, when the bind has only just happened. On POSIX, check
           first that the socket path still holds the inode this process bound: when it holds another
-          (another shared wairon won a race past the start lock), answer nothing and end the process
-          quietly without closing its server, as idleExpired's step 2 does for that case. While the
-          path is this process's own, a token file that no longer holds this process's token is
-          written again with it, so the process at the path is always the one whose token the relays
-          read
+          (another shared wairon won a race past the start lock), refuse only this new connection by
+          closing it unanswered, which the relay reads as unreachable, and admit no new connection
+          from then on; the sessions this process admitted before keep running until they close, and
+          idleExpired then ends the process without closing its server. While the path is this
+          process's own, a token file that no longer holds this process's token is written again
+          with it before the proof, so the process at the path is always the one whose token the
+          relays read
         type: local
       - stepNumber: 2
         description: Prove the token over the relay's nonce, with a nonce of this endpoint's
@@ -380,4 +384,4 @@ methods:
         outcome: connected
 status: complete
 createdAt: '2026-12-25T19:32:50.344Z'
-updatedAt: '2026-12-25T22:57:46.483Z'
+updatedAt: '2026-12-25T23:04:24.539Z'

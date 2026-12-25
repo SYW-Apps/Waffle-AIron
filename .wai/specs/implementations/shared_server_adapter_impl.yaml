@@ -211,20 +211,24 @@ methods:
         description: >-
           Wait, up to startBound, for the endpoint to accept a connection, trying it at short
           intervals, each try bounded by the handshake bound and judged as the first try is (only
-          ENOENT or ECONNREFUSED means nothing listens). On each round of the wait, reread the lock
-          record (its attempt id and pid): the wait runs under the attempt id the record names now
-          (this relay's own, or the holder's), and a record still empty is judged by its age. When
-          the lock file is gone mid-wait, keep the last attempt id read, so a start-failure file of
-          the holder's attempt still matches. When the endpoint is live, the answer is settled as
-          none; when the endpoint's start-failure file names that attempt, it is settled with its
-          reason, the file never deleted (a file of another attempt is ignored); when this relay's
-          own starter ended (the exit code its handle noted, or the refusal to start it), the
-          endpoint is tried once more first, and the answer is settled as none when it is live (a
-          starter that lost the bind to another start ends while that one serves), else as the
-          starter's end; when the bound passed, it is settled saying so. When the holder the record
-          names is no longer alive, the record is empty past its age, or the lock file is gone with
-          neither the endpoint live nor a failure recorded, the wait ends unsettled, so the relay
-          goes round again: it tries the endpoint and takes the lock only when nothing listens
+          ENOENT or ECONNREFUSED means nothing listens). A relay that started a child waits on its
+          own attempt and its own starter only: the endpoint being live, its own attempt's
+          start-failure file, or its child's exit notice. It waits on these even when another relay
+          removed or replaced the lock meanwhile, and it never spawns a second child in this wait. A
+          waiter on another relay's lock also rereads the lock record (its attempt id and pid) on
+          each round, waiting under the attempt id the record names now; a record still empty is
+          judged by its age, and when the lock file is gone mid-wait it keeps the last attempt id
+          read, so a start-failure file of the holder's attempt still matches. When the endpoint is
+          live, the answer is settled as none; when the start-failure file names the attempt waited
+          on, it is settled with its reason, the file never deleted (a file of another attempt is
+          ignored); when this relay's own starter ended (the exit code its handle noted, or the
+          refusal to start it), the endpoint is tried once more first, and the answer is settled as
+          none when it is live (a starter that lost the bind to another start ends while that one
+          serves), else as the starter's end; when the bound passed, it is settled saying so. For a
+          waiter only: when the holder the record names is no longer alive, the record is empty past
+          its age, or the lock file is gone with neither the endpoint live nor a failure recorded,
+          the wait ends unsettled, so the waiter goes round again: it tries the endpoint and takes
+          the lock only when nothing listens
         type: local
         settings:
           - startBound
@@ -571,4 +575,4 @@ methods:
         outcome: right or wrong
 status: complete
 createdAt: '2026-12-25T19:32:17.654Z'
-updatedAt: '2026-12-25T22:57:17.877Z'
+updatedAt: '2026-12-25T23:04:20.890Z'
