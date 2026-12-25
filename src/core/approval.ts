@@ -134,8 +134,45 @@ function digest(content: string): string {
 /** The spec kinds whose design view drops more than the timestamps: code linkage, readiness, or both. */
 type LinkedKind = 'implementation' | 'type' | 'component' | 'subsystem' | 'interface';
 
-/** Design digests already taken, by kind and content: a tree is digested on every status and validate. */
+/**
+ * Design digests already taken, keyed by kind and the sha256 of the content
+ * (never the content itself, so a key costs a fixed few bytes): a tree is
+ * digested on every status and validate. Bounded at DESIGN_DIGEST_MEMO_BOUND
+ * entries, the oldest dropped first (a Map keeps insertion order; a hit is
+ * set again, so it becomes the newest).
+ */
 const designDigestMemo = new Map<string, string>();
+/** The memo's bound: a large tree's whole pass stays warm (this repository holds about 2,100 spec files). */
+const DESIGN_DIGEST_MEMO_BOUND = 8192;
+
+/** The memo key of one spec text: its kind and the sha256 of its content. */
+function memoKey(kind: string | undefined, content: string): string {
+  return `${kind ?? ''}\u0000${crypto.createHash('sha256').update(content, 'utf8').digest('hex')}`;
+}
+
+/** The memo's digest under a key, or undefined; a hit becomes the newest entry. */
+function memoGet(key: string): string | undefined {
+  const out = designDigestMemo.get(key);
+  if (out === undefined) return undefined;
+  designDigestMemo.delete(key);
+  designDigestMemo.set(key, out);
+  return out;
+}
+
+/** Hold a digest under a key as the newest entry, dropping the oldest past the bound. */
+function memoSet(key: string, out: string): void {
+  designDigestMemo.delete(key);
+  designDigestMemo.set(key, out);
+  while (designDigestMemo.size > DESIGN_DIGEST_MEMO_BOUND) {
+    const oldest = designDigestMemo.keys().next().value as string;
+    designDigestMemo.delete(oldest);
+  }
+}
+
+/** Test seam: how many design digests the memo holds, and whether it holds this kind and content's. */
+export function designDigestMemoHolds(kind: string | undefined, content: string): { size: number; held: boolean } {
+  return { size: designDigestMemo.size, held: designDigestMemo.has(memoKey(kind, content)) };
+}
 
 /**
  * The DESIGN digest of one spec file (lock format 3): the parsed spec
@@ -147,21 +184,19 @@ const designDigestMemo = new Map<string, string>();
  * and any edit to it still shows.
  */
 function designDigest(kind: LinkedKind | undefined, content: string): string {
-  const key = `${kind ?? ''}\u0000${content}`;
-  const memo = designDigestMemo.get(key);
+  const key = memoKey(kind, content);
+  const memo = memoGet(key);
   if (memo !== undefined) return memo;
   const view = designViewIn(kind, content);
   if (!view) return digest(content);
   const out = viewDigest(view);
-  if (designDigestMemo.size > 20000) designDigestMemo.clear();
-  designDigestMemo.set(key, out);
+  memoSet(key, out);
   return out;
 }
 
 /** Remember a design digest under its kind and content, and answer it. */
 function memoizedDigest(kind: LinkedKind | undefined, content: string, out: string): string {
-  if (designDigestMemo.size > 20000) designDigestMemo.clear();
-  designDigestMemo.set(`${kind ?? ''}\u0000${content}`, out);
+  memoSet(memoKey(kind, content), out);
   return out;
 }
 
@@ -399,7 +434,7 @@ export function captureApprovedSpecs(root: string = getProjectRoot()): Record<st
   const out: Record<string, string> = {};
   const views: Record<string, object> = {};
   for (const file of ownSpecFiles(root)) {
-    const memo = designDigestMemo.get(`${file.kind ?? ''}\u0000${file.content}`);
+    const memo = memoGet(memoKey(file.kind, file.content));
     if (memo !== undefined && store.holds(memo)) {
       out[file.key] = memo;
       continue;
