@@ -117,14 +117,14 @@ methods:
     effect: io
   - name: releaseRoot
     description: >-
-      Forward to validator_portal.releaseRoot: give back the validator's memory for a root no
-      session of this process is bound to any more
-    signature: 'releaseRoot(root: string): void'
+      Forward to validator_portal.releaseRoot: give back the validator's memory, in this process and
+      its validation threads, for the roots to release
+    signature: 'releaseRoot(release: root_release): void'
     returns: void
     params:
-      - name: root
-        type: string
-        description: The resolved project root to release
+      - name: release
+        type: root_release
+        description: The roots to release and the roots to keep
     guarantees:
       - idempotent
     effect: lifecycle
@@ -139,4 +139,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-25T20:11:09.785Z'
+updatedAt: '2026-12-25T20:44:27.925Z'

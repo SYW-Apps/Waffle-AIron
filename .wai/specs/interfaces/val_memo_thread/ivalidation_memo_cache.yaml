@@ -41,17 +41,17 @@ methods:
     effect: write
   - name: releaseRoot
     description: >-
-      Drop every entry held for this project root, under every options key; a later run validates
+      Drop every entry held for each root to release, under every options key; a later run validates
       afresh.
-    signature: 'releaseRoot(root: string): void'
+    signature: 'releaseRoot(release: root_release): void'
     returns: void
     params:
-      - name: root
-        type: string
-        description: The resolved project root
+      - name: release
+        type: root_release
+        description: The roots to release and the roots to keep
     guarantees:
       - idempotent
     effect: lifecycle
 status: complete
 createdAt: '2026-11-07T15:06:27.595Z'
-updatedAt: '2026-12-25T20:09:22.232Z'
+updatedAt: '2026-12-25T20:43:25.140Z'

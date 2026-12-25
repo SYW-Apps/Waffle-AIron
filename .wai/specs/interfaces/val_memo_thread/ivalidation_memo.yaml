@@ -48,17 +48,17 @@ methods:
     signatureFrom: spec_validator.validateAsComplete
   - name: releaseRoot
     description: >-
-      Give back the remembered runs this process holds for this project root; the shared result file
-      on disk stays, so a later run may still answer from it.
-    signature: 'releaseRoot(root: string): void'
+      Give back the remembered runs this process (or this validation thread) holds for each root to
+      release; the shared result file on disk stays, so a later run may still answer from it.
+    signature: 'releaseRoot(release: root_release): void'
     returns: void
     params:
-      - name: root
-        type: string
-        description: The resolved project root
+      - name: release
+        type: root_release
+        description: The roots to release and the roots to keep
     guarantees:
       - idempotent
     effect: lifecycle
 status: complete
 createdAt: '2026-11-07T15:06:32.115Z'
-updatedAt: '2026-12-25T20:10:41.180Z'
+updatedAt: '2026-12-25T20:43:41.196Z'

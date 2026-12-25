@@ -15,9 +15,10 @@ params:
   - name: options
     type: mcp_server_options
     description: >-
-      What the caller asks of the server; a session's server is built with none (no hosted tools,
-      this process's own build)
+      What the caller asks of the server; a session's server is built with the session's practice
+      entries only (no hosted tools, this process's own build), so a session resumed after a restart
+      keeps its picks
     optional: true
 returns: mcp_server_instance
 createdAt: '2026-12-25T19:30:38.495Z'
-updatedAt: '2026-12-25T19:30:39.035Z'
+updatedAt: '2026-12-25T20:39:47.178Z'

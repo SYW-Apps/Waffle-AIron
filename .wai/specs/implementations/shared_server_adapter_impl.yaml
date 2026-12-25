@@ -21,8 +21,10 @@ methods:
       - stepNumber: 2
         description: >-
           Hash the stamp (path, size, modification time) with every environment variable except the
-          deny-listed ones, sorted by name, and keep the dropped names; take a short prefix of the
-          hash as the key
+          deny-listed ones (exact names and the CLAUDE_CODE_*, GEMINI_CLI_IDE_* and VSCODE_*IPC*
+          patterns), sorted by name, NODE_OPTIONS taken without the --max-old-space-size flag
+          WAIRON_SHARED_HEAP_MB names when that is set; keep the dropped names; take a short prefix
+          of the hash as the key
         type: local
       - stepNumber: 3
         description: >-
@@ -53,7 +55,10 @@ methods:
   - name: forgetSessionVariables
     narrative:
       - stepNumber: 1
-        description: Delete each dropped name from this process's environment
+        description: >-
+          Delete each dropped name from this process's environment, and take the starter's
+          --max-old-space-size flag out of NODE_OPTIONS (deleting NODE_OPTIONS when nothing else is
+          left in it)
         type: local
       - stepNumber: 2
         description: Done
@@ -70,18 +75,18 @@ methods:
         description: Safe to start in?
         type: branch
         condition: the run folder is this user's alone
-        onFalseStep: 15
+        onFalseStep: 17
       - stepNumber: 3
         description: 'Settle the start lock: take it, or find who holds it'
         type: loop
-        condition: this relay holds no start lock and no live process holds it
+        condition: this relay holds no start lock and the lock it found is abandoned
         loopKind: while
-        endStep: 9
+        endStep: 10
       - stepNumber: 4
         title: Only one relay starts the shared wairon
         description: >-
           Try to take the start lock: create the endpoint's lock file in the run folder exclusively,
-          with this process's id and start time in it
+          with this process's id and a fresh start attempt id in it
         type: call
         targetComponent: files_adapter
         targetMethod: openNew
@@ -93,61 +98,81 @@ methods:
       - stepNumber: 6
         description: 'The lock is this relay''s: go and start the shared wairon'
         type: jump
-        toStep: 10
+        toStep: 11
       - stepNumber: 7
         label: holder
-        description: 'Another relay holds it: read the process id and start time it recorded'
+        description: 'Another relay holds it: read the process id and the attempt id it recorded'
         type: call
         targetComponent: files_adapter
         targetMethod: readText
       - stepNumber: 8
-        description: >-
-          Is that holder gone: no process has the id, or the one that has it started at another
-          time?
-        type: branch
-        condition: the recorded process is no longer running
-        onFalseStep: 10
+        description: How old is the lock file?
+        type: call
+        targetComponent: files_adapter
+        targetMethod: statOrNull
       - stepNumber: 9
+        description: >-
+          Is the lock abandoned: older than startBound plus 5 s (age is the authority), or held by a
+          process that is no longer alive (process.kill(pid, 0) fails), which may end the wait
+          sooner?
+        type: branch
+        condition: the lock is abandoned
+        onFalseStep: 11
+        settings:
+          - startBound
+      - stepNumber: 10
         label: retry
         description: 'Take the abandoned lock over: remove it, and try again'
         type: call
         targetComponent: files_adapter
         targetMethod: removeFileIfPresent
-      - stepNumber: 10
+      - stepNumber: 11
         label: settled
         description: Does this relay hold the lock?
         type: branch
         condition: this relay created the lock file
-        onFalseStep: 12
-      - stepNumber: 11
+        onFalseStep: 14
+      - stepNumber: 12
         description: >-
-          Start this same build detached: the hidden `wairon mcp shared` command and a V8 heap limit
-          (--max-old-space-size) on its command line of a quarter of the machine's memory, at least
-          4096 MB and at most 8192 MB, with this process's environment, so it outlives this relay
-          and computes the same endpoint; it makes the run folder its working folder itself
+          Remove this endpoint's start-failure file of an earlier attempt, so the wait reads only
+          this attempt's
+        type: call
+        targetComponent: files_adapter
+        targetMethod: removeFileIfPresent
+      - stepNumber: 13
+        description: >-
+          Start this same build detached with the hidden `wairon mcp shared` command and no V8 flag
+          on its command line, its environment this process's plus NODE_OPTIONS extended with
+          --max-old-space-size=<n> (a quarter of the machine's memory, at least 4096 and at most
+          8192 MB), WAIRON_SHARED_HEAP_MB=<n> and WAIRON_SHARED_ATTEMPT=<this attempt's id>, alike
+          for the node build and the packaged build, so it outlives this relay and computes the same
+          endpoint; it makes the run folder its working folder itself
         type: call
         targetComponent: process_adapter
         targetMethod: startChecked
-      - stepNumber: 12
+      - stepNumber: 14
         label: wait
         description: >-
           Wait, up to startBound, for the endpoint to accept a connection, trying it at short
-          intervals; when the endpoint's start-failure file appears first (a shared wairon whose
-          bind failed for any reason but the address being in use writes its reason there and
-          exits), end the wait at once with that reason and remove the file
+          intervals, under the attempt id of the lock (this relay's own, or the holder's): when the
+          endpoint's start-failure file names that attempt, end the wait at once with its reason,
+          never deleting the file (a file of another attempt is ignored); when a holder's process is
+          no longer alive, end it at once too, saying so
         type: local
         settings:
           - startBound
-      - stepNumber: 13
+      - stepNumber: 15
         description: Release the lock when this relay holds it, whatever the wait answered
         type: call
         targetComponent: files_adapter
         targetMethod: removeFileIfPresent
-      - stepNumber: 14
-        description: Answer none when the endpoint accepted, else the exit reason or that the bound passed
+      - stepNumber: 16
+        description: >-
+          Answer none when the endpoint accepted, else the failure the attempt recorded, that the
+          starter ended, or that the bound passed
         type: return
         outcome: none, or why not
-      - stepNumber: 15
+      - stepNumber: 17
         label: unsafe
         description: Answer that the run folder is not this user's alone, starting nothing
         type: return
@@ -163,7 +188,7 @@ methods:
         description: Safe to use?
         type: branch
         condition: the run folder is this user's alone
-        onFalseStep: 14
+        onFalseStep: 16
       - stepNumber: 3
         description: Connect to the endpoint's address
         type: local
@@ -171,7 +196,7 @@ methods:
         description: Did anything accept the connection?
         type: branch
         condition: the connection is open
-        onFalseStep: 13
+        onFalseStep: 15
       - stepNumber: 5
         description: Read the connection token from the run folder
         type: call
@@ -181,42 +206,56 @@ methods:
         description: Send a fresh random nonce (the challenge verb) and read the endpoint's answer
         type: local
       - stepNumber: 7
+        description: Did the endpoint answer before the connection closed?
+        type: branch
+        condition: a challenge was read
+        onFalseStep: 15
+      - stepNumber: 8
         description: >-
           Is the endpoint's proof the HMAC-SHA256 of the token over that nonce (compared in constant
           time)?
         type: branch
         condition: the proof is right
-        onFalseStep: 12
-      - stepNumber: 8
+        onFalseStep: 14
+      - stepNumber: 9
         description: >-
           Prove this relay: the HMAC of the token over the endpoint's nonce, sent with the hello
           (the openSession verb); read the admission
         type: local
-      - stepNumber: 9
+      - stepNumber: 10
+        description: >-
+          Was the admission read before the connection closed (a shared wairon ending at that moment
+          closes it)?
+        type: branch
+        condition: an admission was read
+        onFalseStep: 15
+      - stepNumber: 11
         description: Admitted?
         type: branch
         condition: the admission is accepted
-        onFalseStep: 11
-      - stepNumber: 10
+        onFalseStep: 13
+      - stepNumber: 12
         description: Answer admitted, with the admission and the connection
         type: return
         outcome: admitted
-      - stepNumber: 11
+      - stepNumber: 13
         label: refused
         description: Close the connection; answer refused with the shared wairon's reason
         type: return
         outcome: refused
-      - stepNumber: 12
+      - stepNumber: 14
         label: impostor
         description: Close the connection, having sent nothing but the nonce; answer impostor
         type: return
         outcome: impostor
-      - stepNumber: 13
+      - stepNumber: 15
         label: unreachable
-        description: Answer unreachable
+        description: >-
+          Close what is left of the connection; answer unreachable: nothing accepted it, or it
+          closed before the admission was read
         type: return
         outcome: unreachable
-      - stepNumber: 14
+      - stepNumber: 16
         label: unsafe
         description: Answer refused, naming the run folder's permissions or owner; nothing was sent
         type: return
@@ -251,30 +290,40 @@ methods:
   - name: replay
     narrative:
       - stepNumber: 1
+        description: Does the journal hold an initialize (a reconnection)?
+        type: branch
+        condition: the journal holds an initialize request
+        onFalseStep: 8
+      - stepNumber: 2
         description: >-
           Send the noted initialize request, then the initialized notification when the client sent
           one
         type: local
-      - stepNumber: 2
+      - stepNumber: 3
         description: Had the client already had its initialize answer?
         type: branch
         condition: the journal says the initialize was answered
-        onFalseStep: 5
-      - stepNumber: 3
+        onFalseStep: 6
+      - stepNumber: 4
         description: Swallow the server's answer to the replayed initialize
         type: local
-      - stepNumber: 4
+      - stepNumber: 5
         description: Done
         type: return
         outcome: replayed
-      - stepNumber: 5
+      - stepNumber: 6
         label: deliver
         description: 'Let the server''s answer through to the client: it is the answer the client is waiting for'
         type: local
-      - stepNumber: 6
+      - stepNumber: 7
         description: Done
         type: return
         outcome: replayed
+      - stepNumber: 8
+        label: first
+        description: 'A first connection: send nothing'
+        type: return
+        outcome: nothing to replay
   - name: answerInFlight
     narrative:
       - stepNumber: 1
@@ -361,7 +410,9 @@ methods:
   - name: recordStartFailure
     narrative:
       - stepNumber: 1
-        description: Write the reason to the endpoint's start-failure file, readable by this user only
+        description: >-
+          Write the attempt id and the reason to the endpoint's start-failure file, readable by this
+          user only
         type: call
         targetComponent: files_adapter
         targetMethod: writeText
@@ -393,4 +444,4 @@ methods:
         outcome: right or wrong
 status: complete
 createdAt: '2026-12-25T19:32:17.654Z'
-updatedAt: '2026-12-25T20:11:41.225Z'
+updatedAt: '2026-12-25T20:38:46.511Z'

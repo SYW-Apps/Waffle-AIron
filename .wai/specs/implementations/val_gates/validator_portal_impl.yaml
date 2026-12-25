@@ -270,16 +270,21 @@ methods:
   - name: releaseRoot
     narrative:
       - stepNumber: 1
-        description: Drop the root's remembered runs
+        description: Drop this process's remembered runs for the roots to release
         type: call
         targetComponent: validation_memo
         targetMethod: releaseRoot
       - stepNumber: 2
-        description: Drop the root's code model
+        description: Drop this process's code models and file digests under them
         type: call
         targetComponent: code_model_loader
         targetMethod: releaseRoot
       - stepNumber: 3
+        description: Have every live validation thread release them too
+        type: call
+        targetComponent: validation_runner
+        targetMethod: releaseRoot
+      - stepNumber: 4
         description: Done
         type: return
         outcome: released
@@ -296,4 +301,4 @@ methods:
         outcome: limited
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-25T20:11:04.268Z'
+updatedAt: '2026-12-25T20:45:12.721Z'

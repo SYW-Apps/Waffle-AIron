@@ -356,6 +356,19 @@ methods:
     returns: scan_inputs
     params: []
     effect: read
+  - name: releaseRoot
+    description: >-
+      Forward to spec_tree_portal.releaseRoot: give back the workspaces and kept document parses
+      this process or validation thread holds for the roots to release, never a kept root's
+    signature: 'releaseRoot(release: root_release): void'
+    returns: void
+    params:
+      - name: release
+        type: root_release
+        description: The roots to release and the roots to keep
+    guarantees:
+      - idempotent
+    effect: lifecycle
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-24T19:38:48.846Z'
+updatedAt: '2026-12-25T20:44:56.267Z'

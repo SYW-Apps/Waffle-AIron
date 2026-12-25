@@ -427,6 +427,13 @@ methods:
         type: call
         targetComponent: core_orchestrator
         targetMethod: releaseRoot
+  - name: openedRoots
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core orchestrator
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: openedRoots
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-25T20:18:16.228Z'
+updatedAt: '2026-12-25T20:45:26.416Z'

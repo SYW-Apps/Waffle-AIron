@@ -19,7 +19,7 @@ methods:
   - name: releaseRoot
     narrative:
       - stepNumber: 1
-        description: Delete the root's entry from the held map
+        description: Delete the entry of each root to release from the held map
         type: local
       - stepNumber: 2
         description: Done
@@ -27,4 +27,4 @@ methods:
         outcome: released
 status: complete
 createdAt: '2026-10-25T19:15:58.630Z'
-updatedAt: '2026-12-25T20:10:33.764Z'
+updatedAt: '2026-12-25T20:45:44.124Z'

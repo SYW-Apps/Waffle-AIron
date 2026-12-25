@@ -8,17 +8,19 @@ methods:
   - name: serveShared
     description: >-
       Be the shared wairon: take this build's and environment's endpoint (the same key its relays
-      computed, since it is the same build started with their environment), remove the deny-listed
-      variables from its environment, make the run folder its working folder, send stderr to a log
-      of this start, hand the validator its limits (two threads, each ended after 5 minutes idle,
-      each with its own heap limit of half this process's, 2048 to 4096 MB, so the process and its
-      threads together stay within about twice the process's limit), listen on the endpoint (on
-      Windows creating the pipe as its first instance where the platform allows), and then write the
-      connection token (never before the bind, so a process that lost the start race leaves the
-      winner's token alone); then keep the process running until it has had no session for the idle
-      period. A listener that cannot bind because another shared wairon already listens there ends
-      the process quietly; any other bind failure is recorded for the waiting relay and ends the
-      process.
+      computed, since it is the same build started with their environment), keep the heap limit and
+      start attempt its starter set, remove the deny-listed variables from its environment, make the
+      run folder its working folder, send stderr to a log of this start, log the heap limit V8 took
+      (v8.getHeapStatistics().heap_size_limit; one below the limit asked through NODE_OPTIONS is
+      logged as a known limit, and the process keeps running), hand the validator its limits (two
+      threads, each ended after 5 minutes idle, each with its own resourceLimits heap of half the
+      limit asked, 2048 to 4096 MB, so the process and its threads together stay within about twice
+      that limit), listen on the endpoint (on Windows a pipe name another process holds fails the
+      listen with EADDRINUSE), and then write the connection token (never before the bind, so a
+      process that lost the start race leaves the winner's token alone); then keep the process
+      running until it has had no session for the idle period. A listener that cannot bind because
+      another shared wairon already listens there ends the process quietly; any other bind failure
+      is recorded under its start attempt for the waiting relays and ends the process.
     signature: 'serveShared(buildServer: mcp_server_factory): async void'
     returns: async void
     params:
@@ -97,8 +99,10 @@ methods:
   - name: releaseRoot
     description: >-
       The grace period of a root ran out: when still no live session binds it, give back what the
-      spec tree and the validator hold for it in this process; a session that bound it meanwhile
-      keeps it.
+      spec tree and the validator (this process and its validation threads) hold for it and for the
+      member roots its workspace opened, except the roots live sessions still use: the keep set,
+      built from the roots they bind and the member roots those roots' workspaces opened. A session
+      that bound the root meanwhile keeps it.
     signature: 'releaseRoot(root: string): async void'
     returns: async void
     params:
@@ -117,4 +121,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-12-25T19:31:40.294Z'
-updatedAt: '2026-12-25T20:23:50.720Z'
+updatedAt: '2026-12-25T20:45:49.047Z'

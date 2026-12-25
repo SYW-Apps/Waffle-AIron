@@ -35,17 +35,17 @@ methods:
     effect: write
   - name: releaseRoot
     description: >-
-      Forget the file digests this process holds under a project root, giving back their memory; the
-      next fingerprint reads those files again.
-    signature: 'releaseRoot(root: string): void'
+      Forget the file digests this process holds under the roots to release, except under a kept
+      root; the next fingerprint reads those files again.
+    signature: 'releaseRoot(release: root_release): void'
     returns: void
     params:
-      - name: root
-        type: string
-        description: The resolved project root
+      - name: release
+        type: root_release
+        description: The roots to release and the roots to keep
     guarantees:
       - idempotent
     effect: lifecycle
 status: complete
 createdAt: '2026-11-10T19:02:12.133Z'
-updatedAt: '2026-12-25T20:23:29.383Z'
+updatedAt: '2026-12-25T20:42:32.698Z'

@@ -24,48 +24,60 @@ methods:
         targetMethod: endpoint
       - stepNumber: 2
         description: >-
+          Keep the heap limit and the start attempt its starter set in its environment
+          (WAIRON_SHARED_HEAP_MB, WAIRON_SHARED_ATTEMPT), before they are removed
+        type: local
+      - stepNumber: 3
+        description: >-
           Remove every deny-listed variable from this process's environment, so no session's value
           of one reaches anything this process starts
         type: call
         targetComponent: shared_server_adapter
         targetMethod: forgetSessionVariables
-      - stepNumber: 3
+      - stepNumber: 4
         description: >-
           Make the run folder this process's working folder, so no session's folder is the process's
           own; every session reads its folder from its scope
         type: local
-      - stepNumber: 4
+      - stepNumber: 5
         description: >-
           Send this process's stderr to a new log of this start, and keep its path for the
           admissions
         type: call
         targetComponent: shared_server_adapter
         targetMethod: redirectLog
-      - stepNumber: 5
+      - stepNumber: 6
+        title: Did the heap limit take effect?
+        description: >-
+          Read v8.getHeapStatistics().heap_size_limit and log it; when it is below the limit asked
+          through NODE_OPTIONS, log that the limit did not take effect (a known limit, verified by
+          the implementer on the packaged binary) and keep running
+        type: local
+      - stepNumber: 7
         title: Two threads, so one long gate never holds every session
         description: >-
           Hand the validator this process's limits: two threads at once, each ended after 5 minutes
-          without a job, each with its own heap limit of half the heap limit this process runs under
-          (2048 to 4096 MB), so the process and its two threads together stay within about twice
-          that limit
+          without a job, each with its own resourceLimits heap of half the limit asked for this
+          process (2048 to 4096 MB), so the process and its two threads together stay within about
+          twice that limit
         type: call
         targetComponent: mcp_validator_adapter
         targetMethod: limitValidation
-      - stepNumber: 6
+      - stepNumber: 8
         description: >-
           Keep the server factory for the sessions to come, and listen on the endpoint's address: on
-          Windows the pipe is created as its first instance where Node allows it; on POSIX a socket
-          file nothing answers on is a crashed shared wairon's leftover, removed before the bind.
-          Each connection's frames are handed to shared_endpoint_portal's verbs, the listener
-          serving that Portal as a host serves a Portal (described, not modelled: nothing here calls
-          a Portal)
+          Windows a pipe name another process already holds fails the listen with EADDRINUSE, so the
+          shared wairon never shares a pipe; on POSIX a socket file nothing answers on is a crashed
+          shared wairon's leftover, removed before the bind. Each connection's frames are handed to
+          shared_endpoint_portal's verbs, the listener serving that Portal as a host serves a Portal
+          (described, not modelled: nothing here calls a Portal)
         type: local
-      - stepNumber: 7
+      - stepNumber: 9
         description: Could the listener bind?
         type: branch
         condition: the listener is bound
-        onFalseStep: 11
-      - stepNumber: 8
+        onFalseStep: 13
+      - stepNumber: 10
         description: >-
           Issue the connection token now that this process holds the endpoint, and keep it for the
           proofs: a challenge that arrived before it was written waits for it. Written only after
@@ -73,38 +85,38 @@ methods:
         type: call
         targetComponent: shared_server_adapter
         targetMethod: writeToken
-      - stepNumber: 9
+      - stepNumber: 11
         description: 'Start the idle countdown now: no session has arrived yet'
         type: register
         targetComponent: mcp_session_supervisor
         targetMethod: idleExpired
         settings:
           - idlePeriod
-      - stepNumber: 10
+      - stepNumber: 12
         description: The listener keeps the process running until idleExpired ends it
         type: return
         outcome: serving
-      - stepNumber: 11
+      - stepNumber: 13
         label: unbound
         description: Was the address in use?
         type: branch
         condition: the bind failed because the address is in use
-        onFalseStep: 13
-      - stepNumber: 12
+        onFalseStep: 15
+      - stepNumber: 14
         description: >-
           Another shared wairon already listens on this endpoint (a start race lost): log it and end
           this process quietly, leaving that one's token file alone
         type: return
         outcome: already served
-      - stepNumber: 13
+      - stepNumber: 15
         label: failed
         description: >-
-          Record the bind error for the relay waiting on this start, so it serves its session itself
-          at once
+          Record the bind error under this process's start attempt for the relays waiting on it, so
+          they serve their sessions themselves at once
         type: call
         targetComponent: shared_server_adapter
         targetMethod: recordStartFailure
-      - stepNumber: 14
+      - stepNumber: 16
         description: Log the error and end this process
         type: return
         outcome: bind failed
@@ -242,33 +254,58 @@ methods:
   - name: releaseRoot
     narrative:
       - stepNumber: 1
-        description: Does a live session bind the root again?
+        description: Which roots do the live sessions bind now?
         type: call
         targetComponent: mcp_session
         targetMethod: boundRoot
       - stepNumber: 2
-        description: Still unbound?
+        description: Is the root still unbound?
         type: branch
         condition: no live session binds the root
-        onFalseStep: 7
+        onFalseStep: 11
       - stepNumber: 3
-        description: Give back the root's workspace and kept document parses
+        description: Build the keep set from every root still in use
+        type: loop
+        loopKind: forEach
+        over: the roots the live sessions bind
+        endStep: 4
+      - stepNumber: 4
+        label: nextBound
+        title: A member another session's family uses stays
+        description: Add the bound root and the member roots its workspace opened to the keep set
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: openedRoots
+      - stepNumber: 5
+        description: Which roots were opened on the released root's behalf (itself and its members)?
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: openedRoots
+      - stepNumber: 6
+        description: >-
+          Make the release: the roots to release are the released root and the roots opened on its
+          behalf, less the keep set; the keep set goes with it
+        type: local
+      - stepNumber: 7
+        description: Give back the workspaces and kept document parses of the roots to release
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: releaseRoot
-      - stepNumber: 4
-        description: Give back the root's remembered runs and code model
+      - stepNumber: 8
+        description: >-
+          Give back the remembered runs, code models and file digests of the roots to release, here
+          and in every live validation thread
         type: call
         targetComponent: mcp_validator_adapter
         targetMethod: releaseRoot
-      - stepNumber: 5
-        description: Forget the root as seen, and log the release
+      - stepNumber: 9
+        description: Forget the released roots as seen, and log the release
         type: local
-      - stepNumber: 6
+      - stepNumber: 10
         description: Done
         type: return
         outcome: released
-      - stepNumber: 7
+      - stepNumber: 11
         label: kept
         description: 'A session bound it meanwhile: keep its caches'
         type: return
@@ -304,4 +341,4 @@ methods:
         outcome: kept
 status: complete
 createdAt: '2026-12-25T19:32:50.344Z'
-updatedAt: '2026-12-25T20:23:46.611Z'
+updatedAt: '2026-12-25T20:46:02.934Z'

@@ -5291,7 +5291,9 @@ methods:
   - name: releaseRoot
     narrative:
       - stepNumber: 1
-        description: Release the root's workspace and kept document parses
+        description: >-
+          Release the workspaces and kept document parses of the roots to release, keeping the kept
+          roots'
         type: call
         targetComponent: spec_loader
         targetMethod: releaseRoot
@@ -5299,6 +5301,17 @@ methods:
         description: Done
         type: return
         outcome: released
+  - name: openedRoots
+    narrative:
+      - stepNumber: 1
+        description: Read the roots held on the root's behalf
+        type: call
+        targetComponent: spec_loader
+        targetMethod: openedRoots
+      - stepNumber: 2
+        description: Answer them
+        type: return
+        outcome: the opened roots
 lint:
   allow:
     - code: EXCESSIVE_NARRATIVE_STEPS
@@ -5320,4 +5333,4 @@ lint:
         - 27 steps counted 2026-12-22 after the type read joined the casing voters (step 7)
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-25T20:18:13.165Z'
+updatedAt: '2026-12-25T20:45:22.310Z'

@@ -40,6 +40,18 @@ methods:
         type: validation_limits
         description: The limits to run threads under
     effect: lifecycle
+  - name: releaseRoot
+    description: >-
+      Have every live validation thread give back what it holds for the roots to release (its memo
+      entries, code models and workspaces), never a kept root's, and forget which thread those roots
+      kept to. A thread that is not running holds nothing.
+    signature: 'releaseRoot(release: root_release): async void'
+    returns: async void
+    params:
+      - name: release
+        type: root_release
+        description: The roots to release and the roots to keep
+    effect: lifecycle
 status: complete
 createdAt: '2026-11-11T23:25:54.605Z'
-updatedAt: '2026-12-25T20:10:19.397Z'
+updatedAt: '2026-12-25T20:44:42.758Z'

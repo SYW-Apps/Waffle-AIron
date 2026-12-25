@@ -16,7 +16,9 @@ componentType: Actor
 owns: []
 dependsOn:
   - validation_memo
+  - code_model_loader
+  - validator_core_adapter
 settings: []
 status: complete
 createdAt: '2026-11-11T23:25:32.853Z'
-updatedAt: '2026-12-25T20:10:10.464Z'
+updatedAt: '2026-12-25T20:45:01.716Z'

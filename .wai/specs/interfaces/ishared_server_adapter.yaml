@@ -6,11 +6,10 @@ description: >-
   What to do when a step fails (retry, restart, fall back) is the relay orchestrator's. Only this
   user may reach the endpoint: the run folder is the user's own, the token in it never crosses the
   connection, and each side proves to the other that it knows the token before anything of a session
-  is sent. On Windows the pipe is created as its first instance (FILE_FLAG_FIRST_PIPE_INSTANCE), so
-  a process that opened the name before the shared wairon cannot own it. Node's pipe server does not
-  expose that flag; where it cannot be set, this is a known limit that the mutual proof covers: an
-  impostor can take the name, never the token, so a relay sends it nothing but its nonce, and says
-  so on stderr.
+  is sent. On Windows a process that already holds the pipe name keeps it: a Node listener on a held
+  pipe name fails with EADDRINUSE (measured), so the shared wairon never shares its pipe with an
+  earlier process; an impostor that took the name first still never learns the token, and a relay
+  sends it nothing but its nonce.
 component: shared_server_adapter
 methods:
   - name: endpoint
@@ -20,24 +19,31 @@ methods:
       the executable in a packaged build) and the WHOLE environment minus a deny-list of variables
       known to differ per session, so an unlisted variable can only split sharing, never mix
       environments; the working folder is not in it. The deny-list's categories are an AI host's
-      per-session ids and ports, an editor's per-window IPC handles, and the shell's per-process
-      bookkeeping; it starts as CLAUDE_CODE_SESSION_ID, CLAUDE_PID, CLAUDE_CODE_SSE_PORT,
-      CLAUDE_EFFORT, CLAUDE_CODE_ENTRYPOINT, VSCODE_GIT_IPC_HANDLE and every other VSCODE_*IPC*
-      variable, PWD, OLDPWD, SHLVL, `_`, TERM_SESSION_ID, WT_SESSION and ITERM_SESSION_ID, and the
-      implementer completes it from the environments of two real sessions of each AI host, a test
-      showing that two sessions of the same AI host get the same key. Makes the user's run folder
-      when absent (Windows: under %LOCALAPPDATA%; POSIX: XDG_RUNTIME_DIR's wairon folder when set,
-      else under the wairon home, mode 0700, this user as owner) and logs on stderr the names the
-      deny-list dropped. A reinstall changes the stamp, so new relays get a new key and start a new
-      shared wairon.
+      per-session ids, ports and folders, an editor's per-window IPC handles, the shell's
+      per-process bookkeeping, and the variables a starter adds for the shared process. It starts
+      as: WAIRON_PROJECT_DIR (set per project by the plugin's .mcp.json to ${CLAUDE_PROJECT_DIR} and
+      by the Gemini extension to ${workspacePath}; the session's own value travels in its hello as
+      projectDir), every CLAUDE_CODE_* variable (wairon reads none of them; CLAUDE_CONFIG_DIR, which
+      it reads, stays in the key), CLAUDE_PID, CLAUDE_EFFORT, every GEMINI_CLI_IDE_* variable,
+      BRIDGE_SESSION_ID, CHILD_SESSION, CHILD_NOTES_DIR, every VSCODE_*IPC* variable, PWD, OLDPWD,
+      SHLVL, `_`, TERM_SESSION_ID, WT_SESSION, ITERM_SESSION_ID, WAIRON_SHARED_HEAP_MB and
+      WAIRON_SHARED_ATTEMPT; and NODE_OPTIONS is hashed without the --max-old-space-size flag
+      WAIRON_SHARED_HEAP_MB names, when it is set. The implementer completes the list from the
+      environments of two real sessions of each AI host, a test showing that two sessions of the
+      same AI host get the same key. Makes the user's run folder when absent (Windows: under
+      %LOCALAPPDATA%; POSIX: XDG_RUNTIME_DIR's wairon folder when set, else under the wairon home,
+      mode 0700, this user as owner) and logs on stderr the names the deny-list dropped. A reinstall
+      changes the stamp, so new relays get a new key and start a new shared wairon.
     signature: 'endpoint(): shared_endpoint'
     returns: shared_endpoint
     params: []
     effect: io
   - name: forgetSessionVariables
     description: >-
-      Remove every deny-listed variable from this process's own environment, so no session's value
-      of one reaches the shared process or anything it starts. The shared process calls it first.
+      Remove every deny-listed variable from this process's own environment, and the
+      --max-old-space-size flag its starter added from NODE_OPTIONS, so no session's value of one
+      reaches the shared process or anything it starts. The shared process calls it once it has read
+      its heap limit and its start attempt.
     signature: 'forgetSessionVariables(endpoint: shared_endpoint): void'
     returns: void
     params:
@@ -48,16 +54,20 @@ methods:
   - name: start
     description: >-
       Bring up a shared wairon on the endpoint and wait for it: take the start lock (an
-      exclusive-create file in the run folder recording this process's id and start time; a lock
-      whose process is gone, or whose id now names a process started at another time, is taken
-      over), start this same build detached with this process's environment, the hidden `wairon mcp
-      shared` command and an explicit V8 heap limit on its command line (a quarter of the machine's
-      memory, at least 4096 MB and at most 8192 MB; never through the environment, which is in the
-      key), and wait up to startBound for the endpoint to accept. A relay that loses the race for
-      the lock only waits. Answers none once the endpoint accepts, else why it did not: the run
-      folder is not this user's alone, the shared wairon's bind failed for a reason other than the
-      address being in use (read from the endpoint's start-failure file, answered at once without
-      waiting out the bound), or the bound passed. Never throws.
+      exclusive-create file in the run folder recording this process's id and a fresh start attempt
+      id; a lock older than startBound plus a 5 s margin is abandoned and taken over, and one whose
+      process is no longer alive (process.kill(pid, 0)) is taken over sooner), remove this
+      endpoint's start-failure file of an earlier attempt, start this same build detached with the
+      hidden `wairon mcp shared` command, no V8 flag on its command line, and this process's
+      environment plus NODE_OPTIONS extended with --max-old-space-size=<n> (n a quarter of the
+      machine's memory, at least 4096 and at most 8192 MB), WAIRON_SHARED_HEAP_MB=<n> and
+      WAIRON_SHARED_ATTEMPT=<attempt id>, alike for the node build and the packaged build; then wait
+      up to startBound for the endpoint to accept. A relay that finds the lock held only waits,
+      under the holder's attempt id. Answers none once the endpoint accepts, else why it did not:
+      the run folder is not this user's alone, the shared wairon's bind failed for a reason other
+      than the address being in use (read from the start-failure file of the attempt waited on,
+      answered at once without waiting out the bound; a file of another attempt is ignored, and a
+      waiting relay never deletes it), or the bound passed. Never throws.
     signature: 'start(endpoint: shared_endpoint): async string?'
     returns: async string?
     params:
@@ -72,7 +82,9 @@ methods:
       sent). Then: send a fresh nonce; check the endpoint's proof, an HMAC-SHA256 of the token from
       the token file over that nonce, compared in constant time (a failed proof is an impostor, told
       nothing more); prove this relay over the endpoint's nonce and send the hello with it; read the
-      admission. Unreachable when nothing accepts the connection.
+      admission. Unreachable when nothing accepts the connection, and when the connection closes
+      after it was accepted but before the admission is read (a shared wairon ending at that
+      moment).
     signature: 'connect(endpoint: shared_endpoint, hello: shared_session_hello): async shared_connect_result'
     returns: async shared_connect_result
     params:
@@ -107,7 +119,8 @@ methods:
       believes it stands: send the noted initialize request and, when the client sent it, the
       initialized notification. When the client already had its initialize answer, the duplicate
       answer is swallowed; when it had not (the connection dropped while initialize was unanswered),
-      the answer is delivered to the client as the one it waits for.
+      the answer is delivered to the client as the one it waits for. On a first connection the
+      journal holds no initialize, and nothing is sent.
     signature: 'replay(connection: shared_connection, journal: relay_journal): async void'
     returns: async void
     params:
@@ -182,9 +195,10 @@ methods:
   - name: recordStartFailure
     description: >-
       Write why this shared wairon could not bind its endpoint to the endpoint's start-failure file
-      in the run folder, for the relay waiting on the start to read at once. Only for a failure
-      other than the address being in use: that one means another shared wairon holds the endpoint.
-    signature: 'recordStartFailure(endpoint: shared_endpoint, reason: string): void'
+      in the run folder, naming its start attempt (WAIRON_SHARED_ATTEMPT as it was started), for the
+      relays waiting on that attempt to read at once. Only for a failure other than the address
+      being in use: that one means another shared wairon holds the endpoint.
+    signature: 'recordStartFailure(endpoint: shared_endpoint, reason: string, attempt: string): void'
     returns: void
     params:
       - name: endpoint
@@ -193,6 +207,9 @@ methods:
       - name: reason
         type: string
         description: The bind error, in one line
+      - name: attempt
+        type: string
+        description: The start attempt id this process was started under
     effect: io
   - name: answerChallenge
     description: >-
@@ -227,4 +244,4 @@ methods:
     effect: none
 status: complete
 createdAt: '2026-12-25T19:31:23.285Z'
-updatedAt: '2026-12-25T20:11:38.683Z'
+updatedAt: '2026-12-25T20:38:42.410Z'

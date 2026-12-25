@@ -396,6 +396,13 @@ methods:
         type: call
         targetComponent: spec_index
         targetMethod: releaseRoot
+  - name: openedRoots
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the index read face
+        type: call
+        targetComponent: spec_index
+        targetMethod: openedRoots
 lint:
   allow:
     - code: UNNARRATED_COMPLEXITY
@@ -413,4 +420,4 @@ lint:
           keyOf; no collaborator component is called
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-25T20:19:24.083Z'
+updatedAt: '2026-12-25T20:45:19.368Z'

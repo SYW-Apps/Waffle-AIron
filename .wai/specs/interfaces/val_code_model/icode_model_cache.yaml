@@ -27,16 +27,16 @@ methods:
       - idempotent
     effect: write
   - name: releaseRoot
-    description: Drop the entry held for this project root; its next reader rebuilds it.
-    signature: 'releaseRoot(root: string): void'
+    description: Drop the entry held for each root to release; its next reader rebuilds it.
+    signature: 'releaseRoot(release: root_release): void'
     returns: void
     params:
-      - name: root
-        type: string
-        description: The resolved project root
+      - name: release
+        type: root_release
+        description: The roots to release and the roots to keep
     guarantees:
       - idempotent
     effect: lifecycle
 status: complete
 createdAt: '2026-10-25T19:08:11.176Z'
-updatedAt: '2026-12-25T20:09:24.739Z'
+updatedAt: '2026-12-25T20:42:52.505Z'

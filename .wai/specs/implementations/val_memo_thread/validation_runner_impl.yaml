@@ -80,6 +80,27 @@ methods:
         description: Done
         type: return
         outcome: limited
+  - name: releaseRoot
+    narrative:
+      - stepNumber: 1
+        description: For each live thread
+        type: loop
+        loopKind: forEach
+        over: the live validation threads
+        endStep: 2
+      - stepNumber: 2
+        label: nextThread
+        description: Have it release the roots
+        type: call
+        targetComponent: validation_thread
+        targetMethod: releaseRoot
+      - stepNumber: 3
+        description: Forget which thread the released roots kept to
+        type: local
+      - stepNumber: 4
+        description: Done
+        type: return
+        outcome: released
 status: complete
 createdAt: '2026-11-11T23:26:23.500Z'
-updatedAt: '2026-12-25T20:10:24.212Z'
+updatedAt: '2026-12-25T20:45:04.687Z'

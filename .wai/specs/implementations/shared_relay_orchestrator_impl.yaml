@@ -56,7 +56,7 @@ methods:
           - value: admitted
             step: 7
           - value: unreachable
-            step: 14
+            step: 13
           - value: impostor
             step: 20
           - value: refused
@@ -68,31 +68,27 @@ methods:
           announcement from the admission; clear the start tried
         type: local
       - stepNumber: 8
-        description: 'Is this a reconnection: does the journal hold the session''s initialize?'
-        type: branch
-        condition: the journal holds an initialize request
-        onFalseStep: 10
-      - stepNumber: 9
-        description: Initialize the new server as the client believes it stands
+        description: >-
+          Initialize the new server as the client believes it stands (nothing to send on a first
+          connection)
         type: call
         targetComponent: shared_server_adapter
         targetMethod: replay
-      - stepNumber: 10
-        label: carry
+      - stepNumber: 9
         description: Carry the session's frames, keeping the journal
         type: call
         targetComponent: shared_server_adapter
         targetMethod: pump
-      - stepNumber: 11
+      - stepNumber: 10
         description: Did the session end?
         type: branch
         condition: the relay end is ended
-        onFalseStep: 13
-      - stepNumber: 12
+        onFalseStep: 12
+      - stepNumber: 11
         description: The AI tool ended the session
         type: return
         outcome: relayed
-      - stepNumber: 13
+      - stepNumber: 12
         label: dropped
         description: >-
           The connection dropped mid-session (the shared wairon ended, crashed or ran out of
@@ -101,36 +97,48 @@ methods:
         type: call
         targetComponent: shared_server_adapter
         targetMethod: answerInFlight
-      - stepNumber: 14
+      - stepNumber: 13
         label: start
         title: Never start a build that is not this relay's own
         description: Has the build on disk changed since this relay started (a reinstall or a rebuild)?
         type: call
         targetComponent: mcp_build_adapter
         targetMethod: isBuildStale
-      - stepNumber: 15
+      - stepNumber: 14
         description: Is the build on disk still this relay's own?
         type: branch
         condition: the build is not stale
         onFalseStep: 20
-      - stepNumber: 16
+      - stepNumber: 15
         description: Has no start been tried since the last admission?
         type: branch
         condition: no start was tried since the last admission
-        onFalseStep: 20
-      - stepNumber: 17
+        onFalseStep: 18
+      - stepNumber: 16
         description: Bring up a shared wairon and wait for it, noting that a start was tried
         type: call
         targetComponent: shared_server_adapter
         targetMethod: start
-      - stepNumber: 18
+      - stepNumber: 17
         description: Did it come up?
         type: branch
         condition: start answered none
+        onTrueStep: 19
         onFalseStep: 20
+      - stepNumber: 18
+        label: retry
+        description: >-
+          A start was tried and came up, yet the endpoint is unreachable (a connection closed before
+          its admission): is the start still within retryBound?
+        type: branch
+        condition: the last start came up less than retryBound ago
+        onTrueStep: 19
+        onFalseStep: 20
+        settings:
+          - retryBound
       - stepNumber: 19
         label: again
-        description: Reach it again
+        description: Reach it again, after a short pause
         type: local
       - stepNumber: 20
         label: fallback
@@ -175,4 +183,4 @@ methods:
         outcome: serve_here
 status: complete
 createdAt: '2026-12-25T19:33:01.644Z'
-updatedAt: '2026-12-25T20:19:56.706Z'
+updatedAt: '2026-12-25T20:39:28.352Z'

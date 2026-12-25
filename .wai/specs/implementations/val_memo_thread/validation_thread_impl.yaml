@@ -131,6 +131,40 @@ methods:
         type: return
         outcome: stopped
     symbol: stopThread
+  - name: releaseRoot
+    narrative:
+      - stepNumber: 1
+        description: Does the worker thread run?
+        type: branch
+        condition: the worker thread is running
+        onFalseStep: 7
+      - stepNumber: 2
+        description: Post the release to the thread, after the jobs before it, and wait for its acknowledgement
+        type: local
+      - stepNumber: 3
+        description: 'On the thread: drop its remembered runs for the roots to release'
+        type: call
+        targetComponent: validation_memo
+        targetMethod: releaseRoot
+      - stepNumber: 4
+        description: 'On the thread: drop its code models and file digests under them'
+        type: call
+        targetComponent: code_model_loader
+        targetMethod: releaseRoot
+      - stepNumber: 5
+        description: 'On the thread: drop its workspaces and kept document parses for them'
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: releaseRoot
+      - stepNumber: 6
+        description: Done
+        type: return
+        outcome: released
+      - stepNumber: 7
+        label: idle
+        description: 'No thread runs: nothing is held, and none is started for it'
+        type: return
+        outcome: nothing held
 status: complete
 createdAt: '2026-11-11T23:26:18.619Z'
-updatedAt: '2026-12-25T20:10:10.766Z'
+updatedAt: '2026-12-25T20:45:02.026Z'

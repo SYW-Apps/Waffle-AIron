@@ -382,6 +382,12 @@ methods:
     guarantees:
       - idempotent
     effect: lifecycle
+  - name: openedRoots
+    description: >-
+      The roots this process holds workspaces for on behalf of a root. Pure 1:1 forward to the index
+      read face.
+    signatureFrom: spec_index.openedRoots
+    effect: read
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-25T20:20:47.721Z'
+updatedAt: '2026-12-25T20:41:11.064Z'

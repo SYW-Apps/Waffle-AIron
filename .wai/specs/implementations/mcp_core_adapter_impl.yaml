@@ -393,7 +393,14 @@ methods:
         type: call
         targetComponent: spec_tree_portal
         targetMethod: releaseRoot
+  - name: openedRoots
+    narrative:
+      - stepNumber: 1
+        description: Call openedRoots on the spec tree portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: openedRoots
 conformance: anchored
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-25T20:09:18.650Z'
+updatedAt: '2026-12-25T20:45:29.282Z'

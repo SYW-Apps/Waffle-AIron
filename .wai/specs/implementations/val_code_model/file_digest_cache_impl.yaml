@@ -15,7 +15,9 @@ methods:
   - name: releaseRoot
     narrative:
       - stepNumber: 1
-        description: Delete every held digest whose absolute path lies under the root
+        description: >-
+          Delete every held digest whose absolute path lies under a root to release and under no
+          kept root
         type: local
       - stepNumber: 2
         description: Done
@@ -23,4 +25,4 @@ methods:
         outcome: released
 status: complete
 createdAt: '2026-11-10T19:02:00.573Z'
-updatedAt: '2026-12-25T20:23:25.285Z'
+updatedAt: '2026-12-25T20:45:37.988Z'

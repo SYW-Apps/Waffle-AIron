@@ -255,22 +255,35 @@ methods:
     effect: read
   - name: releaseRoot
     description: >-
-      Evict this project root's workspace (its index and everything it caches) and have the file
-      store forget its kept document parses under the root, giving back their memory; the next read
-      under the root builds a fresh workspace from disk. A release of a root also clears the last
-      served binding when it is that root's, so nothing in the module keeps the evicted workspace
-      alive. For a long-lived process serving many roots (the shared MCP wairon), called once no
-      session is bound to the root, so no handler of that process still reads through the evicted
-      workspace; the implementer confirms no other holder keeps it.
-    signature: 'releaseRoot(root: string): void'
+      Evict the workspace of every root to release (a released root's own and the ones its workspace
+      opened for members, never a kept one), and have the file store forget its kept document parses
+      under them, giving back their memory; the next read under such a root builds a fresh workspace
+      from disk. A release also clears the last served binding when it is a released root's, so
+      nothing in the module keeps an evicted workspace alive; the implementer confirms no other
+      holder keeps it. For a long-lived process serving many roots (the shared MCP wairon), called
+      once no session is bound to the root.
+    signature: 'releaseRoot(release: root_release): void'
     returns: void
     params:
-      - name: root
-        type: string
-        description: The resolved project root whose workspace is evicted
+      - name: release
+        type: root_release
+        description: The roots to release and the roots to keep
     guarantees:
       - idempotent
     effect: lifecycle
+  - name: openedRoots
+    description: >-
+      The roots this process holds workspaces for on behalf of a root: the root itself, when its
+      workspace is held, and every member root its workspace opened (workspaceFor of a member's
+      folder, contained or a sibling); empty when the root's workspace is not held. A read of what
+      is cached: nothing is scanned.
+    signature: 'openedRoots(root: string): list<string>'
+    returns: list<string>
+    params:
+      - name: root
+        type: string
+        description: The resolved project root
+    effect: read
 status: complete
 createdAt: '2026-07-18T22:57:53.410Z'
-updatedAt: '2026-12-25T20:23:58.468Z'
+updatedAt: '2026-12-25T20:40:47.682Z'

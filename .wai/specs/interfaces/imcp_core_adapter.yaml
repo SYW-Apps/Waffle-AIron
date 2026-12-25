@@ -553,17 +553,28 @@ methods:
     effect: none
   - name: releaseRoot
     description: >-
-      Forward to spec_tree_portal.releaseRoot: give back the spec tree's memory for a root no
-      session of this process is bound to any more
-    signature: 'releaseRoot(root: string): void'
+      Forward to spec_tree_portal.releaseRoot: give back the spec tree's memory for the roots to
+      release, never a kept root's
+    signature: 'releaseRoot(release: root_release): void'
     returns: void
     params:
-      - name: root
-        type: string
-        description: The resolved project root to release
+      - name: release
+        type: root_release
+        description: The roots to release and the roots to keep
     guarantees:
       - idempotent
     effect: lifecycle
+  - name: openedRoots
+    description: >-
+      Forward to spec_tree_portal.openedRoots: the roots this process holds workspaces for on behalf
+      of a root
+    signature: 'openedRoots(root: string): list<string>'
+    returns: list<string>
+    params:
+      - name: root
+        type: string
+        description: The resolved project root
+    effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-25T20:09:16.433Z'
+updatedAt: '2026-12-25T20:41:57.726Z'

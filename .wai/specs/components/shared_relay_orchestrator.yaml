@@ -31,6 +31,14 @@ settings:
       Whether a session is relayed to the one shared wairon of this build and environment
       (WAIRON_MCP_SHARED=1) or served in its own process; a later release turns the default on, and
       WAIRON_MCP_SHARED=0 then keeps the old way
+  - name: retryBound
+    type: duration
+    default: 15s
+    check: at least 1s
+    description: >-
+      How long after a start of the shared wairon came up the relay keeps reaching it when the
+      connection closes before the admission (a shared wairon ending at that moment), before it
+      serves the session here; the same length as the shared server adapter's startBound
 status: complete
 createdAt: '2026-12-25T19:31:02.569Z'
-updatedAt: '2026-12-25T20:13:45.989Z'
+updatedAt: '2026-12-25T20:38:53.923Z'
