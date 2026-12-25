@@ -9,18 +9,26 @@ methods:
       starting it when nothing listens, and relay the session to it, writing on stderr the shared
       wairon's process id, its log file and the session's binding announcement from each admission;
       when the connection drops mid-session, answer the requests left in flight, reach or start a
-      shared wairon again and replay the session's initialization to it. Answers relayed once the AI
-      tool ended a relayed session. Answers serve_here with the session's journal otherwise: at once
-      and silently when shared mode is off (an empty journal, so the session is served exactly as
-      before), and, each said once on stderr, when the build on disk no longer matches this relay's
-      own stamp, when what listens fails the token proof, when the shared wairon refuses the
-      session, or when it could not be started or reached within the bound — the journal empty when
-      nothing was relayed yet, and holding the session's initialization, practice entries and
-      pending client bytes when it was lost mid-way. Either answer carries the build stamp the relay
-      took of its dispatcher at its start, the build a server built here stands for: after a rebuild
-      the session is then served by the new build, with writes allowed and the guard warning that
-      the build changed. The caller then serves the session here with that journal; the relay itself
-      never builds or serves a session.
+      shared wairon again and replay the session's initialization to it. The first admission is
+      bounded by the admission budget (20 s from the relay's start): the first connect, a start and
+      the retries all fit in it, and when it ends the relay falls back at once, so the AI tool,
+      which times out a server's startup (Claude Code after 30 s by default, the MCP SDK and Gemini
+      after 60 s), gets its first answer in under about 25 s. The relay never answers initialize
+      itself: the server's instructions depend on the project the session binds, which only a server
+      knows. Answers relayed once the AI tool ended a relayed session. Answers serve_here with the
+      session's journal otherwise: at once and silently when shared mode is off (an empty journal,
+      so the session is served exactly as before), and, each said once on stderr, when the build on
+      disk no longer matches this relay's own stamp, when what listens fails the token proof, when
+      the shared wairon refuses the session, or when it could not be started or reached within the
+      bound or the admission budget — the journal empty when nothing was relayed yet, and holding
+      the session's initialization, practice entries and pending client bytes when it was lost
+      mid-way. Either answer carries the build stamp the relay took of its dispatcher at its start,
+      the build a server built here stands for: after a rebuild the session is then served by the
+      new build, with writes allowed and the guard warning that the build changed. The caller then
+      serves the session here with that journal; the relay itself never builds or serves a session.
+      Known limit: Codex may default to a 10 s startup timeout (unverified); for that case, and for
+      a pathological machine with any tool, raise the tool's own timeout (Codex's
+      startup_timeout_sec, Claude Code's MCP_TIMEOUT).
     signature: 'serve(hello: shared_session_hello): async relay_result'
     returns: async relay_result
     params:
@@ -31,4 +39,4 @@ methods:
           entries yet
 status: complete
 createdAt: '2026-12-25T19:31:43.862Z'
-updatedAt: '2026-12-25T21:50:24.232Z'
+updatedAt: '2026-12-25T23:47:16.307Z'

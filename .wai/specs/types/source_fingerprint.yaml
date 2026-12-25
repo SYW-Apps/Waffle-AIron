@@ -3,10 +3,13 @@ id: source_fingerprint
 name: SourceFingerprint
 description: >-
   What a wairon run from source stands for beyond its dispatcher: every file under src/ of the
-  dispatcher's package folder (not only the .ts files: JSON, templates and any other source count
-  too), found by walking up from the dispatcher's resolved path to its package.json (never from the
-  working folder). A sha256 over the sorted list of (path relative to src/, modification time, size)
-  of those files, so any source edit, addition, removal, rename or move changes it.
+  dispatcher's package folder (not only the .ts files: JSON, templates and any other file there
+  count too), found by walking up from the dispatcher's resolved path to its package.json (never
+  from the working folder). A sha256 over the sorted list of (path relative to src/, modification
+  time, size) of those files, so any edit, addition, removal, rename or move under src/ changes it.
+  Files outside src/ that wairon reads at run time need no fingerprint: plugins/wairon/skills
+  (src/core/skill-slots.ts:224-226) and packs/ (src/core/pack-sources.ts:25-27) are read again on
+  every call.
 status: complete
 subsystem: sdd_mcp
 fields:
@@ -20,4 +23,4 @@ methods: []
 sourcePath: src/mcp/build.ts
 symbol: SourceFingerprint
 createdAt: '2026-12-25T22:35:33.353Z'
-updatedAt: '2026-12-25T23:38:11.821Z'
+updatedAt: '2026-12-25T23:48:29.653Z'

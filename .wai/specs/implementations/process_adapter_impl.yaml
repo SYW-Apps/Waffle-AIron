@@ -43,8 +43,8 @@ methods:
   - name: runAsync
     narrative: []
     intent: >-
-      Run the program through child_process.execFile (no shell) with the cwd, environment and
-      timeout of the options (the 10-minute timeout of a caller that names it included) and
+      Run the program through child_process.execFile (no shell), passing it cwd, env, timeout (the
+      10-minute timeout of a caller that names it included) and windowsHide from the options, and
       maxBuffer OUTPUT_LIMIT (1 GiB, as run passes it, so execFile's 1 MiB default never applies).
       execFile takes no stdio or input option: when options.stdio[0] is 'ignore', end child.stdin at
       once; when options.input is given, write it to child.stdin and then end it; stdout and stderr
@@ -63,4 +63,4 @@ methods:
       reject on its error event (the program is not there) with the reason.
 status: draft
 createdAt: '2026-10-31T23:15:28.703Z'
-updatedAt: '2026-12-25T23:38:34.683Z'
+updatedAt: '2026-12-25T23:48:41.940Z'

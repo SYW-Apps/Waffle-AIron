@@ -10,8 +10,8 @@ description: >-
   case) and fs.realpathSync elsewhere, symlinks included, since npx and npm global installs start
   the bin symlink, so the key, the stale-build check, start's spawn and readBuildFingerprint's
   search for the @wairon/cli package all use that one resolved path; run from source the stamp also
-  carries the source fingerprint of the dispatcher's package (every file under its src/), so an edit
-  to any source file is seen; and fingerprintModuleFor (src/mcp/build.ts:117-120) maps the source
+  carries the source fingerprint of the dispatcher's package (every file under its src/), so any
+  edit under src/ is seen; and fingerprintModuleFor (src/mcp/build.ts:117-120) maps the source
   dispatcher src/cli/index.ts to src/index.ts, which exports schemaFingerprint, the way it maps a
   built dispatcher to the package's library entry.
 contract: imcp_build_adapter
@@ -78,4 +78,4 @@ methods:
     symbol: findNewerWriter
 status: complete
 createdAt: '2026-09-26T00:24:26.203Z'
-updatedAt: '2026-12-25T23:38:27.461Z'
+updatedAt: '2026-12-25T23:48:35.121Z'

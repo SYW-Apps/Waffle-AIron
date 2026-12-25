@@ -40,6 +40,19 @@ settings:
       How long after a start of the shared wairon came up the relay keeps reaching it when the
       connection closes before the admission (a shared wairon ending at that moment), before it
       serves the session here; the same length as the shared server adapter's startBound
+  - name: admissionBudget
+    type: duration
+    default: 20s
+    check: at least 1s
+    description: >-
+      How long, from the relay's start, the relay may take to have the session admitted by the
+      shared wairon before it serves the session here: the first connect, a start (its deadline
+      capped by what is left of the budget) and the retries (retryBound cut by what is left of it)
+      all fit inside it. The AI tools time out a server's startup (Claude Code after 30 s by
+      default, the MCP SDK and Gemini after 60 s) and the relay answers initialize only after the
+      admission or the fallback, whose load takes 0.5–4 s, so the first answer stays under about 25
+      s. It bounds the first admission only; a reach after a connection dropped mid-session keeps
+      the start deadline and retryBound uncut
 status: complete
 createdAt: '2026-12-25T19:31:02.569Z'
-updatedAt: '2026-12-25T21:21:03.612Z'
+updatedAt: '2026-12-25T23:47:10.304Z'
