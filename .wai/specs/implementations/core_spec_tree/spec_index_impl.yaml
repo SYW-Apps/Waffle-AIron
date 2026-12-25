@@ -815,13 +815,16 @@ methods:
         type: return
         outcome: the groups
     symbol: loadGroupSpecs
-  - name: releaseRoot
+  - name: releaseSession
     narrative:
       - stepNumber: 1
         description: >-
-          Delete the workspace of each root to release from the workspace registry (the workspaces
-          map of src/core/specs.ts), and forget the last served binding when it is a released
-          root's; a kept root's workspace stays
+          Remove the closed session's id from each workspace in the workspace registry (the
+          workspaces map of src/core/specs.ts, where workspaceFor notes the scope's session id with
+          each workspace it answers); delete each workspace that was noted with it and is noted with
+          no session any more, and forget the last served binding when it is a released root's. A
+          workspace noted with another session, or looked up outside any session's scope, stays: its
+          root goes in the keep set
         type: local
       - stepNumber: 2
         description: >-
@@ -831,20 +834,9 @@ methods:
         targetComponent: spec_file_store
         targetMethod: releaseRoot
       - stepNumber: 3
-        description: Done
+        description: 'Answer the release: the session, the roots released and the roots kept'
         type: return
-        outcome: released
-  - name: openedRoots
-    narrative:
-      - stepNumber: 1
-        description: >-
-          Read from the workspace registry the root's own workspace, when held, and the member roots
-          it opened workspaces for (the workspaceFor calls its member resolution made)
-        type: local
-      - stepNumber: 2
-        description: Answer them, the root first
-        type: return
-        outcome: the opened roots
+        outcome: the release
 status: complete
 createdAt: '2026-07-18T22:57:53.605Z'
-updatedAt: '2026-12-25T20:45:15.672Z'
+updatedAt: '2026-12-25T21:05:24.968Z'

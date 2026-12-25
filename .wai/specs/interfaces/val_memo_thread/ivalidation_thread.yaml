@@ -27,9 +27,10 @@ methods:
     effect: lifecycle
   - name: releaseRoot
     description: >-
-      Post a release by root to the thread, after the jobs before it: on the thread, drop the memo
-      entries, code models, file digests and workspaces it holds for the roots to release, never a
-      kept root's. A thread not running holds nothing and is not started for it.
+      Post a release to the thread, after the jobs before it: on the thread, release the workspaces
+      its jobs looked up only for the release's session, and drop the memo entries, code models and
+      file digests it holds for the roots released here or there, never under a root still held. A
+      thread not running holds nothing and is not started for it.
     signature: 'releaseRoot(release: root_release): async void'
     returns: async void
     params:
@@ -39,4 +40,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-11-11T23:25:47.381Z'
-updatedAt: '2026-12-25T20:44:45.801Z'
+updatedAt: '2026-12-25T21:06:11.553Z'

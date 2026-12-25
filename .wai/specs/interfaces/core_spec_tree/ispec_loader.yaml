@@ -374,20 +374,17 @@ methods:
     returns: bool
     params: []
     effect: io
-  - name: releaseRoot
+  - name: releaseSession
     description: >-
-      Give back what the spec repository holds for this project root: its workspace and its kept
-      document parses. Pure 1:1 forward to the index read face; nothing is written to disk.
-    signatureFrom: spec_index.releaseRoot
+      Give back what the spec repository holds only for a closed session: the workspaces looked up
+      in its scope and in no other session's, and their kept document parses. Pure 1:1 forward to
+      the index read face; nothing is written to disk.
+    signatureFrom: spec_index.releaseSession
     guarantees:
       - idempotent
     effect: lifecycle
-  - name: openedRoots
-    description: >-
-      The roots this process holds workspaces for on behalf of a root. Pure 1:1 forward to the index
-      read face.
-    signatureFrom: spec_index.openedRoots
-    effect: read
+    previousNames:
+      - ispec_loader.releaseRoot
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-25T20:41:11.064Z'
+updatedAt: '2026-12-25T21:04:44.119Z'

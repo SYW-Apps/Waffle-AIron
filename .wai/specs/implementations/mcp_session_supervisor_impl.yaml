@@ -2,14 +2,14 @@ id: mcp_session_supervisor_impl
 name: MCP Session Supervisor Implementation
 description: >-
   One per process: a map of live sessions by their session id, the token it issued and the log file
-  of its start (shared process only), the server factory it was handed, the roots it has seen bound
-  with their pending release timers, and one idle timer. The listener is Node's net server on the
-  endpoint's address; on a connection, newline-delimited frames are parsed: the first as
+  of its start (shared process only), the server factory it was handed, the pending release timer of
+  each closed session, and one idle timer. The listener is Node's net server on the endpoint's
+  address; on a connection, newline-delimited frames are parsed: the first as
   shared_endpoint_portal.challenge, the second as shared_endpoint_portal.openSession, the connection
   keeping the endpoint's nonce in between; after an accepted admission the connection, framed as the
   MCP stdio transport frames it, is the session's transport. Out of memory is not caught: the V8
-  heap limit the relay started the process under ends it, and every relay sees its connection drop
-  and recovers the session by starting a new shared wairon.
+  heap limit the process runs under ends it, and every relay sees its connection drop and recovers
+  the session by starting a new shared wairon.
 contract: imcp_session_supervisor
 sourcePath: src/mcp/shared/sessions.ts
 methods:
@@ -47,19 +47,19 @@ methods:
         targetComponent: shared_server_adapter
         targetMethod: redirectLog
       - stepNumber: 6
-        title: Did the heap limit take effect?
+        title: Which heap limit took effect?
         description: >-
-          Read v8.getHeapStatistics().heap_size_limit and log it; when it is below the limit asked
-          through NODE_OPTIONS, log that the limit did not take effect (a known limit, verified by
-          the implementer on the packaged binary) and keep running
+          Read v8.getHeapStatistics().heap_size_limit and log it beside the limit asked: the node
+          build takes the limit through NODE_OPTIONS; the packaged executable's node is built
+          without NODE_OPTIONS support and runs at V8's default limit (a known limit; building the
+          limit in with pkg --options is a follow-up). Keep running either way
         type: local
       - stepNumber: 7
         title: Two threads, so one long gate never holds every session
         description: >-
           Hand the validator this process's limits: two threads at once, each ended after 5 minutes
-          without a job, each with its own resourceLimits heap of half the limit asked for this
-          process (2048 to 4096 MB), so the process and its two threads together stay within about
-          twice that limit
+          without a job, each with its own resourceLimits heap of half the heap_size_limit just read
+          (never the limit asked), at least 2048 and at most 4096 MB
         type: call
         targetComponent: mcp_validator_adapter
         targetMethod: limitValidation
@@ -80,8 +80,9 @@ methods:
       - stepNumber: 10
         description: >-
           Issue the connection token now that this process holds the endpoint, and keep it for the
-          proofs: a challenge that arrived before it was written waits for it. Written only after
-          the bind, so a process that lost the start race never replaces the winner's token
+          proofs: a challenge that arrived before it was written is answered only once it is, so a
+          relay reads the token file only after this process wrote it. Written only after the bind,
+          so a process that lost the start race never replaces the winner's token
         type: call
         targetComponent: shared_server_adapter
         targetMethod: writeToken
@@ -167,7 +168,10 @@ methods:
   - name: open
     narrative:
       - stepNumber: 1
-        description: Count the session live under its session id and stop the idle countdown when one runs
+        description: >-
+          Count the session live under its session id, stop the idle countdown when one runs, and
+          cancel the pending release of the same session id when one waits (a relay that lost its
+          connection replays its session id)
         type: local
       - stepNumber: 2
         description: Start the session's Actor on its transport
@@ -175,19 +179,11 @@ methods:
         targetComponent: mcp_session
         targetMethod: open
       - stepNumber: 3
-        description: Which root does it bind?
-        type: call
-        targetComponent: mcp_session
-        targetMethod: boundRoot
-      - stepNumber: 4
-        description: Note the root as seen, and cancel its pending release when one waits
-        type: local
-      - stepNumber: 5
         description: Close the session when its transport closes
         type: register
         targetComponent: mcp_session_supervisor
         targetMethod: close
-      - stepNumber: 6
+      - stepNumber: 4
         description: Answer the session's announcement
         type: return
         outcome: open
@@ -205,109 +201,65 @@ methods:
         description: Is this the shared wairon?
         type: branch
         condition: this process serves the shared endpoint
-        onFalseStep: 11
+        onFalseStep: 7
       - stepNumber: 4
-        label: roots
-        description: Look at each root this supervisor has seen bound
-        type: loop
-        loopKind: forEach
-        over: the roots seen bound
-        endStep: 8
-      - stepNumber: 5
-        description: Which root does each live session bind now (a rescope may have moved it)?
-        type: call
-        targetComponent: mcp_session
-        targetMethod: boundRoot
-      - stepNumber: 6
-        description: Is the root unbound now, with no release pending?
-        type: branch
-        condition: no live session binds the root and none of its releases waits
-        onFalseStep: 8
-      - stepNumber: 7
-        description: Release the root after the grace period
+        description: Release what the session opened after the grace period
         type: register
         targetComponent: mcp_session_supervisor
-        targetMethod: releaseRoot
+        targetMethod: release
         settings:
           - releaseGrace
-      - stepNumber: 8
-        label: nextRoot
-        description: Go on to the next root
-        type: local
-      - stepNumber: 9
+      - stepNumber: 5
         description: Was it the last session?
         type: branch
         condition: no session is live
-        onFalseStep: 11
-      - stepNumber: 10
+        onFalseStep: 7
+      - stepNumber: 6
         description: Start the idle countdown
         type: register
         targetComponent: mcp_session_supervisor
         targetMethod: idleExpired
         settings:
           - idlePeriod
-      - stepNumber: 11
+      - stepNumber: 7
         label: done
         description: Done
         type: return
         outcome: closed
-  - name: releaseRoot
+  - name: release
     narrative:
       - stepNumber: 1
-        description: Which roots do the live sessions bind now?
-        type: call
-        targetComponent: mcp_session
-        targetMethod: boundRoot
-      - stepNumber: 2
-        description: Is the root still unbound?
+        description: >-
+          Is the session still closed (a relay reconnecting under its id cancels the release, but a
+          timer may already have fired)?
         type: branch
-        condition: no live session binds the root
-        onFalseStep: 11
+        condition: no live session holds this session id
+        onFalseStep: 6
+      - stepNumber: 2
+        title: Only what no other session opened
+        description: >-
+          Give back the workspaces and kept document parses that only this session's scope looked
+          up; answers the roots released and the roots still held
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: releaseSession
       - stepNumber: 3
-        description: Build the keep set from every root still in use
-        type: loop
-        loopKind: forEach
-        over: the roots the live sessions bind
-        endStep: 4
-      - stepNumber: 4
-        label: nextBound
-        title: A member another session's family uses stays
-        description: Add the bound root and the member roots its workspace opened to the keep set
-        type: call
-        targetComponent: mcp_core_adapter
-        targetMethod: openedRoots
-      - stepNumber: 5
-        description: Which roots were opened on the released root's behalf (itself and its members)?
-        type: call
-        targetComponent: mcp_core_adapter
-        targetMethod: openedRoots
-      - stepNumber: 6
         description: >-
-          Make the release: the roots to release are the released root and the roots opened on its
-          behalf, less the keep set; the keep set goes with it
-        type: local
-      - stepNumber: 7
-        description: Give back the workspaces and kept document parses of the roots to release
-        type: call
-        targetComponent: mcp_core_adapter
-        targetMethod: releaseRoot
-      - stepNumber: 8
-        description: >-
-          Give back the remembered runs, code models and file digests of the roots to release, here
-          and in every live validation thread
+          Give back the remembered runs, code models and file digests of the released roots, here
+          and in every live validation thread, which releases its own workspaces for the session too
         type: call
         targetComponent: mcp_validator_adapter
         targetMethod: releaseRoot
-      - stepNumber: 9
-        description: Forget the released roots as seen, and log the release
+      - stepNumber: 4
+        description: Forget the session's release timer, and log the roots released
         type: local
-      - stepNumber: 10
+      - stepNumber: 5
         description: Done
         type: return
         outcome: released
-      - stepNumber: 11
+      - stepNumber: 6
         label: kept
-        description: 'A session bound it meanwhile: keep its caches'
+        description: 'The session is live again: keep what it opened'
         type: return
         outcome: kept
   - name: idleExpired
@@ -341,4 +293,4 @@ methods:
         outcome: kept
 status: complete
 createdAt: '2026-12-25T19:32:50.344Z'
-updatedAt: '2026-12-25T20:46:02.934Z'
+updatedAt: '2026-12-25T21:11:26.483Z'

@@ -2,13 +2,14 @@ id: shared_relay_orchestrator_impl
 name: Shared Relay Orchestrator Implementation
 description: >-
   The relay's workflow; the one place WAIRON_MCP_SHARED is read. src/mcp/shared/relay.ts and the
-  modules it imports (src/mcp/shared/server-adapter.ts, src/mcp/shared/types.ts,
-  src/mcp/shared/serve-stdio.ts and the io adapters) form the relay's own small module set: they
-  import nothing of the MCP server, the core or the validator, and src/cli/index.ts dispatches
-  `wairon mcp serve` to it in shared mode before it loads the CLI program; buildServer reaches
-  src/mcp/server.ts through a lazy import, so the full server loads only when the session is served
-  here. A test measures a relay's resident memory and holds it under 60 MB. The journal lives in
-  this one call, handed to each pump and answered back by it.
+  modules it imports (src/mcp/shared/server-adapter.ts, src/mcp/shared/types.ts and the io
+  adapters), with src/mcp/shared/serve-stdio.ts as their entry, form the relay's own small module
+  set, built as its own tsup entry (dist/cli/relay.js): they import nothing of the MCP server, the
+  core or the validator. The thin dispatcher dist/cli/index.js loads only that entry for `wairon mcp
+  serve` in shared mode; buildServer loads the full bundle (dist/cli/main.js) at run time, never
+  bundled into the relay entry, so the full server loads only when the session is served here (the
+  fallback). A test measures a relay's resident memory and holds it under 60 MB. The journal lives
+  in this one call, handed to each pump and answered back by it.
 contract: ishared_relay_orchestrator
 sourcePath: src/mcp/shared/relay.ts
 settingBindings:
@@ -31,7 +32,7 @@ methods:
       - stepNumber: 3
         description: >-
           Start the session's journal from the hello: its session id, no practice entries, nothing
-          in flight; no start tried yet
+          in flight; no start tried yet, and no proof failed yet
         type: local
       - stepNumber: 4
         label: reach
@@ -44,7 +45,7 @@ methods:
         title: Mutual proof first, then the hello
         description: >-
           Reach the endpoint and have the session admitted, the hello carrying the journal's
-          practice entries
+          practice entries, telling it whether an earlier connect answered unproven
         type: call
         targetComponent: shared_server_adapter
         targetMethod: connect
@@ -61,6 +62,8 @@ methods:
             step: 20
           - value: refused
             step: 20
+          - value: unproven
+            step: 18
       - stepNumber: 7
         label: relay
         description: >-
@@ -128,10 +131,12 @@ methods:
       - stepNumber: 18
         label: retry
         description: >-
-          A start was tried and came up, yet the endpoint is unreachable (a connection closed before
-          its admission): is the start still within retryBound?
+          Retry within the bound: a start was tried and came up yet the endpoint is unreachable (a
+          connection closed before its admission), or the endpoint's proof failed once (unproven,
+          noted for the next connect). Is the last start, or the first unproven answer, still within
+          retryBound?
         type: branch
-        condition: the last start came up less than retryBound ago
+        condition: the last start came up, or the first unproven answer came, less than retryBound ago
         onTrueStep: 19
         onFalseStep: 20
         settings:
@@ -145,9 +150,9 @@ methods:
         description: >-
           Say once on stderr why the session is served here: the shared wairon could not be started
           or reached within the bound (with the reason start gave), what listens failed the token
-          proof (so nothing but a nonce was sent to it), the session was refused (with the reason),
-          or the build on disk is no longer this relay's own (so no shared wairon is started from
-          it)
+          proof again after a retry or kept failing it past the bound (so nothing but nonces was
+          sent to it), the session was refused (with the reason), or the build on disk is no longer
+          this relay's own (so no shared wairon is started from it)
         type: local
       - stepNumber: 21
         description: 'Was the session lost mid-way: does the journal hold its initialize?'
@@ -183,4 +188,4 @@ methods:
         outcome: serve_here
 status: complete
 createdAt: '2026-12-25T19:33:01.644Z'
-updatedAt: '2026-12-25T20:39:28.352Z'
+updatedAt: '2026-12-25T21:10:02.077Z'

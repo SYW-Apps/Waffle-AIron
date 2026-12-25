@@ -425,10 +425,11 @@ methods:
     effect: write
   - name: releaseRoot
     description: >-
-      Give back the memory the validator holds for the roots to release, never a kept root's: this
-      process's remembered runs, code models and file digests, and the same inside every live
-      validation thread (its memo, code models and workspaces). For a long-lived process serving
-      many roots (the shared MCP wairon), once no session is bound to a root.
+      Give back the memory the validator holds for the roots released, never under a root still
+      held: this process's remembered runs, code models and file digests, and the same inside every
+      live validation thread (its memo, code models, and the workspaces its jobs looked up only for
+      the release's session). For a long-lived process serving many sessions (the shared MCP
+      wairon), once a closed session's grace period ran out.
     signature: 'releaseRoot(release: root_release): void'
     returns: void
     params:
@@ -452,4 +453,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-25T20:44:02.057Z'
+updatedAt: '2026-12-25T21:10:31.223Z'

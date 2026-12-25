@@ -19,21 +19,25 @@ methods:
       the executable in a packaged build) and the WHOLE environment minus a deny-list of variables
       known to differ per session, so an unlisted variable can only split sharing, never mix
       environments; the working folder is not in it. The deny-list's categories are an AI host's
-      per-session ids, ports and folders, an editor's per-window IPC handles, the shell's
-      per-process bookkeeping, and the variables a starter adds for the shared process. It starts
-      as: WAIRON_PROJECT_DIR (set per project by the plugin's .mcp.json to ${CLAUDE_PROJECT_DIR} and
-      by the Gemini extension to ${workspacePath}; the session's own value travels in its hello as
-      projectDir), every CLAUDE_CODE_* variable (wairon reads none of them; CLAUDE_CONFIG_DIR, which
-      it reads, stays in the key), CLAUDE_PID, CLAUDE_EFFORT, every GEMINI_CLI_IDE_* variable,
-      BRIDGE_SESSION_ID, CHILD_SESSION, CHILD_NOTES_DIR, every VSCODE_*IPC* variable, PWD, OLDPWD,
-      SHLVL, `_`, TERM_SESSION_ID, WT_SESSION, ITERM_SESSION_ID, WAIRON_SHARED_HEAP_MB and
+      per-session ids, ports and folders, an editor's per-window IPC handles and debug endpoints, a
+      crash reporter's per-process pipe, the shell's per-process bookkeeping, and the variables a
+      starter adds for the shared process. It starts as: WAIRON_PROJECT_DIR (set per project by the
+      plugin's .mcp.json to ${CLAUDE_PROJECT_DIR} and by the Gemini extension to ${workspacePath};
+      the session's own value travels in its hello as projectDir), every CLAUDE_CODE_* variable
+      (wairon reads none of them; CLAUDE_CONFIG_DIR, which it reads, stays in the key), CLAUDE_PID,
+      CLAUDE_EFFORT, every GEMINI_CLI_IDE_* variable, BRIDGE_SESSION_ID, CHILD_SESSION,
+      CHILD_NOTES_DIR, every VSCODE_*IPC* variable, every VSCODE_GIT_ASKPASS_* variable,
+      VSCODE_DEBUGPY_ADAPTER_ENDPOINTS, VSCODE_JDWP_ADAPTER_ENDPOINTS, COPILOT_DEBUG_NONCE, every
+      EFC_* variable, CHROME_CRASHPAD_PIPE_NAME, PYTHONSTARTUP, PWD, OLDPWD, SHLVL, `_`,
+      TERM_SESSION_ID, WT_SESSION, ITERM_SESSION_ID, WAIRON_SHARED_HEAP_MB and
       WAIRON_SHARED_ATTEMPT; and NODE_OPTIONS is hashed without the --max-old-space-size flag
       WAIRON_SHARED_HEAP_MB names, when it is set. The implementer completes the list from the
-      environments of two real sessions of each AI host, a test showing that two sessions of the
-      same AI host get the same key. Makes the user's run folder when absent (Windows: under
-      %LOCALAPPDATA%; POSIX: XDG_RUNTIME_DIR's wairon folder when set, else under the wairon home,
-      mode 0700, this user as owner) and logs on stderr the names the deny-list dropped. A reinstall
-      changes the stamp, so new relays get a new key and start a new shared wairon.
+      environments of two real sessions of each AI host, with a test showing that two sessions of
+      the same AI host get the same key, and one comparing sessions started from two editor windows.
+      Makes the user's run folder when absent (Windows: under %LOCALAPPDATA%; POSIX:
+      XDG_RUNTIME_DIR's wairon folder when set, else under the wairon home, mode 0700, this user as
+      owner) and logs on stderr the names the deny-list dropped. A reinstall changes the stamp, so
+      new relays get a new key and start a new shared wairon.
     signature: 'endpoint(): shared_endpoint'
     returns: shared_endpoint
     params: []
@@ -61,13 +65,17 @@ methods:
       hidden `wairon mcp shared` command, no V8 flag on its command line, and this process's
       environment plus NODE_OPTIONS extended with --max-old-space-size=<n> (n a quarter of the
       machine's memory, at least 4096 and at most 8192 MB), WAIRON_SHARED_HEAP_MB=<n> and
-      WAIRON_SHARED_ATTEMPT=<attempt id>, alike for the node build and the packaged build; then wait
-      up to startBound for the endpoint to accept. A relay that finds the lock held only waits,
-      under the holder's attempt id. Answers none once the endpoint accepts, else why it did not:
-      the run folder is not this user's alone, the shared wairon's bind failed for a reason other
-      than the address being in use (read from the start-failure file of the attempt waited on,
-      answered at once without waiting out the bound; a file of another attempt is ignored, and a
-      waiting relay never deletes it), or the bound passed. Never throws.
+      WAIRON_SHARED_ATTEMPT=<attempt id>; then wait up to startBound for the endpoint to accept. The
+      node build takes the limit through NODE_OPTIONS; the packaged executable's node is built
+      without NODE_OPTIONS support, so there the shared wairon runs at V8's default heap limit (a
+      known limit; building the limit in with pkg --options is a follow-up). A relay that finds the
+      lock held waits under the holder's attempt id; when the holder's process dies before the
+      endpoint accepts, the waiting relay goes back to the lock and takes it over, starting the
+      shared wairon itself. Answers none once the endpoint accepts, else why it did not: the run
+      folder is not this user's alone, the shared wairon's bind failed for a reason other than the
+      address being in use (read from the start-failure file of the attempt waited on, answered at
+      once without waiting out the bound; a file of another attempt is ignored, and a waiting relay
+      never deletes it), or the bound passed. Never throws.
     signature: 'start(endpoint: shared_endpoint): async string?'
     returns: async string?
     params:
@@ -79,13 +87,18 @@ methods:
     description: >-
       Reach the endpoint and have the session admitted, before any of the session's frames is sent.
       Refuses a run folder whose permissions or owner are not this user's alone (refused, nothing
-      sent). Then: send a fresh nonce; check the endpoint's proof, an HMAC-SHA256 of the token from
-      the token file over that nonce, compared in constant time (a failed proof is an impostor, told
-      nothing more); prove this relay over the endpoint's nonce and send the hello with it; read the
-      admission. Unreachable when nothing accepts the connection, and when the connection closes
-      after it was accepted but before the admission is read (a shared wairon ending at that
-      moment).
-    signature: 'connect(endpoint: shared_endpoint, hello: shared_session_hello): async shared_connect_result'
+      sent). Then: send a fresh nonce and read the endpoint's answer; only then read the token file
+      (the shared wairon answers a challenge only once its token is written, so the file read is the
+      answering process's unless that one ended meanwhile); check the endpoint's proof, an
+      HMAC-SHA256 of the token over that nonce, compared in constant time; prove this relay over the
+      endpoint's nonce and send the hello with it; read the admission. Unreachable when nothing
+      accepts the connection, when the connection closes before the challenge or the admission is
+      read (a shared wairon ending at that moment), and when the token file is not there. A failed
+      proof is unproven the first time (retried within the relay's retryBound) and impostor on a
+      connect that follows a failed proof, told nothing more either way.
+    signature: >-
+      connect(endpoint: shared_endpoint, hello: shared_session_hello, afterFailedProof: bool): async
+      shared_connect_result
     returns: async shared_connect_result
     params:
       - name: endpoint
@@ -94,6 +107,9 @@ methods:
       - name: hello
         type: shared_session_hello
         description: The session's hello, sent only once the endpoint has proven itself
+      - name: afterFailedProof
+        type: bool
+        description: Whether an earlier connect of this relay's session answered unproven
     effect: io
   - name: pump
     description: >-
@@ -244,4 +260,4 @@ methods:
     effect: none
 status: complete
 createdAt: '2026-12-25T19:31:23.285Z'
-updatedAt: '2026-12-25T20:38:42.410Z'
+updatedAt: '2026-12-25T21:08:10.509Z'

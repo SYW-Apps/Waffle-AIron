@@ -136,12 +136,6 @@ methods:
         description: Done
         type: return
         outcome: closed
-  - name: boundRoot
-    narrative:
-      - stepNumber: 1
-        description: Answer the root the session's scope binds now
-        type: return
-        outcome: the bound root
 status: complete
 createdAt: '2026-12-25T19:32:32.336Z'
-updatedAt: '2026-12-25T20:07:41.229Z'
+updatedAt: '2026-12-25T21:06:27.973Z'

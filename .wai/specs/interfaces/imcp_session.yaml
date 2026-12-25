@@ -52,20 +52,12 @@ methods:
   - name: close
     description: >-
       Close the session's server and transport. What its tools read stays in the process caches,
-      shared with every other session; the session supervision releases a root's caches once no
-      session is bound to it.
+      shared with every other session; the session supervision releases what this session alone
+      looked up once its grace period ran out.
     signature: 'close(): async void'
     returns: async void
     params: []
     effect: lifecycle
-  - name: boundRoot
-    description: >-
-      The root the session binds now (after any rescope): what the session supervision counts
-      sessions per root by.
-    signature: 'boundRoot(): string'
-    returns: string
-    params: []
-    effect: read
 status: complete
 createdAt: '2026-12-25T19:31:32.127Z'
-updatedAt: '2026-12-25T20:07:20.607Z'
+updatedAt: '2026-12-25T21:10:26.264Z'

@@ -253,37 +253,31 @@ methods:
     guarantees:
       - idempotent
     effect: read
-  - name: releaseRoot
+  - name: releaseSession
     description: >-
-      Evict the workspace of every root to release (a released root's own and the ones its workspace
-      opened for members, never a kept one), and have the file store forget its kept document parses
-      under them, giving back their memory; the next read under such a root builds a fresh workspace
-      from disk. A release also clears the last served binding when it is a released root's, so
-      nothing in the module keeps an evicted workspace alive; the implementer confirms no other
-      holder keeps it. For a long-lived process serving many roots (the shared MCP wairon), called
-      once no session is bound to the root.
-    signature: 'releaseRoot(release: root_release): void'
-    returns: void
+      Release what a closed session opened. Every workspace lookup made inside a session's scope
+      (workspaceFor, whatever opens it: the bound root, a member's folder, a parent root, a consumer
+      search root, a staged producer's folder) notes the scope's session id with the workspace; a
+      lookup outside any session's scope notes none, and its workspace is never released by a
+      session. Here the closed session's id is removed from every workspace, and each workspace that
+      was noted with it and is noted with no session any more is evicted, the file store forgetting
+      its kept document parses (never under a root still held); the next read under such a root
+      builds a fresh workspace from disk. A release also clears the last served binding when it is a
+      released root's, so nothing in the module keeps an evicted workspace alive; the implementer
+      confirms no other holder keeps it. Answers the release: the roots released, and the roots
+      still held. For a long-lived process serving many sessions (the shared MCP wairon), called
+      once a closed session's grace period ran out.
+    signature: 'releaseSession(session: string): root_release'
+    returns: root_release
     params:
-      - name: release
-        type: root_release
-        description: The roots to release and the roots to keep
+      - name: session
+        type: string
+        description: The closed session's id
     guarantees:
       - idempotent
     effect: lifecycle
-  - name: openedRoots
-    description: >-
-      The roots this process holds workspaces for on behalf of a root: the root itself, when its
-      workspace is held, and every member root its workspace opened (workspaceFor of a member's
-      folder, contained or a sibling); empty when the root's workspace is not held. A read of what
-      is cached: nothing is scanned.
-    signature: 'openedRoots(root: string): list<string>'
-    returns: list<string>
-    params:
-      - name: root
-        type: string
-        description: The resolved project root
-    effect: read
+    previousNames:
+      - ispec_index.releaseRoot
 status: complete
 createdAt: '2026-07-18T22:57:53.410Z'
-updatedAt: '2026-12-25T20:40:47.682Z'
+updatedAt: '2026-12-25T21:05:06.100Z'

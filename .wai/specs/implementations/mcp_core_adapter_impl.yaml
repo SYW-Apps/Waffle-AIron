@@ -386,21 +386,14 @@ methods:
         type: call
         targetComponent: approval_portal
         targetMethod: hostedRoutes
-  - name: releaseRoot
+  - name: releaseSession
     narrative:
       - stepNumber: 1
-        description: Call releaseRoot on the spec tree portal
+        description: Call releaseSession on the spec tree portal
         type: call
         targetComponent: spec_tree_portal
-        targetMethod: releaseRoot
-  - name: openedRoots
-    narrative:
-      - stepNumber: 1
-        description: Call openedRoots on the spec tree portal
-        type: call
-        targetComponent: spec_tree_portal
-        targetMethod: openedRoots
+        targetMethod: releaseSession
 conformance: anchored
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-25T20:45:29.282Z'
+updatedAt: '2026-12-25T21:03:47.131Z'

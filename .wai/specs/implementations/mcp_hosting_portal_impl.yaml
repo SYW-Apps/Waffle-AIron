@@ -5,12 +5,19 @@ description: >-
   supervisor's bare server with the MCP Portal's mount (its resource handlers and prompts), and for
   a hosted caller advertises the hosted data-plane tools; serveStdio (startMcpServer) and
   serveShared hand their sessions to the session supervision, passing createMcpServer as the way
-  each session's server is built. serveStdio lives in src/mcp/shared/serve-stdio.ts, part of the
-  relay's small module set: it reaches createMcpServer through a lazy import of src/mcp/server.ts,
-  so a relayed session never loads the full server. src/cli/index.ts dispatches `wairon mcp serve`
-  in shared mode straight to it before loading the CLI program: the same route the modelled chain
-  (cli_portal.mcpServe, cli_runner.runMcpServe, cli_mcp_adapter.serveMcpStdio) takes, whose links
-  only forward.
+  each session's server is built. serveStdio lives in src/mcp/shared/serve-stdio.ts, the entry of
+  the relay's small module set. This changes the build layout: tsup.config.ts (planned change)
+  builds three entries where there was one CLI entry: the relay entry (src/mcp/shared/serve-stdio.ts
+  to dist/cli/relay.js, planned), the full bundle (src/cli/index.ts to dist/cli/main.js, which runs
+  nothing when it is loaded and exports its run entry and createMcpServer), and a thin dispatcher
+  (src/cli/dispatch.ts, planned, to dist/cli/index.js, the file package.json's bin already names).
+  The dispatcher loads only the relay entry for `wairon mcp serve` with shared mode on
+  (WAIRON_MCP_SHARED=1), and the full bundle otherwise; the relay entry reaches createMcpServer for
+  a session served here (its fallback) by loading the full bundle at run time, never bundled into
+  it, so a relayed session never loads the full server. package.json's pkg scripts (planned change)
+  list dist/cli/relay.js and dist/cli/main.js beside the validation runner, so the packaged
+  executable holds both. The dispatch takes the same route the modelled chain (cli_portal.mcpServe,
+  cli_runner.runMcpServe, cli_mcp_adapter.serveMcpStdio) takes, whose links only forward.
 contract: imcp_hosting_portal
 sourcePath: src/mcp/server.ts
 methods:
@@ -151,4 +158,4 @@ lint:
           which is defined at :2167 and installs the resources handlers on the server it is handed.
 status: complete
 createdAt: '2026-10-06T19:01:08.253Z'
-updatedAt: '2026-12-25T20:14:47.721Z'
+updatedAt: '2026-12-25T21:09:46.412Z'

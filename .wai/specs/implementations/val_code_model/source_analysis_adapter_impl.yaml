@@ -19,7 +19,11 @@ description: >-
   answered with no entries and never listed. The walk's answer, a config's file list, is not read by
   the analysis (only the parsed options and the config's diagnostics are), so leaving those folders
   out changes no result; a file the matcher would include appearing in a folder it lists is still
-  seen.
+  seen. Known limit in a long-lived process serving many sessions (the shared MCP wairon): each
+  compiler loaded (tsLoads, one per distinct typescript package found) stays loaded for the life of
+  the process and is not released with a session in phase 1; it is bounded by the number of distinct
+  typescript installs the sessions reach, and a follow-up releases it if measurement shows it is
+  large.
 contract: isource_analysis_adapter
 sourcePath: src/core/source-analysis.ts
 simPath: tests/core/analyzer-reach.test.ts
@@ -634,4 +638,4 @@ methods:
       code that changed.
 status: complete
 createdAt: '2026-07-11T17:52:15.266Z'
-updatedAt: '2026-12-25T09:38:58.775Z'
+updatedAt: '2026-12-25T21:11:51.016Z'

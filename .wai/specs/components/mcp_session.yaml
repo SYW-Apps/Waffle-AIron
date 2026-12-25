@@ -13,8 +13,9 @@ description: >-
   the process-wide root override, the module-level session folder and the process-wide session id
   are not used by a session. Follows the client's workspace roots on connect and whenever they
   change. Sessions share only the process caches beneath them (workspaces, code models, validation
-  memo, parsed files), which the session supervision releases per root once no session is bound to
-  it.
+  memo, parsed files); every workspace looked up in a session's scope is noted with its session id,
+  and the session supervision releases what a closed session alone looked up once its grace period
+  ran out.
 subsystem: sdd_mcp
 componentType: Actor
 owns: []
@@ -22,4 +23,4 @@ dependsOn:
   - mcp_server
 status: complete
 createdAt: '2026-12-25T19:30:51.713Z'
-updatedAt: '2026-12-25T20:07:46.551Z'
+updatedAt: '2026-12-25T21:10:24.283Z'

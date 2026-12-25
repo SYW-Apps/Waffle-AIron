@@ -2115,30 +2115,22 @@ methods:
     returns: scan_inputs
     params: []
     effect: read
-  - name: releaseRoot
+  - name: releaseSession
     description: >-
-      Give back the memory the spec repository holds for the roots to release (their workspaces and
-      kept document parses), never a kept root's; nothing on disk changes.
-    signature: 'releaseRoot(release: root_release): void'
-    returns: void
+      Give back the memory the spec repository holds only for a closed session (the workspaces and
+      kept document parses looked up in its scope and in no other session's); nothing on disk
+      changes. Answers the roots released and the roots still held.
+    signature: 'releaseSession(session: string): root_release'
+    returns: root_release
     params:
-      - name: release
-        type: root_release
-        description: The roots to release and the roots to keep
+      - name: session
+        type: string
+        description: The closed session's id
     guarantees:
       - idempotent
     effect: lifecycle
-  - name: openedRoots
-    description: >-
-      The roots this process holds workspaces for on behalf of a root: itself and the member roots
-      its workspace opened.
-    signature: 'openedRoots(root: string): list<string>'
-    returns: list<string>
-    params:
-      - name: root
-        type: string
-        description: The resolved project root
-    effect: read
+    previousNames:
+      - icore_orchestrator.releaseRoot
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-25T20:41:14.395Z'
+updatedAt: '2026-12-25T21:04:51.792Z'

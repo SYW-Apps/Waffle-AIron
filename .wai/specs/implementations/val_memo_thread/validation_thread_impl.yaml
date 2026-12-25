@@ -3,19 +3,21 @@ name: Validation Thread Implementation
 description: >-
   One Node worker thread, started on the first job, loading the validator once and keeping its memo
   warm between jobs; one instance per thread the validation runner keeps. Jobs run in arrival order;
-  each binds its root only for its own run. The thread is started under the limits the starting job
-  carries: a heap limit, when named, as the worker's resourceLimits.maxOldGenerationSizeMb; and an
-  idle period, when named (the shared MCP wairon only): once no job waits, an idle countdown of that
-  period starts and any job stops it; when it runs out the thread is ended on purpose and its owner
-  forgets it, so its caches are released — an idle end is never taken for a lost thread, since no
-  job waits on it. With no idle period the thread is never ended for idleness. A process that does
-  not hold the thread's entry (a packaged executable built without it) runs each job on its own
-  thread instead, so the gate is slower there but always answers. So does a process whose thread
-  exited before answering without raising an error — a packaged executable whose file on disk was
-  replaced after the process started, so the thread loads from a build that is not its own: the
-  thread is then lost for the life of the process, logged once on stderr, and every job from then on
-  runs on the calling thread. A thread that raises an error (out of memory, say) still fails its
-  jobs: running that gate again on the calling thread could take the process down with it.
+  each binds its root, and the session id of the scope that posted it (none outside a session), only
+  for its own run, so every workspace the thread looks up for a job is noted with that job's session
+  as on the main thread. The thread is started under the limits the starting job carries: a heap
+  limit, when named, as the worker's resourceLimits.maxOldGenerationSizeMb; and an idle period, when
+  named (the shared MCP wairon only): once no job waits, an idle countdown of that period starts and
+  any job stops it; when it runs out the thread is ended on purpose and its owner forgets it, so its
+  caches are released — an idle end is never taken for a lost thread, since no job waits on it. With
+  no idle period the thread is never ended for idleness. A process that does not hold the thread's
+  entry (a packaged executable built without it) runs each job on its own thread instead, so the
+  gate is slower there but always answers. So does a process whose thread exited before answering
+  without raising an error — a packaged executable whose file on disk was replaced after the process
+  started, so the thread loads from a build that is not its own: the thread is then lost for the
+  life of the process, logged once on stderr, and every job from then on runs on the calling thread.
+  A thread that raises an error (out of memory, say) still fails its jobs: running that gate again
+  on the calling thread could take the process down with it.
 contract: ivalidation_thread
 sourcePath: src/core/validation-runner.ts
 simPath: tests/core/validation-runner.test.ts
@@ -142,19 +144,22 @@ methods:
         description: Post the release to the thread, after the jobs before it, and wait for its acknowledgement
         type: local
       - stepNumber: 3
-        description: 'On the thread: drop its remembered runs for the roots to release'
+        description: >-
+          On the thread: release the workspaces and kept document parses only the closed session's
+          jobs looked up, and take the roots released; the roots to drop below are those and the
+          release's own roots, never a root either side still holds
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: releaseSession
+      - stepNumber: 4
+        description: 'On the thread: drop its remembered runs for the roots to drop'
         type: call
         targetComponent: validation_memo
         targetMethod: releaseRoot
-      - stepNumber: 4
+      - stepNumber: 5
         description: 'On the thread: drop its code models and file digests under them'
         type: call
         targetComponent: code_model_loader
-        targetMethod: releaseRoot
-      - stepNumber: 5
-        description: 'On the thread: drop its workspaces and kept document parses for them'
-        type: call
-        targetComponent: validator_core_adapter
         targetMethod: releaseRoot
       - stepNumber: 6
         description: Done
@@ -167,4 +172,4 @@ methods:
         outcome: nothing held
 status: complete
 createdAt: '2026-11-11T23:26:18.619Z'
-updatedAt: '2026-12-25T20:45:02.026Z'
+updatedAt: '2026-12-25T21:06:04.115Z'

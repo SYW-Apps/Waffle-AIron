@@ -305,13 +305,13 @@ methods:
         type: call
         targetComponent: spec_tree_portal
         targetMethod: scanInputs
-  - name: releaseRoot
+  - name: releaseSession
     narrative:
       - stepNumber: 1
-        description: Call releaseRoot on the spec tree portal
+        description: Call releaseSession on the spec tree portal
         type: call
         targetComponent: spec_tree_portal
-        targetMethod: releaseRoot
+        targetMethod: releaseSession
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-25T20:44:57.995Z'
+updatedAt: '2026-12-25T21:05:49.332Z'

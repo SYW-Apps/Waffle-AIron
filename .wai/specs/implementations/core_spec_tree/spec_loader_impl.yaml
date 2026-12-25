@@ -387,22 +387,15 @@ methods:
         type: call
         targetComponent: spec_file_store
         targetMethod: touchTree
-  - name: releaseRoot
+  - name: releaseSession
     narrative:
       - stepNumber: 1
         description: >-
-          Forward 1:1 to the index read face, which releases the root's workspace and its kept
-          document parses
+          Forward 1:1 to the index read face, which releases the workspaces and kept document parses
+          only the closed session opened
         type: call
         targetComponent: spec_index
-        targetMethod: releaseRoot
-  - name: openedRoots
-    narrative:
-      - stepNumber: 1
-        description: Forward 1:1 to the index read face
-        type: call
-        targetComponent: spec_index
-        targetMethod: openedRoots
+        targetMethod: releaseSession
 lint:
   allow:
     - code: UNNARRATED_COMPLEXITY
@@ -420,4 +413,4 @@ lint:
           keyOf; no collaborator component is called
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-25T20:45:19.368Z'
+updatedAt: '2026-12-25T21:04:39.357Z'

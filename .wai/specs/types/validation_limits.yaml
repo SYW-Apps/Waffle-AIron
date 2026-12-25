@@ -4,8 +4,9 @@ name: ValidationLimits
 description: >-
   How a process runs its validation threads. The default is today's: one thread, kept alive for the
   life of the process, with Node's default heap. The shared MCP wairon hands its own: two threads,
-  each ended after 5 minutes without a job, each with its own heap limit of half the process's (2048
-  to 4096 MB), so the process and its threads together stay within about twice the process's limit.
+  each ended after 5 minutes without a job, each with its own heap limit of half the heap limit the
+  process actually runs under (v8.getHeapStatistics().heap_size_limit, never the limit asked), at
+  least 2048 and at most 4096 MB.
 status: complete
 subsystem: sdd_validator
 fields:
@@ -24,10 +25,10 @@ fields:
     description: >-
       The old-generation heap limit of each thread, in megabytes (the worker's
       resourceLimits.maxOldGenerationSizeMb); none: Node's default. The shared MCP wairon sets half
-      its own limit
+      the heap limit its process actually runs under, at least 2048 and at most 4096
     optional: false
 methods: []
 sourcePath: src/core/validation-gate-runner.ts
 symbol: ValidationLimits
 createdAt: '2026-12-25T20:03:45.620Z'
-updatedAt: '2026-12-25T20:23:45.604Z'
+updatedAt: '2026-12-25T21:06:44.051Z'

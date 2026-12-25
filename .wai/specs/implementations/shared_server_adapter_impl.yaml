@@ -75,13 +75,16 @@ methods:
         description: Safe to start in?
         type: branch
         condition: the run folder is this user's alone
-        onFalseStep: 17
+        onFalseStep: 18
       - stepNumber: 3
-        description: 'Settle the start lock: take it, or find who holds it'
+        label: lock
+        description: >-
+          Take the start lock or wait on its holder, going round again when the lock is abandoned or
+          its holder dies before the endpoint accepts
         type: loop
-        condition: this relay holds no start lock and the lock it found is abandoned
+        condition: no answer is settled yet
         loopKind: while
-        endStep: 10
+        endStep: 15
       - stepNumber: 4
         title: Only one relay starts the shared wairon
         description: >-
@@ -98,7 +101,7 @@ methods:
       - stepNumber: 6
         description: 'The lock is this relay''s: go and start the shared wairon'
         type: jump
-        toStep: 11
+        toStep: 12
       - stepNumber: 7
         label: holder
         description: 'Another relay holds it: read the process id and the attempt id it recorded'
@@ -113,26 +116,23 @@ methods:
       - stepNumber: 9
         description: >-
           Is the lock abandoned: older than startBound plus 5 s (age is the authority), or held by a
-          process that is no longer alive (process.kill(pid, 0) fails), which may end the wait
-          sooner?
+          process that is no longer alive (process.kill(pid, 0) fails)?
         type: branch
         condition: the lock is abandoned
-        onFalseStep: 11
+        onFalseStep: 14
         settings:
           - startBound
       - stepNumber: 10
-        label: retry
-        description: 'Take the abandoned lock over: remove it, and try again'
+        description: 'Take the abandoned lock over: remove it'
         type: call
         targetComponent: files_adapter
         targetMethod: removeFileIfPresent
       - stepNumber: 11
-        label: settled
-        description: Does this relay hold the lock?
-        type: branch
-        condition: this relay created the lock file
-        onFalseStep: 14
+        description: Go round again, to take the lock
+        type: jump
+        toStep: 15
       - stepNumber: 12
+        label: owned
         description: >-
           Remove this endpoint's start-failure file of an earlier attempt, so the wait reads only
           this attempt's
@@ -144,9 +144,10 @@ methods:
           Start this same build detached with the hidden `wairon mcp shared` command and no V8 flag
           on its command line, its environment this process's plus NODE_OPTIONS extended with
           --max-old-space-size=<n> (a quarter of the machine's memory, at least 4096 and at most
-          8192 MB), WAIRON_SHARED_HEAP_MB=<n> and WAIRON_SHARED_ATTEMPT=<this attempt's id>, alike
-          for the node build and the packaged build, so it outlives this relay and computes the same
-          endpoint; it makes the run folder its working folder itself
+          8192 MB), WAIRON_SHARED_HEAP_MB=<n> and WAIRON_SHARED_ATTEMPT=<this attempt's id>, so it
+          outlives this relay and computes the same endpoint; it makes the run folder its working
+          folder itself. The packaged executable ignores NODE_OPTIONS and runs at V8's default heap
+          limit (a known limit)
         type: call
         targetComponent: process_adapter
         targetMethod: startChecked
@@ -155,24 +156,30 @@ methods:
         description: >-
           Wait, up to startBound, for the endpoint to accept a connection, trying it at short
           intervals, under the attempt id of the lock (this relay's own, or the holder's): when the
-          endpoint's start-failure file names that attempt, end the wait at once with its reason,
-          never deleting the file (a file of another attempt is ignored); when a holder's process is
-          no longer alive, end it at once too, saying so
+          endpoint accepts, the answer is settled as none; when the endpoint's start-failure file
+          names that attempt, it is settled with its reason, the file never deleted (a file of
+          another attempt is ignored); when this relay's own starter ended, or the bound passed, it
+          is settled saying so. When a holder's process is no longer alive, the wait ends unsettled,
+          so the relay goes round again and takes the lock over
         type: local
         settings:
           - startBound
       - stepNumber: 15
+        label: next
+        description: Go round again while no answer is settled
+        type: local
+      - stepNumber: 16
         description: Release the lock when this relay holds it, whatever the wait answered
         type: call
         targetComponent: files_adapter
         targetMethod: removeFileIfPresent
-      - stepNumber: 16
+      - stepNumber: 17
         description: >-
-          Answer none when the endpoint accepted, else the failure the attempt recorded, that the
-          starter ended, or that the bound passed
+          Answer the settled answer: none when the endpoint accepted, else the failure the attempt
+          recorded, that the starter ended, or that the bound passed
         type: return
         outcome: none, or why not
-      - stepNumber: 17
+      - stepNumber: 18
         label: unsafe
         description: Answer that the run folder is not this user's alone, starting nothing
         type: return
@@ -188,7 +195,7 @@ methods:
         description: Safe to use?
         type: branch
         condition: the run folder is this user's alone
-        onFalseStep: 16
+        onFalseStep: 20
       - stepNumber: 3
         description: Connect to the endpoint's address
         type: local
@@ -196,66 +203,94 @@ methods:
         description: Did anything accept the connection?
         type: branch
         condition: the connection is open
-        onFalseStep: 15
+        onFalseStep: 19
       - stepNumber: 5
-        description: Read the connection token from the run folder
-        type: call
-        targetComponent: files_adapter
-        targetMethod: readText
-      - stepNumber: 6
         description: Send a fresh random nonce (the challenge verb) and read the endpoint's answer
         type: local
-      - stepNumber: 7
+      - stepNumber: 6
         description: Did the endpoint answer before the connection closed?
         type: branch
         condition: a challenge was read
-        onFalseStep: 15
+        onFalseStep: 19
+      - stepNumber: 7
+        title: The token is read only after the answer
+        description: >-
+          Only now look for the connection token file: the shared wairon answers a challenge only
+          once its token is written
+        type: call
+        targetComponent: files_adapter
+        targetMethod: statOrNull
       - stepNumber: 8
+        description: Is the token file there?
+        type: branch
+        condition: the token file exists
+        onFalseStep: 19
+      - stepNumber: 9
+        description: Read the connection token
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 10
         description: >-
           Is the endpoint's proof the HMAC-SHA256 of the token over that nonce (compared in constant
           time)?
         type: branch
         condition: the proof is right
-        onFalseStep: 14
-      - stepNumber: 9
+        onFalseStep: 16
+      - stepNumber: 11
         description: >-
           Prove this relay: the HMAC of the token over the endpoint's nonce, sent with the hello
           (the openSession verb); read the admission
         type: local
-      - stepNumber: 10
+      - stepNumber: 12
         description: >-
           Was the admission read before the connection closed (a shared wairon ending at that moment
           closes it)?
         type: branch
         condition: an admission was read
-        onFalseStep: 15
-      - stepNumber: 11
+        onFalseStep: 19
+      - stepNumber: 13
         description: Admitted?
         type: branch
         condition: the admission is accepted
-        onFalseStep: 13
-      - stepNumber: 12
+        onFalseStep: 15
+      - stepNumber: 14
         description: Answer admitted, with the admission and the connection
         type: return
         outcome: admitted
-      - stepNumber: 13
+      - stepNumber: 15
         label: refused
         description: Close the connection; answer refused with the shared wairon's reason
         type: return
         outcome: refused
-      - stepNumber: 14
-        label: impostor
-        description: Close the connection, having sent nothing but the nonce; answer impostor
+      - stepNumber: 16
+        label: proofFailed
+        description: >-
+          Close the connection, having sent nothing but the nonce. Did an earlier connect of this
+          session already answer unproven?
+        type: branch
+        condition: afterFailedProof
+        onFalseStep: 18
+      - stepNumber: 17
+        description: 'A proof failing again after a retry: answer impostor'
         type: return
         outcome: impostor
-      - stepNumber: 15
+      - stepNumber: 18
+        label: unproven
+        description: >-
+          A first failed proof: the token file may be a crashed shared wairon's, older than the
+          answering one's start, or replaced by a new one between the answer and the read. Answer
+          unproven, for the relay to retry
+        type: return
+        outcome: unproven
+      - stepNumber: 19
         label: unreachable
         description: >-
-          Close what is left of the connection; answer unreachable: nothing accepted it, or it
-          closed before the admission was read
+          Close what is left of the connection; answer unreachable: nothing accepted it, it closed
+          before the challenge or the admission was read, or the token file is not there
         type: return
         outcome: unreachable
-      - stepNumber: 16
+      - stepNumber: 20
         label: unsafe
         description: Answer refused, naming the run folder's permissions or owner; nothing was sent
         type: return
@@ -444,4 +479,4 @@ methods:
         outcome: right or wrong
 status: complete
 createdAt: '2026-12-25T19:32:17.654Z'
-updatedAt: '2026-12-25T20:38:46.511Z'
+updatedAt: '2026-12-25T21:09:06.110Z'

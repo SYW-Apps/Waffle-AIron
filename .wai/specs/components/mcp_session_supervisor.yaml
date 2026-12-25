@@ -7,12 +7,13 @@ description: >-
   the process's lifetime and memory: it takes the endpoint, removes the deny-listed variables from
   its environment, makes its run folder its working folder, sends stderr to the log of this start,
   hands the validator its limits (two threads, ended when idle, each with its own heap limit of half
-  the process's), listens and then writes the connection token, proves itself to each relay and
-  admits only relays that prove they know the token, releases a root's caches once no session has
-  been bound to it for the grace period, and ends the process after it has had no session for the
-  idle period. A shared wairon that runs out of memory ends; its relays see the connection drop and
-  start a new one. Owns the live sessions (live handles, no domain state), the token it issued, the
-  log file of its start, the roots it has seen bound and its timers; holds no persistence.
+  the heap limit the process actually runs under), listens and then writes the connection token,
+  proves itself to each relay and admits only relays that prove they know the token, releases what a
+  closed session opened (and no other session did) once its grace period ran out, and ends the
+  process after it has had no session for the idle period. A shared wairon that runs out of memory
+  ends; its relays see the connection drop and start a new one. Owns the live sessions (live
+  handles, no domain state), the token it issued, the log file of its start and its timers; holds no
+  persistence.
 subsystem: sdd_mcp
 componentType: Supervisor
 owns: []
@@ -34,8 +35,8 @@ settings:
     default: 2m
     check: at least 1s
     description: >-
-      How long the shared wairon keeps a root's caches after the last session bound to it closed, so
-      a session that reconnects or reopens soon finds them warm; tests set a short one
+      How long the shared wairon keeps what a closed session opened, so a session that reconnects (a
+      relay replays its session id) or reopens soon finds it warm; tests set a short one
 status: complete
 createdAt: '2026-12-25T19:30:58.098Z'
-updatedAt: '2026-12-25T20:23:54.125Z'
+updatedAt: '2026-12-25T21:06:41.730Z'
