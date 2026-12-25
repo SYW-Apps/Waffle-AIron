@@ -18,7 +18,7 @@ import { runGenerate } from '../commands/generate.js';
 import { runLock as lockTree, assertAgentMayLock, refreshInputs, checkApproval, holdsNoDesign, treeVerdict, assertDevBranch, NOTHING_TO_APPROVE } from '../commands/lock.js';
 import type { LockOptions, LockCheckOptions, InputsRefresh } from '../commands/lock.js';
 import { runValidate, validateAsComplete, computeApprovalId } from '../commands/validate.js';
-import { designOnly, shortIdentity } from '../models/lock.js';
+import { designOnly, lockRatified, renderLockRun, shortIdentity } from '../models/lock.js';
 import { assertProjectInitialized, AI_PATHS } from '../config/paths.js';
 import { pathExists, readFileOrNull, writeFile, getProjectRoot, getProjectRootOverride, resolveProjectBinding, runWithProjectRoot } from '../utils/fs.js';
 import { effectiveProjectId } from '../models/project.js';
@@ -133,7 +133,15 @@ async function runLock(options: LockOptions): Promise<void> {
 
   // Step 15: run by an agent, refused before anything is written unless the approval the settings ask
   // for exists or the record on file already certifies the captured identity.
-  if (options.via !== undefined) assertAgentMayLock(options.via, captured, options.session);
+  if (options.via !== undefined) {
+    try {
+      assertAgentMayLock(options.via, captured, options.session);
+    } catch (refusal) {
+      // The refusal's kind travels with the run, so sdd_lock never guesses it.
+      process.stdout.write(renderLockRun({ route: 'local', refusal: 'not_approved' }));
+      throw refusal;
+    }
+  }
 
   // Step 16: refresh the owed build inputs before the design is judged, so the gate
   // validates against the inputs being recorded. A refused pin never stops the
@@ -226,16 +234,13 @@ async function runLock(options: LockOptions): Promise<void> {
 // guidance to `wairon remote pull` rather than silently doing nothing.
 // ---------------------------------------------------------------------------
 
-/** The routing line an agent's lock run prints before it acts (parsed by sdd_lock). */
-const LOCK_ROUTE_LINE = 'wairon:lock-route';
-
 /** cli_runner.runLock — hosted when attached, else the local approval. */
 export async function lockCommand(options: { yes?: boolean; all?: boolean; via?: string; session?: string; state?: string }): Promise<void> {
   const target = resolveTarget(getProjectRoot(), {});
   // Step 1: an agent's run (--via, sdd_lock) says where it goes, as one machine line, before it acts:
   // sdd_lock judges the run by where it went, never by a rule of its own.
   if (options.via !== undefined) {
-    process.stdout.write(target ? `${LOCK_ROUTE_LINE} hosted project=${target.projectId} url=${target.url}\n` : `${LOCK_ROUTE_LINE} local\n`);
+    process.stdout.write(renderLockRun(target ? { route: 'hosted', project: target.projectId, url: target.url } : { route: 'local' }));
   }
   if (target) {
     if (options.state !== undefined) {
@@ -250,7 +255,16 @@ export async function lockCommand(options: { yes?: boolean; all?: boolean; via?:
     }
     // Step 5: an agent's lock (--via) is the agent's on the instance too, never the human's whose credential this checkout holds.
     const outcome = await lockAttached(target, options.via);
-    logger.success(`Hosted lock of "${target.projectId}" on ${target.url}: ${outcome}`);
+    logger.success(`Hosted lock of "${target.projectId}" on ${target.url}: ${outcome.text}`);
+    // Step 6: an agent's run says what the instance recorded, from the instance's own answer.
+    if (options.via !== undefined && outcome.lock) {
+      const record = outcome.lock;
+      process.stdout.write(renderLockRun({
+        route: 'hosted', project: target.projectId, url: target.url,
+        certified: `${record.stateId.algorithm}:${record.stateId.digest}`,
+        approver: record.lockedBy, ratified: lockRatified(record), kept: outcome.kept === true,
+      }));
+    }
     return;
   }
   await runLock({ yes: options.yes, all: options.all, via: options.via, session: options.session, ...(options.state !== undefined ? { state: options.state } : {}) });

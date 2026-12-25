@@ -696,20 +696,23 @@ approved and who ran it:
   agent's run keeps it as it is (outcome `current`), even while the settings
   would now ask for more, and still refreshes the owed build inputs.
 
-Run by an agent (`--via`, which `sdd_lock` passes), the lock prints where it goes
-as one line before it acts (`wairon:lock-route local`, or `wairon:lock-route
-hosted project=<id> url=<url>`), and locally it refuses before anything is written
-(the inputs refresh included) when the approval its settings ask for is missing
-and no record certifies the design. `sdd_lock` answers what that run did as its
-`outcome`, judged from the run itself, never re-decided:
+Run by an agent (`--via`, which `sdd_lock` passes), the lock reports itself as
+machine lines on stdout, one `wairon:lock-run <json>` line per report: where it
+goes, before it acts (`{"route":"local"}`, or `{"route":"hosted","project":…,"url":…}`);
+`{"refusal":"not_approved"}` when it refused an agent's lock the approval
+settings do not allow — locally that happens before anything is written, the
+inputs refresh included, unless a record already certifies the design; and,
+routed, what the instance recorded (`certified`, `approver`, `ratified`,
+`kept`), from the instance's own answer. `sdd_lock` answers what that run did
+as its `outcome`, judged from those reports and the disk, never re-decided:
 
 | Outcome | When | Commit |
 | --- | --- | --- |
 | `written` | the run stayed local and wrote `.wai/lock.json` | `.wai/lock.json` (and `.wai/inputs.lock.yaml` when `inputsRefreshed`) |
 | `current` | the run stayed local and left the record as it was: it already certified the design | nothing, unless `inputsRefreshed`: then `.wai/inputs.lock.yaml` |
-| `hosted` | the run routed to the hosted project (a binding or `WAIRON_REMOTE_URL` and `WAIRON_REMOTE_PROJECT`, with a credential for that instance) and the instance locked it as this agent's | nothing here: the instance holds the record |
+| `hosted` | the run routed to the hosted project (a binding or `WAIRON_REMOTE_URL` and `WAIRON_REMOTE_PROJECT`, with a credential for that instance) and the instance locked it as this agent's; `approver`, `ratified`, `certified` and `kept` are the instance's, and `matchesLocal` says whether it certified this checkout's tree as it stands | nothing here: the instance holds the record |
 | `nothing_to_approve` | the tree holds the L0 and nothing below it | nothing |
-| `not_approved` | the run stayed local and refused before writing anything; `missing` names what to supply | nothing |
+| `not_approved` | the run said it refused an agent's lock the settings do not allow, before writing anything; `missing` names what to supply | nothing |
 | `refused` | any other refusal, local or the instance's, with its output | nothing |
 
 `locked` is true for `written`, `current` and `hosted`, false for the rest.

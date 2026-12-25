@@ -32,7 +32,7 @@ fields:
     optional: true
   - name: lock
     type: LockRecord
-    description: The lock record, present when a project:lock completed.
+    description: 'The lock record, present when a project:lock completed: the one written, or the one kept'
     optional: true
   - name: creation
     type: GovernedProjectCreation
@@ -47,7 +47,13 @@ fields:
       A project:clone executed in this call only: the new record, the plan applied and the packs the
       policy installed. Absent for a pending approval and for every other action.
     optional: true
+  - name: kept
+    type: bool
+    description: >-
+      A project:lock that kept the record on file: it already certified the design, standing as its
+      own approval, or an agent would have lowered a ratified record (nothing was written)
+    optional: true
 methods: []
 sourcePath: src/server/types.ts
 createdAt: '2026-07-16T00:08:34.090Z'
-updatedAt: '2026-12-14T07:29:15.159Z'
+updatedAt: '2026-12-25T05:32:37.796Z'

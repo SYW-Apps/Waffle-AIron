@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   agentApproves, agentReviewLine, diffSummary, diffWords, formatValue, reviewPrompt, bannerState, barState, baselineLine, branchChipText, changeCount, changeMarks, designApproved, groupMoved, isUnratified, levelLabel,
-  approveBody, reviewStateMoved, lockDialogState, canvasRefs, lockBody, markedSpecs, memberName, membersToLock, memberReason, memberReviewOffer, movedKind, offersLockInPlace, parseMoved, refComponent, refEdge, refMethod, refStep, reviewMoved, reviewQuery, reviewableMembers,
+  approveBody, reviewStateMoved, lockDialogState, adoptedIdentity, canvasRefs, lockBody, markedSpecs, memberName, membersToLock, memberReason, memberReviewOffer, movedKind, offersLockInPlace, parseMoved, refComponent, refEdge, refMethod, refStep, reviewMoved, reviewQuery, reviewableMembers,
   fieldChangeRow, fieldChangesOf, missingLine, offersApprove, settingsBody, specRoute, subsystemOfRoute, subsystemOfSpec, toggled,
   projectActionsFor, type DevApprovalData, type ScopeNode,
 } from '../../web/src/views/devCockpitLogic.js';
@@ -325,6 +325,10 @@ describe('the lock dialog is bound to what it shows (R2.1)', () => {
     expect(lockDialogState('sha256:a', 'sha256:c', false, false)).toEqual({ canConfirm: false, moved: true });
     // Only the human's Show the new design adopts the live identity as the one shown; then Confirm sends it.
     expect(lockDialogState('sha256:c', 'sha256:c', false, false)).toEqual({ canConfirm: true, moved: false });
+    // The click adopts the live identity only when the new findings were read; a failed read keeps the old one, Confirm off.
+    expect(adoptedIdentity('sha256:a', 'sha256:c', true)).toBe('sha256:c');
+    expect(adoptedIdentity('sha256:a', 'sha256:c', false)).toBe('sha256:a');
+    expect(lockDialogState(adoptedIdentity('sha256:a', 'sha256:c', false), 'sha256:c', false, false).canConfirm).toBe(false);
     // No identity yet, or a lock already running: no Confirm.
     expect(lockDialogState(undefined, undefined, false, false).canConfirm).toBe(false);
     expect(lockDialogState('sha256:a', 'sha256:a', false, true).canConfirm).toBe(false);

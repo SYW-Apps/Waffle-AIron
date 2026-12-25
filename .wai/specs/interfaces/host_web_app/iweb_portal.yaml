@@ -1666,8 +1666,10 @@ methods:
       snapshot. When the page's identity moves while the dialog is open, Confirm is disabled and
       stays disabled — nothing re-arms it on its own: the dialog says that the design changed and
       offers one explicit action (Show the new design) that reads the new findings and adopts the
-      new identity; only after the human's click does Confirm lock, and then the new design. On
-      REVIEW_STATE_MOVED the dialog says nothing was locked and offers the same action.
+      new identity only once they were read; a failed read keeps the old snapshot, says why, and
+      leaves Confirm off. Only after the human's click and a successful read does Confirm lock, and
+      then the new design. On REVIEW_STATE_MOVED the dialog says nothing was locked and offers the
+      same action.
     signature: >-
       runDevCommand(sessionId: string, command: string, member?: string, expectedStateId?: string):
       async DevCommandResult
@@ -2240,4 +2242,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-11T11:33:26.673Z'
-updatedAt: '2026-12-25T02:45:13.549Z'
+updatedAt: '2026-12-25T05:33:22.679Z'

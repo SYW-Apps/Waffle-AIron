@@ -348,14 +348,14 @@ describe('approval tools', () => {
       portal.configureApproval('project', { agentReview: true });
       let ran = false;
       // The run keeps the record (it stands as its own approval) and still refreshes the owed inputs.
-      const result = lockDesign('review-test', 'sess-1', () => { ran = true; return 'wairon:lock-route local\nLock record unchanged\n'; });
+      const result = lockDesign('review-test', 'sess-1', () => { ran = true; return 'wairon:lock-run {"route":"local"}\nLock record unchanged\n'; });
       const answer = dataOf<{ locked: boolean; outcome: string; ratified: boolean; inputsRefreshed: boolean }>(result);
       expect(ran).toBe(true);
       expect(answer).toMatchObject({ locked: true, outcome: 'current', ratified: true, inputsRefreshed: false });
       expect(textOf(result)).toContain('nothing to commit');
-      expect(textOf(result)).not.toContain('wairon:lock-route');
+      expect(textOf(result)).not.toContain('wairon:lock-run');
       // A run that refreshed owed inputs says to commit them, even beside current.
-      const refreshed = lockDesign('review-test', 'sess-1', () => { fs.writeFileSync(path.join(root, '.wai', 'inputs.lock.yaml'), 'packs: {}\n'); return 'wairon:lock-route local\n'; });
+      const refreshed = lockDesign('review-test', 'sess-1', () => { fs.writeFileSync(path.join(root, '.wai', 'inputs.lock.yaml'), 'packs: {}\n'); return 'wairon:lock-run {"route":"local"}\n'; });
       expect(dataOf<{ outcome: string; inputsRefreshed: boolean }>(refreshed)).toMatchObject({ outcome: 'current', inputsRefreshed: true });
       expect(textOf(refreshed)).toContain('commit .wai/inputs.lock.yaml');
     });
@@ -365,16 +365,46 @@ describe('approval tools', () => {
       fs.writeFileSync(path.join(root, '.wai', 'remote.json'), JSON.stringify({ url: 'https://wairon.example.test', projectId: 'demo' }));
       const seen: string[][] = [];
       // No local approval exists: the instance judges, so the lock runs.
-      const locked = lockDesign('review-test', 'sess-1', (_c, args) => { seen.push([...args]); return 'wairon:lock-route hosted project=demo url=https://wairon.example.test\nHosted lock of "demo" on https://wairon.example.test: completed: Locked project "demo"\n'; });
+      const locked = lockDesign('review-test', 'sess-1', (_c, args) => { seen.push([...args]); return 'wairon:lock-run {"route":"hosted","project":"demo","url":"https://wairon.example.test"}\nHosted lock of "demo" on https://wairon.example.test: completed: Locked project "demo"\nwairon:lock-run {"route":"hosted","project":"demo","url":"https://wairon.example.test","certified":"sha256:aa","approver":{"id":"claude-code","source":"agent"},"ratified":false,"kept":false}\n'; });
       expect(seen).toHaveLength(1);
       expect(dataOf<{ locked: boolean; outcome: string }>(locked)).toMatchObject({ locked: true, outcome: 'hosted' });
       expect(textOf(locked)).toContain('Locked on the hosted project');
       expect(textOf(locked)).not.toContain('Commit .wai/lock.json');
-      const refused = lockDesign('review-test', 'sess-1', () => { throw Object.assign(new Error('exit 1'), { stdout: 'wairon:lock-route hosted project=demo url=https://wairon.example.test\n', stderr: 'not approved for the lock\n' }); });
+      const refused = lockDesign('review-test', 'sess-1', () => { throw Object.assign(new Error('exit 1'), { stdout: 'wairon:lock-run {"route":"hosted","project":"demo","url":"https://wairon.example.test"}\n', stderr: 'not approved for the lock\n' }); });
       expect(dataOf<{ locked: boolean; outcome: string; output: string }>(refused)).toMatchObject({ locked: false, outcome: 'refused', output: 'not approved for the lock' });
       // The same binding, but the run says it stayed local (no credential for the instance): judged as local, never hosted.
-      const local = lockDesign('review-test', 'sess-1', () => { throw Object.assign(new Error('exit 1'), { stdout: 'wairon:lock-route local\n', stderr: 'the design is not approved for an agent\'s lock\n' }); });
+      const local = lockDesign('review-test', 'sess-1', () => { throw Object.assign(new Error('exit 1'), { stdout: 'wairon:lock-run {"route":"local"}\nwairon:lock-run {"route":"local","refusal":"not_approved"}\n', stderr: 'the design is not approved for an agent\'s lock\n' }); });
       expect(dataOf<{ outcome: string; missing: string[] }>(local).outcome).toBe('not_approved');
+    });
+
+    it('takes every field of a hosted answer from the instance, and says whether it certified this tree (R3.4)', () => {
+      root = project();
+      portal.approveDesign(identity());
+      const report = (certified: string): string => [
+        'wairon:lock-run {"route":"hosted","project":"demo","url":"https://wairon.example.test"}',
+        'Hosted lock of "demo": completed',
+        `wairon:lock-run ${JSON.stringify({ route: 'hosted', project: 'demo', url: 'https://wairon.example.test', certified, approver: { id: 'robbe', source: 'hosted' }, ratified: true, kept: false })}`,
+        '',
+      ].join('\n');
+      const same = dataOf<Record<string, unknown>>(lockDesign('review-test', 'sess-1', () => report(identity())));
+      expect(same).toMatchObject({ locked: true, outcome: 'hosted', approver: { id: 'robbe', source: 'hosted' }, ratified: true, certified: identity(), matchesLocal: true, kept: false });
+      const other = lockDesign('review-test', 'sess-1', () => report('sha256+design+policy:' + 'f'.repeat(64)));
+      expect(dataOf<{ matchesLocal: boolean }>(other).matchesLocal).toBe(false);
+      expect(textOf(other)).toContain('NOT the design of this checkout');
+    });
+
+    it('answers not_approved only when the run reported that refusal; any other local refusal stays refused (R4.6)', () => {
+      root = project();
+      // Not approved here, but the run refused for another reason (a stage branch): refused, with its output.
+      const stage = lockDesign('review-test', 'sess-1', () => { throw Object.assign(new Error('exit 1'), { stdout: 'wairon:lock-run {"route":"local"}\n', stderr: 'Locking happens only in dev\n' }); });
+      fs.writeFileSync(path.join(root, '.wai', 'remote.json'), JSON.stringify({ url: 'https://wairon.example.test', projectId: 'demo' }));
+      const stage2 = lockDesign('review-test', 'sess-1', () => { throw Object.assign(new Error('exit 1'), { stdout: 'wairon:lock-run {"route":"local"}\n', stderr: 'Locking happens only in dev\n' }); });
+      expect(dataOf<{ outcome: string; output: string }>(stage2)).toMatchObject({ outcome: 'refused', output: 'Locking happens only in dev' });
+      // The run's own not_approved report: not_approved, what is missing named.
+      const refusal = lockDesign('review-test', 'sess-1', () => { throw Object.assign(new Error('exit 1'), { stdout: 'wairon:lock-run {"route":"local"}\nwairon:lock-run {"route":"local","refusal":"not_approved"}\n', stderr: 'not approved\n' }); });
+      expect(dataOf<{ outcome: string; missing: string[] }>(refusal).outcome).toBe('not_approved');
+      expect(dataOf<{ missing: string[] }>(refusal).missing.length).toBeGreaterThan(0);
+      expect(stage).toBeDefined();
     });
 
     it('answers refused when the run ends normally but no record certifies the design as it stands', () => {

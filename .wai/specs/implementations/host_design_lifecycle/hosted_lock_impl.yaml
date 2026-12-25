@@ -140,19 +140,28 @@ methods:
         targetComponent: host_core_adapter
         targetMethod: lockReadiness
       - stepNumber: 5
-        description: Is the design approved as the settings require?
-        type: branch
-        condition: the readiness is not ready
-        onTrueStep: 6
-        onFalseStep: 8
+        description: >-
+          Read the record on file at the project's root: whether it certifies exactly the captured
+          identity
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: approvalRecord
       - stepNumber: 6
+        description: >-
+          Is the design approved as the settings require? Not approved, a record certifying the
+          captured identity stands as its own approval: answer it to keep, its approver carried
+        type: branch
+        condition: the readiness is not ready and no record on file certifies the captured identity
+        onTrueStep: 7
+        onFalseStep: 9
+      - stepNumber: 7
         description: >-
           Write each missing piece the readiness lists in its hosted form, through the mapping the
           hosted status and readiness use too (the project's review page, an approver's own lock)
         type: call
         targetComponent: host_core_adapter
         targetMethod: hostedRoutes
-      - stepNumber: 7
+      - stepNumber: 8
         description: >-
           Refuse, executing nothing and writing no record: the error names each missing piece the
           readiness lists with how to supply it (for example: a review approval is needed: an
@@ -161,14 +170,17 @@ methods:
           gate blocks: fix it and re-review, or an approver ignores it on the review page)
         type: throw
         error: 'the design is not approved for the lock: <each missing piece of the readiness>'
-      - stepNumber: 8
-        description: >-
-          Name the approver the lock record carries: the human whose approval of this identity the
-          readiness found (readiness.approval.reviewer, source hosted) under approver human; under
-          approver agent, the agent's own label with source agent (the lock then reads unratified)
-        type: local
       - stepNumber: 9
-        description: Answer the captured identity and that approver
+        description: >-
+          Name the approver the lock record carries: a human's approval of exactly this identity
+          names that human (readiness.approval.reviewer, source hosted), whatever the approver
+          setting; else, under approver agent, the agent's own label with source agent (the lock
+          then reads unratified). An agent never lowers a ratified record: when the record on file
+          certifies this identity, is ratified and this approver would not be, answer it to keep
+          instead
+        type: local
+      - stepNumber: 10
+        description: Answer the captured identity and that approver, or the record to keep
         type: return
         outcome: HostedLockApproval
   - name: certify
@@ -413,4 +425,4 @@ methods:
         error: the failure certify raised
 status: complete
 createdAt: '2026-11-20T00:38:27.765Z'
-updatedAt: '2026-12-24T19:46:02.233Z'
+updatedAt: '2026-12-25T05:32:42.139Z'

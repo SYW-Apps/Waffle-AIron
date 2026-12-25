@@ -28,19 +28,21 @@ values:
       is no design to lock, and no record exists or was written
   - name: not_approved
     description: >-
-      The approval settings are not satisfied for the design as it stands and no record certifies
-      it: the run stayed local and refused before writing anything (no record, no inputs refresh),
+      The run reported that it refused an agent's lock the approval settings do not allow (its
+      LockRunReport refusal not_approved), before writing anything (no record, no inputs refresh);
       or, with no hosted route possible at all (no binding, no WAIRON_REMOTE pair, a tree of its
-      own), was not run; what is missing is named
+      own), the run was not run. What is missing is named
   - name: hosted
     description: >-
-      The run said it routed to a hosted project (the checkout's binding or WAIRON_REMOTE_URL and
-      WAIRON_REMOTE_PROJECT, with a credential for that instance) and the instance locked it as this
-      agent's lock: the record is the instance's, nothing to commit here
+      The run reported that it routed to a hosted project (the checkout's binding or
+      WAIRON_REMOTE_URL and WAIRON_REMOTE_PROJECT, with a credential for that instance) and that the
+      instance locked it as this agent's: approver, ratified, the identity certified and whether the
+      record was kept are the instance's own answer, and matchesLocal says whether that identity is
+      the design of this checkout's tree. The record is the instance's, nothing to commit here
   - name: refused
     description: >-
       Any other refusal — local (design errors, a design that moved after its approval, a member
       unapproved) or the instance's for a routed run — or a run that ended without a record
       certifying the design as it stands: nothing was recorded
 createdAt: '2026-12-24T19:17:42.101Z'
-updatedAt: '2026-12-25T03:06:42.786Z'
+updatedAt: '2026-12-25T05:34:04.522Z'

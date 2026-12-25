@@ -1,0 +1,25 @@
+kind: value-object
+id: remote_lock_answer
+name: RemoteLockAnswer
+description: >-
+  What a hosted lock answered: its text as the CLI prints it, the record the instance holds now, and
+  whether it kept the one it already held.
+status: draft
+subsystem: sdd_cli
+fields:
+  - name: text
+    type: string
+    description: 'The instance''s outcome as one line: its status and summary'
+    optional: false
+  - name: lock
+    type: LockRecord
+    description: 'The record the instance holds now: the one it wrote, or the one it kept'
+    optional: true
+  - name: kept
+    type: bool
+    description: 'The instance kept the record it already held: it certified the design (nothing was written)'
+    optional: true
+methods: []
+sourcePath: src/commands/adapters/remote.ts
+createdAt: '2026-12-25T05:28:28.781Z'
+updatedAt: '2026-12-25T05:28:29.950Z'

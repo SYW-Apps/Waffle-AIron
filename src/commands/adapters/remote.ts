@@ -1,4 +1,5 @@
 import { http } from '../../io/index.js';
+import type { LockRecord } from '../../core/lockfile.js';
 import { WaironError } from '../../utils/errors.js';
 import type { TreeExportResult, TreeImportResult } from '../../core/treetransfer.js';
 import { CommitFailure } from '../../core/commit-failure.js';
@@ -200,14 +201,26 @@ export async function getRemoteStatus(target: RemoteTarget, subsystem?: string):
  * cli_remote_adapter.lockRemoteProject — sdd_host_lock_project on the bound tree, the human's
  * lock; with an agent, the data plane's sdd_lock carrying its label, an agent's lock.
  */
-export async function lockRemoteProject(target: RemoteTarget, agent?: string): Promise<string> {
+export async function lockRemoteProject(target: RemoteTarget, agent?: string): Promise<RemoteLockAnswer> {
   // Step 1: call the hosted lock. A design not approved on its review page yet is
   // refused, naming what is missing — surfaced verbatim, never reshaped into a success.
   const outcome = (await (agent !== undefined ? callTool(target, 'sdd_lock', { agent }) : callTool(target, 'sdd_host_lock_project', {}))) as
-    | { status?: string; summary?: string }
+    | { status?: string; summary?: string; lock?: LockRecord; kept?: boolean }
     | string;
-  if (typeof outcome === 'string') return outcome;
-  return `${outcome.status ?? 'completed'}: ${outcome.summary ?? 'locked'}`.trim();
+  if (typeof outcome === 'string') return { text: outcome };
+  // The instance's own answer: the record it holds now, and whether it kept the one already on file.
+  return {
+    text: `${outcome.status ?? 'completed'}: ${outcome.summary ?? 'locked'}`.trim(),
+    ...(outcome.lock ? { lock: outcome.lock } : {}),
+    ...(outcome.kept === true ? { kept: true } : {}),
+  };
+}
+
+/** remote_lock_answer — what a hosted lock answered: its text, the record the instance holds now, and whether it kept the one on file. */
+export interface RemoteLockAnswer {
+  text: string;
+  lock?: LockRecord;
+  kept?: boolean;
 }
 
 /** A tool's payload as the text the CLI prints: a string as it is, anything else as indented JSON. */

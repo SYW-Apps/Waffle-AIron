@@ -6,7 +6,7 @@ import type { StateId } from '../core/statehash.js';
 import type { ValidationResult } from '../core/validation.js';
 import type { ProjectConfig } from '../models/project.js';
 import type { ExternalPin } from '../models/specs.js';
-import { designOnly, lockMembers, type ApproverIdentity, type CodeAnalysis, type InputDebt, type ProjectApproval } from '../models/lock.js';
+import { designOnly, lockMembers, lockRatified, type ApproverIdentity, type CodeAnalysis, type InputDebt, type ProjectApproval } from '../models/lock.js';
 import { effectiveProjectId } from '../models/project.js';
 import { existingProjectRoot, projectRepositoryScope } from './projects.js';
 import * as hostCore from './adapters/core.js';
@@ -79,8 +79,10 @@ export interface HostedLockOutcome {
 export interface HostedLockApproval {
   /** The approval identity (`<algorithm>:<digest>`) the readiness was read for: the lock expects exactly this identity. */
   identity: string;
-  /** The human whose approval the review recorded (source hosted) under approver human; the agent's own label (source agent) under approver agent. */
+  /** The human whose approval of exactly this identity the review recorded (source hosted), whatever the approver setting; else, under approver agent, the agent's own label (source agent). */
   approver: ApproverIdentity;
+  /** The record on file already certifies this identity and stays as it is: it stands as its own approval while the settings ask for more, and an agent never lowers a ratified record. */
+  keep?: LockRecord;
 }
 
 /** An approval identity rendered `<algorithm>:<digest>`. */
@@ -239,17 +241,27 @@ export function requireApproval(cfg: HostConfig, projectId: string, session?: st
   const root = boundLifecycleRoot(cfg, projectId);
   // Step 4: the readiness of that identity under those settings.
   const readiness = runWithProjectRoot(root, () => hostCore.lockReadiness(stateId, session, root, settings));
-  // Steps 5-7: not approved as the settings require, each missing piece in its hosted form.
+  // The record on file, when it certifies exactly this identity.
+  const onFile = runWithProjectRoot(root, () => hostCore.approvalRecord(root));
+  const certifying = onFile && renderIdentity(onFile.stateId) === stateId ? onFile : undefined;
+  // Steps 5-7: not approved as the settings require, each missing piece in its hosted form — unless the
+  // record on file already certifies this identity: it then stands as its own approval and is kept.
+  if (!readiness.ready && certifying) return { identity: stateId, approver: certifying.lockedBy, keep: certifying };
   if (!readiness.ready) {
     throw new LockRefusedError(
       `the design is not approved for the lock (approver ${settings.approver}, agent review ${settings.agentReview ? 'on' : 'off'}): `
         + `${readiness.missing.map((m) => (cfg.devMode === true ? m : hostCore.hostedRoutes(m))).join(' ')} Nothing was written.`,
     );
   }
-  // Step 8: the approver the record names.
-  const approver: ApproverIdentity = settings.approver === 'human' && readiness.approval
+  // Step 8: the approver the record names: a human's approval of exactly this design names that human,
+  // whatever the approver setting; else, under approver agent, the agent itself.
+  const approver: ApproverIdentity = readiness.approval
     ? readiness.approval.reviewer
     : { id: agent !== undefined && agent !== '' ? agent : 'agent', source: 'agent' };
+  // An agent never lowers a ratified record of the same design: it is kept.
+  if (certifying && lockRatified(certifying) && !lockRatified({ lockedBy: approver })) {
+    return { identity: stateId, approver: certifying.lockedBy, keep: certifying };
+  }
   // Step 9.
   return { identity: stateId, approver };
 }

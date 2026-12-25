@@ -404,7 +404,7 @@ export function lockProject(
   // A page that showed a review passed the identity it showed: a design that moved since is refused there too.
   hostedLock.assertApprovable(cfg, projectId, typeof expectedStateId === 'string' ? expectedStateId : undefined);
   const via = agent === undefined ? undefined : agentLabelOf(principal, agent);
-  let approval: { identity: string; approver: ApproverIdentity };
+  let approval: { identity: string; approver: ApproverIdentity; keep?: LockRecord };
   if (decide.value === 'yes' && via === undefined && expectedStateId !== null) {
     // Steps 11-13: a human approver's lock is their approval, as a local `wairon lock` is:
     // the design as it stands (the one the page showed, when it passed one), with the caller
@@ -414,8 +414,10 @@ export function lockProject(
     // Step 14: the approval the project's hosted settings ask for, or a refusal naming what is missing.
     approval = hostedLock.requireApproval(cfg, projectId, sessionOf(principal), via);
   }
-  // Step 15: lock the project's own record, expecting the identity approved.
-  const lock = hostedLock.execute(cfg, projectId, approval.approver, approval.identity, via).record;
+  // Step 15: lock the project's own record, expecting the identity approved — unless the record on file
+  // already certifies it and stays: it stands as its own approval, or an agent would lower a ratified one.
+  const kept = approval.keep;
+  const lock = kept ?? hostedLock.execute(cfg, projectId, approval.approver, approval.identity, via).record;
   // Steps 16-19: the design is locked, so no inbox keeps saying it waits; a failure never fails the lock.
   try {
     reviewNotices.settle(cfg.dataDir, projectId);
@@ -426,8 +428,11 @@ export function lockProject(
   const outcome: ProjectActionOutcome = {
     status: 'completed',
     action: 'project:lock',
-    summary: `Locked project "${projectId}" (status: ${lock.status}). ${codeBesideClaim(lock)}.`,
+    summary: kept
+      ? `Kept the lock record of project "${projectId}": it already certifies this design (approver ${describeApprover(lock.lockedBy)}). Nothing was written.`
+      : `Locked project "${projectId}" (status: ${lock.status}). ${codeBesideClaim(lock)}.`,
     lock,
+    ...(kept ? { kept: true } : {}),
   };
   // Steps 21-24.
   tryAppendAudit(

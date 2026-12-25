@@ -1521,21 +1521,14 @@ methods:
         targetMethod: run
       - stepNumber: 6
         description: >-
-          Answer what the run did, judged from the run itself and never re-decided: its routing line
-          says where it went; hosted when it routed and succeeded, refused when it routed and
-          failed; local, by what is on disk afterwards. written (the run wrote .wai/lock.json, which
-          now certifies the design as it stands: commit it); current (the run left the record as it
-          was, because it already certified this design: nothing moved since it was taken, or, while
-          the settings would now ask for more, the record stands as its own approval; owed build
-          inputs are still refreshed, and inputsRefreshed says whether .wai/inputs.lock.yaml changed
-          and must be committed); hosted (the CLI's run said it routed to a hosted project — the
-          checkout's binding or WAIRON_REMOTE_URL and WAIRON_REMOTE_PROJECT with a credential for
-          that instance — and the instance locked it as this agent's: the record is the instance's,
-          nothing to commit here); nothing_to_approve (no design below the L0, no record exists or
-          was written); not_approved (the run stayed local and refused before writing anything
-          because the approval settings are not satisfied and no record certifies the design: what
-          is missing is named); refused (any other refusal, local or the instance's, with its
-          output). locked is true for written, current and hosted, false for the rest
+          Answer what the run did, judged from the run itself and never re-decided, by its
+          LockRunReport lines: hosted when it routed and the instance locked, every field (locked,
+          approver, ratified, the identity certified, whether the record was kept) from the
+          instance's own answer, and whether that identity is the design of this checkout's tree as
+          it stands; refused when it routed and failed; not_approved only when the run reported that
+          refusal kind; otherwise, for a local run, by what is on disk afterwards (written, current,
+          nothing_to_approve, refused), with whether the owed inputs it refreshed changed
+          .wai/inputs.lock.yaml
         type: return
         outcome: the lock's result
     symbol: sdd_lock
@@ -1646,4 +1639,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-25T03:06:48.859Z'
+updatedAt: '2026-12-25T05:28:20.521Z'

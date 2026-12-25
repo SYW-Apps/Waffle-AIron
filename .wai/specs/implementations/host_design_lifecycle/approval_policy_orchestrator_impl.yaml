@@ -13,17 +13,38 @@ methods:
   - name: settings
     narrative:
       - stepNumber: 1
+        description: The local development server, which serves one checkout?
+        type: branch
+        condition: the server is the local development server
+        onFalseStep: 5
+      - stepNumber: 2
+        description: Resolve the project's own root
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 3
+        description: >-
+          Read the project's own approval settings at that root, the ones `wairon approval` and the
+          dev page set
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: approvalSettings
+      - stepNumber: 4
+        description: Return the project's own settings
+        type: return
+        outcome: the checkout's own approval settings
+      - stepNumber: 5
         description: Read the stored policy fresh; an absent file is the empty policy (no default, no override)
         type: call
         targetComponent: approval_policy_store
         targetMethod: load
-      - stepNumber: 2
+      - stepNumber: 6
         description: >-
           Resolve the project's settings from the policy: HostedApprovalPolicy.resolve, per field
           the enforced instance default, else the project's override, else the instance default,
           else the built-in default, each with its level
         type: local
-      - stepNumber: 3
+      - stepNumber: 7
         description: Return the settings in force
         type: return
         outcome: the approval settings in force for the project
@@ -50,14 +71,13 @@ methods:
         type: throw
         error: Forbidden — reading the approval settings requires project:read over the project
       - stepNumber: 5
-        description: Read the stored policy fresh; an absent file is the empty policy
+        description: >-
+          Answer the settings in force as settings answers them (the checkout's own on the local
+          development server)
         type: call
-        targetComponent: approval_policy_store
-        targetMethod: load
+        targetComponent: approval_policy_orchestrator
+        targetMethod: settings
       - stepNumber: 6
-        description: Resolve the project's settings as settings does (HostedApprovalPolicy.resolve)
-        type: local
-      - stepNumber: 7
         description: Return the settings in force
         type: return
         outcome: the approval settings in force for the project
@@ -244,4 +264,4 @@ methods:
         outcome: the instance approval default now stored
 status: complete
 createdAt: '2026-12-03T20:06:52.461Z'
-updatedAt: '2026-12-21T21:24:15.632Z'
+updatedAt: '2026-12-25T05:33:12.421Z'

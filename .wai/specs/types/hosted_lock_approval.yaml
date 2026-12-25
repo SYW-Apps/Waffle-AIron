@@ -15,10 +15,18 @@ fields:
   - name: approver
     type: ApproverIdentity
     description: >-
-      The human whose approval the review recorded (source hosted) under approver human; the agent's
-      own label with source agent under approver agent
+      The approver the lock record names: a human's approval of exactly this identity names that
+      human (source hosted), whatever the approver setting; else, under approver agent, the agent's
+      own label (source agent)
     optional: false
+  - name: keep
+    type: LockRecord
+    description: >-
+      The record on file, when it certifies exactly this identity and stays as it is: it stands as
+      its own approval while the settings are not satisfied, or the lock would replace a ratified
+      record with an agent's unratified one (an agent never lowers a ratified record)
+    optional: true
 methods: []
 sourcePath: src/server/hosted-lock.ts
 createdAt: '2026-12-03T20:17:34.448Z'
-updatedAt: '2026-12-03T20:17:35.207Z'
+updatedAt: '2026-12-25T05:32:40.524Z'

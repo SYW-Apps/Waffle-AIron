@@ -12,6 +12,9 @@ import { approval, approve, configure, family, familyProblem, findings, origin, 
 import { recordAgentReview as recordCoreAgentReview } from '../../src/core/index.js';
 import { devStatus } from '../../src/server/webproject.js';
 import { devCommandsFor } from '../../src/commands/host.js';
+import { settings as hostedSettings } from '../../src/server/approval-policy.js';
+import { lockProject as lifecycleLock, readiness as lifecycleReadiness } from '../../src/server/projectlifecycle.js';
+import { dispatchProjectLifecycleTool } from '../../src/server/request.js';
 import { cloneProject } from '../../src/core/index.js';
 import type { DevCommandResult, DevCommands, DevFamilyCommand } from '../../src/server/dev-commands.js';
 import { runWithProjectRoot } from '../../src/utils/fs.js';
@@ -202,6 +205,29 @@ describe('dev cockpit (sdd_host)', () => {
       expect(() => ruleFindings({ ...cfg, devMode: false }, session, recorded.at, [{ index: 0 }])).toThrow(/not the local development server/);
       expect(() => ruleFindings(cfg, session, recorded.at, [{ index: 0 }], false, 'nope')).toThrow(/no member project of that alias/);
     });
+  });
+
+  describe('the project\'s own approval settings on the dev server (R4.2)', () => {
+    it('sdd_lock and sdd_await_review judge by the settings `wairon approval` sets for the checkout, never the instance default', async () => {
+      configure(cfg, session, 'project', { approver: 'agent', agentReview: true });
+      expect(hostedSettings(cfg, 'local')).toMatchObject({ approver: 'agent', agentReview: true });
+      // The agent's lock (sdd_lock on the dev /mcp) is refused for want of the agent review the project asks for.
+      expect(() => lifecycleLock(cfg, session, 'local', 'claude-code')).toThrow(/agent review|No agent has reviewed/i);
+      expect(fs.existsSync(path.join(root, '.wai', 'lock.json'))).toBe(false);
+      // The wait reads the same settings.
+      const ready = await lifecycleReadiness(cfg, session, 'local');
+      expect(ready.ready).toBe(false);
+      expect(ready.settings).toMatchObject({ approver: 'agent', agentReview: true });
+    });
+
+    it('a timed-out wait answers in the local wording, never the hosted one (R4.9)', async () => {
+      const answer = await dispatchProjectLifecycleTool(cfg, session, 'local', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'sdd_await_review', arguments: { timeoutSeconds: 1 } } });
+      const text = JSON.stringify(answer?.result);
+      expect(text).toContain('dev page');
+      expect(text).toContain('wairon review approve');
+      expect(text).not.toContain("project's review page");
+      expect(text).not.toContain('sdd_host_lock_project');
+    }, 30_000);
   });
 
   describe('approve', () => {

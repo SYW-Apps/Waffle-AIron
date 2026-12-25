@@ -10,7 +10,9 @@ methods:
     description: >-
       The approval settings in force for one hosted project, each with the level it came from: the
       project's override unless the instance default is enforced and states the field, then the
-      instance default, then the built-in default (a human approves, no agent review).
+      instance default, then the built-in default (a human approves, no agent review). On the local
+      development server, which serves one checkout, the settings are that project's own — the ones
+      `wairon approval` and the dev page set for it — never the dev instance's default policy.
       Pre-authorized: its callers (the lifecycle's lock, review and readiness) authorize first;
       nothing here authenticates. Read fresh on every call, so a change holds for the next lock at
       once.
@@ -102,4 +104,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-12-03T20:06:24.387Z'
-updatedAt: '2026-12-21T21:25:06.998Z'
+updatedAt: '2026-12-25T05:33:08.655Z'

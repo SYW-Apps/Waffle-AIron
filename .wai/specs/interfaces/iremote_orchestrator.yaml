@@ -132,8 +132,8 @@ methods:
       Lock the ATTACHED hosted project's tree. The instance refuses until the design is approved on
       the project's review page: that refusal, naming what is missing, is reported as such - never
       as a completed lock.
-    signature: 'lockAttached(target: remote_target, agent?: string): async string'
-    returns: async string
+    signature: 'lockAttached(target: remote_target, agent?: string): async RemoteLockAnswer'
+    returns: async RemoteLockAnswer
     params:
       - name: target
         type: remote_target
@@ -291,4 +291,4 @@ methods:
     signatureFrom: cli_remote_adapter.resetRemoteDev
 status: complete
 createdAt: '2026-08-12T18:31:56.292Z'
-updatedAt: '2026-12-24T22:16:59.751Z'
+updatedAt: '2026-12-25T05:30:37.279Z'
