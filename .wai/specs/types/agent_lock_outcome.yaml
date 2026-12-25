@@ -2,9 +2,9 @@ kind: enum
 id: agent_lock_outcome
 name: AgentLockOutcome
 description: >-
-  What sdd_lock did, told apart so a no-op is never read as a lock: whether the lock wrote a record,
-  found the record already certifying the design, found nothing to approve, was not run for want of
-  an approval, locked the attached hosted project on its instance, or refused.
+  What sdd_lock did, judged from the CLI's run itself — where it routed (the one routing line a run
+  with --via prints) and what it left on disk — never re-decided by the server, so a no-op is never
+  read as a lock and a local lock never as a hosted one.
 status: draft
 subsystem: sdd_mcp
 fields: []
@@ -12,28 +12,35 @@ methods: []
 sourcePath: src/mcp/agent-lock.ts
 values:
   - name: written
-    description: 'The lock ran and wrote .wai/lock.json, which now certifies the design as it stands: commit it'
+    description: >-
+      The run stayed local and wrote .wai/lock.json, which now certifies the design as it stands:
+      commit it. Also the ratifying lock: an agent carrying out a human's approval of exactly this
+      design over an agent's unratified record records the human as approver (lockedVia the agent)
   - name: current
     description: >-
-      The record on file already certifies the design as it stands, so it was left as it was (the
-      lock may not have run at all): there is nothing to commit
+      The run stayed local and left the record as it was, because it already certified the design:
+      nothing moved since, or the record stands as its own approval while the settings would now ask
+      for more. Owed build inputs were still refreshed (inputsRefreshed says whether
+      .wai/inputs.lock.yaml changed: commit it then)
   - name: nothing_to_approve
     description: >-
-      The tree holds the L0 and nothing below it and was never approved: there is no design to lock,
-      and no record exists or was written
+      The run stayed local; the tree holds the L0 and nothing below it and was never approved: there
+      is no design to lock, and no record exists or was written
   - name: not_approved
     description: >-
       The approval settings are not satisfied for the design as it stands and no record certifies
-      it: the lock was not run, and what is missing is named
+      it: the run stayed local and refused before writing anything (no record, no inputs refresh),
+      or, with no hosted route possible at all (no binding, no WAIRON_REMOTE pair, a tree of its
+      own), was not run; what is missing is named
   - name: hosted
     description: >-
-      The checkout is attached to a hosted project (its binding or WAIRON_REMOTE_URL and
-      WAIRON_REMOTE_PROJECT): the lock ran on the instance as this agent's, and the instance
-      answered that it locked; the record is the instance's, nothing to commit here
+      The run said it routed to a hosted project (the checkout's binding or WAIRON_REMOTE_URL and
+      WAIRON_REMOTE_PROJECT, with a credential for that instance) and the instance locked it as this
+      agent's lock: the record is the instance's, nothing to commit here
   - name: refused
     description: >-
-      The lock ran and refused (design errors, a design that moved after its approval, a member
-      unapproved, or the instance refusing an attached lock), or ended without a record certifying
-      the design as it stands: nothing was recorded
+      Any other refusal — local (design errors, a design that moved after its approval, a member
+      unapproved) or the instance's for a routed run — or a run that ended without a record
+      certifying the design as it stands: nothing was recorded
 createdAt: '2026-12-24T19:17:42.101Z'
-updatedAt: '2026-12-25T00:36:30.114Z'
+updatedAt: '2026-12-25T03:06:42.786Z'

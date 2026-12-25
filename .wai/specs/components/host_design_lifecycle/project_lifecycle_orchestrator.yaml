@@ -56,29 +56,32 @@ lint:
         pre-authorized workflow that owns it. Its fan-out is that spine (authentication,
         authorization, audit_repository), the records and settings it reads to decide
         (project_repository, approval_repository, approval_policy_orchestrator,
-        project_policy_orchestrator, host_core_adapter) and one workflow per action family
-        (hosted_lock, hosted_promotion, hosted_dev_history, review_notice_orchestrator for the
-        notices a waiting review raises). Each action's work already lives in its own workflow;
-        splitting the front by action family would duplicate the authenticate-authorize-audit spine
-        and the family authorization (authorizeFamily) it shares, and would move the extra
-        dependency onto the request orchestrator, which dispatches to it and holds ten already.
+        project_policy_orchestrator, host_core_adapter), the validator identity it hands a reset as
+        the reader every restored lock record is judged by (host_validator_adapter: the request it
+        builds carries it, so the reset judges design and policy as lock-check does), and one
+        workflow per action family (hosted_lock, hosted_promotion, hosted_dev_history,
+        review_notice_orchestrator for the notices a waiting review raises). Each action's work
+        already lives in its own workflow; splitting the front by action family would duplicate the
+        authenticate-authorize-audit spine and the family authorization (authorizeFamily) it shares,
+        and would move the extra dependency onto the request orchestrator, which dispatches to it
+        and holds ten already.
       evidence:
-        - >-
-          project_lifecycle_orchestrator dependsOn has 12 entries: authentication,
-          approval_repository, project_policy_orchestrator, audit_repository, authorization,
-          project_repository, hosted_lock, approval_policy_orchestrator, host_core_adapter,
-          hosted_promotion, hosted_dev_history, review_notice_orchestrator
         - >-
           Four are per-action workflows it hands pre-authorized work to (hosted_lock,
           hosted_promotion, hosted_dev_history, review_notice_orchestrator);
           host_request_orchestrator dependsOn has 10 entries
+        - >-
+          project_lifecycle_orchestrator dependsOn has 13 entries: authentication,
+          approval_repository, project_policy_orchestrator, audit_repository, authorization,
+          project_repository, hosted_lock, approval_policy_orchestrator, host_core_adapter,
+          hosted_promotion, hosted_dev_history, review_notice_orchestrator, host_validator_adapter
     - code: EXCESSIVE_DEPENDENCIES
       reason: >-
-        The same twelve dependencies GOD_COMPONENT counts, for the same reason: the one
+        The same thirteen dependencies GOD_COMPONENT counts, for the same reason: the one
         authorization front of every hosted project action, each action family's work handed to its
-        own pre-authorized workflow.
+        own pre-authorized workflow, and the validator's identity handed to a reset.
       evidence:
-        - project_lifecycle_orchestrator dependsOn has 12 entries; the configured limit is 10
+        - project_lifecycle_orchestrator dependsOn has 13 entries; the configured limit is 10
 status: complete
 createdAt: '2026-07-16T00:08:29.572Z'
-updatedAt: '2026-12-25T00:37:18.060Z'
+updatedAt: '2026-12-25T02:50:33.365Z'

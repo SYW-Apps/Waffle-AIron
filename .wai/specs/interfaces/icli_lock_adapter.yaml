@@ -155,6 +155,27 @@ methods:
     signature: 'assertDevBranch(): void'
     returns: void
     params: []
+  - name: assertAgentMayLock
+    description: >-
+      Refuse, before anything is written, an agent's lock the approval settings in force do not
+      allow for the captured identity, naming each missing piece and how it is supplied — unless the
+      record on file already certifies that identity: it then stands as its own approval, nothing is
+      approved anew, and the lock keeps it. The runner calls it for a lock run with --via before the
+      build inputs are refreshed, so a refused agent lock writes nothing.
+    signature: 'assertAgentMayLock(via: string, captured: StateId, session?: string): void'
+    returns: void
+    params:
+      - name: via
+        type: string
+        description: The label of the agent running the lock
+      - name: captured
+        type: StateId
+        description: The approval identity the lock is to certify
+      - name: session
+        type: string
+        description: The MCP session running it
+        optional: true
+    effect: read
 status: complete
 createdAt: '2026-07-24T18:05:14.406Z'
-updatedAt: '2026-12-18T10:45:40.470Z'
+updatedAt: '2026-12-25T03:00:12.060Z'
