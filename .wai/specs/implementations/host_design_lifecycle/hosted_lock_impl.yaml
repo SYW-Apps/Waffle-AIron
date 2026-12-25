@@ -134,46 +134,64 @@ methods:
         targetMethod: approvalRecord
       - stepNumber: 4
         description: >-
+          Does a record certifying the captured identity lack its publish? A git-backed lock records
+          its commitSha only once it pushed
+        type: branch
+        condition: the record on file certifies the captured identity and carries no commitSha
+        onTrueStep: 5
+        onFalseStep: 6
+      - stepNumber: 5
+        description: >-
+          Read the project's git backing at its repository root: on a git-backed project that record
+          was never published (its push failed), so it is never kept — the lock runs again and
+          publishes it; a project with no git backing publishes nothing, and the record counts as
+          published
+        type: call
+        targetComponent: host_git_adapter
+        targetMethod: status
+      - stepNumber: 6
+        description: >-
           Was the project ever approved? Only a tree with no record on file can be one with nothing
           to approve
         type: branch
         condition: no record is on file
-        onTrueStep: 5
-        onFalseStep: 8
-      - stepNumber: 5
+        onTrueStep: 7
+        onFalseStep: 10
+      - stepNumber: 7
         description: Read whether the tree holds anything below its L0 to approve
         type: call
         targetComponent: host_core_adapter
         targetMethod: holdsDesign
-      - stepNumber: 6
+      - stepNumber: 8
         description: Nothing below the L0?
         type: branch
         condition: the tree holds the L0 and nothing below it
-        onTrueStep: 7
-        onFalseStep: 8
-      - stepNumber: 7
+        onTrueStep: 9
+        onFalseStep: 10
+      - stepNumber: 9
         description: >-
           Answer nothing to approve: no design to lock, so nothing is executed or written (the local
           lock's rule)
         type: return
         outcome: nothing to approve
-      - stepNumber: 8
+      - stepNumber: 10
         label: humanLock
         description: >-
           Is this a human approver's own lock? Their lock is their approval, as a local `wairon
           lock` is: no settings or readiness are read
         type: branch
         condition: a human approver was passed
-        onTrueStep: 9
-        onFalseStep: 10
-      - stepNumber: 9
+        onTrueStep: 11
+        onFalseStep: 12
+      - stepNumber: 11
         description: >-
           Answer the captured identity with that human as approver — and, when the record on file
-          already certifies this identity and names that human, that record to keep, byte for byte
-          (a new lockedAt would record no new approval)
+          already certifies this identity, names that human and is published, that record to keep,
+          byte for byte (a new lockedAt would record no new approval); an unpublished one is locked
+          again, which publishes it
         type: return
         outcome: HostedLockApproval
-      - stepNumber: 10
+      - stepNumber: 12
         description: >-
           Read the approval settings in force for the project: on a hosting server its override, the
           instance default or the built-in default; on the local development server the checkout's
@@ -181,32 +199,34 @@ methods:
         type: call
         targetComponent: approval_policy_orchestrator
         targetMethod: settings
-      - stepNumber: 11
+      - stepNumber: 13
         description: >-
           Read the lock readiness of the captured identity under those settings: the session as
           given, the project's root, the settings passed in
         type: call
         targetComponent: host_core_adapter
         targetMethod: lockReadiness
-      - stepNumber: 12
+      - stepNumber: 14
         description: >-
           Not approved as the settings require, but the record on file certifies the captured
           identity? It stands as its own approval
         type: branch
         condition: the readiness is not ready and the record on file certifies the captured identity
-        onTrueStep: 13
-        onFalseStep: 14
-      - stepNumber: 13
-        description: Answer that record to keep, its approver carried
+        onTrueStep: 15
+        onFalseStep: 16
+      - stepNumber: 15
+        description: >-
+          Answer that record to keep, its approver carried, when it is published; an unpublished one
+          answers its approver instead, so the lock runs again and publishes it
         type: return
         outcome: HostedLockApproval
-      - stepNumber: 14
+      - stepNumber: 16
         description: Is the design approved as the settings require?
         type: branch
         condition: the readiness is not ready
-        onTrueStep: 15
-        onFalseStep: 17
-      - stepNumber: 15
+        onTrueStep: 17
+        onFalseStep: 19
+      - stepNumber: 17
         description: >-
           Write each missing piece the readiness lists in its hosted form, through the mapping the
           hosted status and readiness use too (the project's review page, an approver's own lock);
@@ -214,7 +234,7 @@ methods:
         type: call
         targetComponent: host_core_adapter
         targetMethod: hostedRoutes
-      - stepNumber: 16
+      - stepNumber: 18
         description: >-
           Refuse, executing nothing and writing no record: the error names each missing piece the
           readiness lists with how to supply it (for example: a review approval is needed: an
@@ -223,7 +243,7 @@ methods:
           gate blocks: fix it and re-review, or an approver ignores it on the review page)
         type: throw
         error: 'the design is not approved for the lock: <each missing piece of the readiness>'
-      - stepNumber: 17
+      - stepNumber: 19
         description: >-
           Name the approver the lock record carries: the human whose approval of exactly this
           identity the readiness reads (readiness.approval.reviewer, source hosted — a ratified
@@ -231,19 +251,19 @@ methods:
           under approver agent, the agent's own label with source agent (the lock then reads
           unratified)
         type: local
-      - stepNumber: 18
+      - stepNumber: 20
         description: >-
-          Does the record on file already hold this approval? The same identity and the same
-          approver is the same approval
+          Does the record on file already hold this approval and has it reached where the project
+          publishes? The same identity, the same approver and a publish is the same approval
         type: branch
-        condition: the record on file certifies the captured identity and names that approver
-        onTrueStep: 19
-        onFalseStep: 20
-      - stepNumber: 19
+        condition: the record on file certifies the captured identity, names that approver and is published
+        onTrueStep: 21
+        onFalseStep: 22
+      - stepNumber: 21
         description: Answer that record to keep, byte for byte
         type: return
         outcome: HostedLockApproval
-      - stepNumber: 20
+      - stepNumber: 22
         description: Answer the captured identity and that approver
         type: return
         outcome: HostedLockApproval
@@ -489,4 +509,4 @@ methods:
         error: the failure certify raised
 status: complete
 createdAt: '2026-11-20T00:38:27.765Z'
-updatedAt: '2026-12-25T07:50:57.256Z'
+updatedAt: '2026-12-25T09:47:30.803Z'

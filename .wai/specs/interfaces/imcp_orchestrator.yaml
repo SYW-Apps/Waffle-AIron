@@ -808,9 +808,9 @@ methods:
       no record exists or was written); not_approved (the run stayed local and refused before
       writing anything because the approval settings are not satisfied and no record certifies the
       design: what is missing is named); refused (any other refusal, local or the instance's — a
-      routed refusal worded from the instance's answer, never as a local one — and a run that wrote
-      no report or none that parses, with its output). locked is true for written, current and
-      hosted, false for the rest.
+      routed refusal worded from the instance's answer, never as a local one, and an instance the
+      run never reached said to be unreachable — and a run that wrote no report or none that parses,
+      with its output). locked is true for written, current and hosted, false for the rest.
     signature: 'lock(): async AgentLockResult'
     returns: async AgentLockResult
     params: []
@@ -924,4 +924,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-25T07:49:43.521Z'
+updatedAt: '2026-12-25T09:52:53.038Z'

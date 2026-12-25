@@ -51,6 +51,12 @@ fields:
       A routed run: the instance found nothing to approve (the project's tree holds the L0 and
       nothing below it, never approved) and wrote nothing
     optional: true
+  - name: unreachable
+    type: bool
+    description: >-
+      A routed run that never reached its instance: the instance answered nothing and nothing was
+      locked
+    optional: true
 methods:
   - name: parse
     signature: 'parse(text: string): LockRunReport?'
@@ -95,4 +101,4 @@ lint:
           grep -rn LockRunReport .wai/specs/implementations: named only in the narratives of
           cli_runner_impl.runLock and mcp_orchestrator_impl.lock.
 createdAt: '2026-12-25T05:26:54.313Z'
-updatedAt: '2026-12-25T07:53:31.607Z'
+updatedAt: '2026-12-25T09:52:43.394Z'

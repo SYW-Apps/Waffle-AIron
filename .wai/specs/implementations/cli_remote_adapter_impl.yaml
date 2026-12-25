@@ -242,10 +242,11 @@ methods:
       - stepNumber: 2
         description: >-
           Render the answer: each project with where it was reset from (and, for a dry run, what
-          would change in its design); for a written reset, what the instance answered of each
-          project's approval (reset_outcome.approvalLines: absent, stale and unreported named, no
-          new approval owed only when every record certifies the design restored) — never a promise
-          of the CLI's own
+          would change in its design); for a written reset, the approval lines the instance worded
+          (reset_outcome.approvalLines), or, from an instance that answered none, the same lines
+          worded from each project's approval — absent, stale and unreported named, no new approval
+          owed only when every record certifies the design restored — never a promise of the CLI's
+          own
         type: local
       - stepNumber: 3
         description: The rendered answer
@@ -255,4 +256,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-08-12T18:32:35.043Z'
-updatedAt: '2026-12-25T07:49:57.905Z'
+updatedAt: '2026-12-25T09:53:19.375Z'
