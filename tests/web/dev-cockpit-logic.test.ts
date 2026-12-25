@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   agentApproves, agentReviewLine, diffSummary, diffWords, formatValue, reviewPrompt, bannerState, barState, baselineLine, branchChipText, changeCount, changeMarks, designApproved, groupMoved, isUnratified, levelLabel,
-  approveBody, reviewStateMoved, canvasRefs, lockBody, markedSpecs, memberName, membersToLock, memberReason, memberReviewOffer, movedKind, offersLockInPlace, parseMoved, refComponent, refEdge, refMethod, refStep, reviewMoved, reviewQuery, reviewableMembers,
+  approveBody, reviewStateMoved, lockDialogState, canvasRefs, lockBody, markedSpecs, memberName, membersToLock, memberReason, memberReviewOffer, movedKind, offersLockInPlace, parseMoved, refComponent, refEdge, refMethod, refStep, reviewMoved, reviewQuery, reviewableMembers,
   fieldChangeRow, fieldChangesOf, missingLine, offersApprove, settingsBody, specRoute, subsystemOfRoute, subsystemOfSpec, toggled,
   projectActionsFor, type DevApprovalData, type ScopeNode,
 } from '../../web/src/views/devCockpitLogic.js';
@@ -312,5 +312,19 @@ describe('dev cockpit project actions (the canvas sidebar)', () => {
     expect(projectActionsFor(withMembers, undefined, { kind: 'member', alias: 'services/new' })?.status).toBe('Member project fresh is not approved.');
     expect(projectActionsFor(withMembers, undefined, { kind: 'member', alias: 'ok' })?.actions[0].primary).toBe(false);
     expect(projectActionsFor(withMembers, undefined, { kind: 'member', alias: 'nobody' })).toBeNull();
+  });
+});
+
+describe('the lock dialog is bound to what it shows (R2.1)', () => {
+  it('confirms only the identity it snapshotted, while it is still the live one and nothing reloads', () => {
+    expect(lockDialogState('sha256:a', 'sha256:a', false, false)).toEqual({ canConfirm: true, moved: false });
+    // Edited while the dialog is open: it says so and waits for the reload.
+    expect(lockDialogState('sha256:a', 'sha256:b', false, false)).toEqual({ canConfirm: false, moved: true });
+    expect(lockDialogState('sha256:a', 'sha256:b', true, false)).toEqual({ canConfirm: false, moved: true });
+    // Reloaded: the new identity is the one shown, and Confirm sends it.
+    expect(lockDialogState('sha256:b', 'sha256:b', false, false).canConfirm).toBe(true);
+    // No identity yet, or a lock already running: no Confirm.
+    expect(lockDialogState(undefined, undefined, false, false).canConfirm).toBe(false);
+    expect(lockDialogState('sha256:a', 'sha256:a', false, true).canConfirm).toBe(false);
   });
 });

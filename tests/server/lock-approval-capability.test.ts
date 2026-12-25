@@ -7,6 +7,7 @@ import * as crypto from 'node:crypto';
 import { lockProject, approveDesign } from '../../src/server/projectlifecycle.js';
 import { lockProject as webLockProject, approve as webApprove } from '../../src/server/webproject.js';
 import { createWebSession } from '../../src/server/websessions.js';
+import { dispatchProjectLifecycleTool } from '../../src/server/request.js';
 import { createProject, lockProject as adminLockProject } from '../../src/server/admin.js';
 import { AdminAuthError, ForbiddenError } from '../../src/server/errors.js';
 import { createUnit } from '../../src/server/organization.js';
@@ -183,6 +184,15 @@ describe('a hosted lock carries out an approval, per role', () => {
     expect(outcome.lock).toBeDefined();
     expect(lockedBy()).toMatchObject({ id: 'u-webdecider', source: 'hosted' });
     expect(pending()).toHaveLength(0);
+  });
+
+  it('a web page session cannot lock through sdd_host_lock_project, which would approve the design unseen', async () => {
+    allow('u-mcpdecider', 'approval:decide', 'project', PROJECT, 'yes');
+    const session = webSession('u-mcpdecider');
+    const answer = await dispatchProjectLifecycleTool(cfg, session, PROJECT, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'sdd_host_lock_project', arguments: {} } });
+    expect(answer?.result.isError).toBe(true);
+    expect(JSON.stringify(answer?.result)).toMatch(/web page session does not lock through sdd_host_lock_project/);
+    expect(fs.existsSync(lockFile())).toBe(false);
   });
 
   it('the web Lock action: a writer is refused until someone approved, and never creates a request', () => {

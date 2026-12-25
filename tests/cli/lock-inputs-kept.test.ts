@@ -52,6 +52,18 @@ afterEach(() => {
 });
 
 describe('a refused wairon lock and the inputs its refresh recorded', () => {
+  it('refuses --state for a design that moved before anything is written, the inputs refresh included (R2.9)', async () => {
+    fixture.root = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-lock-inputs-'));
+    fs.mkdirSync(path.join(fixture.root, '.wai'), { recursive: true });
+    fs.writeFileSync(path.join(fixture.root, '.mcp.json'), JSON.stringify({ mcpServers: { wairon: { command: 'wairon' } } }));
+    setProjectRoot(fixture.root);
+    vi.spyOn(process, 'exit').mockImplementation(((code?: number) => { throw new Error(`exit ${code}`); }) as never);
+    for (const level of ['info', 'warn', 'error', 'success', 'header', 'blank'] as const) vi.spyOn(logger, level).mockImplementation((() => undefined) as never);
+    await expect(lockCommand({ yes: true, state: 'sha256:0123456789abcdef0123' })).rejects.toThrow(/REVIEW_STATE_MOVED.*shown sha256:0123456789ab…, now sha256:abc…/);
+    expect(fs.existsSync(path.join(fixture.root, '.wai', 'inputs.lock.yaml'))).toBe(false);
+    expect(fs.existsSync(path.join(fixture.root, '.wai', 'lock.json'))).toBe(false);
+  });
+
   it('says the approval was not changed and names the inputs that stay recorded, never "Nothing was changed"', async () => {
     fixture.root = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-lock-inputs-'));
     fs.mkdirSync(path.join(fixture.root, '.wai'), { recursive: true });

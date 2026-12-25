@@ -1477,28 +1477,57 @@ methods:
   - name: lock
     narrative:
       - stepNumber: 1
+        description: >-
+          Read whether the bound checkout is attached to a hosted project by an explicit choice —
+          its binding (.wai/remote.json) or WAIRON_REMOTE_URL and WAIRON_REMOTE_PROJECT — the only
+          choices the CLI's lock routes by
+        type: local
+      - stepNumber: 2
+        description: >-
+          Attached? The instance judges the approval and holds the record, so neither the local
+          readiness nor the local .wai/lock.json says anything about it
+        type: branch
+        condition: the checkout is attached
+        onTrueStep: 9
+        onFalseStep: 3
+      - stepNumber: 3
         description: Compute the approval identity of the design as it stands
         type: call
         targetComponent: mcp_validator_adapter
         targetMethod: computeApprovalId
-      - stepNumber: 2
+      - stepNumber: 4
         description: Read whether the settings are satisfied for that identity, as this session asks
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: lockReadiness
-      - stepNumber: 3
+      - stepNumber: 5
         description: Not ready?
         type: branch
         condition: the readiness is not ready
-        onFalseStep: 5
-      - stepNumber: 4
+        onFalseStep: 9
+      - stepNumber: 6
+        description: >-
+          Does the record on file already certify this identity? Then there is nothing to lock,
+          whatever the settings would now ask for
+        type: branch
+        condition: the readiness names a lock record certifying exactly this identity
+        onFalseStep: 8
+      - stepNumber: 7
+        description: >-
+          Answer current, locked, with the approver the record names and whether a human stands
+          behind it, running nothing and touching nothing
+        type: return
+        outcome: current
+      - stepNumber: 8
+        label: notApproved
         description: >-
           Answer not locked, outcome not_approved, with what is missing and how each is supplied
           (each blocking finding of the agent review named with its number, severity and reference),
           without running anything
         type: return
         outcome: not approved
-      - stepNumber: 5
+      - stepNumber: 9
+        label: runIt
         description: >-
           Run the CLI's own lock at the bound root, unattended, with this client's name as --via and
           this session's id as --session, as the invocation this server was started with spells it
@@ -1506,16 +1535,17 @@ methods:
         type: call
         targetComponent: process_adapter
         targetMethod: run
-      - stepNumber: 6
+      - stepNumber: 10
         description: >-
-          Answer what the lock did, judged by what is on disk afterwards, never by its exit alone: a
-          record certifying the design as it stands that the run wrote is written (commit
-          .wai/lock.json), one it left byte-for-byte as it was is current (nothing to commit); a run
-          that ended normally leaving no record at all is nothing_to_approve (the tree holds no
-          design below its L0); a failed run, or one leaving a record that certifies another
-          identity, is refused with its output. locked is true for written and current only; the
-          approver it recorded and whether a human stands behind it, and what it printed with colour
-          codes removed, beside it
+          Answer what the lock did. Attached: the instance's answer — hosted when the run ended
+          normally (the instance locked; nothing to commit here), refused with its output otherwise.
+          Local: judged by what is on disk afterwards, never by its exit alone: a record certifying
+          the design as it stands that the run wrote is written (commit .wai/lock.json), one it left
+          byte-for-byte as it was is current (nothing to commit); a run that ended normally leaving
+          no record at all is nothing_to_approve (the tree holds no design below its L0); a failed
+          run, or one leaving a record that certifies another identity, is refused with its output.
+          locked is true for written, current and hosted only; the approver it recorded and whether
+          a human stands behind it, and what it printed with colour codes removed, beside it
         type: return
         outcome: the lock's result
     symbol: sdd_lock
@@ -1626,4 +1656,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-24T19:44:11.863Z'
+updatedAt: '2026-12-25T00:36:48.789Z'

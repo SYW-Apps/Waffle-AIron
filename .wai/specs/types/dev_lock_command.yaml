@@ -18,7 +18,7 @@ params:
     type: string
     description: >-
       The approval identity of the review the page showed (its readiness.stateId), passed as
-      --state: a design that moved since is refused (REVIEW_STATE_MOVED), nothing written
+      --state: a design that moved since is refused (REVIEW_STATE_MOVED) before anything is written
 returns: async DevCommandResult
 createdAt: '2026-12-24T22:12:00.002Z'
-updatedAt: '2026-12-24T22:12:01.066Z'
+updatedAt: '2026-12-25T00:37:09.697Z'

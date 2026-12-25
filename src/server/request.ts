@@ -4,7 +4,7 @@ import * as path from 'path';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { runWithProjectRoot, runWithProjectBinding, type HostedRecordLookup, type WriteReach } from '../utils/fs.js';
 import { authenticate, authenticateSession, verifyViewToken } from './auth.js';
-import { commitFailureContent } from './errors.js';
+import { commitFailureContent, ForbiddenError } from './errors.js';
 import { authorize, resolveFamilyReach, narrowingNote } from './authorization.js';
 import { WEB_SESSION_PREFIX, describeDecision } from './types.js';
 import {
@@ -638,7 +638,16 @@ export async function dispatchProjectLifecycleTool(
         break;
       case 'sdd_host_lock_project':
         // The BOUND record (args ignored): a member's own lock, review page
-        // and status when a member is bound.
+        // and status when a member is bound. It is the remote CLI's human lock, which approves
+        // the design as it stands: refused on the local development server (its /mcp serves AI
+        // tools; the human locks through the page's review-bound Lock or the CLI) and for a web
+        // page session anywhere (a page locks through its review page, bound to the review shown).
+        if (cfg.devMode === true) {
+          throw new ForbiddenError('sdd_host_lock_project is the remote CLI\'s lock and is not served by the local development server: an AI tool locks with sdd_lock, the human with the dev page\'s Lock or `wairon lock`');
+        }
+        if (credential !== null && credential.startsWith(WEB_SESSION_PREFIX)) {
+          throw new ForbiddenError('a web page session does not lock through sdd_host_lock_project: lock from the project\'s review page, which binds the lock to the review it shows');
+        }
         value = lockProject(cfg, credential, projectId);
         break;
       case 'sdd_lock':

@@ -61,6 +61,12 @@ export interface ReviewOptions {
   state?: string;
 }
 
+/** An approval identity for a message: its algorithm and the first 12 hex of its digest (`sha256+design+policy:0123456789ab…`). */
+function shortIdentity(id: string): string {
+  const at = id.lastIndexOf(':');
+  return at < 0 ? `${id.slice(0, 12)}…` : `${id.slice(0, at)}:${id.slice(at + 1, at + 13)}…`;
+}
+
 /** The review gates a human may set: note is never one (it would block approval on wording). */
 const REVIEW_GATES: readonly FindingSeverity[] = ['warning', 'error', 'critical'];
 
@@ -194,14 +200,14 @@ export async function runReview(action?: string, findings?: number[], options?: 
     // Steps 5-6: with --state, only the design of the review the human read is approved.
     if (options?.state !== undefined && options.state !== stateId) {
       throw new WaironError(
-        `REVIEW_STATE_MOVED: the design changed since that review (shown ${options.state.slice(0, 19)}…, now ${stateId.slice(0, 19)}…), so nothing was approved. `
+        `REVIEW_STATE_MOVED: the design changed since that review (shown ${shortIdentity(options.state)}, now ${shortIdentity(stateId)}), so nothing was approved. `
           + 'Run `wairon review` again to see the new changes and the command that approves them.',
       );
     }
     // Steps 7-9: a refusal is the core's own message (REVIEW_FINDINGS_OPEN names each blocking finding and the ignore command).
     const review = approveDesign(stateId);
     const readiness = lockReadiness(stateId);
-    logger.success(`Approved the design as it stands (${stateId.slice(0, 19)}…) by ${describeApprover(review.reviewer)} at ${review.at}.`);
+    logger.success(`Approved the design as it stands (${shortIdentity(stateId)}) by ${describeApprover(review.reviewer)} at ${review.at}.`);
     printReadiness(readiness);
     logger.info('A design that moves after this approval needs a new one.');
     return;

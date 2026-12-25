@@ -30,11 +30,11 @@ fields:
   - name: approval
     type: RestoredApproval
     description: >-
-      Once the reset is written: whether the lock record that came back with the design certifies it
-      (current), certifies an earlier design (stale), or none came back (absent). Absent in a dry
-      run
+      Once the reset is written: whether the lock record that came back certifies the approval
+      identity restored, design and policy (current), another one (stale: the design or the policy
+      moved after it), or none came back (absent). Absent in a dry run
     optional: true
 methods: []
 sourcePath: src/models/history.ts
 createdAt: '2026-12-19T23:51:57.835Z'
-updatedAt: '2026-12-24T19:53:55.090Z'
+updatedAt: '2026-12-25T00:37:15.244Z'

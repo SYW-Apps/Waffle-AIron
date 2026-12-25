@@ -44,6 +44,7 @@ dependsOn:
   - hosted_promotion
   - hosted_dev_history
   - review_notice_orchestrator
+  - host_validator_adapter
 lint:
   allow:
     - code: GOD_COMPONENT
@@ -80,4 +81,4 @@ lint:
         - project_lifecycle_orchestrator dependsOn has 12 entries; the configured limit is 10
 status: complete
 createdAt: '2026-07-16T00:08:29.572Z'
-updatedAt: '2026-12-22T01:36:50.320Z'
+updatedAt: '2026-12-25T00:37:18.060Z'

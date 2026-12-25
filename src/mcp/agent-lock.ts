@@ -18,7 +18,35 @@ import type { ApproverIdentity } from '../models/lock.js';
  * to commit), nothing_to_approve (no design below the L0, no record), not_approved (the lock
  * never ran) or refused.
  */
-export type AgentLockOutcome = 'written' | 'current' | 'nothing_to_approve' | 'not_approved' | 'refused';
+export type AgentLockOutcome = 'written' | 'current' | 'nothing_to_approve' | 'not_approved' | 'hosted' | 'refused';
+
+/** The hosted project a checkout is attached to by an explicit choice: the binding, or the WAIRON_REMOTE_* pair. */
+export interface AttachedHost {
+  url: string;
+  projectId: string;
+}
+
+/**
+ * Whether the checkout at `root` is attached to a hosted project by an explicit choice — the
+ * binding `wairon remote attach` records (.wai/remote.json), or WAIRON_REMOTE_URL with
+ * WAIRON_REMOTE_PROJECT — the only choices the CLI's lock routes a project by. Null otherwise.
+ */
+export function attachedHost(root: string = getProjectRoot()): AttachedHost | null {
+  const envUrl = (process.env['WAIRON_REMOTE_URL'] ?? '').trim();
+  const envProject = (process.env['WAIRON_REMOTE_PROJECT'] ?? '').trim();
+  if (envUrl && envProject) return { url: envUrl, projectId: envProject };
+  const file = path.join(root, '.wai', 'remote.json');
+  if (!files.exists(file)) return null;
+  try {
+    const binding = JSON.parse(files.readText(file)) as { url?: unknown; projectId?: unknown };
+    if (typeof binding.url === 'string' && binding.url && typeof binding.projectId === 'string' && binding.projectId) {
+      return { url: envUrl || binding.url, projectId: envProject || binding.projectId };
+    }
+  } catch {
+    // An unreadable binding attaches nothing: the CLI's lock reads it the same way.
+  }
+  return null;
+}
 
 /** What sdd_lock answers (agent_lock_result). */
 export interface AgentLockResult {
@@ -82,6 +110,12 @@ function failureOutput(e: unknown): string {
   return out.length > 0 ? out.join('\n') : (err.message ?? String(e));
 }
 
+/** Who the lock record on file names as the approver, and whether a human stands behind it. */
+export function recordedApproval(root: string = getProjectRoot()): { approver: ApproverIdentity | null; ratified: boolean } {
+  const record = approvalRecord(root);
+  return { approver: record?.lockedBy ?? null, ratified: record ? lockRatified(record) : false };
+}
+
 /** The text of the lock record file, or null when there is none. */
 function lockFileText(root: string): string | null {
   const file = path.join(root, '.wai', 'lock.json');
@@ -108,6 +142,8 @@ export function runAgentLock(
   const run = options.run ?? runProcess;
   const args = [...invocation.args, 'lock', '--yes', '--via', client, '--session', session];
   const before = lockFileText(root);
+  // Attached: the instance locks and holds the record, so its answer is the outcome.
+  const host = attachedHost(root);
   let output: string;
   try {
     output = run(invocation.command, args, root, invocation.env);
@@ -115,6 +151,7 @@ export function runAgentLock(
     return { locked: false, outcome: 'refused', approver: null, ratified: false, missing: [], output: stripAnsi(failureOutput(e)).trim() };
   }
   const printed = stripAnsi(output).trim();
+  if (host) return { locked: true, outcome: 'hosted', approver: null, ratified: false, missing: [], output: printed };
   const record = approvalRecord(root);
   if (!record) {
     const outcome: AgentLockOutcome = lockFileText(root) === null ? 'nothing_to_approve' : 'refused';

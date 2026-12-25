@@ -30,6 +30,12 @@ export class LockValidationError extends Error {
   }
 }
 
+/** An approval identity for a message: its algorithm and the first 12 hex of its digest (`sha256+design+policy:0123456789ab…`). */
+function shortIdentity(id: string): string {
+  const at = id.lastIndexOf(':');
+  return at < 0 ? `${id.slice(0, 12)}…` : `${id.slice(0, at)}:${id.slice(at + 1, at + 13)}…`;
+}
+
 /**
  * Raised when an approval (or a lock that is one) names the identity of the review
  * its reviewer was shown, and the design moved since (maps to 409, carrying the
@@ -41,7 +47,7 @@ export class ReviewStateMovedError extends Error {
   readonly code = 'REVIEW_STATE_MOVED';
   constructor(readonly expected: string, readonly stateId: string) {
     super(
-      `REVIEW_STATE_MOVED: the design changed since the review was shown (shown ${expected.slice(0, 19)}…, now ${stateId.slice(0, 19)}…). `
+      `REVIEW_STATE_MOVED: the design changed since the review was shown (shown ${shortIdentity(expected)}, now ${shortIdentity(stateId)}). `
         + 'Nothing was recorded: read the review again, look at the new changes, and approve what it shows.',
     );
     this.name = 'ReviewError';

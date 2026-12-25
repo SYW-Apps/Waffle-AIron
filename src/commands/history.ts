@@ -148,8 +148,8 @@ function restoredApprovalLines(outcome: ResetOutcome): { text: string; owed: boo
   const stale = outcome.projects.filter((p) => p.approval === 'stale');
   const lines: { text: string; owed: boolean }[] = [];
   if (absent.length > 0) lines.push({ owed: true, text: `Never approved: ${absent.map(who).join(', ')} came back with no lock record. Approve and lock the design before code follows it.` });
-  if (stale.length > 0) lines.push({ owed: true, text: `A new approval is owed: the lock record that came back with ${stale.map(who).join(', ')} certifies an earlier design than the one restored.` });
-  if (lines.length === 0) lines.push({ owed: false, text: 'The lock record came back with the design and certifies it: no new approval is owed.' });
+  if (stale.length > 0) lines.push({ owed: true, text: `A new approval is owed: the lock record that came back with ${stale.map(who).join(', ')} certifies another approval identity than the one restored: the design or the policy (rule tuning, composition, network, pack selections) moved after it.` });
+  if (lines.length === 0) lines.push({ owed: false, text: 'The lock record came back with the design and certifies its approval identity, design and policy: no new approval is owed.' });
   return lines;
 }
 

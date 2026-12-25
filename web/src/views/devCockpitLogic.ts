@@ -190,6 +190,22 @@ export function lockBody(expectedStateId: string, member?: string): { command: '
   return member ? { command: 'lock', expectedStateId, member } : { command: 'lock', expectedStateId };
 }
 
+/**
+ * The lock dialog's Confirm, bound to what the dialog shows: `shown` is the identity it snapshotted
+ * with its findings when it opened (or last reloaded), `live` the identity the page reads now.
+ * Confirm sends `shown`, and only while it is still the live one and nothing is reloading, so a
+ * design edited while the dialog is open is never locked under a dialog that shows an older one.
+ */
+export function lockDialogState(
+  shown: string | undefined,
+  live: string | undefined,
+  refreshing: boolean,
+  running: boolean,
+): { canConfirm: boolean; moved: boolean } {
+  const moved = shown !== undefined && live !== undefined && shown !== live;
+  return { moved, canConfirm: !running && !refreshing && shown !== undefined && shown === live };
+}
+
 /** Whether a lock's printed output says it was refused because the design moved since the review shown. */
 export function lockStateMoved(output: readonly string[]): boolean {
   return output.some((line) => line.includes('REVIEW_STATE_MOVED'));

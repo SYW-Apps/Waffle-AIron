@@ -12,11 +12,11 @@ import type {
 } from '../core/index.js';
 import { getProjectRoot } from '../utils/fs.js';
 import { notices } from '../io/index.js';
-import { loadProjectConfig, recordAgentReview, lockReadiness, composeAgentBrief, resolveAgentTopology, summarizeReview, findingBlocks } from './adapters/core.js';
+import { loadProjectConfig, recordAgentReview, lockReadiness, seriesStoppedOnChanges, composeAgentBrief, resolveAgentTopology, summarizeReview, findingBlocks } from './adapters/core.js';
 import { validateFamily, listRules } from './adapters/validator.js';
 import { listResources, readResource, buildServerInstructions } from './adapters/skills.js';
 import { FULL_BRIEFING_URI } from '../models/pack-instructions.js';
-import { runAgentLock, type AgentLockResult, type LockRunner } from './agent-lock.js';
+import { attachedHost, recordedApproval, runAgentLock, type AgentLockResult, type LockRunner } from './agent-lock.js';
 import { SKILL_RESOURCE_MIME, SERVER_SESSION_ID, structured, errText, errMessage, currentApprovalId, type ToolExtra } from './server-shared.js';
 
 /** How a review wait polls and reports; the defaults are the tool's, a test passes shorter ones (and its own notice, or none). */
@@ -54,13 +54,11 @@ export function onlyHumanMissing(readiness: LockReadiness): boolean {
 }
 
 /**
- * Whether the review series stopped converging while the latest agent review asks for changes: only the
- * human can say how to go on then, so a wait answers at once.
+ * lock_readiness.stoppedOnChanges — whether the review series stopped converging while the latest agent
+ * review asks for changes: only the human can say how to go on then, so a wait answers at once. The
+ * type's own rule, passed on, never a copy of it.
  */
-export function seriesStoppedOnChanges(readiness: LockReadiness): boolean {
-  return !readiness.ready && readiness.series?.stopped !== undefined
-    && readiness.lastAgentReview !== undefined && readiness.lastAgentReview.verdict !== 'approved';
-}
+export { seriesStoppedOnChanges };
 
 /**
  * The desktop notice for the human's next step: a stopped review series (why, and that the agent brings the
@@ -265,10 +263,25 @@ export function reviewDesign(client: string, session: string, report: ReviewRepo
  */
 export function lockDesign(client: string, session: string, run?: LockRunner): CallToolResult {
   try {
-    // Steps 1-2.
+    // Steps 1-2: attached by an explicit choice, the instance judges the approval and holds the record.
+    const host = attachedHost();
+    if (host) {
+      const answer = runAgentLock(client, session, run ? { run } : {});
+      const head = answer.outcome === 'hosted'
+        ? `Locked on the hosted project "${host.projectId}" at ${host.url}, as this agent's lock: the instance holds the record, so there is nothing to commit here.`
+        : `Not locked: the hosted project "${host.projectId}" at ${host.url} refused the lock.`;
+      return structured(answer.output ? `${head}\n${answer.output}` : head, answer);
+    }
+    // Steps 3-4.
     const identity = currentApprovalId();
     const readiness = lockReadiness(identity, session);
-    // Steps 3-4: not ready answers what is missing and runs nothing.
+    // Steps 5-7: a record that already certifies this identity is current, whatever the settings would now ask.
+    if (!readiness.ready && readiness.locked !== undefined) {
+      const { approver, ratified } = recordedApproval();
+      const answer: AgentLockResult = { locked: true, outcome: 'current', approver, ratified, missing: [], output: '' };
+      return structured(`Already locked: .wai/lock.json already certifies this design (${readiness.locked}), so nothing was run and there is nothing to commit.`, answer);
+    }
+    // Step 8: not ready answers what is missing and runs nothing.
     if (!readiness.ready) {
       const answer: AgentLockResult = { locked: false, outcome: 'not_approved', approver: null, ratified: false, missing: readiness.missing, output: '' };
       const lines = ['Not locked: the design is not approved yet.', ...readiness.missing.map((m) => `- ${m}`), ...ignoredLines(readiness)];

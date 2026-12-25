@@ -65,6 +65,8 @@ export {
   // and the lock record sdd_lock reads back.
   recordAgentReview,
   lockReadiness,
+  // lock_readiness.stoppedOnChanges: whether a wait ended on a stopped review series (the type's own rule).
+  seriesStoppedOnChanges,
   // mcp_core_adapter.hostedRoutes: the hosted wording of the status answer on the hosted data plane.
   hostedRoutes,
   changedSinceReview,

@@ -342,6 +342,32 @@ describe('approval tools', () => {
       expect(textOf(result)).not.toContain('Commit .wai/lock.json');
     });
 
+    it('answers current, running nothing, for a ratified record of this design while agent review is on and no review exists', () => {
+      root = project();
+      writeLockRecord(recordNow());
+      portal.configureApproval('project', { agentReview: true });
+      let ran = false;
+      const result = lockDesign('review-test', 'sess-1', () => { ran = true; return ''; });
+      const answer = dataOf<{ locked: boolean; outcome: string; ratified: boolean }>(result);
+      expect(ran).toBe(false);
+      expect(answer).toMatchObject({ locked: true, outcome: 'current', ratified: true });
+      expect(textOf(result)).not.toContain('Commit .wai/lock.json');
+    });
+
+    it('on a checkout attached to a hosted project, runs the lock with no local readiness and answers the instance (R1.3)', () => {
+      root = project();
+      fs.writeFileSync(path.join(root, '.wai', 'remote.json'), JSON.stringify({ url: 'https://wairon.example.test', projectId: 'demo' }));
+      const seen: string[][] = [];
+      // No local approval exists: the instance judges, so the lock runs.
+      const locked = lockDesign('review-test', 'sess-1', (_c, args) => { seen.push([...args]); return 'Hosted lock of "demo" on https://wairon.example.test: completed: Locked project "demo"\n'; });
+      expect(seen).toHaveLength(1);
+      expect(dataOf<{ locked: boolean; outcome: string }>(locked)).toMatchObject({ locked: true, outcome: 'hosted' });
+      expect(textOf(locked)).toContain('Locked on the hosted project "demo"');
+      expect(textOf(locked)).not.toContain('Commit .wai/lock.json');
+      const refused = lockDesign('review-test', 'sess-1', () => { throw Object.assign(new Error('exit 1'), { stdout: '', stderr: 'not approved for the lock\n' }); });
+      expect(dataOf<{ locked: boolean; outcome: string; output: string }>(refused)).toMatchObject({ locked: false, outcome: 'refused', output: 'not approved for the lock' });
+    });
+
     it('answers refused when the run ends normally but no record certifies the design as it stands', () => {
       root = project();
       portal.approveDesign(identity());

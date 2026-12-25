@@ -666,7 +666,7 @@ member's agents by reference (`delegatesTo: <alias>::<agentId>`) instead of
 copying them, and a brief for `<alias>::<agent>` composes at the member's own
 root. `--family` also generates each member's own layer, in its own root.
 
-### `wairon lock [-y, --yes] [--all]`
+### `wairon lock [-y, --yes] [--all] [--state <id>]`
 Review and approve the design. Validates the spec tree **as if complete** (full
 strictness, no draft-status relaxation) and — only if the **design** passes —
 records the current tree as approved and refreshes this project's generated
@@ -689,9 +689,12 @@ approved and who ran it:
   unratified approval in CI.
 
 `sdd_lock` answers what the lock did as its `outcome`: `written` (commit
-`.wai/lock.json`), `current` (the record already certified this design: nothing
-to commit), `nothing_to_approve`, `not_approved` or `refused`; `locked` is true
-only for the first two.
+`.wai/lock.json`), `current` (the record already certifies this design: nothing
+runs and there is nothing to commit, whatever the settings would now ask),
+`hosted` (the checkout is attached by its binding or `WAIRON_REMOTE_URL` and
+`WAIRON_REMOTE_PROJECT`: the instance judged the approval and locked the project as
+this agent's, so nothing is committed here), `nothing_to_approve`, `not_approved`
+or `refused`; `locked` is true only for `written`, `current` and `hosted`.
 
 **It approves; it does not change statuses.** No spec's `status` is rewritten:
 approval lives in `.wai/lock.json`. Implementation gates on that approval —
@@ -746,15 +749,16 @@ The identity is captured **before** validating and confirmed **before** writing:
 if a spec or the project's policy (rule tuning, `composition`, the network
 declaration, pack selections) moves while the lock runs, it refuses and writes
 no record. With `--state <id>` (the identity `wairon review` prints, which the
-dev page's Lock sends) it also refuses, writing no record (`REVIEW_STATE_MOVED`),
-a design that moved since the review you read. A lock never reaches below its
+dev page's Lock sends) it also refuses a design that moved since the review you
+read (`REVIEW_STATE_MOVED`), before anything is written, the build inputs
+refresh included. A lock never reaches below its
 project.
 
 **Code linkage is not part of the approval.** The approval identity and the per-spec
 digests read each spec's **design**: where it is realized — `sourcePath`,
 `symbol`, `exportedVia`, `simPath`, `injectedParams`, conformance tiers, a Portal's
 `router`, `externalLinks` — and the `createdAt`/`updatedAt` timestamps are left
-out (`specsReading: design`). Linking code to an approved design, or a change and
+out: each spec is read as its design view. Linking code to an approved design, or a change and
 its revert, never stales the lock; declare planned `sourcePath`s at design time.
 
 **Readiness is not part of the approval either.** A spec's `status` (`draft`,
