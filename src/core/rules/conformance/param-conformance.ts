@@ -3,6 +3,7 @@ import {
   dialectOf,
   namesAgree,
   nameKey,
+  ownEntry,
   readCodeAnnotation,
   parseTypePosition,
   pathKey,
@@ -950,7 +951,7 @@ export function returnDrifts(ctx: RuleContext): ReturnDrift[] {
       const returnsBy = facts.functionReturns && Object.prototype.hasOwnProperty.call(facts.functionReturns, symbol)
         ? facts.functionReturns[symbol] : undefined;
       if (!signatures || !Object.prototype.hasOwnProperty.call(signatures, symbol) || !returnsBy) continue;
-      const kept = publishedIndexes(signatures[symbol], facts.functionBodies?.[symbol], new Set(facts.exportedNames), new Set(Object.keys(judgedShapes(facts))));
+      const kept = publishedIndexes(signatures[symbol], ownEntry(facts.functionBodies, symbol), new Set(facts.exportedNames), new Set(Object.keys(judgedShapes(facts))));
       annotated = kept.map(index => returnsBy[index] ?? null);
     }
     // Three shapes deliver a result the annotation does not carry, and are
@@ -1135,7 +1136,7 @@ function paramJudgements(ctx: RuleContext): ParamJudgements {
     } else {
       const signatures = facts.functionParams;
       if (!signatures || !Object.prototype.hasOwnProperty.call(signatures, symbol)) continue;
-      const kept = publishedIndexes(signatures[symbol], facts.functionBodies?.[symbol], new Set(facts.exportedNames), new Set(Object.keys(judgedShapes(facts))));
+      const kept = publishedIndexes(signatures[symbol], ownEntry(facts.functionBodies, symbol), new Set(facts.exportedNames), new Set(Object.keys(judgedShapes(facts))));
       written = kept.map(index => signatures[symbol][index]);
     }
     // A language whose parameters are named in snake_case (Python) names the
