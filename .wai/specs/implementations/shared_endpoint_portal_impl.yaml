@@ -2,8 +2,8 @@ id: shared_endpoint_portal_impl
 name: Shared Endpoint Portal Implementation
 description: >-
   The handlers the supervisor's listener runs on each connection's first two frames. The connection
-  keeps the endpoint's nonce from challenge for openSession; a frame out of this order closes the
-  connection unanswered.
+  keeps both nonces from challenge (the relay's and the endpoint's) for openSession; a frame out of
+  this order closes the connection unanswered.
 contract: ishared_endpoint_portal
 sourcePath: src/mcp/shared/listener.ts
 methods:
@@ -20,7 +20,7 @@ methods:
         targetComponent: mcp_session_supervisor
         targetMethod: prove
       - stepNumber: 3
-        description: Keep the endpoint's nonce on the connection and answer the challenge
+        description: Keep the relay's nonce and the endpoint's nonce on the connection and answer the challenge
         type: return
         outcome: challenged
   - name: openSession
@@ -32,17 +32,18 @@ methods:
         type: local
       - stepNumber: 2
         description: >-
-          Hand the proof, the endpoint's nonce kept on the connection, the hello and the connection,
-          as the session's transport, to the session supervision to admit
+          Hand the proof, both nonces kept on the connection, the hello and the connection, as the
+          session's transport, to the session supervision to admit; it writes the admission on the
+          connection itself, before the session's server is connected to it
         type: call
         targetComponent: mcp_session_supervisor
         targetMethod: admit
       - stepNumber: 3
         description: >-
-          Answer the admission; when accepted, the session's own server answers on the connection
-          from the next frame on; when refused, the connection is closed after the answer
+          The admission is answered: when accepted, the session's own server answers on the
+          connection from the next frame on; when refused, the connection is closed after the answer
         type: return
         outcome: the admission
 status: complete
 createdAt: '2026-12-25T19:33:04.472Z'
-updatedAt: '2026-12-25T20:13:13.781Z'
+updatedAt: '2026-12-25T21:35:09.869Z'

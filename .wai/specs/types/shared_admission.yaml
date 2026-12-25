@@ -3,7 +3,11 @@ id: shared_admission
 name: SharedAdmission
 description: >-
   The shared wairon's answer to a session's hello, before any MCP frame of the session crosses:
-  admitted, with what the relay tells the human on stderr, or refused with the reason.
+  admitted, with what the relay tells the human on stderr, or refused with the reason. Ordering
+  rule: the admission is the first frame the shared wairon writes after the challenge, on the first
+  connection and on every reconnect; the session's server is connected to the connection only after
+  the accepted admission is written, so no server frame (the roots/list request of a rescope, a
+  notification) reaches the relay before it has read its admission.
 status: complete
 subsystem: sdd_mcp
 fields:
@@ -33,4 +37,4 @@ methods: []
 sourcePath: src/mcp/shared/types.ts
 symbol: SharedAdmission
 createdAt: '2026-12-25T20:03:03.784Z'
-updatedAt: '2026-12-25T20:03:04.585Z'
+updatedAt: '2026-12-25T21:34:09.087Z'

@@ -18,12 +18,11 @@ methods:
       past the repository root unless an ancestor declares the crossing as a member — else a launch
       folder with a .wai of its own, else the launch folder) and its session folder (the pinned
       folder when it holds a .wai or a .wairon, else the launch folder), exactly as `wairon mcp
-      serve` resolves them today; take its session id from the hello; build its server, its session
-      practice store starting from the hello's practice entries; and connect the server to the
-      transport so that every message is handled inside the session's scope; then prefer the
-      client's workspace roots. Answers the session's binding announcement (`project <id> at
-      <root>`, how it resolved and whether a .wai was found) once the session is connected; it then
-      runs until its transport closes.
+      serve` resolves them today; take its session id from the hello; and build its server, its
+      session practice store starting from the hello's practice entries. Answers the session's
+      binding announcement (`project <id> at <root>`, how it resolved and whether a .wai was found).
+      Nothing is connected yet: no frame of the server's reaches the transport before connect, so
+      the shared wairon writes the admission first.
     signature: >-
       open(hello: shared_session_hello, transport: mcp_transport, buildServer: mcp_server_factory):
       async string
@@ -58,6 +57,18 @@ methods:
     returns: async void
     params: []
     effect: lifecycle
+  - name: connect
+    description: >-
+      Connect the opened session's server to its transport so that every message is handled inside
+      the session's scope, then prefer the client's workspace roots (rescope, whose roots/list
+      request is the server's first frame of its own) and follow them whenever they change. Called
+      only after the admission is written, on the first connection and on every reconnect, and after
+      the primed stdio transport is set up for a resumed session; it then runs until its transport
+      closes.
+    signature: 'connect(): async void'
+    returns: async void
+    params: []
+    effect: lifecycle
 status: complete
 createdAt: '2026-12-25T19:31:32.127Z'
-updatedAt: '2026-12-25T21:10:26.264Z'
+updatedAt: '2026-12-25T21:35:21.350Z'

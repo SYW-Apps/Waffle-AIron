@@ -82,11 +82,16 @@ methods:
   - name: serveHere
     description: >-
       Serve a session in this process, the full bundle's run-time entry the relay's bundle reaches
-      it by: with an empty journal, open it through the session supervision on a stdio transport
-      exactly as serveStdio did before the shared wairon; with a journal holding the initialization
-      of a session that lost the shared wairon, resume it on the primed stdio transport, seeded with
-      the journal's practice entries. Either way its server is built by createMcpServer.
-    signature: 'serveHere(hello: shared_session_hello, journal: relay_journal): async void'
+      it by: with an empty journal, open it through the session supervision on a stdio transport and
+      connect it exactly as serveStdio did before the shared wairon; with a journal holding the
+      initialization of a session that lost the shared wairon, resume it on the primed stdio
+      transport, seeded with the journal's practice entries. Either way its server is built by
+      createMcpServer standing for the build the relay stamped at its own start, so a session served
+      here after a rebuild is judged stale by the build-freshness guard, which refuses writes
+      exactly as today.
+    signature: >-
+      serveHere(hello: shared_session_hello, journal: relay_journal, buildStamp: build_stamp?):
+      async void
     returns: async void
     params:
       - name: hello
@@ -97,7 +102,12 @@ methods:
         description: >-
           The journal the relay answered: empty, or holding a lost session's initialization and
           practice entries
+      - name: buildStamp
+        type: build_stamp?
+        description: >-
+          The build stamp the relay took at its own start: the build the server stands for
+          (mcp_server_options.buildStamp)
     effect: lifecycle
 status: complete
 createdAt: '2026-10-06T19:01:08.252Z'
-updatedAt: '2026-12-25T21:21:44.143Z'
+updatedAt: '2026-12-25T21:37:03.858Z'

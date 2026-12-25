@@ -46,18 +46,21 @@ methods:
     effect: read
   - name: admit
     description: >-
-      Admit one connection to the shared wairon: a relay whose proof over the endpoint's nonce is
-      wrong is refused (logged, never the token) and its connection closed; one whose proof is right
-      opens the session on the connection. Answers the admission: accepted with the session's
-      binding announcement, this process's id and its log file, or refused with the reason.
+      Admit one connection to the shared wairon: a relay whose proof over the two nonces this
+      connection exchanged is wrong is refused (logged, never the token) and its connection closed;
+      one whose proof is right has its session opened, then the accepted admission (the session's
+      binding announcement, this process's id and its log file) written on the connection as the
+      first frame after the challenge, and only then the session's server connected to it, so no
+      server frame precedes the admission; the same on every reconnect. Answers the admission:
+      accepted, or refused with the reason.
     signature: >-
       admit(proof: string, endpointNonce: string, hello: shared_session_hello, transport:
-      mcp_transport): async shared_admission
+      mcp_transport, relayNonce: string): async shared_admission
     returns: async shared_admission
     params:
       - name: proof
         type: string
-        description: The relay's proof over the endpoint's nonce
+        description: The relay's proof over the two nonces
       - name: endpointNonce
         type: string
         description: The nonce the endpoint sent this connection with its challenge
@@ -67,14 +70,18 @@ methods:
       - name: transport
         type: mcp_transport
         description: The connection, as the session's transport
+      - name: relayNonce
+        type: string
+        description: The nonce the relay sent this connection with its challenge
     effect: lifecycle
   - name: open
     description: >-
-      Open a session on a transport: start its session Actor, count it live (which stops the idle
-      countdown of a shared wairon and cancels a pending release of the same session id: a relay
-      that lost its connection replays its id), and close it when its transport closes. Answers the
-      session's binding announcement. The stdio session of a process serving itself, and a lost
-      session's remainder, are opened here directly.
+      Open a session on a transport without connecting its server: start its session Actor, count it
+      live (which stops the idle countdown of a shared wairon and cancels a pending release of the
+      same session id: a relay that lost its connection replays its id; an id an older connection
+      still holds is taken over, the older Actor closed), and close it when its transport closes.
+      Answers the session's binding announcement; connect then connects it. The stdio session of a
+      process serving itself, and a lost session's remainder, are opened here directly.
     signature: >-
       open(hello: shared_session_hello, transport: mcp_transport, buildServer: mcp_server_factory):
       async string
@@ -92,15 +99,19 @@ methods:
     effect: lifecycle
   - name: close
     description: >-
-      A session's transport closed: close its Actor and stop counting it. In the shared wairon, what
-      the session opened is released after the grace period, and the last session closing starts the
-      idle countdown.
-    signature: 'close(sessionId: string): async void'
+      A session's transport closed: when it is the transport the session holds now, close its Actor
+      and stop counting it; a close from an older connection of the same session id (one a reconnect
+      took over) is ignored. In the shared wairon, what the session opened is released after the
+      grace period, and the last session closing starts the idle countdown.
+    signature: 'close(sessionId: string, transport: mcp_transport): async void'
     returns: async void
     params:
       - name: sessionId
         type: string
         description: The session id its hello carried
+      - name: transport
+        type: mcp_transport
+        description: The transport that closed
     effect: lifecycle
   - name: release
     description: >-
@@ -134,9 +145,9 @@ methods:
     description: >-
       Open the rest of a session that lost the shared wairon on this process's stdio: the transport
       primed with the journal's initialize request and initialized notification (the server's answer
-      to the initialize swallowed when the client already had one, delivered when it had not), and
-      the session opened on it as open does, its hello carrying the journal's practice entries so
-      its practice store starts from them.
+      to the initialize swallowed when the client already had one, delivered when it had not), the
+      session opened on it as open does, its hello carrying the journal's practice entries so its
+      practice store starts from them, and only then connected, in the same order as an admission.
     signature: >-
       resume(hello: shared_session_hello, journal: relay_journal, buildServer: mcp_server_factory):
       async string
@@ -152,6 +163,19 @@ methods:
         type: mcp_server_factory
         description: How the session's server is built
     effect: lifecycle
+  - name: connect
+    description: >-
+      Connect an opened session's server to its transport and let it follow the client's roots:
+      called after the admission is written in the shared wairon (first connection and every
+      reconnect), at once for a stdio session served here, and after the primed transport is set up
+      for a resumed one.
+    signature: 'connect(sessionId: string): async void'
+    returns: async void
+    params:
+      - name: sessionId
+        type: string
+        description: The opened session's id
+    effect: lifecycle
 status: complete
 createdAt: '2026-12-25T19:31:40.294Z'
-updatedAt: '2026-12-25T21:21:33.243Z'
+updatedAt: '2026-12-25T21:35:52.963Z'

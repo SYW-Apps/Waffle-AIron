@@ -6,24 +6,31 @@ description: >-
   a hosted caller advertises the hosted data-plane tools; serveHere and serveShared hand their
   sessions to the session supervision, passing createMcpServer as the way each session's server is
   built. serveStdio lives in src/mcp/shared/serve-stdio.ts, the entry of the relay's bundle. This
-  changes the build layout: tsup.config.ts (planned change) builds three entries where there was one
-  CLI entry: the relay bundle (src/mcp/shared/serve-stdio.ts to dist/cli/relay.js, planned: the
-  relay orchestrator and the node-built-in mechanics of the shared server, io and build adapters,
-  and nothing of the session supervision, the MCP server or the core, statically or dynamically,
-  since tsup's cjs output with splitting off inlines a dynamic import), the full bundle
-  (src/cli/index.ts to dist/cli/main.js, which runs nothing when it is loaded and exports its CLI
-  run entry and serveHere), and a thin dispatcher (src/cli/dispatch.ts, planned, to
-  dist/cli/index.js, the file package.json's bin already names). The dispatcher never reads
-  WAIRON_MCP_SHARED: it loads relay.js for every `wairon mcp serve`, and main.js for every other
-  command (`wairon mcp shared` among them). relay.js reaches main.js only at run time, by a require
-  of the built file's path resolved next to the dispatcher, which the bundler leaves unresolved;
-  with shared mode off that is at once, so the session is served exactly as today. package.json's
-  pkg configuration (planned change) lists dist/cli/relay.js and dist/cli/main.js as scripts beside
-  the validation runner, so the packaged executable holds both where the run-time require resolves
-  them; the implementer verifies the require on the packaged binary. The build identity both sides
-  stamp is the dispatcher (dist/cli/index.js; the executable in a packaged build), never relay.js or
-  main.js. The dispatch takes the same route the modelled chain (cli_portal.mcpServe,
-  cli_runner.runMcpServe, cli_mcp_adapter.serveMcpStdio) takes, whose links only forward.
+  changes the build layout. src/cli/index.ts becomes the thin dispatcher and the full CLI program
+  moves to src/cli/main.ts (planned), which runs nothing when it is loaded and exports its CLI run
+  entry and serveHere. tsup.config.ts (planned change) builds three entries where there was one CLI
+  entry: the dispatcher (src/cli/index.ts to dist/cli/index.js, the file package.json's bin already
+  names), the full bundle (src/cli/main.ts to dist/cli/main.js) and the relay bundle
+  (src/mcp/shared/serve-stdio.ts to dist/cli/relay.js, planned: the relay orchestrator and the
+  node-built-in mechanics of the shared server, io and build adapters, and nothing of the session
+  supervision, the MCP server or the core, statically or dynamically, since tsup's cjs output with
+  splitting off inlines a dynamic import). The dispatcher never reads WAIRON_MCP_SHARED: it loads
+  the relay for every `wairon mcp serve`, and the full bundle for every other command (`wairon mcp
+  shared` among them). The relay reaches the full bundle only at run time, by a require of its path
+  resolved in the dispatcher's folder, which the bundler leaves unresolved; with shared mode off
+  that is at once, so the session is served exactly as today. Run from source (npm run dev, and the
+  test and script files that run src/cli/index.ts through tsx, `mcp serve` included), the dispatcher
+  and the relay resolve their entries the same way with the extension they were loaded with:
+  src/cli/main.ts and src/mcp/shared/serve-stdio.ts under tsx, dist/cli/main.js and
+  dist/cli/relay.js built; so npm run dev and the tests run unchanged with shared mode off and on,
+  and a test shows that `mcp serve` from source with shared mode off behaves as today.
+  package.json's pkg configuration (planned change) lists dist/cli/relay.js and dist/cli/main.js as
+  scripts beside the validation runner, so the packaged executable holds both where the run-time
+  require resolves them; the implementer verifies the require on the packaged binary. The build
+  identity both sides stamp is the dispatcher (dist/cli/index.js, src/cli/index.ts from source; the
+  executable in a packaged build), never the relay or the full bundle. The dispatch takes the same
+  route the modelled chain (cli_portal.mcpServe, cli_runner.runMcpServe,
+  cli_mcp_adapter.serveMcpStdio) takes, whose links only forward.
 contract: imcp_hosting_portal
 sourcePath: src/mcp/server.ts
 methods:
@@ -113,9 +120,10 @@ methods:
         label: here
         title: The full bundle, loaded only now
         description: >-
-          Load the full bundle at run time (a require of dist/cli/main.js resolved next to the
-          dispatcher) and serve the session here through its serveHere entry, with the hello
-          carrying the journal's practice entries and the journal the relay answered
+          Load the full bundle at run time (a require of main resolved in the dispatcher's folder,
+          with the extension the dispatcher was loaded with) and serve the session here through its
+          serveHere entry, with the hello carrying the journal's practice entries, the journal and
+          the build stamp the relay answered
         type: call
         targetComponent: mcp_hosting_portal
         targetMethod: serveHere
@@ -147,7 +155,8 @@ methods:
       - stepNumber: 2
         description: >-
           Resume the rest of the session on the primed stdio transport, seeded with the journal's
-          practice entries, with createMcpServer as the way its server is built
+          practice entries, its server built by createMcpServer with the relay's build stamp as the
+          options' buildStamp; resume connects it after opening it
         type: call
         targetComponent: mcp_session_supervisor
         targetMethod: resume
@@ -163,12 +172,17 @@ methods:
         type: local
       - stepNumber: 5
         description: >-
-          Open the one session of this process on it, with createMcpServer as the way its server is
-          built
+          Open the one session of this process on it, its server built by createMcpServer with the
+          relay's build stamp as the options' buildStamp
         type: call
         targetComponent: mcp_session_supervisor
         targetMethod: open
       - stepNumber: 6
+        description: 'Connect it at once: no admission comes first on stdio'
+        type: call
+        targetComponent: mcp_session_supervisor
+        targetMethod: connect
+      - stepNumber: 7
         description: The session runs until its transport closes
         type: return
         outcome: serving
@@ -196,4 +210,4 @@ lint:
           which is defined at :2167 and installs the resources handlers on the server it is handed.
 status: complete
 createdAt: '2026-10-06T19:01:08.253Z'
-updatedAt: '2026-12-25T21:22:08.565Z'
+updatedAt: '2026-12-25T21:37:34.331Z'

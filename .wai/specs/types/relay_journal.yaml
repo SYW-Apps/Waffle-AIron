@@ -34,8 +34,15 @@ fields:
     type: list<string>
     description: The ids of the client's requests sent and not answered yet, the initialize excluded
     optional: false
+  - name: pendingClientBytes
+    type: bytes
+    description: >-
+      The bytes of a client frame read from stdin but not complete when the connection dropped: the
+      pump forwards whole frames only, so these are sent on the next connection after the replay and
+      before any new frame; empty when none
+    optional: false
 methods: []
 sourcePath: src/mcp/shared/types.ts
 symbol: RelayJournal
 createdAt: '2026-12-25T20:03:11.459Z'
-updatedAt: '2026-12-25T20:03:12.294Z'
+updatedAt: '2026-12-25T21:34:05.584Z'

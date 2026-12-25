@@ -9,12 +9,18 @@ description: >-
   process.cwd()), the session folder (retiring the module-level sessionFolder and setProjectRoot of
   src/mcp/server.ts for sessions), and the session id (SERVER_SESSION_ID of src/mcp/server-shared.ts
   stops being a process constant: reviewDesign, lockDesign, awaitReview and promoteStage in
-  src/mcp/server.ts and the orchestrator's default read the session's id from the scope). Every path
-  shown relative to "the current folder" is shown relative to the session folder from the scope,
-  since the shared wairon's own working folder is its run folder: lockfile.ts:65, yaml.ts:55,
-  spec-files.ts:795, commands/lock.ts:538 and :545, commands/subsystem.ts:418, runner.ts:358 and the
-  getProjectRoot fallback of fs.ts:829, and any other process.cwd() display site the implementer
-  finds. The root rule that src/commands/mcp.ts applies today (serveRoot) moves here, unchanged.
+  src/mcp/server.ts and the orchestrator's default read the session's id from the scope). The
+  `wairon` command hints the tools answer with (waironCommand) take their root from the scope's
+  bound root, never from process.cwd(). Every path shown relative to "the current folder" is shown
+  relative to the session folder from the scope, since the shared wairon's own working folder is its
+  run folder: lockfile.ts:65, yaml.ts:55, spec-files.ts:795, commands/lock.ts:538, :545 and :1280,
+  commands/subsystem.ts:418, runner.ts:358 and the getProjectRoot fallback of fs.ts:829, and any
+  other process.cwd() display site the implementer finds. The root rule that src/commands/mcp.ts
+  applies today (serveRoot) moves here, unchanged. Ordering rule: open builds the server and answers
+  the announcement without connecting it; connect, called only after the shared wairon wrote the
+  session's admission (and on every reconnect, and after a resumed session's primed transport is set
+  up), connects the server and only then rescopes, so the server's roots/list request never precedes
+  the admission.
 contract: imcp_session
 sourcePath: src/mcp/shared/session.ts
 methods:
@@ -51,27 +57,13 @@ methods:
           is built (the instructions, the chaining announcement) is this session's project
         type: local
       - stepNumber: 5
+        title: 'Ordering rule: nothing reaches the transport yet'
         description: >-
-          Wrap the transport so that every message it delivers is handled inside the session's scope
-          (runWithProjectRoot with the bound root, the session folder and the session id), and
-          connect the server to it
-        type: local
-      - stepNumber: 6
-        description: Prefer the client's workspace over the launch folder
-        type: call
-        targetComponent: mcp_session
-        targetMethod: rescope
-      - stepNumber: 7
-        description: >-
-          Re-scope the same way whenever the client reports its roots changed; a client without
-          roots notifications is ignored
-        type: register
-        targetComponent: mcp_session
-        targetMethod: rescope
-      - stepNumber: 8
-        description: Answer the announcement; the session runs until its transport closes
+          Answer the announcement without connecting the server: its first frame (a rescope's
+          roots/list request) may reach the transport only after the shared wairon wrote the
+          session's admission, so connecting is connect's, called after it
         type: return
-        outcome: connected
+        outcome: opened
   - name: rescope
     narrative:
       - stepNumber: 1
@@ -136,6 +128,30 @@ methods:
         description: Done
         type: return
         outcome: closed
+  - name: connect
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Wrap the transport so that every message it delivers is handled inside the session's scope
+          (runWithProjectRoot with the bound root, the session folder and the session id), and
+          connect the server to it
+        type: local
+      - stepNumber: 2
+        description: Prefer the client's workspace over the launch folder
+        type: call
+        targetComponent: mcp_session
+        targetMethod: rescope
+      - stepNumber: 3
+        description: >-
+          Re-scope the same way whenever the client reports its roots changed; a client without
+          roots notifications is ignored
+        type: register
+        targetComponent: mcp_session
+        targetMethod: rescope
+      - stepNumber: 4
+        description: The session runs until its transport closes
+        type: return
+        outcome: connected
 status: complete
 createdAt: '2026-12-25T19:32:32.336Z'
-updatedAt: '2026-12-25T21:06:27.973Z'
+updatedAt: '2026-12-25T21:35:39.082Z'

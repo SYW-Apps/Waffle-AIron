@@ -18,30 +18,37 @@ methods:
   - name: serve
     narrative:
       - stepNumber: 1
+        description: >-
+          Stamp the dispatcher this relay was started through, at its start: the build a session
+          served here stands for
+        type: call
+        targetComponent: mcp_build_adapter
+        targetMethod: captureBuildStamp
+      - stepNumber: 2
         description: Is shared mode on?
         type: branch
         condition: shared mode is on
-        onFalseStep: 22
+        onFalseStep: 23
         settings:
           - sharedMode
-      - stepNumber: 2
+      - stepNumber: 3
         description: Compute the endpoint of this build and environment
         type: call
         targetComponent: shared_server_adapter
         targetMethod: endpoint
-      - stepNumber: 3
+      - stepNumber: 4
         description: >-
           Start the session's journal from the hello: its session id, no practice entries, nothing
           in flight; no start tried yet, and no proof failed yet
         type: local
-      - stepNumber: 4
+      - stepNumber: 5
         label: reach
         description: Relay the session until it ends or is handed back to the caller
         type: loop
         condition: the session is being relayed
         loopKind: while
-        endStep: 19
-      - stepNumber: 5
+        endStep: 20
+      - stepNumber: 6
         title: Mutual proof first, then the hello
         description: >-
           Reach the endpoint and have the session admitted, the hello carrying the journal's
@@ -49,50 +56,50 @@ methods:
         type: call
         targetComponent: shared_server_adapter
         targetMethod: connect
-      - stepNumber: 6
+      - stepNumber: 7
         description: What came of it?
         type: switch
         'on': the connect outcome
         cases:
           - value: admitted
-            step: 7
+            step: 8
           - value: unreachable
-            step: 13
+            step: 14
           - value: unproven
-            step: 18
+            step: 19
           - value: impostor
-            step: 20
+            step: 21
           - value: refused
-            step: 20
-      - stepNumber: 7
+            step: 21
+      - stepNumber: 8
         label: relay
         description: >-
           Write on stderr the shared wairon's process id, its log file and the session's binding
           announcement from the admission; clear the start tried and the failed-proof note, so a
           later failed proof is a first one again
         type: local
-      - stepNumber: 8
+      - stepNumber: 9
         description: >-
           Initialize the new server as the client believes it stands (nothing to send on a first
           connection)
         type: call
         targetComponent: shared_server_adapter
         targetMethod: replay
-      - stepNumber: 9
+      - stepNumber: 10
         description: Carry the session's frames, keeping the journal
         type: call
         targetComponent: shared_server_adapter
         targetMethod: pump
-      - stepNumber: 10
+      - stepNumber: 11
         description: Did the session end?
         type: branch
         condition: the relay end is ended
-        onFalseStep: 12
-      - stepNumber: 11
+        onFalseStep: 13
+      - stepNumber: 12
         description: The AI tool ended the session
         type: return
         outcome: relayed
-      - stepNumber: 12
+      - stepNumber: 13
         label: dropped
         description: >-
           The connection dropped mid-session (the shared wairon ended, crashed or ran out of
@@ -101,35 +108,35 @@ methods:
         type: call
         targetComponent: shared_server_adapter
         targetMethod: answerInFlight
-      - stepNumber: 13
+      - stepNumber: 14
         label: start
         title: Never start a build that is not this relay's own
         description: Has the build on disk changed since this relay started (a reinstall or a rebuild)?
         type: call
         targetComponent: mcp_build_adapter
         targetMethod: isBuildStale
-      - stepNumber: 14
+      - stepNumber: 15
         description: Is the build on disk still this relay's own?
         type: branch
         condition: the build is not stale
-        onFalseStep: 20
-      - stepNumber: 15
+        onFalseStep: 21
+      - stepNumber: 16
         description: Has no start been tried since the last admission?
         type: branch
         condition: no start was tried since the last admission
-        onFalseStep: 18
-      - stepNumber: 16
+        onFalseStep: 19
+      - stepNumber: 17
         description: Bring up a shared wairon and wait for it, noting that a start was tried
         type: call
         targetComponent: shared_server_adapter
         targetMethod: start
-      - stepNumber: 17
+      - stepNumber: 18
         description: Did it come up?
         type: branch
         condition: start answered none
-        onTrueStep: 19
-        onFalseStep: 20
-      - stepNumber: 18
+        onTrueStep: 20
+        onFalseStep: 21
+      - stepNumber: 19
         label: retry
         description: >-
           Retry within the bound: a start was tried and came up yet the endpoint is unreachable (a
@@ -138,15 +145,15 @@ methods:
           retryBound?
         type: branch
         condition: the last start came up, or the first unproven answer came, less than retryBound ago
-        onTrueStep: 19
-        onFalseStep: 20
+        onTrueStep: 20
+        onFalseStep: 21
         settings:
           - retryBound
-      - stepNumber: 19
+      - stepNumber: 20
         label: again
         description: Reach it again, after a short pause
         type: local
-      - stepNumber: 20
+      - stepNumber: 21
         label: fallback
         description: >-
           Say once on stderr why the session is served here: the shared wairon could not be started
@@ -155,19 +162,21 @@ methods:
           sent to it), the session was refused (with the reason), or the build on disk is no longer
           this relay's own (so no shared wairon is started from it)
         type: local
-      - stepNumber: 21
+      - stepNumber: 22
         description: >-
-          Hand the session back with its journal: empty when nothing was relayed yet, holding the
-          session's initialization and practice entries when it was lost mid-way
+          Hand the session back with its journal and the relay's build stamp: the journal empty when
+          nothing was relayed yet, holding the session's initialization, practice entries and
+          pending client bytes when it was lost mid-way; after a rebuild the server built here
+          stands for the relay's own build, so the freshness guard refuses writes as today
         type: return
         outcome: serve_here
-      - stepNumber: 22
+      - stepNumber: 23
         label: fresh
         description: >-
-          Shared mode is off: hand the session back at once with an empty journal, so the caller
-          serves it exactly as today
+          Shared mode is off: hand the session back at once with an empty journal and the relay's
+          build stamp, so the caller serves it exactly as today
         type: return
         outcome: serve_here
 status: complete
 createdAt: '2026-12-25T19:33:01.644Z'
-updatedAt: '2026-12-25T21:21:23.676Z'
+updatedAt: '2026-12-25T21:37:55.976Z'

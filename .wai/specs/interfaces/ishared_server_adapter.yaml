@@ -93,13 +93,15 @@ methods:
       Refuses a run folder whose permissions or owner are not this user's alone (refused, nothing
       sent). Then: send a fresh nonce and read the endpoint's answer; only then read the token file
       (the shared wairon answers a challenge only once its token is written, so the file read is the
-      answering process's unless that one ended meanwhile); check the endpoint's proof, an
-      HMAC-SHA256 of the token over that nonce, compared in constant time; prove this relay over the
-      endpoint's nonce and send the hello with it; read the admission. Unreachable when nothing
-      accepts the connection, when the connection closes before the challenge or the admission is
-      read (a shared wairon ending at that moment), and when the token file is not there. A failed
-      proof is unproven the first time (retried within the relay's retryBound) and impostor on a
-      connect that follows a failed proof, told nothing more either way.
+      answering process's unless that one ended meanwhile); check the endpoint's proof,
+      HMAC-SHA256(token, "wairon-shared-server" ‖ relayNonce ‖ endpointNonce), compared in constant
+      time; prove this relay with HMAC-SHA256(token, "wairon-shared-relay" ‖ endpointNonce ‖
+      relayNonce) and send the hello with it; read the admission, the first frame the shared wairon
+      writes after its challenge. Unreachable when nothing accepts the connection, when the
+      connection closes before the challenge or the admission is read (a shared wairon ending at
+      that moment), and when the token file is not there. A failed proof is unproven the first time
+      (retried within the relay's retryBound) and impostor on a connect that follows a failed proof,
+      told nothing more either way.
     signature: >-
       connect(endpoint: shared_endpoint, hello: shared_session_hello, afterFailedProof: bool): async
       shared_connect_result
@@ -117,12 +119,14 @@ methods:
     effect: io
   - name: pump
     description: >-
-      Carry every frame from stdin to the admitted connection and every frame from the connection to
-      stdout until stdin closes (ended) or the connection drops (dropped), noting in the journal the
-      session's initialize request and initialized notification, whether the initialize was
+      Carry whole frames only, from stdin to the admitted connection and from the connection to
+      stdout, until stdin closes (ended) or the connection drops (dropped), noting in the journal
+      the session's initialize request and initialized notification, whether the initialize was
       answered, the id of every other request in flight (an answer clears its id), and the practice
-      entries of each successful sdd_use_practices answer (its `session` field). Answers the journal
-      as it stands.
+      entries of each successful sdd_use_practices answer (its `session` field). The bytes of a
+      client frame read but not complete when the connection drops stay in the journal
+      (pendingClientBytes); a server frame not complete when it drops is discarded, its request
+      being in flight and answered as such. Answers the journal as it stands.
     signature: 'pump(connection: shared_connection, journal: relay_journal): async relay_end'
     returns: async relay_end
     params:
@@ -137,10 +141,11 @@ methods:
     description: >-
       Initialize a server taking the session over on a new admitted connection as the client
       believes it stands: send the noted initialize request and, when the client sent it, the
-      initialized notification. When the client already had its initialize answer, the duplicate
-      answer is swallowed; when it had not (the connection dropped while initialize was unanswered),
-      the answer is delivered to the client as the one it waits for. On a first connection the
-      journal holds no initialize, and nothing is sent.
+      initialized notification, then the journal's pending client bytes, before any new frame from
+      stdin. When the client already had its initialize answer, the duplicate answer is swallowed;
+      when it had not (the connection dropped while initialize was unanswered), the answer is
+      delivered to the client as the one it waits for. On a first connection the journal holds no
+      initialize and no pending bytes, and nothing is sent.
     signature: 'replay(connection: shared_connection, journal: relay_journal): async void'
     returns: async void
     params:
@@ -233,8 +238,11 @@ methods:
     effect: io
   - name: answerChallenge
     description: >-
-      The shared wairon's answer to a relay's nonce: the HMAC-SHA256 of the token over that nonce,
-      and a fresh random nonce of the endpoint's for the relay to prove itself over.
+      The shared wairon's answer to a relay's nonce: a fresh random nonce of the endpoint's, and the
+      proof HMAC-SHA256(token, "wairon-shared-server" ‖ relayNonce ‖ endpointNonce). The label and
+      the endpoint's own fresh nonce mean the answer is never a value a caller could send back as
+      its own proof, which is HMAC-SHA256(token, "wairon-shared-relay" ‖ endpointNonce ‖
+      relayNonce): no reflection.
     signature: 'answerChallenge(token: string, nonce: string): shared_challenge'
     returns: shared_challenge
     params:
@@ -247,9 +255,10 @@ methods:
     effect: io
   - name: checkProof
     description: >-
-      Whether a relay's proof is the HMAC-SHA256 of the token over the endpoint's nonce, compared in
-      constant time.
-    signature: 'checkProof(token: string, nonce: string, proof: string): bool'
+      Whether a relay's proof is HMAC-SHA256(token, "wairon-shared-relay" ‖ endpointNonce ‖
+      relayNonce), both nonces being the ones this connection exchanged, compared in constant time
+      (a proof of another length is wrong).
+    signature: 'checkProof(token: string, nonce: string, proof: string, relayNonce: string): bool'
     returns: bool
     params:
       - name: token
@@ -261,7 +270,10 @@ methods:
       - name: proof
         type: string
         description: The relay's proof
+      - name: relayNonce
+        type: string
+        description: The nonce the relay sent this connection with its challenge
     effect: none
 status: complete
 createdAt: '2026-12-25T19:31:23.285Z'
-updatedAt: '2026-12-25T21:22:41.560Z'
+updatedAt: '2026-12-25T21:34:24.029Z'

@@ -8,9 +8,10 @@ component: shared_endpoint_portal
 methods:
   - name: challenge
     description: >-
-      A connection's first frame: the relay's nonce. Answered with the endpoint's proof (an
-      HMAC-SHA256 of this shared wairon's token over that nonce) and a fresh nonce of the endpoint's
-      for the relay to prove itself over, which the connection keeps for openSession. Any other
+      A connection's first frame: the relay's nonce. Answered with a fresh nonce of the endpoint's
+      and the endpoint's proof HMAC-SHA256(token, "wairon-shared-server" ‖ relayNonce ‖
+      endpointNonce); the connection keeps both nonces for openSession. The label and the endpoint's
+      own nonce mean the answer is never a value the caller can reuse as a relay's proof. Any other
       first frame closes the connection unanswered.
     signature: 'challenge(nonce: string): shared_challenge'
     returns: shared_challenge
@@ -24,16 +25,20 @@ methods:
     effect: io
   - name: openSession
     description: >-
-      A connection's second frame: the relay's proof over the endpoint's nonce, with the session's
+      A connection's second frame: the relay's proof, HMAC-SHA256(token, "wairon-shared-relay" ‖
+      endpointNonce ‖ relayNonce) over the two nonces this connection exchanged, with the session's
       hello. A wrong proof is answered with a refusal and the connection closed; a right one admits
-      the session (or refuses it, with the reason) and, when accepted, makes the connection the
-      session's MCP transport, served by the session's own server from the next frame on.
+      the session (or refuses it, with the reason). The admission is the first frame written after
+      the challenge; only once an accepted one is written is the connection made the session's MCP
+      transport, served by the session's own server from the next frame on.
     signature: 'openSession(proof: string, hello: shared_session_hello): async shared_admission'
     returns: async shared_admission
     params:
       - name: proof
         type: string
-        description: HMAC-SHA256 of the token over the endpoint's nonce, hex
+        description: >-
+          HMAC-SHA256 of the token over "wairon-shared-relay" ‖ the endpoint's nonce ‖ the relay's
+          nonce, hex
       - name: hello
         type: shared_session_hello
         description: The session's launch folder, pinned project folder, session id and practice entries
@@ -45,4 +50,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-12-25T19:31:46.334Z'
-updatedAt: '2026-12-25T20:08:03.467Z'
+updatedAt: '2026-12-25T21:35:06.023Z'

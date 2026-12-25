@@ -237,15 +237,16 @@ methods:
         targetMethod: readText
       - stepNumber: 10
         description: >-
-          Is the endpoint's proof the HMAC-SHA256 of the token over that nonce (compared in constant
-          time)?
+          Is the endpoint's proof HMAC-SHA256(token, "wairon-shared-server" ‖ relayNonce ‖
+          endpointNonce) (compared in constant time)?
         type: branch
         condition: the proof is right
         onFalseStep: 16
       - stepNumber: 11
         description: >-
-          Prove this relay: the HMAC of the token over the endpoint's nonce, sent with the hello
-          (the openSession verb); read the admission
+          Prove this relay with HMAC-SHA256(token, "wairon-shared-relay" ‖ endpointNonce ‖
+          relayNonce), sent with the hello (the openSession verb); read the admission, the first
+          frame the shared wairon writes after its challenge
         type: local
       - stepNumber: 12
         description: >-
@@ -304,11 +305,12 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Carry each frame from stdin to the connection and each frame from the connection to
-          stdout, noting in the journal the initialize request and the initialized notification, the
-          initialize's answer, every other request id in flight until its answer, and the `session`
-          entries of each successful sdd_use_practices answer, until stdin closes or the connection
-          drops
+          Carry whole frames only, each frame from stdin to the connection and each frame from the
+          connection to stdout, noting in the journal the initialize request and the initialized
+          notification, the initialize's answer, every other request id in flight until its answer,
+          and the `session` entries of each successful sdd_use_practices answer, until stdin closes
+          or the connection drops; the bytes of a client frame not yet complete when it drops go in
+          the journal's pending client bytes, and a server frame not complete is discarded
         type: local
       - stepNumber: 2
         description: Did the session end?
@@ -337,7 +339,7 @@ methods:
       - stepNumber: 2
         description: >-
           Send the noted initialize request, then the initialized notification when the client sent
-          one
+          one, then the journal's pending client bytes, before any new frame from stdin
         type: local
       - stepNumber: 3
         description: Had the client already had its initialize answer?
@@ -464,8 +466,9 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Compute the HMAC-SHA256 of the token over the relay's nonce, and draw a fresh nonce from
-          the platform's cryptographic random source
+          Draw a fresh nonce from the platform's cryptographic random source, and compute the proof
+          HMAC-SHA256(token, "wairon-shared-server" ‖ relayNonce ‖ endpointNonce): the label and the
+          endpoint's own nonce keep it from ever being a relay's proof
         type: local
       - stepNumber: 2
         description: Answer the proof and the nonce
@@ -475,8 +478,9 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Compute the HMAC-SHA256 of the token over the endpoint's nonce and compare it with the
-          proof in constant time (timingSafeEqual; a proof of another length is wrong)
+          Compute HMAC-SHA256(token, "wairon-shared-relay" ‖ endpointNonce ‖ relayNonce) over this
+          connection's two nonces and compare it with the proof in constant time (timingSafeEqual; a
+          proof of another length is wrong)
         type: local
       - stepNumber: 2
         description: Answer whether they match
@@ -484,4 +488,4 @@ methods:
         outcome: right or wrong
 status: complete
 createdAt: '2026-12-25T19:32:17.654Z'
-updatedAt: '2026-12-25T21:22:19.707Z'
+updatedAt: '2026-12-25T21:34:51.226Z'

@@ -2,15 +2,20 @@ kind: value-object
 id: shared_challenge
 name: SharedChallenge
 description: >-
-  The shared wairon's half of the mutual proof: an HMAC-SHA256 of the connection token over the
-  relay's nonce, which proves the endpoint knows the token without sending it, and the endpoint's
-  own nonce for the relay to prove itself over.
+  The shared wairon's half of the mutual proof: its proof, which shows the endpoint knows the token
+  without sending it, and the endpoint's own nonce. Each proof binds both nonces and a direction
+  label: the server's is HMAC-SHA256(token, "wairon-shared-server" ‖ relayNonce ‖ endpointNonce),
+  the relay's HMAC-SHA256(token, "wairon-shared-relay" ‖ endpointNonce ‖ relayNonce). So the
+  endpoint never answers a nonce of the caller's choice with a value the caller could send back as
+  its own proof, nor a relay the reverse; both are compared in constant time.
 status: complete
 subsystem: sdd_mcp
 fields:
   - name: proof
     type: string
-    description: HMAC-SHA256 of the token over the relay's nonce, hex
+    description: >-
+      HMAC-SHA256 of the token over "wairon-shared-server" ‖ the relay's nonce ‖ the endpoint's
+      nonce, hex
     optional: false
   - name: nonce
     type: string
@@ -20,4 +25,4 @@ methods: []
 sourcePath: src/mcp/shared/types.ts
 symbol: SharedChallenge
 createdAt: '2026-12-25T20:03:06.896Z'
-updatedAt: '2026-12-25T20:03:07.716Z'
+updatedAt: '2026-12-25T21:34:11.812Z'
