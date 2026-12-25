@@ -482,8 +482,14 @@ methods:
     description: 'Forward to the core approval portal: the hosted wording of the readiness and the lock refusal.'
     signatureFrom: approval_portal.hostedRoutes
     effect: none
+  - name: holdsDesign
+    description: >-
+      Forward to spec_tree_portal.holdsDesign: whether the bound tree holds anything below its L0 to
+      approve (the hosted and dev lock's 'nothing to approve' rule, as the local lock's).
+    signatureFrom: spec_tree_portal.holdsDesign
+    effect: read
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-04T12:50:17.546Z'
-updatedAt: '2026-12-24T01:30:01.301Z'
+updatedAt: '2026-12-25T07:50:11.741Z'

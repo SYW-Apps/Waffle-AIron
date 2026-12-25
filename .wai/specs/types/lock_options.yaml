@@ -23,7 +23,9 @@ fields:
       unless the record on file already certifies the captured identity: it then stands as its own
       approval (its approver carried, so the record is kept as it is, outcome current, the owed
       inputs still refreshed) while the settings would now ask for more — and never asks for
-      confirmation. The run reports itself as LockRunReport lines
+      confirmation. The run reports itself as a LockRunReport written to the file
+      WAIRON_LOCK_REPORT_FILE names, never to its output; its summary names the approver it carries,
+      never the checkout's human
     optional: true
   - name: session
     type: string
@@ -41,4 +43,4 @@ fields:
 methods: []
 sourcePath: src/commands/lock.ts
 createdAt: '2026-07-24T18:06:34.277Z'
-updatedAt: '2026-12-25T05:27:55.401Z'
+updatedAt: '2026-12-25T07:49:30.929Z'

@@ -19,7 +19,13 @@ fields:
     type: bool
     description: 'The instance kept the record it already held: it certified the design (nothing was written)'
     optional: true
+  - name: nothingToApprove
+    type: bool
+    description: >-
+      The instance found nothing to approve (the project's tree holds the L0 and nothing below it):
+      nothing was written
+    optional: true
 methods: []
 sourcePath: src/commands/adapters/remote.ts
 createdAt: '2026-12-25T05:28:28.781Z'
-updatedAt: '2026-12-25T05:28:29.950Z'
+updatedAt: '2026-12-25T07:50:56.134Z'

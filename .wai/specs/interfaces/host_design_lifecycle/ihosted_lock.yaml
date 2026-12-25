@@ -29,11 +29,11 @@ methods:
       - name: approver
         type: ApproverIdentity
         description: >-
-          Who approved, as the caller resolved it: the human whose approval the review recorded
-          (source hosted) under approver human, or the agent's own label (source agent) under
-          approver agent, or the instance master credential when no subject was resolved. Recorded
-          as the record's lockedBy. Pre-authorized callers resolve it; nothing here
-          re-authenticates.
+          Who approved, as requireApproval answered it: the human approver locking themselves, or
+          the human whose approval of exactly this design the readiness read (source hosted),
+          whatever the approver setting, or else the agent's own label (source agent) under approver
+          agent, or the instance master credential when no subject was resolved. Recorded as the
+          record's lockedBy. Pre-authorized callers resolve it; nothing here re-authenticates.
       - name: expected
         type: string
         description: >-
@@ -109,18 +109,29 @@ methods:
       - iadmin_orchestrator.refreshInputs
   - name: requireApproval
     description: >-
-      Refuse unless the design of this project's own record is approved as the project's hosted
-      approval settings require, and answer the approval the lock then carries out. Captures the
-      approval identity, reads the settings hosted for the project
-      (approval_policy_orchestrator.settings) and the lock readiness of that identity
-      (host_core_adapter.lockReadiness, the session reported against a review it recorded); not
-      ready refuses with an error naming each missing piece and how to supply it (an approver
-      approves the design on the project's review page; an agent review when the settings ask),
-      executing nothing. Ready, it answers the identity and the approver: the human whose approval
-      the review recorded (source hosted) under approver human, or the agent's own label with source
-      agent under approver agent. Read-only: no sync, no validation, no write. Pre-authorized: its
-      callers authorize first.
-    signature: 'requireApproval(projectId: string, session?: string, agent?: string): HostedLockApproval'
+      Answer the approval the lock of this project's own record carries out, or refuse. Captures the
+      approval identity and reads the record on file at the project's root. A tree holding the L0
+      and nothing below it, never approved (no record on file), has no design to approve: answered
+      as nothing to approve, so nothing is executed or written — the local lock's rule. A human
+      approver's own lock (human passed: the caller holding approval:decide, no agent label, a page
+      that showed a review) is their approval, as a local `wairon lock` is: the design as it stands
+      with that human as approver, no review required — and when the record on file already
+      certifies this identity and names that human, it is answered to keep, byte for byte. Any other
+      lock reads the settings in force for the project (approval_policy_orchestrator.settings) and
+      the lock readiness of that identity (host_core_adapter.lockReadiness, the session reported
+      against a review it recorded): not ready, a record on file that certifies this identity stands
+      as its own approval and is answered to keep, its approver carried; not ready otherwise refuses
+      with an error naming each missing piece and how to supply it (an approver approves the design
+      on the project's review page; an agent review when the settings ask), executing nothing.
+      Ready, the approver is the human whose approval of exactly this design the readiness reads
+      (source hosted; a ratified record of this identity reads as that approval), whatever the
+      approver setting, else under approver agent the agent's own label with source agent; a record
+      on file that already certifies this identity and names that approver is the same approval,
+      answered to keep, byte for byte. Read-only: no sync, no validation, no write. Pre-authorized:
+      its callers authorize first.
+    signature: >-
+      requireApproval(projectId: string, session?: string, agent?: string, human?:
+      ApproverIdentity): HostedLockApproval
     returns: HostedLockApproval
     params:
       - name: projectId
@@ -132,6 +143,13 @@ methods:
       - name: agent
         type: string
         description: The label of the agent whose token runs the lock; the approver's name under approver agent
+        optional: true
+      - name: human
+        type: ApproverIdentity
+        description: >-
+          A human approver's own lock: the caller holding approval:decide, locking with no agent
+          label from a page that showed a review. Their lock is their approval, so no settings or
+          readiness are read
         optional: true
     effect: read
   - name: certify
@@ -177,4 +195,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-11-20T00:38:27.764Z'
-updatedAt: '2026-12-24T19:45:09.818Z'
+updatedAt: '2026-12-25T07:50:17.106Z'

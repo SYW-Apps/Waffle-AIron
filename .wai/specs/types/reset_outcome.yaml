@@ -25,7 +25,18 @@ fields:
     type: bool
     description: 'Whether dev was written: false on a dry run'
     optional: false
-methods: []
+methods:
+  - name: approvalLines
+    signature: 'approvalLines(): list<string>'
+    params: []
+    returns: list<string>
+    description: >-
+      What a written reset says of each project's approval, read from the approval each project came
+      back with: the projects never approved (absent), those whose record certifies another identity
+      (stale: a new approval is owed) and those whose approval was not reported, each named; only
+      when every project's record certifies the design restored does it say that no new approval is
+      owed. One wording for the local reset and the hosted one
+    symbol: resetApprovalLines
 sourcePath: src/models/history.ts
 createdAt: '2026-12-19T23:52:00.706Z'
-updatedAt: '2026-12-20T19:56:53.845Z'
+updatedAt: '2026-12-25T07:49:55.359Z'

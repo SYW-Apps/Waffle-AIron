@@ -787,24 +787,30 @@ methods:
   - name: lock
     description: >-
       The sdd_lock tool workflow: run the CLI's own lock unattended with this agent as the one
-      running it (--via, --session), and answer what that run did — where it routed, from the
-      routing line it prints, and what it left on disk — never re-deciding either itself; the
-      readiness of the design as it stands is read only to name what is missing when the run refused
-      for want of an approval, and to skip the run when it could only stay local and refuse (not
-      approved, no certifying record, no binding, no WAIRON_REMOTE pair, a tree of its own).
-      Outcomes: written (the run wrote .wai/lock.json, which now certifies the design as it stands:
-      commit it); current (the run left the record as it was, because it already certified this
-      design: nothing moved since it was taken, or, while the settings would now ask for more, the
-      record stands as its own approval; owed build inputs are still refreshed, and inputsRefreshed
-      says whether .wai/inputs.lock.yaml changed and must be committed); hosted (the CLI's run said
-      it routed to a hosted project — the checkout's binding or WAIRON_REMOTE_URL and
-      WAIRON_REMOTE_PROJECT with a credential for that instance — and the instance locked it as this
-      agent's: the record is the instance's, nothing to commit here); nothing_to_approve (no design
-      below the L0, no record exists or was written); not_approved (the run stayed local and refused
-      before writing anything because the approval settings are not satisfied and no record
-      certifies the design: what is missing is named); refused (any other refusal, local or the
-      instance's, with its output). locked is true for written, current and hosted, false for the
-      rest.
+      running it (--via, --session), and answer what that run did — where it routed and, routed,
+      what the instance recorded, from the LockRunReport it writes to a fresh file outside the
+      repository (WAIRON_LOCK_REPORT_FILE; never from its output, which echoes repository text), and
+      what it left on disk — never re-deciding either itself; the readiness of the design as it
+      stands is read only to name what is missing when the run refused for want of an approval, and
+      to skip the run when it could only stay local and refuse (not approved, no certifying record,
+      no binding, no WAIRON_REMOTE pair, a tree of its own). Outcomes: written (the run wrote
+      .wai/lock.json, which now certifies the design as it stands: commit it); current (the run left
+      the record as it was, because it already certified this design: nothing moved since it was
+      taken, or, while the settings would now ask for more, the record stands as its own approval;
+      owed build inputs are still refreshed, and inputsRefreshed says whether .wai/inputs.lock.yaml
+      changed and must be committed); hosted (the run's report said it routed to a hosted project —
+      the checkout's binding or WAIRON_REMOTE_URL and WAIRON_REMOTE_PROJECT with a credential for
+      that instance — and the instance locked it as this agent's or kept the record it held:
+      certified names the identity it certified, kept whether it kept that record, matchesLocal
+      whether that is the design of this checkout's tree as it stands — absent, and the answer says
+      so, when the checkout has no spec tree of its own — and the record is the instance's, nothing
+      to commit here); nothing_to_approve (no design below the L0, here or, routed, on the instance:
+      no record exists or was written); not_approved (the run stayed local and refused before
+      writing anything because the approval settings are not satisfied and no record certifies the
+      design: what is missing is named); refused (any other refusal, local or the instance's — a
+      routed refusal worded from the instance's answer, never as a local one — and a run that wrote
+      no report or none that parses, with its output). locked is true for written, current and
+      hosted, false for the rest.
     signature: 'lock(): async AgentLockResult'
     returns: async AgentLockResult
     params: []
@@ -918,4 +924,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-25T03:07:13.491Z'
+updatedAt: '2026-12-25T07:49:43.521Z'

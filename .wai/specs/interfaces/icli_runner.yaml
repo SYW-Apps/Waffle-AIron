@@ -197,9 +197,10 @@ methods:
       current, the owed inputs still refreshed) while the settings would now ask for more — and when
       the identity moved while the lock ran), and refresh THIS project's generated outputs. Run by
       the human, the lock is their approval; run by an agent through sdd_lock, it carries one out,
-      and it reports itself as LockRunReport machine lines on stdout (`wairon:lock-run <json>`):
-      where it routed, before it acts; the refusal kind not_approved when it refused an agent's lock
-      before anything was written; and, routed to a hosted project, what the instance recorded (the
+      and it reports itself as a LockRunReport, written as JSON to the file sdd_lock names in
+      WAIRON_LOCK_REPORT_FILE and never to its output (which echoes repository text): where it
+      routed, before it acts; the refusal kind not_approved when it refused an agent's lock before
+      anything was written; and, routed to a hosted project, what the instance recorded (the
       identity it certified, its approver, whether it is ratified and whether the record on file was
       kept). Code-conformance findings never refuse the lock: they are recorded beside the approval
       (the record's `code`) and printed plainly — "code: N errors, M warnings recorded beside the
@@ -1303,4 +1304,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-25T05:27:37.489Z'
+updatedAt: '2026-12-25T07:49:32.904Z'
