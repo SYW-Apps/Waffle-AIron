@@ -12,7 +12,7 @@
 
 import type { ValidationResult } from '../core/validation.js';
 import type { StateId } from '../core/statehash.js';
-import type { ReviewSummary } from '../core/reviews.js';
+import type { LockReadiness, ReviewSummary } from '../core/reviews.js';
 import type { MemberKind } from './project.js';
 import { releaseDigest, type InputsLock } from './specs.js';
 import type { HeldVerdict, ReleaseKey } from './stages.js';
@@ -646,4 +646,25 @@ function normalizeRecord(raw: unknown): LockRecord {
   // no verdict prints `approved undefined` or a number as a date.
   const lockedAt = typeof (record as { lockedAt?: unknown }).lockedAt === 'string' ? record.lockedAt : '';
   return { ...record, lockedAt, lockedBy: normalizeApprover((record as { lockedBy?: unknown }).lockedBy) };
+}
+
+/**
+ * lock_record.shortIdentity — an approval identity shortened for a message or an audit event:
+ * its algorithm and the first 12 hex of its digest, then an ellipsis
+ * (`sha256+design+policy:0123456789ab…`); text with no algorithm prefix keeps its first 12
+ * characters. One spelling everywhere an identity is named in short. Pure.
+ */
+export function shortIdentity(id: string): string {
+  const at = id.lastIndexOf(':');
+  return at < 0 ? `${id.slice(0, 12)}…` : `${id.slice(0, at)}:${id.slice(at + 1, at + 13)}…`;
+}
+
+/**
+ * lock_readiness.stoppedOnChanges: whether the review series stopped converging while
+ * the latest agent review asks for changes — only a human can say how to go on then,
+ * so a wait answers at once, and a hosted wait that ends there did not run out.
+ */
+export function seriesStoppedOnChanges(readiness: LockReadiness): boolean {
+  return !readiness.ready && readiness.series?.stopped !== undefined
+    && readiness.lastAgentReview !== undefined && readiness.lastAgentReview.verdict !== 'approved';
 }

@@ -2476,6 +2476,12 @@ export interface McpServerOptions {
    */
   hostedTools?: boolean;
   /**
+   * The server answers the local development server's /mcp: the hosted tools are advertised
+   * without sdd_host_lock_project (the remote CLI's lock, which the dev server refuses), and
+   * answers keep their local wording (`wairon lock`, the dev page), never the hosted one.
+   */
+  localDev?: boolean;
+  /**
    * The build this server stands for, judged by the build-freshness guard on
    * every call. Omitted, it is this process's own entry file as stamped when
    * the module loaded; null opts out (nothing to compare against).
@@ -4439,7 +4445,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         // Step 7: the cut, unless the whole report was asked for.
         const cut = statusAnswer(asked, { banner, family, network, report: report.text, verdict: verdict.text, externals: externalsSection(adviseExternals()), stages: stagesSection(), catalogue: catalogueSection(), practices: practicesSection(sessionPractices.entries()), review: reviewSection(asked === 'full'), version: report.validatorVersion, failed: report.failed === true });
         // Step 18: on the hosted data plane, the hosted ways to approve and lock in place of the local CLI's.
-        const text = options.hostedTools ? hostedRoutes(cut) : cut;
+        const text = options.hostedTools && !options.localDev ? hostedRoutes(cut) : cut;
         return structured(text, { validatorVersion: report.validatorVersion, report: text, detail: asked });
       } catch (e) {
         return errText(`${banner}${String(e)}`);
@@ -4998,7 +5004,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   reg<Record<string, never>>(server,
     'sdd_lock',
     {
-      description: 'Lock the design as it stands once it is approved — the long mechanical run (validate as complete, write .wai/lock.json, refresh the generated outputs) carried out for the approver. The approval settings decide what must exist first: by default a human\'s approval of exactly this design (`wairon review approve`, or Approve in `wairon dev`); with agent review on, also an agent review of it (sdd_review, by a reviewer the sdd-review skill describes) with no open finding at or above the review gate; with the approver set to agent, the agent itself approves and the record reads unratified until a human locks the same design. Not approved yet: answers what is missing, each blocking finding named, and runs nothing. A design that moved after its approval needs a new one. Answers what the lock did as its outcome — written (commit .wai/lock.json with the change), current (the record already certified this design: nothing to commit), nothing_to_approve (no design below the L0: no record exists), not_approved or refused — with locked true only for written and current, the approver recorded, and what the lock printed.',
+      description: "Lock the design as it stands once it is approved — the long mechanical run (validate as complete, write .wai/lock.json, refresh the owed build inputs and the generated outputs) carried out for the approver. The approval settings decide what must exist first: by default a human's approval of exactly this design (`wairon review approve`, or Approve in `wairon dev`); with agent review on, also an agent review of it (sdd_review, by a reviewer the sdd-review skill describes) with no open finding at or above the review gate; with the approver set to agent, the agent itself approves and the record reads unratified until a human locks the same design. A human's approval of exactly this design always records that human as the approver, so an agent carrying it out over an agent's unratified record ratifies it. A record that already certifies the design stands as its own approval: the run keeps it (current) and still refreshes owed inputs. Not approved and no certifying record: the run refuses before writing anything, naming what is missing. In a checkout attached to a hosted project (its binding, or WAIRON_REMOTE_URL and WAIRON_REMOTE_PROJECT, with a credential for that instance) the instance judges and records the lock as this agent's. Answers what the lock did as its outcome: written (the run wrote .wai/lock.json, which now certifies the design as it stands: commit it); current (the run left the record as it was, because it already certified this design: nothing moved since it was taken, or, while the settings would now ask for more, the record stands as its own approval; owed build inputs are still refreshed, and inputsRefreshed says whether .wai/inputs.lock.yaml changed and must be committed); hosted (the CLI's run said it routed to a hosted project — the checkout's binding or WAIRON_REMOTE_URL and WAIRON_REMOTE_PROJECT with a credential for that instance — and the instance locked it as this agent's: the record is the instance's, nothing to commit here); nothing_to_approve (no design below the L0, no record exists or was written); not_approved (the run stayed local and refused before writing anything because the approval settings are not satisfied and no record certifies the design: what is missing is named); refused (any other refusal, local or the instance's, with its output). locked is true for written, current and hosted, false for the rest.",
       inputSchema: {},
     },
     () => lockDesign(server.server.getClientVersion()?.name ?? 'unknown agent', SERVER_SESSION_ID),

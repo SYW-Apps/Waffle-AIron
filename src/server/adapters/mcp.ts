@@ -10,6 +10,7 @@ import { createMcpServer } from '../../mcp/server.js';
  * the hosted data-plane tools ADVERTISED for discovery (their execution is
  * intercepted by the request orchestrator before it reaches the server).
  */
-export function createScopedServer(): McpServer {
-  return createMcpServer({ hostedTools: true });
+export function createScopedServer(localDev?: boolean): McpServer {
+  // The local development server's /mcp lists no sdd_host_lock_project and keeps the local wording.
+  return createMcpServer({ hostedTools: true, ...(localDev === true ? { localDev: true } : {}) });
 }

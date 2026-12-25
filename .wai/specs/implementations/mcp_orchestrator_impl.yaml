@@ -1477,75 +1477,65 @@ methods:
   - name: lock
     narrative:
       - stepNumber: 1
-        description: >-
-          Read whether the bound checkout is attached to a hosted project by an explicit choice —
-          its binding (.wai/remote.json) or WAIRON_REMOTE_URL and WAIRON_REMOTE_PROJECT — the only
-          choices the CLI's lock routes by
-        type: local
-      - stepNumber: 2
-        description: >-
-          Attached? The instance judges the approval and holds the record, so neither the local
-          readiness nor the local .wai/lock.json says anything about it
-        type: branch
-        condition: the checkout is attached
-        onTrueStep: 9
-        onFalseStep: 3
-      - stepNumber: 3
-        description: Compute the approval identity of the design as it stands
+        description: Compute the approval identity of the design as it stands, the one the run is to certify
         type: call
         targetComponent: mcp_validator_adapter
         targetMethod: computeApprovalId
-      - stepNumber: 4
-        description: Read whether the settings are satisfied for that identity, as this session asks
+      - stepNumber: 2
+        description: >-
+          Read whether the settings are satisfied for that identity, as this session asks: only to
+          name what is missing should the run refuse for want of an approval
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: lockReadiness
-      - stepNumber: 5
-        description: Not ready?
-        type: branch
-        condition: the readiness is not ready
-        onFalseStep: 9
-      - stepNumber: 6
+      - stepNumber: 3
         description: >-
-          Does the record on file already certify this identity? Then there is nothing to lock,
-          whatever the settings would now ask for
+          Not approved, no record certifies the design, and no hosted route possible at all — no
+          binding, no WAIRON_REMOTE_URL and WAIRON_REMOTE_PROJECT pair, and a spec tree of its own?
+          The CLI could then only stay local and refuse before writing anything, so the run is
+          skipped. A necessary condition only: whenever a route is possible, the run alone says
+          where it went
         type: branch
-        condition: the readiness names a lock record certifying exactly this identity
-        onFalseStep: 8
-      - stepNumber: 7
-        description: >-
-          Answer current, locked, with the approver the record names and whether a human stands
-          behind it, running nothing and touching nothing
-        type: return
-        outcome: current
-      - stepNumber: 8
-        label: notApproved
+        condition: >-
+          the readiness is not ready, names no certifying record, and the checkout has no binding,
+          no WAIRON_REMOTE pair and a tree of its own
+        onFalseStep: 5
+      - stepNumber: 4
         description: >-
           Answer not locked, outcome not_approved, with what is missing and how each is supplied
           (each blocking finding of the agent review named with its number, severity and reference),
-          without running anything
+          running and writing nothing
         type: return
         outcome: not approved
-      - stepNumber: 9
+      - stepNumber: 5
         label: runIt
         description: >-
           Run the CLI's own lock at the bound root, unattended, with this client's name as --via and
           this session's id as --session, as the invocation this server was started with spells it
-          (no shell); the lock re-checks the approval for the identity it captures and records it
+          (no shell). The CLI decides where it goes — local, or a hosted project its binding or
+          WAIRON_REMOTE_URL and WAIRON_REMOTE_PROJECT names with a credential for that instance —
+          and prints that routing as one line before it acts; locally it refuses before writing
+          anything when the approval settings are not satisfied and no record certifies the design
         type: call
         targetComponent: process_adapter
         targetMethod: run
-      - stepNumber: 10
+      - stepNumber: 6
         description: >-
-          Answer what the lock did. Attached: the instance's answer — hosted when the run ended
-          normally (the instance locked; nothing to commit here), refused with its output otherwise.
-          Local: judged by what is on disk afterwards, never by its exit alone: a record certifying
-          the design as it stands that the run wrote is written (commit .wai/lock.json), one it left
-          byte-for-byte as it was is current (nothing to commit); a run that ended normally leaving
-          no record at all is nothing_to_approve (the tree holds no design below its L0); a failed
-          run, or one leaving a record that certifies another identity, is refused with its output.
-          locked is true for written, current and hosted only; the approver it recorded and whether
-          a human stands behind it, and what it printed with colour codes removed, beside it
+          Answer what the run did, judged from the run itself and never re-decided: its routing line
+          says where it went; hosted when it routed and succeeded, refused when it routed and
+          failed; local, by what is on disk afterwards. written (the run wrote .wai/lock.json, which
+          now certifies the design as it stands: commit it); current (the run left the record as it
+          was, because it already certified this design: nothing moved since it was taken, or, while
+          the settings would now ask for more, the record stands as its own approval; owed build
+          inputs are still refreshed, and inputsRefreshed says whether .wai/inputs.lock.yaml changed
+          and must be committed); hosted (the CLI's run said it routed to a hosted project — the
+          checkout's binding or WAIRON_REMOTE_URL and WAIRON_REMOTE_PROJECT with a credential for
+          that instance — and the instance locked it as this agent's: the record is the instance's,
+          nothing to commit here); nothing_to_approve (no design below the L0, no record exists or
+          was written); not_approved (the run stayed local and refused before writing anything
+          because the approval settings are not satisfied and no record certifies the design: what
+          is missing is named); refused (any other refusal, local or the instance's, with its
+          output). locked is true for written, current and hosted, false for the rest
         type: return
         outcome: the lock's result
     symbol: sdd_lock
@@ -1656,4 +1646,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-25T00:36:48.789Z'
+updatedAt: '2026-12-25T03:06:48.859Z'

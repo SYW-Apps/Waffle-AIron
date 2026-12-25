@@ -12,7 +12,7 @@ import { listUsers } from './users.js';
 import { existingProjectRoot } from './projects.js';
 import * as hostedLock from './hosted-lock.js';
 import { UnauthenticatedError, ForbiddenError } from './errors.js';
-import { seriesStoppedOnChanges } from './adapters/core.js';
+import { seriesStoppedOnChanges, shortIdentity } from '../models/lock.js';
 import { approver } from './types.js';
 import { describeApprover } from '../models/lock.js';
 import type { LockReadiness } from '../core/index.js';
@@ -346,11 +346,6 @@ function isHttpUrl(value: string): boolean {
   }
 }
 
-/** A short form of an approval identity for an audit event or a sentence. */
-function shortIdentity(stateId: string): string {
-  const hex = stateId.replace(/^sha256:/, '');
-  return hex.slice(0, 12);
-}
 
 /** Whether the human's approval is the one piece missing (see raise step 1). */
 function onlyHumanMissing(readiness: LockReadiness): boolean {

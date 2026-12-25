@@ -169,10 +169,11 @@ methods:
           until the design is approved as the project's settings require. sdd_host_lock_project is
           the human CLI's remote `wairon lock` and passes no agent, so a credential holding
           approval:decide approves as it locks, as the local `wairon lock` does — which is why it is
-          refused on the local development server (whose /mcp serves AI tools, and whose human locks
-          through the page's review-bound Lock or the CLI) and for a web page session on any server
-          (a page locks through its review page, bound to the review it shows; no page calls this
-          tool). Neither creates a request
+          refused on the local development server (which neither lists nor recommends it: the human
+          there locks with the dev page's Lock, bound to the review it shows, or `wairon lock` in
+          the project folder) and for a web page session on any server (a page locks through its
+          review page, bound to the review it shows; no page calls this tool). Neither creates a
+          request
         type: call
         targetComponent: project_lifecycle_orchestrator
         targetMethod: lockProject
@@ -1013,4 +1014,4 @@ lint:
           sdd_host_import_tree's inline-or-link choice)
 status: complete
 createdAt: '2026-07-04T12:54:20.000Z'
-updatedAt: '2026-12-25T00:37:29.530Z'
+updatedAt: '2026-12-25T02:48:35.982Z'

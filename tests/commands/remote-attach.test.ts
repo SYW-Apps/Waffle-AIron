@@ -5,7 +5,12 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { routeData } from '../../src/server/http.js';
-import { invalidateSpecCache, saveSystemSpec } from '../../src/core/specs.js';
+import { invalidateSpecCache, saveSystemSpec, saveSpec } from '../../src/core/specs.js';
+import { execFileSync } from 'node:child_process';
+import { lockDesign } from '../../src/mcp/orchestrator.js';
+import * as corePortal from '../../src/core/index.js';
+import type { SubsystemSpec } from '../../src/models/index.js';
+import { stampedProjectYaml } from '../helpers/stamped-config.js';
 import { setProjectRoot } from '../../src/utils/fs.js';
 import {
   attach,
@@ -317,6 +322,70 @@ describe('remote attachment', () => {
     expect(record.lockedVia).toBe('claude-code');
     // --state binds a local lock only: refused on an attached checkout.
     await expect(lockCommand({ yes: true, state: 'sha256:x' })).rejects.toThrow(/--state binds a local lock/);
+  });
+
+  describe("sdd_lock judges the CLI's own run, never a rule of its own (R1.3)", () => {
+    const DIST = path.resolve(__dirname, '..', '..', 'dist', 'cli', 'index.js');
+    /** The built CLI as sdd_lock runs it, in this test's environment (temporary home, config and agent config). */
+    const builtCli = (_command: string, args: readonly string[], cwd: string): string =>
+      execFileSync(process.execPath, [DIST, ...args.slice(args.indexOf('lock'))], { cwd, env: process.env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    type Answer = { locked: boolean; outcome: string; approver: { id: string } | null };
+    const answerOf = (r: unknown): Answer => (r as { structuredContent: Answer }).structuredContent;
+
+    function lockable(): void {
+      // A design to lock, a local server entry, an empty agent configuration and approver agent: an agent may lock locally.
+      fs.writeFileSync(path.join(local, '.wai', 'project.yaml'), stampedProjectYaml({
+        schemaVersion: '1.0.0', name: 'Local System', projectType: 'backend', targets: [], rules: {}, createdAt: now, updatedAt: now,
+      }));
+      saveSpec('subsystem', { id: 'billing', name: 'billing', description: 'Manages invoices.', parentSystem: 'Local System', publicInterfaces: [], trustedLinks: [], status: 'draft', createdAt: now, updatedAt: now } as SubsystemSpec);
+      invalidateSpecCache();
+      fs.writeFileSync(path.join(local, '.mcp.json'), JSON.stringify({ mcpServers: { wairon: { command: 'wairon' } } }));
+      process.env.CLAUDE_CONFIG_DIR = mkTmp('wairon-attach-claude-');
+      process.env.WAIRON_CONFIG_DIR = mkTmp('wairon-attach-wcfg-');
+      setProjectRoot(local);
+      corePortal.configureApproval('project', { approver: 'agent' });
+    }
+
+    it('a binding with no credential for its instance locks locally, and says written', () => {
+      lockable();
+      fs.writeFileSync(path.join(local, '.wai', 'remote.json'), JSON.stringify({ url, projectId: 'demo', attachedAt: now }));
+      const answer = answerOf(lockDesign('claude-code', 's1', builtCli));
+      expect(answer, JSON.stringify(answer)).toMatchObject({ locked: true, outcome: 'written', approver: { id: 'claude-code' } });
+      expect(fs.existsSync(path.join(local, '.wai', 'lock.json'))).toBe(true);
+    }, 120_000);
+
+    it('the WAIRON_REMOTE_URL and WAIRON_REMOTE_PROJECT pair alone, with no credential, locks locally', () => {
+      lockable();
+      process.env.WAIRON_REMOTE_URL = url;
+      process.env.WAIRON_REMOTE_PROJECT = 'demo';
+      const answer = answerOf(lockDesign('claude-code', 's1', builtCli));
+      expect(answer).toMatchObject({ locked: true, outcome: 'written' });
+      expect(fs.existsSync(path.join(local, '.wai', 'lock.json'))).toBe(true);
+    }, 120_000);
+
+    it('an attached checkout with a credential routes to the instance: the run says so, and its answer is the instance\'s', async () => {
+      createPlacedProject(cfg, MASTER, 'demo');
+      const token = adminToken('demo');
+      lockable();
+      // A binding with a credential (here the token flag's environment variable) routes the run. The run is
+      // synchronous, so it is pointed at an instance that answers nothing: it routed there all the same (its
+      // routing line), and its refusal is the instance's, never a local outcome.
+      fs.writeFileSync(path.join(local, '.wai', 'remote.json'), JSON.stringify({ url: 'http://127.0.0.1:1', projectId: 'demo', attachedAt: now }));
+      process.env.WAIRON_REMOTE_TOKEN = token;
+      const answer = answerOf(lockDesign('claude-code', 's1', builtCli));
+      delete process.env.WAIRON_REMOTE_TOKEN;
+      await attach(local, { url, projectId: 'demo', token });
+      expect(answer, JSON.stringify(answer)).toMatchObject({ locked: false, outcome: 'refused' });
+      expect((answer as unknown as { output: string }).output).toContain('Acting on the hosted project "demo"');
+      expect(fs.existsSync(path.join(local, '.wai', 'lock.json'))).toBe(false);
+      // The instance's own answer to the same routed lock, carried out as the agent's (lockedVia), is hosted.
+      allow(dataDir, 'u-k-cli', 'approval:decide', 'project', 'demo');
+      hostedApprove(cfg, token, 'demo', hostedIdentity(cfg, 'demo'));
+      setProjectRoot(local);
+      await lockCommand({ yes: true, via: 'claude-code', session: 's1' });
+      const record = JSON.parse(fs.readFileSync(path.join(existingProjectRoot(dataDir, 'demo')!, '.wai', 'lock.json'), 'utf8')) as { lockedVia?: string };
+      expect(record.lockedVia).toBe('claude-code');
+    }, 120_000);
   });
 
   it('login stores a credential (verified when a project is named) and logout is honest', async () => {

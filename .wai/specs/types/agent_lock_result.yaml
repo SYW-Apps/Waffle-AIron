@@ -2,16 +2,17 @@ kind: value-object
 id: agent_lock_result
 name: AgentLockResult
 description: >-
-  What sdd_lock answers: what the lock did (its outcome, so a no-op is never read as a lock),
-  whether a record certifying the design as it stands exists, what the lock printed, and when it
-  could not run, what the approval settings still require.
+  What sdd_lock answers: what the lock did (its outcome, judged from the CLI's run: where it routed
+  and what it left on disk), whether a record certifies the design as it stands, whether the owed
+  build inputs it refreshed changed .wai/inputs.lock.yaml, what the run printed, and when it was not
+  approved, what the approval settings still require.
 subsystem: sdd_mcp
 fields:
   - name: locked
     type: bool
     description: >-
-      True only when .wai/lock.json holds a record certifying the design as it stands after the call
-      (outcome written or current); false for nothing to approve, not approved and refused
+      True for outcome written, current and hosted (a record certifying the design as it stands
+      exists, locally or on the instance); false for nothing_to_approve, not_approved and refused
     optional: false
   - name: approver
     type: ApproverIdentity?
@@ -38,11 +39,28 @@ fields:
   - name: outcome
     type: AgentLockOutcome
     description: >-
-      What the lock did: written (a record was written: commit it), current (the record already
-      certified this design: nothing to commit), nothing_to_approve, not_approved (the lock never
-      ran) or refused
+      written (the run wrote .wai/lock.json, which now certifies the design as it stands: commit
+      it); current (the run left the record as it was, because it already certified this design:
+      nothing moved since it was taken, or, while the settings would now ask for more, the record
+      stands as its own approval; owed build inputs are still refreshed, and inputsRefreshed says
+      whether .wai/inputs.lock.yaml changed and must be committed); hosted (the CLI's run said it
+      routed to a hosted project — the checkout's binding or WAIRON_REMOTE_URL and
+      WAIRON_REMOTE_PROJECT with a credential for that instance — and the instance locked it as this
+      agent's: the record is the instance's, nothing to commit here); nothing_to_approve (no design
+      below the L0, no record exists or was written); not_approved (the run stayed local and refused
+      before writing anything because the approval settings are not satisfied and no record
+      certifies the design: what is missing is named); refused (any other refusal, local or the
+      instance's, with its output). locked is true for written, current and hosted, false for the
+      rest
+    optional: false
+  - name: inputsRefreshed
+    type: bool
+    description: >-
+      Whether a local run changed .wai/inputs.lock.yaml (owed pins or packs recorded): commit it
+      beside any lock record, even when the outcome is current. False for a routed run, which writes
+      no local input
     optional: false
 methods: []
 sourcePath: src/mcp/agent-lock.ts
 createdAt: '2026-12-03T16:59:14.189Z'
-updatedAt: '2026-12-24T19:17:52.747Z'
+updatedAt: '2026-12-25T02:43:57.717Z'

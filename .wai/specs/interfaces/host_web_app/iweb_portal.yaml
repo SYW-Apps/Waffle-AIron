@@ -1660,9 +1660,14 @@ methods:
       review the page shows; a lock without it is refused, and one whose design moved since answers
       a failed result naming REVIEW_STATE_MOVED, nothing written. Mounted only under devMode. CLIENT
       CONTRACT: the dev page offers these in a Commands panel, each with a one-line explanation of
-      what it does, and shows the output when it finishes; the bar's Lock, Lock to ratify and the
-      review screen's Lock it yourself each send the identity of the review shown, and on
-      REVIEW_STATE_MOVED read the review again.
+      what it does, and shows the output when it finishes. The bar's Lock, Lock to ratify and the
+      review screen's Lock it yourself open a lock dialog that snapshots, when it opens, the
+      identity of the design it shows together with that design's findings, and Confirm sends that
+      snapshot. When the page's identity moves while the dialog is open, Confirm is disabled and
+      stays disabled — nothing re-arms it on its own: the dialog says that the design changed and
+      offers one explicit action (Show the new design) that reads the new findings and adopts the
+      new identity; only after the human's click does Confirm lock, and then the new design. On
+      REVIEW_STATE_MOVED the dialog says nothing was locked and offers the same action.
     signature: >-
       runDevCommand(sessionId: string, command: string, member?: string, expectedStateId?: string):
       async DevCommandResult
@@ -2235,4 +2240,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-11T11:33:26.673Z'
-updatedAt: '2026-12-24T22:14:23.671Z'
+updatedAt: '2026-12-25T02:45:13.549Z'

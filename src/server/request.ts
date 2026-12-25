@@ -7,6 +7,7 @@ import { authenticate, authenticateSession, verifyViewToken } from './auth.js';
 import { commitFailureContent, ForbiddenError } from './errors.js';
 import { authorize, resolveFamilyReach, narrowingNote } from './authorization.js';
 import { WEB_SESSION_PREFIX, describeDecision } from './types.js';
+import { seriesStoppedOnChanges } from '../models/lock.js';
 import {
   resolveProjectBinding,
   existingProjectRoot,
@@ -643,7 +644,7 @@ export async function dispatchProjectLifecycleTool(
         // tools; the human locks through the page's review-bound Lock or the CLI) and for a web
         // page session anywhere (a page locks through its review page, bound to the review shown).
         if (cfg.devMode === true) {
-          throw new ForbiddenError('sdd_host_lock_project is the remote CLI\'s lock and is not served by the local development server: an AI tool locks with sdd_lock, the human with the dev page\'s Lock or `wairon lock`');
+          throw new ForbiddenError('sdd_host_lock_project is the remote CLI\'s lock and is not served by the local development server: lock with the dev page\'s Lock, which locks the design its review shows, or run `wairon lock` in the project folder');
         }
         if (credential !== null && credential.startsWith(WEB_SESSION_PREFIX)) {
           throw new ForbiddenError('a web page session does not lock through sdd_host_lock_project: lock from the project\'s review page, which binds the lock to the review it shows');
@@ -912,7 +913,7 @@ const HOSTED_WAIT_ENDED = 'Not approved yet: the wait ended unapproved, which is
 
 /** Whether a hosted wait ran (a timeout above 0) and ended unready, other than on a stopped review series (answered at once: the human decides). */
 function waitEndedUnready(readiness: LockReadiness, waited: number): boolean {
-  return !readiness.ready && waited > 0 && !hostCore.seriesStoppedOnChanges(readiness);
+  return !readiness.ready && waited > 0 && !seriesStoppedOnChanges(readiness);
 }
 
 /** The action sdd_checkpoint names: take, list or remove; anything else, or none, is a malformed call. */
@@ -1064,7 +1065,7 @@ export async function handleMcpRequest(
     }
 
     // Steps 31–32: every other tool dispatches into a fresh scoped MCP server.
-    const server = createScopedServer();
+    const server = createScopedServer(cfg.devMode === true);
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,

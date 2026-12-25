@@ -6,7 +6,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createMcpServer } from '../../src/mcp/server.js';
 import { setProjectRoot } from '../../src/utils/fs.js';
-import { invalidateSpecCache } from '../../src/core/specs.js';
+import { invalidateSpecCache, saveSystemSpec, saveSpec } from '../../src/core/specs.js';
+import type { SubsystemSpec } from '../../src/models/index.js';
 import * as yaml from 'js-yaml';
 import { WAIRON_MAJOR } from '../../src/config/defaults.js';
 
@@ -105,6 +106,26 @@ describe('advertiseHostedTools', () => {
     client = await connect(true);
     const { tools } = await client.listTools();
     expect(hostedNames(tools.map((t) => t.name))).toEqual([...HOSTED_TOOLS].sort());
+  });
+
+  it('on the local development server lists every hosted entry but sdd_host_lock_project, and its status recommends it nowhere (R3.8)', async () => {
+    root = project();
+    // A design never approved: the status names how to approve and lock it.
+    saveSystemSpec({ schemaVersion: '1.0.0', name: 'hosted-ads', vision: 'v', boundaries: [], globalRequirements: [], createdAt: now, updatedAt: now });
+    saveSpec('subsystem', { id: 'billing', name: 'billing', description: 'Manages invoices.', parentSystem: 'hosted-ads', publicInterfaces: [], trustedLinks: [], status: 'draft', createdAt: now, updatedAt: now } as SubsystemSpec);
+    invalidateSpecCache();
+    const server = createMcpServer({ hostedTools: true, localDev: true });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    client = new Client({ name: 'hosted-advertisement-test', version: '0.0.1' });
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+    const names = (await client.listTools()).tools.map((t) => t.name);
+    expect(hostedNames(names)).toEqual(HOSTED_TOOLS.filter((n) => n !== 'sdd_host_lock_project').sort());
+    const status = await client.callTool({ name: 'sdd_get_status', arguments: {} });
+    expect(JSON.stringify(status)).not.toContain('sdd_host_lock_project');
+    // The hosted server's status of the same tree names it (the control: the wording differs, not the tree).
+    await client.close();
+    client = await connect(true);
+    expect(JSON.stringify(await client.callTool({ name: 'sdd_get_status', arguments: {} }))).toContain('sdd_host_lock_project');
   });
 
   // Clone phase 5: the origin diff is served on the hosted data plane too, where it

@@ -55,9 +55,16 @@ methods:
         targetComponent: approval_portal
         targetMethod: lockReadiness
       - stepNumber: 6
-        description: Not approved?
+        description: >-
+          Not approved, and no record on file certifies the captured identity? A record that does
+          stands as its own approval: its approver is carried, so the assembled record is the same
+          approval and is kept as it is (outcome current), its evidence refreshed. Who the record
+          names: a human approval of exactly this design names that human, whatever the approver
+          setting, so an agent carrying it out over an unratified agent record writes the ratifying
+          record (lockedBy the human, lockedVia the agent); with no human approval, under approver
+          agent, the agent itself (source agent, unratified)
         type: branch
-        condition: the readiness is not ready
+        condition: the readiness is not ready and the record on file does not certify the captured identity
         onFalseStep: 8
       - stepNumber: 7
         description: >-
@@ -777,6 +784,17 @@ methods:
         description: Allowed
         type: return
         outcome: allowed
+  - name: assertAgentMayLock
+    narrative: []
+    intent: >-
+      Read the readiness of the captured identity as the session asks; ready passes. Not ready
+      passes when the lock record on file certifies exactly the captured identity (the record stands
+      as its own approval, and lockTree keeps it); otherwise refuse with a LockRefusedError naming
+      the approver setting, whether agent review is on and each missing piece, saying that nothing
+      was written.
+    calls:
+      - approval_portal.lockReadiness
+      - approval_portal.readLockRecord
 lint:
   allow:
     - code: UNDECLARED_EXPORT
@@ -802,4 +820,4 @@ lint:
           src/commands/upgrade.ts:13 and used at upgrade.ts:234, plus lock.ts:193/247/289/302.
 status: complete
 createdAt: '2026-07-24T18:05:34.695Z'
-updatedAt: '2026-12-25T00:37:03.754Z'
+updatedAt: '2026-12-25T02:44:53.951Z'

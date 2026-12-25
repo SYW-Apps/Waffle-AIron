@@ -243,7 +243,7 @@ export function requireApproval(cfg: HostConfig, projectId: string, session?: st
   if (!readiness.ready) {
     throw new LockRefusedError(
       `the design is not approved for the lock (approver ${settings.approver}, agent review ${settings.agentReview ? 'on' : 'off'}): `
-        + `${readiness.missing.map(hostCore.hostedRoutes).join(' ')} Nothing was written.`,
+        + `${readiness.missing.map((m) => (cfg.devMode === true ? m : hostCore.hostedRoutes(m))).join(' ')} Nothing was written.`,
     );
   }
   // Step 8: the approver the record names.

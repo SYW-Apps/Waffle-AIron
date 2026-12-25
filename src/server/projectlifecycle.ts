@@ -24,7 +24,8 @@ import { runWithProjectRoot } from '../utils/fs.js';
 import type { DevReviewState } from './dev-commands.js';
 import type { DesignReview, LockReadiness, ReviewBaselineDiff, ReviewReport } from '../core/index.js';
 import type { FindingRulingRequest } from '../core/reviews.js';
-import { describeApprover, type ApproverIdentity } from '../models/lock.js';
+// lock_record.shortIdentity: 12 hex, well under the 32-character hex run the audit refuses as a credential.
+import { describeApprover, seriesStoppedOnChanges, shortIdentity, type ApproverIdentity } from '../models/lock.js';
 import type { FindingSeverity } from '../core/reviews.js';
 import type { LockRecord } from '../core/lockfile.js';
 import { evaluateCloneRequest, evaluateInitRequest, executeApprovedClone, executeApprovedInit } from './policy.js';
@@ -490,11 +491,6 @@ function rootOf(cfg: HostConfig, projectId: string): string {
   return root;
 }
 
-/** An approval identity for an audit event: the audit refuses a 32+ character hex run (it reads as a credential), so the digest is cut to its first 16 characters. */
-function shortIdentity(stateId: string): string {
-  const at = stateId.lastIndexOf(':');
-  return `${stateId.slice(0, at + 1)}${stateId.slice(at + 1, at + 17)}`;
-}
 
 /**
  * The components a set of changed spec paths (as the lock record keys them)
@@ -559,7 +555,7 @@ export function reviewProject(cfg: HostConfig, credential: string | null, projec
     const paths = changed.diff ? changedPaths(changed.diff) : [];
     const specDigests = changed.diff ? digestsOf(paths, hostCore.captureApprovedSpecs(root)) : {};
     // Steps 10-11: whether the lock may run, under the hosted settings, in its hosted form.
-    const readiness = hostedReadiness(hostCore.lockReadiness(stateId, undefined, root, settings));
+    const readiness = hostedReadiness(cfg, hostCore.lockReadiness(stateId, undefined, root, settings));
     // Steps 12-14: the components those changes touch.
     const changedComponents = changed.diff ? componentsOf(paths) : [];
     // Step 15: a member is a record of its own, so no member is named.
@@ -599,7 +595,7 @@ export function approveDesign(cfg: HostConfig, credential: string | null, projec
   } catch (err) {
     // Steps 18-19: the core's refusal names the local CLI's way to ignore a finding; the reviewer
     // here ignores it on the review page. Same error, same code, its text in its hosted form.
-    if (err instanceof Error && (err as Error & { code?: string }).code === 'REVIEW_FINDINGS_OPEN') {
+    if (err instanceof Error && (err as Error & { code?: string }).code === 'REVIEW_FINDINGS_OPEN' && cfg.devMode !== true) {
       err.message = hostCore.hostedRoutes(err.message);
     }
     throw err;
@@ -736,7 +732,7 @@ export function ruleFindings(
 function readinessNow(cfg: HostConfig, root: string, projectId: string, session?: string): LockReadiness {
   const stateId = hostedLock.identity(cfg, projectId);
   const settings = approvalPolicy.settings(cfg, projectId);
-  return runWithProjectRoot(root, () => hostedReadiness(hostCore.lockReadiness(stateId, session, root, settings)));
+  return runWithProjectRoot(root, () => hostedReadiness(cfg, hostCore.lockReadiness(stateId, session, root, settings)));
 }
 
 /**
@@ -744,7 +740,9 @@ function readinessNow(cfg: HostConfig, root: string, projectId: string, session?
  * review or lock the core names in its sentences, written in its hosted form
  * (host_core_adapter.hostedRoutes, the mapping the hosted status uses too).
  */
-function hostedReadiness(readiness: LockReadiness): LockReadiness {
+function hostedReadiness(cfg: HostConfig, readiness: LockReadiness): LockReadiness {
+  // The local development server keeps the local wording: its human runs `wairon lock`, never the remote CLI's lock.
+  if (cfg.devMode === true) return readiness;
   return {
     ...readiness,
     missing: readiness.missing.map(hostCore.hostedRoutes),
@@ -795,7 +793,7 @@ export async function readiness(
       }
     }
     // Step 17: the loop's condition decides whether to read again.
-  } while (!latest.ready && !hostCore.seriesStoppedOnChanges(latest) && Date.now() < deadline);
+  } while (!latest.ready && !seriesStoppedOnChanges(latest) && Date.now() < deadline);
   // Step 18.
   return latest;
 }

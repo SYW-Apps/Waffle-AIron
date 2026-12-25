@@ -272,6 +272,19 @@ methods:
       and each one that fails; carries releaseKey(inputs) and ratified().
     sourcePath: src/models/lock.ts
     symbol: heldBy
+  - name: shortIdentity
+    signature: 'shortIdentity(id: string): string'
+    params:
+      - name: id
+        type: string
+        description: A rendered approval identity, `<algorithm>:<digest>`
+    returns: string
+    description: >-
+      An approval identity shortened for a message or an audit event: its algorithm and the first 12
+      hex of its digest, then an ellipsis (`sha256+design+policy:0123456789ab…`); text with no
+      algorithm prefix keeps its first 12 characters. One spelling everywhere an identity is named
+      in short
+    sourcePath: src/models/lock.ts
 componentClass: lock_store
 invariants:
   - id: single-record-per-project
@@ -281,4 +294,4 @@ invariants:
       coexist with a fresh one.
 sourcePath: src/models/lock.ts
 createdAt: '2026-07-04T12:44:18.588Z'
-updatedAt: '2026-12-19T13:29:28.243Z'
+updatedAt: '2026-12-25T02:45:24.244Z'

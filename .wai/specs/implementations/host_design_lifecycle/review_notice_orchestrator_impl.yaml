@@ -14,10 +14,11 @@ methods:
       - stepNumber: 1
         description: >-
           Take the notice's kind from the readiness: stopped when its series stopped and the latest
-          agent review asks for changes; approval when the human's approval is the one piece missing
-          (not ready, approver human, no human approval of this identity, and with agent review on
-          the agent review of this identity approves and counts: its round was not a delta round, or
-          the series stopped); none otherwise
+          agent review asks for changes — the readiness's own rule
+          (lock_readiness.stoppedOnChanges), never a copy of it; approval when the human's approval
+          is the one piece missing (not ready, approver human, no human approval of this identity,
+          and with agent review on the agent review of this identity approves and counts: its round
+          was not a delta round, or the series stopped); none otherwise
         type: local
       - stepNumber: 2
         description: Is there a kind?
@@ -605,4 +606,4 @@ methods:
         outcome: the view
 status: complete
 createdAt: '2026-12-21T22:55:44.912Z'
-updatedAt: '2026-12-22T00:58:30.504Z'
+updatedAt: '2026-12-25T02:45:51.589Z'

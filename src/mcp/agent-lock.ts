@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 import { files, processes } from '../io/index.js';
 import { getProjectRoot } from '../utils/fs.js';
+import { aiPathsAt } from '../config/paths.js';
 import { approvalRecord } from './adapters/core.js';
 import { lockRatified } from '../models/lock.js';
 import type { ApproverIdentity } from '../models/lock.js';
@@ -13,44 +14,23 @@ import type { ApproverIdentity } from '../models/lock.js';
 // ---------------------------------------------------------------------------
 
 /**
- * What sdd_lock did (agent_lock_outcome), told apart so a no-op is never read as a lock:
- * written (commit .wai/lock.json), current (the record already certified the design: nothing
- * to commit), nothing_to_approve (no design below the L0, no record), not_approved (the lock
- * never ran) or refused.
+ * What sdd_lock did (agent_lock_outcome), judged from the CLI's run itself — where it routed and
+ * what it left on disk: written, current, nothing_to_approve, not_approved, hosted or refused.
  */
 export type AgentLockOutcome = 'written' | 'current' | 'nothing_to_approve' | 'not_approved' | 'hosted' | 'refused';
 
-/** The hosted project a checkout is attached to by an explicit choice: the binding, or the WAIRON_REMOTE_* pair. */
-export interface AttachedHost {
-  url: string;
-  projectId: string;
-}
+/** The routing line a lock run with --via prints before it acts (cli_runner.runLock step 1). */
+const ROUTE = /^wairon:lock-route (local|hosted)(?: project=(\S+) url=(\S+))?\s*$/m;
 
-/**
- * Whether the checkout at `root` is attached to a hosted project by an explicit choice — the
- * binding `wairon remote attach` records (.wai/remote.json), or WAIRON_REMOTE_URL with
- * WAIRON_REMOTE_PROJECT — the only choices the CLI's lock routes a project by. Null otherwise.
- */
-export function attachedHost(root: string = getProjectRoot()): AttachedHost | null {
-  const envUrl = (process.env['WAIRON_REMOTE_URL'] ?? '').trim();
-  const envProject = (process.env['WAIRON_REMOTE_PROJECT'] ?? '').trim();
-  if (envUrl && envProject) return { url: envUrl, projectId: envProject };
-  const file = path.join(root, '.wai', 'remote.json');
-  if (!files.exists(file)) return null;
-  try {
-    const binding = JSON.parse(files.readText(file)) as { url?: unknown; projectId?: unknown };
-    if (typeof binding.url === 'string' && binding.url && typeof binding.projectId === 'string' && binding.projectId) {
-      return { url: envUrl || binding.url, projectId: envProject || binding.projectId };
-    }
-  } catch {
-    // An unreadable binding attaches nothing: the CLI's lock reads it the same way.
-  }
-  return null;
+/** Where the run said it went, and its output without the routing line. */
+function routed(text: string): { hosted: boolean; output: string } {
+  const m = ROUTE.exec(text);
+  return { hosted: m?.[1] === 'hosted', output: text.replace(/^wairon:lock-route [^\n]*\n?/gm, '').trim() };
 }
 
 /** What sdd_lock answers (agent_lock_result). */
 export interface AgentLockResult {
-  /** True only when .wai/lock.json holds a record certifying the design as it stands after the call (outcome written or current). */
+  /** True for written, current and hosted: a record certifying the design as it stands exists, locally or on the instance. */
   locked: boolean;
   /** What the lock did. */
   outcome: AgentLockOutcome;
@@ -62,6 +42,8 @@ export interface AgentLockResult {
   missing: string[];
   /** What the lock printed (its summary, or its refusal), colour codes removed; empty when it never ran. */
   output: string;
+  /** Whether a local run changed .wai/inputs.lock.yaml (owed pins or packs recorded): commit it, even beside current. */
+  inputsRefreshed: boolean;
 }
 
 /** A program and its leading arguments: how this process spells a call of its own CLI. */
@@ -110,12 +92,6 @@ function failureOutput(e: unknown): string {
   return out.length > 0 ? out.join('\n') : (err.message ?? String(e));
 }
 
-/** Who the lock record on file names as the approver, and whether a human stands behind it. */
-export function recordedApproval(root: string = getProjectRoot()): { approver: ApproverIdentity | null; ratified: boolean } {
-  const record = approvalRecord(root);
-  return { approver: record?.lockedBy ?? null, ratified: record ? lockRatified(record) : false };
-}
-
 /** The text of the lock record file, or null when there is none. */
 function lockFileText(root: string): string | null {
   const file = path.join(root, '.wai', 'lock.json');
@@ -123,50 +99,74 @@ function lockFileText(root: string): string | null {
 }
 
 /**
+ * Whether the CLI's lock could route this checkout to a hosted project at all: only with the
+ * binding `wairon remote attach` records, the WAIRON_REMOTE_URL and WAIRON_REMOTE_PROJECT pair,
+ * or (for a checkout with no tree of its own) the project's MCP configuration. A necessary
+ * condition, never the decision: when it holds, only the run says where it went.
+ */
+export function mayRouteHosted(root: string = getProjectRoot()): boolean {
+  if ((process.env['WAIRON_REMOTE_URL'] ?? '').trim() !== '' && (process.env['WAIRON_REMOTE_PROJECT'] ?? '').trim() !== '') return true;
+  if (files.exists(path.join(root, '.wai', 'remote.json'))) return true;
+  return !files.exists(aiPathsAt(root).specsSystem());
+}
+
+/** The text of the inputs lock, or null when there is none. */
+function inputsText(root: string): string | null {
+  const file = path.join(root, '.wai', 'inputs.lock.yaml');
+  return files.exists(file) ? files.readText(file) : null;
+}
+
+/**
  * Run the CLI's own lock at `root`, unattended, as this agent: `lock --yes --via
- * <client> --session <session>`. The lock re-checks the approval for the identity
- * it captures. What it did is judged by what is on disk afterwards, never by its
- * exit alone: a record certifying `identity` (the design the caller found approved,
- * `<algorithm>:<digest>`) that the run wrote is written, one it left as it was is
- * current; a normal exit leaving no record at all is nothing_to_approve (the CLI's
- * friendly no-op on a tree with no design below its L0); a failed run, or a record
- * certifying another identity, is refused. Without an identity, any record counts.
+ * <client> --session <session>`. Where it went is the run's own routing line, never a
+ * rule of this module's: a run that routed to a hosted project is hosted when it
+ * succeeded and refused when it failed. A local run is judged by what is on disk
+ * afterwards, never by its exit alone: a record certifying `identity`
+ * (`<algorithm>:<digest>`) that the run wrote is written, one it left as it was is
+ * current; a normal exit leaving no record at all is nothing_to_approve; a failed run,
+ * or a record certifying another identity, is refused (the caller tells a refusal for
+ * want of an approval apart). Without an identity, any record counts.
  */
 export function runAgentLock(
   client: string,
   session: string,
-  options: { root?: string; invocation?: Invocation; run?: LockRunner; identity?: string } = {},
+  options: { root?: string; invocation?: Invocation; run?: LockRunner; identity?: string; unapproved?: string[] } = {},
 ): AgentLockResult {
   const root = options.root ?? getProjectRoot();
   const invocation = options.invocation ?? ownInvocation();
   const run = options.run ?? runProcess;
   const args = [...invocation.args, 'lock', '--yes', '--via', client, '--session', session];
   const before = lockFileText(root);
-  // Attached: the instance locks and holds the record, so its answer is the outcome.
-  const host = attachedHost(root);
+  const inputsBefore = inputsText(root);
+  const none = { approver: null, ratified: false, missing: [] as string[] };
   let output: string;
   try {
     output = run(invocation.command, args, root, invocation.env);
   } catch (e) {
-    return { locked: false, outcome: 'refused', approver: null, ratified: false, missing: [], output: stripAnsi(failureOutput(e)).trim() };
+    const failed = routed(stripAnsi(failureOutput(e)));
+    // A local run refused while the caller found the design unapproved refused for that, before writing anything.
+    if (!failed.hosted && options.unapproved) {
+      return { locked: false, outcome: 'not_approved', ...none, missing: options.unapproved, output: failed.output, inputsRefreshed: inputsText(root) !== inputsBefore };
+    }
+    return { locked: false, outcome: 'refused', ...none, output: failed.output, inputsRefreshed: !failed.hosted && inputsText(root) !== inputsBefore };
   }
-  const printed = stripAnsi(output).trim();
-  if (host) return { locked: true, outcome: 'hosted', approver: null, ratified: false, missing: [], output: printed };
+  const ran = routed(stripAnsi(output));
+  if (ran.hosted) return { locked: true, outcome: 'hosted', ...none, output: ran.output, inputsRefreshed: false };
+  const inputsRefreshed = inputsText(root) !== inputsBefore;
   const record = approvalRecord(root);
   if (!record) {
     const outcome: AgentLockOutcome = lockFileText(root) === null ? 'nothing_to_approve' : 'refused';
-    return { locked: false, outcome, approver: null, ratified: false, missing: [], output: printed };
+    return { locked: false, outcome, ...none, output: ran.output, inputsRefreshed };
   }
   const certifies = options.identity === undefined || `${record.stateId.algorithm}:${record.stateId.digest}` === options.identity;
-  if (!certifies) {
-    return { locked: false, outcome: 'refused', approver: null, ratified: false, missing: [], output: printed };
-  }
+  if (!certifies) return { locked: false, outcome: 'refused', ...none, output: ran.output, inputsRefreshed };
   return {
     locked: true,
     outcome: before !== null && lockFileText(root) === before ? 'current' : 'written',
     approver: record.lockedBy ?? null,
     ratified: lockRatified(record),
     missing: [],
-    output: printed,
+    output: ran.output,
+    inputsRefreshed,
   };
 }

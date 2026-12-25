@@ -942,7 +942,7 @@ export function assertApprovable(members: ProjectApproval[]): void {
   if (loaderErrors.length > 0) {
     throw new LockRefusedError(
       `the tree could not be read whole — ${loaderErrors.map((issue) => `[${issue.specId ?? 'tree'}] ${issue.code}: ${issue.message}`).join(' ')} `
-        + 'Fix the declaration, then lock. Nothing was written.',
+        + 'Fix the declaration, then lock. No lock record was written.',
     );
   }
   // A family that could not be composed (a declared member whose directory is gone, two projects
@@ -960,7 +960,7 @@ export function assertApprovable(members: ProjectApproval[]): void {
       return `${p.kind} "${p.id ?? p.projects.join(', ')}": ${p.detail} (${fix})`;
     });
     throw new LockRefusedError(
-      `the family could not be composed — ${named.join('; ')}. Nothing was written.`,
+      `the family could not be composed — ${named.join('; ')}. No lock record was written.`,
     );
   }
   const config = loadProjectConfig();
@@ -969,7 +969,7 @@ export function assertApprovable(members: ProjectApproval[]): void {
   if (config?.composition?.requireApprovedMembers && unapproved.length > 0) {
     throw new LockRefusedError(
       `composition.requireApprovedMembers: direct member(s) not approved — ${unapproved.map(describeMemberState).join(', ')}. `
-        + 'Lock each at its own root first (`wairon lock` there); a parent never approves below itself. Nothing was written.',
+        + 'Lock each at its own root first (`wairon lock` there); a parent never approves below itself. No lock record was written.',
     );
   }
 }
@@ -995,7 +995,7 @@ export async function runLock(options: LockOptions, gate: ValidationResult, capt
   // refused lock never says the gate would pass.
   assertApprovable(members);
   // Steps 4-7: an agent's lock carries out an approval; it is refused, before any summary, without it.
-  const carried = options.via !== undefined ? assertAgentMayLock(options.via, options.session, captured) : undefined;
+  const carried = options.via !== undefined ? agentApproval(options.via, options.session, captured, 'No lock record was written.') : undefined;
   summarize(gate, members, captured, options);
   const config = loadProjectConfig();
   logger.blank();
@@ -1052,7 +1052,7 @@ export async function runLock(options: LockOptions, gate: ValidationResult, capt
   if (now.algorithm !== captured.algorithm || now.digest !== captured.digest) {
     throw new LockRefusedError(
       'The lock\'s inputs changed while it ran — a spec, or the project\'s policy (rule tuning, the composition block, '
-        + 'the network declaration, pack selections) moved between the validation and the write. Nothing was written; run `wairon lock` again.',
+        + 'the network declaration, pack selections) moved between the validation and the write. No lock record was written; run `wairon lock` again.',
     );
   }
 
@@ -1125,15 +1125,37 @@ interface CarriedApproval {
  * approver human the human whose approval it carries out, under approver agent
  * the agent itself (source agent), with the agent review the settings required.
  */
-function assertAgentMayLock(via: string, session: string | undefined, captured: StateId): CarriedApproval {
+/**
+ * cli_lock_adapter.assertAgentMayLock — refuse, before anything is written, an agent's lock the
+ * approval settings in force do not allow for the captured identity, unless the record on file
+ * already certifies it (it then stands as its own approval, and the lock keeps it). The runner
+ * calls it before the build inputs are refreshed, so a refused agent lock writes nothing.
+ */
+export function assertAgentMayLock(via: string, captured: StateId, session?: string): void {
+  agentApproval(via, session, captured, 'Nothing was written.');
+}
+
+/**
+ * What an agent's lock carries out. Not ready, a record on file that certifies exactly the captured
+ * identity stands as its own approval: its approver is carried, so the lock keeps it. Otherwise the
+ * refusal names what is missing, ending with `written` (what the refusal leaves). A human's approval
+ * of exactly this design names that human, whatever the approver setting: an agent carrying it out
+ * over an agent's unratified record writes the ratifying record.
+ */
+function agentApproval(via: string, session: string | undefined, captured: StateId, written: string): CarriedApproval {
   const readiness = lockReadiness(`${captured.algorithm}:${captured.digest}`, session);
   if (!readiness.ready) {
+    let onFile: LockRecord | null = null;
+    try { onFile = readLockRecord(); } catch { onFile = null; }
+    if (onFile && onFile.stateId.algorithm === captured.algorithm && onFile.stateId.digest === captured.digest) {
+      return { approver: onFile.lockedBy };
+    }
     throw new LockRefusedError(
       `the design is not approved for an agent's lock (approver ${readiness.settings.approver}, agent review ${readiness.settings.agentReview ? 'on' : 'off'}): `
-        + `${readiness.missing.join(' ')} Nothing was written.`,
+        + `${readiness.missing.join(' ')} ${written}`,
     );
   }
-  const approver: ApproverIdentity = readiness.settings.approver === 'human' && readiness.approval
+  const approver: ApproverIdentity = readiness.approval
     ? readiness.approval.reviewer
     : { id: via, source: 'agent' };
   // Step 19: the review carried into the lock record is its summary without the report: neither the report
