@@ -1,7 +1,7 @@
 import * as crypto from 'crypto';
 import { files } from '../io/index.js';
 import * as path from 'path';
-import { installTreeFileGuard, listFilesRecursive, readFileOrNull, removeFile } from '../utils/fs.js';
+import { currentFolder, installTreeFileGuard, listFilesRecursive, readFileOrNull, removeFile } from '../utils/fs.js';
 import { acquireFileLock, inspectFileLock, releaseFileLock, type FileLockHandle, type FileLockLimits, type FileLockOptions } from '../utils/file-lock.js';
 import { currentHolder, holderIsLocal, parseHolder, pidAlive, serializeHolder, type LockHolder } from '../utils/lock-holder.js';
 import { SpecWriteConflictError } from '../utils/errors.js';
@@ -792,7 +792,7 @@ function assertUnchangedSinceRead(file: string): void {
     return;
   }
   if (now === seen) return;
-  const shown = path.relative(process.cwd(), file) || file;
+  const shown = path.relative(currentFolder(), file) || file;
   throw new SpecWriteConflictError(
     `spec-write-conflict: ${shown} changed on disk since this session read it — another session wrote it a moment ago. `
     + 'This write was refused so that one is kept: nothing was written to the file. Run the command again; it reads the tree afresh.',

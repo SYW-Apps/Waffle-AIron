@@ -32,7 +32,7 @@ import {
 import { effectiveProjectId, projectIdentity, stageOfBranch } from '../models/project.js';
 import { gitHead } from '../io/index.js';
 
-import { getProjectRoot, pathExists, readFileOrNull } from '../utils/fs.js';
+import { currentFolder, getProjectRoot, getRequestProjectRoot, pathExists, readFileOrNull } from '../utils/fs.js';
 import { AI_PATHS } from '../config/paths.js';
 import { LockRecordUnreadableError, WaironError } from '../utils/errors.js';
 import { computeApprovalId, familyApprovals, resolvedPacks, stageProducerVersions, unpinnedExternals, unrecordedExternalUses, validateProject, type ValidationResult } from '../core/validation.js';
@@ -532,17 +532,17 @@ function memberFolders(): Map<string, string> {
   return folders;
 }
 
-/** A member by its alias and the folder (relative to the cwd) its own commands run in. */
+/** A member by its alias and the folder (relative to the current folder) its own commands run in. */
 function memberIn(member: ProjectApproval, folders: Map<string, string>): string {
   const dir = folders.get(member.key);
-  const shown = dir ? (path.relative(process.cwd(), dir) || '.') : undefined;
+  const shown = dir ? (path.relative(currentFolder(), dir) || '.') : undefined;
   return `${member.alias ?? member.key}${shown ? ` (in ${shown})` : ''}`;
 }
 
-/** A member as a verdict names it: alias, state and the folder (relative to the cwd) to lock in. */
+/** A member as a verdict names it: alias, state and the folder (relative to the current folder) to lock in. */
 function describeMemberAt(member: ProjectApproval, folders: Map<string, string>): string {
   const dir = folders.get(member.key);
-  const shown = dir ? (path.relative(process.cwd(), dir) || '.') : undefined;
+  const shown = dir ? (path.relative(currentFolder(), dir) || '.') : undefined;
   const state = member.state === 'drifted' ? memberDriftWords(member) : 'never approved';
   return `${member.alias ?? member.key} (${state}${shown ? `, in ${shown}` : ''})`;
 }
@@ -1275,8 +1275,9 @@ export function isLocalInstall(script: string | undefined, projectRoot: string):
 
 /**
  * The command a hint names: `npx wairon` when the running binary lives in the
- * project's node_modules (a local install), else `wairon`.
+ * project's node_modules (a local install), else `wairon`. The project is the
+ * scope's bound root (an MCP session's), else the working folder.
  */
-export function waironCommand(projectRoot: string = process.cwd(), script: string | undefined = process.argv[1]): string {
+export function waironCommand(projectRoot: string = getRequestProjectRoot() ?? process.cwd(), script: string | undefined = process.argv[1]): string {
   return isLocalInstall(script, projectRoot) ? 'npx wairon' : 'wairon';
 }
