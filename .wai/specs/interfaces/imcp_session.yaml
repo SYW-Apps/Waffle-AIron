@@ -9,10 +9,13 @@ description: >-
   other sessions of the shared wairon wait; sharing builds each root's model once instead of once
   per session. The implementer measures a cold lookup on this repository; moving the build to a
   thread is a follow-up when it passes 2 s. Likewise a write that waits for a tree lock another
-  process holds waits synchronously (Atomics.wait, up to 30 s, src/core/file-lock.ts:88-90 and
-  :237-275), so while it waits the whole shared process waits. The write handlers stay synchronous
-  under the lock, as mcp_server_impl's step 7 requires; an asynchronous wait for the lock is a
-  follow-up, not part of this change.
+  process holds waits synchronously (Atomics.wait in src/utils/file-lock.ts, up to the 30 s waitMs
+  of SPEC_TREE_LOCK_LIMITS, src/core/spec-files.ts:521, taken at :627-656), so while it waits the
+  whole shared process waits. A relay that reaches the shared wairon during such a wait, when the
+  wait outlasts its handshake bound and its retries, falls back to serving its session in its own
+  process for the whole life of that session. The write handlers stay synchronous under the lock, as
+  mcp_server_impl's step 7 requires; an asynchronous wait for the lock is a follow-up, not part of
+  this change.
 component: mcp_session
 methods:
   - name: open
@@ -75,4 +78,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-12-25T19:31:32.127Z'
-updatedAt: '2026-12-25T22:37:22.870Z'
+updatedAt: '2026-12-25T22:49:43.146Z'

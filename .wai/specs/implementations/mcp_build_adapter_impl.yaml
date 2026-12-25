@@ -22,8 +22,9 @@ methods:
       the executable file itself is stamped instead: an update that swaps it is then seen. When the
       entry is a TypeScript file (run from source), the stamp also carries the source fingerprint:
       walk up from the entry's own path (never the working folder) to the package.json of its
-      package, and take the newest modification time and the count of the .ts files under that
-      package's src/; a built or packaged entry carries none.
+      package, list the .ts files under that package's src/ with their path relative to src/,
+      modification time and size, sort the list by path and take its sha256; a built or packaged
+      entry carries none.
     calls:
       - files_adapter.stat
   - name: isBuildStale
@@ -31,8 +32,9 @@ methods:
     intent: >-
       Stat the stamped file again and answer whether its modification time or size differs from its
       stamp; when the stamp carries a source fingerprint, also take the fingerprint again from the
-      same package folder and answer stale when it differs. A null stamp or a file that can no
-      longer be stat'd answers false.
+      same package folder and answer stale when it differs. The fingerprint taken is cached per
+      process for at most 2 s, keyed by the package folder, so a burst of calls walks src/ once. A
+      null stamp or a file that can no longer be stat'd answers false.
   - name: readBuildFingerprint
     narrative: []
     intent: >-
@@ -64,4 +66,4 @@ methods:
     symbol: findNewerWriter
 status: complete
 createdAt: '2026-09-26T00:24:26.203Z'
-updatedAt: '2026-12-25T22:35:45.070Z'
+updatedAt: '2026-12-25T22:49:38.098Z'

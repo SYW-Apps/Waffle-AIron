@@ -303,10 +303,12 @@ methods:
         condition: no session is live
         onFalseStep: 6
       - stepNumber: 2
-        description: Stop listening, so no relay connects to a process that is ending
+        description: >-
+          Stop listening by closing this process's own server, so no relay connects to a process
+          that is ending; on POSIX closing it removes its own socket file, and no path is unlinked
         type: local
       - stepNumber: 3
-        description: Remove the token file and the socket
+        description: Remove the token file, only while it still holds the token this process wrote
         type: call
         targetComponent: shared_server_adapter
         targetMethod: clearEndpoint
@@ -365,4 +367,4 @@ methods:
         outcome: connected
 status: complete
 createdAt: '2026-12-25T19:32:50.344Z'
-updatedAt: '2026-12-25T22:37:02.221Z'
+updatedAt: '2026-12-25T22:49:10.119Z'

@@ -134,7 +134,9 @@ methods:
         condition: no start was tried since the last admission
         onFalseStep: 19
       - stepNumber: 17
-        description: Bring up a shared wairon and wait for it, noting that a start was tried
+        description: >-
+          Bring up a shared wairon and wait for it, noting that a start was tried; each try of the
+          endpoint is bounded by the same handshake bound the connect takes
         type: call
         targetComponent: shared_server_adapter
         targetMethod: start
@@ -188,4 +190,4 @@ methods:
         outcome: serve_here
 status: complete
 createdAt: '2026-12-25T19:33:01.644Z'
-updatedAt: '2026-12-25T22:36:05.875Z'
+updatedAt: '2026-12-25T22:49:12.949Z'

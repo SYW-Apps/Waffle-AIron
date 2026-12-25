@@ -11,7 +11,9 @@ methods:
       Stamp a build entry file with its size and modification time. In a packaged executable the
       entry file lives in the executable's snapshot, which never changes however the executable is
       replaced, so the executable file is stamped instead: an update that swaps it underneath a
-      running server is the change to see. Null when the file cannot be read.
+      running server is the change to see. When the entry is a TypeScript file (run from source),
+      the stamp also carries the source fingerprint of the entry's package (the .ts files under its
+      src/, found from the entry's own path). Null when the file cannot be read.
     signature: 'captureBuildStamp(entryPath: string): BuildStamp?'
     returns: BuildStamp?
     params:
@@ -28,8 +30,13 @@ methods:
   - name: isBuildStale
     description: >-
       True once the stamped entry file has changed on disk: a rebuild or an update since the server
-      started. A missing stamp, or a file that has since vanished, answers false: the server cannot
-      tell, and saying it is stale would be a claim it cannot back.
+      started; run from source, also once the source fingerprint differs from the stamp's, so any
+      source edit, addition, removal, rename or move makes it stale. The walk of src/ is cached for
+      at most 2 s per process, so a burst of tool calls walks it once (about 10 ms for some 570
+      files). A missing stamp, or a file that has since vanished, answers false: the server cannot
+      tell, and saying it is stale would be a claim it cannot back. Run from source, `wairon dev`
+      therefore shows its build-changed banner after a source edit, as intended: the process runs
+      the code it loaded, not the edit.
     signature: 'isBuildStale(stamp: BuildStamp?): bool'
     returns: bool
     params:
@@ -39,9 +46,10 @@ methods:
   - name: readBuildFingerprint
     description: >-
       The schema fingerprint the build now on disk computes for itself, read by loading that build
-      in a child process: the library entry of the package the stamped file belongs to, or the
-      stamped module itself when it is not inside a built package. Cached per on-disk version of the
-      entry file, so a rebuild costs one child process. Throws, naming why, when the build on disk
+      in a child process: the library entry of the package the stamped file belongs to, src/index.ts
+      for the source dispatcher, or the stamped module itself when it is not inside a built package.
+      Cached per on-disk version of the entry file, and run from source per source fingerprint too,
+      so a rebuild or an edit costs one child process. Throws, naming why, when the build on disk
       cannot be loaded or answers no fingerprint — a half-written build, or one older than the
       fingerprint.
     signature: 'readBuildFingerprint(stamp: BuildStamp): string'
@@ -72,4 +80,4 @@ methods:
       - idempotent
 status: complete
 createdAt: '2026-09-26T00:24:18.727Z'
-updatedAt: '2026-12-23T07:51:49.539Z'
+updatedAt: '2026-12-25T22:49:33.494Z'
