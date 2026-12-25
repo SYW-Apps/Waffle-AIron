@@ -3,11 +3,13 @@ name: Process Adapter Interface
 description: >-
   Child processes, one call per action. run and runShell answer the standard output as UTF-8 text
   and runBytes as its raw bytes, each throwing as execFileSync and execSync do, each writing
-  RunOptions.input to the program's standard input when given; start never fails, since what it
-  starts is fire-and-forget; startChecked starts the same way but answers whether the program could
-  be started. run, runShell and runBytes mark every open read trace (files_adapter) untraceable,
-  since what the program reads no trace sees, unless RunOptions.readsNoted says the caller noted
-  those reads itself.
+  RunOptions.input to the program's standard input when given; runAsync answers what run answers
+  without blocking the caller's process; start never fails, since what it starts is fire-and-forget;
+  startChecked starts the same way but answers whether the program could be started; startDetached
+  starts a program detached with exactly the environment and working folder it is given and answers
+  a handle on it. run, runShell, runBytes and runAsync mark every open read trace (files_adapter)
+  untraceable, since what the program reads no trace sees, unless RunOptions.readsNoted says the
+  caller noted those reads itself.
 component: process_adapter
 methods:
   - name: run
@@ -80,6 +82,49 @@ methods:
         type: RunOptions
         optional: true
     effect: io
+  - name: runAsync
+    description: >-
+      Run a program with arguments without blocking this process (child_process.execFile, no shell)
+      and resolve with its standard output as UTF-8 text: the same result run gives through
+      execFileSync, with the same options (its cwd, environment, stdio and timeout). Rejects as run
+      throws: a non-zero exit (the error carrying the program's stdout and stderr), a timeout, a
+      missing program. While it runs, this process keeps serving its other work.
+    signature: 'runAsync(command: string, args: list<string>, options?: RunOptions): async string'
+    returns: async string
+    params:
+      - name: command
+        type: string
+      - name: args
+        type: list<string>
+      - name: options
+        type: RunOptions
+        optional: true
+    effect: io
+  - name: startDetached
+    description: >-
+      Start a program detached (its own process group, its streams ignored, no window), with exactly
+      the environment and working folder given — never this process's own, which is not changed —
+      and unref it, so this process may exit while it runs. Answers once the operating system
+      started it: a handle with its pid, on which its exit code is noted when it exits while the
+      caller still holds the handle. A program that cannot be started rejects with the reason.
+    signature: >-
+      startDetached(command: string, args: list<string>, env: map<string, string>, cwd: string):
+      async detached_child
+    returns: async detached_child
+    params:
+      - name: command
+        type: string
+        description: The program
+      - name: args
+        type: list<string>
+        description: Its arguments
+      - name: env
+        type: map<string, string>
+        description: The child's whole environment
+      - name: cwd
+        type: string
+        description: The child's working folder
+    effect: io
 status: draft
 createdAt: '2026-10-31T23:15:22.584Z'
-updatedAt: '2026-12-24T19:37:11.729Z'
+updatedAt: '2026-12-25T22:04:04.683Z'

@@ -2,9 +2,11 @@ kind: signature
 id: mcp_server_factory
 name: McpServerFactory
 description: >-
-  How a session's server is built: the hosting portal's createMcpServer, handed to the session
-  supervision so that each session gets a server with the MCP Portal's surface mounted without the
-  supervision depending on a Portal.
+  How a session's server is built: a factory over the hosting portal's createMcpServer, handed to
+  the session supervision so that each session gets a server with the MCP Portal's surface mounted
+  without the supervision depending on a Portal. The factory closes over the build stamp it was
+  given and passes it as the options' buildStamp: in serveHere the relay's start stamp, in the
+  shared process the shared process's own stamp.
 status: complete
 subsystem: sdd_mcp
 fields: []
@@ -15,10 +17,10 @@ params:
   - name: options
     type: mcp_server_options
     description: >-
-      What the caller asks of the server; a session's server is built with the session's practice
-      entries only (no hosted tools, this process's own build), so a session resumed after a restart
-      keeps its picks
+      What the caller asks of the server: a session's server is built with the session's practice
+      entries (so a session resumed after a restart keeps its picks) and no hosted tools; its
+      buildStamp is the one the factory closed over
     optional: true
 returns: mcp_server_instance
 createdAt: '2026-12-25T19:30:38.495Z'
-updatedAt: '2026-12-25T20:39:47.178Z'
+updatedAt: '2026-12-25T22:06:03.558Z'

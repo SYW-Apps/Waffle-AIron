@@ -40,6 +40,23 @@ methods:
       missing program.
     calls:
       - files_adapter.markUntraceable
+  - name: runAsync
+    narrative: []
+    intent: >-
+      Run the program through child_process.execFile (no shell) with run's options, the 10-minute
+      timeout of a caller that names it included, and resolve with its standard output as UTF-8
+      text, the same text run answers; reject with an error carrying stdout and stderr on a non-zero
+      exit, a timeout or a missing program, as run throws. The caller's event loop keeps running
+      meanwhile.
+    calls:
+      - files_adapter.markUntraceable
+  - name: startDetached
+    narrative: []
+    intent: >-
+      Spawn the program with detached: true, stdio ignored, windowsHide, exactly the env and cwd
+      given (process.env is neither passed nor changed), and unref it; resolve on its spawn event
+      with a handle holding its pid, listening for its exit to note the exit code on the handle;
+      reject on its error event (the program is not there) with the reason.
 status: draft
 createdAt: '2026-10-31T23:15:28.703Z'
-updatedAt: '2026-12-24T19:37:52.832Z'
+updatedAt: '2026-12-25T22:04:06.628Z'

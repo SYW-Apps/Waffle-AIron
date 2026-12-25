@@ -52,10 +52,14 @@ methods:
         title: Mutual proof first, then the hello
         description: >-
           Reach the endpoint and have the session admitted, the hello carrying the journal's
-          practice entries, telling it whether an earlier connect answered unproven
+          practice entries, telling it whether an earlier connect answered unproven, and bounding
+          each handshake read by 5 s, or by what is left of retryBound since the last start or the
+          first unproven answer when that is less
         type: call
         targetComponent: shared_server_adapter
         targetMethod: connect
+        settings:
+          - retryBound
       - stepNumber: 7
         description: What came of it?
         type: switch
@@ -180,4 +184,4 @@ methods:
         outcome: serve_here
 status: complete
 createdAt: '2026-12-25T19:33:01.644Z'
-updatedAt: '2026-12-25T21:50:26.841Z'
+updatedAt: '2026-12-25T22:05:04.322Z'

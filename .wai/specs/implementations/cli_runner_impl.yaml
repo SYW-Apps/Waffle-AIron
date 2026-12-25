@@ -5639,7 +5639,11 @@ methods:
     sourcePath: src/commands/mcp.ts
     narrative:
       - stepNumber: 1
-        description: Run the shared wairon MCP server of this build and environment.
+        description: >-
+          Run the shared wairon MCP server of this build and environment. The command is in
+          NO_PROJECT_COMMANDS (src/commands/upgrade.ts:30) beside `mcp serve`, so announceBinding
+          and guardStanding never run for it: the process starts in the run folder and binds no
+          project of its own
         type: call
         targetComponent: cli_mcp_adapter
         targetMethod: serveMcpShared
@@ -5743,4 +5747,4 @@ lint:
           repair plans, generated files, skills, lock, packs, baselines, plugins, MCP)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-25T19:38:59.886Z'
+updatedAt: '2026-12-25T22:05:46.923Z'

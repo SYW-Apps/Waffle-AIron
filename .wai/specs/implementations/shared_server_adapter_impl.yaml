@@ -24,11 +24,14 @@ methods:
         targetMethod: captureBuildStamp
       - stepNumber: 2
         description: >-
-          Hash the stamp (path, size, modification time) with every environment variable except
-          those the contract's deny-list names (its one constant in this file, exact names and
-          patterns alike), sorted by name, NODE_OPTIONS taken without the --max-old-space-size flag
-          WAIRON_SHARED_HEAP_MB names when that is set; keep the dropped names; take a short prefix
-          of the hash as the key
+          Hash the stamp (path, size, modification time, and its alsoStamped stamp when it carries
+          one) with every environment variable except those the contract's deny-list names (its one
+          constant in this file, exact names and patterns alike), sorted by name, NODE_OPTIONS taken
+          without the --max-old-space-size flag WAIRON_SHARED_HEAP_MB names when that is set; only
+          when the dispatcher is a TypeScript file (run from source), also hash a fingerprint of the
+          source tree: the newest modification time and the count of the .ts files under src/, so a
+          session started after any source edit gets a new key. Keep the dropped names; take a short
+          prefix of the hash as the key
         type: local
       - stepNumber: 3
         description: >-
@@ -108,7 +111,10 @@ methods:
         toStep: 12
       - stepNumber: 7
         label: holder
-        description: 'Another relay holds it: read the process id and the attempt id it recorded'
+        description: >-
+          Another relay holds it, or held it: read the process id and the attempt id it recorded,
+          never throwing — a lock file gone by the time it is read (its holder released it) answers
+          nothing, as an empty one does
         type: call
         targetComponent: files_adapter
         targetMethod: readText
@@ -119,15 +125,16 @@ methods:
         targetMethod: statOrNull
       - stepNumber: 9
         description: >-
-          Is the lock abandoned: older than startBound plus 5 s (age is the authority), or held by a
-          process that is no longer alive (process.kill(pid, 0) fails)?
+          Is there no holder (the lock file was empty or gone when read), or is the lock abandoned:
+          older than startBound plus 5 s (age is the authority), or held by a process that is no
+          longer alive (process.kill(pid, 0) fails)?
         type: branch
-        condition: the lock is abandoned
+        condition: the lock file was empty or gone when read, or the lock is abandoned
         onFalseStep: 14
         settings:
           - startBound
       - stepNumber: 10
-        description: 'Take the abandoned lock over: remove it'
+        description: 'Take the abandoned or empty lock over: remove it when it is still there'
         type: call
         targetComponent: files_adapter
         targetMethod: removeFileIfPresent
@@ -146,19 +153,21 @@ methods:
       - stepNumber: 13
         description: >-
           Start this same build detached through the dispatcher this relay was started through (node
-          with dist/cli/index.js, node with this process's execArgv — the tsx loader flags — and
+          with dist/cli/index.js; node with this process's execArgv — the tsx loader flags — and
           src/cli/index.ts when the dispatcher is a TypeScript file run from source, as
-          readBuildFingerprint already carries them, or the packaged executable) with the hidden
-          `mcp shared` command and no V8 flag on its command line, its environment this process's
+          readBuildFingerprint already carries them, so shared mode run from source shares, as the
+          tests require; or the packaged executable) with the hidden `mcp shared` command and no V8
+          flag on its command line. Its environment is built for it alone: this relay's environment
           plus NODE_OPTIONS extended with --max-old-space-size=<n> (a quarter of the machine's
           memory, at least 4096 and at most 8192 MB), WAIRON_SHARED_HEAP_MB=<n> and
-          WAIRON_SHARED_ATTEMPT=<this attempt's id>, so it outlives this relay and stamps and
-          computes the same endpoint (from source too, so shared mode run from source shares, as the
-          tests require); it makes the run folder its working folder itself. The packaged executable
-          ignores NODE_OPTIONS and runs at V8's default heap limit (a known limit)
+          WAIRON_SHARED_ATTEMPT=<this attempt's id>; this relay's own process.env is never changed.
+          Its working folder is the run folder. It outlives this relay (detached and unref'd) and
+          stamps and computes the same endpoint. A refusal to start it is kept as this relay's
+          starter ending. The packaged executable ignores NODE_OPTIONS and runs at V8's default heap
+          limit (a known limit)
         type: call
         targetComponent: process_adapter
-        targetMethod: startChecked
+        targetMethod: startDetached
       - stepNumber: 14
         label: wait
         description: >-
@@ -166,9 +175,10 @@ methods:
           intervals, under the attempt id of the lock (this relay's own, or the holder's): when the
           endpoint accepts, the answer is settled as none; when the endpoint's start-failure file
           names that attempt, it is settled with its reason, the file never deleted (a file of
-          another attempt is ignored); when this relay's own starter ended, or the bound passed, it
-          is settled saying so. When a holder's process is no longer alive, the wait ends unsettled,
-          so the relay goes round again and takes the lock over
+          another attempt is ignored); when this relay's own starter ended (the exit code its handle
+          noted, or the refusal to start it), or the bound passed, it is settled saying so. When a
+          holder's process is no longer alive, the wait ends unsettled, so the relay goes round
+          again and takes the lock over
         type: local
         settings:
           - startBound
@@ -213,10 +223,14 @@ methods:
         condition: the connection is open
         onFalseStep: 19
       - stepNumber: 5
-        description: Send a fresh random nonce (the challenge verb) and read the endpoint's answer
+        description: >-
+          Send a fresh random nonce (the challenge verb) and read the endpoint's answer, waiting at
+          most the handshake bound
         type: local
       - stepNumber: 6
-        description: Did the endpoint answer before the connection closed?
+        description: >-
+          Did the endpoint answer within the bound, before the connection closed? (a timeout is
+          taken as a close)
         type: branch
         condition: a challenge was read
         onFalseStep: 19
@@ -249,12 +263,12 @@ methods:
         description: >-
           Prove this relay with HMAC-SHA256(token, "wairon-shared-relay" ‖ endpointNonce ‖
           relayNonce), sent with the hello (the openSession verb); read the admission, the first
-          frame the shared wairon writes after its challenge
+          frame the shared wairon writes after its challenge, waiting at most the handshake bound
         type: local
       - stepNumber: 12
         description: >-
-          Was the admission read before the connection closed (a shared wairon ending at that moment
-          closes it)?
+          Was the admission read within the bound, before the connection closed (a shared wairon
+          ending at that moment closes it; a timeout is taken as a close)?
         type: branch
         condition: an admission was read
         onFalseStep: 19
@@ -296,7 +310,8 @@ methods:
         label: unreachable
         description: >-
           Close what is left of the connection; answer unreachable: nothing accepted it, it closed
-          before the challenge or the admission was read, or the token file is not there
+          or a handshake read timed out before the challenge or the admission was read, or the token
+          file is not there
         type: return
         outcome: unreachable
       - stepNumber: 20
@@ -498,4 +513,4 @@ methods:
         outcome: right or wrong
 status: complete
 createdAt: '2026-12-25T19:32:17.654Z'
-updatedAt: '2026-12-25T21:50:41.354Z'
+updatedAt: '2026-12-25T22:06:05.442Z'

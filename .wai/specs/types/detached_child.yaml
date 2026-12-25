@@ -1,0 +1,25 @@
+kind: value-object
+id: detached_child
+name: DetachedChild
+description: >-
+  A handle on a program startDetached started and left running: its process id, and, when the child
+  exits while the caller still holds the handle (before it stops listening), its exit code. The
+  child is unref'd, so the handle never keeps the caller's process alive.
+status: complete
+subsystem: sdd_io
+fields:
+  - name: pid
+    type: int
+    description: The child's process id
+    optional: false
+  - name: exitCode
+    type: int?
+    description: >-
+      The child's exit code once it exited while the caller listens; none while it runs (a signal's
+      end is noted as exit code -1)
+    optional: false
+methods: []
+sourcePath: src/io/process.ts
+symbol: DetachedChild
+createdAt: '2026-12-25T22:03:53.855Z'
+updatedAt: '2026-12-25T22:03:54.719Z'
