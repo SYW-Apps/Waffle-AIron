@@ -29,6 +29,19 @@ methods:
     guarantees:
       - idempotent
     effect: write
+  - name: releaseRoot
+    description: >-
+      Drop every digest held for a file under this project root; a later fingerprint reads those
+      files again.
+    signature: 'releaseRoot(root: string): void'
+    returns: void
+    params:
+      - name: root
+        type: string
+        description: The resolved project root
+    guarantees:
+      - idempotent
+    effect: lifecycle
 status: complete
 createdAt: '2026-11-10T19:01:53.229Z'
-updatedAt: '2026-11-10T19:01:57.567Z'
+updatedAt: '2026-12-25T20:23:23.291Z'

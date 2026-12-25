@@ -1,25 +1,20 @@
 kind: value-object
 id: relay_end
 name: RelayEnd
-description: >-
-  How a relay over the shared endpoint stopped, with what a process needs to serve the rest of a
-  lost session itself.
+description: How the frames over one admitted connection stopped, with the session's journal as it stands then.
 status: complete
 subsystem: sdd_mcp
 fields:
   - name: kind
     type: relay_end_kind
-    description: Why the relay stopped
+    description: Why the frames stopped
     optional: false
-  - name: replayFrames
-    type: list<bytes>
-    description: >-
-      When lost: the session's initialize request and its initialized notification as the client
-      sent them, in order, so a server that takes the session over is initialized as the client
-      believes it is; empty otherwise
+  - name: journal
+    type: relay_journal
+    description: The journal updated by every frame the pump carried
     optional: false
 methods: []
 sourcePath: src/mcp/shared/types.ts
 symbol: RelayEnd
 createdAt: '2026-12-25T19:30:33.075Z'
-updatedAt: '2026-12-25T19:30:33.531Z'
+updatedAt: '2026-12-25T20:03:20.575Z'

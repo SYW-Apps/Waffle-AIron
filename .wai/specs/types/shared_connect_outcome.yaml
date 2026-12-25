@@ -1,0 +1,25 @@
+kind: enum
+id: shared_connect_outcome
+name: SharedConnectOutcome
+description: What came of reaching the shared endpoint with a session's hello.
+status: complete
+subsystem: sdd_mcp
+fields: []
+methods: []
+sourcePath: src/mcp/shared/types.ts
+symbol: SharedConnectOutcome
+values:
+  - name: admitted
+    description: The endpoint proved it knows the token, accepted the relay's proof and admitted the session
+  - name: unreachable
+    description: Nothing accepted the connection
+  - name: impostor
+    description: >-
+      Something listens on the endpoint but failed to prove it knows the token: nothing but the
+      relay's nonce was sent to it
+  - name: refused
+    description: >-
+      The shared wairon refused the session (its reason in the admission), or the run folder's
+      permissions or owner are not this user's alone, so nothing was sent
+createdAt: '2026-12-25T20:03:23.993Z'
+updatedAt: '2026-12-25T20:03:24.773Z'

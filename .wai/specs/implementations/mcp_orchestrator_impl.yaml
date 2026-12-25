@@ -1449,7 +1449,8 @@ methods:
       - stepNumber: 6
         description: >-
           Record the report as the agent review, with this client's name as the reviewer's label and
-          this server session's id (refused, naming the settings, while they ask for no agent
+          the session's id from the session scope (minted by its `wairon mcp serve`, kept across a
+          restart of the shared wairon; refused, naming the settings, while they ask for no agent
           review; refused for a report naming no claim as checked and none as unchecked); the tool's
           input schema already requires each finding's severity and takes no verdict
         type: call
@@ -1511,13 +1512,14 @@ methods:
         label: runIt
         description: >-
           Run the CLI's own lock at the bound root, unattended, with this client's name as --via and
-          this session's id as --session, as the invocation this server was started with spells it
-          (no shell). The CLI decides where it goes — local, or a hosted project its binding or
-          WAIRON_REMOTE_URL and WAIRON_REMOTE_PROJECT names with a credential for that instance —
-          and reports that routing before it acts in its LockRunReport, written as JSON to a fresh
-          file outside the repository this server names in WAIRON_LOCK_REPORT_FILE (never to its
-          output, which echoes repository text); locally it refuses before writing anything when the
-          approval settings are not satisfied and no record certifies the design
+          the session's id from the session scope as --session, as the invocation this server was
+          started with spells it (no shell). The CLI decides where it goes — local, or a hosted
+          project its binding or WAIRON_REMOTE_URL and WAIRON_REMOTE_PROJECT names with a credential
+          for that instance — and reports that routing before it acts in its LockRunReport, written
+          as JSON to a fresh file outside the repository this server names in
+          WAIRON_LOCK_REPORT_FILE (never to its output, which echoes repository text); locally it
+          refuses before writing anything when the approval settings are not satisfied and no record
+          certifies the design
         type: call
         targetComponent: process_adapter
         targetMethod: run
@@ -1558,9 +1560,10 @@ methods:
         description: >-
           Run the CLI's own `wairon promote <stage>` at the bound root, unattended, with --revert
           (the version asked), --dry-run and --reason as asked and this client's name as --via and
-          this session's id as --session, as the invocation this server was started with spells it
-          (no shell); the CLI refuses with git (naming the pull request and stage check flow), gates
-          the promotion and, under approver human, answers an agent's promotion as its dry run
+          the session's id from the session scope as --session, as the invocation this server was
+          started with spells it (no shell); the CLI refuses with git (naming the pull request and
+          stage check flow), gates the promotion and, under approver human, answers an agent's
+          promotion as its dry run
         type: call
         targetComponent: process_adapter
         targetMethod: run
@@ -1646,4 +1649,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-25T09:52:57.399Z'
+updatedAt: '2026-12-25T20:16:12.774Z'

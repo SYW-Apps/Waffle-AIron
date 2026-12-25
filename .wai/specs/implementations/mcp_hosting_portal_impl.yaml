@@ -1,11 +1,16 @@
 id: mcp_hosting_portal_impl
 name: MCP Hosting Portal Implementation
 description: >-
-  Realized inside src/mcp/server.ts: createMcpServer composes the MCP server supervisor's bare
-  server with the MCP Portal's mount (its resource handlers and prompts), and for a hosted caller
-  advertises the hosted data-plane tools; serveStdio (startMcpServer) and serveShared hand their
-  sessions to the session supervision, passing createMcpServer as the way each session's server is
-  built.
+  Realized inside src/mcp/server.ts, but for serveStdio: createMcpServer composes the MCP server
+  supervisor's bare server with the MCP Portal's mount (its resource handlers and prompts), and for
+  a hosted caller advertises the hosted data-plane tools; serveStdio (startMcpServer) and
+  serveShared hand their sessions to the session supervision, passing createMcpServer as the way
+  each session's server is built. serveStdio lives in src/mcp/shared/serve-stdio.ts, part of the
+  relay's small module set: it reaches createMcpServer through a lazy import of src/mcp/server.ts,
+  so a relayed session never loads the full server. src/cli/index.ts dispatches `wairon mcp serve`
+  in shared mode straight to it before loading the CLI program: the same route the modelled chain
+  (cli_portal.mcpServe, cli_runner.runMcpServe, cli_mcp_adapter.serveMcpStdio) takes, whose links
+  only forward.
 contract: imcp_hosting_portal
 sourcePath: src/mcp/server.ts
 methods:
@@ -66,11 +71,13 @@ methods:
         outcome: advertised
     symbol: advertiseHostedTools
   - name: serveStdio
+    sourcePath: src/mcp/shared/serve-stdio.ts
     narrative:
       - stepNumber: 1
         description: >-
-          Make the session's hello: the folder this process was launched in and WAIRON_PROJECT_DIR
-          when set, with no token
+          Make the session's hello: the folder this process was launched in, WAIRON_PROJECT_DIR when
+          set, and a session id minted now (a random UUID), the session's for the life of this
+          process whoever serves it; no practice entries yet
         type: local
       - stepNumber: 2
         title: Shared wairon first, when shared mode is on
@@ -144,4 +151,4 @@ lint:
           which is defined at :2167 and installs the resources handlers on the server it is handed.
 status: complete
 createdAt: '2026-10-06T19:01:08.253Z'
-updatedAt: '2026-12-25T19:33:48.106Z'
+updatedAt: '2026-12-25T20:14:47.721Z'

@@ -2115,6 +2115,19 @@ methods:
     returns: scan_inputs
     params: []
     effect: read
+  - name: releaseRoot
+    description: >-
+      Give back the memory the spec repository holds for a project root (its workspace and kept
+      document parses) in a long-lived process that serves many roots; nothing on disk changes.
+    signature: 'releaseRoot(root: string): void'
+    returns: void
+    params:
+      - name: root
+        type: string
+        description: The resolved project root to release
+    guarantees:
+      - idempotent
+    effect: lifecycle
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-24T22:17:26.335Z'
+updatedAt: '2026-12-25T20:18:10.974Z'

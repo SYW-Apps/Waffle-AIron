@@ -551,6 +551,19 @@ methods:
       data plane.
     signatureFrom: approval_portal.hostedRoutes
     effect: none
+  - name: releaseRoot
+    description: >-
+      Forward to spec_tree_portal.releaseRoot: give back the spec tree's memory for a root no
+      session of this process is bound to any more
+    signature: 'releaseRoot(root: string): void'
+    returns: void
+    params:
+      - name: root
+        type: string
+        description: The resolved project root to release
+    guarantees:
+      - idempotent
+    effect: lifecycle
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-24T01:30:04.134Z'
+updatedAt: '2026-12-25T20:09:16.433Z'

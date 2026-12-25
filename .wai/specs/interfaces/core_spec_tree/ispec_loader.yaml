@@ -374,6 +374,14 @@ methods:
     returns: bool
     params: []
     effect: io
+  - name: releaseRoot
+    description: >-
+      Give back what the spec repository holds for this project root: its workspace and its kept
+      document parses. Pure 1:1 forward to the index read face; nothing is written to disk.
+    signatureFrom: spec_index.releaseRoot
+    guarantees:
+      - idempotent
+    effect: lifecycle
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-23T20:47:09.364Z'
+updatedAt: '2026-12-25T20:20:47.721Z'

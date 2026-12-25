@@ -5,7 +5,9 @@ description: >-
   instance. Every session has a server of its own — the stdio server of a process serving itself, or
   the server the shared wairon builds for each session it admits — so its entries last as long as
   the session and are gone at the next start, which is intended: a session's picks are not project
-  configuration. The hosted server is built per request and holds none past it.
+  configuration. A session the shared wairon loses mid-way keeps them: its relay notes the entries
+  of each sdd_use_practices answer and hands them to the server that takes the session over, which
+  starts its store from them. The hosted server is built per request and holds none past it.
 subsystem: sdd_mcp
 componentType: Store
 owns: []
@@ -15,4 +17,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-11-06T21:46:29.048Z'
-updatedAt: '2026-12-25T19:42:12.491Z'
+updatedAt: '2026-12-25T20:16:49.257Z'

@@ -2,26 +2,36 @@ id: imcp_session
 name: MCP Session Interface
 description: >-
   One MCP session's life: open it on its transport in its own scope, follow the client's workspace
-  roots, close it.
+  roots, close it. The session's scope carries its bound root, its session folder and its session
+  id; every reader of one of them reads the scope first, so sessions sharing a process never see
+  each other's. Known limit: the spec lookups and the code model a session's tools build run
+  synchronously on the process's main thread, so while one session builds a cold code model the
+  other sessions of the shared wairon wait; sharing builds each root's model once instead of once
+  per session. The implementer measures a cold lookup on this repository; moving the build to a
+  thread is a follow-up when it passes 2 s.
 component: mcp_session
 methods:
   - name: open
     description: >-
       Open the session: resolve the root it binds from its hello (a pinned project folder that holds
-      a tree, else the binding rule from the launch folder — the nearest folder with an L0, never
+      a .wai, else the binding rule from the launch folder — the nearest folder with an L0, never
       past the repository root unless an ancestor declares the crossing as a member — else a launch
-      folder with a .wai of its own, else the launch folder) and its session folder, announce the
-      binding on stderr, build its server, and connect the server to the transport so that every
-      message is handled inside the session's scope; then prefer the client's workspace roots.
-      Answers once the session is connected; it then runs until its transport closes.
+      folder with a .wai of its own, else the launch folder) and its session folder (the pinned
+      folder when it holds a .wai or a .wairon, else the launch folder), exactly as `wairon mcp
+      serve` resolves them today; take its session id from the hello; build its server, its session
+      practice store starting from the hello's practice entries; and connect the server to the
+      transport so that every message is handled inside the session's scope; then prefer the
+      client's workspace roots. Answers the session's binding announcement (`project <id> at
+      <root>`, how it resolved and whether a .wai was found) once the session is connected; it then
+      runs until its transport closes.
     signature: >-
       open(hello: shared_session_hello, transport: mcp_transport, buildServer: mcp_server_factory):
-      async void
-    returns: async void
+      async string
+    returns: async string
     params:
       - name: hello
         type: shared_session_hello
-        description: The session's launch folder and pinned project folder
+        description: The session's launch folder, pinned project folder, session id and practice entries
       - name: transport
         type: mcp_transport
         description: The channel the session's messages travel on
@@ -42,11 +52,20 @@ methods:
   - name: close
     description: >-
       Close the session's server and transport. What its tools read stays in the process caches,
-      shared with every other session; nothing is released per session in this phase.
+      shared with every other session; the session supervision releases a root's caches once no
+      session is bound to it.
     signature: 'close(): async void'
     returns: async void
     params: []
     effect: lifecycle
+  - name: boundRoot
+    description: >-
+      The root the session binds now (after any rescope): what the session supervision counts
+      sessions per root by.
+    signature: 'boundRoot(): string'
+    returns: string
+    params: []
+    effect: read
 status: complete
 createdAt: '2026-12-25T19:31:32.127Z'
-updatedAt: '2026-12-25T19:31:32.810Z'
+updatedAt: '2026-12-25T20:07:20.607Z'

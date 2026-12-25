@@ -33,6 +33,19 @@ methods:
         type: read_set
         description: The paths and listed folders, by absolute path
     effect: write
+  - name: releaseRoot
+    description: >-
+      Forget the file digests this process holds under a project root, giving back their memory; the
+      next fingerprint reads those files again.
+    signature: 'releaseRoot(root: string): void'
+    returns: void
+    params:
+      - name: root
+        type: string
+        description: The resolved project root
+    guarantees:
+      - idempotent
+    effect: lifecycle
 status: complete
 createdAt: '2026-11-10T19:02:12.133Z'
-updatedAt: '2026-12-24T19:38:55.947Z'
+updatedAt: '2026-12-25T20:23:29.383Z'

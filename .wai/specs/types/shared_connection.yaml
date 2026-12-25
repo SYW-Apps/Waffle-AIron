@@ -1,0 +1,32 @@
+kind: value-object
+id: shared_connection
+name: SharedConnection
+description: >-
+  One admitted connection of a relay to the shared endpoint, which the relay's pump and replay write
+  the session's frames on. An opaque handle: its concrete class is the platform's socket (Node's
+  net.Socket over a named pipe or a Unix socket), an implementation choice, so no contract depends
+  on its members.
+status: complete
+subsystem: sdd_mcp
+fields: []
+methods: []
+sourcePath: src/mcp/shared/types.ts
+symbol: SharedConnection
+lint:
+  allow:
+    - code: HOLLOW_TYPE
+      reason: >-
+        An opaque handle, not a placeholder: one admitted connection to the shared endpoint. Its
+        concrete class is the platform's socket (Node's net.Socket over a named pipe or a Unix
+        socket), an implementation choice, and no contract reads its members, so a field or method
+        here would leak the platform into the design — the same reading as mcp_transport and
+        mcp_server_instance.
+      evidence:
+        - >-
+          Node's net module answers a net.Socket for net.connect on a named pipe path (\\.\pipe\...)
+          and on a Unix socket path alike: the concrete shape is the platform's.
+        - >-
+          No contract reads a member of shared_connection: ishared_server_adapter.connect answers it
+          inside shared_connect_result, and .pump and .replay only take it to write on.
+createdAt: '2026-12-25T20:03:26.027Z'
+updatedAt: '2026-12-25T20:03:31.723Z'

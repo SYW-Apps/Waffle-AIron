@@ -6,9 +6,14 @@ methods:
   - name: serve
     description: >-
       Serve this process's stdio session through the shared wairon when shared mode is on: reach it,
-      starting it when nothing listens, and relay the session to it; when it is lost mid-session and
-      cannot be reached again, serve the rest here. Answers serve_here when shared mode is off
-      (silently) or the shared wairon could not be started or reached within the bound (said once on
+      starting it when nothing listens, and relay the session to it, writing on stderr the shared
+      wairon's process id, its log file and the session's binding announcement from each admission;
+      when the connection drops mid-session, answer the requests left in flight, reach or start a
+      shared wairon again and replay the session's initialization to it; when it cannot be relayed
+      again, serve the rest here. Answers serve_here, before any of the session's frames was
+      relayed, when shared mode is off (silently), when the build on disk no longer matches this
+      relay's own stamp, when what listens fails the token proof, when the shared wairon refuses the
+      session, or when it could not be started or reached within the bound (each said once on
       stderr), and the caller then serves the session in its own process as before; relayed
       otherwise.
     signature: 'serve(hello: shared_session_hello, buildServer: mcp_server_factory): async relay_outcome'
@@ -16,12 +21,12 @@ methods:
     params:
       - name: hello
         type: shared_session_hello
-        description: The session's launch folder and pinned project folder
+        description: >-
+          The session's launch folder, pinned project folder and session id, with no practice
+          entries yet
       - name: buildServer
         type: mcp_server_factory
         description: How a server is built here if the shared wairon is lost mid-session
-    previousNames:
-      - ishared_relay_orchestrator.relaySession
 status: complete
 createdAt: '2026-12-25T19:31:43.862Z'
-updatedAt: '2026-12-25T19:35:27.968Z'
+updatedAt: '2026-12-25T20:13:49.918Z'

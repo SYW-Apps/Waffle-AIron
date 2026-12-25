@@ -17,7 +17,10 @@ methods:
         targetComponent: mcp_skills_adapter
         targetMethod: buildServerInstructions
       - stepNumber: 2
-        description: Instantiate McpServer with name 'wairon', the version, and the composed instructions
+        description: >-
+          Instantiate McpServer with name 'wairon', the version, and the composed instructions, and
+          this server's own session practice store: starting from the options' practices when a
+          session resumed after a restart of the shared wairon names them, else empty
         type: local
       - stepNumber: 3
         description: >-
@@ -373,4 +376,4 @@ lint:
           call (e.g. :4885 sdd_use_practices, :4954 sdd_review).
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-25T19:41:55.782Z'
+updatedAt: '2026-12-25T20:16:41.959Z'

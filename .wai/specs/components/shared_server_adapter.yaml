@@ -1,16 +1,17 @@
 id: shared_server_adapter
 name: Shared Server Adapter
 description: >-
-  The operating-system side of the one shared wairon per user, build and environment, for both of
-  its ends. For a relay (`wairon mcp serve` in shared mode): the endpoint key and address of this
-  build and environment, the per-user run folder, the start lock and starting the shared process
-  detached, connecting with the session's hello, and relaying the session's JSON-RPC frames between
-  this process's stdio and the connection, reconnecting and replaying the session's initialization
-  when the connection drops. For the shared process: the same endpoint, its stderr sent to the log
-  file in the run folder, the connection token written to a file only this user can read, and the
-  token file and socket removed at exit. Reaches named pipes, Unix sockets, processes and files;
-  holds no state between calls: what a relay notes about its session (the initialization frames, the
-  requests in flight) lives for the one relay call.
+  The mechanics of the one shared wairon per user, build and environment, for both of its ends, and
+  none of its policy. For a relay (`wairon mcp serve` in shared mode): the endpoint key and address
+  of this build and environment, the per-user run folder and its safety, the start lock and starting
+  the shared process detached, the mutual proof of the connection token and the admission, carrying
+  the session's JSON-RPC frames between this process's stdio and the connection while keeping the
+  session's journal, replaying the session's initialization on a new connection, and answering
+  requests a drop left in flight. For the shared process: the same endpoint, the deny-listed
+  variables removed from its environment, its stderr sent to a log file of its own start, the
+  connection token written to a file only this user can read, and the token file and socket removed
+  at exit. Reaches named pipes, Unix sockets, processes and files; holds no state between calls: the
+  journal is the caller's.
 subsystem: sdd_mcp
 componentType: Adapter
 owns: []
@@ -29,4 +30,4 @@ settings:
       wairon
 status: complete
 createdAt: '2026-12-25T19:30:45.562Z'
-updatedAt: '2026-12-25T19:30:45.890Z'
+updatedAt: '2026-12-25T20:05:58.664Z'

@@ -115,6 +115,28 @@ methods:
       holds at its stage now, which the externals tools hand to the pin and the status.
     signatureFrom: validator_portal.stageProducerVersions
     effect: io
+  - name: releaseRoot
+    description: >-
+      Forward to validator_portal.releaseRoot: give back the validator's memory for a root no
+      session of this process is bound to any more
+    signature: 'releaseRoot(root: string): void'
+    returns: void
+    params:
+      - name: root
+        type: string
+        description: The resolved project root to release
+    guarantees:
+      - idempotent
+    effect: lifecycle
+  - name: limitValidation
+    description: 'Forward to validator_portal.limitValidation: set how this process runs its validation threads'
+    signature: 'limitValidation(limits: validation_limits): void'
+    returns: void
+    params:
+      - name: limits
+        type: validation_limits
+        description: The limits to run threads under
+    effect: lifecycle
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-18T22:31:12.393Z'
+updatedAt: '2026-12-25T20:11:09.785Z'

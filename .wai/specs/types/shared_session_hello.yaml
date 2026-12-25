@@ -4,9 +4,11 @@ name: SharedSessionHello
 description: >-
   What a session tells the wairon that serves it before its first MCP message: the folder its AI
   tool launched `wairon mcp serve` in and the pinned project folder, from which the session's root
-  and session folder are resolved by the binding rule, and, over the shared wairon's endpoint, the
-  connection token that proves the caller is this user. The relay sends it as the first frame of a
-  connection; a session served in its own process builds the same value with no token.
+  and session folder are resolved; its session id; and the practice entries it picked so far, which
+  a server taking the session over after a restart starts from. The relay sends it, once the
+  endpoint and the relay have proven to each other that they know the connection token, and again on
+  every reconnection; a session served in its own process builds the same value. It never carries
+  the token.
 status: complete
 subsystem: sdd_mcp
 fields:
@@ -20,14 +22,21 @@ fields:
       WAIRON_PROJECT_DIR as the session's process saw it, when set: the project folder an install
       pinned
     optional: true
-  - name: token
+  - name: sessionId
     type: string
     description: >-
-      The connection token read from the run folder's token file; carried only over the shared
-      endpoint, never by a session served in its own process
-    optional: true
+      The session's id, minted once when its `wairon mcp serve` starts (by the relay, or by the
+      process serving the session itself) and kept for the life of that process, a restart of the
+      shared wairon included: what an agent review, a lock and a promotion record as the session
+    optional: false
+  - name: practices
+    type: list<string>
+    description: >-
+      The practice entries the session picked through sdd_use_practices, as its last successful
+      answer gave them; empty for a new session
+    optional: false
 methods: []
 sourcePath: src/mcp/shared/types.ts
 symbol: SharedSessionHello
 createdAt: '2026-12-25T19:30:15.538Z'
-updatedAt: '2026-12-25T19:30:16.245Z'
+updatedAt: '2026-12-25T20:03:00.147Z'

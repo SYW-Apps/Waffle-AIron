@@ -420,6 +420,13 @@ methods:
         type: call
         targetComponent: core_orchestrator
         targetMethod: scanInputs
+  - name: releaseRoot
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core orchestrator
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: releaseRoot
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-24T19:38:45.374Z'
+updatedAt: '2026-12-25T20:18:16.228Z'

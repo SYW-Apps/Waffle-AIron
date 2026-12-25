@@ -209,13 +209,15 @@ methods:
       Hand this process's stdio session to the hosting portal's serveStdio, which relays it to the
       shared wairon when shared mode is on and otherwise serves it here. Resolving the project root
       moved into the session (mcp_session.open applies the rule this method applied: a pinned
-      WAIRON_PROJECT_DIR, else the project the binding rule binds from the launch folder — the
-      nearest folder with an L0, never past the repository root unless an ancestor declares the
-      crossing as a member — else a launch folder that holds a .wai of its own, else the launch
-      folder), so a session served by the shared wairon is bound by its own launch folder and the
-      announcement `project <id> at <root>` with how it resolved is still written on stderr per
-      session (the shared wairon's log for a relayed one), never on stdout, which is the JSON-RPC
-      channel. A relaying process sets no process-wide project root. Runs until the transport
+      WAIRON_PROJECT_DIR that holds a .wai, else the project the binding rule binds from the launch
+      folder — the nearest folder with an L0, never past the repository root unless an ancestor
+      declares the crossing as a member — else a launch folder that holds a .wai of its own, else
+      the launch folder), so a session served by the shared wairon is bound by its own launch folder
+      and the announcement `project <id> at <root>` with how it resolved is still written on stderr
+      per session (the shared wairon's log for a relayed one, and the relay's own stderr from the
+      admission), never on stdout, which is the JSON-RPC channel. A relaying process sets no
+      process-wide project root. In shared mode src/cli/index.ts reaches serveStdio before this
+      module is loaded; this method is the route when the CLI program runs. Runs until the transport
       closes.
     calls:
       - mcp_hosting_portal.serveStdio
@@ -262,4 +264,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-08-12T18:43:49.494Z'
-updatedAt: '2026-12-25T19:38:44.728Z'
+updatedAt: '2026-12-25T20:14:58.944Z'

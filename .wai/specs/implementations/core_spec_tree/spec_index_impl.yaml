@@ -815,6 +815,22 @@ methods:
         type: return
         outcome: the groups
     symbol: loadGroupSpecs
+  - name: releaseRoot
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Delete the root's workspace from the workspace registry (the workspaces map of
+          src/core/specs.ts), and forget the last served binding when it is that root's
+        type: local
+      - stepNumber: 2
+        description: Forget the kept parses of the documents it read under the root
+        type: call
+        targetComponent: spec_file_store
+        targetMethod: releaseRoot
+      - stepNumber: 3
+        description: Done
+        type: return
+        outcome: released
 status: complete
 createdAt: '2026-07-18T22:57:53.605Z'
-updatedAt: '2026-12-23T20:54:09.997Z'
+updatedAt: '2026-12-25T20:19:21.086Z'

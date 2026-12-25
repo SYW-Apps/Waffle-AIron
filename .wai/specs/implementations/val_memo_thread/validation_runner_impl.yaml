@@ -2,8 +2,10 @@ id: validation_runner_impl
 name: Validation Runner Implementation
 description: >-
   Keys each run by root, gate and options; an identical request while one is in flight shares it.
-  Keeps up to maxThreads validation threads and which root keeps to which; a thread that exits
-  (lost, or ended idle) is forgotten with the roots that kept to it and replaced on the next job.
+  Holds its limits (validation_limits; today's one never-idle thread with Node's heap until limit is
+  called) and keeps up to their maxThreads validation threads and which root keeps to which; a
+  thread that exits (lost, or ended idle) is forgotten with the roots that kept to it and replaced
+  on the next job.
 contract: ivalidation_runner
 sourcePath: src/core/validation-gate-runner.ts
 simPath: tests/core/validation-runner.test.ts
@@ -38,14 +40,13 @@ methods:
         description: >-
           Pick the job's thread: the one its root keeps to, unless that one is running another
           root's job while another thread is free; else a free thread, or a new one while fewer than
-          maxThreads run; else the one with the fewest jobs waiting. The root keeps to the thread
-          picked
+          the limits' maxThreads run; else the one with the fewest jobs waiting. The root keeps to
+          the thread picked
         type: local
-        settings:
-          - maxThreads
+        settings: []
       - stepNumber: 7
         label: start
-        description: Hand the thread the job, holding the run in flight under the key
+        description: Hand the thread the job with the limits held, holding the run in flight under the key
         type: call
         targetComponent: validation_thread
         targetMethod: run
@@ -70,6 +71,15 @@ methods:
         type: return
         outcome: stopped
     symbol: stop
+  - name: limit
+    narrative:
+      - stepNumber: 1
+        description: Hold the limits for the threads started from now on
+        type: local
+      - stepNumber: 2
+        description: Done
+        type: return
+        outcome: limited
 status: complete
 createdAt: '2026-11-11T23:26:23.500Z'
-updatedAt: '2026-12-25T19:39:31.675Z'
+updatedAt: '2026-12-25T20:10:24.212Z'

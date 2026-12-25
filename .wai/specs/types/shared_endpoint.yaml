@@ -25,9 +25,10 @@ fields:
   - name: runFolder
     type: string
     description: >-
-      The per-user run folder (mode 0700): XDG_RUNTIME_DIR's wairon folder when set, else a run
-      folder under the wairon home; it holds the start lock, the token file, the log and the POSIX
-      socket
+      The per-user run folder, only this user can open it: on Windows under %LOCALAPPDATA%, on POSIX
+      XDG_RUNTIME_DIR's wairon folder when set, else a run folder under the wairon home, with mode
+      0700 and this user as owner. It holds the start lock, the token file, the logs and the POSIX
+      socket, and is the shared wairon's working folder
     optional: false
   - name: droppedVariables
     type: list<string>
@@ -35,8 +36,14 @@ fields:
       The names of the environment variables the deny-list left out of the key, which the relay logs
       on stderr so a split or a share can be explained
     optional: false
+  - name: stamp
+    type: build_stamp
+    description: >-
+      The build stamp the key was computed from: the relay checks it against the build on disk
+      before it starts a shared wairon
+    optional: false
 methods: []
 sourcePath: src/mcp/shared/types.ts
 symbol: SharedEndpoint
 createdAt: '2026-12-25T19:30:20.859Z'
-updatedAt: '2026-12-25T19:30:21.737Z'
+updatedAt: '2026-12-25T20:03:37.413Z'

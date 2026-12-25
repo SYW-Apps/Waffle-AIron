@@ -40,8 +40,9 @@ fields:
   - name: session
     type: string
     description: >-
-      For an agent review: the id of the session that recorded it, shown beside its report so a
-      review recorded in the authoring session (a subagent's) reads as such
+      For an agent review: the id of the MCP session that recorded it (minted by its `wairon mcp
+      serve` and kept across a restart of the shared wairon), shown beside its report so a review
+      recorded in the authoring session (a subagent's) reads as such
     optional: true
   - name: verdict
     type: ReviewVerdict
@@ -102,4 +103,4 @@ componentClass: review_store
 sourcePath: src/core/reviews.ts
 symbol: DesignReview
 createdAt: '2026-12-03T16:52:18.064Z'
-updatedAt: '2026-12-21T21:18:57.114Z'
+updatedAt: '2026-12-25T20:15:02.258Z'

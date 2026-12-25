@@ -1,93 +1,166 @@
 id: ishared_server_adapter
 name: Shared Server Adapter Interface
 description: >-
-  The shared wairon's endpoint, start, relay and run-folder files as each end needs them. Only this
-  user may reach the endpoint: the run folder is the user's own (0700) and a connection's hello must
-  carry the token from a file only this user can read.
+  The mechanics of the shared wairon's endpoint for each end: computing it, bringing it up, the
+  mutual proof and admission, carrying and replaying a session's frames, and the run folder's files.
+  What to do when a step fails (retry, restart, fall back) is the relay orchestrator's. Only this
+  user may reach the endpoint: the run folder is the user's own, the token in it never crosses the
+  connection, and each side proves to the other that it knows the token before anything of a session
+  is sent. On Windows the pipe is created as its first instance (FILE_FLAG_FIRST_PIPE_INSTANCE), so
+  a process that opened the name before the shared wairon cannot own it. Node's pipe server does not
+  expose that flag; where it cannot be set, this is a known limit that the mutual proof covers: an
+  impostor can take the name, never the token, so a relay sends it nothing but its nonce, and says
+  so on stderr.
 component: shared_server_adapter
 methods:
   - name: endpoint
     description: >-
-      The endpoint of this build and environment, alike in every relay and in the shared process:
-      the key hashes this process's own build stamp (entry path, size, modification time; the
-      executable in a packaged build) and the WHOLE environment minus a short deny-list of variables
-      known to differ per session (terminal and AI-tool session ids, the parent process's own
-      markers), so an unlisted variable can only split sharing, never mix environments; the working
-      folder is not in it. Makes the user's run folder when absent (XDG_RUNTIME_DIR's wairon folder
-      when set, else a run folder under the wairon home, mode 0700) and logs on stderr the names the
+      The endpoint of this build and environment, computed alike by every relay and by the shared
+      process. The key hashes this process's own build stamp (entry path, size, modification time;
+      the executable in a packaged build) and the WHOLE environment minus a deny-list of variables
+      known to differ per session, so an unlisted variable can only split sharing, never mix
+      environments; the working folder is not in it. The deny-list's categories are an AI host's
+      per-session ids and ports, an editor's per-window IPC handles, and the shell's per-process
+      bookkeeping; it starts as CLAUDE_CODE_SESSION_ID, CLAUDE_PID, CLAUDE_CODE_SSE_PORT,
+      CLAUDE_EFFORT, CLAUDE_CODE_ENTRYPOINT, VSCODE_GIT_IPC_HANDLE and every other VSCODE_*IPC*
+      variable, PWD, OLDPWD, SHLVL, `_`, TERM_SESSION_ID, WT_SESSION and ITERM_SESSION_ID, and the
+      implementer completes it from the environments of two real sessions of each AI host, a test
+      showing that two sessions of the same AI host get the same key. Makes the user's run folder
+      when absent (Windows: under %LOCALAPPDATA%; POSIX: XDG_RUNTIME_DIR's wairon folder when set,
+      else under the wairon home, mode 0700, this user as owner) and logs on stderr the names the
       deny-list dropped. A reinstall changes the stamp, so new relays get a new key and start a new
       shared wairon.
     signature: 'endpoint(): shared_endpoint'
     returns: shared_endpoint
     params: []
     effect: io
+  - name: forgetSessionVariables
+    description: >-
+      Remove every deny-listed variable from this process's own environment, so no session's value
+      of one reaches the shared process or anything it starts. The shared process calls it first.
+    signature: 'forgetSessionVariables(endpoint: shared_endpoint): void'
+    returns: void
+    params:
+      - name: endpoint
+        type: shared_endpoint
+        description: The endpoint whose dropped names are removed
+    effect: io
   - name: start
     description: >-
-      Make sure a shared wairon listens on the endpoint: take the start lock (an exclusive-create
-      file in the run folder; a lock whose process is gone is taken over), start this same build
-      detached with the hidden `wairon mcp shared` command and this process's environment, so it
-      outlives the relay, and wait up to startBound for the endpoint to accept a connection; a relay
-      that loses the race for the lock only waits. True once the endpoint accepts, false when the
-      bound passed first. Never throws.
-    signature: 'start(endpoint: shared_endpoint): async bool'
-    returns: async bool
+      Bring up a shared wairon on the endpoint and wait for it: take the start lock (an
+      exclusive-create file in the run folder recording this process's id and start time; a lock
+      whose process is gone, or whose id now names a process started at another time, is taken
+      over), start this same build detached with this process's environment, the hidden `wairon mcp
+      shared` command and an explicit V8 heap limit on its command line (a quarter of the machine's
+      memory, at least 4096 MB and at most 8192 MB; never through the environment, which is in the
+      key), and wait up to startBound for the endpoint to accept. A relay that loses the race for
+      the lock only waits. Answers none once the endpoint accepts, else why it did not: the run
+      folder is not this user's alone, the shared wairon's bind failed for a reason other than the
+      address being in use (read from the endpoint's start-failure file, answered at once without
+      waiting out the bound), or the bound passed. Never throws.
+    signature: 'start(endpoint: shared_endpoint): async string?'
+    returns: async string?
     params:
       - name: endpoint
         type: shared_endpoint
         description: The endpoint to bring up
     effect: io
-  - name: relay
+  - name: connect
     description: >-
-      Serve this process's stdio session through the shared wairon: connect to the endpoint, send
-      the hello with the token read from the run folder as the first frame, then carry every frame
-      from stdin to the connection and every frame from the connection to stdout until stdin closes
-      (ended). Nothing accepting at the outset answers unreachable with nothing sent. When the
-      connection drops mid-session, each request still in flight is answered on stdout with a
-      JSON-RPC error saying the shared wairon stopped and to call again; then the shared wairon is
-      reached again (started when nothing listens) within startBound, the hello is sent again, the
-      session's initialize request and initialized notification are replayed, and the duplicate
-      initialize answer is swallowed, so the client never sees the restart. A drop that cannot be
-      mended within the bound answers lost with the frames to replay.
-    signature: 'relay(endpoint: shared_endpoint, hello: shared_session_hello): async relay_end'
-    returns: async relay_end
+      Reach the endpoint and have the session admitted, before any of the session's frames is sent.
+      Refuses a run folder whose permissions or owner are not this user's alone (refused, nothing
+      sent). Then: send a fresh nonce; check the endpoint's proof, an HMAC-SHA256 of the token from
+      the token file over that nonce, compared in constant time (a failed proof is an impostor, told
+      nothing more); prove this relay over the endpoint's nonce and send the hello with it; read the
+      admission. Unreachable when nothing accepts the connection.
+    signature: 'connect(endpoint: shared_endpoint, hello: shared_session_hello): async shared_connect_result'
+    returns: async shared_connect_result
     params:
       - name: endpoint
         type: shared_endpoint
         description: Where the shared wairon listens
       - name: hello
         type: shared_session_hello
-        description: The session's hello; the token is filled from the run folder's token file
+        description: The session's hello, sent only once the endpoint has proven itself
+    effect: io
+  - name: pump
+    description: >-
+      Carry every frame from stdin to the admitted connection and every frame from the connection to
+      stdout until stdin closes (ended) or the connection drops (dropped), noting in the journal the
+      session's initialize request and initialized notification, whether the initialize was
+      answered, the id of every other request in flight (an answer clears its id), and the practice
+      entries of each successful sdd_use_practices answer (its `session` field). Answers the journal
+      as it stands.
+    signature: 'pump(connection: shared_connection, journal: relay_journal): async relay_end'
+    returns: async relay_end
+    params:
+      - name: connection
+        type: shared_connection
+        description: The admitted connection
+      - name: journal
+        type: relay_journal
+        description: The session's journal so far
+    effect: io
+  - name: replay
+    description: >-
+      Initialize a server taking the session over on a new admitted connection as the client
+      believes it stands: send the noted initialize request and, when the client sent it, the
+      initialized notification. When the client already had its initialize answer, the duplicate
+      answer is swallowed; when it had not (the connection dropped while initialize was unanswered),
+      the answer is delivered to the client as the one it waits for.
+    signature: 'replay(connection: shared_connection, journal: relay_journal): async void'
+    returns: async void
+    params:
+      - name: connection
+        type: shared_connection
+        description: The new admitted connection
+      - name: journal
+        type: relay_journal
+        description: The session's journal
+    effect: io
+  - name: answerInFlight
+    description: >-
+      Answer on stdout each request the journal holds in flight with a JSON-RPC error saying the
+      shared wairon stopped and to call again, and clear them; an unanswered initialize is never
+      answered this way, it is replayed.
+    signature: 'answerInFlight(journal: relay_journal): relay_journal'
+    returns: relay_journal
+    params:
+      - name: journal
+        type: relay_journal
+        description: The session's journal
     effect: io
   - name: resumeHere
     description: >-
-      The transport a lost session goes on in this process: this process's stdio, first delivering
-      the replayed initialize request and initialized notification to the server it is connected to
-      and swallowing that server's answer to the initialize, so the client, already initialized,
-      sees only answers to what it sends from here on.
-    signature: 'resumeHere(replayFrames: list<bytes>): mcp_transport'
+      The transport a session goes on in this process after losing the shared wairon: this process's
+      stdio, first delivering the journal's initialize request and initialized notification to the
+      server connected to it, swallowing that server's answer to the initialize when the client
+      already had one and delivering it when it had not.
+    signature: 'resumeHere(journal: relay_journal): mcp_transport'
     returns: mcp_transport
     params:
-      - name: replayFrames
-        type: list<bytes>
-        description: The lost session's initialize request and initialized notification, in order
+      - name: journal
+        type: relay_journal
+        description: The session's journal
     effect: io
   - name: redirectLog
     description: >-
-      Send this process's stderr to the shared wairon's log file in the run folder (appended), so
-      what the shared process logs — each session's binding, the deny-list's dropped names, a
-      refused connection — can be read after its relays are gone.
-    signature: 'redirectLog(endpoint: shared_endpoint): void'
-    returns: void
+      Send this process's stderr to a new log file for this start of the shared wairon in the run
+      folder, removing all but the newest three of the endpoint's earlier ones; a file is capped at
+      10 MB, after which one line says the log was cut and nothing more is written to it. Answers
+      the file's path.
+    signature: 'redirectLog(endpoint: shared_endpoint): string'
+    returns: string
     params:
       - name: endpoint
         type: shared_endpoint
-        description: The endpoint whose run folder holds the log
+        description: The endpoint whose run folder holds the logs
     effect: io
   - name: writeToken
     description: >-
       Draw a fresh random connection token and write it to the endpoint's token file in the run
-      folder, readable by this user only (mode 0600; on Windows the user's own profile folder),
-      replacing a token an earlier shared wairon left; answers the token.
+      folder, readable by this user only, replacing a token an earlier shared wairon left; answers
+      the token.
     signature: 'writeToken(endpoint: shared_endpoint): string'
     returns: string
     params:
@@ -106,6 +179,52 @@ methods:
         type: shared_endpoint
         description: The endpoint being given up
     effect: io
+  - name: recordStartFailure
+    description: >-
+      Write why this shared wairon could not bind its endpoint to the endpoint's start-failure file
+      in the run folder, for the relay waiting on the start to read at once. Only for a failure
+      other than the address being in use: that one means another shared wairon holds the endpoint.
+    signature: 'recordStartFailure(endpoint: shared_endpoint, reason: string): void'
+    returns: void
+    params:
+      - name: endpoint
+        type: shared_endpoint
+        description: The endpoint that could not be bound
+      - name: reason
+        type: string
+        description: The bind error, in one line
+    effect: io
+  - name: answerChallenge
+    description: >-
+      The shared wairon's answer to a relay's nonce: the HMAC-SHA256 of the token over that nonce,
+      and a fresh random nonce of the endpoint's for the relay to prove itself over.
+    signature: 'answerChallenge(token: string, nonce: string): shared_challenge'
+    returns: shared_challenge
+    params:
+      - name: token
+        type: string
+        description: The connection token this shared wairon wrote
+      - name: nonce
+        type: string
+        description: The relay's nonce
+    effect: io
+  - name: checkProof
+    description: >-
+      Whether a relay's proof is the HMAC-SHA256 of the token over the endpoint's nonce, compared in
+      constant time.
+    signature: 'checkProof(token: string, nonce: string, proof: string): bool'
+    returns: bool
+    params:
+      - name: token
+        type: string
+        description: The connection token this shared wairon wrote
+      - name: nonce
+        type: string
+        description: The nonce the endpoint sent this connection
+      - name: proof
+        type: string
+        description: The relay's proof
+    effect: none
 status: complete
 createdAt: '2026-12-25T19:31:23.285Z'
-updatedAt: '2026-12-25T19:31:23.878Z'
+updatedAt: '2026-12-25T20:11:38.683Z'

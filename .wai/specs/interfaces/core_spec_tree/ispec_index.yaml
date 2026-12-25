@@ -253,6 +253,24 @@ methods:
     guarantees:
       - idempotent
     effect: read
+  - name: releaseRoot
+    description: >-
+      Evict this project root's workspace (its index and everything it caches) and have the file
+      store forget its kept document parses under the root, giving back their memory; the next read
+      under the root builds a fresh workspace from disk. A release of a root also clears the last
+      served binding when it is that root's, so nothing in the module keeps the evicted workspace
+      alive. For a long-lived process serving many roots (the shared MCP wairon), called once no
+      session is bound to the root, so no handler of that process still reads through the evicted
+      workspace; the implementer confirms no other holder keeps it.
+    signature: 'releaseRoot(root: string): void'
+    returns: void
+    params:
+      - name: root
+        type: string
+        description: The resolved project root whose workspace is evicted
+    guarantees:
+      - idempotent
+    effect: lifecycle
 status: complete
 createdAt: '2026-07-18T22:57:53.410Z'
-updatedAt: '2026-12-12T01:21:51.946Z'
+updatedAt: '2026-12-25T20:23:58.468Z'

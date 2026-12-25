@@ -423,6 +423,32 @@ methods:
           The request, whether only the dry run is wanted, the approval setting in force and the
           folders to search
     effect: write
+  - name: releaseRoot
+    description: >-
+      Give back the memory this process's validator holds for a project root: its remembered runs
+      and its code model. For a long-lived process serving many roots (the shared MCP wairon), once
+      no session is bound to the root; the validation threads release theirs when they end idle.
+    signature: 'releaseRoot(root: string): void'
+    returns: void
+    params:
+      - name: root
+        type: string
+        description: The resolved project root to release
+    guarantees:
+      - idempotent
+    effect: lifecycle
+  - name: limitValidation
+    description: >-
+      Set how this process runs its validation threads from now on (how many at once, whether one
+      ends when idle, the heap limit of each); until called, one thread that lives as long as the
+      process, with Node's default heap.
+    signature: 'limitValidation(limits: validation_limits): void'
+    returns: void
+    params:
+      - name: limits
+        type: validation_limits
+        description: The limits to run threads under
+    effect: lifecycle
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-19T02:45:20.483Z'
+updatedAt: '2026-12-25T20:10:57.383Z'

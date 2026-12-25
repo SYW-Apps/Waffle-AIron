@@ -1,0 +1,41 @@
+kind: value-object
+id: relay_journal
+name: RelayJournal
+description: >-
+  What a relay keeps of its session across connections, so that a restarted shared wairon, or this
+  process after losing it, takes the session over as the client believes it stands. Held by the
+  relay's one serve call and handed to each pump, which answers it updated.
+status: complete
+subsystem: sdd_mcp
+fields:
+  - name: sessionId
+    type: string
+    description: The session id the relay minted at its start
+    optional: false
+  - name: practices
+    type: list<string>
+    description: >-
+      The session's practice entries, from the `session` field of its last successful
+      sdd_use_practices answer
+    optional: false
+  - name: initializeRequest
+    type: bytes?
+    description: The session's initialize request as the client sent it; none before it was sent
+    optional: false
+  - name: initializeAnswered
+    type: bool
+    description: Whether the client has had the answer to its initialize
+    optional: false
+  - name: initializedNotification
+    type: bytes?
+    description: The session's initialized notification as the client sent it; none before it was sent
+    optional: false
+  - name: inFlight
+    type: list<string>
+    description: The ids of the client's requests sent and not answered yet, the initialize excluded
+    optional: false
+methods: []
+sourcePath: src/mcp/shared/types.ts
+symbol: RelayJournal
+createdAt: '2026-12-25T20:03:11.459Z'
+updatedAt: '2026-12-25T20:03:12.294Z'

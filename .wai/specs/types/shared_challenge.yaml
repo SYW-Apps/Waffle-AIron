@@ -1,0 +1,23 @@
+kind: value-object
+id: shared_challenge
+name: SharedChallenge
+description: >-
+  The shared wairon's half of the mutual proof: an HMAC-SHA256 of the connection token over the
+  relay's nonce, which proves the endpoint knows the token without sending it, and the endpoint's
+  own nonce for the relay to prove itself over.
+status: complete
+subsystem: sdd_mcp
+fields:
+  - name: proof
+    type: string
+    description: HMAC-SHA256 of the token over the relay's nonce, hex
+    optional: false
+  - name: nonce
+    type: string
+    description: A fresh random nonce of the endpoint's, for this connection only
+    optional: false
+methods: []
+sourcePath: src/mcp/shared/types.ts
+symbol: SharedChallenge
+createdAt: '2026-12-25T20:03:06.896Z'
+updatedAt: '2026-12-25T20:03:07.716Z'

@@ -3,17 +3,19 @@ name: Validation Thread Implementation
 description: >-
   One Node worker thread, started on the first job, loading the validator once and keeping its memo
   warm between jobs; one instance per thread the validation runner keeps. Jobs run in arrival order;
-  each binds its root only for its own run. Once no job waits, an idle countdown of idlePeriod
-  starts and any job stops it; when it runs out the thread is ended on purpose and its owner forgets
-  it, so its caches are released — an idle end is never taken for a lost thread, since no job waits
-  on it. A process that does not hold the thread's entry (a packaged executable built without it)
-  runs each job on its own thread instead, so the gate is slower there but always answers. So does a
-  process whose thread exited before answering without raising an error — a packaged executable
-  whose file on disk was replaced after the process started, so the thread loads from a build that
-  is not its own: the thread is then lost for the life of the process, logged once on stderr, and
-  every job from then on runs on the calling thread. A thread that raises an error (out of memory,
-  say) still fails its jobs: running that gate again on the calling thread could take the process
-  down with it.
+  each binds its root only for its own run. The thread is started under the limits the starting job
+  carries: a heap limit, when named, as the worker's resourceLimits.maxOldGenerationSizeMb; and an
+  idle period, when named (the shared MCP wairon only): once no job waits, an idle countdown of that
+  period starts and any job stops it; when it runs out the thread is ended on purpose and its owner
+  forgets it, so its caches are released — an idle end is never taken for a lost thread, since no
+  job waits on it. With no idle period the thread is never ended for idleness. A process that does
+  not hold the thread's entry (a packaged executable built without it) runs each job on its own
+  thread instead, so the gate is slower there but always answers. So does a process whose thread
+  exited before answering without raising an error — a packaged executable whose file on disk was
+  replaced after the process started, so the thread loads from a build that is not its own: the
+  thread is then lost for the life of the process, logged once on stderr, and every job from then on
+  runs on the calling thread. A thread that raises an error (out of memory, say) still fails its
+  jobs: running that gate again on the calling thread could take the process down with it.
 contract: ivalidation_thread
 sourcePath: src/core/validation-runner.ts
 simPath: tests/core/validation-runner.test.ts
@@ -31,7 +33,7 @@ methods:
       - stepNumber: 2
         description: >-
           Start the worker thread when none runs (one ended idle is started afresh, its memo cold),
-          and stop its idle countdown
+          under the limits' heap limit when they name one, and stop its idle countdown
         type: local
       - stepNumber: 3
         description: Post the job to the thread, after the jobs before it
@@ -84,12 +86,11 @@ methods:
       - stepNumber: 13
         label: done
         description: >-
-          Answer the result the thread handed back; with no job left waiting, the thread's idle
-          countdown of idlePeriod starts
+          Answer the result the thread handed back; with no job left waiting and an idle period in
+          the limits the thread was started under, the thread's idle countdown of that period starts
         type: return
         outcome: the gate's result
-        settings:
-          - idlePeriod
+        settings: []
       - stepNumber: 14
         label: inline
         description: >-
@@ -132,4 +133,4 @@ methods:
     symbol: stopThread
 status: complete
 createdAt: '2026-11-11T23:26:18.619Z'
-updatedAt: '2026-12-25T19:39:47.780Z'
+updatedAt: '2026-12-25T20:10:10.766Z'
