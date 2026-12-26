@@ -10,6 +10,7 @@ import * as path from 'path';
 import { createHash } from 'crypto';
 import * as ioFiles from '../io/files.js';
 import { pathKey } from '../models/code-model.js';
+import type { RootRelease } from '../utils/root-release.js';
 
 /** One file's content digest with the identity (inode, size, modification and change times) it was taken at. */
 export interface FileDigest {
@@ -38,6 +39,24 @@ export function get(file: string): FileDigest | undefined {
 export function put(file: string, digest: FileDigest): void {
   if (held.size >= HELD_BOUND && !held.has(file)) held.clear();
   held.set(file, digest);
+}
+
+/** file_digest_cache.releaseRoot — drop every digest held for a file under a root to release, except under a kept root. */
+function releaseHeldDigests(release: RootRelease): void {
+  // Step 1: every held digest under a released root and under no kept root goes.
+  const released = release.roots.map(folderPrefix);
+  const kept = release.keep.map(folderPrefix);
+  for (const file of [...held.keys()]) {
+    const key = path.resolve(file);
+    if (released.some((r) => key.startsWith(r)) && !kept.some((k) => key.startsWith(k))) held.delete(file);
+  }
+  // Step 2: done.
+}
+
+/** A root with a trailing separator, so a prefix test never matches a sibling folder. */
+function folderPrefix(root: string): string {
+  const resolved = path.resolve(root);
+  return resolved.endsWith(path.sep) ? resolved : `${resolved}${path.sep}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -89,6 +108,17 @@ export function digest(root: string, files: readonly string[]): string {
   const hash = createHash('sha256');
   for (const key of [...lines.keys()].sort()) hash.update(`${lines.get(key)}\n`);
   return hash.digest('hex');
+}
+
+/**
+ * content_fingerprint.releaseRoot — forget the file digests this process holds
+ * under the roots to release, except under a kept root; the next fingerprint
+ * reads those files again.
+ */
+export function releaseRoot(release: RootRelease): void {
+  // Step 1: drop the digests held under the root.
+  releaseHeldDigests(release);
+  // Step 2: done.
 }
 
 /** Whether a held digest was taken of the file as it stands: the same inode, size, modification and change times. */

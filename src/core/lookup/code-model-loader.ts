@@ -10,6 +10,7 @@ import * as cache from './code-model-cache.js';
 import * as files from '../../io/files.js';
 import { getProjectRoot } from '../../utils/fs.js';
 import type { CachedCodeModel } from '../../models/lookup.js';
+import type { RootRelease } from '../../utils/root-release.js';
 import type { CodeModel } from '../../models/code-model.js';
 import type { ImplementationSpec, TypeSpec } from '../../models/specs.js';
 
@@ -23,6 +24,20 @@ export function current(): CachedCodeModel {
   const types = loadTypeSpecs();
   const conformance = loadProjectConfig()?.rules?.conformance;
   return modelFor(implementations, types, projectRoot, conformance?.sourceRoots ?? [], conformance?.exclude ?? []);
+}
+
+/**
+ * code_model_loader.releaseRoot — give back the code model held for each root
+ * to release and the file digests its fingerprints keep under them (never
+ * under a kept root); the next reader builds them again. The parsed source
+ * files a build reads are already let go once each build's reading is taken.
+ */
+export function releaseRoot(release: RootRelease): void {
+  // Step 1: drop the root's code model.
+  cache.releaseRoot(release);
+  // Step 2: drop the file digests held under the root.
+  contentFingerprint.releaseRoot(release);
+  // Step 3: done.
 }
 
 /**

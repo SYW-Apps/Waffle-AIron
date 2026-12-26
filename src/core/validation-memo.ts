@@ -36,6 +36,7 @@ import { WAIRON_VERSION } from '../config/defaults.js';
 import { getProjectRoot, declaredMemberDirs, userCacheDir } from '../utils/fs.js';
 import { validateProjectFresh, validateAsCompleteFresh } from './spec-validator.js';
 import type { ValidationOptions, ValidationResult } from './validation.js';
+import type { RootRelease } from '../utils/root-release.js';
 
 /** One remembered gate run: its options, the fingerprints of what it read, what else it looked at, its result. */
 export interface ValidationMemoEntry {
@@ -73,6 +74,26 @@ export function put(root: string, entry: ValidationMemoEntry): void {
     (e) => e.treeFingerprint !== entry.treeFingerprint || e.codeFingerprint !== entry.codeFingerprint,
   );
   byOptions.set(entry.optionsKey, [entry, ...kept].slice(0, MEMO_ENTRIES));
+}
+
+/** validation_memo_cache.releaseRoot — drop every entry held for each root to release, under every options key. */
+function releaseHeldRuns(release: RootRelease): void {
+  // Step 1: delete the entries of each root to release under every options key from the held map.
+  const released = new Set(release.roots.map((r) => path.resolve(r)));
+  for (const root of [...held.keys()]) if (released.has(path.resolve(root))) held.delete(root);
+  // Step 2: done.
+}
+
+/**
+ * validation_memo.releaseRoot (releaseRemembered: the file realizes validation_memo_cache too,
+ * whose own releaseRoot is releaseHeldRuns) — give back the remembered runs this process (or
+ * this validation thread) holds for each root to release; the shared result
+ * file on disk stays, so a later run may still answer from it.
+ */
+export function releaseRemembered(release: RootRelease): void {
+  // Step 1: drop the root's remembered runs.
+  releaseHeldRuns(release);
+  // Step 2: done.
 }
 
 // ---------------------------------------------------------------------------

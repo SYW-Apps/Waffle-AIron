@@ -1,6 +1,6 @@
 import * as path from 'path';
 import * as yaml from 'js-yaml';
-import { readFileOrNull, writeFile } from './fs.js';
+import { currentFolder, readFileOrNull, writeFile } from './fs.js';
 import { YamlSyntaxError } from './errors.js';
 
 // ---------------------------------------------------------------------------
@@ -50,9 +50,9 @@ function mappingKeyOf(line: string): string | undefined {
   return after.startsWith(':') ? key : undefined;
 }
 
-/** A file path as a reader types it: relative to the working directory when under it, else as given. */
+/** A file path as a reader types it: relative to the current folder (an MCP session's folder, else the working directory) when under it, else as given. */
 function displayPath(file: string): string {
-  const rel = path.relative(process.cwd(), file);
+  const rel = path.relative(currentFolder(), file);
   return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel) ? rel.split(path.sep).join('/') : file;
 }
 

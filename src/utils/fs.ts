@@ -432,6 +432,28 @@ interface RequestScope {
    * Kept by every rebinding inside it; bound only under a stage placement.
    */
   hostedRecords?: HostedRecordRoot[];
+  /**
+   * An MCP session's folder: the folder its client opened (a pinned project
+   * folder holding a .wai or a .wairon, else the launch folder, else the first
+   * workspace root the client names). Paths shown "relative to the current
+   * folder" are shown relative to it. Kept by every rebinding inside it.
+   */
+  sessionFolder?: string;
+  /**
+   * An MCP session's id: minted by its relay (or by the process serving the
+   * session itself) and kept across a restart of the shared wairon. Every
+   * workspace looked up in the scope is noted with it. Kept by every
+   * rebinding inside it.
+   */
+  sessionId?: string;
+}
+
+/** What an MCP session's scope carries beside its bound root (mcp_session). */
+export interface SessionScope {
+  /** The session's folder, as an absolute path. */
+  folder?: string;
+  /** The session's id. */
+  id?: string;
 }
 
 /** One hosting-server record a hosted promotion's impact reads as a possible consumer. */
@@ -587,10 +609,37 @@ export function currentRootBinding(): object | undefined {
  *  (and everything it awaits). The hosting server wraps each request in this so
  *  its sdd_* handlers resolve to the authenticated project's .wai/ tree without a
  *  mutable global. A nested rebinding keeps the reach of the request it runs
- *  inside, so rebinding can never lend a narrowed credential more than it had. */
-export function runWithProjectRoot<T>(dir: string, fn: () => T): T {
+ *  inside, so rebinding can never lend a narrowed credential more than it had.
+ *  An MCP session (mcp_session) passes its session folder and id beside the
+ *  root; a rebinding that names none keeps the ones it runs inside, so every
+ *  read under the session, a member's or a parent's included, stays its own. */
+export function runWithProjectRoot<T>(dir: string, fn: () => T, session?: SessionScope): T {
   const outer = requestRootStore.getStore();
-  return requestRootStore.run({ ...outer, root: path.resolve(dir) }, fn);
+  return requestRootStore.run({
+    ...outer,
+    root: path.resolve(dir),
+    ...(session?.folder !== undefined ? { sessionFolder: path.resolve(session.folder) } : {}),
+    ...(session?.id !== undefined ? { sessionId: session.id } : {}),
+  }, fn);
+}
+
+/** The session folder of the current scope, or null outside an MCP session's scope. */
+export function getRequestSessionFolder(): string | null {
+  return requestRootStore.getStore()?.sessionFolder ?? null;
+}
+
+/** The session id of the current scope, or null outside an MCP session's scope. */
+export function getRequestSessionId(): string | null {
+  return requestRootStore.getStore()?.sessionId ?? null;
+}
+
+/**
+ * The folder a path is shown relative to ("the current folder"): the session
+ * folder inside an MCP session's scope, else the process's working folder.
+ * The shared wairon's own working folder is its run folder, never a session's.
+ */
+export function currentFolder(): string {
+  return getRequestSessionFolder() ?? process.cwd();
 }
 
 /**
@@ -604,7 +653,8 @@ export function runWithProjectBinding<T>(
   reach: { topRoot: string; parentReach: boolean; narrowed?: boolean; unwritableRoots?: string[]; hostedLookup?: HostedRecordLookup; writeReach?: WriteReach },
   fn: () => T,
 ): T {
-  const hostedRecords = requestRootStore.getStore()?.hostedRecords;
+  const outer = requestRootStore.getStore();
+  const hostedRecords = outer?.hostedRecords;
   return requestRootStore.run(
     {
       root: path.resolve(dir), topRoot: path.resolve(reach.topRoot), parentReach: reach.parentReach,
@@ -613,6 +663,8 @@ export function runWithProjectBinding<T>(
       ...(reach.hostedLookup ? { hostedLookup: reach.hostedLookup } : {}),
       ...(reach.writeReach ? { writeReach: reach.writeReach } : {}),
       ...(hostedRecords ? { hostedRecords } : {}),
+      ...(outer?.sessionFolder !== undefined ? { sessionFolder: outer.sessionFolder } : {}),
+      ...(outer?.sessionId !== undefined ? { sessionId: outer.sessionId } : {}),
     },
     fn,
   );
@@ -826,8 +878,9 @@ export function getProjectRoot(): string {
   const scoped = requestRootStore.getStore()?.root;
   if (scoped) return scoped;
   if (projectRootOverride) return projectRootOverride;
-  const systemRoot = findSystemRoot(process.cwd());
-  return systemRoot ?? process.cwd();
+  const from = currentFolder();
+  const systemRoot = findSystemRoot(from);
+  return systemRoot ?? from;
 }
 
 /**
