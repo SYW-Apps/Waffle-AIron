@@ -80,15 +80,18 @@ methods:
       read, in one batch, and digested (approval_portal.designDigestsOf), and the policy parts are
       computed (spec_validator.policyPartsOf) only when a policy file differs; LockRecord.heldBy
       decides. A record `wairon upgrade` rewrote without carrying the approval (upgraded.carried
-      false) never holds: its writer is the upgrade's commit, so bytes unchanged since it prove
-      nothing about the approval, and the answer asks for one `wairon lock`. A carried one is judged
-      like any lock, since the upgrade proved the approved design unchanged. Cost bound per commit:
-      the writer lookup, one batched read of lock, inputs and project.yaml, two tree listings per
-      own root (the project and each contained part), and at most one more batched read; digests
-      only for the files changed since the writer. Own specs are the project's .wai/specs and each
-      part contained in the repository. Known limit until families arrive: a part stored outside the
-      repository (a `../` or git part) makes the lock not held at any commit, naming the part, so a
-      git project with such a part cannot pass the stage check yet.
+      false) never holds, and the answer asks for one `wairon lock`. A carried one gets no
+      digest-drift allowance until a lock records a new approval: the writer may hold specs the
+      upgrade itself rewrote, so bytes unchanged since it prove nothing about the approval. Every
+      own spec and policy part of the commit is then read and judged by its digest, so the record
+      holds as long as this build reads there the digests it states. Cost bound per commit: the
+      writer lookup, one batched read of lock, inputs and project.yaml, two tree listings per own
+      root (the project and each contained part), and at most one more batched read; digests only
+      for the files changed since the writer (for every own spec under a carried record). Own specs
+      are the project's .wai/specs and each part contained in the repository. Known limit until
+      families arrive: a part stored outside the repository (a `../` or git part) makes the lock not
+      held at any commit, naming the part, so a git project with such a part cannot pass the stage
+      check yet.
     signature: 'heldAt(commit: string): HeldVerdict'
     returns: HeldVerdict
     params:
@@ -237,4 +240,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-12-18T10:40:21.600Z'
-updatedAt: '2026-12-26T12:19:26.901Z'
+updatedAt: '2026-12-26T12:47:47.792Z'

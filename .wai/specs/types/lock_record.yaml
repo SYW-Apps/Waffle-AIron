@@ -243,22 +243,24 @@ methods:
         type: map<string, string>
         description: >-
           The design digest of each own spec file at that commit whose bytes changed since the
-          commit that wrote this record, by approval key
+          commit that wrote this record, by approval key; of every own spec file when this record
+          carries `upgraded`
       - name: unchanged
         type: set<string>
         description: >-
           The approval keys whose bytes at that commit equal their bytes at the commit that wrote
-          this record (equal blob ids); with digests' keys, every own spec at the commit
+          this record (equal blob ids); with digests' keys, every own spec at the commit. Empty when
+          this record carries `upgraded`
       - name: policy
         type: map<string, string>
         description: >-
           The policy parts computed from the commit's files when a policy file changed since the
-          writer; empty otherwise
+          writer, or this record carries `upgraded`; empty otherwise
       - name: policyUnchanged
         type: set<string>
         description: >-
           The policy parts whose parsed fields (or whose files) are unchanged since the commit that
-          wrote this record
+          wrote this record. Empty when this record carries `upgraded`
       - name: inputs
         type: InputsLock?
         description: The inputs lock at that commit, for the key
@@ -268,8 +270,10 @@ methods:
       has a digest equal to the record's or is in `unchanged`, no own spec exists that the record
       does not name, and every policy part of `parts` equals the one computed or is in
       `policyUnchanged` (the digest-drift allowance: a newer build reading a key an older one
-      ignored never un-releases a version). Names each spec and part that only the allowance holds,
-      and each one that fails; carries releaseKey(inputs) and ratified().
+      ignored never un-releases a version). A record carrying `upgraded` is given no allowance: the
+      commit that wrote it may hold specs the upgrade itself rewrote, so its caller hands both sets
+      over empty and every digest is compared. Names each spec and part that only the allowance
+      holds, and each one that fails; carries releaseKey(inputs) and ratified().
     sourcePath: src/models/lock.ts
     symbol: heldBy
   - name: shortIdentity
@@ -294,4 +298,4 @@ invariants:
       coexist with a fresh one.
 sourcePath: src/models/lock.ts
 createdAt: '2026-07-04T12:44:18.588Z'
-updatedAt: '2026-12-25T02:45:24.244Z'
+updatedAt: '2026-12-26T12:47:51.102Z'

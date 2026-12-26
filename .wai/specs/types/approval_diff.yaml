@@ -54,10 +54,10 @@ fields:
       this build reads keys the build that approved them ignored. Each is still in changed (the
       approval does not cover what this build reads, so a re-lock is owed), and a reader is told it
       is no design change. Empty against a review's digests (the lock commit holds the locked
-      copies, not the reviewed ones), when the lock commit cannot be read, and under a record
-      `wairon upgrade` rewrote without carrying the approval (upgraded.carried false), until the
-      next lock: that commit is then the upgrade's, so a file unchanged since it proves nothing
-      about the approval.
+      copies, not the reviewed ones), when the lock commit cannot be read, and while the record
+      carries `upgraded` (carried or not), until a lock records a new approval: that commit may then
+      hold specs the upgrade itself rewrote, so a file unchanged since it proves nothing about the
+      approval.
     optional: false
   - name: historyGap
     type: history_gap?
@@ -77,4 +77,4 @@ methods:
       have to reach for a service to count it.
 sourcePath: src/core/approval.ts
 createdAt: '2026-09-20T15:19:14.692Z'
-updatedAt: '2026-12-26T12:19:41.527Z'
+updatedAt: '2026-12-26T12:47:43.029Z'
