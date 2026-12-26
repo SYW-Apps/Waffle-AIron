@@ -1842,6 +1842,7 @@ const getSpecOutput = {
     signature: z.string().describe('The text it shows, derived from the resolved params and returns.'),
     params: z.array(z.record(z.string(), z.unknown())).optional().describe('The params the source supplies; absent when it supplies none (unresolved, ambiguous or chained).'),
     returns: z.string().describe('The returns the source supplies (`unknown` when it supplies none).'),
+    effect: z.string().optional().describe('The effect in force: the one the method states, else the source\'s; absent when neither has one. The spec shows an effect only when the method states it.'),
   })).optional().describe(
     'Derived, read-only: for a contract whose methods take their signature from a source, each such method\'s '
     + 'RESOLVED params, returns and text. The spec carries those methods in stored form (the signatureFrom alone) '
@@ -1857,6 +1858,7 @@ interface ResolvedSignatureMarker {
   signature: string;
   params?: unknown[];
   returns: string;
+  effect?: string;
 }
 
 /**
@@ -1874,6 +1876,7 @@ function storedContractAnswer(loaded: InterfaceSpec): { spec: InterfaceSpec; res
       signature: m.signature,
       ...(m.params ? { params: m.params } : {}),
       returns: m.returns,
+      ...(m.effect !== undefined ? { effect: m.effect } : {}),
     }));
   return { spec: { ...loaded, methods: loaded.methods.map((m) => storedMethodSignature(m)) } as InterfaceSpec, resolvedSignatures };
 }

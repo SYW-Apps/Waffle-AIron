@@ -9,7 +9,7 @@ import {
   graph,
 } from './specs.js';
 import {
-  componentDesignView, implementationDesignView, interfaceDesignView, subsystemDesignView, typeDesignView,
+  componentDesignView, implementationDesignView, interfaceDesignView, subsystemDesignView, typeDesignView, withoutInheritedMarks,
   type ImplementationSpec,
 } from '../models/specs.js';
 import { canonicalize, compareOrdinal } from '../utils/canonical-json.js';
@@ -119,7 +119,8 @@ function ownedByRoot(): (id: string) => boolean {
  * stamps; never the approval identity.
  */
 export function computeStateId(): StateId {
-  return digestTree(() => true);
+  // Without the loader's mark on an inherited effect, which is no content of the tree.
+  return digestTree(() => true, { interface: withoutInheritedMarks });
 }
 
 /**

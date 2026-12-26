@@ -1528,7 +1528,7 @@ function referrerSpelling(text: string | undefined, rename: (name: string) => st
 
 /** One export method spelled as the referrer writes it: every named type through `rename`, no source of its own. */
 function spelledForReferrer(method: MethodSignature, rename: (name: string) => string): MethodSignature {
-  const { signatureFrom: _source, ...rest } = method;
+  const { signatureFrom: _source, effectInherited: _mark, ...rest } = method;
   return {
     ...rest,
     returns: referrerSpelling(method.returns, rename) ?? method.returns,
@@ -6516,6 +6516,39 @@ export class SpecWorkspace {
     }
   }
 
+  /**
+   * core_orchestrator.updateSpec step 15: a contract method the delta takes off
+   * the source method its effect came from (signatureFrom unset, or naming a
+   * signature type, which carries no effect), with no effect stated or unset by
+   * the delta, gets that effect as its own stated one, so the comparison names
+   * it as added and a `write` is never lost in silence. The merged methods are
+   * the stored form, so any mark on one came from the delta and means nothing.
+   */
+  private keepInheritedEffects(loaded: InterfaceSpec, merged: InterfaceSpec, delta: Record<string, any>): void {
+    if (!Array.isArray(merged.methods)) return;
+    merged.methods = merged.methods.map(({ effectInherited: _mark, ...m }) => m);
+    const said = (name: string): boolean => (Array.isArray(delta.methods) ? delta.methods : []).some((d: any) =>
+      d?.name === name && (d.effect !== undefined || (Array.isArray(d.unset) && d.unset.includes('effect'))));
+    for (const method of merged.methods) {
+      const before = loaded.methods.find((m) => m.name === method.name);
+      if (!before?.effectInherited || method.effect !== undefined || said(method.name)) continue;
+      if (method.signatureFrom === before.signatureFrom || this.keepsNoSourceEffect(merged, method)) continue;
+      method.effect = before.effect;
+    }
+  }
+
+  /**
+   * Whether the source a method now names still gives it an effect to take: a
+   * method source does (the loader resolves it), no source and a signature type
+   * do not.
+   */
+  private keepsNoSourceEffect(merged: InterfaceSpec, method: MethodSignature): boolean {
+    if (method.signatureFrom === undefined) return false;
+    const index = this.scanAll();
+    const facts = resolveTree([{ ...merged, methods: [method] }, ...index.interfaces.filter((i) => i.id !== merged.id)], index.components, index.types).facts;
+    return !facts.sources.some((f) => f.interfaceId === merged.id && f.method === method.name && f.form === 'signature');
+  }
+
   /** Delete one spec document of the named kind; false when none was stored. The L0 cannot be deleted. */
   delete(kind: WritableSpecKind, id: string): boolean {
     switch (kind) {
@@ -7324,7 +7357,8 @@ export class SpecWorkspace {
     // merges onto the spec as STORED: a sourced method carries only its
     // signatureFrom, never the params and returns the scan resolved into it,
     // so a delta that leaves such a method alone cannot write them back.
-    const result = storedFormOf(kind, this.load(kind, id));
+    const loaded = this.load(kind, id);
+    const result = storedFormOf(kind, loaded);
 
     if (!result) {
       // The boundary's sentence: another project's when only a member holds the id, else missing.
@@ -8369,6 +8403,9 @@ export class SpecWorkspace {
     // from the delta. A sourced method is left as merged, so the caller's gate
     // sees a restatement the delta made (the writer drops it either way).
     deriveMergedTexts(kind, mergedResult);
+    // Step 15: and an inherited effect stays in force when the delta takes its
+    // method off the source it came from.
+    if (kind === 'interface') this.keepInheritedEffects(loaded as InterfaceSpec, mergedResult as InterfaceSpec, qualifiedDelta);
     // A field the delta removed that the schema DEFAULTS (every top-level list
     // is one) is back at its default, which is what unsetting it means. Left
     // absent, the save path — which reads these lists before the schema runs —
