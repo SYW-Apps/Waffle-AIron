@@ -1229,8 +1229,9 @@ against the running wairon: current passes, an older tree is an error naming
 `wairon upgrade` (the fixes and the commands wait for it), and a newer or
 out-of-window tree names the release to install.
 
-`--fix` finishes unfinished transactions, regenerates stale in-project
-guides/context/skills, repairs narrative steps carrying a field their type cannot
+`--fix` finishes unfinished transactions, retires the narrative `detail` dial and a design
+depth of `narratives` (a subsystem's, or the project's `rules.designDepth`, which becomes
+`implementations`), regenerates stale in-project guides/context/skills, repairs narrative steps carrying a field their type cannot
 have, regenerates stored signatures, rewrites type spellings, and registers the MCP
 server. It is skipped, with a warning naming `wairon upgrade`, for a tree whose
 standing is not current. It no longer migrates anything between majors: renaming
@@ -1239,12 +1240,17 @@ model and the chaining migration are steps of `wairon upgrade`. A write outside 
 project root (a machine-wide MCP config) also needs `--global` (`--yes` answers its
 confirmation in a script); each file it replaces is backed up beside itself.
 
+A `.wai/project.yaml` wairon cannot read is reported with each refused field and why, and
+the report still ends with its summary. `--fix` moves a `rules.designDepth` of
+`narratives` by itself; any other refused field is yours to correct first, and no spec is
+repaired until then.
+
 In a family, `--fix` runs the same per-project repairs in every member project inside the
 project root, each line marked `[alias]`: its specs, and its agent surfaces (the project
 `.mcp.json`, the injected guide, the `.wai/context` documents and the skills), so an assistant
 opened in a member's own folder has the wairon tools. The member never asks for a second
 machine-wide write; the top's plan covers it. A member in a sibling checkout is named with the
-command to run there. Plain `wairon doctor` lists what is pending per member, agent surfaces
+command to run there, and one another wairon major wrote with `wairon upgrade`. Plain `wairon doctor` lists what is pending per member, agent surfaces
 included, and warns when the MCP entry would start a different wairon than the running CLI.
 
 Among its spec repairs, `--fix` rewrites every stored type position that is an
