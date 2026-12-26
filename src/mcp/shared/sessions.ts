@@ -14,6 +14,7 @@ import * as net from 'net';
 import * as v8 from 'v8';
 import { releaseSession } from '../adapters/core.js';
 import { limitValidation, releaseRoot } from '../adapters/validator.js';
+import * as processes from '../../io/process.js';
 import * as server from './server-adapter.js';
 import { McpSession } from './session.js';
 import type { FramedTransport, McpTransport } from './transport.js';
@@ -238,6 +239,24 @@ export class McpSessionSupervisor {
     if (!held) throw new Error(`no open session ${sessionId}`);
     // Steps 1-2.
     await held.actor.connect();
+  }
+
+  /**
+   * mcp_session_supervisor.exitWhenSettled — end a process serving its one session here once its
+   * client went away: wait for the CLI child runs in flight, within the bound (ms), then exit 0.
+   */
+  async exitWhenSettled(bound: number): Promise<void> {
+    const deadline = Date.now() + bound;
+    // Step 1: the runs in flight at the call.
+    await processes.settled(bound);
+    // Steps 2-4: a tool call delivered but not yet dispatched starts its run a few microtasks later.
+    let waited: boolean;
+    do {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      waited = await processes.settled(Math.max(0, deadline - Date.now()));
+    } while (waited && Date.now() < deadline);
+    // Steps 5-6: no session is closed and nothing is drained.
+    process.exit(0);
   }
 
   private requireShared(): SharedState {
