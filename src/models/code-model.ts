@@ -181,8 +181,11 @@ export interface CallSiteFact {
    */
   from?: string;
   /**
-   * The 1-based line of the call, recorded at exact grade; the pattern and
-   * generic grades leave it out rather than guess.
+   * The 1-based line the invoked name starts on: the property name of a member
+   * call, so each call of a chain written over several lines has its own line,
+   * and the identifier of a bare one. Of a shape written more than once in one
+   * body, the line of its first writing. Recorded at exact grade; the pattern
+   * and generic grades leave it out rather than guess.
    */
   line?: number;
   /**
@@ -998,6 +1001,14 @@ export interface ResolvedCallFact {
    * name. Its landings name the port alone, never what will answer it.
    */
   port?: boolean;
+  /**
+   * The 1-based line the call's invoked name starts on, the point
+   * CallSiteFact.line takes: the property name of a member call, the
+   * identifier of a bare one, and the start of the call expression for any
+   * other callee. With the file and the name it finds the resolved calls a
+   * call site stands for. Absent on a reference, which is no call.
+   */
+  line?: number;
 }
 
 export interface CodeModel {

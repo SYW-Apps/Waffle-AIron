@@ -2517,9 +2517,7 @@ function walkExact(ts: TsModule, sourceText: string, fileName: string, decorator
         // (`getStore().x()`) resolves nowhere without a type checker.
         const callee = node.expression;
         callManner = { awaited: isAwaited(node), guarded: isGuarded(node) };
-        callLine = sf.getLineAndCharacterOfPosition(
-          (ts.isPropertyAccessExpression(callee) ? callee.name : node).getStart(sf),
-        ).line + 1;
+        callLine = invokedNameLine(ts, node, sf);
         if (ts.isIdentifier(callee)) addSite({ name: callee.text, member: false });
         else if (ts.isPropertyAccessExpression(callee)) {
           const receiver = unwrapped(callee.expression);
@@ -3911,6 +3909,18 @@ function decoratorMetadataApplies(ts: TsModule, file: string, projectRoot: strin
   return applies;
 }
 
+/**
+ * The 1-based line a call's invoked name starts on, read from the call as it
+ * is written: the property name of a member call, else the start of the call
+ * expression. The one point both facts of a call take their line from
+ * (CallSiteFact.line, ResolvedCallFact.line), so the two name the same line
+ * also in a chain written over several.
+ */
+function invokedNameLine(ts: TsModule, call: import('typescript').CallExpression, sf: import('typescript').SourceFile): number {
+  const at = ts.isPropertyAccessExpression(call.expression) ? call.expression.name : call;
+  return sf.getLineAndCharacterOfPosition(at.getStart(sf)).line + 1;
+}
+
 /** A class of the project, as implementor resolution reads it. */
 interface ProjectClass {
   node: import('typescript').ClassDeclaration;
@@ -4332,6 +4342,7 @@ function resolveCalls(
         ?? (ts.isElementAccessExpression(callee) ? (elementKey ?? '') : nameText(nameNode)) ?? '',
       written: callee.getText().replace(/\s+/g, ' ').slice(0, 80),
       targets,
+      line: invokedNameLine(ts, call, call.getSourceFile()),
     };
     const where = enclosingOf(call);
     if (where.name !== undefined) fact.enclosing = where.name;
