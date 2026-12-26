@@ -216,7 +216,7 @@ function newFindings(plan: MigrationPlan, rehearsal: Rehearsal, scope: Transacti
         ...owners.filter((owner) => shape.roots.has(path.resolve(rehearsalRoot(copy, owner)))).flatMap((owner) => runWithProjectRoot(rehearsalRoot(copy, owner), () => {
           // The design half: a copy holds .wai trees only, so a code finding is no evidence there.
           const codeCodes = new Set(validator.listRules().filter((r) => r.judges === 'code').flatMap((r) => r.codes.map((c) => c.code)));
-          return validator.validateFamily({ memberDepth: 0 }).issues
+          return validator.validateFamily({ memberDepth: 0, rehearsal: true }).issues
             .filter((i) => (i.severity === 'error' || i.severity === 'warning') && !codeCodes.has(i.code))
             .map((issue) => ({ owner, issue }));
         })),

@@ -313,6 +313,7 @@ function judgeProject(project: string, scope: string | undefined, options: Valid
     scopeSubsystem: scope,
     treatAllAsComplete: options.treatAllAsComplete,
     extensions: options.extensions,
+    rehearsal: options.rehearsal,
   });
   // Step 7: its externals against their live producers in reach.
   return { own, composed: compose(project) };

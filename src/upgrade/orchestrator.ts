@@ -173,7 +173,14 @@ function foretell(olderRoots: string[], rehearsal: Rehearsal): UpgradeFindings[]
   for (const project of olderRoots) {
     const copy = rehearsalRoot(rehearsal, project);
     if (!stamp.holdsConfig(copy)) continue;
-    const issues = runWithProjectRoot(copy, () => core.validateProject().issues);
+    // Judged with the copy's own rules and project type; one that cannot be read takes the defaults.
+    const issues = runWithProjectRoot(copy, () => {
+      let config: ReturnType<typeof core.loadProjectConfig> = null;
+      try {
+        config = core.loadProjectConfig();
+      } catch { /* the defaults */ }
+      return core.validateProject({ rules: config?.rules, projectType: config?.projectType, rehearsal: true }).issues;
+    });
     const lines = issues
       .filter((i) => (i.severity === 'error' || i.severity === 'warning' || i.code === RETIRED_ALLOW) && !codeCodes.has(i.code))
       .map((i) => `${i.severity} ${i.code}${i.specId ? ` [${i.specId}]` : ''} ${i.message.split(copy).join(project).replace(/\.\s*$/, '')}`);
