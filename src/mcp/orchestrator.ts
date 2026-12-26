@@ -17,7 +17,7 @@ import { validateFamily, listRules } from './adapters/validator.js';
 import { listResources, readResource, buildServerInstructions } from './adapters/skills.js';
 import { FULL_BRIEFING_URI } from '../models/pack-instructions.js';
 import { mayRouteHosted, runAgentLock, type AgentLockResult, type LockRunner } from './agent-lock.js';
-import { SKILL_RESOURCE_MIME, SERVER_SESSION_ID, structured, errText, errMessage, currentApprovalId, type ToolExtra } from './server-shared.js';
+import { SKILL_RESOURCE_MIME, currentSessionId, structured, errText, errMessage, currentApprovalId, type ToolExtra } from './server-shared.js';
 
 /** How a review wait polls and reports; the defaults are the tool's, a test passes shorter ones (and its own notice, or none). */
 export interface ReviewWaitTiming {
@@ -89,7 +89,7 @@ export function approvalNotice(readiness: LockReadiness, projectId: string, root
  */
 export async function awaitReview(
   asked: number = AWAIT_REVIEW_DEFAULT_SECONDS,
-  session: string = SERVER_SESSION_ID,
+  session: string = currentSessionId(),
   extra: ToolExtra = {},
   timing: ReviewWaitTiming = REVIEW_WAIT_TIMING,
 ): Promise<CallToolResult> {

@@ -5,7 +5,6 @@ import { z } from 'zod';
 import '../models/zod-messages';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import {
-  RootsListChangedNotificationSchema,
   ListResourcesRequestSchema,
   ReadResourceRequestSchema,
   ListPromptsRequestSchema,
@@ -15,8 +14,7 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import { files as ioFiles } from '../io/index.js';
 import * as path from 'path';
-import { fileURLToPath } from 'url';
-import { getProjectRoot, setProjectRoot } from '../utils/fs.js';
+import { getProjectRoot, getRequestSessionFolder } from '../utils/fs.js';
 import { readYamlFile } from '../utils/yaml.js';
 import { LockRecordUnreadableError, ProjectNotInitializedError } from '../utils/errors.js';
 import { WAIRON_VERSION } from '../config/defaults.js';
@@ -125,7 +123,9 @@ import type { StageHolding } from '../validator/stages.js';
 import { advertiseHostedTools } from './hosting-portal.js';
 import { AWAIT_REVIEW_DEFAULT_SECONDS, awaitReview, reviewDesign, lockDesign, listPublishedResources, readPublishedResource, findingLine, ledgerLine, roundReads } from './orchestrator.js';
 import { of as validationPageOf, checkRequest as validationPageCheck, ValidationPageRefusal } from './validation-page.js';
-import { SKILL_RESOURCE_MIME, SERVER_SESSION_ID, structured, errText, errMessage, currentApprovalId, type ToolExtra } from './server-shared.js';
+import { SKILL_RESOURCE_MIME, currentSessionId, structured, errText, errMessage, currentApprovalId, type ToolExtra } from './server-shared.js';
+import { sessions } from './shared/sessions.js';
+import type { McpServerFactory, RelayJournal, SharedSessionHello } from './shared/types.js';
 import type { PackCandidate, PackImpact } from '../models/pack-impact.js';
 import type { MemberCreation, OriginReport, ReviewReport, SeriesState } from '../core/index.js';
 import { declaredExternals, declaredMembers, effectiveProjectId } from '../models/project.js';
@@ -2096,10 +2096,10 @@ const assessedAsChanged: BuildFreshness = {
 const serverBuildStamps = new WeakMap<McpServer, BuildStamp | null>();
 
 /**
- * This process's own entry file, stamped when the module is loaded — the build
- * the process started from, whenever its first server is built.
+ * The dispatcher this process was started through (process.argv[1], resolved), stamped when the
+ * module is loaded — the build the process started from, whenever its first server is built.
  */
-const SERVER_BUILD_STAMP = captureBuildStamp(__filename);
+const SERVER_BUILD_STAMP = captureBuildStamp(process.argv[1] ?? __filename);
 
 // The definitive spec-WRITE tool set: every tool that persists a change to the
 // spec tree. The agent topology (and therefore the wairon-agent:// brief
@@ -2155,14 +2155,6 @@ function withArgumentNames(description: string, inputSchema: Record<string, z.Zo
   return `${description.trimEnd()} Arguments: ${names.join(', ')}.`;
 }
 
-/**
- * The folder this stdio session was opened in (mcp_hosting_portal.serveStdio):
- * the client's first root, else the pinned WAIRON_PROJECT_DIR, else the launch
- * cwd. Null for a server no stdio session started (the hosted per-request
- * server, an in-process test), which has no such folder to compare.
- */
-let sessionFolder: string | null = null;
-
 /** Whether two folders are one, compared as the platform's filesystem compares them. */
 function sameFolder(a: string, b: string): boolean {
   const norm = (p: string): string => {
@@ -2179,6 +2171,10 @@ function sameFolder(a: string, b: string): boolean {
  * or null when it may.
  */
 function initializeFromElsewhereRefusal(): string | null {
+  // The folder the session was opened in, from its scope (mcp_session): the client's first root, else the
+  // pinned WAIRON_PROJECT_DIR, else the launch folder. None for a server no session opened (the hosted
+  // per-request server, an in-process test), which has no such folder to compare.
+  const sessionFolder = getRequestSessionFolder();
   const existing = loadSystemSpec();
   if (sessionFolder === null || existing === null) return null;
   const root = getProjectRoot();
@@ -2209,7 +2205,14 @@ function underTreeLock(handler: () => CallToolResult): CallToolResult {
     return errText(e instanceof Error ? e.message : String(e));
   }
   try {
-    return handler();
+    const answer = handler();
+    // The lock is re-entrant within a process, so two sessions one process serves (the shared
+    // wairon) are kept apart only by the write running synchronously under it: a write handler
+    // never awaits while it holds the lock.
+    if (answer !== null && typeof (answer as { then?: unknown }).then === 'function') {
+      throw new Error('a spec-write handler answered a promise under the tree lock; write handlers stay synchronous');
+    }
+    return answer;
   } finally {
     unlockTree();
   }
@@ -2487,6 +2490,11 @@ export interface McpServerOptions {
    * the module loaded; null opts out (nothing to compare against).
    */
   buildStamp?: BuildStamp | null;
+  /**
+   * The practice entries a session resumed after a restart of the shared wairon (or after losing
+   * it) had picked: the server's session practice store starts from them instead of empty.
+   */
+  practices?: string[];
 }
 
 /**
@@ -4918,8 +4926,10 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   );
 
   // The practice entries this session picked (sdd_use_practices): one store per
-  // server instance, so a stdio session keeps them and two sessions never share.
+  // server instance, so a session keeps them and two sessions never share. A session
+  // resumed after losing the shared wairon starts from the entries it had picked.
   const sessionPractices = new SessionPracticeStore();
+  if (options.practices) sessionPractices.replace(options.practices);
 
   reg<{ add?: string[]; drop?: string[] }>(server,
     'sdd_use_practices',
@@ -4998,7 +5008,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         report: reviewReportSchema.describe('The findings (known false, each with its severity, its security tag where it concerns security, the spec it is about where it is about one, new or a recurrence, and the series id of the ledger finding it continues when it does; never a ruling), the claims checked with their evidence (known true), the claims left unchecked, and after implementation the components whose code was and was not examined'),
       },
     },
-    ({ report }) => reviewDesign(server.server.getClientVersion()?.name ?? 'unknown agent', SERVER_SESSION_ID, report),
+    ({ report }) => reviewDesign(server.server.getClientVersion()?.name ?? 'unknown agent', currentSessionId(), report),
   );
 
   reg<Record<string, never>>(server,
@@ -5007,7 +5017,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
       description: "Lock the design as it stands once it is approved — the long mechanical run (validate as complete, write .wai/lock.json, refresh the owed build inputs and the generated outputs) carried out for the approver. The approval settings decide what must exist first: by default a human's approval of exactly this design (`wairon review approve`, or Approve in `wairon dev`); with agent review on, also an agent review of it (sdd_review, by a reviewer the sdd-review skill describes) with no open finding at or above the review gate; with the approver set to agent, the agent itself approves and the record reads unratified until a human locks the same design. A human's approval of exactly this design always records that human as the approver, so an agent carrying it out over an agent's unratified record ratifies it. A record that already certifies the design stands as its own approval: the run keeps it (current) and still refreshes owed inputs. Not approved and no certifying record: the run refuses before writing anything, naming what is missing. In a checkout attached to a hosted project (its binding, or WAIRON_REMOTE_URL and WAIRON_REMOTE_PROJECT, with a credential for that instance) the instance judges and records the lock as this agent's. Answers what the lock did as its outcome, read from the report the run writes to a fresh file outside the repository (WAIRON_LOCK_REPORT_FILE), never from its output — written (commit .wai/lock.json with the change), current (the record already certified this design: nothing to commit, unless the owed build inputs it refreshed changed .wai/inputs.lock.yaml — inputsRefreshed — which is then committed), hosted (routed to the hosted project this checkout is bound to: the instance locked it, or kept the record it held; certified names the identity the instance certified, kept whether it kept its record, and matchesLocal whether that is the design of this checkout's tree as it stands — absent, and said so, when the checkout has no spec tree of its own to compare), nothing_to_approve (no design below the L0, here or on the instance: no record exists), not_approved, or refused (a refusal of the instance is worded from its answer, and an instance the run never reached is said to be unreachable, never to have refused; a run that wrote no report is refused) — with locked true only for written, current and hosted, the approver recorded, and what the lock printed.",
       inputSchema: {},
     },
-    () => lockDesign(server.server.getClientVersion()?.name ?? 'unknown agent', SERVER_SESSION_ID),
+    () => lockDesign(server.server.getClientVersion()?.name ?? 'unknown agent', currentSessionId()),
   );
 
   reg<{ timeoutSeconds?: number }>(server,
@@ -5018,7 +5028,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         timeoutSeconds: z.number().int().min(0).optional().describe('How long to wait at most, in seconds (default 300; at most 1800 locally and 300 on a hosted project, a longer one cut to that); 0 reads the readiness once'),
       },
     },
-    ({ timeoutSeconds }, extra) => awaitReview(timeoutSeconds ?? AWAIT_REVIEW_DEFAULT_SECONDS, SERVER_SESSION_ID, extra),
+    ({ timeoutSeconds }, extra) => awaitReview(timeoutSeconds ?? AWAIT_REVIEW_DEFAULT_SECONDS, currentSessionId(), extra),
   );
 
   // ── Stages: an agent uses the same tools locally and hosted. On the hosted data plane the
@@ -5037,7 +5047,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     },
     async ({ stage, version, dryRun, reason }) => {
       try {
-        const answer = await promoteStage(server.server.getClientVersion()?.name ?? 'unknown agent', SERVER_SESSION_ID, stage, version, dryRun, reason);
+        const answer = await promoteStage(server.server.getClientVersion()?.name ?? 'unknown agent', currentSessionId(), stage, version, dryRun, reason);
         const head = answer.promoted ? 'Promoted.' : answer.dryRun ? 'Dry run only: nothing was written.' : 'Not promoted.';
         return structured(answer.output ? `${head}\n${answer.output}` : head, answer);
       } catch (e) {
@@ -5165,65 +5175,32 @@ export function holdsTree(dir: string): boolean {
 }
 
 /**
- * Scope the server to the client's actual workspace via MCP "roots". This is how
- * a server launched with an unrelated cwd (e.g. a single global Antigravity
- * registration) attaches to the right project — and it stays correct per client
- * connection, so multiple projects each get their own server scoped to their own
- * .wai/ tree. If the client doesn't support roots, we keep the cwd/env fallback.
+ * mcp_hosting_portal.serveHere — serve a session in this process, the full bundle's run-time entry
+ * the relay's bundle reaches it by. An empty journal: opened through the session supervision on a
+ * stdio transport and connected exactly as before the shared wairon. A journal holding a lost
+ * session's initialization: resumed on the primed stdio transport with its practice entries. Either
+ * way the server is built by createMcpServer standing for the build the relay stamped.
  */
-async function scopeToClientWorkspace(server: McpServer): Promise<void> {
-  let roots: { uri: string; name?: string }[];
-  try {
-    const result = await server.server.listRoots();
-    roots = (result?.roots ?? []) as { uri: string; name?: string }[];
-  } catch {
-    return; // client did not advertise the roots capability
+export async function serveHere(hello: SharedSessionHello, journal: RelayJournal, buildStamp: BuildStamp | null): Promise<void> {
+  const buildServer: McpServerFactory = (options) => createMcpServer({ ...options, buildStamp });
+  // Steps 1-3: a session that lost the shared wairon is resumed here.
+  if (journal.initializeRequest !== null) {
+    await sessions.resume(hello, journal, buildServer);
+    return;
   }
-
-  // The session's folder is the first root the client names, whether or not
-  // it holds a tree of its own: a session opened in a subfolder stays one.
-  for (const r of roots) {
-    try {
-      sessionFolder = path.resolve(r.uri.startsWith('file:') ? fileURLToPath(r.uri) : r.uri);
-      break;
-    } catch { /* an unreadable root names no folder */ }
-  }
-
-  for (const r of roots) {
-    let dir: string | null = null;
-    try { dir = r.uri.startsWith('file:') ? fileURLToPath(r.uri) : r.uri; } catch { dir = null; }
-    if (dir && holdsTree(dir)) {
-      setProjectRoot(dir);
-      process.stderr.write(`[wairon mcp] scoped to client workspace root: ${dir}\n`);
-      return;
-    }
-  }
-  if (roots.length > 0) {
-    process.stderr.write(`[wairon mcp] client provided ${roots.length} root(s), none containing .wai/ — keeping current project root\n`);
-  }
+  // Step 4: as before the shared wairon: stdout is the JSON-RPC channel from here on.
+  const transport = new StdioServerTransport();
+  // Steps 5-7: the one session of this process, connected at once: no admission comes first on stdio.
+  await sessions.open(hello, transport, buildServer);
+  await sessions.connect(hello.sessionId);
 }
 
 /**
- * mcp_hosting_portal.serveStdio — serve the MCP Portal over this process's stdio:
- * build a server, connect the stdio transport, and scope the bound project to the
- * client's workspace roots (again whenever the client reports they changed).
+ * mcp_hosting_portal.serveShared — `wairon mcp shared`: be the shared wairon of this build and
+ * environment, each admitted session's server built by createMcpServer standing for this process's
+ * own build.
  */
-export async function startMcpServer(): Promise<void> {
-  // The session's folder until the client names its own: the pinned project
-  // dir, else the folder the process was launched in.
-  const pinned = process.env['WAIRON_PROJECT_DIR'];
-  sessionFolder = path.resolve(pinned && holdsTree(pinned) ? pinned : process.cwd());
-  const server    = createMcpServer();
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
-
-  // Prefer the client's workspace over the launch cwd, and follow workspace changes.
-  await scopeToClientWorkspace(server);
-  try {
-    server.server.setNotificationHandler(RootsListChangedNotificationSchema, async () => {
-      await scopeToClientWorkspace(server);
-    });
-  } catch { /* roots-changed notifications unsupported — ignore */ }
-
-  // server runs until process is killed — stdio transport keeps it alive
+export async function serveShared(): Promise<void> {
+  // Steps 1-2.
+  await sessions.serveShared((options) => createMcpServer({ ...options, buildStamp: SERVER_BUILD_STAMP }));
 }
