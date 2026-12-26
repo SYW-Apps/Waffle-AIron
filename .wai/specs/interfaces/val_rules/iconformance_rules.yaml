@@ -201,14 +201,16 @@ methods:
       nothing past it is read, is named only when the class is the claimed component's own. Among
       the calls it reads it accuses only what is certain, so these are accepted, as limits: a member
       written in the calling method's OWN file, read as a helper of that file by its name alone, so
-      the same-named helpers of two classes there are read as one and a call either makes counts;
-      any member of the other stereotypes' classes in a file two components share, where a landing
-      is matched by file and name alone (a claimed name both contracts declare included), while the
-      walk stops at an Orchestrator's, Supervisor's or Actor's undeclared member in such a file too,
-      so a claim met only through one is reported there; and an undeclared member the class inherits
-      from a base class holding none of its component's modelled methods, wherever that base class
-      is written, read through as unowned code. One older limit goes the other way: a claimed call
-      is not read when it is made only inside a same-file helper the function hands over as a value
+      the same-named helpers of two classes there are read as one and a call either makes counts,
+      and so are the method's own body and a namesake of it where the code does not settle which of
+      them the method is (no exportedVia, and several bodies of the name); any member of the other
+      stereotypes' classes in a file two components share, where a landing is matched by file and
+      name alone (a claimed name both contracts declare included), while the walk stops at an
+      Orchestrator's, Supervisor's or Actor's undeclared member in such a file too, so a claim met
+      only through one is reported there; and an undeclared member the class inherits from a base
+      class holding none of its component's modelled methods, wherever that base class is written,
+      read through as unowned code. One older limit goes the other way: a claimed call is not read
+      when it is made only inside a same-file helper the function hands over as a value
       (`ids.forEach(count)`, `ids.forEach(this.count)`), or only in a function of an unowned module
       that a same-file helper class or object calls, so that claim is reported although the call is
       made. A module function that belongs to no class is an unowned helper, still read through. A
@@ -1786,4 +1788,4 @@ methods:
           owns randomness or id generation for a random value or a new id
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-26T14:03:26.658Z'
+updatedAt: '2026-12-26T14:41:45.784Z'

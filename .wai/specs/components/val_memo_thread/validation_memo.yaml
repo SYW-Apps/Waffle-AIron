@@ -11,7 +11,7 @@ description: >-
   folder, a checkout's refs), traced through the files adapter, with the spec scan's own inputs. A
   fresh run is remembered only when nothing it or its fingerprints looked at changed identity before
   every fingerprint it is remembered under was taken, it started no program a trace cannot see, and
-  it is not a write's rehearsal, whose root is a copy discarded after the run. It looks in this
+  it is not marked a rehearsal, whose root is a copy discarded after the run. It looks in this
   process's memory first, then in the result file a process before it left on disk, and otherwise
   runs the gate and remembers the result in both, each gate under its own key.
 subsystem: sdd_validator
@@ -28,4 +28,4 @@ dependsOn:
   - validation_result_file
 status: complete
 createdAt: '2026-11-07T15:06:17.840Z'
-updatedAt: '2026-12-26T14:09:07.964Z'
+updatedAt: '2026-12-26T14:41:00.158Z'

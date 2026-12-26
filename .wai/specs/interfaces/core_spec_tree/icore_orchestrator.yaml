@@ -1575,11 +1575,12 @@ methods:
       (spec_loader.listProjectRoots): the bound project, each member read where it lies, each path
       external (a sibling, or a parent and its members), and each one's local parts. Of each it
       holds the .wai (the specs, the configuration, the lock record and pins, the rules; never the
-      generated outputs, the context, a transaction or the write lock) and the specs folder it
-      configures outside it, and of the bound project its catalogue folder outside .wai too. Each
-      lies at its place relative to the bound project's root, the folders between them under their
-      real names, so every source declared by a relative path resolves inside the copy, one that
-      leads back to this project included.
+      generated outputs, the context, the local state in .local, a transaction or the write lock)
+      and the specs folder it configures outside it, and of the bound project its catalogue folder
+      outside .wai too; one whose folder holds no .wai is an empty folder in the copy. Each lies as
+      deep below the temporary folder as it lies below its drive's root, under its real folder
+      names, so a source declared by a relative path resolves inside the copy however far it climbs
+      and comes back.
 
 
       What the scan does not follow is judged as in the real tree: a git, hosted or staged source
@@ -1589,21 +1590,23 @@ methods:
       another project's spec.
 
 
-      Everything is copied and nothing linked: a link is followed and what it points at copied, and
-      a specs folder the bound project or a part configures by an absolute path is copied too, the
-      copy's configuration naming that copy. So neither a rehearsed write nor discarding the copy
-      reaches a real file of any project. Two kinds of link are left out of the copy, with what only
-      they reach. One met inside a specs folder: the spec scan follows none there, so its content is
-      no part of the tree (a specs folder that is itself a link is followed, as the scan follows
-      it). And one that leads to a folder it lies in, however far above it, or to a folder already
-      being copied on the way to it: following it would never end.
+      No rehearsed write reaches a real file, and neither does discarding the copy: a link is
+      followed and what it points at copied, and where a specs path, however it is written, would
+      not lead from the copy to the copied specs folder, the copy's configuration names that folder.
+      An extension pack the configuration names outside .wai, by a path or as a module, is not
+      copied: the copy's configuration names the real file, which is only read. Three kinds of link
+      are left out, with what only they reach: one inside a specs folder, since the spec scan
+      follows none there (a specs folder that is itself a link is followed); one that leads to a
+      folder it lies in, however far above it, or to a folder already being copied on the way to it,
+      since following it would never end; and one whose target is gone. A copy that fails part way
+      is removed before the failure is answered.
 
 
       Two limits. A project declared by an absolute path that itself uses this project reads the
-      stored tree, never the rehearsed one. An extension pack the configuration names by a relative
-      path outside .wai, or as a module, is not carried, so its rules judge the copy neither before
-      nor after the write. The cost: a rehearsal reads and copies every project the scan reads.
-      Answers the bound project's root in the copy.
+      stored tree, never the rehearsed one. A project source that climbs past the drive's root
+      itself (more `..` than there are folders above) leads out of the copy, so the project it names
+      is judged as absent there. The cost: a rehearsal reads and copies every project the scan
+      reads. Answers the bound project's root in the copy.
     signature: 'rehearsalCopy(): string'
     returns: string
     params: []
@@ -2158,4 +2161,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-26T14:09:23.903Z'
+updatedAt: '2026-12-26T14:40:31.051Z'

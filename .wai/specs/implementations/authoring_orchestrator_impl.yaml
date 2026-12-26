@@ -210,7 +210,8 @@ methods:
           IMPLEMENTS_MISMATCH on an implementer, an abstraction left unimplemented, an entry
           declared on a non-Portal — with findingsChecked set. Reported, never refusing: an
           abstraction edit leaves its implementers mismatched until each is restated. A rehearsal
-          that throws names nothing and leaves findingsChecked false
+          that fails, a copy that could not be made included, names nothing and leaves
+          findingsChecked false: the write goes on
         type: local
       - stepNumber: 22
         description: >-
@@ -390,7 +391,8 @@ methods:
           spec, so a finding named is a new one and never an older one of the same code on the same
           spec (a message naming the copy's folder read as the project's) — an undeclared dependency
           call, an implementation left without its method, a leaked external system. A rehearsal
-          that throws names nothing
+          that fails, a copy that could not be made included, names nothing: the move goes on,
+          refused only where its own write refuses it
         type: local
       - stepNumber: 13
         description: Did a rule refuse the move on the copy?
@@ -468,17 +470,18 @@ methods:
         type: throw
         error: 'chained-spec: the spec lives in another project'
       - stepNumber: 4
+        description: >-
+          Read the bound project's configuration: the rule severities and project type the move is
+          judged with, in its tree and in the rehearsal. A project that has none is judged on the
+          defaults
+        type: call
+        targetComponent: authoring_core_adapter
+        targetMethod: loadProjectConfig
+      - stepNumber: 5
         description: 'Decide whether components move: their edges are judged first; a type carries no edges'
         type: branch
         condition: the kind is component
         onFalseStep: 12
-      - stepNumber: 5
-        description: >-
-          Read the bound project's configuration: the rule severities and project type the move is
-          judged with
-        type: call
-        targetComponent: authoring_core_adapter
-        targetMethod: loadProjectConfig
       - stepNumber: 6
         description: >-
           Ask the core adapter for the move's plan as a dry run, for the addressed component and
@@ -576,7 +579,9 @@ methods:
           The findings the move brings: each error and warning the copy reports after the move that
           it did not report before, matched first by its whole message and then counted by code and
           spec, so a finding named is a new one and never an older one of the same code on the same
-          spec (a message naming the copy's folder read as the project's)
+          spec (a message naming the copy's folder read as the project's). A rehearsal that fails, a
+          copy that could not be made included, refuses the move with that failure, a dry run too:
+          nothing is written
         type: local
       - stepNumber: 20
         description: >-
@@ -622,9 +627,9 @@ methods:
       - stepNumber: 1
         description: >-
           Read the bound project's configuration: the rule severities and project type a component
-          candidate is judged with, and the test roots the receipt searches. A project that has
-          none, or whose configuration cannot be read, is judged on the defaults and searches
-          nothing
+          candidate and the rehearsal are judged with, and the test roots the receipt searches. A
+          project that has none, or whose configuration cannot be read, is judged on the defaults
+          and searches nothing
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: loadProjectConfig
@@ -842,7 +847,8 @@ methods:
           same spec (a message naming the copy's folder read as the project's) — an
           IMPLEMENTS_MISMATCH on an implementer, an abstraction left unimplemented, an entry
           declared on a non-Portal — with findingsChecked set. Reported, never refusing. A rehearsal
-          that throws names nothing and leaves findingsChecked false
+          that fails, a copy that could not be made included, names nothing and leaves
+          findingsChecked false: the write goes on
         type: local
       - stepNumber: 27
         description: >-
@@ -939,8 +945,9 @@ methods:
       - stepNumber: 4
         label: plan-scope
         description: >-
-          Read the bound project's configuration for the test roots the report searches; a project
-          that has none searches nothing
+          Read the bound project's configuration: the rule severities and project type the rehearsal
+          is judged with, and the test roots the report searches. A project that has none is judged
+          on the defaults and searches nothing
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: loadProjectConfig
@@ -1067,7 +1074,8 @@ methods:
           counted by code and spec, so a finding named is a new one and never an older one of the
           same code on the same spec (a message naming the copy's folder read as the project's) — an
           abstraction left with one implementer (ABSTRACTION_SINGLE_IMPLEMENTER), a caller left
-          without its callee. A rehearsal that throws names nothing
+          without its callee. A rehearsal that fails, a copy that could not be made included, names
+          nothing: the deletion goes on
         type: local
       - stepNumber: 23
         label: plan
@@ -1158,9 +1166,9 @@ lint:
         behind a call the tools make with different writes.
       evidence:
         - >-
-          writeSpec narrative: 33 steps (19 calls, 6 branches, 4 throws); rehearsal region is steps
-          19-25: copy (19), rule set (20), judge (21), persist on copy (22), judge (23), discard
-          (24), compare findings (25)
+          writeSpec narrative: 34 steps (20 calls, 6 branches, 4 throws); rehearsal region is steps
+          20-26: copy (20), rule set (21), judge (22), persist on copy (23), judge (24), discard
+          (25), compare findings (26)
     - code: EXCESSIVE_NARRATIVE_STEPS
       at: updateSpecGated
       reason: >-
@@ -1171,12 +1179,12 @@ lint:
         call the tools make with different writes.
       evidence:
         - >-
-          updateSpecGated narrative: 31 steps (18 calls, 7 branches, 2 throws); rehearsal region is
-          steps 14-20: copy (14), rule set (15), judge (16), apply delta on copy (17), judge (18),
-          discard (19), compare findings (20)
-        - >-
           moveSpec runs the same region at steps 13-19 (25 steps total) and moveMethods is a 20-step
           narrative
+        - >-
+          updateSpecGated narrative: 32 steps (19 calls, 7 branches, 2 throws); rehearsal region is
+          steps 15-21: copy (15), rule set (16), judge (17), apply delta on copy (18), judge (19),
+          discard (20), compare findings (21)
 status: complete
 createdAt: '2026-09-18T21:13:15.300Z'
-updatedAt: '2026-12-22T23:09:46.668Z'
+updatedAt: '2026-12-26T14:42:42.130Z'
