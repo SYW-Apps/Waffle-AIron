@@ -5184,18 +5184,48 @@ export function holdsTree(dir: string): boolean {
  */
 export async function serveHere(hello: SharedSessionHello, journal: RelayJournal, buildStamp: BuildStamp | null): Promise<void> {
   const buildServer: McpServerFactory = (options) => createMcpServer({ ...options, buildStamp });
-  // This process's one session supervision (a process serves here once).
+  // Step 1: this process's one session supervision (a process serves here once), built first.
   const sessions = new McpSessionSupervisor(handleConnection);
-  // Steps 1-3: a session that lost the shared wairon is resumed here.
+  // Step 2: before anything opens, EPIPE is ignored and the client's going away ends the process.
+  ignoreEpipe(process.stdout);
+  ignoreEpipe(process.stderr);
+  onStdinGone(() => { void sessions.exitWhenSettled(SERVE_HERE_EXIT_BOUND_MS); });
+  // Steps 3-5: a session that lost the shared wairon is resumed here.
   if (journal.initializeRequest !== null) {
     await sessions.resume(hello, journal, buildServer);
     return;
   }
-  // Step 4: as before the shared wairon: stdout is the JSON-RPC channel from here on.
+  // Step 6: as before the shared wairon: stdout is the JSON-RPC channel from here on.
   const transport = new StdioServerTransport();
-  // Steps 5-7: the one session of this process, connected at once: no admission comes first on stdio.
+  // Steps 7-9: the one session of this process, connected at once: no admission comes first on stdio.
   await sessions.open(hello, transport, buildServer);
   await sessions.connect(hello.sessionId);
+}
+
+/** How long a process serving here waits for its CLI child runs once its client went away: a run's own timeout. */
+const SERVE_HERE_EXIT_BOUND_MS = 10 * 60 * 1000;
+
+/**
+ * Ignore EPIPE on an output stream (the client stopped reading). Any other error is thrown again, so
+ * the process ends on it exactly as it would with no listener.
+ */
+function ignoreEpipe(stream: NodeJS.WriteStream): void {
+  stream.on('error', (e: NodeJS.ErrnoException) => {
+    if (e.code !== 'EPIPE') throw e;
+  });
+}
+
+/** Run fire once when stdin ends or closes, whichever comes first; at once when it already has. */
+function onStdinGone(fire: () => void): void {
+  let fired = false;
+  const once = (): void => {
+    if (fired) return;
+    fired = true;
+    fire();
+  };
+  process.stdin.once('end', once);
+  process.stdin.once('close', once);
+  if (process.stdin.readableEnded || process.stdin.destroyed) once();
 }
 
 /**

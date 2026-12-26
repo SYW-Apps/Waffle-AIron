@@ -63,3 +63,39 @@ describe('wairon mcp serve, shared mode off', () => {
     expect(fs.existsSync(path.join(local, 'wairon'))).toBe(false);
   }, 120_000);
 });
+
+describe('wairon mcp serve served here, when its client goes away', () => {
+  it('exits with code 0 within seconds once stdin closes after the session was initialized', async () => {
+    base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-serve-exit-')));
+    const folder = (name: string): string => { const p = path.join(base, name); fs.mkdirSync(p); return p; };
+    const [home, cfg, claude, local, work] = ['home', 'cfg', 'claude', 'local', 'work'].map(folder) as [string, string, string, string, string];
+    const env: NodeJS.ProcessEnv = {
+      ...process.env, HOME: home, USERPROFILE: home, WAIRON_CONFIG_DIR: cfg, CLAUDE_CONFIG_DIR: claude,
+      LOCALAPPDATA: local, XDG_RUNTIME_DIR: local, WAIRON_NO_PLUGIN_DETECT: '1',
+    };
+    delete env['WAIRON_MCP_SHARED'];
+    delete env['WAIRON_PROJECT_DIR'];
+    const proc = spawn(process.execPath, [TSX_CLI, WAIRON_CLI, 'mcp', 'serve'], { cwd: work, env, stdio: ['pipe', 'pipe', 'pipe'] });
+    child = proc;
+    let out = '';
+    let err = '';
+    proc.stdout!.on('data', (c: Buffer) => { out += c.toString('utf8'); });
+    proc.stderr!.on('data', (c: Buffer) => { err += c.toString('utf8'); });
+    const exited = new Promise<number | null>((resolve) => proc.once('exit', (code) => resolve(code)));
+    proc.stdin!.write(`${JSON.stringify({ jsonrpc: '2.0', id: 'init', method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } } })}\n`);
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => { clearInterval(iv); reject(new Error(`no initialize answer; stderr:\n${err}`)); }, 90_000);
+      const iv = setInterval(() => {
+        if (/"id":"init"/.test(out)) { clearInterval(iv); clearTimeout(timer); resolve(); }
+      }, 50);
+    });
+    proc.stdin!.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    // The client goes away: it closes stdin, and sends no signal.
+    const closedAt = Date.now();
+    proc.stdin!.end();
+    const code = await Promise.race([exited, new Promise<'alive'>((resolve) => setTimeout(() => resolve('alive'), 10_000))]);
+    expect(code).toBe(0);
+    expect(Date.now() - closedAt).toBeLessThan(10_000);
+  }, 120_000);
+});
