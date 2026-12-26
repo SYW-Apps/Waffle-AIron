@@ -404,40 +404,51 @@ methods:
           it did not report before, matched first by its whole message and then counted by code and
           spec, so a finding named is a new one and never an older one of the same code on the same
           spec (a message naming the copy's folder read as the project's) — an undeclared dependency
-          call, an implementation left without its method, a leaked external system. A rehearsal
-          that fails, a copy that could not be made included, refuses the move with that failure, a
-          dry run too: nothing is written
+          call, an implementation left without its method, a leaked external system
         type: local
       - stepNumber: 14
+        description: >-
+          Did the rehearsal fail? Asked of a dry run too, so a dry run is refused exactly when the
+          move would be
+        type: branch
+        condition: the rehearsal failed, a copy that could not be made included
+        onFalseStep: 16
+      - stepNumber: 15
+        description: >-
+          Refuse the move with that failure, its message naming the project's folder, never the
+          copy's, before anything is written; a dry run is answered with the same refusal
+        type: throw
+        error: the move could not be rehearsed
+      - stepNumber: 16
         description: Did a rule refuse the move on the copy?
         type: branch
         condition: the rehearsal's report carries refusals
-        onFalseStep: 16
-      - stepNumber: 15
+        onFalseStep: 18
+      - stepNumber: 17
         description: >-
           Return that refusal as the move's report (marked dryRun when asked): which rule refused it
           and where these methods could live instead; nothing was written
         type: return
         outcome: refused report
-      - stepNumber: 16
+      - stepNumber: 18
         description: >-
           Does the rehearsal leave a new error? Asked of a dry run too, so a dry run is refused
           exactly when the move would be
         type: branch
         condition: the findings hold an error
-        onFalseStep: 18
-      - stepNumber: 17
+        onFalseStep: 20
+      - stepNumber: 19
         description: >-
           Return the move refused: its refusals name each new error with its code, spec and message,
           as a spec move's refusal does, and its findings list them; nothing was written
         type: return
         outcome: refused report
-      - stepNumber: 18
+      - stepNumber: 20
         description: A dry run stops here
         type: branch
         condition: dryRun
-        onFalseStep: 20
-      - stepNumber: 19
+        onFalseStep: 22
+      - stepNumber: 21
         description: >-
           Return the rehearsal's report, marked dryRun, with the findings the result will have, and
           a notice that the code findings the move may bring (METHOD_SOURCE_PATH_MISSING,
@@ -446,7 +457,7 @@ methods:
           sdd_validate_tree judges them; nothing was written
         type: return
         outcome: the planned move
-      - stepNumber: 20
+      - stepNumber: 22
         description: >-
           Hand the move to the core client adapter with that hook injected, so the judgement runs on
           the resulting components at the last point before anything reaches disk, and the store —
@@ -455,7 +466,7 @@ methods:
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: moveMethods
-      - stepNumber: 21
+      - stepNumber: 23
         description: >-
           Return the move's report with the rehearsal's findings: what moved and how many references
           followed it; when methods moved, it carries the same notice the dry run does, that their
@@ -590,23 +601,25 @@ methods:
           The findings the move brings: each error and warning the copy reports after the move that
           it did not report before, matched first by its whole message and then counted by code and
           spec, so a finding named is a new one and never an older one of the same code on the same
-          spec (a message naming the copy's folder read as the project's). A rehearsal that fails, a
-          copy that could not be made included, refuses the move with that failure, a dry run too:
-          nothing is written
+          spec (a message naming the copy's folder read as the project's)
         type: local
       - stepNumber: 19
         description: >-
-          Does the rehearsal leave a new error? Asked of a dry run too, so a dry run is refused
-          exactly when the move would be
+          Did the rehearsal fail, or does it leave a new error? Asked of a dry run too, so a dry run
+          is refused exactly when the move would be
         type: branch
-        condition: the rehearsal's findings hold an error
+        condition: >-
+          the rehearsal failed, a copy that could not be made included, or its findings hold an
+          error
         onFalseStep: 21
       - stepNumber: 20
         description: >-
-          Refuse the move with the findings it would leave — each error's code, spec and message —
-          before anything is written; a dry run is answered with the same refusal, never as a plan
+          Refuse the move before anything is written: with the rehearsal's failure, its message
+          naming the project's folder, never the copy's, or with the findings it would leave — each
+          error's code, spec and message; a dry run is answered with the same refusal, never as a
+          plan
         type: throw
-        error: the move would leave an error
+        error: the move could not be rehearsed, or would leave an error
       - stepNumber: 21
         description: A dry run stops here
         type: branch
@@ -1206,12 +1219,12 @@ lint:
         call the tools make with different writes.
       evidence:
         - >-
-          moveSpec runs the same region at steps 11-18 (24 steps total) and moveMethods at steps
-          6-13 (21 steps total)
-        - >-
           updateSpecGated narrative: 33 steps (20 calls, 7 branches, 2 throws); rehearsal region is
           steps 15-22: packs (15), rule set (16), copy (17), judge (18), apply delta on copy (19),
           judge (20), discard (21), compare findings (22)
+        - >-
+          moveSpec runs the same region at steps 11-18 (24 steps total) and moveMethods at steps
+          6-13 (23 steps total)
 status: complete
 createdAt: '2026-09-18T21:13:15.300Z'
-updatedAt: '2026-12-26T15:17:32.868Z'
+updatedAt: '2026-12-26T15:42:16.140Z'

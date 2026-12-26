@@ -1588,6 +1588,9 @@ methods:
       source through its pin, which the copy holds, and a part read from a git checkout from that
       checkout. The extension packs stay as written and are never loaded from the copy, which may
       lack what their code requires: its judgements are handed the packs loaded at the real root.
+      One limit: the parent of a part opened alone is not carried, though that part's judgement
+      loads the parent's packs itself and reads the parent's catalogue, both from the part's root.
+      In the copy a pack may not load and the catalogue reads as empty.
 
 
       No rehearsed write reaches a real file, and neither does discarding the copy: a link is
@@ -2154,4 +2157,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-26T15:19:11.083Z'
+updatedAt: '2026-12-26T15:42:21.850Z'

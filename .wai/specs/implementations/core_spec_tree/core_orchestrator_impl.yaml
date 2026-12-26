@@ -3841,8 +3841,8 @@ methods:
         description: >-
           Write a carried project's or part's configuration in the copy where one of its paths needs
           it: a specs path, a part's source or a project's source which, read there as stored, does
-          not lead to what the copy carries for it names the carried folder. Nothing else in it
-          changes
+          not lead to what the copy carries for it names the carried folder. Only that value is
+          replaced in the file's text; every other character stays as written
         type: call
         targetComponent: files_adapter
         targetMethod: writeText
@@ -5352,4 +5352,4 @@ lint:
         - 27 steps counted 2026-12-22 after the type read joined the casing voters (step 7)
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-26T15:18:51.900Z'
+updatedAt: '2026-12-26T15:42:10.466Z'
