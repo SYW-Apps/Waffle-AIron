@@ -463,9 +463,11 @@ methods:
         targetMethod: settled
       - stepNumber: 2
         description: >-
-          Check again while the last answer was true: a tool call delivered but not yet dispatched
-          when the hook fired starts its handler a few microtasks later, and may start a child run.
-          The whole loop stays within the one bound
+          After the first settled, always wait one setImmediate tick and ask settled again; repeat
+          while the last answer was true; all within the one bound. Always, because a tool call
+          delivered but not yet dispatched when the hook fired has no run in flight yet (its handler
+          starts a few microtasks later), so the first answer can be false in exactly the case the
+          re-check exists for
         type: loop
         condition: the last settled answer was true and the bound has not passed
         loopKind: doWhile
@@ -494,6 +496,12 @@ methods:
         description: The process has ended
         type: return
         outcome: exited
+    intent: >-
+      End a process serving here once its client went away, cutting no CLI child run: after the
+      first settled, always wait one setImmediate tick and ask settled again; repeat while the last
+      answer was true; all within the one bound. The re-check is unconditional because a tool call
+      delivered but not yet dispatched when the hook fired has no run in flight yet, so the first
+      answer can be false in exactly the case the re-check exists for.
 status: complete
 createdAt: '2026-12-25T19:32:50.344Z'
-updatedAt: '2026-12-26T02:21:56.980Z'
+updatedAt: '2026-12-26T03:12:08.671Z'

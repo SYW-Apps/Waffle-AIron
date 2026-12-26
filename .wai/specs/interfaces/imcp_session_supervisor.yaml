@@ -181,23 +181,23 @@ methods:
     description: >-
       End a process that serves its one session here, once its client went away (its stdin ended):
       process_adapter.settled waits for the CLI child runs in flight (its runAsync runs) and answers
-      whether any was in flight at the call; while the last answer was true, after one setImmediate
-      tick it asks settled again (a tool call delivered but not yet dispatched when stdin ended
-      starts its handler a few microtasks later, and any run it started is waited for too); the
-      first false answer, or the bound passing, ends the loop, and the whole loop stays within the
-      one bound. The process then exits with code 0. The EPIPE guard on stdout and stderr is
-      serveHere's, installed before anything opens. It closes no session and drains nothing: the
-      transport and the protocol library's state go with the process. Why that is safe: every spec
-      write runs synchronously under the tree lock (underTreeLock refuses a handler that answers a
-      promise, src/mcp/server.ts:2202-2220), and the stdin event fires on the one JS thread, so no
-      synchronous handler is mid-run when it fires; the only work that can be cut is an async CLI
-      child run through runAsync (sdd_lock's `wairon lock`, promote, checkpoint and reset), and any
-      other async handler in flight, such as sdd_await_review, is a read-only wait that is abandoned
-      safely. The one exception: an async sdd_validate_tree's validation thread writes the memo file
-      with a plain writeFileSync (src/core/validation-memo.ts:166), which an exit can tear;
-      harmless, since a malformed memo file reads as no entries (:133-147). The requests in flight
-      are not answered. Known limit: a signal during the wait ends the process (none is handled),
-      and a child run can then be orphaned.
+      whether any was in flight at the call. After the first settled, always wait one setImmediate
+      tick and ask settled again; repeat while the last answer was true; all within the one bound.
+      Always, because a tool call delivered but not yet dispatched when the hook fired has no run in
+      flight yet (its handler starts a few microtasks later), so the first answer can be false in
+      exactly the case the re-check exists for. The process then exits with code 0. The EPIPE guard
+      on stdout and stderr is serveHere's, installed before anything opens. It closes no session and
+      drains nothing: the transport and the protocol library's state go with the process. Why that
+      is safe: every spec write runs synchronously under the tree lock (underTreeLock refuses a
+      handler that answers a promise, src/mcp/server.ts:2202-2220), and the stdin event fires on the
+      one JS thread, so no synchronous handler is mid-run when it fires; the only work that can be
+      cut is an async CLI child run through runAsync (sdd_lock's `wairon lock`, promote, checkpoint
+      and reset), and any other async handler in flight, such as sdd_await_review, is a read-only
+      wait that is abandoned safely. The one exception: an async sdd_validate_tree's validation
+      thread writes the memo file with a plain writeFileSync (src/core/validation-memo.ts:166),
+      which an exit can tear; harmless, since a malformed memo file reads as no entries (:133-147).
+      The requests in flight are not answered. Known limit: a signal during the wait ends the
+      process (none is handled), and a child run can then be orphaned.
     signature: 'exitWhenSettled(bound: duration): async void'
     returns: async void
     params:
@@ -207,4 +207,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-12-25T19:31:40.294Z'
-updatedAt: '2026-12-26T02:21:52.782Z'
+updatedAt: '2026-12-26T03:12:14.528Z'

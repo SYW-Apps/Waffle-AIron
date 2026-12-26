@@ -3,17 +3,18 @@ name: MCP Session Supervisor
 description: >-
   Supervises the live MCP sessions of this process: opens a session Actor for each session it is
   handed (the one stdio session of `wairon mcp serve`, or each connection the shared wairon admits),
-  counts it live until its transport closes, and closes it then. In the shared process it is also
-  the process's lifetime and memory: it takes the endpoint, removes the deny-listed variables from
-  its environment, makes its run folder its working folder, sends stderr to the log of this start,
-  hands the validator its limits (two threads, ended when idle, each with its own heap limit of half
-  the heap limit the process actually runs under), listens and then writes the connection token,
-  proves itself to each relay and admits only relays that prove they know the token, releases what a
-  closed session opened (and no other session did) once its grace period ran out, and ends the
-  process after it has had no session for the idle period. A shared wairon that runs out of memory
-  ends; its relays see the connection drop and start a new one. Owns the live sessions (live
-  handles, no domain state), the token it issued, the log file of its start and its timers; holds no
-  persistence.
+  counts it live until its transport closes, and closes it then. In a process serving its one
+  session here, it ends the process once stdin has ended and the CLI child runs have settled
+  (exitWhenSettled). In the shared process it is also the process's lifetime and memory: it takes
+  the endpoint, removes the deny-listed variables from its environment, makes its run folder its
+  working folder, sends stderr to the log of this start, hands the validator its limits (two
+  threads, ended when idle, each with its own heap limit of half the heap limit the process actually
+  runs under), listens and then writes the connection token, proves itself to each relay and admits
+  only relays that prove they know the token, releases what a closed session opened (and no other
+  session did) once its grace period ran out, and ends the process after it has had no session for
+  the idle period. A shared wairon that runs out of memory ends; its relays see the connection drop
+  and start a new one. Owns the live sessions (live handles, no domain state), the token it issued,
+  the log file of its start and its timers; holds no persistence.
 subsystem: sdd_mcp
 componentType: Supervisor
 owns: []
@@ -40,4 +41,4 @@ settings:
       relay replays its session id) or reopens soon finds it warm; tests set a short one
 status: complete
 createdAt: '2026-12-25T19:30:58.098Z'
-updatedAt: '2026-12-26T01:55:07.243Z'
+updatedAt: '2026-12-26T03:12:18.961Z'

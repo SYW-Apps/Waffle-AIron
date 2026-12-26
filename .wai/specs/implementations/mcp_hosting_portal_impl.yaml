@@ -158,6 +158,14 @@ methods:
   - name: serveHere
     narrative:
       - stepNumber: 1
+        title: Supervision built first
+        description: >-
+          Build the session supervision first, handing it shared_endpoint_portal's router as
+          serveShared does (no listener runs here, so it goes unused): the stdin hook of step 2
+          targets it and can fire at once. Its constructor has no side effects: it opens, listens
+          and writes nothing
+        type: local
+      - stepNumber: 2
         title: Stdin hooked before anything opens
         description: >-
           At once, before anything opens: install the guard that ignores EPIPE on process.stdout and
@@ -179,50 +187,47 @@ methods:
         type: register
         targetComponent: mcp_session_supervisor
         targetMethod: exitWhenSettled
-      - stepNumber: 2
+      - stepNumber: 3
         description: Does the journal hold the initialization of a session that lost the shared wairon?
         type: branch
         condition: the journal holds an initialize request
-        onFalseStep: 5
-      - stepNumber: 3
+        onFalseStep: 6
+      - stepNumber: 4
         description: >-
-          Build the session supervision, handing it shared_endpoint_portal's router as serveShared
-          does (no listener runs here, so it goes unused), and resume the rest of the session on the
-          primed stdio transport, seeded with the journal's practice entries, its server built by
-          createMcpServer with the relay's build stamp as the options' buildStamp; resume connects
-          it after opening it
+          Resume the rest of the session on the supervision built in step 1, on the primed stdio
+          transport, seeded with the journal's practice entries, its server built by createMcpServer
+          with the relay's build stamp as the options' buildStamp; resume connects it after opening
+          it
         type: call
         targetComponent: mcp_session_supervisor
         targetMethod: resume
-      - stepNumber: 4
+      - stepNumber: 5
         description: >-
-          The session runs until stdin ends; the hook of step 1 then ends the process (exit 0) once
+          The session runs until stdin ends; the hook of step 2 then ends the process (exit 0) once
           the CLI child runs settled
         type: return
         outcome: serving
-      - stepNumber: 5
+      - stepNumber: 6
         label: today
         description: >-
           Serve it as before the shared wairon: connect a stdio transport (stdout is the JSON-RPC
           channel from here on)
         type: local
-      - stepNumber: 6
+      - stepNumber: 7
         description: >-
-          Build the session supervision, handing it shared_endpoint_portal's router as serveShared
-          does (no listener runs here, so it goes unused), and open the one session of this process
-          on it, its server built by createMcpServer with the relay's build stamp as the options'
-          buildStamp
+          Open the one session of this process on the supervision built in step 1, its server built
+          by createMcpServer with the relay's build stamp as the options' buildStamp
         type: call
         targetComponent: mcp_session_supervisor
         targetMethod: open
-      - stepNumber: 7
+      - stepNumber: 8
         description: 'Connect it at once: no admission comes first on stdio'
         type: call
         targetComponent: mcp_session_supervisor
         targetMethod: connect
-      - stepNumber: 8
+      - stepNumber: 9
         description: >-
-          The session runs until stdin ends; the hook of step 1 then ends the process (exit 0) once
+          The session runs until stdin ends; the hook of step 2 then ends the process (exit 0) once
           the CLI child runs settled
         type: return
         outcome: serving
@@ -250,4 +255,4 @@ lint:
           which is defined at :2167 and installs the resources handlers on the server it is handed.
 status: complete
 createdAt: '2026-10-06T19:01:08.253Z'
-updatedAt: '2026-12-26T02:11:24.995Z'
+updatedAt: '2026-12-26T03:11:10.131Z'
