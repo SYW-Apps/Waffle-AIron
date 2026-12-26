@@ -87,7 +87,15 @@ fields:
       is never a dangling reference and never refuses the deletion. On a dry run, the entries it
       would drop.
     optional: true
+  - name: notices
+    type: list<string>
+    description: >-
+      What the caller should know beside the findings: the aliases of the projects the deletion
+      brings references into that the rehearsal's copy does not carry, said once — references into
+      them are not judged in a rehearsal, sdd_validate_tree judges them. Absent when there is
+      nothing to say
+    optional: true
 methods: []
 sourcePath: src/core/authoring.ts
 createdAt: '2026-09-24T22:20:44.394Z'
-updatedAt: '2026-12-01T20:18:05.677Z'
+updatedAt: '2026-12-26T11:40:12.826Z'

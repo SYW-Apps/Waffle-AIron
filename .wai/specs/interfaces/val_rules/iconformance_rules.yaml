@@ -187,39 +187,48 @@ methods:
       literal typed as that port wires into it (a composition root's `threshold: { isBreach }`, read
       in a file that imports the run's files though no spec names it), or what the target forwards
       to by identity — whatever the receiver's spelling (a type-only or `export *` barrel, a port
-      declared in a shared module, a dependency bag typed inline); a claim it does not land keeps
-      the shape tier's answer, since the checker's landing on a declaration says what a receiver is
-      TYPED as, never where the call went instead. N:1 identity — a caller that IS the target — is
-      judged on the body, the same anchor in the same file, never on a shared name: a Portal method
-      forwarding to a same-named Orchestrator method elsewhere must make that call. Converse: a call
-      that resolves to a modelled method of ANOTHER component in the SAME file crosses a component
-      boundary while looking local, so the method must claim it — in a step or in `calls`
-      (UNDECLARED_COLOCATED_CALL) — judged on the proven tier alone, and a same-file private helper
-      is no modelled method and is never reported; a function forwarding by identity to a modelled
-      method written in another file IS that method, so what it calls is that method's subject. And
-      a call — or a reference the code takes as a value — that the TypeScript type checker resolves
-      into ANOTHER file, onto a write- or lifecycle-effect contract method of another component, or,
-      from a Portal method whose body is its own, onto a verb of an Orchestrator, Supervisor or
-      Actor whose effect is a write — declared (write, lifecycle or io), or, where its contract
-      declares none, read off the verb's own narrative transitively: a call step or declared call
-      reaching a method that changes state makes it a write, only reads or none a read, and a verb
-      that settles nothing (no narrative and no declared calls, a dispatch step, a target outside
-      this tree, a non-workflow method declaring no effect) is reported as an unnarrated call whose
-      effect is undeclared, never as a write (a Portal changes state only by dispatching to such a
-      verb, so its narrative is the list of those it may reach), that the method claims nowhere is a
-      mutation the design says the method never makes (UNDECLARED_WRITE_CALL): narrate it, declare
-      it in `calls`, or remove it — judged in the bodies the method's function reaches and in the
-      UNOWNED code they call (a function in a file no component realizes, or one that is none of its
-      file's components' modelled methods, read as if inlined at the call site, transitively to a
-      bounded depth, the finding naming the hops — but a member of the CLASS a workflow component
-      (Orchestrator, Supervisor, Actor) is realized by, one of the classes holding its modelled
-      methods, is that component's code even where its contract does not declare it, so the walk
-      stops there (it stops, too, at the entry another Portal names as its `router`, which is that
-      Portal's code and answers to that Portal's narrative, never to the caller's; that stop reports
-      nothing): a claim the function answers by calling such a member in place of the claimed method
-      is CALL_STEP_UNREALIZED naming the method the code calls instead, the shape a rename made in
-      the code alone leaves, and a Portal's call to one no missed claim names is an unnarrated call
-      to a method whose effect no narrative settles, never read through its body as the Portal's own
+      declared in a shared module, a dependency bag typed inline). One landing never realizes a
+      claim: one reached only through a member of the class that realizes ANOTHER modelled
+      component, of any stereotype, whose contract does not declare that member. The function calls
+      that component instead, so the claim is CALL_STEP_UNREALIZED, naming the member the code calls
+      and saying that its component's contract does not declare it — a claim on
+      `catalog_store.addDownloads` is not met by calling a `CatalogRegistry.addDownloads` that
+      catalog_registry's contract no longer declares, though that member calls the store. A module
+      function that belongs to no class is an unowned helper, still read through. A claim the
+      checker does not land keeps the shape tier's answer, since the checker's landing on a
+      declaration says what a receiver is TYPED as, never where the call went instead. N:1 identity
+      — a caller that IS the target — is judged on the body, the same anchor in the same file, never
+      on a shared name: a Portal method forwarding to a same-named Orchestrator method elsewhere
+      must make that call. Converse: a call that resolves to a modelled method of ANOTHER component
+      in the SAME file crosses a component boundary while looking local, so the method must claim it
+      — in a step or in `calls` (UNDECLARED_COLOCATED_CALL) — judged on the proven tier alone, and a
+      same-file private helper is no modelled method and is never reported; a function forwarding by
+      identity to a modelled method written in another file IS that method, so what it calls is that
+      method's subject. And a call — or a reference the code takes as a value — that the TypeScript
+      type checker resolves into ANOTHER file, onto a write- or lifecycle-effect contract method of
+      another component, or, from a Portal method whose body is its own, onto a verb of an
+      Orchestrator, Supervisor or Actor whose effect is a write — declared (write, lifecycle or io),
+      or, where its contract declares none, read off the verb's own narrative transitively: a call
+      step or declared call reaching a method that changes state makes it a write, only reads or
+      none a read, and a verb that settles nothing (no narrative and no declared calls, a dispatch
+      step, a target outside this tree, a non-workflow method declaring no effect) is reported as an
+      unnarrated call whose effect is undeclared, never as a write (a Portal changes state only by
+      dispatching to such a verb, so its narrative is the list of those it may reach), that the
+      method claims nowhere is a mutation the design says the method never makes
+      (UNDECLARED_WRITE_CALL): narrate it, declare it in `calls`, or remove it — judged in the
+      bodies the method's function reaches and in the UNOWNED code they call (a function in a file
+      no component realizes, or one that is none of its file's components' modelled methods, read as
+      if inlined at the call site, transitively to a bounded depth, the finding naming the hops —
+      but a member of the CLASS a workflow component (Orchestrator, Supervisor, Actor) is realized
+      by, one of the classes holding its modelled methods, is that component's code even where its
+      contract does not declare it, so the walk stops there, where on a component of any other
+      stereotype it reads on, since a write made past such a member is the caller's to narrate (it
+      stops, too, at the entry another Portal names as its `router`, which is that Portal's code and
+      answers to that Portal's narrative, never to the caller's; that stop reports nothing): a claim
+      the function answers by calling such a member in place of the claimed method is
+      CALL_STEP_UNREALIZED naming the method the code calls instead, the shape a rename made in the
+      code alone leaves, and a Portal's call to one no missed claim names is an unnarrated call to a
+      method whose effect no narrative settles, never read through its body as the Portal's own
       write), never for a Portal's call into a data component (PORTAL_WRITE_SHORTCUT_IN_CODE's
       subject), and only where a type checker was loaded. A call there the checker cannot follow, or
       a member read by name off such a receiver and taken as a value (`const f = (store as
@@ -307,7 +316,9 @@ methods:
         severity: warning
         summary: >-
           Narrative call step or declared call realized by no call that resolves to the target
-          method's own source file — the call is absent, or it lands in another module
+          method's own source file — the call is absent, it lands in another module, or the function
+          reaches the target only by calling a member of another component's class that the
+          component's contract does not declare
       - code: CALL_ORIGIN_UNRESOLVED
         severity: warning
         summary: >-
@@ -1724,22 +1735,24 @@ methods:
       unbound (two lazy loads disagree on it, or the file declares a function of that name). Which
       components are judged: a pure or read Orchestrator always (pure logic takes the value as a
       parameter, read logic depends on the port); a workflow Orchestrator or an Actor only when the
-      project has an Adapter whose variant is clock, and a time read's message then names that
-      Adapter. The files judged are those the component's implementations and their methods name,
-      unless the conformance dial is off, and a file also mapped to a non-logic component is exempt
-      (N:1 collapse, as hidden-state) — so src/server/instance.ts, a file of sdd_host's
-      instance-identity data components, is matched but not judged. A file mapped to several logic
-      components reports on a judged one: of the mapped components whose kind gets them judged (a
-      pure or read Orchestrator; a workflow Orchestrator or an Actor only when a clock-variant
-      Adapter exists), the one with the lowest id, on its implementation mapping the file, and the
-      fix follows that component's kind — never a component the rule would not judge. Judged
-      wherever the file's facts carry call sites; a file read without them is not judged. The
-      finding is carryable: it measures this project's code against its design. On wairon's own tree
-      the rule flags its own read and pure logic (src/server/auth.ts reads Date.now in sdd_host's
-      authentication, and some seven logic files construct `new Date()`): the implementation of this
-      rule measures those findings on the tree and carries each in the debt register
-      (sdd_carry_findings, kind owed, reason: wairon adopts a clock port later), so the rule lands
-      without the gate failing and without a port being designed in the same change.
+      project has an Adapter of its OWN whose variant is clock, and a time read's message then names
+      that Adapter — the clock port of another project in the family (a member's, a sibling's) is
+      that project's, so it never switches this on and is never named. The files judged are those
+      the component's implementations and their methods name, unless the conformance dial is off,
+      and a file also mapped to a non-logic component is exempt (N:1 collapse, as hidden-state) — so
+      src/server/instance.ts, a file of sdd_host's instance-identity data components, is matched but
+      not judged. A file mapped to several logic components reports on a judged one: of the mapped
+      components whose kind gets them judged (a pure or read Orchestrator; a workflow Orchestrator
+      or an Actor only when a clock-variant Adapter of this project's own exists), the one with the
+      lowest id, on its implementation mapping the file, and the fix follows that component's kind —
+      never a component the rule would not judge. Judged wherever the file's facts carry call sites;
+      a file read without them is not judged. The finding is carryable: it measures this project's
+      code against its design. On wairon's own tree the rule flags its own read and pure logic
+      (src/server/auth.ts reads Date.now in sdd_host's authentication, and some seven logic files
+      construct `new Date()`): the implementation of this rule measures those findings on the tree
+      and carries each in the debt register (sdd_carry_findings, kind owed, reason: wairon adopts a
+      clock port later), so the rule lands without the gate failing and without a port being
+      designed in the same change.
     signature: 'platformCalls(ctx: RuleContext): void'
     returns: void
     params:
@@ -1756,4 +1769,4 @@ methods:
           owns randomness or id generation for a random value or a new id
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-23T07:31:20.411Z'
+updatedAt: '2026-12-26T11:38:06.288Z'

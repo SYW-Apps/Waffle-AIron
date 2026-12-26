@@ -3,7 +3,13 @@ name: Authoring Orchestrator Interface
 description: >-
   The gated write workflows behind the authoring portal. A write that violates an intrinsic rule
   throws with the rule codes and nothing reaches disk; a write that changes nothing writes nothing
-  and reports that it did not.
+  and reports that it did not. A write rehearsed on a copy of the tree answers the findings it
+  brings, judged on what the copy carries: this project and its parts. Another project it references
+  (a member project, an external read live from its folder) is absent there, so an
+  EXTERNAL_CHECK_UNAVAILABLE for one is never among those findings: when the write brings references
+  into such projects, the answer says once, as a notice, that references into them — named by alias
+  — are not judged in a rehearsal and that sdd_validate_tree judges them, as it says of the code
+  findings no rehearsal can judge.
 component: authoring_orchestrator
 methods:
   - name: updateSpecGated
@@ -219,4 +225,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-09-18T21:12:15.156Z'
-updatedAt: '2026-12-08T18:02:57.824Z'
+updatedAt: '2026-12-26T11:40:41.857Z'

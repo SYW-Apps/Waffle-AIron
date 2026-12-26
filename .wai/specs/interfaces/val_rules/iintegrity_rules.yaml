@@ -491,17 +491,21 @@ methods:
       Rule signature-sources. Judges every signatureFrom the loader met, from ctx.signatureFacts
       (the loaded specs are already resolved). The value is read both ways, as a contract method and
       as a signature type: neither resolving — or only a type that is an entity or value-object — is
-      unresolved; both resolving is ambiguous, and the finding names both candidates and asks the
-      author to qualify the reference; a source that itself names a signatureFrom is a chain, which
-      is never followed (when that source's own source is a signature type, the finding names it as
-      the one to take directly); a method source in the method's own project whose component the
-      method's component does not name in dependsOn or owns, and is not an implementer of (an
-      implementer, abstract or concrete, may take a signature from a method of an abstraction it
-      implements, directly or through a chain, read through ctx.abstractionsOf) is off the design's
-      edges — another project's export (`alias::name.method`) is licensed by the declared relation
-      to that project, an external or a member alike; a stored method that names a source and also
-      states params or returns that differ from the source's restates it, and the source's are in
-      force. Every finding sits at the method.
+      unresolved, unless the source reaches another project whose producer this run could not read
+      (ctx.resolveCrossProject answers its alias unavailable or unpinned): that source is unjudged,
+      which EXTERNAL_CHECK_UNAVAILABLE or EXTERNAL_UNPINNED already says of the reference, and this
+      rule reports nothing for it; both resolving is ambiguous, and the finding names both
+      candidates and asks the author to qualify the reference; a source that itself names a
+      signatureFrom is a chain, which is never followed (when that source's own source is a
+      signature type, the finding names it as the one to take directly); a method source in the
+      method's own project whose component the method's component does not name in dependsOn or
+      owns, and is not an implementer of (an implementer, abstract or concrete, may take a signature
+      from a method of an abstraction it implements, directly or through a chain, read through
+      ctx.abstractionsOf) is off the design's edges — another project's export
+      (`alias::name.method`) is licensed by the declared relation to that project, an external or a
+      member alike; a stored method that names a source and also states params or returns that
+      differ from the source's restates it, and the source's are in force. Every finding sits at the
+      method.
     signature: 'signatureSources(ctx: RuleContext): void'
     returns: void
     params:
@@ -1283,4 +1287,4 @@ methods:
           holds, or one of its enum's values
 status: complete
 createdAt: '2026-09-14T06:05:51.190Z'
-updatedAt: '2026-12-23T07:19:57.374Z'
+updatedAt: '2026-12-26T11:40:36.502Z'

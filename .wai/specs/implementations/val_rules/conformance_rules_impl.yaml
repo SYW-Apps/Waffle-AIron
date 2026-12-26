@@ -1401,8 +1401,15 @@ methods:
           as a write the caller makes through that body; and a Portal's call to one no missed claim
           names is kept apart as an undeclared member, reported with the method's unnarrated writes
           (UNDECLARED_WRITE_CALL: a method of a workflow component's code its contract does not
-          declare, whose effect no narrative settles). reach stops, too, at the entry a Portal of
-          another component names as its `router` (implementation_spec.router: a function or a
+          declare, whose effect no narrative settles). The same class test on a component of any
+          OTHER stereotype (a data component, an Adapter, a Portal) does not stop the walk, since
+          the converse direction needs what such a member writes: its body is read on, and each
+          reached call found past it records the first such member it was reached through
+          (undeclared: the component and the member), which the forward direction alone reads (steps
+          13 and 14). A body reached first through such a member and again without one is read
+          again, so the visited set never hides a clean path. A module function in no class records
+          nothing: it stays an unowned helper, read through. reach stops, too, at the entry a Portal
+          of another component names as its `router` (implementation_spec.router: a function or a
           class's method in the Portal's own files, or in the module the router names); a router
           naming a module alone names no entry, so nothing stops the walk for it: whatever serves
           that Portal hands it its requests, so the entry is that Portal's code, what it calls is
@@ -1574,28 +1581,34 @@ methods:
           or a class realizing the port the call was typed by), or a (file, name) in
           targetForwards(target), since the checker resolves past a re-export to the module that
           wrote the function — whatever the receiver's spelling: a type-only or `export *` barrel, a
-          port declared in a shared module, a dependency bag typed inline. And a call landing in one
-          of the target's own files realizes it: continue with the next claim
+          port declared in a shared module, a dependency bag typed inline. A landing every path to
+          which passes an undeclared member of another component's class (step 2) does not realize
+          it: the function called that other component, and what the member goes on to call is that
+          component's call, not this claim's. And a call landing in one of the target's own files
+          realizes it: continue with the next claim
         type: branch
         condition: >-
           the claim is unrealized: target.files is empty and matching is empty, or target.files is
-          non-empty, no call of forwardReach lands on the target, and reached meets none of
-          target.files
+          non-empty, no call of forwardReach lands on the target except through an undeclared member
+          of another component's class, and reached meets none of target.files
         onFalseStep: 8
       - stepNumber: 14
         label: appendMissed
         description: >-
           Append to missed: the claim's stepNumber when it has one, its target (component.method),
-          the accepted names and the miss — absent when matching is empty, unresolved when landed is
-          empty, carrying the distinct SHAPES the matching sites were written in, which is what an
-          unresolved answer is about, else elsewhere carrying the files it did land in. A claim the
-          type checker did not land on its target keeps this answer: the checker's landing on a
-          declaration says what a receiver is TYPED as (a type literal, an interface no class
-          realizes), never where the call went instead, so it accuses nothing. An unresolved miss
-          whose target component has no code yet — code.holdsAny over every file its implementations
-          name is false, the normal state after the first component of a service is implemented from
-          its brief through a port to a collaborator still planned — is appended to plannedClaims
-          instead: planned, not unresolved
+          the accepted names and the miss — first of all, when forwardReach lands on the target but
+          only through an undeclared member of another component's class (step 2), that member with
+          its component: the checker followed the call, so it is never unresolved and never planned;
+          otherwise absent when matching is empty, unresolved when landed is empty, carrying the
+          distinct SHAPES the matching sites were written in, which is what an unresolved answer is
+          about, else elsewhere carrying the files it did land in. A claim the type checker did not
+          land on its target keeps this answer: the checker's landing on a declaration says what a
+          receiver is TYPED as (a type literal, an interface no class realizes), never where the
+          call went instead, so it accuses nothing. An unresolved miss whose target component has no
+          code yet — code.holdsAny over every file its implementations name is false, the normal
+          state after the first component of a service is implemented from its brief through a port
+          to a collaborator still planned — is appended to plannedClaims instead: planned, not
+          unresolved
         type: local
       - stepNumber: 15
         label: unrealizedReport
@@ -1603,11 +1616,14 @@ methods:
           When missed holds an entry whose miss is NOT unresolved, report CALL_STEP_UNREALIZED
           (warning; spec impl.id; draft context the entry's draftContext), one finding per method
           listing each such claim with its target, the names looked for and the files it landed in
-          instead, plus the function fnSymbol and file: callees are closed over the named helpers
-          the function calls and resolved through this file's import bindings, order and arguments
-          unchecked. A claim reads as "step 3" or as "declared call" and is carried as a unit the
-          same way — stepNumber:target for a step, target alone for a declaration, which is the
-          `calls` entry verbatim. Only what RESOLVED may accuse, so an unresolved miss is never
+          instead — or, for a claim reached only through an undeclared member of another component's
+          class, the member the code calls instead, saying that its component's contract does not
+          declare it (`CatalogRegistry.addDownloads` of catalog_registry, whose contract does not
+          declare it) — plus the function fnSymbol and file: callees are closed over the named
+          helpers the function calls and resolved through this file's import bindings, order and
+          arguments unchecked. A claim reads as "step 3" or as "declared call" and is carried as a
+          unit the same way — stepNumber:target for a step, target alone for a declaration, which is
+          the `calls` entry verbatim. Only what RESOLVED may accuse, so an unresolved miss is never
           counted here
         type: local
       - stepNumber: 16
@@ -3115,8 +3131,11 @@ methods:
         type: local
       - stepNumber: 2
         description: >-
-          Find the clock ports: clockPorts = the components whose componentType is Adapter and whose
-          variant is clock
+          Find this project's own clock ports: clockPorts = the components whose componentType is
+          Adapter and whose variant is clock, leaving out each one in a chained subproject
+          (ctx.isInChainedSubproject on its subsystem, the test step 3 applies): a member's or a
+          family sibling's clock port is that project's, so it neither switches the judging on here
+          nor is ever named in a fix
         type: local
       - stepNumber: 3
         label: mapFiles
@@ -3223,4 +3242,4 @@ lint:
           RuleContext, so released with it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-23T07:31:17.492Z'
+updatedAt: '2026-12-26T11:36:59.203Z'

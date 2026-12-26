@@ -90,10 +90,11 @@ methods:
   - name: approvedRevision
     description: >-
       The bound project's tree as it stood at a revision, materialized read-only in the fetch cache:
-      the named ref (a branch, tag or commit), else the commit that last recorded its approval (the
-      last commit to change .wai/lock.json). Throws naming why when the project is in no git work
-      tree, the ref names no commit, or no approval was ever committed. No network: the repository
-      is the local one.
+      the named ref (a branch, tag or commit), else the commit the approval on its last committed
+      record came in with (lock_store.approvalCommit: never a later commit that only restamped the
+      record, as `wairon upgrade` does). Throws naming why when the project is in no git work tree,
+      the ref names no commit, or no approval was ever committed. No network: the repository is the
+      local one.
     signature: 'approvedRevision(against?: string): approved_revision'
     returns: approved_revision
     params:
@@ -107,13 +108,14 @@ methods:
       Each live member of the bound project (a contained member or a `../` sibling declared under
       `members`, read where it is stored and never pinned) with its root, the bound project's usage
       of it by public name (spec_loader.exportUsage), and its tree at its own last committed
-      approval, materialized read-only in the fetch cache. A path external (`../x` declared under
-      `externals`) is not a member: it is read live as a node of the scan and judged for validity
-      only, so it never appears here and never has a revision. The bound project's lock records no
-      member, so the member's own `.wai/lock.json` history is the only source. With `asOf`, the
-      member's last approval committed at or before that moment. A member in no git work tree, or
-      whose approval no commit holds, comes back with no revision. Never on a hosted request
-      (answers none). No network.
+      approval — the commit that approval came in with, as approvedRevision reads the bound
+      project's own — materialized read-only in the fetch cache. A path external (`../x` declared
+      under `externals`) is not a member: it is read live as a node of the scan and judged for
+      validity only, so it never appears here and never has a revision. The bound project's lock
+      records no member, so the member's own `.wai/lock.json` history is the only source. With
+      `asOf`, the member's last approval committed at or before that moment. A member in no git work
+      tree, or whose approval no commit holds, comes back with no revision. Never on a hosted
+      request (answers none). No network.
     signature: 'memberRevisions(asOf?: datetime): list<member_revision>'
     returns: list<member_revision>
     params:
@@ -231,4 +233,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-09-26T17:43:52.033Z'
-updatedAt: '2026-12-19T21:55:14.156Z'
+updatedAt: '2026-12-26T11:44:02.083Z'

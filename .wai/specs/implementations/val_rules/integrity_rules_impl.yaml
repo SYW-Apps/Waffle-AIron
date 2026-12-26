@@ -1214,7 +1214,7 @@ methods:
         type: loop
         loopKind: forEach
         over: ctx.signatureFacts.sources, in scope
-        endStep: 14
+        endStep: 15
       - stepNumber: 2
         description: Dispatch on what resolving the source found
         type: switch
@@ -1223,13 +1223,27 @@ methods:
           - value: unresolved
             step: 3
           - value: chained
-            step: 7
+            step: 8
           - value: restated
-            step: 9
+            step: 10
           - value: ambiguous
-            step: 5
-        defaultStep: 12
+            step: 6
+        defaultStep: 13
       - stepNumber: 3
+        label: unread-producer
+        description: >-
+          Was the source judged at all? A source into another project (`alias::name.method`,
+          `alias::type`) whose producer this run could not read is not unresolved, it is unjudged,
+          and EXTERNAL_CHECK_UNAVAILABLE or EXTERNAL_UNPINNED already says so for the same
+          reference. The run's own resolution decides it: ctx.resolveCrossProject for this contract,
+          asked as the scan recorded the reference — at `signatureFrom` with the source up to its
+          method, or at `type` with the whole source when it names no method
+        type: branch
+        condition: >-
+          the reference's resolution is neither unavailable nor unpinned (none is recorded for a
+          source inside this project)
+        onFalseStep: 15
+      - stepNumber: 4
         label: unresolved
         description: >-
           Report SIGNATURE_SOURCE_UNRESOLVED at the method, naming what the source matched if
@@ -1238,32 +1252,32 @@ methods:
           from the pin, else a contained member's live table), so the fix reads "follow the rename";
           the message names an exported contract's method among the valid sources
         type: local
-      - stepNumber: 4
+      - stepNumber: 5
         description: Done with this fact
         type: jump
-        toStep: 14
-      - stepNumber: 5
+        toStep: 15
+      - stepNumber: 6
         label: ambiguous
         description: >-
           Report SIGNATURE_SOURCE_AMBIGUOUS at the method, naming both candidates — the contract
           method and the signature type the value resolves to — and telling the author to qualify
           the reference so only one reading matches
         type: local
-      - stepNumber: 6
+      - stepNumber: 7
         description: Done with this fact
         type: jump
-        toStep: 14
-      - stepNumber: 7
+        toStep: 15
+      - stepNumber: 8
         label: chained
         description: >-
           Report SIGNATURE_SOURCE_CHAINED at the method, naming the source's own source and, when
           that is a signature type, suggesting it be named directly
         type: local
-      - stepNumber: 8
+      - stepNumber: 9
         description: Done with this fact
         type: jump
-        toStep: 14
-      - stepNumber: 9
+        toStep: 15
+      - stepNumber: 10
         label: restated
         description: >-
           Does the restatement differ from the source? An equal one is only redundant, left to the
@@ -1271,15 +1285,15 @@ methods:
           right after every restated one, never here, so it is reported once
         type: branch
         condition: fact.differs
-        onFalseStep: 14
-      - stepNumber: 10
+        onFalseStep: 15
+      - stepNumber: 11
         description: Report SIGNATURE_SOURCE_RESTATED at the method, naming what differs
         type: local
-      - stepNumber: 11
+      - stepNumber: 12
         description: Done with this fact
         type: jump
-        toStep: 14
-      - stepNumber: 12
+        toStep: 15
+      - stepNumber: 13
         label: edge
         description: Is a method source off the design's edges?
         type: branch
@@ -1294,13 +1308,13 @@ methods:
           edge: one reference, one verdict, whichever relation names it. (An extension point a
           consumer implements is the clearest case: the producer calls the implementer, so a
           dependsOn on the producer's component would claim a call in the wrong direction.)
-        onFalseStep: 14
-      - stepNumber: 13
+        onFalseStep: 15
+      - stepNumber: 14
         description: >-
           Report SIGNATURE_SOURCE_OFF_EDGE at the method, naming the target's component and the edge
           that would license it: a dependsOn or owns, or implementing it
         type: local
-      - stepNumber: 14
+      - stepNumber: 15
         label: next
         description: Move on to the next fact
         type: local
@@ -2594,4 +2608,4 @@ methods:
     exportedVia: settingTypesRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-23T07:19:59.635Z'
+updatedAt: '2026-12-26T11:40:31.839Z'

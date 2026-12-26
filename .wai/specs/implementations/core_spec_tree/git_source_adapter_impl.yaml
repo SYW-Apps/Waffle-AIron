@@ -52,11 +52,11 @@ methods:
   - name: lastCommitOf
     narrative: []
     intent: >-
-      Run `git log -1 --format=%H%x20%P [--until=<until>] -- <pathspec>` in the directory, never
-      prompting for credentials. Answer the commit, or none when it prints nothing or git fails (no
-      work tree, no git), and none too when the commit has no parent and `git rev-parse
-      --is-shallow-repository` answers true: that commit is the shallow clone's cut, not the file's
-      last change.
+      Run `git log -1 --format=%H%x20%P [--until=<until>] [-S<changedText>] -- <pathspec>` in the
+      directory, never prompting for credentials (-S reads the text literally, never as a pattern).
+      Answer the commit, or none when it prints nothing or git fails (no work tree, no git), and
+      none too when the commit has no parent and `git rev-parse --is-shallow-repository` answers
+      true: that commit is the shallow clone's cut, not the file's last change.
     calls:
       - git_head_adapter.readHistoryState
       - process_adapter.run
@@ -184,4 +184,4 @@ methods:
         outcome: the folder
 status: complete
 createdAt: '2026-10-02T20:19:38.761Z'
-updatedAt: '2026-12-24T19:42:13.667Z'
+updatedAt: '2026-12-26T11:43:16.553Z'

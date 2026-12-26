@@ -1,6 +1,8 @@
 id: ilock_store
 name: Lock Store Interface
-description: Contract for reading and writing a project's commit-scoped lock record (.wai/lock.json).
+description: >-
+  Contract for reading and writing a project's commit-scoped lock record (.wai/lock.json), and for
+  naming the commit its approval came in with.
 component: lock_store
 methods:
   - name: read
@@ -34,6 +36,32 @@ methods:
     guarantees:
       - idempotent
     effect: read
+  - name: approvalCommit
+    description: >-
+      The commit that brought in the approval the newest committed lock record of the project at a
+      root holds: the oldest commit in the unbroken run of .wai/lock.json versions, newest first,
+      that carry the same lockedAt. `wairon upgrade` rewrites the record and keeps its lockedAt, so
+      its commit is never taken for the approval; a new lock writes a new lockedAt and starts a new
+      run. With `until`, the newest record committed at or before that moment. Answers the lockedAt
+      with the commit, so a caller holding a record that is not committed yet sees that the commit
+      is another approval's, and whether the record there already carries an `upgraded` stamp. The
+      committed records are read raw, whatever their format, since a run may begin under an earlier
+      wairon major. None when no commit holds a record, the root is in no work tree, git is not
+      installed, or the run reaches where a shallow clone's history is cut. The one answer for every
+      reader that asks which commit an approval came in with. No network.
+    signature: 'approvalCommit(root: string, until?: datetime): approval_commit?'
+    returns: approval_commit?
+    params:
+      - name: root
+        type: string
+        description: The project root whose committed record to read
+      - name: until
+        type: datetime
+        description: Only records committed at or before this moment count
+        optional: true
+    guarantees:
+      - idempotent
+    effect: read
 status: complete
 createdAt: '2026-07-04T12:48:43.336Z'
-updatedAt: '2026-11-19T20:30:25.307Z'
+updatedAt: '2026-12-26T11:43:19.821Z'

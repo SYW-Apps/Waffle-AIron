@@ -1880,8 +1880,10 @@ methods:
           method whose written steps are now binding — its steps are the whole list of what it
           calls, for its author to confirm or delete. Before the gate below, so the findings it
           reads are the retired tree's. A mechanical spec repair like the ones above — one project,
-          idempotent, outside the family transaction; it re-opens the approval of every
-          implementation it rewrites and the human re-locks
+          idempotent, outside the family transaction. Removing `detail` re-opens no approval, since
+          the approved digest reads only the keys the schema knows; a moved designDepth is a design
+          change, so only when a subsystem moved does the text say that its approval re-opens and
+          the human re-locks
         type: call
         targetComponent: cli_core_adapter
         targetMethod: retireNarrativeDetail
@@ -5733,4 +5735,4 @@ lint:
           repair plans, generated files, skills, lock, packs, baselines, plugins, MCP)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-25T09:53:15.900Z'
+updatedAt: '2026-12-26T11:41:45.070Z'

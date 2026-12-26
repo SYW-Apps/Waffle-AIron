@@ -40,10 +40,13 @@ methods:
       removed one carrying the same digest are one spec whose storage moved with its content
       unchanged (a part's folder relocating it), named in `moved` and counted among the untouched.
       Which moved AND changed, paired by kind and id from the approved view kept here or the lock
-      commit's copy. Which changed specs no one edited (their file is the lock commit's copy byte
-      for byte, so only this build's reading moved their digest), and, when the lock commit cannot
-      be read here, why (historyGap). Null when the project has no record at all — never approved is
-      not the same as approved and drifted.
+      commit's copy: the lock commit is the one that brought in the approval
+      (lock_store.approvalCommit), never a later one that only restamped the record, as `wairon
+      upgrade` does. Which changed specs no one edited (their file is the lock commit's copy byte
+      for byte, so only this build's reading moved their digest) — none is claimed when that commit
+      already holds the upgraded record, or is another approval's than the record on disk. And, when
+      the lock commit cannot be read here, why (historyGap). Null when the project has no record at
+      all — never approved is not the same as approved and drifted.
     signature: 'diffAgainstApproval(root?: string): ApprovalDiff?'
     returns: ApprovalDiff?
     params:
@@ -127,12 +130,12 @@ methods:
       with names and step numbers as sdd_update_spec reports a write's changes (lists matched by
       identity, a narrative by step), each before and after value carried whole so the reviewer
       reads the complete old and new text. The approved view is the one this checkout keeps, else
-      the spec's file as the commit that last wrote .wai/lock.json holds it, accepted only when its
-      design digest equals the approved one (then kept here too), so a reviewer in another clone
-      sees field changes as well. A changed spec whose approved view is found neither way (moved
-      since, git missing, the lock never committed) is absent, so its caller shows that spec's
-      change at spec level only. Added and removed specs are absent too: the whole spec is the
-      change.
+      the spec's file as the commit the approval came in with holds it (lock_store.approvalCommit),
+      accepted only when its design digest equals the approved one (then kept here too), so a
+      reviewer in another clone sees field changes as well. A changed spec whose approved view is
+      found neither way (moved since, git missing, the lock never committed) is absent, so its
+      caller shows that spec's change at spec level only. Added and removed specs are absent too:
+      the whole spec is the change.
     signature: 'fieldChanges(approved: map<string, string>, root?: string): map<string, list<SpecChange>>'
     returns: map<string, list<SpecChange>>
     params:
@@ -200,4 +203,4 @@ methods:
     effect: none
 status: complete
 createdAt: '2026-09-20T15:19:05.602Z'
-updatedAt: '2026-12-18T10:37:53.903Z'
+updatedAt: '2026-12-26T11:43:49.676Z'
