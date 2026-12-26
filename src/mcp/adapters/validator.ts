@@ -25,3 +25,6 @@ export { computeApprovalId } from '../../core/validation.js';
 export { stageVersions } from '../../core/validation.js';
 // stageProducerVersions: the version each staged external's producer holds at its stage now, which the externals tools hand to the pin and the status.
 export { stageProducerVersions } from '../../core/validation.js';
+// releaseRoot, limitValidation: the shared wairon gives back the validator's memory of released roots, and
+// sets how its validation threads run (validator_portal).
+export { releaseRoot, limitValidation } from '../../core/validation.js';

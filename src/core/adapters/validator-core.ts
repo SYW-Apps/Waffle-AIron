@@ -34,6 +34,8 @@ export {
   scanAllSpecs,
   // What the last scan read: the validation memo fingerprints it.
   scanInputs,
+  // The workspaces and kept parses a validation thread holds only for a closed session.
+  releaseSession,
   loadProjectVariants,
   // The catalogue of external systems per project, which the rule context answers catalogueOf from.
   readCatalogue,

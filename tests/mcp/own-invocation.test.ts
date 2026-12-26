@@ -29,9 +29,9 @@ describe('the server calling its own CLI', () => {
     expect(own.env?.PATH ?? own.env?.Path).toBe(process.env.PATH ?? process.env.Path);
   });
 
-  it('hands the invocation\'s environment to the runner', () => {
+  it('hands the invocation\'s environment to the runner', async () => {
     const seen: Array<{ command: string; args: readonly string[]; env?: NodeJS.ProcessEnv }> = [];
-    runAgentLock('claude', 's-1', {
+    await runAgentLock('claude', 's-1', {
       root: process.cwd(),
       invocation: { command: 'wairon', args: [], env: { PKG_EXECPATH: '' } },
       run: (command, args, _cwd, env) => {

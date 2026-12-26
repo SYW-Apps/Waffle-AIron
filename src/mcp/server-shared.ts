@@ -5,6 +5,7 @@
 import * as crypto from 'crypto';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { computeApprovalId } from './adapters/validator.js';
+import { getRequestSessionId } from '../utils/fs.js';
 
 export const SKILL_RESOURCE_MIME = 'text/markdown';
 
@@ -17,6 +18,15 @@ export interface ToolExtra {
 
 /** The id of this server process's session: made once, sent with every agent review and lock so a review shows which session recorded it. */
 export const SERVER_SESSION_ID = crypto.randomUUID();
+
+/**
+ * The id of the session a call runs in: the session's own, from its scope (minted by its
+ * `wairon mcp serve` and kept across a restart of the shared wairon), else this process's
+ * (a server no session opened: the hosted per-request server, an in-process test).
+ */
+export function currentSessionId(): string {
+  return getRequestSessionId() ?? SERVER_SESSION_ID;
+}
 
 /** A result carrying both channels: the sentence, and the same outcome as data. */
 export function structured(content: string, data: object): CallToolResult {

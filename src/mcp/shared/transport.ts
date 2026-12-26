@@ -1,0 +1,126 @@
+// ---------------------------------------------------------------------------
+// The newline-delimited JSON-RPC transport the shared wairon's sessions run on:
+// one framing for this process's stdio and for one connection to the shared
+// endpoint, as the MCP stdio transport frames it (one JSON message per line,
+// a trailing \r dropped). A primed transport first delivers a lost session's
+// initialize request, initialized notification and pending client bytes, and
+// holds back only the server's answer to that initialize when the client
+// already had one. It fires onclose when its input ends. No spec names this
+// file: it is the transport the session supervision and the shared server
+// adapter's resumeHere hand to a session (mcp_transport), and it imports nothing
+// of the protocol library at run time, so the relay's bundle stays small.
+// ---------------------------------------------------------------------------
+
+import type { Readable, Writable } from 'stream';
+import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
+import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
+
+/** What a resumed session's transport delivers before any new frame of its input. */
+export interface TransportPrime {
+  /** Whole frames (without their newline) delivered to the server first, in order. */
+  frames: Buffer[];
+  /** The bytes of an incomplete client frame, read before any new input. */
+  pending: Buffer;
+  /** The JSON text of the replayed initialize's id, when the client already had its answer: that answer is swallowed. */
+  swallowAnswerTo: string | null;
+}
+
+/** A transport over a readable and a writable stream, one JSON-RPC message per line. */
+export class FramedTransport implements Transport {
+  onmessage?: (message: JSONRPCMessage) => void;
+  onclose?: () => void;
+  onerror?: (error: Error) => void;
+
+  private buffer: Buffer = Buffer.alloc(0);
+  private started = false;
+  private closed = false;
+  private swallowAnswerTo: string | null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private readonly listeners: Array<[string, (...args: any[]) => void]> = [];
+
+  constructor(
+    private readonly input: Readable,
+    private readonly output: Writable,
+    private readonly prime: TransportPrime | null = null,
+    private readonly endOnClose = false,
+  ) {
+    this.swallowAnswerTo = prime?.swallowAnswerTo ?? null;
+  }
+
+  async start(): Promise<void> {
+    if (this.started) throw new Error('the transport is already started');
+    this.started = true;
+    if (this.prime) {
+      for (const frame of this.prime.frames) this.deliver(frame.toString('utf8'));
+      this.buffer = Buffer.from(this.prime.pending);
+    }
+    this.listen('data', (chunk: Buffer | string) => this.received(chunk));
+    this.listen('end', () => { void this.close(); });
+    this.listen('close', () => { void this.close(); });
+    this.listen('error', (e: Error) => this.onerror?.(e));
+    this.input.resume();
+  }
+
+  /** Write one frame (any JSON value) on the output, resolving once it is flushed to the stream. */
+  writeFrame(value: unknown): Promise<void> {
+    return new Promise((resolve) => {
+      if (this.closed) { resolve(); return; }
+      if (this.output.write(`${JSON.stringify(value)}\n`)) resolve();
+      else this.output.once('drain', () => resolve());
+    });
+  }
+
+  async send(message: JSONRPCMessage): Promise<void> {
+    if (this.swallowed(message)) return;
+    await this.writeFrame(message);
+  }
+
+  async close(): Promise<void> {
+    if (this.closed) return;
+    this.closed = true;
+    for (const [event, listener] of this.listeners) this.input.off(event, listener);
+    this.listeners.length = 0;
+    if (this.input.listenerCount('data') === 0) this.input.pause();
+    if (this.endOnClose) (this.output as Writable & { destroySoon?: () => void }).end();
+    this.buffer = Buffer.alloc(0);
+    this.onclose?.();
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private listen(event: string, listener: (...args: any[]) => void): void {
+    this.input.on(event, listener);
+    this.listeners.push([event, listener]);
+  }
+
+  private received(chunk: Buffer | string): void {
+    this.buffer = Buffer.concat([this.buffer, typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk]);
+    for (;;) {
+      const end = this.buffer.indexOf(10);
+      if (end < 0) return;
+      const line = this.buffer.toString('utf8', 0, end).replace(/\r$/, '');
+      this.buffer = this.buffer.subarray(end + 1);
+      this.deliver(line);
+    }
+  }
+
+  private deliver(line: string): void {
+    if (line.trim() === '') return;
+    let message: JSONRPCMessage;
+    try {
+      message = JSON.parse(line) as JSONRPCMessage;
+    } catch (e) {
+      this.onerror?.(e instanceof Error ? e : new Error(String(e)));
+      return;
+    }
+    this.onmessage?.(message);
+  }
+
+  /** Whether this is the server's answer to the replayed initialize the client already had: held back, once. */
+  private swallowed(message: JSONRPCMessage): boolean {
+    if (this.swallowAnswerTo === null) return false;
+    const m = message as { id?: unknown; method?: unknown };
+    if (m.method !== undefined || m.id === undefined || JSON.stringify(m.id) !== this.swallowAnswerTo) return false;
+    this.swallowAnswerTo = null;
+    return true;
+  }
+}

@@ -1,4 +1,4 @@
-import { execFileSync, execSync, spawn } from 'child_process';
+import { execFile, execFileSync, execSync, spawn } from 'child_process';
 import type { StdioOptions } from 'child_process';
 import { markUntraceable } from './files.js';
 
@@ -58,6 +58,67 @@ export function runBytes(command: string, args: readonly string[], options: RunO
 /** Run a command line through the shell and answer its standard output as UTF-8 text. Throws as execSync does. */
 export function runShell(commandLine: string, options: RunOptions = {}): string {
   return execSync(commandLine, { ...childOptions(options), encoding: 'utf8' });
+}
+
+/**
+ * Run a program with arguments without blocking this process (execFile, no shell) and resolve with its
+ * standard output as UTF-8 text: what run answers, with run's options and output limit. Rejects as run
+ * throws: a non-zero exit (the error carrying stdout and stderr), a timeout, a missing program, output
+ * past the limit. Only cwd, env, timeout and windowsHide are passed on: stdout and stderr are always
+ * piped (an 'inherit' stdio is not supported), and stdin is ended at once unless `input` is given, which
+ * is written to it before it is ended.
+ */
+export function runAsync(command: string, args: readonly string[], options: RunOptions = {}): Promise<string> {
+  const { input, cwd, env, timeout, windowsHide } = childOptions(options);
+  return new Promise((resolve, reject) => {
+    const child = execFile(command, args, { cwd, env, timeout, windowsHide, maxBuffer: OUTPUT_LIMIT, encoding: 'utf8' }, (error, stdout, stderr) => {
+      if (error) {
+        reject(Object.assign(error, { stdout, stderr }));
+        return;
+      }
+      resolve(stdout);
+    });
+    // Standard output and error are always piped (an 'inherit' stdio is not supported). Standard input
+    // is written and ended when input is given, else ended at once: stdio 'ignore', a stdio array whose
+    // first entry is 'ignore', and a piped stdin with no input all leave the program no input to wait on.
+    child.stdin?.on('error', () => { /* the program ended before reading its input */ });
+    if (input !== undefined) child.stdin?.end(input, 'utf8');
+    else child.stdin?.end();
+  });
+}
+
+/** A program startDetached started and left running (detached_child). */
+export interface DetachedChild {
+  /** The child's process id. */
+  pid: number;
+  /** Its exit code once it exited while the caller listens; null while it runs (a signal's end is -1). */
+  exitCode: number | null;
+}
+
+/**
+ * Start a program detached (its own process group, its streams ignored, no window) with exactly the
+ * environment and working folder given — process.env is neither passed nor changed — and unref it.
+ * Resolves on its spawn with a handle on which its exit code is noted when it exits; rejects with the
+ * reason when it cannot be started.
+ */
+export function startDetached(command: string, args: readonly string[], env: Record<string, string>, cwd: string): Promise<DetachedChild> {
+  return new Promise((resolve, reject) => {
+    let child;
+    try {
+      child = spawn(command, args, { detached: true, stdio: 'ignore', windowsHide: true, env, cwd });
+    } catch (e) {
+      reject(e instanceof Error ? e : new Error(String(e)));
+      return;
+    }
+    const handle: DetachedChild = { pid: child.pid ?? -1, exitCode: null };
+    child.once('error', (e) => reject(e));
+    child.once('exit', (code) => { handle.exitCode = code ?? -1; });
+    child.once('spawn', () => {
+      handle.pid = child.pid ?? handle.pid;
+      child.unref();
+      resolve(handle);
+    });
+  });
 }
 
 /** Start a program detached with its streams ignored and answer once it is running, or why it could not start (the program is not there): null when started, else the error's message. */

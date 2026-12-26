@@ -36,16 +36,16 @@ function failureOutput(e: unknown): string {
 }
 
 /** Run the CLI at the bound root, unattended, no shell; a refusal answers succeeded false with what it printed. */
-function runCli(args: string[], options: { root?: string; invocation?: Invocation; run?: LockRunner }): { succeeded: boolean; output: string } {
+async function runCli(args: string[], options: { root?: string; invocation?: Invocation; run?: LockRunner }): Promise<{ succeeded: boolean; output: string }> {
   const root = options.root ?? getProjectRoot();
   const invocation = options.invocation ?? ownInvocation();
   const full = [...invocation.args, ...args];
   try {
-    const output = options.run
+    const output = await (options.run
       ? options.run(invocation.command, full, root, invocation.env)
-      : processes.run(invocation.command, full, {
+      : processes.runAsync(invocation.command, full, {
         cwd: root, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 10 * 60 * 1000, ...(invocation.env ? { env: invocation.env } : {}),
-      });
+      }));
     return { succeeded: true, output: stripAnsi(output).trim() };
   } catch (e) {
     return { succeeded: false, output: stripAnsi(failureOutput(e)).trim() };
@@ -75,7 +75,7 @@ export async function checkpoint(
     : action === 'list'
       ? ['checkpoint', 'list']
       : ['checkpoint', 'remove', '--via', client, '--', name!];
-  const ran = runCli(args, options);
+  const ran = await runCli(args, options);
   // Step 4: whether it exited zero, whether it wrote, and what it printed.
   const wrote = ran.succeeded && (action === 'take' ? TOOK.test(ran.output) : action === 'remove' ? REMOVED.test(ran.output) : false);
   return { succeeded: ran.succeeded, wrote, output: ran.output };
@@ -94,7 +94,7 @@ export async function resetDev(
   options: { root?: string; invocation?: Invocation; run?: LockRunner } = {},
 ): Promise<AgentHistoryResult> {
   // Step 1: the CLI's own `wairon reset <source>`, with this client as --via.
-  const ran = runCli([
+  const ran = await runCli([
     'reset',
     ...(discard === true ? ['--discard'] : []),
     ...(dryRun === true ? ['--dry-run'] : []),
