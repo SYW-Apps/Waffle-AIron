@@ -4121,16 +4121,18 @@ function carriedFoldersOf(directory: string, catalogue: string | undefined): Car
  * Which paths of one carried folder are copied. A link is followed, but for one
  * inside a specs folder (the spec scan follows none there), one that leads to a
  * folder it lies in, however far above, or to one already being copied on the
- * way to it, and one whose target is gone.
+ * way to it, and one whose target is gone. `wanted` are the specs folders and
+ * the bound project's catalogue folder: one inside a skipped entry of the .wai
+ * is carried after all.
  */
-function rehearsalFilter(folder: CarriedFolder, specsFolders: string[]): (source: string) => boolean {
+function rehearsalFilter(folder: CarriedFolder, specsFolders: string[], wanted: string[] = specsFolders): (source: string) => boolean {
   return (source) => {
     const below = path.relative(folder.from, source);
     if (below === '') return true;
     if (folder.wai) {
       const entry = below.split(path.sep)[0];
-      // Carried after all when a configured specs folder lies in it.
-      if (skippedInWai(entry) && !specsFolders.some((s) => isWithinDir(path.join(folder.from, entry), s))) return false;
+      // Carried after all when a configured specs or catalogue folder lies in it.
+      if (skippedInWai(entry) && !wanted.some((s) => isWithinDir(path.join(folder.from, entry), s))) return false;
     }
     if (!ioFiles.lstat(source).isSymbolicLink()) return true;
     if (specsFolders.some((s) => s !== source && isWithinDir(s, source))) return false;
@@ -4149,8 +4151,11 @@ function rehearsalFilter(folder: CarriedFolder, specsFolders: string[]): (source
   };
 }
 
-/** The values of a configuration document that name a folder: the specs path and each member's and external's source. */
-function configuredPaths(document: YAML.Document): YAML.Scalar[] {
+/**
+ * The values of a configuration document that name a folder: the specs path, the
+ * bound project's catalogue path and each member's and external's source.
+ */
+function configuredPaths(document: YAML.Document, bound: boolean): YAML.Scalar[] {
   const found: YAML.Scalar[] = [];
   const take = (...keys: unknown[]): boolean => {
     const node = document.getIn(keys, true);
@@ -4159,6 +4164,7 @@ function configuredPaths(document: YAML.Document): YAML.Scalar[] {
     return is;
   };
   take('paths', 'specsDir');
+  if (bound) take('catalogue');
   for (const section of ['members', 'externals']) {
     const declarations = document.get(section);
     if (!YAML.isMap(declarations)) continue;
@@ -4174,25 +4180,25 @@ function configuredPaths(document: YAML.Document): YAML.Scalar[] {
 /**
  * Step 7: name the carried folder wherever a configuration in the copy, read as
  * written, would not lead to it. Only the value is replaced in the file's text.
- * The specs path is replaced even when it names no folder yet, so that a write
- * never leaves the copy.
+ * The specs path, and the bound project's catalogue path, are replaced even when
+ * they name no folder yet, so that a write never leaves the copy.
  */
-function repointConfiguration(directory: string, holder: string, carried: ReadonlySet<string>): void {
+function repointConfiguration(directory: string, holder: string, carried: ReadonlySet<string>, bound: boolean): void {
   const file = aiPathsAt(rehearsalPlace(holder, realLocation(directory))).projectConfig();
   if (!ioFiles.exists(file)) return;
   const text = ioFiles.readText(file);
   const document = YAML.parseDocument(text);
   if (document.errors.length > 0) return;
   const inCopy = rehearsalPlace(holder, realLocation(directory));
-  const specsNode = document.getIn(['paths', 'specsDir'], true);
+  const written = [document.getIn(['paths', 'specsDir'], true), ...(bound ? [document.getIn(['catalogue'], true)] : [])];
   let edited = text;
   // Last first, so an earlier value's range still holds.
-  for (const node of configuredPaths(document).sort((a, b) => b.range![0] - a.range![0])) {
-    const written = node.value as string;
-    const real = realLocation(path.resolve(directory, written));
-    if (node !== specsNode && !carried.has(real)) continue;
+  for (const node of configuredPaths(document, bound).sort((a, b) => b.range![0] - a.range![0])) {
+    const value = node.value as string;
+    const real = realLocation(path.resolve(directory, value));
+    if (!written.includes(node) && !carried.has(real)) continue;
     const place = rehearsalPlace(holder, real);
-    if (path.resolve(inCopy, written) === place) continue;
+    if (path.resolve(inCopy, value) === place) continue;
     const named = path.relative(inCopy, place).split(path.sep).join('/') || '.';
     const [start, end] = node.range!;
     // A block scalar's range takes its line end with it.
@@ -4227,15 +4233,16 @@ export function rehearsalCopy(): string {
     for (const project of existing) ioFiles.ensureDir(rehearsalPlace(holder, realLocation(project.directory)));
     const folders = existing.flatMap((p) => carriedFoldersOf(p.directory, p.catalogue));
     const specsFolders = existing.map((p) => aiPathsAt(p.directory).specsDir());
+    const wanted = [...specsFolders, ...existing.flatMap((p) => (p.catalogue === undefined ? [] : [path.resolve(p.directory, p.catalogue)]))];
     // Step 6.
     for (const folder of folders) {
       const to = rehearsalPlace(holder, folder.real);
       ioFiles.ensureDir(path.dirname(to));
-      ioFiles.copy(folder.from, to, { recursive: true, dereference: true, filter: rehearsalFilter(folder, specsFolders) });
+      ioFiles.copy(folder.from, to, { recursive: true, dereference: true, filter: rehearsalFilter(folder, specsFolders, wanted) });
     }
     // Step 7.
     const carried = new Set([...existing.map((p) => realLocation(p.directory)), ...folders.map((f) => f.real)]);
-    for (const project of existing) repointConfiguration(project.directory, holder, carried);
+    for (const project of existing) repointConfiguration(project.directory, holder, carried, project.directory === roots[0].directory);
     // Step 8.
     return rehearsalPlace(holder, realLocation(roots[0].directory));
   } catch (error) {

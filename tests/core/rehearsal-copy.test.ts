@@ -3,6 +3,7 @@ import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import * as yaml from 'js-yaml';
 import { setProjectRoot, runWithProjectRoot } from '../../src/utils/fs.js';
 import * as ioFiles from '../../src/io/files.js';
 import { invalidateSpecCache, listProjectRoots } from '../../src/core/specs.js';
@@ -126,6 +127,33 @@ describe('a rehearsal copy carries what the scan reads', () => {
       bind(copy);
       for (const root of listProjectRoots()) expect(path.relative(os.tmpdir(), root.directory).startsWith('wairon-rehearsal-')).toBe(true);
       expect(listProjectRoots()).toHaveLength(2);
+    } finally {
+      discardRehearsal(copy);
+    }
+  });
+
+  it('carries a catalogue folder that lies in a skipped part of .wai, and names one the copy would not reach', () => {
+    const top = base();
+    const bound = path.join(top, 'app');
+    project(bound, 'app', { catalogue: '.wai/.local/catalogue' });
+    fs.mkdirSync(path.join(bound, '.wai', '.local', 'catalogue'), { recursive: true });
+    fs.writeFileSync(path.join(bound, '.wai', '.local', 'catalogue', 'entry.yaml'), 'id: entry\n');
+    bind(bound);
+    let copy = rehearsalCopy();
+    try {
+      expect(fs.existsSync(path.join(copy, '.wai', '.local', 'catalogue', 'entry.yaml'))).toBe(true);
+    } finally {
+      discardRehearsal(copy);
+    }
+
+    // A path with more `..` than there are folders, to a folder that does not exist yet.
+    const away = path.join(top, 'shared-catalogue');
+    projectYaml(bound, { id: 'app', name: 'app', catalogue: '../'.repeat(30) + path.relative(path.parse(away).root, away).split(path.sep).join('/') });
+    bind(bound);
+    copy = rehearsalCopy();
+    try {
+      const written = (yaml.load(fs.readFileSync(path.join(copy, '.wai', 'project.yaml'), 'utf8')) as { catalogue: string }).catalogue;
+      expect(path.relative(os.tmpdir(), path.resolve(copy, written)).startsWith('wairon-rehearsal-')).toBe(true);
     } finally {
       discardRehearsal(copy);
     }
