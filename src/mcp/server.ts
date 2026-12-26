@@ -928,7 +928,9 @@ function renderDeletion(deletion: SpecDeletion, searched?: boolean): string {
     lines.push('', 'TESTS NOT SEARCHED — the project declares no test roots (rules.conformance.testRoots in .wai/project.yaml), so no tests were looked for; an empty list here is not "none found". To have them searched, declare the test folders with sdd_update_rules (add: {"conformance.testRoots": ["tests"]}); the rules are part of the approval, so the human re-locks after it.');
   }
   lines.push(...renderTestsToRevisit(deletion.testsToRevisit));
-  if (deletion.findings?.length) {
+  if (deletion.findingsChecked === false) {
+    lines.push('', `FINDINGS not checked: the findings this deletion ${deletion.dryRun ? 'would leave' : 'left'} in the tree were not checked (it was not rehearsed); run sdd_validate_tree to see them.`);
+  } else if (deletion.findings?.length) {
     lines.push('', `FINDINGS the deletion ${deletion.dryRun ? 'would leave' : 'left'} that the tree does not report now:`);
     lines.push(...deletion.findings.map((f) => `- ${f}`));
   }
@@ -1161,7 +1163,10 @@ const specDeletionOutput = {
     'The consumers in reach (family members included, and checkouts in the searched folders) whose specs reach a published name on a member the deletion takes — the projects it breaks. Absent when none breaks.',
   ),
   findings: z.array(z.string()).optional().describe(
-    'What the deletion leaves that the tree does not report now, rehearsed on a copy: `<severity> <CODE> [spec] message`, errors, warnings and notices.',
+    'What the deletion leaves that the tree does not report now, rehearsed on a copy: `<severity> <CODE> [spec] message`, errors, warnings and notices. Absent when findingsChecked is false.',
+  ),
+  findingsChecked: z.boolean().describe(
+    'True when a rehearsal ran and `findings` (possibly empty) is its answer; false when the findings this deletion brings were not checked (it could not be rehearsed): run sdd_validate_tree.',
   ),
   testsSearched: z.boolean().optional().describe(
     'False when the project declares no test roots (rules.conformance.testRoots, set with sdd_update_rules): an empty testsToRevisit then means tests were not searched, never that none were found. Absent when the deletion took away no contract, implementation or type.',
