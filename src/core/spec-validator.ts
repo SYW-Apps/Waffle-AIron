@@ -1383,7 +1383,9 @@ function packSelectionsOf(config: NonNullable<ReturnType<typeof loadProjectConfi
  * recorded pack). Writes nothing.
  */
 export function resolvedPacks(): Record<string, LockedPack> {
-  // Steps 1-2: the packs as loaded, each configured entry with the pack it gave.
+  // Step 1: the project's own pack entries, in configured order.
+  const configured = loadProjectConfig()?.extensions?.packs ?? [];
+  // Step 2: the packs those entries name, as loaded.
   const extensions = loadProjectExtensions();
   // Step 3: each loaded pack's doctrine digest.
   const digests = packContents(extensions);
@@ -1396,8 +1398,9 @@ export function resolvedPacks(): Record<string, LockedPack> {
     if (pack.scope === 'builtin') continue;
     const digest = digests[pack.name];
     if (digest === undefined) continue;
-    // Read against the entry the loader recorded the pack for, never a selection of the pack's name.
-    const entry = extensions.entries.find((e) => e.pack === pack)?.entry;
+    // Read against the entry the loader recorded the pack for, never a selection of the
+    // pack's name: the loader answers one record per configured entry, in their order.
+    const entry = configured[extensions.entries.findIndex((e) => e.pack === pack)];
     const selection = typeof entry === 'object' ? entry : undefined;
     // The bundled path relative to the project root: the record is committed,
     // and an absolute path (or one inside an upgrade's rehearsal copy) would
