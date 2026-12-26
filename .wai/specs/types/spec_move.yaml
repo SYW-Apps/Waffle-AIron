@@ -44,9 +44,9 @@ fields:
     description: >-
       What the authoring gate said of the moved specs: a curable boundary finding the move
       introduces (a direct cross-subsystem edge a trustedLink or an Adapter would license, a target
-      not yet published), as validate will report it; and, when the move brings references into
-      projects the rehearsal's copy does not carry, their aliases, which sdd_validate_tree judges
-      and no rehearsal does
+      not yet published), as validate will report it; and, when the specs the move moves or rewrites
+      reference projects the rehearsal's copy does not carry, their aliases, since what is asked of
+      them sdd_validate_tree judges and no rehearsal does
     optional: false
   - name: dryRun
     type: bool
@@ -79,4 +79,4 @@ fields:
 methods: []
 sourcePath: src/core/provision.ts
 createdAt: '2026-10-09T00:25:06.826Z'
-updatedAt: '2026-12-26T11:40:19.367Z'
+updatedAt: '2026-12-26T13:33:52.161Z'

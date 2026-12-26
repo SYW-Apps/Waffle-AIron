@@ -206,57 +206,58 @@ methods:
       Orchestrator's, Supervisor's or Actor's undeclared member in such a file too, so a claim met
       only through one is reported there; and an undeclared member the class inherits from a base
       class holding none of its component's modelled methods, wherever that base class is written,
-      read through as unowned code. One older limit goes the other way: a claimed call made only
-      inside a same-file helper the function hands over as a value (`ids.forEach(count)`,
-      `ids.forEach(this.count)`) is not read, so that claim is reported although the call is made. A
-      module function that belongs to no class is an unowned helper, still read through. A claim the
-      checker does not land keeps the shape tier's answer, since the checker's landing on a
-      declaration says what a receiver is TYPED as, never where the call went instead. N:1 identity
-      — a caller that IS the target — is judged on the body, the same anchor in the same file, never
-      on a shared name: a Portal method forwarding to a same-named Orchestrator method elsewhere
-      must make that call. Converse: a call that resolves to a modelled method of ANOTHER component
-      in the SAME file crosses a component boundary while looking local, so the method must claim it
-      — in a step or in `calls` (UNDECLARED_COLOCATED_CALL) — judged on the proven tier alone, and a
-      same-file private helper is no modelled method and is never reported; a function forwarding by
-      identity to a modelled method written in another file IS that method, so what it calls is that
-      method's subject. And a call — or a reference the code takes as a value — that the TypeScript
-      type checker resolves into ANOTHER file, onto a write- or lifecycle-effect contract method of
-      another component, or, from a Portal method whose body is its own, onto a verb of an
-      Orchestrator, Supervisor or Actor whose effect is a write — declared (write, lifecycle or io),
-      or, where its contract declares none, read off the verb's own narrative transitively: a call
-      step or declared call reaching a method that changes state makes it a write, only reads or
-      none a read, and a verb that settles nothing (no narrative and no declared calls, a dispatch
-      step, a target outside this tree, a non-workflow method declaring no effect) is reported as an
-      unnarrated call whose effect is undeclared, never as a write (a Portal changes state only by
-      dispatching to such a verb, so its narrative is the list of those it may reach), that the
-      method claims nowhere is a mutation the design says the method never makes
-      (UNDECLARED_WRITE_CALL): narrate it, declare it in `calls`, or remove it — judged in the
-      bodies the method's function reaches and in the UNOWNED code they call (a function in a file
-      no component realizes, or one that is none of its file's components' modelled methods, read as
-      if inlined at the call site, transitively to a bounded depth, the finding naming the hops —
-      but a member of the CLASS a workflow component (Orchestrator, Supervisor, Actor) is realized
-      by, one of the classes holding its modelled methods, is that component's code even where its
-      contract does not declare it, so the walk stops there, where on a component of any other
-      stereotype it reads on, since a write made past such a member is the caller's to narrate (it
-      stops, too, at the entry another Portal names as its `router`, which is that Portal's code and
-      answers to that Portal's narrative, never to the caller's; that stop reports nothing): a claim
-      the function answers by calling such a member in place of the claimed method is
-      CALL_STEP_UNREALIZED naming the method the code calls instead, the shape a rename made in the
-      code alone leaves, and a Portal's call to one no missed claim names is an unnarrated call to a
-      method whose effect no narrative settles, never read through its body as the Portal's own
-      write), never for a Portal's call into a data component (PORTAL_WRITE_SHORTCUT_IN_CODE's
-      subject), and only where a type checker was loaded. A call there the checker cannot follow, or
-      a member read by name off such a receiver and taken as a value (`const f = (store as
-      any).save; f(x)`) — its receiver typed any or unknown however it came to be (a cast, an
-      untyped or any-typed parameter of a closure, a function result typed any), cast to either or
-      to an index signature, typed by an index signature naming no member of that name, or its
-      member picked by a computed key — under the name of such a write the method claims nowhere
-      (where the checker recorded the receiver's original type — every cast, non-null mark and
-      parenthesis taken off, an `await (x)` written outside an async function read as the x it
-      means, nullability set aside so an optional field is the class it holds, a name bound once by
-      a const read through its initializer, and an interface or shape no class realizes landing on
-      the file declaring it — a write of the component that type lands on, any of its writes when a
-      computed key names none; else a write of that name in the method's own subsystem or one its
+      read through as unowned code. One older limit goes the other way: a claimed call is not read
+      when it is made only inside a same-file helper the function hands over as a value
+      (`ids.forEach(count)`, `ids.forEach(this.count)`), or only in a function of an unowned module
+      that a same-file helper class or object calls, so that claim is reported although the call is
+      made. A module function that belongs to no class is an unowned helper, still read through. A
+      claim the checker does not land keeps the shape tier's answer, since the checker's landing on
+      a declaration says what a receiver is TYPED as, never where the call went instead. N:1
+      identity — a caller that IS the target — is judged on the body, the same anchor in the same
+      file, never on a shared name: a Portal method forwarding to a same-named Orchestrator method
+      elsewhere must make that call. Converse: a call that resolves to a modelled method of ANOTHER
+      component in the SAME file crosses a component boundary while looking local, so the method
+      must claim it — in a step or in `calls` (UNDECLARED_COLOCATED_CALL) — judged on the proven
+      tier alone, and a same-file private helper is no modelled method and is never reported; a
+      function forwarding by identity to a modelled method written in another file IS that method,
+      so what it calls is that method's subject. And a call — or a reference the code takes as a
+      value — that the TypeScript type checker resolves into ANOTHER file, onto a write- or
+      lifecycle-effect contract method of another component, or, from a Portal method whose body is
+      its own, onto a verb of an Orchestrator, Supervisor or Actor whose effect is a write —
+      declared (write, lifecycle or io), or, where its contract declares none, read off the verb's
+      own narrative transitively: a call step or declared call reaching a method that changes state
+      makes it a write, only reads or none a read, and a verb that settles nothing (no narrative and
+      no declared calls, a dispatch step, a target outside this tree, a non-workflow method
+      declaring no effect) is reported as an unnarrated call whose effect is undeclared, never as a
+      write (a Portal changes state only by dispatching to such a verb, so its narrative is the list
+      of those it may reach), that the method claims nowhere is a mutation the design says the
+      method never makes (UNDECLARED_WRITE_CALL): narrate it, declare it in `calls`, or remove it —
+      judged in the bodies the method's function reaches and in the UNOWNED code they call (a
+      function in a file no component realizes, or one that is none of its file's components'
+      modelled methods, read as if inlined at the call site, transitively to a bounded depth, the
+      finding naming the hops — but a member of the CLASS a workflow component (Orchestrator,
+      Supervisor, Actor) is realized by, one of the classes holding its modelled methods, is that
+      component's code even where its contract does not declare it, so the walk stops there, where
+      on a component of any other stereotype it reads on, since a write made past such a member is
+      the caller's to narrate (it stops, too, at the entry another Portal names as its `router`,
+      which is that Portal's code and answers to that Portal's narrative, never to the caller's;
+      that stop reports nothing): a claim the function answers by calling such a member in place of
+      the claimed method is CALL_STEP_UNREALIZED naming the method the code calls instead, the shape
+      a rename made in the code alone leaves, and a Portal's call to one no missed claim names is an
+      unnarrated call to a method whose effect no narrative settles, never read through its body as
+      the Portal's own write), never for a Portal's call into a data component
+      (PORTAL_WRITE_SHORTCUT_IN_CODE's subject), and only where a type checker was loaded. A call
+      there the checker cannot follow, or a member read by name off such a receiver and taken as a
+      value (`const f = (store as any).save; f(x)`) — its receiver typed any or unknown however it
+      came to be (a cast, an untyped or any-typed parameter of a closure, a function result typed
+      any), cast to either or to an index signature, typed by an index signature naming no member of
+      that name, or its member picked by a computed key — under the name of such a write the method
+      claims nowhere (where the checker recorded the receiver's original type — every cast, non-null
+      mark and parenthesis taken off, an `await (x)` written outside an async function read as the x
+      it means, nullability set aside so an optional field is the class it holds, a name bound once
+      by a const read through its initializer, and an interface or shape no class realizes landing
+      on the file declaring it — a write of the component that type lands on, any of its writes when
+      a computed key names none; else a write of that name in the method's own subsystem or one its
       component depends into — the design's write set, which a data component whose code is still
       planned has too; a receiver landing only on the caller's own file, a port it declares for
       itself, leaves it to that name as well) fails closed as CALL_ORIGIN_UNRESOLVED: neither proven
@@ -1784,4 +1785,4 @@ methods:
           owns randomness or id generation for a random value or a new id
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-26T13:12:15.188Z'
+updatedAt: '2026-12-26T13:34:26.104Z'

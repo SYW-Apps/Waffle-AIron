@@ -62,8 +62,8 @@ fields:
     description: >-
       What the caller should know but nothing refused: the source component left with no methods, a
       status that differs between the two homes, a moved method whose narrative is empty, and what
-      the rehearsal does not judge (the moved methods' code findings, and references into projects
-      its copy does not carry, by alias), which sdd_validate_tree judges.
+      the rehearsal does not judge (the moved methods' code findings, and what the specs the move
+      changes ask of projects its copy does not carry, by alias), which sdd_validate_tree judges.
     optional: false
   - name: summary
     type: string
@@ -144,4 +144,4 @@ fields:
 methods: []
 sourcePath: src/core/specs.ts
 createdAt: '2026-09-20T12:02:20.127Z'
-updatedAt: '2026-12-26T11:40:17.879Z'
+updatedAt: '2026-12-26T13:33:53.710Z'
