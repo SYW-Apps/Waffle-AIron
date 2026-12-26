@@ -450,43 +450,31 @@ methods:
         description: Done
         type: return
         outcome: connected
-  - name: drainAndClose
+  - name: exitWhenSettled
     narrative:
       - stepNumber: 1
-        description: Is a session live under the id?
-        type: branch
-        condition: a session is live under the id
-        onFalseStep: 6
+        description: >-
+          Install an 'error' listener on process.stdout and on process.stderr that ignores EPIPE, on
+          both branches, so a write already queued when the client went away cannot end the process
+          with exit code 1
+        type: local
       - stepNumber: 2
         description: >-
-          Take it out of the live sessions at once, synchronously, before the first await, so the
-          close its own transport raises afterwards is ignored by close step 1. Why synchronously:
-          on the resume branch the primed transport closes itself on the same stdin end, through a
-          listener registered after serveHere's hook; the hook runs first, and only while this step
-          and drain's first steps run before any await does the session leave the live sessions and
-          turn its sends inert before that listener's close reaches the supervision
-        type: local
+          Wait for the CLI child runs in flight to settle, within the bound: the only work a stdin
+          end can cut, since every spec write runs synchronously under the tree lock and no
+          synchronous handler is mid-run when the stdin event fires
+        type: call
+        targetComponent: process_adapter
+        targetMethod: settled
       - stepNumber: 3
         description: >-
-          Drain it within the bound: its sends inert, no new request, the signals of its requests in
-          flight aborted, then its handlers completed
-        type: call
-        targetComponent: mcp_session
-        targetMethod: drain
+          Exit with code 0: no session is closed and nothing is drained; the transport and the
+          protocol library's state go with the process, and the requests in flight are not answered
+        type: local
       - stepNumber: 4
-        description: Close its Actor
-        type: call
-        targetComponent: mcp_session
-        targetMethod: close
-      - stepNumber: 5
-        description: Done
+        description: The process has ended
         type: return
-        outcome: closed
-      - stepNumber: 6
-        label: none
-        description: 'No session to close: none was opened yet'
-        type: return
-        outcome: nothing to close
+        outcome: exited
 status: complete
 createdAt: '2026-12-25T19:32:50.344Z'
-updatedAt: '2026-12-26T01:47:02.905Z'
+updatedAt: '2026-12-26T01:55:22.566Z'

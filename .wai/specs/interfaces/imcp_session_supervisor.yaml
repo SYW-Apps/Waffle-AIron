@@ -177,23 +177,27 @@ methods:
         type: string
         description: The opened session's id
     effect: lifecycle
-  - name: drainAndClose
+  - name: exitWhenSettled
     description: >-
-      The client of the one session this process serves here went away (its stdin ended): when a
-      session is live under the id, take it out of the live sessions at once, synchronously before
-      any await, so the close its own transport raises afterwards is ignored, drain it within the
-      bound (its sends inert, its handlers in flight completed) and then close its Actor. Resolves
-      at once when no session is live under the id (none was opened yet). Never rejects.
-    signature: 'drainAndClose(sessionId: string, bound: duration): async void'
+      End a process that serves its one session here, once its client went away (its stdin ended):
+      from now on a write to stdout or stderr that fails with EPIPE is ignored, the CLI child runs
+      in flight (process_adapter's runAsync runs) settle within the bound, and the process exits
+      with code 0. It closes no session and drains nothing: the transport and the protocol library's
+      state go with the process. Why that is safe: every spec write runs synchronously under the
+      tree lock (underTreeLock refuses a handler that answers a promise,
+      src/mcp/server.ts:2202-2220), and the stdin event fires on the one JS thread, so no
+      synchronous handler is mid-run when it fires; the only work that can be cut is an async CLI
+      child run through runAsync (sdd_lock's `wairon lock`, promote, checkpoint and reset), and any
+      other async handler in flight, such as sdd_await_review, is a read-only wait that is abandoned
+      safely. The requests in flight are not answered. Known limit: a signal during the wait ends
+      the process (none is handled), and a child run can then be orphaned.
+    signature: 'exitWhenSettled(bound: duration): async void'
     returns: async void
     params:
-      - name: sessionId
-        type: string
-        description: The session id its hello carried
       - name: bound
         type: duration
-        description: 'The longest wait for its requests in flight: the runAsync timeout (10 minutes)'
+        description: 'The longest wait for the child runs: a run''s own timeout (10 minutes)'
     effect: lifecycle
 status: complete
 createdAt: '2026-12-25T19:31:40.294Z'
-updatedAt: '2026-12-26T01:47:06.709Z'
+updatedAt: '2026-12-26T01:55:30.159Z'

@@ -160,26 +160,22 @@ methods:
       - stepNumber: 1
         title: Stdin hooked before anything opens
         description: >-
-          Hook this process's stdin first, before any open, connect or resume (connect may wait up
-          to 60 s on rescope's roots/list, and an end during that wait must not be lost). The hook
-          acts once: on stdin's 'end' or 'close', whichever comes first (a piped stdin emits 'end'
-          and then 'close'; the second is ignored), or at once when stdin.readableEnded or
-          stdin.destroyed already holds at registration. Once stdin ends the client is gone and
-          nothing can be answered: the hook drains and closes the session served here through the
-          supervision with the hello's session id, bounded by the runAsync timeout (10 minutes), so
-          work already started (above all an async CLI child run) finishes instead of being cut;
-          from the moment the hook runs every send of the session is inert, so after stdin ends the
-          process never writes to stdout again. Then the process ends with exit code 0. The same
-          hook on both branches; nothing is waited on when no session was opened yet. No idle wait:
-          a process serving here holds exactly one session, the protocol library's stdio transport
-          never closes on stdin's end by itself, and idle validation threads end with the process.
-          Known limit: under the MCP stdio shutdown sequence the client closes stdin, waits its own
-          grace period, then sends SIGTERM and SIGKILL; this process installs no signal handler, so
-          a signal during the drain ends it and a CLI child run can be orphaned. The drain covers
-          clients that only close stdin
+          Register the stdin hook first, once, before any open, connect or resume (connect may wait
+          up to 60 s on rescope's roots/list, and an end during that wait must not be lost): on
+          stdin's 'end' or 'close', whichever comes first (a piped stdin emits both; the second is
+          ignored), or at once when stdin.readableEnded or stdin.destroyed is already true at
+          registration. The client is then gone: the hook has the supervision end the process once
+          the CLI child runs in flight settled, within the run timeout (10 minutes), with exit code
+          0, ignoring EPIPE on stdout and stderr meanwhile. It closes no session and drains nothing.
+          The same hook on both branches; no idle wait, since a process serving here holds exactly
+          one session and the protocol library's stdio transport never closes on stdin's end by
+          itself. Known limit: under the MCP stdio shutdown sequence the client closes stdin, waits
+          its own grace period, then sends SIGTERM and SIGKILL; this process installs no signal
+          handler, so a signal during the wait ends it and a child run can be orphaned. The wait
+          covers clients that only close stdin
         type: register
         targetComponent: mcp_session_supervisor
-        targetMethod: drainAndClose
+        targetMethod: exitWhenSettled
       - stepNumber: 2
         description: Does the journal hold the initialization of a session that lost the shared wairon?
         type: branch
@@ -197,17 +193,15 @@ methods:
         targetMethod: resume
       - stepNumber: 4
         description: >-
-          The session runs until stdin ends; the hook of step 1 then drains it, closes it and ends
-          the process (exit 0)
+          The session runs until stdin ends; the hook of step 1 then ends the process (exit 0) once
+          the CLI child runs settled
         type: return
         outcome: serving
       - stepNumber: 5
         label: today
         description: >-
           Serve it as before the shared wairon: connect a stdio transport (stdout is the JSON-RPC
-          channel from here on), and attach an 'error' listener to process.stdout that ignores
-          EPIPE, so a write already queued when the client went away cannot end the process with
-          exit code 1
+          channel from here on)
         type: local
       - stepNumber: 6
         description: >-
@@ -225,8 +219,8 @@ methods:
         targetMethod: connect
       - stepNumber: 8
         description: >-
-          The session runs until stdin ends; the hook of step 1 then drains it, closes it and ends
-          the process (exit 0)
+          The session runs until stdin ends; the hook of step 1 then ends the process (exit 0) once
+          the CLI child runs settled
         type: return
         outcome: serving
 lint:
@@ -253,4 +247,4 @@ lint:
           which is defined at :2167 and installs the resources handlers on the server it is handed.
 status: complete
 createdAt: '2026-10-06T19:01:08.253Z'
-updatedAt: '2026-12-26T01:47:14.704Z'
+updatedAt: '2026-12-26T01:55:18.877Z'

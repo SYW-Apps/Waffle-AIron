@@ -133,9 +133,8 @@ methods:
       - stepNumber: 1
         description: >-
           Wrap the transport so that every message it delivers is handled inside the session's scope
-          (runWithProjectRoot with the bound root, the session folder and the session id), counting
-          each request in flight from its delivery to the completion of its handler, answered or not
-          (what drain waits on), and connect the server to it
+          (runWithProjectRoot with the bound root, the session folder and the session id), and
+          connect the server to it
         type: local
       - stepNumber: 2
         description: Prefer the client's workspace over the launch folder
@@ -153,33 +152,6 @@ methods:
         description: The session runs until its transport closes
         type: return
         outcome: connected
-  - name: drain
-    narrative:
-      - stepNumber: 1
-        description: >-
-          Synchronously, before any wait: make every send of this session inert (answers and
-          notifications are dropped, never written) and accept no new request
-        type: local
-      - stepNumber: 2
-        description: >-
-          Abort the signal of every request in flight: a handler that honours it ends at once
-          (sdd_await_review ends its wait, progress stops); a CLI child run through runAsync does
-          not take it and runs to its own completion or timeout
-        type: local
-      - stepNumber: 3
-        description: Is any handler still running?
-        type: branch
-        condition: the in-flight count is above zero
-        onFalseStep: 5
-      - stepNumber: 4
-        description: >-
-          Wait until the in-flight count reaches zero (every handler completed, answered or not) or
-          the bound passes, whichever comes first
-        type: local
-      - stepNumber: 5
-        description: Drained
-        type: return
-        outcome: drained
 status: complete
 createdAt: '2026-12-25T19:32:32.336Z'
-updatedAt: '2026-12-26T01:46:56.951Z'
+updatedAt: '2026-12-26T01:55:24.579Z'

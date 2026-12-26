@@ -6,11 +6,9 @@ description: >-
   relay, or by the process serving the session itself, and kept across a restart of the shared
   wairon); its own MCP server, built by the hosting portal's createMcpServer (so its session
   practice store, seeded from the hello's practice entries, and everything else a server instance
-  holds are this session's); its transport — this process's stdio, or one connection to the shared
-  endpoint; and the count of its requests in flight, each counted from its delivery to the
-  completion of its handler, answered or not, which drain waits on once the session takes no new
-  request. Every message the transport delivers is handled inside the session's scope (the bound
-  root, the session folder and the session id ride the message's async context through
+  holds are this session's); and its transport — this process's stdio, or one connection to the
+  shared endpoint. Every message the transport delivers is handled inside the session's scope (the
+  bound root, the session folder and the session id ride the message's async context through
   runWithProjectRoot), so many sessions in one process never see each other's root, folder or id:
   the process-wide root override, the module-level session folder and the process-wide session id
   are not used by a session. Follows the client's workspace roots on connect and whenever they
@@ -27,4 +25,4 @@ dependsOn:
   - files_adapter
 status: complete
 createdAt: '2026-12-25T19:30:51.713Z'
-updatedAt: '2026-12-26T01:47:01.213Z'
+updatedAt: '2026-12-26T01:55:34.397Z'

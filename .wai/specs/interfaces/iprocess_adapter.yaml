@@ -96,7 +96,8 @@ methods:
       piped, since the result captures them: 'inherit' is not supported, and no caller uses it.
       Rejects as run throws: a non-zero exit (the error carrying the program's stdout and stderr), a
       timeout, a missing program, output past the limit. While it runs, this process keeps serving
-      its other work.
+      its other work. Each run is in flight from the spawn of its child to the child's exit,
+      whatever its outcome: what settled waits on.
     signature: 'runAsync(command: string, args: list<string>, options?: RunOptions): async string'
     returns: async string
     params:
@@ -133,6 +134,19 @@ methods:
         type: string
         description: The child's working folder
     effect: io
+  - name: settled
+    description: >-
+      Answer once no runAsync run is in flight, or once the bound passed, whichever comes first; at
+      once when none is in flight. Each runAsync run counts from the spawn of its child to the
+      child's exit, whatever its outcome. The count is this adapter's own live handles (the children
+      it started and has not seen exit), not domain state. Never rejects.
+    signature: 'settled(bound: duration): async void'
+    returns: async void
+    params:
+      - name: bound
+        type: duration
+        description: 'The longest wait: a run''s own timeout (10 minutes) bounds it'
+    effect: read
 status: draft
 createdAt: '2026-10-31T23:15:22.584Z'
-updatedAt: '2026-12-26T00:14:24.679Z'
+updatedAt: '2026-12-26T01:55:57.231Z'
