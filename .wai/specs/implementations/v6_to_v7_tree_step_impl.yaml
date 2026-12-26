@@ -49,41 +49,56 @@ methods:
         targetMethod: getLoaderIssues
       - stepNumber: 3
         description: >-
-          Does the tree still hold a wairon 5 form? An unstamped tree is read as wairon 6, so this
-          is where a wairon 5 tree is told apart
-        type: branch
-        condition: a legacy spec file name remains or the loader reports a retired wairon 5 form
-        onFalseStep: 5
+          Read the project's configuration first, since everything below is judged by it: its
+          external declarations tell a path producer (a `../` external, read live in v7) from a
+          hosted or git one, and name the bare ones (no source: the family provided them in wairon
+          6)
+        type: call
+        targetComponent: upgrade_core_adapter
+        targetMethod: loadProjectConfig
       - stepNumber: 4
         description: >-
-          Refuse: this tree was written by wairon 5, which this release no longer reads; upgrade it
-          with wairon 6 first (`npx @wairon/cli@6 upgrade`), then run `wairon upgrade` again
-        type: throw
-        error: written by wairon 5
+          Does the tree still hold a wairon 5 form, or a configuration wairon 7 cannot read? An
+          unstamped tree is read as wairon 6, so this is where a wairon 5 tree is told apart
+        type: branch
+        condition: >-
+          a legacy spec file name remains, the loader reports a retired wairon 5 form, or the
+          configuration fails the schema
+        onFalseStep: 6
       - stepNumber: 5
+        description: >-
+          Refuse. For a wairon 5 form: this tree was written by wairon 5, which this release no
+          longer reads; upgrade it with wairon 6 first (`npx @wairon/cli@6 upgrade`), then run
+          `wairon upgrade` again. For the configuration: name each field wairon 7 refuses and what
+          it takes, to correct before running `wairon upgrade` again; wairon 6 ignored a key it did
+          not know, so one written by hand under a name wairon 7 now reads (`stages`, `history`,
+          `catalogue`) can hold anything
+        type: throw
+        error: written by wairon 5, or a configuration wairon 7 cannot read
+      - stepNumber: 6
         label: record
         description: Read the lock record as wairon 6 wrote it
         type: call
         targetComponent: v6_lock_file_adapter
         targetMethod: readRecord
-      - stepNumber: 6
+      - stepNumber: 7
         description: >-
           Is there a record whose approval can be compared: a design reading of the specs and the
           gate parts beside it?
         type: branch
         condition: a record exists, its specsReading is `design` and it carries gateParts
-        onFalseStep: 15
-      - stepNumber: 7
+        onFalseStep: 16
+      - stepNumber: 8
         description: Capture one design digest per own spec of the tree now
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: captureApprovedSpecs
-      - stepNumber: 8
+      - stepNumber: 9
         description: Compute the approval identity now, with its parts
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: computeApprovalId
-      - stepNumber: 9
+      - stepNumber: 10
         description: >-
           Load the packs as they load now at the project's live root (the rehearsal copy holds .wai
           alone, so a pack outside it, or an installed module, would not load there), to re-take
@@ -94,7 +109,7 @@ methods:
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: loadProjectExtensions
-      - stepNumber: 10
+      - stepNumber: 11
         description: >-
           Is the approval unchanged: every own spec's design digest equal to the record's (no spec
           added or removed), the rules, composition and network parts equal to the record's gate
@@ -105,19 +120,19 @@ methods:
           evidence of the pack selection: a record without one proves no selection
         type: branch
         condition: the digests, the rules, composition and network parts and the packs part all match
-        onFalseStep: 13
-      - stepNumber: 11
+        onFalseStep: 14
+      - stepNumber: 12
         description: >-
           Plan the record's rewrite: format <n> to 4, approval carried (the current identity and its
           parts written, upgraded {carried: true, compared: specs, rules, composition, network,
           packs}), lockedAt and lockedBy kept and every kept key of the record in its order, the
           keys format 4 adds taking the place of the first key it drops; not a design change
         type: local
-      - stepNumber: 12
+      - stepNumber: 13
         description: Go on with the inputs
         type: jump
-        toStep: 16
-      - stepNumber: 13
+        toStep: 17
+      - stepNumber: 14
         label: not-carried
         description: >-
           Plan the record's rewrite without carrying it: format 4 with the old record kept as
@@ -130,11 +145,11 @@ methods:
           from a refreshed content (or that the record holds no packs part, or the packs cannot
           load); and that one `wairon lock` re-approves it
         type: local
-      - stepNumber: 14
+      - stepNumber: 15
         description: Go on with the inputs
         type: jump
-        toStep: 16
-      - stepNumber: 15
+        toStep: 17
+      - stepNumber: 16
         label: not-comparable
         description: >-
           With no record: nothing to rewrite. With a record that cannot be compared (an older
@@ -142,20 +157,12 @@ methods:
           reporting that its approval predates what wairon 6 recorded to prove it, and that one
           `wairon lock` re-approves it
         type: local
-      - stepNumber: 16
+      - stepNumber: 17
         label: inputs
         description: Read the v6 externals lock
         type: call
         targetComponent: v6_lock_file_adapter
         targetMethod: readExternalsLock
-      - stepNumber: 17
-        description: >-
-          Read the project's configuration, whose external declarations tell a path producer (a
-          `../` external, read live in v7) from a hosted or git one, and name the bare ones (no
-          source: the family provided them in wairon 6)
-        type: call
-        targetComponent: upgrade_core_adapter
-        targetMethod: loadProjectConfig
       - stepNumber: 18
         description: >-
           Bind the declared externals through the family the project climbs to, for each bare one
@@ -166,7 +173,9 @@ methods:
       - stepNumber: 19
         description: >-
           Resolve the selected packs as they load now, at the project's live root too: the entries
-          `wairon lock` would record there, each source relative to that root
+          `wairon lock` would record there, each naming where its pack came from: the source its
+          selection records, else a path relative to that root for a pack under its .wai/packs, else
+          `installed`, which is what a pack at any other path and a module read as
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: resolvedPacks
@@ -203,10 +212,12 @@ methods:
           the key, so a wairon 6 approval over those specs is not carried anyway: the record's own
           change above says so, and that one owes the re-lock); each subsystem at designDepth
           `narratives` is named as moved to `implementations`, a design change that re-opens its
-          approval for one re-lock; and a rules.designDepth of `narratives` is reported for the
-          author. Each method whose written steps become binding is reported for its author, never
-          rewritten: its steps are now the whole list of what it calls. A project that declares no
-          detail and no narratives depth plans nothing here
+          approval for one re-lock; and a rules.designDepth of `narratives` in project.yaml is named
+          as moved the same way, a design change too, since the project's rules are part of the
+          policy its approval covers (the record's own change above already names the rules part, so
+          one re-lock settles both). Each method whose written steps become binding is reported for
+          its author, never rewritten: its steps are now the whole list of what it calls. A project
+          that declares no detail and no narratives depth plans nothing here
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: retireNarrativeDetail
@@ -362,8 +373,9 @@ methods:
         targetMethod: retireTechnologies
       - stepNumber: 20
         description: >-
-          Retire the narrative `detail` dial on the rehearsal root with apply true, after the lock
-          files are written, so the approval comparison above read the tree as wairon 6 left it
+          Retire the narrative `detail` dial and the `narratives` design depth, project.yaml's
+          rules.designDepth included, on the rehearsal root with apply true, after the lock files
+          are written, so the approval comparison above read the specs as wairon 6 left them
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: retireNarrativeDetail
@@ -454,4 +466,4 @@ lint:
           25 it had)
 status: complete
 createdAt: '2026-11-20T01:25:12.264Z'
-updatedAt: '2026-12-26T16:14:57.360Z'
+updatedAt: '2026-12-26T16:50:04.578Z'

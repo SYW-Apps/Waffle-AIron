@@ -10,10 +10,12 @@ methods:
   - name: read
     narrative: []
     intent: >-
-      Reads the document through the fs adapter and parses it against the ProjectConfig schema,
-      applying its defaults; returns null when the file is absent. A document that fails the schema
-      raises the validation error with the project root and the offending fields, never a partially
-      defaulted configuration.
+      Reads the document through the fs adapter, puts it through the reading of older configurations
+      a caller bound for its run (a field of the root binding in src/utils/fs.ts, absent unless the
+      upgrade set it; a nested root binding keeps it), and parses it against the ProjectConfig
+      schema, applying its defaults; returns null when the file is absent. A document that fails the
+      schema raises the validation error with the project root and the offending fields, never a
+      partially defaulted configuration.
     calls:
       - project_config_fs_adapter.documentExists
       - project_config_fs_adapter.readDocument
@@ -26,9 +28,10 @@ methods:
       the fs adapter's writeDocument — an edit of the file's YAML node tree, so comments, key order
       and the quoting of unchanged scalars survive and only the values that changed move. A
       rules.materializeAgentFiles the document never stated is left unstated rather than written
-      down as a false nobody chose. A field the configuration newly sets lands at its place in the
-      schema's field order (a new `id` next to `name`); a new `externals` alias follows the aliases
-      already declared.
+      down as a false nobody chose, and so is every default the stored document does not state; the
+      stored document is parsed for that through the bound reading, as read parses it. A field the
+      configuration newly sets lands at its place in the schema's field order (a new `id` next to
+      `name`); a new `externals` alias follows the aliases already declared.
     calls:
       - project_config_fs_adapter.documentExists
       - project_config_fs_adapter.readDocument
@@ -457,6 +460,17 @@ methods:
       refusal.
     calls:
       - project_config_store.write
+  - name: replaceValue
+    narrative: []
+    intent: >-
+      Reads the raw document through the fs adapter and walks the dotted path without parsing
+      against the schema. When the file or the path is absent, or the value there is not `from`,
+      answers false. Otherwise a dry run answers true; else the document with that one value set to
+      `to` goes to the fs adapter's writeDocument, and true is answered.
+    calls:
+      - project_config_fs_adapter.documentExists
+      - project_config_fs_adapter.readDocument
+      - project_config_fs_adapter.writeDocument
 status: complete
 createdAt: '2026-09-13T11:19:15.916Z'
-updatedAt: '2026-12-23T20:46:45.131Z'
+updatedAt: '2026-12-26T16:48:16.589Z'

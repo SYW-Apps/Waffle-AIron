@@ -1173,7 +1173,11 @@ methods:
           whose digest differs from the recorded one (`pack "<name>" changed since it was recorded —
           run \`wairon pack sync\``); and, when requireApprovedMembers is set, each direct member in
           `members` whose state is not approved (`member "<alias>" is <drifted|never approved> —
-          lock it at its own root`)
+          lock it at its own root`). A configured entry is matched to the pack it loaded, never to a
+          name guessed from its file: a selection by the name it gives, a path or a module by the
+          loaded pack's `ref`, which is the entry as written. <name> is then the loaded pack's own
+          name, under which the inputs lock records it and packContents digests it; only an entry
+          that loaded nothing is named as written, with the load failure reported for it
         type: local
       - stepNumber: 8
         description: Answer the debts; empty when the inputs hold
@@ -1182,4 +1186,4 @@ methods:
     symbol: projectInputs
 status: complete
 createdAt: '2026-09-28T06:06:31.589Z'
-updatedAt: '2026-12-26T14:40:33.919Z'
+updatedAt: '2026-12-26T16:50:38.781Z'

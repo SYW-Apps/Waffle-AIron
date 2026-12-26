@@ -29,8 +29,9 @@ methods:
     effect: io
   - name: holdsConfig
     description: >-
-      Whether the root holds a project.yaml. A project does; a part (a folder holding subsystems of
-      the project that declares it) does not, and carries no stamp of its own.
+      Whether the root holds a project.yaml. A project does, and so does a part kept in its own
+      folder, which names its project there (`partOf`); a part inside its project's folder does not,
+      and carries no stamp of its own.
     signature: 'holdsConfig(root: string): bool'
     returns: bool
     params:
@@ -39,4 +40,4 @@ methods:
     effect: io
 status: draft
 createdAt: '2026-10-18T13:06:13.211Z'
-updatedAt: '2026-10-20T00:50:32.895Z'
+updatedAt: '2026-12-26T16:50:23.861Z'

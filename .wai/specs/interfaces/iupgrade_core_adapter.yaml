@@ -1,8 +1,14 @@
 id: iupgrade_core_adapter
 name: Upgrade Core Adapter Contract
 description: >-
-  The sdd_core rewrites the v5 to v6 step reaches until their bodies move into it, each bound to the
-  root the caller bound. Every method forwards.
+  What the upgrade asks of sdd_core and sdd_validator, each at the root the caller bound: a
+  project's rehearsal copy, or its live root. Every method forwards, under a reading of the wairon 6
+  configuration bound for the call: a rules.designDepth of `narratives`, the one value wairon 6
+  accepted and wairon 7's schema refuses, reads as `implementations`, which now means the same. So
+  an older root's configuration, its family's members and its packs are read, not taken for absent,
+  before the step has moved the value, and an approval is compared with the policy the upgraded tree
+  will have. The reading itself writes nothing; a configuration change the step writes under it is
+  saved in the form it read.
 component: upgrade_core_adapter
 methods:
   - name: findLegacySpecFiles
@@ -63,7 +69,7 @@ methods:
       The rules the validator runs, the bound root's packs' among them, so the plan can set aside
       those that judge code, which a rehearsal copy without code cannot judge.
     signatureFrom: validator_portal.listRules
-    effect: none
+    effect: read
   - name: resolveExternals
     description: >-
       Forward to spec_tree_portal.resolveExternals: the bound project's declared externals each
@@ -135,4 +141,4 @@ methods:
     effect: read
 status: draft
 createdAt: '2026-10-18T13:06:25.595Z'
-updatedAt: '2026-12-26T16:15:12.674Z'
+updatedAt: '2026-12-26T16:49:10.870Z'

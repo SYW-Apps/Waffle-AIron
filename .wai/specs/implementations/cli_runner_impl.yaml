@@ -1874,16 +1874,15 @@ methods:
       - stepNumber: 14
         description: >-
           Retire the narrative `detail` dial with apply true: each implementation declaring it is
-          re-saved without it, and each subsystem at designDepth `narratives` gets
-          `implementations`; print the implementations rewritten, the subsystems moved, a
-          rules.designDepth of `narratives` for its author to set (never written here), and each
-          method whose written steps are now binding — its steps are the whole list of what it
-          calls, for its author to confirm or delete. Before the gate below, so the findings it
-          reads are the retired tree's. A mechanical spec repair like the ones above — one project,
-          idempotent, outside the family transaction. Removing `detail` re-opens no approval, since
-          the approved digest reads only the keys the schema knows; a moved designDepth is a design
-          change, so only when a subsystem moved does the text say that its approval re-opens and
-          the human re-locks
+          re-saved without it, and a designDepth of `narratives`, a subsystem's or the project's
+          rules.designDepth, becomes `implementations`; print the implementations rewritten, the
+          subsystems moved, the rules depth moved, and each method whose written steps are now
+          binding — its steps are the whole list of what it calls, for its author to confirm or
+          delete. Before the gate below, so the findings it reads are the retired tree's. A
+          mechanical spec repair like the ones above — one project, idempotent, outside the family
+          transaction. Removing `detail` re-opens no approval, since the approved digest reads only
+          the keys the schema knows; a moved design depth is what the approval covers, so only when
+          one moved does the text say that the approval re-opens and the human re-locks
         type: call
         targetComponent: cli_core_adapter
         targetMethod: retireNarrativeDetail
@@ -2244,9 +2243,9 @@ methods:
         description: >-
           Narrative detail: plan the retirement of the `detail` dial with apply false and report
           each implementation still declaring it, each subsystem at designDepth `narratives` and a
-          rules.designDepth of `narratives`, and each method whose written steps would become
-          binding, pointing at `wairon doctor --fix`; silent when the tree declares no detail and no
-          narratives depth
+          rules.designDepth of `narratives`, each with what it would become, and each method whose
+          written steps would become binding, pointing at `wairon doctor --fix`; silent when the
+          tree declares no detail and no narratives depth
         type: call
         targetComponent: cli_core_adapter
         targetMethod: retireNarrativeDetail
@@ -5735,4 +5734,4 @@ lint:
           repair plans, generated files, skills, lock, packs, baselines, plugins, MCP)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-26T11:41:45.070Z'
+updatedAt: '2026-12-26T16:48:34.214Z'

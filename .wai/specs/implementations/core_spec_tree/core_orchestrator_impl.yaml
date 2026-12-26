@@ -4950,11 +4950,13 @@ methods:
         targetMethod: saveImplementationSpec
       - stepNumber: 8
         description: >-
-          Read the project's configuration, to say whether rules.designDepth still reads
-          `narratives` (reported, never written: project.yaml is its author's)
+          Move the project-wide rules.designDepth from `narratives` to `implementations`, read and
+          written on the document itself, since the schema no longer accepts the old value: a dry
+          run without apply. What it answers, whether the document held `narratives`, is the
+          retirement's word on the rules
         type: call
         targetComponent: project_config_repository
-        targetMethod: load
+        targetMethod: replaceValue
       - stepNumber: 9
         description: >-
           List the bound project's own subsystems: the ones the loader reads, plus each stored
@@ -4996,15 +4998,15 @@ methods:
         targetMethod: saveSpec
       - stepNumber: 15
         description: >-
-          When anything was written, drop the loader's cache, so the next read in this process sees
-          the rewritten files
+          When anything was written, the project's configuration included, drop the loader's cache,
+          so the next read in this process sees the rewritten files
         type: call
         targetComponent: spec_loader
         targetMethod: invalidateCache
       - stepNumber: 16
         description: >-
           Answer the retirement: applied, the implementations rewritten, the methods now binding,
-          the subsystems moved and whether the rules depth still says `narratives`
+          the subsystems moved and whether the rules depth moved
         type: return
         outcome: detail_retirement
   - name: foldWriteRegistries
@@ -5353,4 +5355,4 @@ lint:
         - 27 steps counted 2026-12-22 after the type read joined the casing voters (step 7)
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-26T16:06:18.458Z'
+updatedAt: '2026-12-26T16:48:25.861Z'

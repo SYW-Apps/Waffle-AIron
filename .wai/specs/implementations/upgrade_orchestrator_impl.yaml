@@ -4,8 +4,9 @@ description: >-
   src/upgrade/orchestrator.ts. Every step is written onto one rehearsal of the family and the stamps
   with them, so the commit moves the family to the running major all or nothing. A tree that is
   already in the running major's forms but was never stamped (made by 6.0.0) plans no rewrite: its
-  upgrade only stamps it. A part holds no project.yaml and carries no stamp: it stands with the
-  family and goes along with its upgrade.
+  upgrade only stamps it. A part inside its project's folder holds no project.yaml and carries no
+  stamp; one kept in its own folder holds a project.yaml that names its project (`partOf`) and is
+  stamped like a project. Either stands with the family and goes along with its upgrade.
 contract: iupgrade_orchestrator
 sourcePath: src/upgrade/orchestrator.ts
 methods:
@@ -52,7 +53,8 @@ methods:
       - stepNumber: 2
         description: >-
           List the family under the root with the kept step's reader (the core reads wairon 6 spec
-          forms, which wairon 7 kept)
+          forms, which wairon 7 kept, and the core adapter reads an older configuration in the form
+          the core knows, so no root's members are missed for it)
         type: call
         targetComponent: v6_to_v7_tree_step
         targetMethod: familyRoots
@@ -64,13 +66,15 @@ methods:
         endStep: 5
       - stepNumber: 4
         label: sorted
-        description: Tell a project (its root holds a project.yaml) from a part (it holds none)
+        description: >-
+          Tell a root that can carry a stamp (it holds a project.yaml) from a part inside its
+          project's folder (it holds none)
         type: call
         targetComponent: project_stamp_adapter
         targetMethod: holdsConfig
       - stepNumber: 5
         label: stood
-        description: When it is a project, read where it stands
+        description: When it holds one, read where it stands
         type: call
         targetComponent: upgrade_orchestrator
         targetMethod: standing
@@ -142,7 +146,8 @@ methods:
       - stepNumber: 16
         description: >-
           Run its plan with the root's copy bound, handing over that root's own live path, never the
-          family top's; a tree it refuses (wairon 5 forms) ends the region
+          family top's; a tree it refuses (wairon 5 forms, or a configuration wairon 7 cannot read)
+          ends the region
         type: call
         targetComponent: v6_to_v7_tree_step
         targetMethod: plan
@@ -166,7 +171,7 @@ methods:
         over: the older roots
         endStep: 22
       - stepNumber: 21
-        description: Does its rehearsal copy hold a project.yaml? A part holds none
+        description: Does its rehearsal copy hold a project.yaml? A part inside its project's folder holds none
         type: call
         targetComponent: project_stamp_adapter
         targetMethod: holdsConfig
@@ -174,15 +179,16 @@ methods:
         label: stamped
         description: >-
           When it does, stamp the copy with the running major, so the commit carries the stamps with
-          the rewrites; a part is left unstamped
+          the rewrites; a root without one is left unstamped
         type: call
         targetComponent: project_stamp_adapter
         targetMethod: write
       - stepNumber: 23
         label: foretell
         description: >-
-          For each older root whose rehearsal copy holds a project.yaml (a part is judged with its
-          project)
+          For each older project: each older root whose rehearsal copy holds a project.yaml that
+          names no `partOf`. A part, whether it holds none or one naming its project, is judged with
+          that project, never by itself
         type: loop
         loopKind: forEach
         over: the older project roots
@@ -191,8 +197,9 @@ methods:
         description: >-
           Load the packs governing it, bound at its live root, to judge its copy with: the copy
           holds .wai alone, so a pack outside it, or an installed module, would not load there. The
-          configuration the old major left answers them as the upgraded one will, since the upgrade
-          changes no pack entry; the practice it selects is read from the copy's configuration
+          configuration the old major left selects the packs the upgraded one will, since the
+          upgrade changes no pack entry; the practice it selects is read from the copy's
+          configuration
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: loadProjectExtensions
@@ -351,4 +358,4 @@ lint:
           the answer at 31
 status: draft
 createdAt: '2026-10-18T14:14:37.637Z'
-updatedAt: '2026-12-26T16:15:42.843Z'
+updatedAt: '2026-12-26T16:50:25.384Z'

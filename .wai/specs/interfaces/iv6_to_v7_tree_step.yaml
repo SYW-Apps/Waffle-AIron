@@ -22,11 +22,13 @@ methods:
       What moving the project at the bound root from v6 to v7 rewrites, and what it leaves for an
       author, without writing anything: the lock record's new format and whether its approval is
       carried (and if not, what moved or could not be compared), the inputs lock replacing the
-      externals lock with each path pin it drops, and the packs it records. The packs are read at
-      the project's live root, both to prove the selection and to record it, since the rehearsal
+      externals lock with each path pin it drops, the packs it records, and the older forms it
+      retires in the specs and in project.yaml (a design depth of `narratives`). The packs are read
+      at the project's live root, both to prove the selection and to record it, since the rehearsal
       copy holds .wai alone; everything else is read at the bound root. The plan answered names the
       live root as its project. Refused for a tree still holding wairon 5 forms, naming `npx
-      @wairon/cli@6 upgrade`.
+      @wairon/cli@6 upgrade`, and for a project.yaml wairon 7 still cannot read, naming each field
+      it refuses and what it takes.
     signature: 'plan(root: string, live: string): StepPlan'
     returns: StepPlan
     params:
@@ -70,4 +72,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-11-20T01:24:43.593Z'
-updatedAt: '2026-12-26T16:14:45.518Z'
+updatedAt: '2026-12-26T16:49:03.322Z'

@@ -474,12 +474,14 @@ methods:
       pinned, or its lock entry's snapshot file missing or unreadable) is `unpinned`, its sentence
       naming the problem; a use of a pinned one its pin does not record is `unrecorded`, naming each
       use; a selected pack that cannot load, has no entry in the inputs lock, or whose doctrine
-      digest (approval_identity.packContents) differs from the one recorded is `pack`; and, when the
-      project sets composition.requireApprovedMembers, each direct member project in `members` whose
-      state is not approved is `member`. A path external (`../x`) is read live and never owes a pin.
-      Each debt carries the one sentence a verdict quotes, with the command that clears it (`wairon
-      externals pin <alias>`, `wairon pack sync`, the member's own `wairon lock`). Empty when the
-      inputs hold. Writes nothing.
+      digest (approval_identity.packContents) differs from the one recorded is `pack`, named by the
+      loaded pack's own name, as the inputs lock names it, whatever its file or module is called,
+      and by the entry as written when nothing loaded; and, when the project sets
+      composition.requireApprovedMembers, each direct member project in `members` whose state is not
+      approved is `member`. A path external (`../x`) is read live and never owes a pin. Each debt
+      carries the one sentence a verdict quotes, with the command that clears it (`wairon externals
+      pin <alias>`, `wairon pack sync`, the member's own `wairon lock`). Empty when the inputs hold.
+      Writes nothing.
     signature: 'inputs(members: list<ProjectApproval>): list<InputDebt>'
     returns: list<InputDebt>
     params:
@@ -491,4 +493,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-09-28T06:06:08.804Z'
-updatedAt: '2026-12-19T13:10:58.027Z'
+updatedAt: '2026-12-26T16:50:32.263Z'

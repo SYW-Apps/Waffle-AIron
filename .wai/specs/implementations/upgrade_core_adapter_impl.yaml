@@ -2,7 +2,10 @@ id: upgrade_core_adapter_impl
 name: Upgrade Core Adapter Implementation
 description: >-
   src/upgrade/adapters/core.ts: in-process imports of the sdd_core, sdd_validator and approval
-  barrels, each bound to the root the caller bound.
+  barrels, each forward run with the older-configuration reading bound (the field of the root
+  binding in src/utils/fs.ts that project_config_store and the spec index put a stored configuration
+  through) at the root the caller bound. The forwards at one bound root share one binding, so the
+  spec index scans a tree once for them, as it would without the reading.
 contract: iupgrade_core_adapter
 sourcePath: src/upgrade/adapters/core.ts
 methods:
@@ -149,4 +152,4 @@ methods:
         targetMethod: loadProjectExtensions
 status: draft
 createdAt: '2026-10-18T14:14:23.627Z'
-updatedAt: '2026-12-24T20:25:26.255Z'
+updatedAt: '2026-12-26T16:48:57.563Z'
