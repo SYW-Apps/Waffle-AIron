@@ -1,12 +1,10 @@
 // The full `wairon` CLI (cli_portal): parse argv with the command tree that ./program.ts defines.
 // The thin dispatcher (./index.ts) loads it for every command but exactly `wairon mcp serve`; it
-// runs nothing when it is loaded. It also exports serveHere, the entry the relay's bundle reaches
-// when a session is served in this process.
+// runs nothing when it is loaded. It also re-exports serveHere (cli_mcp_adapter.serveMcpHere), the
+// entry the relay's bundle reaches when a session is served in this process.
 import { logger } from '../utils/logger.js';
 import { WaironError } from '../utils/errors.js';
 import { buildProgram } from './program.js';
-import type { BuildStamp } from '../mcp/build.js';
-import type { RelayJournal, SharedSessionHello } from '../mcp/shared/types.js';
 
 /** Parse argv and run the command; ANY error a command throws becomes one `✖` line and exit 1. */
 export async function runCli(): Promise<void> {
@@ -28,10 +26,5 @@ export async function runCli(): Promise<void> {
   }
 }
 
-/** mcp_hosting_portal.serveHere, reached from the relay's bundle: the MCP server module is loaded only now. */
-export async function serveHere(hello: SharedSessionHello, journal: RelayJournal, buildStamp: BuildStamp | null): Promise<void> {
-  /* eslint-disable @typescript-eslint/no-require-imports */
-  const { serveHere: serve } = require('../mcp/server.js') as typeof import('../mcp/server.js');
-  /* eslint-enable @typescript-eslint/no-require-imports */
-  await serve(hello, journal, buildStamp);
-}
+/** The relay's bundle reaches a session served here through this name: the MCP server loads only then. */
+export { serveMcpHere as serveHere } from '../commands/mcp.js';

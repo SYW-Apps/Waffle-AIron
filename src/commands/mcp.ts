@@ -8,6 +8,8 @@ import { loadProjectConfig } from '../core/index.js';
 import { aiDir, getProjectRoot, isOutsideRoot, backupBeside, writeFile } from '../utils/fs.js';
 import { ProjectNotInitializedError, WaironError } from '../utils/errors.js';
 import { pluginTargetTypes } from '../models/project.js';
+import type { BuildStamp } from '../mcp/build.js';
+import type { RelayJournal, SharedSessionHello } from '../mcp/shared/types.js';
 
 /** The Gemini/Antigravity home dir. Precedence: override > GEMINI_CONFIG_DIR > ~/.gemini. */
 function geminiGlobalDir(override?: string): string {
@@ -82,6 +84,19 @@ export async function runMcpServe(): Promise<void> {
   const { startMcpServer } = require('../mcp/shared/serve-stdio.js') as typeof import('../mcp/shared/serve-stdio.js');
   /* eslint-enable @typescript-eslint/no-require-imports */
   await startMcpServer();
+}
+
+/**
+ * cli_mcp_adapter.serveMcpHere — the trampoline the full CLI entry (src/cli/main.ts) re-exports as
+ * serveHere, which the relay's bundle reaches by a run-time require of the full bundle when a session
+ * is served in this process. The MCP server module is required only now, so loading the CLI never
+ * loads it; returns when the hosting portal's serveHere does.
+ */
+export async function serveMcpHere(hello: SharedSessionHello, journal: RelayJournal, buildStamp: BuildStamp | null): Promise<void> {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { serveHere } = require('../mcp/server.js') as typeof import('../mcp/server.js');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  await serveHere(hello, journal, buildStamp);
 }
 
 /**
