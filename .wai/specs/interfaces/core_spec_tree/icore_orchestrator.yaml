@@ -1570,25 +1570,54 @@ methods:
         optional: true
   - name: rehearsalCopy
     description: >-
-      A private copy of the bound project's tree in a temporary folder — its .wai (the specs, the
-      configuration, the lock record and pins, the rules; never the generated outputs, the context,
-      a transaction or the write lock) a specs folder configured outside it, and the folder of each
-      local part it declares (a contained one, or a sibling beside it), copied to the same place
-      relative to the copy so the part's declared source still finds it — a part read from a git
-      checkout is not copied, since nothing writes to it — for a write to be rehearsed on, its
-      result judged, and the copy discarded. Answers the copy's root.
+      A private copy, in a temporary folder, for a write to be rehearsed on, its result judged, and
+      the copy discarded. It carries every project the scan reads live
+      (spec_loader.listProjectRoots): the bound project, each member read where it lies, each path
+      external (a sibling, or a parent and its members), and each one's local parts. Of each it
+      holds the .wai (the specs, the configuration, the lock record and pins, the rules; never the
+      generated outputs, the context, the local state in .local, a transaction or the write lock,
+      save one the configured specs folder lies in) and the specs folder it configures outside it,
+      and of the bound project its catalogue folder outside .wai too; one whose folder holds no .wai
+      is an empty folder in the copy. Each lies in a folder of its drive (or network share), as deep
+      as it lies below that drive's root and under its real folder names.
+
+
+      Where a specs path, a part's source or a project's source, read in the copy as written, would
+      not lead to what the copy carries for it, the copy's configuration names the carried folder
+      instead. What the scan does not follow is judged as in the real tree: a git, hosted or staged
+      source through its pin, which the copy holds, and a part read from a git checkout from that
+      checkout. The extension packs stay as written and are never loaded from the copy, which may
+      lack what their code requires: its judgements are handed the packs loaded at the real root.
+      One limit: the parent of a part opened alone is not carried, though that part's judgement
+      loads the parent's packs itself and reads the parent's catalogue, both from the part's root.
+      In the copy a pack may not load and the catalogue reads as empty.
+
+
+      No rehearsed write reaches a real file, and neither does discarding the copy: a link is
+      followed and what it points at copied. Three kinds of link are left out, with what only they
+      reach: one inside a specs folder, since the spec scan follows none there (a specs folder that
+      is itself a link is followed); one that leads to a folder it lies in, however far above it, or
+      to a folder already being copied on the way to it, since following it would never end; and one
+      whose target is gone. A copy that fails part way is removed before the failure is answered.
+
+
+      The cost: a rehearsal reads and copies every project the scan reads. Answers the bound
+      project's root in the copy.
     signature: 'rehearsalCopy(): string'
     returns: string
     params: []
     effect: write
   - name: discardRehearsal
-    description: Remove a copy rehearsalCopy made, whatever the rehearsal did in it. Nothing else is touched.
+    description: >-
+      Remove a copy rehearsalCopy made, whatever the rehearsal did in it: the folder directly in the
+      system's temporary folder that holds it, the other projects' copies included, however deep the
+      bound project's root lies in it. Nothing else is touched.
     signature: 'discardRehearsal(directory: string): void'
     returns: void
     params:
       - name: directory
         type: string
-        description: The copy's root, as rehearsalCopy answered it
+        description: The bound project's root in the copy, as rehearsalCopy answered it
     effect: write
   - name: renameGroup
     description: >-
@@ -2128,4 +2157,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-26T12:15:02.398Z'
+updatedAt: '2026-12-26T15:42:21.850Z'

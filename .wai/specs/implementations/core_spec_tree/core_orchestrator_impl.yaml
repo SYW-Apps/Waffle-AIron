@@ -3791,47 +3791,80 @@ methods:
     sourcePath: src/core/provision.ts
     narrative:
       - stepNumber: 1
-        description: Read the project graph, to find the parts whose .wai folders the copy carries
+        description: >-
+          Read the project roots the scan read live, bound root first, each with its local parts:
+          the projects and parts the copy carries
         type: call
         targetComponent: spec_loader
-        targetMethod: graph
+        targetMethod: listProjectRoots
       - stepNumber: 2
-        description: Make the temporary folder that holds the copy
+        description: Make the temporary folder that holds the copy, directly in the system's temporary folder
         type: call
         targetComponent: files_adapter
         targetMethod: makeTempDir
       - stepNumber: 3
-        description: Create each folder the copy lands in
+        description: Build the copy in that folder; any failure ends the region
+        type: try
+        endStep: 7
+        catches:
+          - error: any failure
+            step: 9
+      - stepNumber: 4
+        description: >-
+          Create the folder of each project and part to carry whose real folder exists: below the
+          temporary folder one folder per drive (or network share), and in it the path the folder
+          has below that drive's root, every folder between under its real name. That is the place
+          everything of it is copied to; one without a .wai stays an empty folder
         type: call
         targetComponent: files_adapter
         targetMethod: ensureDir
-      - stepNumber: 4
-        description: Ask whether a part's or a spec folder's own .wai exists to be carried
+      - stepNumber: 5
+        description: >-
+          Ask whether each folder to carry exists: a project's or a part's .wai, the specs folder it
+          configures outside it, the bound project's catalogue folder outside .wai
         type: call
         targetComponent: files_adapter
         targetMethod: exists
-      - stepNumber: 5
+      - stepNumber: 6
         description: >-
-          Make a temporary folder and copy the bound project's .wai into it — the specs, the
-          configuration, the lock record and pins, the rules — leaving out what no judgement reads
-          and a copy must never carry: the generated outputs, the derived context, an unfinished
-          transaction and the write lock; a specs folder configured outside .wai, and the folder of
-          each local part the project declares (contained, or a sibling beside it, with the same
-          leaves left out of its own .wai), are copied to the same place relative to the copy, so a
-          write rehearsed into or out of a part's subsystem reads the part as the real tree does; a
-          part read from a git checkout is never copied
+          Copy each folder to its place, following a link and copying what it points at: each .wai
+          without what no judgement reads (the generated outputs, the derived context, the local
+          state in .local) and what a copy must never carry (an unfinished transaction, the write
+          lock), each of them carried after all when the configured specs folder lies in it, and
+          each folder a configuration names outside it. The filter leaves out the links the contract
+          names, a link whose real target cannot be read among them. A part read from a git checkout
+          is never copied
         type: call
         targetComponent: files_adapter
         targetMethod: copy
-      - stepNumber: 6
+      - stepNumber: 7
+        description: >-
+          Write a carried project's or part's configuration in the copy where one of its paths needs
+          it: a specs path, a part's source or a project's source which, read there as stored, does
+          not lead to what the copy carries for it names the carried folder. Only that value is
+          replaced in the file's text; every other character stays as written
+        type: call
+        targetComponent: files_adapter
+        targetMethod: writeText
+      - stepNumber: 8
         description: Answer the copy's root
         type: return
         outcome: string
+      - stepNumber: 9
+        description: Remove the temporary folder with whatever was copied into it
+        type: call
+        targetComponent: files_adapter
+        targetMethod: remove
+      - stepNumber: 10
+        description: 'Answer the failure that ended the copy: there is no copy to rehearse on'
+        type: throw
   - name: discardRehearsal
     sourcePath: src/core/provision.ts
     narrative:
       - stepNumber: 1
-        description: Remove the copy's folder and everything in it
+        description: >-
+          Remove the folder directly in the system's temporary folder that the given root lies in,
+          however deep, and everything in it
         type: call
         targetComponent: files_adapter
         targetMethod: remove
@@ -5319,4 +5352,4 @@ lint:
         - 27 steps counted 2026-12-22 after the type read joined the casing voters (step 7)
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-26T12:15:07.786Z'
+updatedAt: '2026-12-26T15:42:10.466Z'

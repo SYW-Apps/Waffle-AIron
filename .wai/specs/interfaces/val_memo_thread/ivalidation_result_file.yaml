@@ -2,7 +2,8 @@ id: ivalidation_result_file
 name: Validation Result File Interface
 description: >-
   Keyed by project root, then by options, fingerprints and release. Loss-safe: an absent entry only
-  costs its reader a validation run.
+  costs its reader a validation run. A root's file is kept while the project is still validated
+  (renew) and removed once nothing has written it for 30 days (put).
 component: validation_result_file
 methods:
   - name: get
@@ -27,7 +28,10 @@ methods:
   - name: put
     description: >-
       Hold this entry on disk for the root under this wairon release, newest first, keeping the last
-      few; never fails.
+      few. The first entry a process writes also removes the old results: each file in the results
+      folder that is named as a result file and was last written more than 30 days ago. Nothing else
+      in the folder is touched, and a file that cannot be removed is left for a later process. Never
+      fails.
     signature: 'put(root: string, entry: validation_memo_entry): void'
     returns: void
     params:
@@ -38,6 +42,22 @@ methods:
     guarantees:
       - idempotent
     effect: write
+  - name: renew
+    description: >-
+      Keep the root's results from counting as old: when its file was last written more than a day
+      ago, write its own text back, so its age starts again. Reading an entry does not change the
+      file's time, and a long-running process answers from its memory without reading the file at
+      all, so a project validated without a change is renewed here. A root with no file is left
+      without one. Never fails.
+    signature: 'renew(root: string): void'
+    returns: void
+    params:
+      - name: root
+        type: string
+        description: The resolved project root
+    guarantees:
+      - idempotent
+    effect: write
 status: complete
 createdAt: '2026-11-10T19:03:31.169Z'
-updatedAt: '2026-11-10T19:03:35.563Z'
+updatedAt: '2026-12-26T14:08:42.197Z'

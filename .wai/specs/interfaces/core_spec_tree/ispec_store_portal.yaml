@@ -129,8 +129,8 @@ methods:
         optional: true
   - name: rehearsalCopy
     description: >-
-      Forward to core_orchestrator.rehearsalCopy: a private copy of the bound project's tree to
-      rehearse a write on
+      Forward to core_orchestrator.rehearsalCopy: a private copy of the bound project's tree, with
+      every other project its scan reads live, to rehearse a write on
     signature: 'rehearsalCopy(): string'
     returns: string
     params: []
@@ -144,4 +144,4 @@ methods:
         description: The copy's root
 status: complete
 createdAt: '2026-09-25T17:33:00.554Z'
-updatedAt: '2026-12-26T11:41:38.653Z'
+updatedAt: '2026-12-26T14:02:32.955Z'

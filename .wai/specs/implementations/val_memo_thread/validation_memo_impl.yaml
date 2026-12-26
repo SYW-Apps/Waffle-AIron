@@ -9,8 +9,9 @@ description: >-
   when first looked at. After the run, every digest the entry is to carry is taken first, and the
   proof comes last: the run started no program a trace cannot see, the spec scan still stands, and
   nothing either trace looked at changed identity since. A run that fails the proof is answered,
-  never remembered. Both gates run one shared lookup in code (remembered), narrated on each, and are
-  remembered under separate keys.
+  never remembered, and so is a rehearsal's (the option `rehearsal`), whose root is discarded after
+  it. Both gates run one shared lookup in code (remembered), narrated on each, and are remembered
+  under separate keys.
 contract: ivalidation_memo
 sourcePath: src/core/validation-memo.ts
 simPath: tests/core/validation-memo.test.ts
@@ -88,10 +89,16 @@ methods:
         targetComponent: files_adapter
         targetMethod: closeReadTrace
       - stepNumber: 13
-        description: Spell the options as a stable key (rules, project type, scope, strictness, member depth)
-        type: local
+        description: >-
+          Renew the root's result file, whether this run is then answered from memory, from disk or
+          fresh: the results of a project still validated never count as old
+        type: call
+        targetComponent: validation_result_file
+        targetMethod: renew
       - stepNumber: 14
-        description: Look for a run of these options over these fingerprints in this process's memory
+        description: >-
+          Look for a run of these options over these fingerprints in this process's memory, the
+          options spelled as a stable key (rules, project type, scope, strictness, member depth)
         type: call
         targetComponent: validation_memo_cache
         targetMethod: get
@@ -197,8 +204,9 @@ methods:
         description: Can the run be remembered?
         type: branch
         condition: >-
-          neither trace ran a program it could not see, the scan still stands, and nothing either
-          trace looked at moved since it was first looked at
+          the options do not mark the run a rehearsal, neither trace ran a program it could not see,
+          the scan still stands, and nothing either trace looked at moved since it was first looked
+          at
         onFalseStep: 36
       - stepNumber: 33
         description: >-
@@ -218,8 +226,9 @@ methods:
         outcome: the fresh result
       - stepNumber: 36
         description: >-
-          Answer the result without remembering it: what it was computed from is not what any
-          fingerprint names (or, after a program it ran, is not known)
+          Answer the result without remembering it, in memory or on disk: no later run has a
+          rehearsal's root, and otherwise what it was computed from is not what any fingerprint
+          names (or, after a program it ran, is not known)
         type: return
         outcome: the fresh result, not remembered
   - name: validateAsComplete
@@ -296,11 +305,16 @@ methods:
         targetMethod: closeReadTrace
       - stepNumber: 13
         description: >-
-          Spell the options as a stable key marked as an as-complete run, so it never matches an
-          owner's-gate run
-        type: local
+          Renew the root's result file, whether this run is then answered from memory, from disk or
+          fresh: the results of a project still validated never count as old
+        type: call
+        targetComponent: validation_result_file
+        targetMethod: renew
       - stepNumber: 14
-        description: Look for a run of these options over these fingerprints in this process's memory
+        description: >-
+          Look for a run of these options over these fingerprints in this process's memory, the
+          options spelled as a stable key marked as an as-complete run, so it never matches an
+          owner's-gate run
         type: call
         targetComponent: validation_memo_cache
         targetMethod: get
@@ -406,8 +420,9 @@ methods:
         description: Can the run be remembered?
         type: branch
         condition: >-
-          neither trace ran a program it could not see, the scan still stands, and nothing either
-          trace looked at moved since it was first looked at
+          the options do not mark the run a rehearsal, neither trace ran a program it could not see,
+          the scan still stands, and nothing either trace looked at moved since it was first looked
+          at
         onFalseStep: 36
       - stepNumber: 33
         description: >-
@@ -427,8 +442,9 @@ methods:
         outcome: the fresh result
       - stepNumber: 36
         description: >-
-          Answer the result without remembering it: what it was computed from is not what any
-          fingerprint names (or, after a program it ran, is not known)
+          Answer the result without remembering it, in memory or on disk: no later run has a
+          rehearsal's root, and otherwise what it was computed from is not what any fingerprint
+          names (or, after a program it ran, is not known)
         type: return
         outcome: the fresh result, not remembered
 lint:
@@ -447,7 +463,7 @@ lint:
         shared lookup would take the gate to run as a callback, a seam no caller outside this
         component has.
       evidence:
-        - 'validateProject narrative: 36 steps (26 calls, 3 branches, 4 returns, 3 locals)'
+        - 'validateProject narrative: 36 steps (27 calls, 3 branches, 4 returns, 2 locals)'
     - code: EXCESSIVE_NARRATIVE_STEPS
       at: validateAsComplete
       while:
@@ -462,7 +478,7 @@ lint:
         shared lookup would take the gate to run as a callback, a seam no caller outside this
         component has.
       evidence:
-        - 'validateAsComplete narrative: 36 steps (26 calls, 3 branches, 4 returns, 3 locals)'
+        - 'validateAsComplete narrative: 36 steps (27 calls, 3 branches, 4 returns, 2 locals)'
 status: complete
 createdAt: '2026-11-07T15:06:46.318Z'
-updatedAt: '2026-12-25T02:43:52.809Z'
+updatedAt: '2026-12-26T14:08:58.208Z'
