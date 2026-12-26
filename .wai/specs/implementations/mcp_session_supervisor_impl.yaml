@@ -454,27 +454,45 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Install an 'error' listener on process.stdout and on process.stderr that ignores EPIPE, on
-          both branches, so a write already queued when the client went away cannot end the process
-          with exit code 1
-        type: local
-      - stepNumber: 2
-        description: >-
           Wait for the CLI child runs in flight to settle, within the bound: the only work a stdin
           end can cut, since every spec write runs synchronously under the tree lock and no
           synchronous handler is mid-run when the stdin event fires
         type: call
         targetComponent: process_adapter
         targetMethod: settled
-      - stepNumber: 3
+      - stepNumber: 2
         description: >-
-          Exit with code 0: no session is closed and nothing is drained; the transport and the
-          protocol library's state go with the process, and the requests in flight are not answered
+          Check again until a check finds no run in flight: a tool call delivered but not yet
+          dispatched when the hook fired starts its handler a few microtasks later, and may start a
+          child run
+        type: loop
+        condition: the last check found a run in flight and the bound has not passed
+        loopKind: doWhile
+        endStep: 4
+      - stepNumber: 3
+        description: Wait one setImmediate tick
         type: local
       - stepNumber: 4
+        description: >-
+          Ask again, within what is left of the same bound; it answers at once when no run is in
+          flight
+        type: call
+        targetComponent: process_adapter
+        targetMethod: settled
+      - stepNumber: 5
+        label: exit
+        description: >-
+          Exit with code 0: no session is closed and nothing is drained; the transport and the
+          protocol library's state go with the process, and the requests in flight are not answered.
+          The one write an exit can tear is the validation memo file, which a validation thread of
+          an async sdd_validate_tree writes with a plain writeFileSync
+          (src/core/validation-memo.ts:166): harmless, since readResultFile reads a malformed file
+          as no entries (:133-147)
+        type: local
+      - stepNumber: 6
         description: The process has ended
         type: return
         outcome: exited
 status: complete
 createdAt: '2026-12-25T19:32:50.344Z'
-updatedAt: '2026-12-26T01:55:22.566Z'
+updatedAt: '2026-12-26T02:13:59.484Z'

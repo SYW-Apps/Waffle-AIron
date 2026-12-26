@@ -58,16 +58,15 @@ methods:
       - imcp_portal.advertiseHostedTools
   - name: serveStdio
     description: >-
-      Serve this process's stdio session until the transport closes. The relay decides first: with
-      shared mode on, the session is relayed to the one shared wairon of this build and environment
-      (started when none runs); otherwise, or when that cannot be started or reached within the
-      bound, or for the rest of a session that lost it, it is served here through serveHere with the
-      journal the relay answered. Served here with an empty journal it is exactly today's session:
-      one session, opened through the session supervision on the stdio transport, bound to the
-      project its launch folder and WAIRON_PROJECT_DIR resolve to, and re-scoped to the client's
-      workspace roots (again whenever the client reports they changed). Behaviour for the AI tool is
-      the same either way; the build-freshness guard judges the build of the process that serves the
-      session.
+      Serve this process's stdio session until stdin ends. The relay decides first: with shared mode
+      on, the session is relayed to the one shared wairon of this build and environment (started
+      when none runs); otherwise, or when that cannot be started or reached within the bound, or for
+      the rest of a session that lost it, it is served here through serveHere with the journal the
+      relay answered. Served here with an empty journal it is exactly today's session: one session,
+      opened through the session supervision on the stdio transport, bound to the project its launch
+      folder and WAIRON_PROJECT_DIR resolve to, and re-scoped to the client's workspace roots (again
+      whenever the client reports they changed). Behaviour for the AI tool is the same either way;
+      the build-freshness guard judges the build of the process that serves the session.
     signature: 'serveStdio(): async void'
     returns: async void
     params: []
@@ -87,21 +86,22 @@ methods:
       initialization of a session that lost the shared wairon, resume it on the primed stdio
       transport, seeded with the journal's practice entries. Either way its server is built by
       createMcpServer standing for the build the relay stamped at its own start. Before anything
-      opens, this process's stdin is hooked, once: when it ends or closes the client is gone, so the
-      requests in flight are not answered; the CLI child runs in flight settle (bounded by the run
-      timeout, 10 minutes), EPIPE on stdout and stderr is ignored meanwhile, and the process exits
-      with code 0, without closing the session or waiting for an idle period: a process serving here
-      holds exactly one session, and the protocol library's stdio transport does not close on
-      stdin's end by itself. Every spec write runs synchronously under the tree lock and no
-      synchronous handler is mid-run when the stdin event fires, so only an async CLI child run can
-      be cut, which is what the wait covers. Known limit: a client following the MCP stdio shutdown
-      sequence sends SIGTERM and SIGKILL after its own grace period, and this process installs no
-      signal handler, so a signal during the wait ends it and a child run can be orphaned; the wait
-      covers clients that only close stdin. After a rebuild the session is served by the new build
-      this process just loaded: the freshness guard finds the running and on-disk fingerprints
-      equal, so writes are allowed (the new server knows every schema the new build has) and it
-      warns that the build changed; the client keeps the tool list it read at initialize until it
-      reconnects, which is safe.
+      opens, a guard that ignores EPIPE on stdout and stderr is installed (an EPIPE on stdout can
+      arrive before stdin's end; while the client lives it reads, so no EPIPE occurs), and this
+      process's stdin is hooked, once: when it ends or closes the client is gone, so the requests in
+      flight are not answered; the CLI child runs in flight settle (bounded by the run timeout, 10
+      minutes) and the process exits with code 0, without closing the session or waiting for an idle
+      period: a process serving here holds exactly one session, and the protocol library's stdio
+      transport does not close on stdin's end by itself. Every spec write runs synchronously under
+      the tree lock and no synchronous handler is mid-run when the stdin event fires, so only an
+      async CLI child run can be cut, which is what the wait covers. Known limit: a client following
+      the MCP stdio shutdown sequence sends SIGTERM and SIGKILL after its own grace period, and this
+      process installs no signal handler, so a signal during the wait ends it and a child run can be
+      orphaned; the wait covers clients that only close stdin. After a rebuild the session is served
+      by the new build this process just loaded: the freshness guard finds the running and on-disk
+      fingerprints equal, so writes are allowed (the new server knows every schema the new build
+      has) and it warns that the build changed; the client keeps the tool list it read at initialize
+      until it reconnects, which is safe.
     signature: >-
       serveHere(hello: shared_session_hello, journal: relay_journal, buildStamp: build_stamp?):
       async void
@@ -123,4 +123,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-10-06T19:01:08.252Z'
-updatedAt: '2026-12-26T01:55:38.030Z'
+updatedAt: '2026-12-26T02:14:51.218Z'

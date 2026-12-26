@@ -180,17 +180,22 @@ methods:
   - name: exitWhenSettled
     description: >-
       End a process that serves its one session here, once its client went away (its stdin ended):
-      from now on a write to stdout or stderr that fails with EPIPE is ignored, the CLI child runs
-      in flight (process_adapter's runAsync runs) settle within the bound, and the process exits
-      with code 0. It closes no session and drains nothing: the transport and the protocol library's
-      state go with the process. Why that is safe: every spec write runs synchronously under the
-      tree lock (underTreeLock refuses a handler that answers a promise,
-      src/mcp/server.ts:2202-2220), and the stdin event fires on the one JS thread, so no
-      synchronous handler is mid-run when it fires; the only work that can be cut is an async CLI
-      child run through runAsync (sdd_lock's `wairon lock`, promote, checkpoint and reset), and any
-      other async handler in flight, such as sdd_await_review, is a read-only wait that is abandoned
-      safely. The requests in flight are not answered. Known limit: a signal during the wait ends
-      the process (none is handled), and a child run can then be orphaned.
+      the CLI child runs in flight (process_adapter's runAsync runs) settle within the bound, a
+      check one setImmediate tick later finds none in flight (a tool call delivered but not yet
+      dispatched when stdin ended starts its handler a few microtasks later; any run it started is
+      waited for too, within the same bound), and the process exits with code 0. The EPIPE guard on
+      stdout and stderr is serveHere's, installed before anything opens. It closes no session and
+      drains nothing: the transport and the protocol library's state go with the process. Why that
+      is safe: every spec write runs synchronously under the tree lock (underTreeLock refuses a
+      handler that answers a promise, src/mcp/server.ts:2202-2220), and the stdin event fires on the
+      one JS thread, so no synchronous handler is mid-run when it fires; the only work that can be
+      cut is an async CLI child run through runAsync (sdd_lock's `wairon lock`, promote, checkpoint
+      and reset), and any other async handler in flight, such as sdd_await_review, is a read-only
+      wait that is abandoned safely. The one exception: an async sdd_validate_tree's validation
+      thread writes the memo file with a plain writeFileSync (src/core/validation-memo.ts:166),
+      which an exit can tear; harmless, since a malformed memo file reads as no entries (:133-147).
+      The requests in flight are not answered. Known limit: a signal during the wait ends the
+      process (none is handled), and a child run can then be orphaned.
     signature: 'exitWhenSettled(bound: duration): async void'
     returns: async void
     params:
@@ -200,4 +205,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-12-25T19:31:40.294Z'
-updatedAt: '2026-12-26T01:55:30.159Z'
+updatedAt: '2026-12-26T02:14:05.587Z'
