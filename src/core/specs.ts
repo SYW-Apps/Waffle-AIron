@@ -3439,7 +3439,7 @@ export function ineffectiveDeltaPaths(
           const present = (v: unknown): boolean => v !== undefined && !(Array.isArray(v) && v.length === 0);
           const had = isPlain(s) && present(s[name]);
           const still = isPlain(m) && present(m[name]);
-          if (!had) say(at(path, name), 'unset named a field the stored spec did not have');
+          if (!had) say(at(path, name), 'the stored spec, as wairon reads it, has no such field to unset (a key only its file holds goes with the next write that changes this spec)');
           else if (still) say(at(path, name), 'unset did not remove it');
         }
         continue;

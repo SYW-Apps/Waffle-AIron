@@ -1119,8 +1119,8 @@ jobs:
 `actions/checkout`) gates as fully as a full one. What reads the commit that
 wrote `.wai/lock.json` is the review: which fields of a changed spec moved, a
 regroup paired as one "moved and changed" line, and a spec no one edited that
-only reads differently under a newer wairon. After `wairon upgrade`, until the
-next lock, no spec is called unedited, since that commit may be the upgrade's own,
+only reads differently under a newer wairon. After `wairon upgrade`, until a
+lock records a new approval, no spec is called unedited, since that commit may be the upgrade's own,
 and `surface diff` compares with the upgraded tree and labels it so. In a shallow checkout `status` and
 a review say so instead of guessing ("this checkout's history is cut before the
 commit that wrote .wai/lock.json"); set `fetch-depth: 0` on the checkout of a job

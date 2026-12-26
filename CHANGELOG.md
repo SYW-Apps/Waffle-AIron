@@ -58,6 +58,8 @@ A major release. Upgrading:
 
 A design approved under 6.7.4 stays approved when `wairon upgrade` finds it unchanged: it compares each spec's design digest and the rules, composition and network, and proves the pack selection from wairon 6's packs digest (a pack selected, dropped or re-versioned since the approval, or a pack whose content changed, cannot be told apart in that one digest, so it needs one `wairon lock`). When something differs, the upgrade plan names it in words a reviewer can check, and the approval reads stale until one `wairon lock`. Moving `technologies` to `reaches`, removing a narrative `detail`, and allows that `doctor --fix` moves or retargets each re-open the approval of the specs they touch.
 
+From `wairon upgrade` until a lock records a new approval, status calls no changed spec "not edited since the approval", a stage holds only the specs whose digests prove it, and `wairon surface diff` compares with the upgraded tree and says so.
+
 - **The approval covers your own design; what you build against lives in a lockfile.** Locking works like compiling: the approval is the project's own design and policy, and a dependency that no longer fits fails the build without moving the approval.
   - **Approval:** the lock record (format 4) holds the project's design, rules, composition, network and pack selections. A member re-locking, a re-pin or a new wairon release never re-opens it.
   - **`.wai/inputs.lock.yaml`** replaces `.wai/externals.lock.yaml`. It holds hosted and git pins, taken from the producer's approved state; a part's parent entry; and the resolved content of each selected pack. `wairon pack sync` records packs.
@@ -135,6 +137,7 @@ A design approved under 6.7.4 stays approved when `wairon upgrade` finds it unch
   - **Wire formats:** a named scalar or an enum can state how it travels (`wire`). A named scalar can hold `any` as an open value of a wire format (`holds: any`, `wire: { format: msgpack }`); the format is a lower-case name.
   - **Deadlines:** a contract method declares a deadline policy and limit. Cancellation tokens and DI handles stay out of contracts.
   - **Runtime ports:** built-in Adapter variants `clock`, `work-lane`, `secrets` and `log`. `PLATFORM_CALL_IN_LOGIC` reports direct clock, random and environment reads in logic.
+  - A workflow or an Actor is judged for reading the time only when the project itself has a `clock` Adapter. One that a member or a sibling project has does not count.
   - The OpenAPI export writes `security: []` on unsecured operations and an `x-wairon-portal-auth` mark on every entry.
 
 - **Stages, versions and dev history.** A lock is not a release: a locked design is released by promoting it up a ladder of stages declared in `.wai/project.yaml`.
@@ -171,6 +174,7 @@ A design approved under 6.7.4 stays approved when `wairon upgrade` finds it unch
   - **Comments:** a `/*` or `*/` inside a line comment or a string no longer hides code, and a quoted word in a comment no longer counts as code evidence.
   - **Routers:** the check for unnarrated writes stops at another Portal's router, so a server's `start` is not charged with that Portal's writes.
   - **Fewer false findings:** a call on one collaborator is no longer reported against another with a method of the same name, and the colocated-call check no longer depends on the order spec files load.
+  - **Calls through an undeclared method:** a claimed call that the code makes only through a method another component's contract does not declare is `CALL_STEP_UNREALIZED`, and the finding names that method. Before, the claim read as realized.
 
 - **What a green result says is what happened.**
   - **Approve is bound to the review you saw:** the dev page and the hosted review page send the identity of the design they showed, and a design that changed since is refused (`REVIEW_STATE_MOVED`) and shown again. `wairon review approve --state <id>` does the same from the CLI. The dev page's Lock locks only the design of the review it shows, and `wairon lock --state <id>` does the same in the CLI.
@@ -202,6 +206,7 @@ A design approved under 6.7.4 stays approved when `wairon upgrade` finds it unch
   - A dry run rehearses the whole design validate on a copy and lists the findings the write would bring. Every write result says whether its findings were checked (`findingsChecked`), and lists warnings apart from notices.
   - A write that changes a method's parameters or returns lists the calling specs and code sites to review.
   - `sdd_update_spec` names prose references to steps it renumbered.
+  - `sdd_update_spec` can `unset` a retired key that only the spec file still holds, such as `detail`. Removing `detail` asks for no new approval.
   - New tools: `sdd_derive_params` (structured params from a prose signature; a dry run unless asked) and `sdd_update_member` (a member's description, outside the approval; also `wairon member update <alias> --description`).
   - `sdd_search_specs` also matches descriptions, intents and step text.
   - `sdd_delete_spec` of an owned member releases it from its owner's `owns`.
@@ -219,6 +224,7 @@ A design approved under 6.7.4 stays approved when `wairon upgrade` finds it unch
   - `sdd_add_external` with no source fills in the family project's relative path. `sdd_update_external` and `wairon externals use` take `--source`.
   - A project folder is read once per scan, which removes duplicate `AMBIGUOUS_TYPE_REF` findings.
   - A bare type name resolves only against the project's own types. `LOCAL_SHADOWS_IMPORT` (notice) reports a local type hiding a `*` import's name.
+  - A method that takes its signature from a project wairon could not read is not judged. The unread project itself is reported.
 
 - **Canvas and the `wairon dev` page.**
   - **Layouts:** a new Top-down layout. Layered and Concentric place each box near the boxes it links with. A Reach toggle keeps only what a selected box reaches.
