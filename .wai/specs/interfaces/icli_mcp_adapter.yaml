@@ -56,7 +56,8 @@ methods:
       else the binding rule from the launch folder) is resolved and announced on stderr per session,
       so a silent mis-attachment stays observable. The entry point an AI tool spawns. A relayed
       session returns when the relayed session ends; a session served here returns once it is
-      connected. Either way the process runs until the transport closes.
+      connected. Either way the process runs until the transport closes and then ends: a session
+      served here is closed when stdin ends or closes, and the process exits with code 0.
     signature: 'serveMcpStdio(): Promise<void>'
     returns: async void
   - name: planInstall
@@ -109,7 +110,8 @@ methods:
       run-time require of the full bundle, when the session is served here (shared mode off, or the
       shared wairon cannot be reached). Loads the MCP server module only now, so the CLI's own entry
       never reaches MCP server code, and hands the session to the hosting portal's serveHere.
-      Returns once the session is served; the process runs until its transport closes.
+      Returns once the session is served; the process runs until its transport closes and then ends:
+      when stdin ends or closes, the session is closed and the process exits with code 0.
     signature: >-
       serveMcpHere(hello: shared_session_hello, journal: relay_journal, buildStamp: build_stamp?):
       async void
@@ -136,4 +138,4 @@ methods:
         not a modelled call
 status: complete
 createdAt: '2026-08-12T18:42:15.287Z'
-updatedAt: '2026-12-26T01:19:14.353Z'
+updatedAt: '2026-12-26T01:31:46.218Z'

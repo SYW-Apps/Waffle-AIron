@@ -103,11 +103,11 @@ methods:
       - stepNumber: 12
         description: >-
           Issue the connection token now that this process holds the endpoint, and keep it for the
-          proofs. A challenge never waits for it: one that arrives before it is kept writes one
-          itself (prove step 5), so a token file is always written before any challenge is answered.
-          A process that lost a race past the advisory start lock may still write its token last;
-          the process that serves the path rewrites its own token on the next challenge (prove step
-          5), so such a token is repaired before any proof is checked against it
+          proofs: it is kept synchronously right after the socket's identity, before any connection
+          is served (src/mcp/shared/sessions.ts:106-108), so a challenge never waits for it. A
+          process that lost a race past the advisory start lock may still write its token last; the
+          process that serves the path rewrites its own token on the next challenge (prove step 5),
+          so such a token is repaired before any proof is checked against it
         type: call
         targetComponent: shared_server_adapter
         targetMethod: writeToken
@@ -153,7 +153,9 @@ methods:
           Take the token this process keeps. A challenge never waits for a token, and none is ever
           missing here: serveShared writes it synchronously right after keeping the socket's
           identity (src/mcp/shared/sessions.ts:106, then :108), before any connection is served, and
-          writeToken always answers a token
+          writeToken answers a token, or its throw ends the process before any connection is served
+          (a throw at src/mcp/shared/sessions.ts:108 rejects serveShared, and runCli then exits 1,
+          src/cli/main.ts:25)
         type: local
       - stepNumber: 2
         description: Read the identity the socket path holds now (none on Windows)
@@ -450,4 +452,4 @@ methods:
         outcome: connected
 status: complete
 createdAt: '2026-12-25T19:32:50.344Z'
-updatedAt: '2026-12-26T01:23:13.317Z'
+updatedAt: '2026-12-26T01:31:53.441Z'
