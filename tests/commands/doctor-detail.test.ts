@@ -72,6 +72,8 @@ describe('wairon doctor and the narrative detail dial', () => {
     expect(out).toMatch(/pg: still declares the retired "detail" dial/);
     expect(out).toMatch(/pg\.run: its written steps would become binding/);
     expect(out).toMatch(/wairon doctor --fix/);
+    // Removing `detail` moves no approved digest, and the report says so.
+    expect(out).toMatch(/no approval re-opens for it/);
     expect((stored().methods as Array<Record<string, unknown>>)[0].detail).toBe('intent');
   });
 

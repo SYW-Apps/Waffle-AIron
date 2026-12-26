@@ -6440,19 +6440,57 @@ export class SpecWorkspace {
    * arrays element by element where it kept every element.
    */
   strippedKeysOf(kind: WritableSpecKind, id: string): string[] {
+    const stored = this.storedReading(kind, id);
+    if (!stored) return [];
+    const out: string[] = [];
+    unknownKeysIn(stored.raw, stored.parsed, '', out);
+    return out;
+  }
+
+  /** One stored spec file, raw and as its level's schema reads it; null when there is none or it does not parse. */
+  private storedReading(kind: WritableSpecKind, id: string): { raw: unknown; parsed: unknown } | null {
     const file = kind === 'system' ? this.paths.specsSystem() : this.scanAll().paths[kind][id];
-    if (!file || !pathExists(file)) return [];
+    if (!file || !pathExists(file)) return null;
     let raw: unknown;
     try {
       raw = readSpecFile(file);
     } catch {
-      return [];
+      return null;
     }
-    const schema = SPEC_SCHEMAS[kind];
-    const parsed = schema.safeParse(raw);
-    if (!parsed.success) return [];
-    const out: string[] = [];
-    unknownKeysIn(raw, parsed.data, '', out);
+    const parsed = SPEC_SCHEMAS[kind].safeParse(raw);
+    return parsed.success ? { raw, parsed: parsed.data } : null;
+  }
+
+  /**
+   * The keys a delta's `unset` names, at the top level or on a method, that the
+   * stored FILE holds and the level's schema does not know (an implementation's
+   * retired `detail`). The parsed spec never held them, so the merge cannot see
+   * their removal: each is named with the path its change is reported at, the
+   * path strippedKeys would name it by, and the value the file holds.
+   */
+  private leftoverUnsets(kind: WritableSpecKind, id: string, delta: Record<string, unknown>): { path: string; filePath: string; value: unknown }[] {
+    const out: { path: string; filePath: string; value: unknown }[] = [];
+    const stored = this.storedReading(kind, id);
+    if (!stored) return out;
+    type Doc = Record<string, unknown>;
+    const collect = (unset: unknown, raw: Doc | undefined, parsed: Doc | undefined, at: string, fileAt: string): void => {
+      if (!Array.isArray(unset) || !raw || !parsed) return;
+      for (const name of new Set(unset)) {
+        if (typeof name !== 'string' || !Object.prototype.hasOwnProperty.call(raw, name)) continue;
+        if (Object.prototype.hasOwnProperty.call(parsed, name)) continue;
+        out.push({ path: `${at}${name}`, filePath: `${fileAt}${name}`, value: raw[name] });
+      }
+    };
+    const raw = stored.raw as Doc;
+    const parsed = stored.parsed as Doc;
+    collect(delta.unset, raw, parsed, '', '');
+    const rawMethods = Array.isArray(raw.methods) ? (raw.methods as Doc[]) : [];
+    const parsedMethods = Array.isArray(parsed.methods) ? (parsed.methods as Doc[]) : [];
+    for (const item of Array.isArray(delta.methods) ? (delta.methods as Doc[]) : []) {
+      const index = rawMethods.findIndex((m) => m?.name === item?.name);
+      if (index < 0 || item.action === 'delete' || item.remove === true) continue;
+      collect(item.unset, rawMethods[index], parsedMethods[index], `methods.${String(item.name)}.`, `methods[${index}].`);
+    }
     return out;
   }
 
@@ -8381,6 +8419,10 @@ export class SpecWorkspace {
     // above sees nothing — but the TEXT is what the gate judges. It is a change.
     const referenceRespellings = this.referenceRespellingsOf(kind, id, mergeableDelta);
     for (const r of referenceRespellings) changes.push({ path: respelledField(kind, r.position), change: 'set', before: r.from, after: r.to });
+    // Step 16: a key only the stored file holds that an `unset` names is what the author asked
+    // for: a change, not a stripped key, and on its own enough to make the write (step 18).
+    const leftovers = this.leftoverUnsets(kind, id, { ...mergeableDelta, unset: unsetFields });
+    for (const key of leftovers) changes.push({ path: key.path, change: 'removed', before: summarizeValue(key.value) });
 
     // …and what the delta named that the write did NOT act on. The top-level
     // unknown-key refusal above cannot see one depth down, where the delta is
@@ -8391,7 +8433,8 @@ export class SpecWorkspace {
       canonicalMerged,
       canonicalStored,
       respellings,
-    ).filter((line) => !referenceRespellings.some((r) => line.startsWith(respelledField(kind, r.position)) && line.includes('already held')));
+    ).filter((line) => !referenceRespellings.some((r) => line.startsWith(respelledField(kind, r.position)) && line.includes('already held')))
+      .filter((line) => !leftovers.some((key) => line.startsWith(`${key.path} — `)));
 
     // A write that changes nothing writes NOTHING and says so. Re-stamping
     // updatedAt and answering "Successfully updated" is how a delta that
@@ -8437,7 +8480,8 @@ export class SpecWorkspace {
     // The keys the stored FILE carries that the schema does not know: the
     // parse above already dropped them, and the save below re-serializes
     // through the schema, so without this they would vanish unannounced.
-    const stripped = this.strippedKeysOf(kind, id);
+    const stripped = this.strippedKeysOf(kind, id)
+      .filter((line) => !leftovers.some((key) => line.startsWith(`${key.filePath}: `)));
     const warnings: string[] = [];
     if (gateNotices?.length) {
       const split = splitGateLines(gateNotices);

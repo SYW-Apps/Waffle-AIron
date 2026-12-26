@@ -398,7 +398,9 @@ export async function runDoctor(options: DoctorOptions = {}): Promise<void> {
         for (const id of retirement.depthsMoved) line(tally, 'warn', `subsystem ${id}: designDepth "narratives" is retired and would become "implementations".`);
         if (retirement.rulesDepthNarratives) line(tally, 'warn', 'project.yaml: rules.designDepth is "narratives", which is retired: set "implementations" (sdd_update_rules, or edit it).');
         for (const method of retirement.nowBinding) line(tally, 'warn', `${method}: its written steps would become binding, the whole list of what it calls.`);
-        line(tally, 'warn', 'Run `wairon doctor --fix` to retire them (a design change: the human re-locks).');
+        line(tally, 'warn', retirement.depthsMoved.length > 0
+          ? 'Run `wairon doctor --fix` to retire them (a moved designDepth is a design change, so that subsystem\'s approval re-opens and the human re-locks; removing "detail" re-opens none).'
+          : 'Run `wairon doctor --fix` to retire them (no approval re-opens for it).');
         logger.blank();
       }
     } catch (e) {
@@ -910,13 +912,15 @@ function repairProjectSpecs(who: string): void {
   // Retire the narrative "detail" dial: each implementation declaring it is
   // re-saved without it and each subsystem at designDepth "narratives" gets
   // "implementations". Before the gate below, so its findings read the retired
-  // tree. A design change: the approval of each implementation rewritten
-  // re-opens. A rules.designDepth of "narratives" and each method whose steps
+  // tree. Removing "detail" re-opens no approval (the approved digest reads only
+  // the keys the schema knows); a moved designDepth is a design change. A
+  // rules.designDepth of "narratives" and each method whose steps
   // are now binding are for their authors, never written here.
   try {
     const retirement = retireNarrativeDetail(true);
     if (retirement.rewritten.length > 0 || retirement.depthsMoved.length > 0) {
-      console.log(`  ${icon('ok')} ${at}Retired the narrative detail dial from ${retirement.rewritten.length} implementation(s) and moved ${retirement.depthsMoved.length} subsystem(s) to designDepth implementations; the approval of each re-opens`);
+      console.log(`  ${icon('ok')} ${at}Retired the narrative detail dial from ${retirement.rewritten.length} implementation(s) and moved ${retirement.depthsMoved.length} subsystem(s) to designDepth implementations`
+        + (retirement.depthsMoved.length > 0 ? '; the approval of each subsystem moved re-opens and the human re-locks' : '; no approval re-opens for it'));
       for (const id of retirement.rewritten) console.log(`      ${id}`);
       for (const id of retirement.depthsMoved) console.log(`      subsystem ${id}: designDepth narratives -> implementations`);
     }
