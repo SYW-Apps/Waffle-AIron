@@ -1650,10 +1650,14 @@ methods:
         type: local
       - stepNumber: 15
         description: >-
-          Resolve the narratives' symbolic label references against the merged numbering, a label
-          supplied by the delta replacing the stored number it twins; an unresolved reference aborts
-          the whole update, because a dropped reference would silently become a dangling numeric
-          jump
+          Finish what the merge alone cannot say. Resolve the narratives' symbolic label references
+          against the merged numbering, a label supplied by the delta replacing the stored number it
+          twins; an unresolved reference aborts the whole update, because a dropped reference would
+          silently become a dangling numeric jump. And keep an inherited effect in force: a contract
+          method the delta takes off the source method its effect came from (its signatureFrom
+          unset, or naming a signature type, which carries no effect), with no effect stated or
+          unset by the delta, gets that effect as its own stated one, so the comparison below names
+          it as added and a `write` is never lost in silence
         type: local
       - stepNumber: 16
         description: >-
@@ -4915,21 +4919,21 @@ methods:
         targetComponent: project_config_repository
         targetMethod: replaceValue
       - stepNumber: 2
-        description: With apply and the value moved, ask whether the configuration reads now
+        description: With apply, whether or not the value was moved, ask whether the configuration reads now
         type: call
         targetComponent: project_config_repository
         targetMethod: load
       - stepNumber: 3
         description: >-
-          A project whose configuration is refused for another reason too has its specs left alone:
-          what governs them is unknown
+          A project whose configuration is refused for another reason has its specs left alone: what
+          governs them is unknown
         type: branch
-        condition: apply, and the configuration is still refused
+        condition: apply, and the configuration is refused
         onFalseStep: 5
       - stepNumber: 4
         description: >-
-          Answer the retirement with the rules depth moved and nothing else; the caller's own read
-          of the configuration names what is left to correct
+          Answer the retirement with what the first step said of the rules depth and nothing else;
+          the caller's own read of the configuration names what is left to correct
         type: return
         outcome: the detail retirement
       - stepNumber: 5
@@ -5376,4 +5380,4 @@ lint:
         - 27 steps counted 2026-12-22 after the type read joined the casing voters (step 7)
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-26T17:28:29.960Z'
+updatedAt: '2026-12-26T18:10:23.346Z'

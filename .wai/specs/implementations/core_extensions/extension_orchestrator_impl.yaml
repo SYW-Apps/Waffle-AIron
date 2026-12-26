@@ -473,7 +473,9 @@ methods:
       - stepNumber: 8
         description: >-
           Return the merged LoadedExtensions — holding at least the built-in packs, even when the
-          configuration declares no packs and enables none machine-wide.
+          configuration declares no packs and enables none machine-wide. A load that fails as a
+          whole still answers, and never as a project without packs: no pack, one load error with
+          the reason, and every configured entry recorded as having loaded none for it.
         type: return
         outcome: success
   - name: manifestOf
@@ -550,4 +552,4 @@ methods:
         outcome: the install entry of a pack already declaring the name, or null
 status: complete
 createdAt: '2026-07-14T19:01:00.434Z'
-updatedAt: '2026-12-26T17:31:41.360Z'
+updatedAt: '2026-12-26T18:10:05.738Z'

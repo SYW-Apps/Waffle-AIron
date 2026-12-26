@@ -85,13 +85,15 @@ methods:
         description: >-
           Load the packs as they load now at the project's live root (the rehearsal copy holds .wai
           alone, so a pack outside it, or an installed module, would not load there), for two uses.
-          Each configured entry that loaded no pack is reported for its author, whether or not there
-          is a record: the pack, with the loader's own reason, which names a refused field and the
-          value to write; the pack is its author's to change and no upgrade rewrites one. And a
-          comparison re-takes wairon 6's packs part from them: the loaded packs (wairon's own
-          shipped packs left out) by name, version and scope with the doctrine they contributed,
-          folded as wairon 6 folded it (a later pack's profile winning whole, a language table
-          merged entry by entry under its lower-cased name), in wairon 6's projection
+          Each pack that does not load, a configured entry that gave none or a machine-wide pack the
+          project applies, is reported for its author, whether or not there is a record: the pack,
+          with the loader's own reason, which names a refused field and the value to write; the pack
+          is its author's to change and no upgrade rewrites one. And a comparison re-takes wairon
+          6's packs part from them: the loaded packs (wairon's own shipped packs left out) by name,
+          version and scope with the doctrine they contributed, folded as wairon 6 folded it (a
+          later pack's profile winning whole, a language table merged entry by entry under its
+          lower-cased name; a pack two entries give listed twice, its doctrine folded once, at the
+          later entry's place), in wairon 6's projection
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: loadProjectExtensions
@@ -144,10 +146,10 @@ methods:
           added, changed or removed by its key, each part that differs by what it covers (the rules
           part: the project's rule configuration; composition: its composition settings; network:
           its declared network), and for the packs why the pack selection could not be proven
-          unchanged: an entry loads no pack in wairon 7 (each named, with nothing more to compare),
-          the record holds no packs part, or one wairon 6 digest cannot tell a pack selected,
-          dropped or re-versioned from a refreshed content; and that one `wairon lock` re-approves
-          it
+          unchanged: a pack does not load in wairon 7, a configured or a machine-wide one (each
+          named, with nothing more to compare), the record holds no packs part, or one wairon 6
+          digest cannot tell a pack selected, dropped or re-versioned from a refreshed content; and
+          that one `wairon lock` re-approves it
         type: local
       - stepNumber: 15
         description: Go on with the inputs
@@ -284,7 +286,7 @@ methods:
       - stepNumber: 5
         description: >-
           Load the packs as they load now at the live root the plan names, to re-take wairon 6's
-          packs part as plan did; an entry that loads no pack leaves the approval uncarried, as plan
+          packs part as plan did; a pack that does not load leaves the approval uncarried, as plan
           said
         type: call
         targetComponent: upgrade_core_adapter
@@ -471,4 +473,4 @@ lint:
           25 it had)
 status: complete
 createdAt: '2026-11-20T01:25:12.264Z'
-updatedAt: '2026-12-26T17:37:14.214Z'
+updatedAt: '2026-12-26T18:10:03.558Z'

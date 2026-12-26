@@ -5,8 +5,12 @@ description: >-
   What one entry of extensions.packs loaded, as the pack loader recorded it while loading: the entry
   as the configuration writes it, and the pack it gave or why it gave none. The one answer to "which
   pack did this entry load": a pack answers to the name its own manifest gives, which neither a
-  selection's name, a path's file name nor a module's name has to equal, so no reader matches them
-  by name again.
+  selection's name, a path's file name nor a module's name has to equal. What judges a project's
+  loaded packs reads it here: the inputs lock and its debts, the adoption check, doctor's pack
+  report and the upgrade from wairon 6. Three readers go by the name as the entry writes it: the
+  approval's selections, on purpose (gate_config.selections); the hosted health check, which loads
+  no pack (project_config.declaredPackNames); and a pack removal, hosted or local, which looks for
+  the name a person gives.
 status: design
 fields:
   - name: entry
@@ -26,4 +30,4 @@ fields:
 methods: []
 sourcePath: src/core/extensions.ts
 createdAt: '2026-12-26T17:31:15.238Z'
-updatedAt: '2026-12-26T17:31:15.399Z'
+updatedAt: '2026-12-26T18:09:45.842Z'

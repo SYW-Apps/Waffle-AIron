@@ -48,7 +48,9 @@ methods:
           Return the approval identity {algorithm: 'sha256+design+policy', digest}. The built-in
           rules, the wairon version, the packs' content, the consumed contracts, the members and a
           shared catalogue's entries are not in it: a release, a pack update, a re-pin, a member's
-          re-lock or a shared catalogue's edit never re-opens an approval
+          re-lock or a shared catalogue's edit never re-opens an approval, with one exception: an
+          effect a contract inherits from another project's method is part of that contract's design
+          view (interface_spec.designView), so a change of it does
         type: return
         outcome: StateId (the approval identity)
     symbol: computeApprovalIdentity
@@ -120,4 +122,4 @@ previousIds:
   - gate_identity_impl
 status: complete
 createdAt: '2026-09-15T17:55:53.605Z'
-updatedAt: '2026-12-12T19:18:33.747Z'
+updatedAt: '2026-12-26T18:09:11.707Z'

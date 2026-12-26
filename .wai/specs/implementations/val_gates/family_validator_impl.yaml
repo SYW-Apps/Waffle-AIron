@@ -372,7 +372,8 @@ methods:
       - stepNumber: 4
         description: >-
           Find the member's entry for the required pack in the loaded result's entries: the one
-          whose loaded pack carries that name, else a selection by that name that loaded none
+          whose loaded pack carries that name, the later of two, which the loader's merge lets win,
+          else a selection by that name that loaded none
         type: local
       - stepNumber: 5
         description: Does the member select it at all?
@@ -1198,4 +1199,4 @@ methods:
     symbol: projectInputs
 status: complete
 createdAt: '2026-09-28T06:06:31.589Z'
-updatedAt: '2026-12-26T17:38:31.507Z'
+updatedAt: '2026-12-26T18:09:54.113Z'

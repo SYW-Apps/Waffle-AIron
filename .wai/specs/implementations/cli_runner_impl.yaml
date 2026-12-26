@@ -1996,21 +1996,22 @@ methods:
         over: the member projects below the bound root, nearest first
         endStep: 44
       - stepNumber: 26
-        description: Does the member lie inside the bound root?
-        type: branch
-        condition: the member's directory lies inside the bound root
-        onFalseStep: 43
-      - stepNumber: 27
-        description: Bound to the member's root, read which major wrote its tree
+        description: Bound to the member's root, read which major wrote its tree, wherever the member lies
         type: call
         targetComponent: cli_upgrade_adapter
         targetMethod: standing
-      - stepNumber: 28
-        description: Another major's member is not repaired from here, as the bound project is not
+      - stepNumber: 27
+        description: Another major's member is not repaired, as the bound project is not
         type: branch
         condition: the member's tree is not current
         onTrueStep: 43
-        onFalseStep: 29
+        onFalseStep: 28
+      - stepNumber: 28
+        description: Does the member lie inside the bound root?
+        type: branch
+        condition: the member's directory lies inside the bound root
+        onTrueStep: 29
+        onFalseStep: 43
       - stepNumber: 29
         description: >-
           Bound to the member's root, first retire its narrative `detail` dial and its `narratives`
@@ -2112,8 +2113,9 @@ methods:
       - stepNumber: 43
         description: >-
           A member that is not repaired from here is named with the command to run in its own
-          directory: `wairon doctor --fix` for one outside the bound root (a sibling checkout),
-          `wairon upgrade` for one an older major wrote, and for a newer one the release to install
+          directory: `wairon upgrade` for one an older major wrote, inside the bound root or outside
+          it, the release to install for a newer one, and `wairon doctor --fix` for a current one
+          outside the bound root (a sibling checkout)
         type: local
       - stepNumber: 44
         description: On to the next member
@@ -2233,7 +2235,9 @@ methods:
         description: >-
           Report whether the configuration is valid, each refused field with its reason, and read
           its active targets. In a tree another major wrote, a configuration this release refuses is
-          reported as the upgrade's to move or to name, never as a value to write by hand. With no
+          reported as the upgrade's to move or to name, never as a value to write by hand. In a
+          current one, a field refused for anything but the retired depth is the person's to correct
+          first: the report says that `wairon doctor --fix` repairs no spec until then. With no
           readable configuration the checks below that need it are left out, and the report still
           reaches its summary
         type: call
@@ -5779,4 +5783,4 @@ lint:
           generated files, skills, lock, packs, baselines, plugins, MCP)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-26T17:28:07.070Z'
+updatedAt: '2026-12-26T18:10:21.493Z'

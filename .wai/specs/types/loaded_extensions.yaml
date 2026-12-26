@@ -93,10 +93,11 @@ fields:
     description: >-
       Every entry of the configuration's extensions.packs in declared order, a selection, a path or
       a module alike, with the pack it loaded or why it loaded none. A built-in or a machine-wide
-      pack is loaded for no entry and is not here. Every reader that needs the pack of a configured
-      entry, or the entry of a loaded pack, reads it here.
+      pack is loaded for no entry and is not here. Two entries that give one pack are both here, and
+      the later one stands for it, as its content wins in the merge. pack_entry_load names who reads
+      this, and who goes by the written name instead.
     optional: false
 methods: []
 sourcePath: src/core/extensions.ts
 createdAt: '2026-07-14T18:57:07.906Z'
-updatedAt: '2026-12-26T17:31:17.134Z'
+updatedAt: '2026-12-26T18:09:48.970Z'
