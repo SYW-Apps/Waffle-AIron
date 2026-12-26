@@ -64,11 +64,12 @@ export function runShell(commandLine: string, options: RunOptions = {}): string 
  * Run a program with arguments without blocking this process (execFile, no shell) and resolve with its
  * standard output as UTF-8 text: what run answers, with run's options and output limit. Rejects as run
  * throws: a non-zero exit (the error carrying stdout and stderr), a timeout, a missing program, output
- * past the limit. execFile takes no stdio and no input: a standard input the options ignore is ended at
- * once, and `input` is written to it and then it is ended.
+ * past the limit. Only cwd, env, timeout and windowsHide are passed on: stdout and stderr are always
+ * piped (an 'inherit' stdio is not supported), and stdin is ended at once unless `input` is given, which
+ * is written to it before it is ended.
  */
 export function runAsync(command: string, args: readonly string[], options: RunOptions = {}): Promise<string> {
-  const { stdio, input, cwd, env, timeout, windowsHide } = childOptions(options);
+  const { input, cwd, env, timeout, windowsHide } = childOptions(options);
   return new Promise((resolve, reject) => {
     const child = execFile(command, args, { cwd, env, timeout, windowsHide, maxBuffer: OUTPUT_LIMIT, encoding: 'utf8' }, (error, stdout, stderr) => {
       if (error) {
@@ -77,10 +78,12 @@ export function runAsync(command: string, args: readonly string[], options: RunO
       }
       resolve(stdout);
     });
-    const stdinIgnored = Array.isArray(stdio) ? stdio[0] === 'ignore' : stdio === 'ignore';
-    if (input !== undefined) child.stdin?.end(input, 'utf8');
-    else if (stdinIgnored) child.stdin?.end();
+    // Standard output and error are always piped (an 'inherit' stdio is not supported). Standard input
+    // is written and ended when input is given, else ended at once: stdio 'ignore', a stdio array whose
+    // first entry is 'ignore', and a piped stdin with no input all leave the program no input to wait on.
     child.stdin?.on('error', () => { /* the program ended before reading its input */ });
+    if (input !== undefined) child.stdin?.end(input, 'utf8');
+    else child.stdin?.end();
   });
 }
 
