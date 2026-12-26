@@ -869,8 +869,8 @@ owed next and what it reads, the specs changed since the latest round, and its
 **ledger**: every finding of the series with its id, the first and latest round
 that reported it, its status (`open`, `ignored` by you, or `settled` when no
 later round reported it), its severity and reference. When the series stops
-converging (it reached the round cap, or its blocking findings did not fall for
-two rounds) the review says why: the agent starts no other reviewer and brings
+converging (it reached the round cap, or its last three rounds all had blocking
+findings and their count did not fall) the review says why: the agent starts no other reviewer and brings
 the ledger to you, and the decision is yours: more rounds (raise
 `--review-rounds`), fixing chosen findings, ignoring the rest and approving, or
 checking chosen findings by hand. A stop is a signal, never a refusal.
@@ -1119,7 +1119,9 @@ jobs:
 `actions/checkout`) gates as fully as a full one. What reads the commit that
 wrote `.wai/lock.json` is the review: which fields of a changed spec moved, a
 regroup paired as one "moved and changed" line, and a spec no one edited that
-only reads differently under a newer wairon. In a shallow checkout `status` and
+only reads differently under a newer wairon. After `wairon upgrade`, until the
+next lock, no spec is called unedited, since that commit may be the upgrade's own,
+and `surface diff` compares with the upgraded tree and labels it so. In a shallow checkout `status` and
 a review say so instead of guessing ("this checkout's history is cut before the
 commit that wrote .wai/lock.json"); set `fetch-depth: 0` on the checkout of a job
 that reviews the design to have them:
