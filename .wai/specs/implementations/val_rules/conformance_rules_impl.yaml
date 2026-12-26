@@ -1406,16 +1406,17 @@ methods:
           the converse direction needs what such a member writes: its body is read on, and each
           reached call found past it records the first such member it was reached through
           (undeclared: the component and the member), which the forward direction alone reads (steps
-          12 to 14). Nothing is recorded for a file several components realize, where the names
-          alone do not say whose class it is. A body reached first through such a member and again
-          without one is read again, so the visited set never hides a clean path. A module function
-          in no class records nothing: it stays an unowned helper, read through. reach stops, too,
-          at the entry a Portal of another component names as its `router`
-          (implementation_spec.router: a function or a class's method in the Portal's own files, or
-          in the module the router names); a router naming a module alone names no entry, so nothing
-          stops the walk for it: whatever serves that Portal hands it its requests, so the entry is
-          that Portal's code, what it calls is that Portal's narrative, and its body is never read
-          as the caller's
+          12 to 14). That undeclared mark, and it alone, is not recorded for a member in a file
+          several components realize, where the names alone do not say whose class it is: the
+          workflow stop above, and the Portal's UNDECLARED_WRITE_CALL it leads to, hold in such a
+          file as in any other. A body reached first through such a member and again without one is
+          read again, so the visited set never hides a clean path. A module function in no class
+          records nothing: it stays an unowned helper, read through. reach stops, too, at the entry
+          a Portal of another component names as its `router` (implementation_spec.router: a
+          function or a class's method in the Portal's own files, or in the module the router
+          names); a router naming a module alone names no entry, so nothing stops the walk for it:
+          whatever serves that Portal hands it its requests, so the entry is that Portal's code,
+          what it calls is that Portal's narrative, and its body is never read as the caller's
         type: local
       - stepNumber: 3
         label: methodLoop
@@ -1549,20 +1550,27 @@ methods:
       - stepNumber: 12
         description: >-
           matching = the sites whose name is in accepted; where target.files is non-empty, less each
-          site whose call the type checker lands on nothing but undeclared members of another
-          component's class (the class test of step 2, any stereotype, in a file that component
-          alone realizes): the checker followed that call to another component. A site it did not
-          settle stays. reached = the union of code.possibleOriginsOf(site, file) over matching —
-          every file each matching call CAN have been written in, a this.<field>.<method>() receiver
-          followed through the field's declared type, a receiver CHAIN
-          (this.<field>.<property>.<method>(), <name>.<property>.<method>()) followed link by link
-          through each link's declared type, a new Class(...).<method>() receiver through the module
-          its class name came from, a plain <name>.<method>() receiver through the type the file
-          annotates that name with, a fn(...).<method>() receiver through the type fn returns, and a
-          this.<method>() receiver through the class whose own method it sits in. landed = the union
-          of code.originOf(site, file) over the same sites — the files a call PROVABLY lands in,
-          empty where a pure model cannot say, and the only tier a finding may name a landing from:
-          widening what a call reached can accept a claim, it must never accuse one
+          site the type checker followed to another component. The calls a site stands for are the
+          resolved calls, references aside, with its file (the one the site was read in), its name
+          and its line — both facts take the line where the invoked name starts
+          (call_site_fact.line, resolved_call_fact.line) — and, since a site keeps the line of its
+          shape's first writing alone, every other resolved call of that name in the same body (the
+          same enclosing function and container). The site is left out only when a resolved call has
+          its file, name and line, and every call it stands for lands on nothing but undeclared
+          members of another component's class (the class test of step 2, any stereotype, in a file
+          that component alone realizes). With no such resolved call, or with one that lands
+          elsewhere or nowhere, the site stays: in doubt a call counts. reached = the union of
+          code.possibleOriginsOf(site, file) over matching — every file each matching call CAN have
+          been written in, a this.<field>.<method>() receiver followed through the field's declared
+          type, a receiver CHAIN (this.<field>.<property>.<method>(), <name>.<property>.<method>())
+          followed link by link through each link's declared type, a new Class(...).<method>()
+          receiver through the module its class name came from, a plain <name>.<method>() receiver
+          through the type the file annotates that name with, a fn(...).<method>() receiver through
+          the type fn returns, and a this.<method>() receiver through the class whose own method it
+          sits in. landed = the union of code.originOf(site, file) over the same sites — the files a
+          call PROVABLY lands in, empty where a pure model cannot say, and the only tier a finding
+          may name a landing from: widening what a call reached can accept a claim, it must never
+          accuse one
         type: local
       - stepNumber: 13
         description: >-
@@ -1605,15 +1613,18 @@ methods:
           empty, carrying the distinct SHAPES the matching sites were written in, which is what an
           unresolved answer is about, else elsewhere carrying the files it did land in. An absent or
           elsewhere miss also carries the undeclared member the function calls in the target's
-          place, with its component, when there is one: the member a site left out of matching lands
-          on (step 12), else the one a landing on the target passed (step 13). A claim the type
-          checker did not land on its target keeps this answer: the checker's landing on a
-          declaration says what a receiver is TYPED as (a type literal, an interface no class
-          realizes), never where the call went instead, so it accuses nothing. An unresolved miss
-          whose target component has no code yet — code.holdsAny over every file its implementations
-          name is false, the normal state after the first component of a service is implemented from
-          its brief through a port to a collaborator still planned — is appended to plannedClaims
-          instead: planned, not unresolved
+          place, with its component, when there is one: the member step 2 records on the claimed
+          workflow component itself (into, the shape a rename made in the code alone leaves), else
+          the member a site left out of matching lands on (step 12), else the one a landing on the
+          target passed (step 13). A stop on another workflow component's member under any other
+          name than the claimed one gives no member to name. A claim the type checker did not land
+          on its target keeps this answer: the checker's landing on a declaration says what a
+          receiver is TYPED as (a type literal, an interface no class realizes), never where the
+          call went instead, so it accuses nothing. An unresolved miss whose target component has no
+          code yet — code.holdsAny over every file its implementations name is false, the normal
+          state after the first component of a service is implemented from its brief through a port
+          to a collaborator still planned — is appended to plannedClaims instead: planned, not
+          unresolved
         type: local
       - stepNumber: 15
         label: unrealizedReport
@@ -3247,4 +3258,4 @@ lint:
           RuleContext, so released with it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-26T12:48:06.794Z'
+updatedAt: '2026-12-26T13:11:43.958Z'
