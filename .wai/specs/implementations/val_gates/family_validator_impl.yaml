@@ -55,8 +55,9 @@ methods:
       - stepNumber: 6
         label: own-gate
         description: >-
-          Run the project's own gate with its own configuration and the run's scope and strictness —
-          the same call its own `validate` makes, so its verdict here is its verdict everywhere
+          Run the project's own gate with its own configuration and the run's scope, strictness and
+          rehearsal mark — the same call its own `validate` makes, so its verdict here is its
+          verdict everywhere
         type: call
         targetComponent: validation_memo
         targetMethod: validateProject
@@ -1181,4 +1182,4 @@ methods:
     symbol: projectInputs
 status: complete
 createdAt: '2026-09-28T06:06:31.589Z'
-updatedAt: '2026-12-24T19:56:05.628Z'
+updatedAt: '2026-12-26T14:40:33.919Z'

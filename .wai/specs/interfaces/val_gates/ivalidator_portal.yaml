@@ -9,7 +9,9 @@ methods:
       configuration, code, lock, externals lock and pins, and the export tables of the members it
       contains — and answer with every finding. The same verdict from every root, with or without
       its family on disk; a finding about a cross-project reference carries its structured
-      resolution. Passing nothing validates the project on its own configuration.
+      resolution. The rule severities, thresholds and project type come from the caller: passing
+      nothing judges with the defaults, never with the project's own `rules` and `projectType`
+      (validation_options).
     signature: 'validateProject(options?: ValidationOptions, projectType?: string): ValidationResult'
     returns: ValidationResult
     params:
@@ -425,4 +427,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-19T02:45:20.483Z'
+updatedAt: '2026-12-26T14:09:14.601Z'

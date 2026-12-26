@@ -265,7 +265,8 @@ methods:
           — never as a project without its L0. Each side's family graph also gives its dependency
           loops (project_family.dependencyCycles), each one the PROJECT_DEPENDENCY_CYCLE warning the
           family run reports, which no project's own gate sees. Both sides are copies, so neither
-          reads code and the live sources are never analysed for it
+          reads code and the live sources are never analysed for it, and each run is marked a
+          rehearsal (validation_options.rehearsal)
         type: call
         targetComponent: migration_validator_adapter
         targetMethod: validateFamily
@@ -444,4 +445,4 @@ methods:
         targetMethod: recover
 status: complete
 createdAt: '2026-09-30T20:36:19.753Z'
-updatedAt: '2026-12-19T17:21:58.368Z'
+updatedAt: '2026-12-26T14:41:08.068Z'

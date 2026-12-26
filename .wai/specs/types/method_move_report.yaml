@@ -61,9 +61,9 @@ fields:
     type: list<string>
     description: >-
       What the caller should know but nothing refused: the source component left with no methods, a
-      status that differs between the two homes, a moved method whose narrative is empty, and what
-      the rehearsal does not judge (the moved methods' code findings, and references into projects
-      its copy does not carry, by alias), which sdd_validate_tree judges.
+      status that differs between the two homes, a moved method whose narrative is empty, and that
+      the moved methods' code findings are not judged in a rehearsal (sdd_validate_tree judges
+      them).
     optional: false
   - name: summary
     type: string
@@ -107,8 +107,7 @@ fields:
       and warning the result reports that the tree does not report now (an undeclared dependency
       call, an implementation left without its method, a leaked external system), as `<severity>
       <CODE> [spec] message`. A dry run names them all; a move that would leave a new error is
-      refused (refusals) and nothing is written. Empty when it brings none or the rehearsal could
-      not run
+      refused (refusals) and nothing is written. Empty when it brings none
     optional: true
   - name: strandedErrors
     type: list<string>
@@ -144,4 +143,4 @@ fields:
 methods: []
 sourcePath: src/core/specs.ts
 createdAt: '2026-09-20T12:02:20.127Z'
-updatedAt: '2026-12-26T11:40:17.879Z'
+updatedAt: '2026-12-26T15:17:17.885Z'

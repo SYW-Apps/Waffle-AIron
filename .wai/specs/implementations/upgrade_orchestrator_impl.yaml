@@ -123,7 +123,7 @@ methods:
         endStep: 19
         catches:
           - error: StepRefused
-            step: 30
+            step: 31
       - stepNumber: 14
         description: >-
           Resolve, for each older root, the chain of steps from the major it was written at to the
@@ -193,15 +193,24 @@ methods:
         type: loop
         loopKind: forEach
         over: the older project roots
-        endStep: 26
+        endStep: 27
       - stepNumber: 25
         description: >-
-          Validate its rehearsal copy, bound as its root, with the running major's rules: the tree
-          exactly as the commit would leave it, stamps included
+          Read the configuration of its rehearsal copy, bound as its root: the rule severities and
+          project type to judge it with. One that cannot be read leaves the defaults
+        type: call
+        targetComponent: upgrade_core_adapter
+        targetMethod: loadProjectConfig
+      - stepNumber: 26
+        description: >-
+          Validate the copy with the running major's rules under those settings, as `wairon
+          validate` will judge it after the upgrade, marked a rehearsal
+          (validation_options.rehearsal): the tree exactly as the commit would leave it, stamps
+          included
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: validateProject
-      - stepNumber: 26
+      - stepNumber: 27
         description: >-
           Keep the errors and warnings a design rule reports (a code-judging rule's set aside), and
           the notices naming a lint.allow of a code the new major retired (the allow can go), each
@@ -209,27 +218,27 @@ methods:
           a project with none is left out. The errors and warnings are what `wairon validate --ci`
           fails on once the plan is applied, so the plan says it before anything is written
         type: local
-      - stepNumber: 27
+      - stepNumber: 28
         description: 'Diff the copy against the live family: the plan''s file changes'
         type: call
         targetComponent: upgrade_migration_adapter
         targetMethod: diff
-      - stepNumber: 28
+      - stepNumber: 29
         description: Take the user-facing summary of the step the plan runs
         type: call
         targetComponent: v6_to_v7_tree_step
         targetMethod: whatChanged
-      - stepNumber: 29
+      - stepNumber: 30
         description: Answer the plan
         type: return
         outcome: UpgradePlan
-      - stepNumber: 30
+      - stepNumber: 31
         label: refused
         description: Restore the caller's binding and drop the rehearsal
         type: call
         targetComponent: upgrade_migration_adapter
         targetMethod: drop
-      - stepNumber: 31
+      - stepNumber: 32
         description: Answer the plan refused, naming the root, the step and why; nothing is written
         type: return
         outcome: refused plan
@@ -324,11 +333,11 @@ lint:
         the foretelling behind another call would only split one copy-bound workflow in two.
       evidence:
         - >-
-          plan narrative: 31 steps; rehearse at step 12, try over the kept steps at 13-19 (catch
-          StepRefused at 30 drops the copy), stamps at 20-22
+          plan narrative: 32 steps; rehearse at step 12, try over the kept steps at 13-19 (catch
+          StepRefused at 31 drops the copy), stamps at 20-22
         - >-
-          foretelling at 23-26 (listRules, then validateProject on each older project's copy) sits
-          between the stamps and the diff at 27; the answer at 29
+          foretelling at 23-27 (listRules, then the configuration and validateProject on each older
+          project's copy) sits between the stamps and the diff at 28; the answer at 30
 status: draft
 createdAt: '2026-10-18T14:14:37.637Z'
-updatedAt: '2026-12-24T19:17:30.259Z'
+updatedAt: '2026-12-26T14:40:52.760Z'
