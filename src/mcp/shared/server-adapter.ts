@@ -120,10 +120,10 @@ export function endpoint(): SharedEndpoint {
 }
 
 /** shared_server_adapter.forgetSessionVariables — remove the dropped names and the starter's heap flag from this process's environment. */
-export function forgetSessionVariables(ep: SharedEndpoint): void {
+export function forgetSessionVariables(endpoint: SharedEndpoint): void {
   // Step 1. The flag is read before WAIRON_SHARED_HEAP_MB, which names it, is removed.
   const options = nodeOptionsWithoutStarterFlag(process.env);
-  for (const name of ep.droppedVariables) delete process.env[name];
+  for (const name of endpoint.droppedVariables) delete process.env[name];
   if (options === null) delete process.env['NODE_OPTIONS'];
   else process.env['NODE_OPTIONS'] = options;
   // Step 2.
@@ -131,27 +131,32 @@ export function forgetSessionVariables(ep: SharedEndpoint): void {
 
 // -- The run folder's files ---------------------------------------------------
 
-function lockFile(ep: SharedEndpoint): string { return path.join(ep.runFolder, `${ep.key}.lock`); }
-function tokenFile(ep: SharedEndpoint): string { return path.join(ep.runFolder, `${ep.key}.token`); }
-function failureFile(ep: SharedEndpoint): string { return path.join(ep.runFolder, `${ep.key}.failed`); }
+function lockFile(endpoint: SharedEndpoint): string { return path.join(endpoint.runFolder, `${endpoint.key}.lock`); }
+function tokenFile(endpoint: SharedEndpoint): string { return path.join(endpoint.runFolder, `${endpoint.key}.token`); }
+function failureFile(endpoint: SharedEndpoint): string { return path.join(endpoint.runFolder, `${endpoint.key}.failed`); }
 
 /** A file's text, or null when it is absent or unreadable: never throws. */
 function readOrNull(file: string): string | null {
   try { return files.readText(file); } catch { return null; }
 }
 
+/** Whether a file is there; a path that cannot be looked at counts as absent. */
+function isPresent(file: string): boolean {
+  try { return files.statOrNull(file) !== undefined; } catch { return false; }
+}
+
 /** Whether the run folder is this user's alone (POSIX: a folder owned by this user, mode 0700). */
-function runFolderSafe(ep: SharedEndpoint): boolean {
+function runFolderSafe(endpoint: SharedEndpoint): boolean {
   let s: files.FileStat;
-  try { s = files.stat(ep.runFolder); } catch { return false; }
+  try { s = files.stat(endpoint.runFolder); } catch { return false; }
   if (!s.isDirectory()) return false;
   if (process.platform === 'win32') return true;
   const uid = typeof process.getuid === 'function' ? process.getuid() : s.uid;
   return s.uid === uid && (s.mode & 0o077) === 0;
 }
 
-function unsafeRunFolder(ep: SharedEndpoint): string {
-  return `the run folder ${ep.runFolder} is not this user's alone (its owner or permissions let others in)`;
+function unsafeRunFolder(endpoint: SharedEndpoint): string {
+  return `the run folder ${endpoint.runFolder} is not this user's alone (its owner or permissions let others in)`;
 }
 
 // -- Trying the endpoint --------------------------------------------------------
@@ -192,8 +197,8 @@ const ROUND_PAUSE_MS = 100;
 interface LockRecord { pid: number | null; attempt: string | null }
 
 /** The lock's record, or null when the lock file is gone. Never throws. */
-function readLockRecord(ep: SharedEndpoint): LockRecord | null {
-  const text = readOrNull(lockFile(ep));
+function readLockRecord(endpoint: SharedEndpoint): LockRecord | null {
+  const text = readOrNull(lockFile(endpoint));
   if (text === null) return null;
   try {
     const parsed = JSON.parse(text) as { pid?: unknown; attempt?: unknown };
@@ -204,9 +209,9 @@ function readLockRecord(ep: SharedEndpoint): LockRecord | null {
 }
 
 /** How old the lock file is, or null when it is gone. Never throws. */
-function lockAge(ep: SharedEndpoint): number | null {
+function lockAge(endpoint: SharedEndpoint): number | null {
   try {
-    const s = files.statOrNull(lockFile(ep));
+    const s = files.statOrNull(lockFile(endpoint));
     return s ? Date.now() - s.mtimeMs : null;
   } catch {
     return null;
@@ -219,9 +224,9 @@ function processAlive(pid: number): boolean {
 }
 
 /** The bind failure the start-failure file records for this attempt, or null (a file of another attempt is ignored). Never throws. */
-function recordedFailure(ep: SharedEndpoint, attempt: string | null): string | null {
+function recordedFailure(endpoint: SharedEndpoint, attempt: string | null): string | null {
   if (attempt === null) return null;
-  const text = readOrNull(failureFile(ep));
+  const text = readOrNull(failureFile(endpoint));
   if (text === null) return null;
   try {
     const parsed = JSON.parse(text) as { attempt?: unknown; reason?: unknown };
@@ -232,10 +237,10 @@ function recordedFailure(ep: SharedEndpoint, attempt: string | null): string | n
 }
 
 /** Take the start lock: the attempt id when this relay created the lock, null when it is taken; any other failure throws. */
-function takeLock(ep: SharedEndpoint): string | null {
+function takeLock(endpoint: SharedEndpoint): string | null {
   let fd: files.Descriptor;
   try {
-    fd = files.openNew(lockFile(ep));
+    fd = files.openNew(lockFile(endpoint));
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'EEXIST') return null;
     throw e;
@@ -251,9 +256,9 @@ function sharedHeapMb(): number {
 }
 
 /** Start this same build detached with the hidden `mcp shared` command: the handle, or why it could not be started. */
-async function startSharedProcess(ep: SharedEndpoint, attempt: string): Promise<processes.DetachedChild | string> {
+async function startSharedProcess(endpoint: SharedEndpoint, attempt: string): Promise<processes.DetachedChild | string> {
   const packaged = typeof (process as { pkg?: unknown }).pkg !== 'undefined';
-  const dispatcher = ep.stamp.path;
+  const dispatcher = endpoint.stamp.path;
   const heapMb = sharedHeapMb();
   const env: Record<string, string> = {};
   for (const [name, value] of Object.entries(process.env)) if (value !== undefined) env[name] = value;
@@ -265,7 +270,7 @@ async function startSharedProcess(ep: SharedEndpoint, attempt: string): Promise<
   const command = packaged ? dispatcher : process.execPath;
   const args = packaged ? ['mcp', 'shared'] : [...(dispatcher.endsWith('.ts') ? process.execArgv : []), dispatcher, 'mcp', 'shared'];
   try {
-    return await processes.startDetached(command, args, env, ep.runFolder);
+    return await processes.startDetached(command, args, env, endpoint.runFolder);
   } catch (e) {
     return `the shared wairon could not be started (${e instanceof Error ? e.message : String(e)})`;
   }
@@ -278,20 +283,20 @@ function boundPassed(): string {
 
 /** The holder's wait, on its own attempt and its own starter only, bounded by startBound from its start. Always settles. */
 async function waitOnOwnStart(
-  ep: SharedEndpoint, attempt: string, starter: processes.DetachedChild | string, handshakeMs: number, deadline: number,
+  endpoint: SharedEndpoint, attempt: string, starter: processes.DetachedChild | string, handshakeMs: number, deadline: number,
 ): Promise<string | null> {
   const until = Math.min(deadline, Date.now() + startBoundMs());
   for (;;) {
     const left = until - Date.now();
     if (left <= 0) return boundPassed();
-    if (await tryEndpoint(ep.address, Math.min(handshakeMs, left))) return null;
-    const failure = recordedFailure(ep, attempt);
+    if (await tryEndpoint(endpoint.address, Math.min(handshakeMs, left))) return null;
+    const failure = recordedFailure(endpoint, attempt);
     if (failure !== null) return failure;
     const ended = typeof starter === 'string' ? starter : starter.exitCode !== null ? `the shared wairon it started ended (exit code ${starter.exitCode})` : null;
     if (ended !== null) {
       // A starter that lost the bind to another start ends while that one serves.
       const leftNow = until - Date.now();
-      if (leftNow > 0 && await tryEndpoint(ep.address, Math.min(handshakeMs, leftNow))) return null;
+      if (leftNow > 0 && await tryEndpoint(endpoint.address, Math.min(handshakeMs, leftNow))) return null;
       return ended;
     }
     await sleep(ROUND_PAUSE_MS);
@@ -299,21 +304,21 @@ async function waitOnOwnStart(
 }
 
 /** A waiter's wait on another relay's lock: settled (null or why), or undefined to go round again. */
-async function waitOnOtherStart(ep: SharedEndpoint, first: LockRecord, handshakeMs: number, deadline: number): Promise<string | null | undefined> {
+async function waitOnOtherStart(endpoint: SharedEndpoint, first: LockRecord, handshakeMs: number, deadline: number): Promise<string | null | undefined> {
   let attempt = first.attempt;
   let pid = first.pid;
   for (;;) {
     const left = deadline - Date.now();
     if (left <= 0) return boundPassed();
-    if (await tryEndpoint(ep.address, Math.min(handshakeMs, left))) return null;
-    const record = readLockRecord(ep);
+    if (await tryEndpoint(endpoint.address, Math.min(handshakeMs, left))) return null;
+    const record = readLockRecord(endpoint);
     if (record?.attempt) attempt = record.attempt;
     if (record?.pid) pid = record.pid;
-    const failure = recordedFailure(ep, attempt);
+    const failure = recordedFailure(endpoint, attempt);
     if (failure !== null) return failure;
     if (record === null) return undefined;
     if (pid !== null && !processAlive(pid)) return undefined;
-    const age = lockAge(ep);
+    const age = lockAge(endpoint);
     if (age === null) return undefined;
     if (record.attempt === null && age > startBoundMs() + ABANDON_MARGIN_MS) return undefined;
     await sleep(ROUND_PAUSE_MS);
@@ -325,9 +330,9 @@ async function waitOnOtherStart(ep: SharedEndpoint, first: LockRecord, handshake
  * start deadline (2 × startBound + 5 s, capped by budgetLeft). Answers null once the endpoint is
  * live, else why it did not come up. Never throws.
  */
-export async function start(ep: SharedEndpoint, handshakeBound: number, budgetLeft?: number): Promise<string | null> {
+export async function start(endpoint: SharedEndpoint, handshakeBound: number, budgetLeft?: number): Promise<string | null> {
   // Steps 1-2, 24: is the run folder this user's alone?
-  if (!runFolderSafe(ep)) return unsafeRunFolder(ep);
+  if (!runFolderSafe(endpoint)) return unsafeRunFolder(endpoint);
   const bound = startBoundMs();
   const span = 2 * bound + ABANDON_MARGIN_MS;
   const deadline = Date.now() + (budgetLeft === undefined ? span : Math.min(span, budgetLeft));
@@ -341,40 +346,40 @@ export async function start(ep: SharedEndpoint, handshakeBound: number, budgetLe
     const left = deadline - Date.now();
     if (left <= 0) { answer = boundPassed(); break; }
     // Steps 4-6: a shared wairon that is up is used, never started again.
-    if (await tryEndpoint(ep.address, Math.min(handshakeBound, left))) { answer = null; break; }
+    if (await tryEndpoint(endpoint.address, Math.min(handshakeBound, left))) { answer = null; break; }
     // Steps 7-8: only one relay starts the shared wairon.
     let attempt: string | null;
     try {
-      attempt = takeLock(ep);
+      attempt = takeLock(endpoint);
     } catch (e) {
-      answer = `the start lock in ${ep.runFolder} could not be taken (${e instanceof Error ? e.message : String(e)})`;
+      answer = `the start lock in ${endpoint.runFolder} could not be taken (${e instanceof Error ? e.message : String(e)})`;
       break;
     }
     if (attempt !== null) {
       // Steps 9, 16-18: the lock is this relay's: start the shared wairon and wait on its own attempt.
       owned = attempt;
-      try { files.removeFileIfPresent(failureFile(ep)); } catch { /* a failure of another attempt is ignored anyway */ }
-      const starter = await startSharedProcess(ep, attempt);
-      answer = await waitOnOwnStart(ep, attempt, starter, handshakeBound, deadline);
+      try { files.removeFileIfPresent(failureFile(endpoint)); } catch { /* a failure of another attempt is ignored anyway */ }
+      const starter = await startSharedProcess(endpoint, attempt);
+      answer = await waitOnOwnStart(endpoint, attempt, starter, handshakeBound, deadline);
       break;
     }
     // Steps 10-12: another relay holds it, or held it; a lock gone sends the relay round again.
-    const record = readLockRecord(ep);
-    const age = lockAge(ep);
+    const record = readLockRecord(endpoint);
+    const age = lockAge(endpoint);
     if (record === null || age === null) { pause = true; continue; }
     // Steps 13-15: an abandoned lock is removed, and the next round tries the endpoint first.
     if (age > bound + ABANDON_MARGIN_MS || (record.pid !== null && !processAlive(record.pid))) {
-      try { files.removeFileIfPresent(lockFile(ep)); } catch { /* another relay removed it */ }
+      try { files.removeFileIfPresent(lockFile(endpoint)); } catch { /* another relay removed it */ }
       pause = true;
       continue;
     }
     // Steps 18-19: wait on the holder's attempt; unsettled means go round again.
-    answer = await waitOnOtherStart(ep, record, handshakeBound, deadline);
+    answer = await waitOnOtherStart(endpoint, record, handshakeBound, deadline);
     if (answer === undefined) pause = true;
   }
   // Steps 20-22: release only this relay's own lock.
-  if (owned !== null && readLockRecord(ep)?.attempt === owned) {
-    try { files.removeFileIfPresent(lockFile(ep)); } catch { /* gone already */ }
+  if (owned !== null && readLockRecord(endpoint)?.attempt === owned) {
+    try { files.removeFileIfPresent(lockFile(endpoint)); } catch { /* gone already */ }
   }
   // Step 23.
   return answer ?? null;
@@ -466,13 +471,13 @@ function notAdmitted(outcome: SharedConnectResult['outcome'], reason: string, so
  * time, epoch ms) bounds the connect, the challenge read and the admission read together.
  */
 export async function connect(
-  ep: SharedEndpoint, hello: SharedSessionHello, afterFailedProof: boolean, deadline: number,
+  endpoint: SharedEndpoint, hello: SharedSessionHello, afterFailedProof: boolean, deadline: number,
 ): Promise<SharedConnectResult> {
   const left = (): number => Math.max(1, deadline - Date.now());
   // Steps 1-2, 20: a run folder that is not this user's alone is refused, nothing sent.
-  if (!runFolderSafe(ep)) return notAdmitted('refused', unsafeRunFolder(ep), null);
+  if (!runFolderSafe(endpoint)) return notAdmitted('refused', unsafeRunFolder(endpoint), null);
   // Steps 3-4: connect, waiting at most until the deadline.
-  const socket = await openSocket(ep.address, left());
+  const socket = await openSocket(endpoint.address, left());
   if (socket === null) return notAdmitted('unreachable', 'nothing accepted the connection within the bound', null);
   const hs: Handshake = { socket, buffered: Buffer.alloc(0), closed: false };
   socket.on('error', () => { hs.closed = true; });
@@ -483,8 +488,10 @@ export async function connect(
   if (challenge === null || typeof challenge['proof'] !== 'string' || typeof challenge['nonce'] !== 'string') {
     return notAdmitted('unreachable', 'the connection closed before the challenge was answered', socket);
   }
-  // Steps 7-9: the token is read only after the answer.
-  const token = readOrNull(tokenFile(ep))?.trim() ?? null;
+  // Steps 7-8: the token file is looked for only after the answer.
+  if (!isPresent(tokenFile(endpoint))) return notAdmitted('unreachable', 'the connection token file is not there', socket);
+  // Step 9: read the connection token (gone since the look: unreachable as well).
+  const token = readOrNull(tokenFile(endpoint))?.trim() ?? null;
   if (token === null) return notAdmitted('unreachable', 'the connection token file is not there', socket);
   const endpointNonce = challenge['nonce'];
   // Steps 10, 16-18: the endpoint's proof.
@@ -700,15 +707,15 @@ export function resumeHere(journal: RelayJournal): McpTransport {
 const LOG_CAP_BYTES = 10 * 1024 * 1024;
 
 /** shared_server_adapter.redirectLog — send this process's stderr to a new log file of this start; answers its path. */
-export function redirectLog(ep: SharedEndpoint): string {
+export function redirectLog(endpoint: SharedEndpoint): string {
   // Steps 1-2: all but the newest three earlier logs removed.
   let earlier: string[];
-  try { earlier = files.list(ep.runFolder).filter((n) => n.startsWith(`${ep.key}-`) && n.endsWith('.log')).sort(); } catch { earlier = []; }
+  try { earlier = files.list(endpoint.runFolder).filter((n) => n.startsWith(`${endpoint.key}-`) && n.endsWith('.log')).sort(); } catch { earlier = []; }
   for (const name of earlier.slice(0, Math.max(0, earlier.length - 3))) {
-    try { files.removeFileIfPresent(path.join(ep.runFolder, name)); } catch { /* still open elsewhere */ }
+    try { files.removeFileIfPresent(path.join(endpoint.runFolder, name)); } catch { /* still open elsewhere */ }
   }
   // Step 3: a new log, named by the key and the start time.
-  const file = path.join(ep.runFolder, `${ep.key}-${new Date().toISOString().replace(/[:.]/g, '-')}.log`);
+  const file = path.join(endpoint.runFolder, `${endpoint.key}-${new Date().toISOString().replace(/[:.]/g, '-')}.log`);
   const stream = files.openWriteStream(file);
   stream.on('error', () => { /* a log that cannot be written loses its lines, never the process */ });
   // Step 4: every line stamped with the time, until the cap.
@@ -741,30 +748,30 @@ export function redirectLog(ep: SharedEndpoint): string {
 }
 
 /** shared_server_adapter.writeToken — draw a fresh connection token and write it, readable by this user only. */
-export function writeToken(ep: SharedEndpoint): string {
+export function writeToken(endpoint: SharedEndpoint): string {
   // Step 1.
   const token = crypto.randomBytes(32).toString('hex');
   // Step 2: replacing any earlier one.
-  files.writeText(tokenFile(ep), token, { mode: 0o600 });
-  if (process.platform !== 'win32') files.chmod(tokenFile(ep), 0o600);
+  files.writeText(tokenFile(endpoint), token, { mode: 0o600 });
+  if (process.platform !== 'win32') files.chmod(tokenFile(endpoint), 0o600);
   // Step 3.
   return token;
 }
 
 /** shared_server_adapter.clearEndpoint — remove this process's token file, only while it still holds its token. */
-export function clearEndpoint(ep: SharedEndpoint, token: string): void {
+export function clearEndpoint(endpoint: SharedEndpoint, token: string): void {
   // Steps 1-3.
-  if (readOrNull(tokenFile(ep))?.trim() === token) {
-    try { files.removeFileIfPresent(tokenFile(ep)); } catch { /* gone already */ }
+  if (readOrNull(tokenFile(endpoint))?.trim() === token) {
+    try { files.removeFileIfPresent(tokenFile(endpoint)); } catch { /* gone already */ }
   }
   // Step 4: the socket goes with the closing of this process's own server.
 }
 
 /** shared_server_adapter.recordStartFailure — write why this shared wairon could not bind, under its start attempt. */
-export function recordStartFailure(ep: SharedEndpoint, reason: string, attempt: string): void {
+export function recordStartFailure(endpoint: SharedEndpoint, reason: string, attempt: string): void {
   // Step 1.
   try {
-    files.writeText(failureFile(ep), JSON.stringify({ attempt, reason: reason.split(/\r?\n/)[0] }), { mode: 0o600 });
+    files.writeText(failureFile(endpoint), JSON.stringify({ attempt, reason: reason.split(/\r?\n/)[0] }), { mode: 0o600 });
   } catch { /* the waiting relays then wait out their bound */ }
   // Step 2.
 }
