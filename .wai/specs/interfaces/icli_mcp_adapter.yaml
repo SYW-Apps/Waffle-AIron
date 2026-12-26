@@ -108,7 +108,7 @@ methods:
       run-time require of the full bundle, when the session is served here (shared mode off, or the
       shared wairon cannot be reached). Loads the MCP server module only now, so the CLI's own entry
       never reaches MCP server code, and hands the session to the hosting portal's serveHere.
-      Returns when the session's transport closes.
+      Returns once the session is served; the process runs until its transport closes.
     signature: >-
       serveMcpHere(hello: shared_session_hello, journal: relay_journal, buildStamp: build_stamp?):
       async void
@@ -135,4 +135,4 @@ methods:
         not a modelled call
 status: complete
 createdAt: '2026-08-12T18:42:15.287Z'
-updatedAt: '2026-12-26T00:51:43.755Z'
+updatedAt: '2026-12-26T01:12:20.682Z'

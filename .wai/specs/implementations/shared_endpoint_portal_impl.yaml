@@ -55,6 +55,14 @@ lint:
         openSession), not a request method and path, so neither router idiom the analysis reads (an
         if over <request>.method and path parts, or a VERB /path route table) can express them.
         Writing it as one would invent an HTTP shape the transport does not have.
+      evidence:
+        - >-
+          src/mcp/shared/listener.ts:79 keeps the connection's stage, the verb the next frame must
+          carry
+        - src/mcp/shared/listener.ts:91 drops the connection on a frame whose verb is not the stage
+        - >-
+          src/mcp/shared/listener.ts:92-103 routes the stages in order: challenge, then openSession,
+          then admitted
 status: complete
 createdAt: '2026-12-25T19:33:04.472Z'
-updatedAt: '2026-12-26T00:37:26.567Z'
+updatedAt: '2026-12-26T01:12:27.892Z'

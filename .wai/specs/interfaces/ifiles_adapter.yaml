@@ -53,8 +53,8 @@ methods:
     effect: io
   - name: stat
     description: >-
-      What a path is, following links: its size, times, device and inode, and kind (file_stat).
-      Throws when it is absent.
+      What a path is, following links (file_stat: size, mtimeMs, ctimeMs, dev, ino, mode, uid, and
+      isFile, isDirectory, isSymbolicLink). Throws when it is absent.
     signature: 'stat(path: string): FileStat'
     returns: FileStat
     params:
@@ -63,8 +63,8 @@ methods:
     effect: io
   - name: statOrNull
     description: >-
-      What a path is, following links (file_stat: size, times, device and inode, kind); undefined
-      when it is absent (other errors throw).
+      What a path is, following links (file_stat: size, mtimeMs, ctimeMs, dev, ino, mode, uid, and
+      isFile, isDirectory, isSymbolicLink); undefined when it is absent (other errors throw).
     signature: 'statOrNull(path: string): FileStat?'
     returns: FileStat?
     params:
@@ -73,8 +73,8 @@ methods:
     effect: io
   - name: lstat
     description: >-
-      What a path is without following a link (file_stat: size, times, device and inode, kind).
-      Throws when it is absent.
+      What a path is without following a link (file_stat: size, mtimeMs, ctimeMs, dev, ino, mode,
+      uid, and isFile, isDirectory, isSymbolicLink). Throws when it is absent.
     signature: 'lstat(path: string): FileStat'
     returns: FileStat
     params:
@@ -420,4 +420,4 @@ methods:
     effect: io
 status: draft
 createdAt: '2026-10-31T23:15:13.122Z'
-updatedAt: '2026-12-26T00:52:12.519Z'
+updatedAt: '2026-12-26T01:12:14.241Z'

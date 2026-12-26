@@ -160,8 +160,9 @@ methods:
         targetMethod: socketIdentity
       - stepNumber: 3
         description: >-
-          Does the path still hold the socket this process bound? Always so on Windows, and always
-          no once this process was displaced
+          Does the path still hold the socket this process bound? When no identity was kept (on
+          Windows, or before the bind) the endpoint is treated as this process's own
+          (src/mcp/shared/sessions.ts:257); once this process was displaced, always no
         type: branch
         condition: the socket path holds the identity this process bound
         onFalseStep: 8
@@ -172,9 +173,11 @@ methods:
         targetMethod: readToken
       - stepNumber: 5
         description: >-
-          When the token file no longer holds this process's token (another start overwrote it), or
-          none is written yet, write a fresh token and keep it, so the relays always read the token
-          of the process at the path; a token file that still holds it is left as it is
+          When no token is kept, write a fresh one: there is none to rewrite. When the token file no
+          longer holds this process's token (another start overwrote it), write a fresh one too and
+          keep it, so the relays always read the token of the process at the path; a relay caught
+          between its challenge and its admission by that rewrite fails its proof once, then retries
+          or falls back. A token file that still holds this process's token is left as it is
         type: call
         targetComponent: shared_server_adapter
         targetMethod: writeToken
@@ -441,4 +444,4 @@ methods:
         outcome: connected
 status: complete
 createdAt: '2026-12-25T19:32:50.344Z'
-updatedAt: '2026-12-26T00:52:04.237Z'
+updatedAt: '2026-12-26T01:13:06.524Z'

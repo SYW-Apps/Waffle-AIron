@@ -2,8 +2,10 @@ kind: value-object
 id: file_stat
 name: FileStat
 description: >-
-  What the file system says about a path, as node fs answers it: its size, its times, the device and
-  inode that identify the entry, and what kind of entry it is.
+  What the file system says about a path, as node fs answers it: its size, its modification and
+  change times (mtimeMs, ctimeMs), the device and inode that identify the entry (dev, ino), its
+  permission bits and owner (mode, uid), and what kind of entry it is (isFile, isDirectory,
+  isSymbolicLink).
 subsystem: sdd_io
 fields:
   - name: size
@@ -22,7 +24,50 @@ fields:
     type: int
     description: The entry's inode on that device; with dev, which entry the path holds now
     optional: false
-methods: []
+  - name: ctimeMs
+    type: int
+    description: When its metadata last changed, in milliseconds since the epoch
+    optional: false
+  - name: mode
+    type: int
+    description: Its file type and permission bits
+    optional: false
+  - name: uid
+    type: int
+    description: The user id that owns it
+    optional: false
+methods:
+  - name: isFile
+    signature: 'isFile(): bool'
+    params: []
+    returns: bool
+    description: Whether the entry is a regular file
+  - name: isDirectory
+    signature: 'isDirectory(): bool'
+    params: []
+    returns: bool
+    description: Whether the entry is a folder
+  - name: isSymbolicLink
+    signature: 'isSymbolicLink(): bool'
+    params: []
+    returns: bool
+    description: Whether the entry is a symbolic link (only from lstat; stat follows links)
 sourcePath: src/io/files.ts
+lint:
+  allow:
+    - code: UNREALIZED_TYPE_METHOD
+      reason: >-
+        FileStat is node's fs.Stats under this name (src/io/files.ts:22, `export type FileStat =
+        fs.Stats`): isFile, isDirectory and isSymbolicLink are methods of Node's Stats class, which
+        no project file declares. They are modelled because callers use them
+        (src/commands/aliases.ts:199, src/migrations/family-files.ts:84 and :131 among others).
+      evidence:
+        - src/io/files.ts:22 export type FileStat = fs.Stats
+        - >-
+          src/migrations/family-files.ts:84, :131, :157 call isSymbolicLink on a FileStat;
+          src/commands/aliases.ts:199 too
+        - >-
+          isFile and isDirectory are called on FileStat values across src (about 30 and 40 call
+          sites)
 createdAt: '2026-10-31T23:14:28.283Z'
-updatedAt: '2026-12-26T00:51:50.692Z'
+updatedAt: '2026-12-26T01:13:05.866Z'
