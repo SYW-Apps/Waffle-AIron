@@ -9,7 +9,7 @@ import { parseYaml, serializeYaml } from '../../src/utils/yaml.js';
 import { runDoctor } from '../../src/commands/doctor.js';
 
 // ---------------------------------------------------------------------------
-// `wairon doctor` and `doctor --fix` (cli_runner_impl.runDoctor steps 14 and 60):
+// `wairon doctor` and `doctor --fix` (cli_runner_impl.runDoctor steps 5 and 60):
 // the retired narrative `detail` dial is planned in the report and, with --fix,
 // removed before the gate runs.
 // ---------------------------------------------------------------------------
