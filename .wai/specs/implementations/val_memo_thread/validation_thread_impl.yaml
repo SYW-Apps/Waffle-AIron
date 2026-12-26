@@ -38,7 +38,11 @@ methods:
           under the limits' heap limit when they name one, and stop its idle countdown
         type: local
       - stepNumber: 3
-        description: Post the job to the thread, after the jobs before it
+        description: >-
+          Post the job to the thread, after the jobs before it. The message to the thread carries,
+          beside the job, the session id and the session folder of the scope that posted it (none
+          outside a session); they travel in the message, outside the ValidationJob type, which has
+          no session field, and the thread binds them only for this job's run
         type: local
       - stepNumber: 4
         description: Does the job ask for the owner's gate?
@@ -172,4 +176,4 @@ methods:
         outcome: nothing held
 status: complete
 createdAt: '2026-11-11T23:26:18.619Z'
-updatedAt: '2026-12-25T21:06:04.115Z'
+updatedAt: '2026-12-26T00:07:07.231Z'

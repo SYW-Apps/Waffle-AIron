@@ -74,32 +74,32 @@ methods:
     description: >-
       Bring up a shared wairon on the endpoint and wait for it. One overall deadline bounds start
       across all its rounds: the start deadline, 2 × startBound + 5 s from the call (35 s by
-      default). It covers a waiter that outwaits an empty or dead lock until the abandonment age
-      (startBound + 5 s) and then runs its own start (startBound); a waiter behind a live holder
-      whose record is written ends its wait at startBound and then falls back. budgetLeft, when
-      given and less, caps both, so under the relay's 20 s admission budget a waiter behind a frozen
-      holder falls back rather than taking the holder over; that is correct, since the bind still
-      settles later which process serves. Every wait and try stays within what is left of the
-      deadline, and past it start answers that the bound passed. The relay's retryBound is separate:
-      it begins only once start has answered, for the connects that follow. Each round first tries
-      the endpoint, waiting at most the lesser of the handshake bound and what is left of the
-      deadline: only a connect that fails with ENOENT or ECONNREFUSED means nothing listens. A
-      connect that is accepted (nothing is read from it), one still pending at the bound, or one
-      that fails any other way counts as a live endpoint: start answers none at once and starts
-      nothing, and when the relay's connect then answers unreachable the relay falls back as it does
-      for that. A socket that accepts is never removed. When nothing listens, take the start lock
-      (an exclusive-create file in the run folder recording this process's id and a fresh start
-      attempt id). A create that fails with anything but EEXIST settles start with that error, and
-      the relay falls back. The lock is advisory: it makes duplicate starts rare, and nothing relies
-      on two relays never both holding it. Two shared processes may race; the bind settles which one
-      serves, the loser exits quietly, and each process removes only what it owns (its own socket,
-      its own token), so correctness never rests on the lock. The holder creates the file before it
-      writes the record, so an empty lock is judged by its age only; a lock file gone when read
-      sends the relay round again after a 100 ms pause, removing nothing. A lock older than
-      startBound plus a 5 s margin, or whose recorded process is no longer alive (process.kill(pid,
-      0)), is abandoned: it is removed and the relay goes round again. The holder removes this
-      endpoint's start-failure file of an earlier attempt and starts this same build through
-      process_adapter.startDetached, through the one resolved dispatcher path the key stamps
+      default). It covers a waiter that outwaits an empty lock until the abandonment age (startBound
+      + 5 s) and then runs its own start (startBound); a dead holder's lock is abandoned at once. A
+      waiter behind a live holder whose record is written ends its wait at startBound and then falls
+      back. budgetLeft, when given and less, caps both, so under the relay's 20 s admission budget a
+      waiter behind a frozen holder falls back rather than taking the holder over; that is correct,
+      since the bind still settles later which process serves. Every wait and try stays within what
+      is left of the deadline, and past it start answers that the bound passed. The relay's
+      retryBound is separate: it begins only once start has answered, for the connects that follow.
+      Each round first tries the endpoint, waiting at most the lesser of the handshake bound and
+      what is left of the deadline: only a connect that fails with ENOENT or ECONNREFUSED means
+      nothing listens. A connect that is accepted (nothing is read from it), one still pending at
+      the bound, or one that fails any other way counts as a live endpoint: start answers none at
+      once and starts nothing, and when the relay's connect then answers unreachable the relay falls
+      back as it does for that. A socket that accepts is never removed. When nothing listens, take
+      the start lock (an exclusive-create file in the run folder recording this process's id and a
+      fresh start attempt id). A create that fails with anything but EEXIST settles start with that
+      error, and the relay falls back. The lock is advisory: it makes duplicate starts rare, and
+      nothing relies on two relays never both holding it. Two shared processes may race; the bind
+      settles which one serves, the loser exits quietly, and each process removes only what it owns
+      (its own socket, its own token), so correctness never rests on the lock. The holder creates
+      the file before it writes the record, so an empty lock is judged by its age only; a lock file
+      gone when read sends the relay round again after a 100 ms pause, removing nothing. A lock
+      older than startBound plus a 5 s margin, or whose recorded process is no longer alive
+      (process.kill(pid, 0)), is abandoned: it is removed and the relay goes round again. The holder
+      removes this endpoint's start-failure file of an earlier attempt and starts this same build
+      through process_adapter.startDetached, through the one resolved dispatcher path the key stamps
       (process.argv[1] resolved with fs.realpathSync.native on Windows, which also corrects the
       letter case, and fs.realpathSync elsewhere, symlinks resolved: node with dist/cli/index.js;
       node with this process's execArgv, the tsx loader flags, and src/cli/index.ts when the
@@ -368,4 +368,4 @@ methods:
     effect: none
 status: complete
 createdAt: '2026-12-25T19:31:23.285Z'
-updatedAt: '2026-12-25T23:57:29.284Z'
+updatedAt: '2026-12-26T00:07:39.570Z'

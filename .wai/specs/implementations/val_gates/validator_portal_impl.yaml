@@ -280,10 +280,13 @@ methods:
         targetComponent: code_model_loader
         targetMethod: releaseRoot
       - stepNumber: 3
-        description: Have every live validation thread release them too
+        description: >-
+          Have every live validation thread release them too, fire-and-forget: the threads release
+          in the background and this method returns without waiting for them
         type: call
         targetComponent: validation_runner
         targetMethod: releaseRoot
+        detach: true
       - stepNumber: 4
         description: Done
         type: return
@@ -301,4 +304,4 @@ methods:
         outcome: limited
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-25T20:45:12.721Z'
+updatedAt: '2026-12-26T00:07:01.916Z'

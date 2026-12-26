@@ -89,12 +89,14 @@ methods:
       execFileSync. The options passed to execFile are cwd, env, timeout, windowsHide and maxBuffer,
       the last being the same output limit run uses, 1 GiB (OUTPUT_LIMIT, src/io/process.ts:39-49),
       so execFile's 1 MiB default never applies. execFile takes no stdio and no input option, so
-      runAsync supplies both itself: when RunOptions.stdio[0] is 'ignore' it ends the child's
-      standard input at once; when RunOptions.input is given it writes the input and then ends
-      standard input. Standard output and standard error are always piped and collected. Rejects as
-      run throws: a non-zero exit (the error carrying the program's stdout and stderr), a timeout, a
-      missing program, output past the limit. While it runs, this process keeps serving its other
-      work.
+      runAsync applies the stdin rule itself, for both forms of RunOptions.stdio: when stdio is the
+      string 'ignore', or an array whose stdin entry is 'ignore', the child's standard input is
+      ended at once; when RunOptions.input is given, it is written and then standard input is ended;
+      when standard input is a pipe and no input is given, it is ended at once, as execFileSync's
+      EOF does. Standard output and standard error are always piped, since the result captures them:
+      'inherit' is not supported, and no caller uses it. Rejects as run throws: a non-zero exit (the
+      error carrying the program's stdout and stderr), a timeout, a missing program, output past the
+      limit. While it runs, this process keeps serving its other work.
     signature: 'runAsync(command: string, args: list<string>, options?: RunOptions): async string'
     returns: async string
     params:
@@ -133,4 +135,4 @@ methods:
     effect: io
 status: draft
 createdAt: '2026-10-31T23:15:22.584Z'
-updatedAt: '2026-12-25T23:48:39.141Z'
+updatedAt: '2026-12-26T00:07:14.499Z'

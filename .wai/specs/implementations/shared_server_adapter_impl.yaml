@@ -95,14 +95,15 @@ methods:
           going round again when the lock is gone, abandoned or its holder dies before the endpoint
           is live. One overall deadline bounds every round together: the start deadline, 2 ×
           startBound + 5 s from the call (35 s by default). It covers a waiter that outwaits an
-          empty or dead lock until the abandonment age (startBound + 5 s) and then runs its own
-          start (startBound). A waiter behind a live holder whose record is written ends its wait at
-          startBound (step 19) and then falls back. Both are capped by budgetLeft (what is left of
-          the relay's admission budget) when that is given and less, and past the cap start answers
-          that the bound passed. The relay's retryBound is separate and only begins once start has
-          answered. The lock is advisory: it only makes duplicate starts rare, and no step relies on
-          two relays never both holding it. Two shared processes may still race; the bind settles
-          which one serves, the loser exits quietly, and each process removes only what it owns
+          empty lock until the abandonment age (startBound + 5 s) and then runs its own start
+          (startBound); a dead holder's lock is abandoned at once (step 14). A waiter behind a live
+          holder whose record is written ends its wait at startBound (step 19) and then falls back.
+          Both are capped by budgetLeft (what is left of the relay's admission budget) when that is
+          given and less, and past the cap start answers that the bound passed. The relay's
+          retryBound is separate and only begins once start has answered. The lock is advisory: it
+          only makes duplicate starts rare, and no step relies on two relays never both holding it.
+          Two shared processes may still race; the bind settles which one serves, the loser exits
+          quietly, and each process removes only what it owns
         type: loop
         condition: no answer is settled yet and the start deadline has not passed
         loopKind: while
@@ -623,4 +624,4 @@ methods:
         outcome: right or wrong
 status: complete
 createdAt: '2026-12-25T19:32:17.654Z'
-updatedAt: '2026-12-25T23:57:00.246Z'
+updatedAt: '2026-12-26T00:07:25.528Z'

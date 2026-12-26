@@ -144,10 +144,10 @@ methods:
         onFalseStep: 19
       - stepNumber: 17
         description: >-
-          Bring up a shared wairon and wait for it, noting that a start was tried; each try of the
-          endpoint is bounded by the same handshake bound the connect takes, and before the first
-          admission start is given what is left of the admission budget, which caps its deadline (a
-          spent budget makes it answer that the bound passed at once, and the relay falls back)
+          Bring up a shared wairon and wait for it, noting that a start was tried; start is passed
+          the 5 s handshake bound, which bounds each of its tries of the endpoint, and before the
+          first admission what is left of the admission budget, which caps its deadline (a spent
+          budget makes it answer that the bound passed at once, and the relay falls back)
         type: call
         targetComponent: shared_server_adapter
         targetMethod: start
@@ -209,4 +209,4 @@ methods:
         outcome: serve_here
 status: complete
 createdAt: '2026-12-25T19:33:01.644Z'
-updatedAt: '2026-12-25T23:56:30.696Z'
+updatedAt: '2026-12-26T00:07:10.167Z'
