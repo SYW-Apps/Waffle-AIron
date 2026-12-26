@@ -150,8 +150,10 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Take the token this process keeps. A challenge never waits for a token: when none is kept
-          yet (the bind has only just happened), step 5 writes one before the proof
+          Take the token this process keeps. A challenge never waits for a token, and none is ever
+          missing here: serveShared writes it synchronously right after keeping the socket's
+          identity (src/mcp/shared/sessions.ts:106, then :108), before any connection is served, and
+          writeToken always answers a token
         type: local
       - stepNumber: 2
         description: Read the identity the socket path holds now (none on Windows)
@@ -176,11 +178,12 @@ methods:
         targetMethod: readToken
       - stepNumber: 5
         description: >-
-          When no token is kept, write a fresh one: there is none to rewrite. When the token file no
-          longer holds this process's token (another start overwrote it), write a fresh one too and
-          keep it, so the relays always read the token of the process at the path; a relay caught
-          between its challenge and its admission by that rewrite fails its proof once, then retries
-          or falls back. A token file that still holds this process's token is left as it is
+          When the token file no longer holds this process's token (another start overwrote it),
+          write a fresh one and keep it, so the relays always read the token of the process at the
+          path; a relay caught between its challenge and its admission by that rewrite fails its
+          proof once, then retries or falls back. A token file that still holds this process's token
+          is left as it is. The check for no kept token beside it (src/mcp/shared/sessions.ts:124)
+          is a guard that is never reached: a token is always kept by then (step 1)
         type: call
         targetComponent: shared_server_adapter
         targetMethod: writeToken
@@ -447,4 +450,4 @@ methods:
         outcome: connected
 status: complete
 createdAt: '2026-12-25T19:32:50.344Z'
-updatedAt: '2026-12-26T01:19:20.852Z'
+updatedAt: '2026-12-26T01:23:13.317Z'
