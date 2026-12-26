@@ -747,7 +747,8 @@ methods:
       digest. A path external is read live and never pinned. Answers one outcome per alias (pinned,
       unchanged, unresolved, unreachable, or refused: a producer with no approved design, or a used
       member renamed or removed) with its unexported references. A pin refreshes a build input and
-      never moves the approval.
+      never moves the approval, unless it changes an effect a contract inherits from the producer's
+      method (interface_spec.designView).
     signature: 'pinExternals(aliases?: list<string>): list<ExternalPin>'
     returns: list<ExternalPin>
     params:
@@ -2011,4 +2012,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-26T11:36:25.385Z'
+updatedAt: '2026-12-26T18:32:34.973Z'

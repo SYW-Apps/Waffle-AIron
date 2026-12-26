@@ -466,7 +466,8 @@ methods:
           the entry and the reason the pack source gave, and so is a manifest skill that still names
           `extends` (the error names practice `fills` as its replacement). For each configured
           entry, record under `entries`, in declared order, the pack it loaded, or why it loaded
-          none: this failure, or the selection failure of the first step.
+          none: this failure, or the selection failure of the first step. Every pack that did not
+          load, a machine-wide one included, is recorded under `failures` as well.
         type: call
         targetComponent: pack_source_adapter
         targetMethod: readManifest
@@ -475,7 +476,8 @@ methods:
           Return the merged LoadedExtensions — holding at least the built-in packs, even when the
           configuration declares no packs and enables none machine-wide. A load that fails as a
           whole still answers, and never as a project without packs: no pack, one load error with
-          the reason, and every configured entry recorded as having loaded none for it.
+          the reason, every configured entry recorded as having loaded none for it, and one failure
+          that names no pack.
         type: return
         outcome: success
   - name: manifestOf
@@ -552,4 +554,4 @@ methods:
         outcome: the install entry of a pack already declaring the name, or null
 status: complete
 createdAt: '2026-07-14T19:01:00.434Z'
-updatedAt: '2026-12-26T18:10:05.738Z'
+updatedAt: '2026-12-26T18:31:31.903Z'

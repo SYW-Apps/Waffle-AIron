@@ -606,7 +606,8 @@ methods:
       writes nothing; exit 1 on a refusal, 2 when the moved external could not be pinned) and
       consumers (the projects that consume this one, --search for those outside the family).
       `--json` prints the structured answer instead of the table, with the same exit code. A pin
-      refreshes a build input and never moves the approval.
+      refreshes a build input and never moves the approval, unless it changes an effect a contract
+      inherits from the producer's method (interface_spec.designView).
     signature: 'runExternals(action: string, aliases: list<string>, options?: ExternalsOptions): async void'
     returns: async void
     params:
@@ -1309,4 +1310,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-26T17:37:28.457Z'
+updatedAt: '2026-12-26T18:32:41.426Z'

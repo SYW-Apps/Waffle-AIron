@@ -85,15 +85,16 @@ methods:
         description: >-
           Load the packs as they load now at the project's live root (the rehearsal copy holds .wai
           alone, so a pack outside it, or an installed module, would not load there), for two uses.
-          Each pack that does not load, a configured entry that gave none or a machine-wide pack the
-          project applies, is reported for its author, whether or not there is a record: the pack,
-          with the loader's own reason, which names a refused field and the value to write; the pack
-          is its author's to change and no upgrade rewrites one. And a comparison re-takes wairon
-          6's packs part from them: the loaded packs (wairon's own shipped packs left out) by name,
-          version and scope with the doctrine they contributed, folded as wairon 6 folded it (a
-          later pack's profile winning whole, a language table merged entry by entry under its
-          lower-cased name; a pack two entries give listed twice, its doctrine folded once, at the
-          later entry's place), in wairon 6's projection
+          Each pack that does not load, a configured one or a machine-wide one the project applies
+          (loaded_extensions.failures, never the error sentences), is reported for its author,
+          whether or not there is a record: the pack, with the loader's own reason, which names a
+          refused field and the value to write; the pack is its author's to change and no upgrade
+          rewrites one. And a comparison re-takes wairon 6's packs part from them: the loaded packs
+          (wairon's own shipped packs left out) by name, version and scope with the doctrine they
+          contributed, folded as wairon 6 folded it (a later pack's profile winning whole, a
+          language table merged entry by entry under its lower-cased name; a pack two entries give
+          listed twice, its doctrine folded once, at the later entry's place), in wairon 6's
+          projection
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: loadProjectExtensions
@@ -178,10 +179,11 @@ methods:
         targetMethod: resolveExternals
       - stepNumber: 19
         description: >-
-          Resolve the selected packs as they load now, at the project's live root too: the entries
-          `wairon lock` would record there, each naming where its pack came from: the source its
-          selection records, else a path relative to that root for a pack under its .wai/packs, else
-          `installed`, which is what a pack at any other path and a module read as
+          Resolve the packs the project applies as they load now, at the project's live root too:
+          the entries `wairon lock` would record there, each naming where its pack came from: the
+          source its selection records, else a path relative to that root for a pack under its
+          .wai/packs, else `installed`, which is what a pack at any other path and a module read as.
+          A load that failed as a whole ends the upgrade here with its reason, nothing written
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: resolvedPacks
@@ -409,7 +411,8 @@ methods:
       - stepNumber: 1
         description: >-
           Assemble the lines, most important first: the approval now covers the project's own design
-          and policy only, so a release, a re-pin or a member's re-lock never re-opens it;
+          and policy only, so a release, a re-pin or a member's re-lock never re-opens it, except
+          where it changes an effect a contract inherits from another project's method;
           .wai/inputs.lock.yaml replaces .wai/externals.lock.yaml and also records the packs; path
           externals are read live and no longer pinned, and an external with no source names the
           relative path of its family project, so the project's own gate reads it live too; an
@@ -473,4 +476,4 @@ lint:
           25 it had)
 status: complete
 createdAt: '2026-11-20T01:25:12.264Z'
-updatedAt: '2026-12-26T18:10:03.558Z'
+updatedAt: '2026-12-26T18:31:40.798Z'

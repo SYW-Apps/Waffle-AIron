@@ -93,9 +93,10 @@ methods:
     description: >-
       Refresh the bound project's owed build inputs before a hosted lock judges it, exactly as the
       local lock does: pin the owed aliases from their hosted or git producers' approved states
-      (every other pin stays as it is) and record the selected packs as they resolve. A refused pin
-      keeps its previous pin and comes back as an outcome to report: inputs never block the
-      approval. Writes the bound project's .wai/inputs.lock.yaml and its snapshots only.
+      (every other pin stays as it is) and record the packs the project applies as they resolve, or
+      leave the recorded ones alone when the packs cannot be loaded at all. A refused pin keeps its
+      previous pin and comes back as an outcome to report: inputs never block the approval. Writes
+      the bound project's .wai/inputs.lock.yaml and its snapshots only.
     signature: 'refreshInputs(owed: list<string>): list<ExternalPin>'
     returns: list<ExternalPin>
     params:
@@ -197,4 +198,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-11-20T00:38:27.764Z'
-updatedAt: '2026-12-25T09:47:50.388Z'
+updatedAt: '2026-12-26T18:32:10.206Z'

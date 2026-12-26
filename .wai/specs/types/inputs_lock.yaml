@@ -9,7 +9,8 @@ description: >-
   member) is read live and has no entry. `parent` holds a non-contained part's pinned parent
   excerpt. `packs` records each extension pack as resolved. With the snapshots it names under
   .wai/externals/, it is one aggregate. A pin, a pack sync or a lock refreshes it; none of them
-  moves the approval.
+  moves the approval, a pin that changes an effect a contract inherits from its producer's method
+  aside (interface_spec.designView).
 subsystem: sdd_core
 fields:
   - name: externals
@@ -30,8 +31,9 @@ fields:
     description: >-
       Pack name → how it resolved at the last `wairon pack sync` or `wairon lock`: the declared
       version, the resolved version, the source and the content digest
-      (approval_identity.packContents). Empty when the project selects no pack. A selected pack with
-      no entry, or whose digest differs, is an input debt (InputDebt kind pack).
+      (approval_identity.packContents). Every pack the project applies but wairon's own,
+      machine-wide ones included; empty when it applies none. A selected pack with no entry, or
+      whose digest differs, is an input debt (InputDebt kind pack).
     optional: false
 methods:
   - name: releaseDigest
@@ -48,4 +50,4 @@ sourcePath: src/models/specs.ts
 previousIds:
   - externals_lock
 createdAt: '2026-09-26T17:46:59.348Z'
-updatedAt: '2026-12-18T10:34:13.332Z'
+updatedAt: '2026-12-26T18:32:16.596Z'

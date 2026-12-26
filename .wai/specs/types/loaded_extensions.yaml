@@ -37,7 +37,9 @@ fields:
     optional: false
   - name: errors
     type: list<string>
-    description: Pack load failures, surfaced as EXTENSION_LOAD_ERROR.
+    description: >-
+      The load's error sentences, surfaced as EXTENSION_LOAD_ERROR: a pack that did not load, and a
+      practice id a later pack repeats, which fails no pack.
     optional: false
   - name: guarantees
     type: list<string>
@@ -97,7 +99,13 @@ fields:
       the later one stands for it, as its content wins in the merge. pack_entry_load names who reads
       this, and who goes by the written name instead.
     optional: false
+  - name: failures
+    type: list<PackLoadFailure>
+    description: >-
+      Every pack that did not load, a machine-wide one included: the one place to read which did not
+      and why. A pack that loaded is never here, one that repeats a practice id included.
+    optional: false
 methods: []
 sourcePath: src/core/extensions.ts
 createdAt: '2026-07-14T18:57:07.906Z'
-updatedAt: '2026-12-26T18:09:48.970Z'
+updatedAt: '2026-12-26T18:31:29.080Z'

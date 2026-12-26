@@ -128,7 +128,11 @@ methods:
     params:
       - name: restatement
         type: SpecRestatement
-        description: The spec as stated, with the fields its caller's input can express
+        description: >-
+          The spec as stated, with the fields its caller's input can express. One that takes a
+          contract method off the source its effect came from and states no effect keeps that
+          effect, named in the receipt's notices (method_signature.effect); it has no way to unset
+          one, which is an update's to do
   - name: deleteSpec
     description: >-
       Delete one spec of the named kind together with everything it contains, and report what went.
@@ -232,4 +236,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-09-18T21:12:15.156Z'
-updatedAt: '2026-12-26T16:08:04.444Z'
+updatedAt: '2026-12-26T18:31:18.601Z'
