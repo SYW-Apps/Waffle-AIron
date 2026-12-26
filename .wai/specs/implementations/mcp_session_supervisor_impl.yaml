@@ -1,0 +1,507 @@
+id: mcp_session_supervisor_impl
+name: MCP Session Supervisor Implementation
+description: >-
+  One per process: a map of live sessions by their session id, each with the transport it holds now,
+  the token it issued and the log file of its start (shared process only), the server factory it was
+  handed, the pending release timer of each closed session, and one idle timer. It is constructed
+  with the router of shared_endpoint_portal (handleConnection), which the hosting portal that builds
+  it hands it, so this file never imports the Portal that calls it. The listener is Node's net
+  server on the endpoint's address; each connection it accepts goes to that router, which parses its
+  newline-delimited frames: the first as shared_endpoint_portal.challenge, the second as
+  shared_endpoint_portal.openSession, the connection keeping both nonces in between; after an
+  accepted admission, written by admit before anything else, the connection, framed as the MCP stdio
+  transport frames it, is the session's transport. Out of memory is not caught: the V8 heap limit
+  the process runs under ends it, and every relay sees its connection drop and recovers the session
+  by starting a new shared wairon.
+contract: imcp_session_supervisor
+sourcePath: src/mcp/shared/sessions.ts
+settingBindings:
+  idlePeriod: WAIRON_SHARED_IDLE
+  releaseGrace: WAIRON_SHARED_RELEASE_GRACE
+methods:
+  - name: serveShared
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Take the endpoint of this build and environment: the same one the relay that started this
+          process computed
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: endpoint
+      - stepNumber: 2
+        description: >-
+          Keep the heap limit and the start attempt its starter set in its environment
+          (WAIRON_SHARED_HEAP_MB, WAIRON_SHARED_ATTEMPT), before they are removed
+        type: local
+      - stepNumber: 3
+        description: >-
+          Remove every deny-listed variable from this process's environment, so no session's value
+          of one reaches anything this process starts
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: forgetSessionVariables
+      - stepNumber: 4
+        description: >-
+          Make the run folder this process's working folder, so no session's folder is the process's
+          own; every session reads its folder from its scope
+        type: local
+      - stepNumber: 5
+        description: >-
+          Send this process's stderr to a new log of this start, and keep its path for the
+          admissions
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: redirectLog
+      - stepNumber: 6
+        title: Which heap limit took effect?
+        description: >-
+          Read v8.getHeapStatistics().heap_size_limit and log it beside the limit asked: the node
+          build takes the limit through NODE_OPTIONS; the packaged executable's node is built
+          without NODE_OPTIONS support and runs at V8's default limit (a known limit; building the
+          limit in with pkg --options is a follow-up). Keep running either way
+        type: local
+      - stepNumber: 7
+        title: Two threads, so one long gate never holds every session
+        description: >-
+          Hand the validator this process's limits: two threads at once, each ended after 5 minutes
+          without a job, each with its own resourceLimits heap of half the heap_size_limit just read
+          (never the limit asked), at least 2048 and at most 4096 MB
+        type: call
+        targetComponent: mcp_validator_adapter
+        targetMethod: limitValidation
+      - stepNumber: 8
+        description: >-
+          Keep the server factory for the sessions to come. On POSIX, clear a crashed shared
+          wairon's leftover socket before the bind: the path is unlinked only when a connect to it
+          answers ECONNREFUSED; a path that accepts, or answers anything else, is never removed,
+          since a shared wairon that is up but busy accepts before it answers
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: clearStaleSocket
+      - stepNumber: 9
+        description: >-
+          Listen on the endpoint's address: on Windows a pipe name another process already holds
+          fails the listen with EADDRINUSE, so the shared wairon never shares a pipe. Two shared
+          processes may still race past the advisory start lock: the bind settles which one serves,
+          and each one removes only what it owns. Each connection the listener accepts goes to
+          shared_endpoint_portal's router, the one this supervisor was constructed with: challenge
+          first, then openSession. The listener serves that Portal as a host serves a Portal
+          (described, not modelled: nothing here calls a Portal)
+        type: local
+      - stepNumber: 10
+        description: Could the listener bind?
+        type: branch
+        condition: the listener is bound
+        onFalseStep: 15
+      - stepNumber: 11
+        description: >-
+          Keep the identity (device and inode) of the socket this process bound, which every later
+          check compares the path with (none on Windows)
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: socketIdentity
+      - stepNumber: 12
+        description: >-
+          Issue the connection token now that this process holds the endpoint, and keep it for the
+          proofs: it is kept synchronously right after the socket's identity, before any connection
+          is served (src/mcp/shared/sessions.ts:106-108), so a challenge never waits for it. A
+          process that lost a race past the advisory start lock may still write its token last; the
+          process that serves the path rewrites its own token on the next challenge (prove step 5),
+          so such a token is repaired before any proof is checked against it
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: writeToken
+      - stepNumber: 13
+        description: 'Start the idle countdown now: no session has arrived yet'
+        type: register
+        targetComponent: mcp_session_supervisor
+        targetMethod: idleExpired
+        settings:
+          - idlePeriod
+      - stepNumber: 14
+        description: The listener keeps the process running until idleExpired ends it
+        type: return
+        outcome: serving
+      - stepNumber: 15
+        label: unbound
+        description: Was the address in use?
+        type: branch
+        condition: the bind failed because the address is in use
+        onFalseStep: 17
+      - stepNumber: 16
+        description: >-
+          Another shared wairon already listens on this endpoint (a start race lost): log it and end
+          this process quietly, leaving that one's token file alone
+        type: return
+        outcome: already served
+      - stepNumber: 17
+        label: failed
+        description: >-
+          Record the bind error under this process's start attempt for the relays waiting on it, so
+          they serve their sessions themselves at once
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: recordStartFailure
+      - stepNumber: 18
+        description: Log the error and end this process
+        type: return
+        outcome: bind failed
+  - name: prove
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Take the token this process keeps. A challenge never waits for a token, and none is ever
+          missing here: serveShared writes it synchronously right after keeping the socket's
+          identity (src/mcp/shared/sessions.ts:106, then :108), before any connection is served, and
+          writeToken answers a token, or its throw ends the process before any connection is served
+          (a throw at src/mcp/shared/sessions.ts:108 rejects serveShared, and runCli then exits 1,
+          src/cli/main.ts:25)
+        type: local
+      - stepNumber: 2
+        description: Read the identity the socket path holds now (none on Windows)
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: socketIdentity
+      - stepNumber: 3
+        description: >-
+          Does the path still hold the socket this process bound? When no identity was kept, the
+          endpoint is treated as this process's own (src/mcp/shared/sessions.ts:257): on Windows,
+          where socketIdentity always answers none, and on POSIX when the stat right after the bind
+          failed, so socketIdentity answered none (src/mcp/shared/server-adapter.ts:784); the
+          identity is kept synchronously right after the listen (src/mcp/shared/sessions.ts:94-106),
+          so no challenge comes before it. Once this process was displaced, always no
+        type: branch
+        condition: the socket path holds the identity this process bound
+        onFalseStep: 8
+      - stepNumber: 4
+        description: 'Read the token file: does it still hold this process''s token?'
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: readToken
+      - stepNumber: 5
+        description: >-
+          When the token file no longer holds this process's token (another start overwrote it),
+          write a fresh one and keep it, so the relays always read the token of the process at the
+          path; a relay caught between its challenge and its admission by that rewrite fails its
+          proof once, then retries or falls back. A token file that still holds this process's token
+          is left as it is. The check for no kept token beside it (src/mcp/shared/sessions.ts:124)
+          is a guard that is never reached: a token is always kept by then (step 1)
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: writeToken
+      - stepNumber: 6
+        description: Prove the token over the relay's nonce, with a nonce of this endpoint's
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: answerChallenge
+      - stepNumber: 7
+        description: Answer the challenge
+        type: return
+        outcome: the challenge
+      - stepNumber: 8
+        label: displaced
+        description: >-
+          Another shared wairon won a race past the start lock and holds the path: refuse only this
+          new connection by closing it unanswered, which the relay reads as unreachable, and admit
+          no new connection from then on; the sessions this process admitted before keep running
+          until they close, and idleExpired then ends the process without closing its server
+        type: throw
+        error: the socket path holds another shared wairon
+  - name: admit
+    narrative:
+      - stepNumber: 1
+        description: Is the relay's proof right over the two nonces this connection exchanged?
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: checkProof
+      - stepNumber: 2
+        description: Admit it?
+        type: branch
+        condition: the proof is right
+        onFalseStep: 7
+      - stepNumber: 3
+        description: >-
+          Open the session on the connection, with the server factory kept at start; its server is
+          built but not connected
+        type: call
+        targetComponent: mcp_session_supervisor
+        targetMethod: open
+      - stepNumber: 4
+        title: The admission is the first frame
+        description: >-
+          Write the accepted admission on the connection (the session's binding announcement, this
+          process's id and the log file of its start) and flush it, before any frame of the
+          session's server
+        type: local
+      - stepNumber: 5
+        description: >-
+          Only now connect the session's server to the connection; its rescope runs once the relay
+          forwards frames
+        type: call
+        targetComponent: mcp_session_supervisor
+        targetMethod: connect
+      - stepNumber: 6
+        description: 'Answer accepted: the admission already written'
+        type: return
+        outcome: admitted
+      - stepNumber: 7
+        label: refuse
+        description: >-
+          Log the refusal (never the token) and answer refused, the reason being that the proof
+          failed; the connection is closed after the answer
+        type: return
+        outcome: refused
+  - name: open
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Count the session live under its session id with this transport, stop the idle countdown
+          when one runs, and cancel the pending release of the same session id when one waits (a
+          relay that lost its connection replays its session id); this transport is the one the
+          session holds now
+        type: local
+      - stepNumber: 2
+        description: >-
+          When an older connection still held the same session id, close that older Actor,
+          fire-and-forget: its close runs in the background, and this session opens without waiting
+          for it
+        type: call
+        targetComponent: mcp_session
+        targetMethod: close
+        detach: true
+      - stepNumber: 3
+        description: Start the session's Actor on its transport
+        type: call
+        targetComponent: mcp_session
+        targetMethod: open
+      - stepNumber: 4
+        description: Close the session when its transport closes
+        type: register
+        targetComponent: mcp_session_supervisor
+        targetMethod: close
+      - stepNumber: 5
+        description: Answer the session's announcement
+        type: return
+        outcome: open
+  - name: close
+    narrative:
+      - stepNumber: 1
+        title: Only the connection the session holds now
+        description: Is the closing transport the one the session holds now?
+        type: branch
+        condition: the session id is held by this transport
+        onFalseStep: 9
+      - stepNumber: 2
+        description: Close the session's Actor
+        type: call
+        targetComponent: mcp_session
+        targetMethod: close
+      - stepNumber: 3
+        description: Stop counting the session
+        type: local
+      - stepNumber: 4
+        description: Is this the shared wairon?
+        type: branch
+        condition: this process serves the shared endpoint
+        onFalseStep: 8
+      - stepNumber: 5
+        description: Release what the session opened after the grace period
+        type: register
+        targetComponent: mcp_session_supervisor
+        targetMethod: release
+        settings:
+          - releaseGrace
+      - stepNumber: 6
+        description: Was it the last session?
+        type: branch
+        condition: no session is live
+        onFalseStep: 8
+      - stepNumber: 7
+        description: Start the idle countdown
+        type: register
+        targetComponent: mcp_session_supervisor
+        targetMethod: idleExpired
+        settings:
+          - idlePeriod
+      - stepNumber: 8
+        label: done
+        description: Done
+        type: return
+        outcome: closed
+      - stepNumber: 9
+        label: late
+        description: >-
+          A close from an older connection of the same session id, which a reconnect took over:
+          ignore it
+        type: return
+        outcome: ignored
+  - name: release
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Is the session still closed (a relay reconnecting under its id cancels the release, but a
+          timer may already have fired)?
+        type: branch
+        condition: no live session holds this session id
+        onFalseStep: 6
+      - stepNumber: 2
+        title: Only what no other session opened
+        description: >-
+          Give back the workspaces and kept document parses that only this session's scope looked
+          up; answers the roots released and the roots still held
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: releaseSession
+      - stepNumber: 3
+        description: >-
+          Give back the remembered runs, code models and file digests of the released roots, here
+          and in every live validation thread, which releases its own workspaces for the session too
+        type: call
+        targetComponent: mcp_validator_adapter
+        targetMethod: releaseRoot
+      - stepNumber: 4
+        description: Forget the session's release timer, and log the roots released
+        type: local
+      - stepNumber: 5
+        description: Done
+        type: return
+        outcome: released
+      - stepNumber: 6
+        label: kept
+        description: 'The session is live again: keep what it opened'
+        type: return
+        outcome: kept
+  - name: idleExpired
+    narrative:
+      - stepNumber: 1
+        description: Is still no session live?
+        type: branch
+        condition: no session is live
+        onFalseStep: 7
+      - stepNumber: 2
+        description: Read the identity the socket path holds now (none on Windows)
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: socketIdentity
+      - stepNumber: 3
+        description: >-
+          Stop listening, so no relay connects to a process that is ending. On POSIX close this
+          process's own server only while the path still holds the identity it bound (libuv unlinks
+          the path by name on close); when it holds another, end without closing the server, so
+          another process's socket is never removed. Every other exit of the process (a signal, a
+          fatal error, a lost race) reads the identity through socketIdentity and makes the same
+          check. A Windows pipe is closed always
+        type: local
+      - stepNumber: 4
+        description: Remove the token file, only while it still holds the token this process wrote
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: clearEndpoint
+      - stepNumber: 5
+        description: >-
+          End the process: its caches and its validation threads go with it, and the next relay
+          starts a fresh shared wairon
+        type: local
+      - stepNumber: 6
+        description: Done
+        type: return
+        outcome: ended
+      - stepNumber: 7
+        label: stay
+        description: 'A session arrived meanwhile: keep running'
+        type: return
+        outcome: kept
+  - name: resume
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Take this process's stdio as the session's transport, primed with the journal's initialize
+          request, initialized notification and pending client bytes, delivered before any new frame
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: resumeHere
+      - stepNumber: 2
+        title: The rest of the session, here, with its practices
+        description: >-
+          Open the session on that transport, its hello carrying the journal's practice entries, the
+          server built by buildServer and not connected yet
+        type: call
+        targetComponent: mcp_session_supervisor
+        targetMethod: open
+      - stepNumber: 3
+        description: >-
+          Then connect it, in the same order as an admission: the primed initialization reaches the
+          server first, its rescope after
+        type: call
+        targetComponent: mcp_session_supervisor
+        targetMethod: connect
+      - stepNumber: 4
+        description: Answer the session's announcement
+        type: return
+        outcome: open
+  - name: connect
+    narrative:
+      - stepNumber: 1
+        description: Connect the session's server to its transport and follow the client's roots
+        type: call
+        targetComponent: mcp_session
+        targetMethod: connect
+      - stepNumber: 2
+        description: Done
+        type: return
+        outcome: connected
+  - name: exitWhenSettled
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Wait for the CLI child runs in flight to settle, within the bound, and keep its answer:
+          true when any run was in flight at the call. These runs are the only work a stdin end can
+          cut, since every spec write runs synchronously under the tree lock and no synchronous
+          handler is mid-run when the stdin event fires
+        type: call
+        targetComponent: process_adapter
+        targetMethod: settled
+      - stepNumber: 2
+        description: >-
+          After the first settled, always wait one setImmediate tick and ask settled again; repeat
+          while the last answer was true; all within the one bound. Always, because a tool call
+          delivered but not yet dispatched when the hook fired has no run in flight yet (its handler
+          starts a few microtasks later), so the first answer can be false in exactly the case the
+          re-check exists for
+        type: loop
+        condition: the last settled answer was true and the bound has not passed
+        loopKind: doWhile
+        endStep: 4
+      - stepNumber: 3
+        description: Wait one setImmediate tick
+        type: local
+      - stepNumber: 4
+        description: >-
+          Ask again, with what is left of the same bound, and keep its answer; it answers false at
+          once when no run is in flight
+        type: call
+        targetComponent: process_adapter
+        targetMethod: settled
+      - stepNumber: 5
+        label: exit
+        description: >-
+          Exit with code 0: no session is closed and nothing is drained; the transport and the
+          protocol library's state go with the process, and the requests in flight are not answered.
+          The one write an exit can tear is the validation memo file, which a validation thread of
+          an async sdd_validate_tree writes with a plain writeFileSync
+          (src/core/validation-memo.ts:166): harmless, since readResultFile reads a malformed file
+          as no entries (:133-147)
+        type: local
+      - stepNumber: 6
+        description: The process has ended
+        type: return
+        outcome: exited
+    intent: >-
+      End a process serving here once its client went away, cutting no CLI child run: after the
+      first settled, always wait one setImmediate tick and ask settled again; repeat while the last
+      answer was true; all within the one bound. The re-check is unconditional because a tool call
+      delivered but not yet dispatched when the hook fired has no run in flight yet, so the first
+      answer can be false in exactly the case the re-check exists for.
+status: complete
+createdAt: '2026-12-25T19:32:50.344Z'
+updatedAt: '2026-12-26T03:12:08.671Z'

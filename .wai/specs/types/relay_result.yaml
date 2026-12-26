@@ -1,0 +1,33 @@
+kind: value-object
+id: relay_result
+name: RelayResult
+description: >-
+  What the relay answers its caller: what it did with the session, and the session's journal, which
+  the caller hands to the full bundle's serveHere when the session is to be served here (empty when
+  nothing was relayed; holding the initialization and practice entries of a session lost mid-way).
+status: complete
+subsystem: sdd_mcp
+fields:
+  - name: outcome
+    type: relay_outcome
+    description: Relayed, or to be served here
+    optional: false
+  - name: journal
+    type: relay_journal
+    description: The session's journal as the relay left it
+    optional: false
+  - name: buildStamp
+    type: build_stamp?
+    description: >-
+      The build stamp the relay took of its dispatcher at its own start: the build a server built
+      here stands for. After a rebuild the fallback loads the new build, so the session is served by
+      the new code; the guard finds the running and the on-disk fingerprints equal, allows writes
+      (the new server knows every schema the new build has) and warns that the build changed; the
+      client keeps the tool list it read at initialize until it reconnects, which is safe. None when
+      the dispatcher could not be stamped
+    optional: false
+methods: []
+sourcePath: src/mcp/shared/types.ts
+symbol: RelayResult
+createdAt: '2026-12-25T21:20:33.512Z'
+updatedAt: '2026-12-25T21:50:17.064Z'

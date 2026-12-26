@@ -253,6 +253,31 @@ methods:
     guarantees:
       - idempotent
     effect: read
+  - name: releaseSession
+    description: >-
+      Release what a closed session opened. Every workspace lookup made inside a session's scope
+      (workspaceFor, whatever opens it: the bound root, a member's folder, a parent root, a consumer
+      search root, a staged producer's folder) notes the scope's session id with the workspace; a
+      lookup outside any session's scope notes none, and its workspace is never released by a
+      session. Here the closed session's id is removed from every workspace, and each workspace that
+      was noted with it and is noted with no session any more is evicted, the file store forgetting
+      its kept document parses (never under a root still held); the next read under such a root
+      builds a fresh workspace from disk. A release also clears the last served binding when it is a
+      released root's, so nothing in the module keeps an evicted workspace alive; the implementer
+      confirms no other holder keeps it. Answers the release: the roots released, and the roots
+      still held. For a long-lived process serving many sessions (the shared MCP wairon), called
+      once a closed session's grace period ran out.
+    signature: 'releaseSession(session: string): root_release'
+    returns: root_release
+    params:
+      - name: session
+        type: string
+        description: The closed session's id
+    guarantees:
+      - idempotent
+    effect: lifecycle
+    previousNames:
+      - ispec_index.releaseRoot
 status: complete
 createdAt: '2026-07-18T22:57:53.410Z'
-updatedAt: '2026-12-12T01:21:51.946Z'
+updatedAt: '2026-12-25T21:05:06.100Z'

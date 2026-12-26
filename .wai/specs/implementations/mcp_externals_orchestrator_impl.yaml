@@ -143,6 +143,33 @@ methods:
         targetComponent: mcp_surfaces_adapter
         targetMethod: diffSurface
     symbol: surfaceDiff
+lint:
+  allow:
+    - code: UNDECLARED_DEPENDENCY
+      at: src/mcp/server.ts -> src/mcp/shared/listener.ts
+      reason: >-
+        Not this orchestrator's import: src/mcp/server.ts also realizes mcp_hosting_portal, whose
+        serveHere and serveShared are the composition root of the session supervision. They build
+        McpSessionSupervisor and hand it shared_endpoint_portal's router (handleConnection), so the
+        supervision never imports the Portal that calls it (that import would invert
+        shared_endpoint_portal -> mcp_session_supervisor into a cycle). No declared edge can say
+        this: a Portal may not depend on a Portal (ARCHITECTURE_VIOLATION_PORTAL_DEP) either way,
+        and the mount form needs the importer to be a non-Portal host the Portal depends on without
+        calling, which mcp_hosting_portal is not. The finding lands on this spec only because it is
+        the first implementation realized in server.ts.
+      evidence:
+        - >-
+          src/mcp/server.ts:127-128 imports McpSessionSupervisor from ./shared/sessions.js and
+          handleConnection from ./shared/listener.js
+        - >-
+          src/mcp/server.ts:5188 and :5208 construct McpSessionSupervisor(handleConnection) in
+          serveShared and serveHere: the hosting portal is the composition root
+        - >-
+          src/mcp/shared/sessions.ts:67 takes the router as a constructor argument (onConnection),
+          and :88 runs it on each connection, so the supervision never imports the Portal
+        - >-
+          src/mcp/shared/listener.ts:15-18 declares SessionAdmission, the supervision's admission
+          port the router calls
 status: complete
 createdAt: '2026-09-26T17:50:42.456Z'
-updatedAt: '2026-12-18T22:31:31.020Z'
+updatedAt: '2026-12-26T00:52:29.654Z'

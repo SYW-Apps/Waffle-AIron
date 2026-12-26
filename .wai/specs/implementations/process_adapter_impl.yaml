@@ -40,6 +40,38 @@ methods:
       missing program.
     calls:
       - files_adapter.markUntraceable
+  - name: runAsync
+    narrative: []
+    intent: >-
+      Run the program through child_process.execFile (no shell), passing it cwd, env, timeout (the
+      10-minute timeout of a caller that names it included) and windowsHide from the options, and
+      maxBuffer OUTPUT_LIMIT (1 GiB, as run passes it, so execFile's 1 MiB default never applies).
+      execFile takes no stdio or input option, so apply the stdin rule in this order: when
+      options.input is given, write it to child.stdin and then end it, whatever stdin entry
+      options.stdio names (input wins); otherwise end child.stdin at once, whatever the stdin entry
+      is, matching execFileSync's EOF. stdout and stderr are always piped and collected, since the
+      result captures them; 'inherit' is not supported, and no caller uses it. Resolve with the
+      standard output as UTF-8 text, the same text run answers; reject with an error carrying stdout
+      and stderr on a non-zero exit, a timeout, a missing program or output past the limit, as run
+      throws. The caller's event loop keeps running meanwhile. Count the run in flight from the
+      child's spawn to its exit, whatever the outcome (settled reads the count).
+    calls:
+      - files_adapter.markUntraceable
+  - name: startDetached
+    narrative: []
+    intent: >-
+      Spawn the program with detached: true, stdio ignored, windowsHide, exactly the env and cwd
+      given (process.env is neither passed nor changed), and unref it; resolve on its spawn event
+      with a handle holding its pid, listening for its exit to note the exit code on the handle;
+      reject on its error event (the program is not there) with the reason.
+  - name: settled
+    narrative: []
+    intent: >-
+      Keep a module-level count of the runAsync children in flight: runAsync adds one when it spawns
+      its child and takes it away when the child exits, whatever the outcome (a non-zero exit, a
+      timeout, a spawn error included). settled answers at once when the count is zero; otherwise it
+      waits until the count reaches zero or the bound passes, whichever comes first, and never
+      rejects. The count is the adapter's own live handles, not domain state.
 status: draft
 createdAt: '2026-10-31T23:15:28.703Z'
-updatedAt: '2026-12-24T19:37:52.832Z'
+updatedAt: '2026-12-26T01:55:59.616Z'

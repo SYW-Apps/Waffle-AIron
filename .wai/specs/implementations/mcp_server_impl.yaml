@@ -17,7 +17,10 @@ methods:
         targetComponent: mcp_skills_adapter
         targetMethod: buildServerInstructions
       - stepNumber: 2
-        description: Instantiate McpServer with name 'wairon', the version, and the composed instructions
+        description: >-
+          Instantiate McpServer with name 'wairon', the version, and the composed instructions, and
+          this server's own session practice store: starting from the options' practices when a
+          session resumed after a restart of the shared wairon names them, else empty
         type: local
       - stepNumber: 3
         description: >-
@@ -73,7 +76,9 @@ methods:
           re-reads the tree, so the handler's read-modify-write starts from what another session
           wrote; two sessions writing one spec within milliseconds land both writes instead of
           losing one while both answer success. A lock another session holds past the wait is the
-          tool's refusal, never a crash
+          tool's refusal, never a crash. The lock is re-entrant within a process, so two sessions
+          served by one process (the shared wairon) are kept apart by the write running
+          synchronously under it: a write handler never awaits while it holds the lock
         type: register
         targetComponent: mcp_core_adapter
         targetMethod: lockTree
@@ -371,4 +376,4 @@ lint:
           call (e.g. :4885 sdd_use_practices, :4954 sdd_review).
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-24T01:33:12.129Z'
+updatedAt: '2026-12-25T20:16:41.959Z'

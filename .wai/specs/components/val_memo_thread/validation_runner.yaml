@@ -1,16 +1,21 @@
 id: validation_runner
 name: Validation Runner
 description: >-
-  Supervises the validation thread: starts it on first use, starts a fresh one after it exits, and
-  hands it jobs for the bound project. Callers waiting on the same project, gate and options share
-  one run. Owns the live thread and the in-flight runs (live handles, no domain state); holds no
-  persistence.
+  Supervises the validation threads: starts one on first use, up to the maxThreads of its limits
+  (one by default; two in the shared MCP wairon, which hands its limits through limit at start),
+  starts a fresh one after one exits, and hands each job for the bound project to a thread under its
+  limits. A project root keeps to the thread that last ran it, so that thread's memo stays warm; it
+  moves to the other thread only when its own is running another root's job and the other is free,
+  so one long gate never holds every other root's validation. Callers waiting on the same project,
+  gate and options share one run. Owns the live threads, which root keeps to which, the in-flight
+  runs (live handles, no domain state) and the limits it was handed; holds no persistence.
 subsystem: sdd_validator
 group: val_memo_thread
 componentType: Supervisor
 owns: []
 dependsOn:
   - validation_thread
+settings: []
 status: complete
 createdAt: '2026-11-11T23:25:37.410Z'
-updatedAt: '2026-12-22T01:42:13.544Z'
+updatedAt: '2026-12-25T20:10:22.593Z'

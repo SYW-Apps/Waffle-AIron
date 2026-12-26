@@ -16,6 +16,15 @@ methods:
     intent: >-
       Hold the entry under the root, replacing any earlier entry whole. Holding the same entry twice
       leaves one. Never fails; nothing is written to disk.
+  - name: releaseRoot
+    narrative:
+      - stepNumber: 1
+        description: Delete the entry of each root to release from the held map
+        type: local
+      - stepNumber: 2
+        description: Done
+        type: return
+        outcome: released
 status: complete
 createdAt: '2026-10-25T19:15:58.630Z'
-updatedAt: '2026-12-07T18:26:56.584Z'
+updatedAt: '2026-12-25T20:45:44.124Z'

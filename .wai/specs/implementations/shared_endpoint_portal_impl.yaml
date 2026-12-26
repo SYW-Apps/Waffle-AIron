@@ -1,0 +1,68 @@
+id: shared_endpoint_portal_impl
+name: Shared Endpoint Portal Implementation
+description: >-
+  The handlers the supervisor's listener runs on each connection's first two frames. The connection
+  keeps both nonces from challenge (the relay's and the endpoint's) for openSession; a frame out of
+  this order closes the connection unanswered.
+contract: ishared_endpoint_portal
+sourcePath: src/mcp/shared/listener.ts
+router: handleConnection
+methods:
+  - name: challenge
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the first frame as the relay's nonce; any other frame closes the connection
+          unanswered
+        type: local
+      - stepNumber: 2
+        description: Have the session supervision prove the token over it
+        type: call
+        targetComponent: mcp_session_supervisor
+        targetMethod: prove
+      - stepNumber: 3
+        description: Keep the relay's nonce and the endpoint's nonce on the connection and answer the challenge
+        type: return
+        outcome: challenged
+  - name: openSession
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the second frame as the relay's proof and the hello; a frame that is not one closes
+          the connection unanswered
+        type: local
+      - stepNumber: 2
+        description: >-
+          Hand the proof, both nonces kept on the connection, the hello and the connection, as the
+          session's transport, to the session supervision to admit; it writes the admission on the
+          connection itself, before the session's server is connected to it
+        type: call
+        targetComponent: mcp_session_supervisor
+        targetMethod: admit
+      - stepNumber: 3
+        description: >-
+          The admission is answered: when accepted, the session's own server answers on the
+          connection from the next frame on; when refused, the connection is closed after the answer
+        type: return
+        outcome: the admission
+lint:
+  allow:
+    - code: UNREADABLE_ROUTER
+      at: handleConnection
+      reason: >-
+        The shared endpoint is a NamedPipe Portal, not HTTP: its routes are frame verbs read in
+        order on one connection (the first newline-delimited frame is challenge, the second
+        openSession), not a request method and path, so neither router idiom the analysis reads (an
+        if over <request>.method and path parts, or a VERB /path route table) can express them.
+        Writing it as one would invent an HTTP shape the transport does not have.
+      evidence:
+        - >-
+          src/mcp/shared/listener.ts:79 keeps the connection's stage, the verb the next frame must
+          carry
+        - src/mcp/shared/listener.ts:91 drops the connection on a frame whose verb is not the stage
+        - >-
+          src/mcp/shared/listener.ts:92-103 routes the stages in order: challenge, then openSession,
+          then admitted
+status: complete
+createdAt: '2026-12-25T19:33:04.472Z'
+updatedAt: '2026-12-26T01:12:27.892Z'

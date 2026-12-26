@@ -1,0 +1,157 @@
+id: mcp_session_impl
+name: MCP Session Implementation
+description: >-
+  One instance per session. The session's scope (its bound root, its session folder and its session
+  id) is carried by the request scope of src/utils/fs.ts: the transport is wrapped so that each
+  delivered message is handled inside runWithProjectRoot with the session folder and the session id
+  beside the root, and the server is built inside the same scope. Every reader of one of them reads
+  the scope first: the bound root (getRequestProjectRoot before the process-wide override or
+  process.cwd()), the session folder (retiring the module-level sessionFolder and setProjectRoot of
+  src/mcp/server.ts for sessions), and the session id (SERVER_SESSION_ID of src/mcp/server-shared.ts
+  stops being a process constant: reviewDesign, lockDesign, awaitReview and promoteStage in
+  src/mcp/server.ts and the orchestrator's default read the session's id from the scope). The
+  `wairon` command hints the tools answer with (waironCommand) take their root from the scope's
+  bound root, never from process.cwd(). Every path shown relative to "the current folder" is shown
+  relative to the session folder from the scope, since the shared wairon's own working folder is its
+  run folder: lockfile.ts:65, yaml.ts:55, spec-files.ts:795, commands/lock.ts:538, :545 and :1280,
+  commands/subsystem.ts:418, runner.ts:358 and the getProjectRoot fallback of fs.ts:829, and any
+  other process.cwd() display site the implementer finds. The root rule that src/commands/mcp.ts
+  applies today (serveRoot) moves here, unchanged. Ordering rule: open builds the server and answers
+  the announcement without connecting it; connect, called only after the shared wairon wrote the
+  session's admission (and on every reconnect, and after a resumed session's primed transport is set
+  up), connects the server and only then rescopes, so the server's roots/list request never precedes
+  the admission.
+contract: imcp_session
+sourcePath: src/mcp/shared/session.ts
+methods:
+  - name: open
+    narrative:
+      - stepNumber: 1
+        title: The session folder follows a pinned folder holding .wai or .wairon
+        description: >-
+          Does the pinned project folder from the hello, when there is one, hold a .wai or a
+          .wairon?
+        type: call
+        targetComponent: mcp_server
+        targetMethod: holdsTree
+      - stepNumber: 2
+        description: >-
+          Resolve the root the session binds and how, as serveRoot does today: the pinned folder
+          when it holds a .wai, else the binding rule from the hello's launch folder (the nearest
+          folder with an L0, never past the repository root unless an ancestor declares the crossing
+          as a member), else a launch folder with a .wai of its own, else the launch folder; and the
+          session folder, as startMcpServer does today: the pinned folder when it holds a .wai or a
+          .wairon, else the launch folder
+        type: local
+      - stepNumber: 3
+        description: >-
+          Compose the binding announcement, `project <id> at <root>`, how it resolved and whether a
+          .wai was found, and write it on stderr (the shared wairon's log, prefixed with the
+          session's number), never on the JSON-RPC channel
+        type: local
+      - stepNumber: 4
+        description: >-
+          Build the session's server with buildServer inside the session's scope (root, session
+          folder and the hello's session id), passing the hello's practice entries as the options'
+          practices so the session's practice store starts from them; what the server reads while it
+          is built (the instructions, the chaining announcement) is this session's project
+        type: local
+      - stepNumber: 5
+        title: 'Ordering rule: nothing reaches the transport yet'
+        description: >-
+          Answer the announcement without connecting the server: its first frame (a rescope's
+          roots/list request) may reach the transport only after the shared wairon wrote the
+          session's admission, so connecting is connect's, called after it
+        type: return
+        outcome: opened
+  - name: rescope
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Ask the client for its workspace roots; a client that did not advertise the roots
+          capability keeps the binding the session has
+        type: local
+      - stepNumber: 2
+        description: Did the client name any root?
+        type: branch
+        condition: the client named at least one root
+        onFalseStep: 11
+      - stepNumber: 3
+        description: >-
+          Take the first root that names a folder as the session folder, whether or not it holds a
+          tree: a session opened in a subfolder stays one
+        type: local
+      - stepNumber: 4
+        label: each
+        description: Look at each root in the client's order
+        type: loop
+        loopKind: forEach
+        over: the client's roots
+        endStep: 9
+      - stepNumber: 5
+        description: Does this root hold a spec tree?
+        type: call
+        targetComponent: mcp_server
+        targetMethod: holdsTree
+      - stepNumber: 6
+        description: Bind to it?
+        type: branch
+        condition: the root holds a tree
+        onFalseStep: 9
+      - stepNumber: 7
+        description: Bind the session's scope to that root and log the choice on stderr
+        type: local
+      - stepNumber: 8
+        description: Done
+        type: return
+        outcome: rescoped
+      - stepNumber: 9
+        label: next
+        description: Go on to the next root
+        type: local
+      - stepNumber: 10
+        description: Log on stderr that none of the client's roots holds a .wai, keeping the current root
+        type: local
+      - stepNumber: 11
+        label: keep
+        description: The binding stands
+        type: return
+        outcome: unchanged
+  - name: close
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Close the session's server and its transport; the process caches its tools filled stay for
+          the other sessions
+        type: local
+      - stepNumber: 2
+        description: Done
+        type: return
+        outcome: closed
+  - name: connect
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Wrap the transport so that every message it delivers is handled inside the session's scope
+          (runWithProjectRoot with the bound root, the session folder and the session id), and
+          connect the server to it
+        type: local
+      - stepNumber: 2
+        description: Prefer the client's workspace over the launch folder
+        type: call
+        targetComponent: mcp_session
+        targetMethod: rescope
+      - stepNumber: 3
+        description: >-
+          Re-scope the same way whenever the client reports its roots changed; a client without
+          roots notifications is ignored
+        type: register
+        targetComponent: mcp_session
+        targetMethod: rescope
+      - stepNumber: 4
+        description: The session runs until its transport closes
+        type: return
+        outcome: connected
+status: complete
+createdAt: '2026-12-25T19:32:32.336Z'
+updatedAt: '2026-12-26T01:55:24.579Z'

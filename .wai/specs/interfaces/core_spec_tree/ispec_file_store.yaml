@@ -488,6 +488,20 @@ methods:
     effect: write
     previousNames:
       - ispec_registry.rewriteInPlace
+  - name: releaseRoot
+    description: >-
+      Forget every kept parse of a spec document under a root to release, except under a kept root,
+      giving back its memory; a later read parses again. For a long-lived process serving many roots
+      (the shared MCP wairon).
+    signature: 'releaseRoot(release: root_release): void'
+    returns: void
+    params:
+      - name: release
+        type: root_release
+        description: The roots to release and the roots to keep
+    guarantees:
+      - idempotent
+    effect: lifecycle
 status: complete
 createdAt: '2026-07-18T22:57:53.287Z'
-updatedAt: '2026-12-23T21:49:32.421Z'
+updatedAt: '2026-12-25T20:40:14.509Z'

@@ -50,10 +50,15 @@ methods:
       - idempotent
   - name: serveMcpStdio
     description: >-
-      Run the wairon MCP server on the stdio transport, resolving the project root it attaches to
-      (pinned env, else the nearest .wai above the cwd) and announcing the resolution on stderr so a
-      silent mis-attachment is observable. The entry point an AI tool spawns; it does not return
-      until the transport closes.
+      Run the wairon MCP server for the AI tool that spawned this process, on its stdio: relayed to
+      the shared wairon of this build and environment when shared mode is on, served in this process
+      otherwise or when that cannot be reached. The project root a session attaches to (pinned env,
+      else the binding rule from the launch folder) is resolved and announced on stderr per session,
+      so a silent mis-attachment stays observable. The entry point an AI tool spawns. A relayed
+      session returns when the relayed session ends; a session served here returns once it is
+      connected. Either way the process runs until stdin ends and then ends: for a session served
+      here, the requests in flight are not answered once stdin ends, and the process exits with code
+      0 after its CLI child runs settled.
     signature: 'serveMcpStdio(): Promise<void>'
     returns: async void
   - name: planInstall
@@ -92,6 +97,46 @@ methods:
     signature: 'retireLegacyPlugin(): string?'
     returns: string?
     params: []
+  - name: serveMcpShared
+    description: >-
+      Run the shared wairon MCP server of this build and environment: the process a relay starts
+      detached with the hidden `wairon mcp shared` command. Returns when the process ends after its
+      idle period.
+    signature: 'serveMcpShared(): async void'
+    returns: async void
+    params: []
+  - name: serveMcpHere
+    description: >-
+      Serve one relayed session in this process: the trampoline the relay's bundle reaches, by a
+      run-time require of the full bundle, when the session is served here (shared mode off, or the
+      shared wairon cannot be reached). Loads the MCP server module only now, so the CLI's own entry
+      never reaches MCP server code, and hands the session to the hosting portal's serveHere.
+      Returns once the session is served; the process runs until stdin ends: the requests in flight
+      are then not answered, and the process exits with code 0 after its CLI child runs settled.
+    signature: >-
+      serveMcpHere(hello: shared_session_hello, journal: relay_journal, buildStamp: build_stamp?):
+      async void
+    returns: async void
+    params:
+      - name: hello
+        type: shared_session_hello
+        description: The session's hello
+      - name: journal
+        type: relay_journal
+        description: >-
+          The journal the relay answered: empty, or holding a lost session's initialization and
+          practice entries
+      - name: buildStamp
+        type: build_stamp?
+        description: The build stamp the relay took at its own start
+    effect: lifecycle
+    invokedBy:
+      kind: runtime
+      caller: >-
+        The relay's bundle (mcp_hosting_portal.serveStdio, src/mcp/shared/serve-stdio.ts), by a
+        run-time require of the full bundle (src/cli/main.ts, dist/cli/main.js built), which
+        re-exports this trampoline as serveHere: a require of a path the bundler leaves unresolved,
+        not a modelled call
 status: complete
 createdAt: '2026-08-12T18:42:15.287Z'
-updatedAt: '2026-11-15T02:14:11.852Z'
+updatedAt: '2026-12-26T01:55:41.640Z'

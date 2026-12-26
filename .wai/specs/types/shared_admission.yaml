@@ -1,0 +1,40 @@
+kind: value-object
+id: shared_admission
+name: SharedAdmission
+description: >-
+  The shared wairon's answer to a session's hello, before any MCP frame of the session crosses:
+  admitted, with what the relay tells the human on stderr, or refused with the reason. Ordering
+  rule: the admission is the first frame the shared wairon writes after the challenge, on the first
+  connection and on every reconnect; the session's server is connected to the connection only after
+  the accepted admission is written, so no server frame (the roots/list request of a rescope, a
+  notification) reaches the relay before it has read its admission.
+status: complete
+subsystem: sdd_mcp
+fields:
+  - name: accepted
+    type: bool
+    description: Whether the session is admitted; the relay sends no client frame before it is
+    optional: false
+  - name: announcement
+    type: string
+    description: >-
+      When accepted: the session's binding announcement, `project <id> at <root>` with how it
+      resolved and whether a .wai was found
+    optional: true
+  - name: reason
+    type: string
+    description: 'When refused: why, in one sentence'
+    optional: true
+  - name: processId
+    type: int
+    description: The shared wairon's process id
+    optional: false
+  - name: logFile
+    type: string
+    description: The log file this start of the shared wairon writes
+    optional: false
+methods: []
+sourcePath: src/mcp/shared/types.ts
+symbol: SharedAdmission
+createdAt: '2026-12-25T20:03:03.784Z'
+updatedAt: '2026-12-25T21:34:09.087Z'

@@ -2,35 +2,65 @@ id: mcp_build_adapter_impl
 name: MCP Build Adapter Implementation
 description: >-
   File-system stats of the build entry, and a synchronous child node process that requires the build
-  on disk and prints the fingerprint it exports.
+  on disk and prints the fingerprint it exports. Changed for the dispatcher split
+  (src/mcp/build.ts): the stamped entry is the dispatcher (dist/cli/index.js, src/cli/index.ts from
+  source, the executable when packaged) rather than the server module's own file (SERVER_BUILD_STAMP
+  in src/mcp/server.ts stamps the dispatcher, process.argv[1], instead of __filename); the stamped
+  path is always resolved, with fs.realpathSync.native on Windows (which also corrects the letter
+  case) and fs.realpathSync elsewhere, symlinks included, since npx and npm global installs start
+  the bin symlink, so the key, the stale-build check, start's spawn and readBuildFingerprint's
+  search for the @wairon/cli package all use that one resolved path; run from source the stamp also
+  carries the source fingerprint of the dispatcher's package (every file under its src/), so any
+  edit under src/ is seen; and fingerprintModuleFor (src/mcp/build.ts:117-120) maps the source
+  dispatcher src/cli/index.ts to src/index.ts, which exports schemaFingerprint, the way it maps a
+  built dispatcher to the package's library entry.
 contract: imcp_build_adapter
 sourcePath: src/mcp/build.ts
 methods:
   - name: captureBuildStamp
     narrative: []
     intent: >-
-      Stat the entry file and answer its path, modification time and size; any failure to stat
-      answers null. In a packaged executable the entry file lives in the executable's own snapshot,
-      which never changes on disk however the executable is replaced, so the executable file itself
-      is stamped instead: an update that swaps it is then seen.
+      Resolve the entry path with fs.realpathSync.native on Windows (which also corrects the letter
+      case) and fs.realpathSync elsewhere (symlinks resolved: npx and npm global installs start the
+      bin symlink), stat the resolved file (the dispatcher) and answer that resolved path, its
+      modification time and size; any failure to resolve or stat answers null. In a packaged
+      executable the entry file lives in the executable's own snapshot, which never changes on disk
+      however the executable is replaced, so the executable file itself (process.execPath, resolved
+      the same way) is stamped instead: an update that swaps it is then seen. The resolved path is
+      the one path the key hashes, the stale-build check stats, start spawns and
+      readBuildFingerprint walks up from. When the entry is a TypeScript file (run from source), the
+      stamp also carries the source fingerprint: walk up from the entry's resolved path (never the
+      working folder) to the package.json of its package, list every file under that package's src/
+      and, when they exist, its package.json and package-lock.json, each with its path relative to
+      the package folder, modification time and size, sort the list by path and take its sha256; a
+      built or packaged entry carries none.
     calls:
       - files_adapter.stat
   - name: isBuildStale
     narrative: []
     intent: >-
-      Stat the stamped file again and answer whether its modification time or size differs from the
-      stamp; a null stamp or a file that can no longer be stat'd answers false.
+      Stat the stamped file again and answer whether its modification time or size differs from its
+      stamp; when the stamp carries a source fingerprint, also take the fingerprint again from the
+      same package folder and answer stale when it differs. The fingerprint taken is cached per
+      process for at most 2 s, keyed by the package folder, so a burst of calls walks src/ once. A
+      null stamp or a file that can no longer be stat'd answers false.
   - name: readBuildFingerprint
     narrative: []
     intent: >-
-      Key the answer by the entry file's current size and modification time and answer a cached
-      fingerprint for that key. Otherwise locate the module to ask: walking up from the stamped file
-      to the package.json of @wairon/cli, the package's library entry when the stamped file sits
-      inside that package's dist, else the stamped module itself. Run node on it in a child process
-      (carrying this process's loader flags only for a TypeScript module), read the fingerprint its
-      schemaFingerprint export prints, cache it under the key and answer it. A child that fails,
-      times out or prints nothing throws, naming the module and the cause; a failure is never
-      cached, so the next call after a finished build tries again. A stamped packaged executable
+      Key the answer by the entry file's current size and modification time (and the current source
+      fingerprint, when the stamp carries one) and answer a cached fingerprint for that key.
+      Otherwise locate the module to ask: walking up from the stamped (resolved) path to the
+      package.json of @wairon/cli, the package's library entry when the stamped file sits inside
+      that package's dist, src/index.ts when the stamped file is the source dispatcher
+      src/cli/index.ts (it exports schemaFingerprint; the dispatcher only dispatches), else the
+      stamped module itself. Run node on it in a synchronous child process (carrying this process's
+      loader flags only for a TypeScript module, src/mcp/build.ts:88-92), read the fingerprint its
+      schemaFingerprint export prints, cache it under the key and answer it. Run from source the
+      child loads the tree under tsx, and while it runs a shared process run from source stalls
+      every session: an accepted cost of source runs only. A child that fails, times out or prints
+      nothing throws, naming the module and the cause; the failure is cached under its key for 2 s,
+      the same bound as the source walk, so a half-done build or edit does not rerun the child on
+      every guarded call, and the first call after that tries again. A stamped packaged executable
       cannot be asked at all (it runs wairon, not node): that throws at once, saying so, so a
       swapped executable is judged unreadable and its writes refused until the server is
       reconnected.
@@ -49,4 +79,4 @@ methods:
     symbol: findNewerWriter
 status: complete
 createdAt: '2026-09-26T00:24:26.203Z'
-updatedAt: '2026-12-10T01:07:14.746Z'
+updatedAt: '2026-12-25T23:56:55.398Z'

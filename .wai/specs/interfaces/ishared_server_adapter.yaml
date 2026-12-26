@@ -1,0 +1,408 @@
+id: ishared_server_adapter
+name: Shared Server Adapter Interface
+description: >-
+  The mechanics of the shared wairon's endpoint for each end: computing it, bringing it up, the
+  mutual proof and admission, carrying and replaying a session's frames, and the run folder's files.
+  What to do when a step fails (retry, restart, fall back) is the relay orchestrator's. Only this
+  user may reach the endpoint: the run folder is the user's own, the token in it never crosses the
+  connection, and each side proves to the other that it knows the token before anything of a session
+  is sent. On Windows a process that already holds the pipe name keeps it: a Node listener on a held
+  pipe name fails with EADDRINUSE (measured), so the shared wairon never shares its pipe with an
+  earlier process; an impostor that took the name first still never learns the token, and a relay
+  sends it nothing but its nonce.
+component: shared_server_adapter
+methods:
+  - name: endpoint
+    description: >-
+      The endpoint of this build and environment, computed alike by every relay and by the shared
+      process. The key hashes the build stamp (path, size, modification time) of the dispatcher this
+      process was started through, as one resolved path: process.argv[1] resolved with
+      fs.realpathSync.native on Windows (which also corrects the letter case, so two hosts that
+      spell the path in different case share one key) and fs.realpathSync elsewhere, symlinks
+      resolved since npx and npm global installs start the bin symlink — dist/cli/index.js, or the
+      executable in a packaged build, resolved the same way; never relay.js or main.js, so a relay
+      and the shared process it launches through that same resolved path stamp the same file, and
+      the stale-build check stats the same path — and the WHOLE environment minus a deny-list of
+      variables known to differ per session, so an unlisted variable can only split sharing, never
+      mix environments; the working folder is not in it. Only when the dispatcher is a TypeScript
+      file (run from source, src/cli/index.ts), the key also hashes the stamp's source fingerprint:
+      the sha256 over the sorted (relative path, modification time, size) list of every file under
+      src/ of the dispatcher's package folder and of its package.json and package-lock.json when
+      they exist, found from the dispatcher's resolved path and never from the working folder, so a
+      session started after any edit under src/ or an npm install gets a new key (skills and packs
+      are read again on every call, and web/dist and the release notes on each use; a module changed
+      under node_modules without a lockfile change is a known limit of source runs); a built or
+      packaged dispatcher hashes no source fingerprint. The deny-list's categories are an AI host's
+      per-session ids, ports and folders, an editor's per-window IPC handles and debug endpoints, a
+      crash reporter's per-process pipe, the shell's per-process bookkeeping, and the variables a
+      starter adds for the shared process. It starts as: WAIRON_PROJECT_DIR (set per project by the
+      plugin's .mcp.json to ${CLAUDE_PROJECT_DIR} and by the Gemini extension to ${workspacePath};
+      the session's own value travels in its hello as projectDir), every CLAUDE_CODE_* variable
+      (wairon reads none of them; CLAUDE_CONFIG_DIR, which it reads, stays in the key), CLAUDE_PID,
+      CLAUDE_EFFORT, every GEMINI_CLI_IDE_* variable, BRIDGE_SESSION_ID, CHILD_SESSION,
+      CHILD_NOTES_DIR, every VSCODE_*IPC* variable, every VSCODE_GIT_ASKPASS_* variable,
+      VSCODE_DEBUGPY_ADAPTER_ENDPOINTS, VSCODE_JDWP_ADAPTER_ENDPOINTS, COPILOT_DEBUG_NONCE, every
+      EFC_* variable, CHROME_CRASHPAD_PIPE_NAME, PYTHONSTARTUP, PWD, OLDPWD, SHLVL, `_`,
+      TERM_SESSION_ID, WT_SESSION, ITERM_SESSION_ID, WAIRON_SHARED_HEAP_MB and
+      WAIRON_SHARED_ATTEMPT; and NODE_OPTIONS is hashed without the --max-old-space-size flag
+      WAIRON_SHARED_HEAP_MB names, when it is set. The implementer completes the list from the
+      environments of two real sessions of each AI host, with a test showing that two sessions of
+      the same AI host get the same key, one comparing sessions started from two editor windows, and
+      one showing that a relay and the shared process it starts compute the same key. Makes the
+      user's run folder when absent (Windows: under %LOCALAPPDATA%; POSIX: XDG_RUNTIME_DIR's wairon
+      folder when set, else under the wairon home, mode 0700, this user as owner) and logs on stderr
+      the names the deny-list dropped. A reinstall changes the stamp, so new relays get a new key
+      and start a new shared wairon.
+    signature: 'endpoint(): shared_endpoint'
+    returns: shared_endpoint
+    params: []
+    effect: io
+  - name: forgetSessionVariables
+    description: >-
+      Remove every deny-listed variable from this process's own environment, and the
+      --max-old-space-size flag its starter added from NODE_OPTIONS, so no session's value of one
+      reaches the shared process or anything it starts. The shared process calls it once it has read
+      its heap limit and its start attempt.
+    signature: 'forgetSessionVariables(endpoint: shared_endpoint): void'
+    returns: void
+    params:
+      - name: endpoint
+        type: shared_endpoint
+        description: The endpoint whose dropped names are removed
+    effect: io
+  - name: start
+    description: >-
+      Bring up a shared wairon on the endpoint and wait for it. One overall deadline bounds start
+      across all its rounds: the start deadline, 2 × startBound + 5 s from the call (35 s by
+      default). It covers a waiter that outwaits an empty lock until the abandonment age (startBound
+      + 5 s) and then runs its own start (startBound); a dead holder's lock is abandoned at once. A
+      waiter behind a live holder whose record is written ends its wait at startBound and then falls
+      back. budgetLeft, when given and less, caps both, so under the relay's 20 s admission budget a
+      waiter behind a frozen holder falls back rather than taking the holder over; that is correct,
+      since the bind still settles later which process serves. Every wait and try stays within what
+      is left of the deadline, and past it start answers that the bound passed. The relay's
+      retryBound is separate: it begins only once start has answered, for the connects that follow.
+      Each round first tries the endpoint, waiting at most the lesser of the handshake bound and
+      what is left of the deadline: only a connect that fails with ENOENT or ECONNREFUSED means
+      nothing listens. A connect that is accepted (nothing is read from it), one still pending at
+      the bound, or one that fails any other way counts as a live endpoint: start answers none at
+      once and starts nothing, and when the relay's connect then answers unreachable the relay falls
+      back as it does for that. A socket that accepts is never removed. When nothing listens, take
+      the start lock (an exclusive-create file in the run folder recording this process's id and a
+      fresh start attempt id). A create that fails with anything but EEXIST settles start with that
+      error, and the relay falls back. The lock is advisory: it makes duplicate starts rare, and
+      nothing relies on two relays never both holding it. Two shared processes may race; the bind
+      settles which one serves, the loser exits quietly, and each process removes only what it owns
+      (its own socket, its own token), so correctness never rests on the lock. The holder creates
+      the file before it writes the record, so an empty lock is judged by its age only; a lock file
+      gone when read sends the relay round again after a 100 ms pause, removing nothing. A lock
+      older than startBound plus a 5 s margin, or whose recorded process is no longer alive
+      (process.kill(pid, 0)), is abandoned: it is removed and the relay goes round again. The holder
+      removes this endpoint's start-failure file of an earlier attempt and starts this same build
+      through process_adapter.startDetached, through the one resolved dispatcher path the key stamps
+      (process.argv[1] resolved with fs.realpathSync.native on Windows, which also corrects the
+      letter case, and fs.realpathSync elsewhere, symlinks resolved: node with dist/cli/index.js;
+      node with this process's execArgv, the tsx loader flags, and src/cli/index.ts when the
+      dispatcher is a TypeScript file run from source, as readBuildFingerprint already carries them,
+      so shared mode run from source shares; or the packaged executable, resolved the same way) with
+      the hidden `mcp shared` command, no V8 flag on its command line, the run folder as its working
+      folder, and an environment built for it alone: this relay's environment plus NODE_OPTIONS
+      extended with --max-old-space-size=<n> (n a quarter of the machine's memory, at least 4096 and
+      at most 8192 MB), WAIRON_SHARED_HEAP_MB=<n> and WAIRON_SHARED_ATTEMPT=<attempt id>. This
+      relay's own process.env is never changed. The node build takes the limit through NODE_OPTIONS;
+      the packaged executable's node is built without NODE_OPTIONS support, so there the shared
+      wairon runs at V8's default heap limit (a known limit; building the limit in with pkg
+      --options is a follow-up). Every wait lasts up to startBound, each try of the endpoint bounded
+      and judged as the first. The holder then waits on its own attempt and its own starter only:
+      the endpoint being live, its own attempt's start-failure file, or its child's exit notice,
+      whatever happens to the lock file meanwhile; it never spawns a second child in that wait. The
+      holder bounds every try by what is left of startBound, the try after its starter ended
+      included, so a live holder's lock never reaches the age (startBound plus 5 s) at which a
+      waiter judges it abandoned. A relay that finds the lock held is a waiter: it rereads the lock
+      record (attempt id and pid) on each round of its wait and waits under the attempt id the
+      record names; a lock file gone mid-wait leaves the last attempt id read in force, so the
+      holder's start-failure file still matches. When that holder's process dies, the record stays
+      empty past its age, or the lock file is gone, before the endpoint is live, the waiter goes
+      round again, tries the endpoint first, and only when nothing listens takes the lock and starts
+      the shared wairon itself. Before it concludes that its own starter ended, a holder tries the
+      endpoint once more, and answers none when it is live (a starter that lost the bind to another
+      start ends while that one serves). Whatever the wait answered, the holder releases the lock
+      only while the lock's record still names its own attempt id; a lock another relay replaced is
+      left alone. Answers none once the endpoint is live, else why it did not: the run folder is not
+      this user's alone, the lock could not be created (an error other than EEXIST), the shared
+      wairon's bind failed for a reason other than the address being in use (read from the
+      start-failure file of the attempt waited on, answered at once without waiting out the bound; a
+      file of another attempt is ignored, and a waiting relay never deletes it), this relay's
+      starter ended (the exit code its handle noted) or could not be started, or the bound or the
+      start deadline passed with nothing settled (the endpoint unreachable, so the relay falls
+      back). Reading the lock or any run-folder file never throws, and start never throws.
+    signature: >-
+      start(endpoint: shared_endpoint, handshakeBound: duration, budgetLeft?: duration): async
+      string?
+    returns: async string?
+    params:
+      - name: endpoint
+        type: shared_endpoint
+        description: The endpoint to bring up
+      - name: handshakeBound
+        type: duration
+        description: 'How long each try of the endpoint may wait: the relay''s handshake bound'
+      - name: budgetLeft
+        type: duration
+        description: >-
+          What is left of the relay's admission budget while the session awaits its first admission;
+          start then runs for at most the lesser of it and the start deadline. Left out for a reach
+          after a mid-session drop
+        optional: true
+    effect: io
+  - name: connect
+    description: >-
+      Reach the endpoint and have the session admitted, before any of the session's frames is sent.
+      Refuses a run folder whose permissions or owner are not this user's alone (refused, nothing
+      sent). Then: connect to the endpoint's address; send a fresh nonce and read the endpoint's
+      answer; only then read the token file (the shared wairon answers a challenge only once its
+      token is written, so the file read is the answering process's unless that one ended
+      meanwhile); check the endpoint's proof, HMAC-SHA256(token, "wairon-shared-server" ‖ relayNonce
+      ‖ endpointNonce), compared in constant time; prove this relay with HMAC-SHA256(token,
+      "wairon-shared-relay" ‖ endpointNonce ‖ relayNonce) and send the hello with it; read the
+      admission, the first frame the shared wairon writes after its challenge. One deadline, a point
+      in time, bounds all three waits together (the open, the challenge read and the admission
+      read), so the whole connect ends by it: an open not done by then is abandoned (past a few
+      pending connects, a stalled server makes further connects wait as long as it stalls,
+      measured), and a read that times out is taken as a close. Unreachable when nothing accepts the
+      connection or it does not open by the deadline, when the connection closes or a handshake read
+      times out before the challenge or the admission is read (a shared wairon ending or stuck at
+      that moment), and when the token file is not there; the relay then retries within its
+      retryBound and admission budget and falls back after them. A failed proof is unproven the
+      first time (retried within the relay's retryBound) and impostor on a connect that follows a
+      failed proof, told nothing more either way.
+    signature: >-
+      connect(endpoint: shared_endpoint, hello: shared_session_hello, afterFailedProof: bool,
+      deadline: datetime): async shared_connect_result
+    returns: async shared_connect_result
+    params:
+      - name: endpoint
+        type: shared_endpoint
+        description: Where the shared wairon listens
+      - name: hello
+        type: shared_session_hello
+        description: The session's hello, sent only once the endpoint has proven itself
+      - name: afterFailedProof
+        type: bool
+        description: Whether an earlier connect of this relay's session answered unproven
+      - name: deadline
+        type: datetime
+        description: >-
+          The one point in time by which the whole connect must be done: the open, the challenge
+          read and the admission read all stop at it. The relay passes the earliest of now plus the
+          5 s handshake bound, the end of retryBound, and (before the first admission) the end of
+          the admission budget
+    effect: io
+  - name: pump
+    description: >-
+      Carry whole frames only, from stdin to the admitted connection and from the connection to
+      stdout, until stdin closes (ended) or the connection drops (dropped), noting in the journal
+      the session's initialize request and initialized notification, whether the initialize was
+      answered, the id of every other request in flight (an answer clears its id), and the practice
+      entries of each successful sdd_use_practices answer (its `session` field). The bytes of a
+      client frame read but not complete when the connection drops stay in the journal
+      (pendingClientBytes); a server frame not complete when it drops is discarded, its request
+      being in flight and answered as such. Answers the journal as it stands.
+    signature: 'pump(connection: shared_connection, journal: relay_journal): async relay_end'
+    returns: async relay_end
+    params:
+      - name: connection
+        type: shared_connection
+        description: The admitted connection
+      - name: journal
+        type: relay_journal
+        description: The session's journal so far
+    effect: io
+  - name: replay
+    description: >-
+      Initialize a server taking the session over on a new admitted connection as the client
+      believes it stands: send the noted initialize request and, when the client sent it, the
+      initialized notification, then the journal's pending client bytes, before any new frame from
+      stdin. Only the server's answer to the replayed initialize is held back: when the client
+      already had its initialize answer, that duplicate is swallowed; when it had not (the
+      connection dropped while initialize was unanswered), it is delivered to the client as the one
+      it waits for. Every other server frame, including one that arrives before that answer (the
+      roots/list request of the server's rescope), passes to the client in order. On a first
+      connection the journal holds no initialize and no pending bytes, and nothing is sent.
+    signature: 'replay(connection: shared_connection, journal: relay_journal): async void'
+    returns: async void
+    params:
+      - name: connection
+        type: shared_connection
+        description: The new admitted connection
+      - name: journal
+        type: relay_journal
+        description: The session's journal
+    effect: io
+  - name: answerInFlight
+    description: >-
+      Answer on stdout each request the journal holds in flight with a JSON-RPC error saying the
+      shared wairon stopped and to call again, and clear them; an unanswered initialize is never
+      answered this way, it is replayed.
+    signature: 'answerInFlight(journal: relay_journal): relay_journal'
+    returns: relay_journal
+    params:
+      - name: journal
+        type: relay_journal
+        description: The session's journal
+    effect: io
+  - name: resumeHere
+    description: >-
+      The transport a session goes on in this process after losing the shared wairon: this process's
+      stdio, first delivering the journal's initialize request, initialized notification and pending
+      client bytes to the server connected to it, before any new frame from stdin, the same as
+      replay. Only the server's answer to that initialize is held back: swallowed when the client
+      already had one, delivered when it had not; every other server frame passes to the client in
+      order.
+    signature: 'resumeHere(journal: relay_journal): mcp_transport'
+    returns: mcp_transport
+    params:
+      - name: journal
+        type: relay_journal
+        description: The session's journal
+    effect: io
+  - name: redirectLog
+    description: >-
+      Send this process's stderr to a new log file for this start of the shared wairon in the run
+      folder, removing all but the newest three of the endpoint's earlier ones; a file is capped at
+      10 MB, after which one line says the log was cut and nothing more is written to it. Answers
+      the file's path.
+    signature: 'redirectLog(endpoint: shared_endpoint): string'
+    returns: string
+    params:
+      - name: endpoint
+        type: shared_endpoint
+        description: The endpoint whose run folder holds the logs
+    effect: io
+  - name: writeToken
+    description: >-
+      Draw a fresh random connection token and write it to the endpoint's token file in the run
+      folder, readable by this user only, replacing a token an earlier shared wairon left; answers
+      the token.
+    signature: 'writeToken(endpoint: shared_endpoint): string'
+    returns: string
+    params:
+      - name: endpoint
+        type: shared_endpoint
+        description: The endpoint the token admits connections to
+    effect: io
+  - name: clearEndpoint
+    description: >-
+      Remove what this shared wairon left in the run folder when it exits, and only its own: its
+      token file, and only while that file still holds the token this process wrote. On POSIX its
+      socket goes only with the closing of its own server, which the caller does only while the
+      socket path still holds the inode this process bound, never through an unlink of the path. So
+      a process that ends never removes another process's socket or token, whatever the start lock
+      did. An absent file is no error.
+    signature: 'clearEndpoint(endpoint: shared_endpoint, token: string): void'
+    returns: void
+    params:
+      - name: endpoint
+        type: shared_endpoint
+        description: The endpoint being given up
+      - name: token
+        type: string
+        description: The token this process wrote with writeToken
+    effect: io
+  - name: recordStartFailure
+    description: >-
+      Write why this shared wairon could not bind its endpoint to the endpoint's start-failure file
+      in the run folder, naming its start attempt (WAIRON_SHARED_ATTEMPT as it was started), for the
+      relays waiting on that attempt to read at once. Only for a failure other than the address
+      being in use: that one means another shared wairon holds the endpoint.
+    signature: 'recordStartFailure(endpoint: shared_endpoint, reason: string, attempt: string): void'
+    returns: void
+    params:
+      - name: endpoint
+        type: shared_endpoint
+        description: The endpoint that could not be bound
+      - name: reason
+        type: string
+        description: The bind error, in one line
+      - name: attempt
+        type: string
+        description: The start attempt id this process was started under
+    effect: io
+  - name: answerChallenge
+    description: >-
+      The shared wairon's answer to a relay's nonce: a fresh random nonce of the endpoint's, and the
+      proof HMAC-SHA256(token, "wairon-shared-server" ‖ relayNonce ‖ endpointNonce). The label and
+      the endpoint's own fresh nonce mean the answer is never a value a caller could send back as
+      its own proof, which is HMAC-SHA256(token, "wairon-shared-relay" ‖ endpointNonce ‖
+      relayNonce): no reflection.
+    signature: 'answerChallenge(token: string, nonce: string): shared_challenge'
+    returns: shared_challenge
+    params:
+      - name: token
+        type: string
+        description: The connection token this shared wairon wrote
+      - name: nonce
+        type: string
+        description: The relay's nonce
+    effect: io
+  - name: checkProof
+    description: >-
+      Whether a relay's proof is HMAC-SHA256(token, "wairon-shared-relay" ‖ endpointNonce ‖
+      relayNonce), both nonces being the ones this connection exchanged, compared in constant time
+      (a proof of another length is wrong).
+    signature: 'checkProof(token: string, nonce: string, proof: string, relayNonce: string): bool'
+    returns: bool
+    params:
+      - name: token
+        type: string
+        description: The connection token this shared wairon wrote
+      - name: nonce
+        type: string
+        description: The nonce the endpoint sent this connection
+      - name: proof
+        type: string
+        description: The relay's proof
+      - name: relayNonce
+        type: string
+        description: The nonce the relay sent this connection with its challenge
+    effect: none
+  - name: readToken
+    description: >-
+      The connection token the endpoint's token file in the run folder holds now, trimmed; none when
+      the file is missing or cannot be read. Never throws.
+    signature: 'readToken(endpoint: shared_endpoint): string?'
+    returns: string?
+    params:
+      - name: endpoint
+        type: shared_endpoint
+        description: The endpoint whose token file is read
+    effect: io
+  - name: socketIdentity
+    description: >-
+      The identity (device and inode) of the socket file the endpoint's POSIX socket path holds now,
+      from a stat of the path; none when the path is missing. On Windows, where a named pipe leaves
+      no file, always none. Never throws.
+    signature: 'socketIdentity(endpoint: shared_endpoint): socket_identity?'
+    returns: socket_identity?
+    params:
+      - name: endpoint
+        type: shared_endpoint
+        description: The endpoint whose socket path is read
+    effect: io
+  - name: clearStaleSocket
+    description: >-
+      Before the bind, on POSIX only and only when the socket path exists: connect to it, and unlink
+      the path only when that connect answers ECONNREFUSED (a crashed shared wairon's leftover). Any
+      other outcome (it accepts, as a shared wairon that is up but busy does, or answers another
+      error) leaves the path alone, so the bind then reports why it failed; a failed unlink is
+      ignored for the same reason. On Windows it does nothing. Never throws.
+    signature: 'clearStaleSocket(endpoint: shared_endpoint): async void'
+    returns: async void
+    params:
+      - name: endpoint
+        type: shared_endpoint
+        description: The endpoint about to be bound
+    effect: io
+status: complete
+createdAt: '2026-12-25T19:31:23.285Z'
+updatedAt: '2026-12-26T00:39:41.033Z'

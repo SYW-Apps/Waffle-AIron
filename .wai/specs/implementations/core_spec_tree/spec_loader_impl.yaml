@@ -387,6 +387,15 @@ methods:
         type: call
         targetComponent: spec_file_store
         targetMethod: touchTree
+  - name: releaseSession
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Forward 1:1 to the index read face, which releases the workspaces and kept document parses
+          only the closed session opened
+        type: call
+        targetComponent: spec_index
+        targetMethod: releaseSession
 lint:
   allow:
     - code: UNNARRATED_COMPLEXITY
@@ -404,4 +413,4 @@ lint:
           keyOf; no collaborator component is called
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-23T20:47:09.594Z'
+updatedAt: '2026-12-25T21:04:39.357Z'

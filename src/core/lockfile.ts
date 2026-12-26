@@ -1,6 +1,6 @@
 import { files } from '../io/index.js';
 import * as path from 'path';
-import { aiDir, aiDirAt, withLineEndings } from '../utils/fs.js';
+import { aiDir, aiDirAt, currentFolder, withLineEndings } from '../utils/fs.js';
 import { LockRecordUnreadableError } from '../utils/errors.js';
 // The record, the approver and the record's pure methods are shared vocabulary,
 // not this store's private shape: a command that only wants to RENDER one, and
@@ -60,9 +60,9 @@ function readRecordFile(file: string): LockRecord | null {
   return parseLockRecord(text, displayPath(file));
 }
 
-/** The file as a reader names it: relative to the working directory when inside it, POSIX separators. */
+/** The file as a reader names it: relative to the current folder (an MCP session's folder, else the working directory) when inside it, POSIX separators. */
 function displayPath(file: string): string {
-  const rel = path.relative(process.cwd(), file);
+  const rel = path.relative(currentFolder(), file);
   const shown = rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? rel : file;
   return shown.split(path.sep).join('/');
 }

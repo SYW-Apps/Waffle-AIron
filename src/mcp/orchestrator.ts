@@ -17,7 +17,7 @@ import { validateFamily, listRules } from './adapters/validator.js';
 import { listResources, readResource, buildServerInstructions } from './adapters/skills.js';
 import { FULL_BRIEFING_URI } from '../models/pack-instructions.js';
 import { mayRouteHosted, runAgentLock, type AgentLockResult, type LockRunner } from './agent-lock.js';
-import { SKILL_RESOURCE_MIME, SERVER_SESSION_ID, structured, errText, errMessage, currentApprovalId, type ToolExtra } from './server-shared.js';
+import { SKILL_RESOURCE_MIME, currentSessionId, structured, errText, errMessage, currentApprovalId, type ToolExtra } from './server-shared.js';
 
 /** How a review wait polls and reports; the defaults are the tool's, a test passes shorter ones (and its own notice, or none). */
 export interface ReviewWaitTiming {
@@ -89,7 +89,7 @@ export function approvalNotice(readiness: LockReadiness, projectId: string, root
  */
 export async function awaitReview(
   asked: number = AWAIT_REVIEW_DEFAULT_SECONDS,
-  session: string = SERVER_SESSION_ID,
+  session: string = currentSessionId(),
   extra: ToolExtra = {},
   timing: ReviewWaitTiming = REVIEW_WAIT_TIMING,
 ): Promise<CallToolResult> {
@@ -257,7 +257,7 @@ export function reviewDesign(client: string, session: string, report: ReviewRepo
  * mcp_orchestrator.lock: read whether the approval settings are satisfied for the
  * design as it stands, and when they are, run the CLI's own lock unattended.
  */
-export function lockDesign(client: string, session: string, run?: LockRunner): CallToolResult {
+export async function lockDesign(client: string, session: string, run?: LockRunner): Promise<CallToolResult> {
   try {
     // Step 1: the identity the run is to certify.
     const identity = currentApprovalId();
@@ -273,7 +273,7 @@ export function lockDesign(client: string, session: string, run?: LockRunner): C
       return structured(['Not locked: the design is not approved yet, and nothing was run or written.', ...unapproved.map((m) => `- ${m}`), ...ignoredLines(readiness)].join('\n'), answer);
     }
     // Steps 5-6: what the run did, judged from the run itself.
-    const answer: AgentLockResult = runAgentLock(client, session, { identity, ...(unapproved ? { unapproved } : {}), ...(run ? { run } : {}) });
+    const answer: AgentLockResult = await runAgentLock(client, session, { identity, ...(unapproved ? { unapproved } : {}), ...(run ? { run } : {}) });
     const by = answer.approver ? ` (approver ${answer.approver.id}${answer.ratified ? '' : ', unratified: a human still locks the same design'})` : '';
     const inputs = answer.inputsRefreshed ? ' The owed build inputs were refreshed: commit .wai/inputs.lock.yaml.' : '';
     // A routed run's comparison with this checkout: its own tree as it stands, or none to compare with.

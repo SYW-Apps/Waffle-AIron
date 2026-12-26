@@ -431,6 +431,18 @@ methods:
           fingerprint names (or, after a program it ran, is not known)
         type: return
         outcome: the fresh result, not remembered
+  - name: releaseRoot
+    narrative:
+      - stepNumber: 1
+        description: Drop the root's remembered runs
+        type: call
+        targetComponent: validation_memo_cache
+        targetMethod: releaseRoot
+      - stepNumber: 2
+        description: Done
+        type: return
+        outcome: released
+    symbol: releaseRemembered
 lint:
   allow:
     - code: EXCESSIVE_NARRATIVE_STEPS
@@ -465,4 +477,4 @@ lint:
         - 'validateAsComplete narrative: 36 steps (26 calls, 3 branches, 4 returns, 3 locals)'
 status: complete
 createdAt: '2026-11-07T15:06:46.318Z'
-updatedAt: '2026-12-25T02:43:52.809Z'
+updatedAt: '2026-12-26T00:06:32.264Z'

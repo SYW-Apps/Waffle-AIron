@@ -267,6 +267,43 @@ methods:
         type: call
         targetComponent: promotion_gate
         targetMethod: promote
+  - name: releaseRoot
+    narrative:
+      - stepNumber: 1
+        description: Drop this process's remembered runs for the roots to release
+        type: call
+        targetComponent: validation_memo
+        targetMethod: releaseRoot
+      - stepNumber: 2
+        description: Drop this process's code models and file digests under them
+        type: call
+        targetComponent: code_model_loader
+        targetMethod: releaseRoot
+      - stepNumber: 3
+        description: >-
+          Have every live validation thread release them too, fire-and-forget: the threads release
+          in the background and this method returns without waiting for them. A failure of that
+          release is caught and ignored (src/core/validation.ts:357, .catch(() => undefined)): it
+          only leaves memory held, and never ends the process
+        type: call
+        targetComponent: validation_runner
+        targetMethod: releaseRoot
+        detach: true
+      - stepNumber: 4
+        description: Done
+        type: return
+        outcome: released
+  - name: limitValidation
+    narrative:
+      - stepNumber: 1
+        description: Hand the limits to the validation runner
+        type: call
+        targetComponent: validation_runner
+        targetMethod: limit
+      - stepNumber: 2
+        description: Done
+        type: return
+        outcome: limited
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-19T02:44:21.144Z'
+updatedAt: '2026-12-26T00:14:15.428Z'

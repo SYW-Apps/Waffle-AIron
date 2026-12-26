@@ -1,0 +1,211 @@
+id: imcp_session_supervisor
+name: MCP Session Supervisor Interface
+description: >-
+  Opens, admits and closes this process's MCP sessions, runs the shared wairon's lifetime and
+  memory, and ends a process that serves its one session here once stdin has ended and its CLI child
+  runs have settled (exitWhenSettled).
+component: mcp_session_supervisor
+methods:
+  - name: serveShared
+    description: >-
+      Be the shared wairon: take this build's and environment's endpoint (the same key its relays
+      computed, since it is the same build started with their environment), keep the heap limit and
+      start attempt its starter set, remove the deny-listed variables from its environment, make the
+      run folder its working folder, send stderr to a log of this start, read the heap limit V8
+      actually took (v8.getHeapStatistics().heap_size_limit) and log it, hand the validator its
+      limits sized from that limit, never from the limit asked (two threads, each ended after 5
+      minutes idle, each with its own resourceLimits heap of half the process's actual limit, at
+      least 2048 and at most 4096 MB), listen on the endpoint (on Windows a pipe name another
+      process holds fails the listen with EADDRINUSE), and then write the connection token (never
+      before the bind, so a process that lost the start race leaves the winner's token alone); then
+      keep the process running until it has had no session for the idle period. Known limit: the
+      node build takes the heap limit asked through NODE_OPTIONS; the packaged executable's node is
+      built without NODE_OPTIONS support, so it runs at V8's default heap limit (logged, and the
+      threads are sized from it); building the limit into the packaged executable (pkg --options) is
+      a follow-up. A listener that cannot bind because another shared wairon already listens there
+      ends the process quietly; any other bind failure is recorded under its start attempt for the
+      waiting relays and ends the process.
+    signature: 'serveShared(buildServer: mcp_server_factory): async void'
+    returns: async void
+    params:
+      - name: buildServer
+        type: mcp_server_factory
+        description: 'How each admitted session''s server is built: the hosting portal''s createMcpServer'
+    effect: lifecycle
+  - name: prove
+    description: >-
+      Answer a relay's nonce with this shared wairon's proof of the token and a nonce of its own.
+      The token is written synchronously right after the bind, before any connection is served, so a
+      challenge never waits for it and a relay reading the token after this answer reads this
+      process's token; a token file another start overwrote is written again first.
+    signature: 'prove(nonce: string): shared_challenge'
+    returns: shared_challenge
+    params:
+      - name: nonce
+        type: string
+        description: The relay's nonce
+    effect: read
+  - name: admit
+    description: >-
+      Admit one connection to the shared wairon: a relay whose proof over the two nonces this
+      connection exchanged is wrong is refused (logged, never the token) and its connection closed;
+      one whose proof is right has its session opened, then the accepted admission (the session's
+      binding announcement, this process's id and its log file) written on the connection as the
+      first frame after the challenge, and only then the session's server connected to it, so no
+      server frame precedes the admission; the same on every reconnect. Answers the admission:
+      accepted, or refused with the reason.
+    signature: >-
+      admit(proof: string, endpointNonce: string, hello: shared_session_hello, transport:
+      mcp_transport, relayNonce: string): async shared_admission
+    returns: async shared_admission
+    params:
+      - name: proof
+        type: string
+        description: The relay's proof over the two nonces
+      - name: endpointNonce
+        type: string
+        description: The nonce the endpoint sent this connection with its challenge
+      - name: hello
+        type: shared_session_hello
+        description: The session's hello
+      - name: transport
+        type: mcp_transport
+        description: The connection, as the session's transport
+      - name: relayNonce
+        type: string
+        description: The nonce the relay sent this connection with its challenge
+    effect: lifecycle
+  - name: open
+    description: >-
+      Open a session on a transport without connecting its server: start its session Actor, count it
+      live (which stops the idle countdown of a shared wairon and cancels a pending release of the
+      same session id: a relay that lost its connection replays its id; an id an older connection
+      still holds is taken over, the older Actor closed), and close it when its transport closes.
+      Answers the session's binding announcement; connect then connects it. The stdio session of a
+      process serving itself, and a lost session's remainder, are opened here directly.
+    signature: >-
+      open(hello: shared_session_hello, transport: mcp_transport, buildServer: mcp_server_factory):
+      async string
+    returns: async string
+    params:
+      - name: hello
+        type: shared_session_hello
+        description: The session's hello
+      - name: transport
+        type: mcp_transport
+        description: The channel the session's messages travel on
+      - name: buildServer
+        type: mcp_server_factory
+        description: How the session's server is built
+    effect: lifecycle
+  - name: close
+    description: >-
+      A session's transport closed: when it is the transport the session holds now, close its Actor
+      and stop counting it; a close from an older connection of the same session id (one a reconnect
+      took over) is ignored. In the shared wairon, what the session opened is released after the
+      grace period, and the last session closing starts the idle countdown.
+    signature: 'close(sessionId: string, transport: mcp_transport): async void'
+    returns: async void
+    params:
+      - name: sessionId
+        type: string
+        description: The session id its hello carried
+      - name: transport
+        type: mcp_transport
+        description: The transport that closed
+    effect: lifecycle
+  - name: release
+    description: >-
+      The grace period of a closed session ran out: when its id is still not live, give back what
+      the spec tree holds only for it (every workspace looked up in its scope that no other
+      session's scope looked up: its bound root, members, parents, consumer search roots, staged
+      producer folders), and what the validator (this process and its validation threads) holds for
+      the roots released, never under a root still held. A relay that reconnected under the id
+      meanwhile keeps it. What the code model's source analysis keeps for the life of the process is
+      its own known limit.
+    signature: 'release(sessionId: string): async void'
+    returns: async void
+    params:
+      - name: sessionId
+        type: string
+        description: The closed session's id
+    effect: lifecycle
+    previousNames:
+      - imcp_session_supervisor.releaseRoot
+      - imcp_session_supervisor.releaseSession
+  - name: idleExpired
+    description: >-
+      The idle countdown ran out: when still no session is live, stop listening, remove the token
+      file and the socket, and end the shared process; a session that arrived meanwhile keeps it
+      running.
+    signature: 'idleExpired(): async void'
+    returns: async void
+    params: []
+    effect: lifecycle
+  - name: resume
+    description: >-
+      Open the rest of a session that lost the shared wairon on this process's stdio: the transport
+      primed with the journal's initialize request, initialized notification and pending client
+      bytes, delivered before any new frame (only the server's answer to the initialize held back:
+      swallowed when the client already had one, delivered when it had not), the session opened on
+      it as open does, its hello carrying the journal's practice entries so its practice store
+      starts from them, and only then connected, in the same order as an admission.
+    signature: >-
+      resume(hello: shared_session_hello, journal: relay_journal, buildServer: mcp_server_factory):
+      async string
+    returns: async string
+    params:
+      - name: hello
+        type: shared_session_hello
+        description: The session's hello, carrying the journal's practice entries
+      - name: journal
+        type: relay_journal
+        description: The session's journal, holding its initialization
+      - name: buildServer
+        type: mcp_server_factory
+        description: How the session's server is built
+    effect: lifecycle
+  - name: connect
+    description: >-
+      Connect an opened session's server to its transport and let it follow the client's roots:
+      called after the admission is written in the shared wairon (first connection and every
+      reconnect), at once for a stdio session served here, and after the primed transport is set up
+      for a resumed one.
+    signature: 'connect(sessionId: string): async void'
+    returns: async void
+    params:
+      - name: sessionId
+        type: string
+        description: The opened session's id
+    effect: lifecycle
+  - name: exitWhenSettled
+    description: >-
+      End a process that serves its one session here, once its client went away (its stdin ended):
+      process_adapter.settled waits for the CLI child runs in flight (its runAsync runs) and answers
+      whether any was in flight at the call. After the first settled, always wait one setImmediate
+      tick and ask settled again; repeat while the last answer was true; all within the one bound.
+      Always, because a tool call delivered but not yet dispatched when the hook fired has no run in
+      flight yet (its handler starts a few microtasks later), so the first answer can be false in
+      exactly the case the re-check exists for. The process then exits with code 0. The EPIPE guard
+      on stdout and stderr is serveHere's, installed before anything opens. It closes no session and
+      drains nothing: the transport and the protocol library's state go with the process. Why that
+      is safe: every spec write runs synchronously under the tree lock (underTreeLock refuses a
+      handler that answers a promise, src/mcp/server.ts:2202-2220), and the stdin event fires on the
+      one JS thread, so no synchronous handler is mid-run when it fires; the only work that can be
+      cut is an async CLI child run through runAsync (sdd_lock's `wairon lock`, promote, checkpoint
+      and reset), and any other async handler in flight, such as sdd_await_review, is a read-only
+      wait that is abandoned safely. The one exception: an async sdd_validate_tree's validation
+      thread writes the memo file with a plain writeFileSync (src/core/validation-memo.ts:166),
+      which an exit can tear; harmless, since a malformed memo file reads as no entries (:133-147).
+      The requests in flight are not answered. Known limit: a signal during the wait ends the
+      process (none is handled), and a child run can then be orphaned.
+    signature: 'exitWhenSettled(bound: duration): async void'
+    returns: async void
+    params:
+      - name: bound
+        type: duration
+        description: 'The longest wait for the child runs: a run''s own timeout (10 minutes)'
+    effect: lifecycle
+status: complete
+createdAt: '2026-12-25T19:31:40.294Z'
+updatedAt: '2026-12-26T03:15:35.707Z'

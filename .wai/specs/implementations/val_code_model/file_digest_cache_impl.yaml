@@ -12,6 +12,18 @@ methods:
   - name: put
     narrative: []
     intent: Clear the map when it holds its bound of entries, then hold the digest under the path.
+  - name: releaseRoot
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Delete every held digest whose absolute path lies under a root to release and under no
+          kept root
+        type: local
+      - stepNumber: 2
+        description: Done
+        type: return
+        outcome: released
+    symbol: releaseHeldDigests
 status: complete
 createdAt: '2026-11-10T19:02:00.573Z'
-updatedAt: '2026-12-07T18:27:10.493Z'
+updatedAt: '2026-12-26T00:06:39.049Z'

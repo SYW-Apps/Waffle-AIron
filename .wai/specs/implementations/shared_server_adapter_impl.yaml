@@ -1,0 +1,719 @@
+id: shared_server_adapter_impl
+name: Shared Server Adapter Implementation
+description: >-
+  Node's net module for the named pipe and the Unix socket, newline-delimited JSON-RPC frames as the
+  MCP stdio transport writes them, node:crypto for the token, the nonces and the HMAC,
+  process_adapter.startDetached to start the shared process detached (this file spawns nothing
+  itself) and the endpoint tried until it accepts, and the files adapter for the run folder's files.
+  The deny-list is one constant in this file, next to the key's hash. Part of the relay's small
+  module set: it imports nothing of the MCP server, the core or the validator.
+contract: ishared_server_adapter
+sourcePath: src/mcp/shared/server-adapter.ts
+settingBindings:
+  startBound: WAIRON_SHARED_START_BOUND_MS
+methods:
+  - name: endpoint
+    narrative:
+      - stepNumber: 1
+        title: The build half of the key
+        description: >-
+          Stamp the dispatcher this process was started through, as one resolved path:
+          process.argv[1] resolved with fs.realpathSync.native on Windows (which also corrects the
+          letter case, so two hosts that spell the path in different case share one key) and
+          fs.realpathSync elsewhere (dist/cli/index.js, or src/cli/index.ts from source), symlinks
+          resolved, since npx and npm global installs start the bin symlink; in a packaged build the
+          executable, resolved the same way. Never relay.js or main.js nor this module's own file: a
+          relay and the shared process it starts, which the relay launches through that same
+          resolved path, stamp the same file
+        type: call
+        targetComponent: mcp_build_adapter
+        targetMethod: captureBuildStamp
+      - stepNumber: 2
+        description: >-
+          Hash the stamp (path, size, modification time, and its source fingerprint when it carries
+          one: run from source only, the sha256 over the sorted (relative path, modification time,
+          size) list of every file under src/ of the dispatcher's package folder and of its
+          package.json and package-lock.json when they exist, found from the dispatcher's resolved
+          path and never from the working folder, so a session started after any edit under src/ or
+          an npm install gets a new key) with every environment variable except those the contract's
+          deny-list names (its one constant in this file, exact names and patterns alike), sorted by
+          name, NODE_OPTIONS taken without the --max-old-space-size flag WAIRON_SHARED_HEAP_MB names
+          when that is set. Keep the dropped names; take a short prefix of the hash as the key
+        type: local
+      - stepNumber: 3
+        description: >-
+          Settle the run folder (Windows: the wairon run folder under %LOCALAPPDATA%; POSIX:
+          XDG_RUNTIME_DIR's wairon folder when that variable is set, else the run folder under the
+          wairon home) and derive the address from the key (\\.\pipe\wairon-<key> on Windows, <run
+          folder>/<key>.sock on POSIX)
+        type: local
+      - stepNumber: 4
+        description: Make the run folder when it is absent
+        type: call
+        targetComponent: files_adapter
+        targetMethod: ensureDir
+      - stepNumber: 5
+        description: >-
+          Keep it this user's own: mode 0700 on POSIX (on Windows the folder inherits the user's own
+          profile ACL)
+        type: call
+        targetComponent: files_adapter
+        targetMethod: chmod
+      - stepNumber: 6
+        description: Log on stderr the names the deny-list dropped from the key (names only, never values)
+        type: local
+      - stepNumber: 7
+        description: Answer the key, the address, the run folder, the stamp and the dropped names
+        type: return
+        outcome: the endpoint
+  - name: forgetSessionVariables
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Delete each dropped name from this process's environment, and take the starter's
+          --max-old-space-size flag out of NODE_OPTIONS (deleting NODE_OPTIONS when nothing else is
+          left in it)
+        type: local
+      - stepNumber: 2
+        description: Done
+        type: return
+        outcome: forgotten
+  - name: start
+    narrative:
+      - stepNumber: 1
+        description: 'Is the run folder this user''s alone (POSIX: owned by this user, mode 0700)?'
+        type: call
+        targetComponent: files_adapter
+        targetMethod: stat
+      - stepNumber: 2
+        description: Safe to start in?
+        type: branch
+        condition: the run folder is this user's alone
+        onFalseStep: 25
+      - stepNumber: 3
+        label: lock
+        description: >-
+          Each round tries the endpoint first, then takes the start lock or waits on its holder,
+          going round again when the lock is gone, abandoned or its holder dies before the endpoint
+          is live. One overall deadline bounds every round together: the start deadline, 2 ×
+          startBound + 5 s from the call (35 s by default). It covers a waiter that outwaits an
+          empty lock until the abandonment age (startBound + 5 s) and then runs its own start
+          (startBound); a dead holder's lock is abandoned at once (step 14). A waiter behind a live
+          holder whose record is written ends its wait at startBound (step 19) and then falls back.
+          Both are capped by budgetLeft (what is left of the relay's admission budget) when that is
+          given and less, and past the cap start answers that the bound passed. The relay's
+          retryBound is separate and only begins once start has answered. The lock is advisory: it
+          only makes duplicate starts rare, and no step relies on two relays never both holding it.
+          Two shared processes may still race; the bind settles which one serves, the loser exits
+          quietly, and each process removes only what it owns
+        type: loop
+        condition: no answer is settled yet and the start deadline has not passed
+        loopKind: while
+        endStep: 20
+      - stepNumber: 4
+        label: try
+        title: A shared wairon that is up is used, never started again
+        description: >-
+          Try the endpoint once, waiting at most the lesser of the handshake bound and what is left
+          of the start deadline: does anything listen? Only a connect that fails with ENOENT or
+          ECONNREFUSED means nothing listens. A connect that is accepted (nothing is read from it,
+          and it is closed at once), one still pending at the bound, or one that fails any other way
+          counts as a live endpoint: a busy or stalled shared wairon is never started over, and the
+          relay's connect then answers unreachable and the relay falls back as it does for that. A
+          socket that accepts is never removed
+        type: local
+      - stepNumber: 5
+        description: Is the endpoint live?
+        type: branch
+        condition: the try did not fail with ENOENT or ECONNREFUSED
+        onFalseStep: 7
+      - stepNumber: 6
+        description: >-
+          The endpoint is live: the answer is settled as none, nothing started; go to the end of the
+          round
+        type: jump
+        toStep: 20
+      - stepNumber: 7
+        title: Only one relay starts the shared wairon
+        description: >-
+          Try to take the start lock: create the endpoint's lock file in the run folder exclusively,
+          with this process's id and a fresh start attempt id in it; a create that fails is noted
+          with its error code, never thrown
+        type: call
+        targetComponent: files_adapter
+        targetMethod: openNew
+      - stepNumber: 8
+        description: What came of the create?
+        type: switch
+        'on': the create's outcome
+        cases:
+          - value: created
+            step: 17
+          - value: exists (EEXIST)
+            step: 10
+          - value: failed otherwise
+            step: 9
+      - stepNumber: 9
+        description: >-
+          The lock cannot be created for another reason (the run folder unwritable, full, gone):
+          settle the answer with that error, so the relay falls back and serves its session itself;
+          go to the end of the round
+        type: jump
+        toStep: 20
+      - stepNumber: 10
+        label: holder
+        description: >-
+          Another relay holds it, or held it: read the process id and the attempt id it recorded,
+          never throwing. The holder creates the file before it writes the record, so an empty file
+          is a lock just taken and judged by its age only; a file gone by the time it is read (its
+          holder released it) answers nothing
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 11
+        description: How old is the lock file?
+        type: call
+        targetComponent: files_adapter
+        targetMethod: statOrNull
+      - stepNumber: 12
+        description: >-
+          Is the lock file gone by now (released by its holder)? Then remove nothing and go round to
+          take it
+        type: branch
+        condition: the lock file is gone
+        onFalseStep: 14
+        settings: []
+      - stepNumber: 13
+        description: >-
+          Pause 100 ms, so the relay does not spin on a lock that is being released and taken, then
+          go round to take it
+        type: jump
+        toStep: 20
+      - stepNumber: 14
+        description: >-
+          Is the lock abandoned: older than startBound plus 5 s (age is the authority, and the only
+          judge of an empty lock), or recording a process that is no longer alive (process.kill(pid,
+          0) fails)?
+        type: branch
+        condition: the lock is abandoned
+        onFalseStep: 19
+        settings:
+          - startBound
+      - stepNumber: 15
+        description: >-
+          Take the abandoned lock over: remove it when it is still there (should a relay remove a
+          lock just taken in the meantime, both may start a shared wairon, and the bind settles it);
+          the next round tries the endpoint before it takes the lock
+        type: call
+        targetComponent: files_adapter
+        targetMethod: removeFileIfPresent
+      - stepNumber: 16
+        description: Go round again, to take the lock
+        type: jump
+        toStep: 20
+      - stepNumber: 17
+        label: owned
+        description: >-
+          Remove this endpoint's start-failure file of an earlier attempt, so the wait reads only
+          this attempt's
+        type: call
+        targetComponent: files_adapter
+        targetMethod: removeFileIfPresent
+      - stepNumber: 18
+        description: >-
+          Start this same build detached through the one resolved dispatcher path the key stamps
+          (process.argv[1] resolved with fs.realpathSync.native on Windows, fs.realpathSync
+          elsewhere: node with dist/cli/index.js; node with this process's execArgv — the tsx loader
+          flags — and src/cli/index.ts when the dispatcher is a TypeScript file run from source, as
+          readBuildFingerprint already carries them, so shared mode run from source shares, as the
+          tests require; or the packaged executable, resolved the same way) with the hidden `mcp
+          shared` command and no V8 flag on its command line. Its environment is built for it alone:
+          this relay's environment plus NODE_OPTIONS extended with --max-old-space-size=<n> (a
+          quarter of the machine's memory, at least 4096 and at most 8192 MB),
+          WAIRON_SHARED_HEAP_MB=<n> and WAIRON_SHARED_ATTEMPT=<this attempt's id>; this relay's own
+          process.env is never changed. Its working folder is the run folder. It outlives this relay
+          (detached and unref'd) and stamps and computes the same endpoint. A refusal to start it is
+          kept as this relay's starter ending. The packaged executable ignores NODE_OPTIONS and runs
+          at V8's default heap limit (a known limit)
+        type: call
+        targetComponent: process_adapter
+        targetMethod: startDetached
+      - stepNumber: 19
+        label: wait
+        description: >-
+          Wait, up to startBound and never past the start deadline, for the endpoint to accept a
+          connection, trying it at short intervals, each try bounded by the handshake bound and by
+          what is left of both, and judged as the first try is (only ENOENT or ECONNREFUSED means
+          nothing listens). A relay that started a child waits on its own attempt and its own
+          starter only: the endpoint being live, its own attempt's start-failure file, or its
+          child's exit notice. It waits on these even when another relay removed or replaced the
+          lock meanwhile, and it never spawns a second child in this wait. Its tries, the one after
+          its starter ended included, stay within startBound, so a live holder's wait ends within
+          startBound and its lock never reaches the age (startBound plus 5 s) at which a waiter
+          judges it abandoned. A waiter on another relay's lock also rereads the lock record (its
+          attempt id and pid) on each round, waiting under the attempt id the record names now; a
+          record still empty is judged by its age, and when the lock file is gone mid-wait it keeps
+          the last attempt id read, so a start-failure file of the holder's attempt still matches.
+          When the endpoint is live, the answer is settled as none; when the start-failure file
+          names the attempt waited on, it is settled with its reason, the file never deleted (a file
+          of another attempt is ignored); when this relay's own starter ended (the exit code its
+          handle noted, or the refusal to start it), the endpoint is tried once more first, and the
+          answer is settled as none when it is live (a starter that lost the bind to another start
+          ends while that one serves), else as the starter's end; when startBound or the start
+          deadline passed, it is settled saying so. For a waiter only: when the holder the record
+          names is no longer alive, the record is empty past its age, or the lock file is gone with
+          neither the endpoint live nor a failure recorded, the wait ends unsettled, so the waiter
+          goes round again: it tries the endpoint and takes the lock only when nothing listens
+        type: local
+        settings:
+          - startBound
+      - stepNumber: 20
+        label: next
+        description: Go round again while no answer is settled
+        type: local
+      - stepNumber: 21
+        title: Release only this relay's own lock
+        description: When this relay took the lock, read its record again, never throwing
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 22
+        description: >-
+          Did this relay take the lock, and does the record still name this relay's own attempt id?
+          A lock another relay replaced, or one gone, is left alone
+        type: branch
+        condition: this relay took the lock and the record names its own attempt id
+        onFalseStep: 24
+      - stepNumber: 23
+        description: 'Release the lock: remove it'
+        type: call
+        targetComponent: files_adapter
+        targetMethod: removeFileIfPresent
+      - stepNumber: 24
+        description: >-
+          Answer the settled answer: none when the endpoint was live, else the lock-create error
+          (anything but EEXIST), the failure the attempt recorded, that the starter ended, or that
+          startBound or the start deadline (capped by the admission budget left) passed with nothing
+          settled, which leaves the endpoint unreachable, so the relay falls back
+        type: return
+        outcome: none, or why not
+      - stepNumber: 25
+        label: unsafe
+        description: Answer that the run folder is not this user's alone, starting nothing
+        type: return
+        outcome: unsafe run folder
+  - name: connect
+    narrative:
+      - stepNumber: 1
+        description: Is the run folder this user's alone?
+        type: call
+        targetComponent: files_adapter
+        targetMethod: stat
+      - stepNumber: 2
+        description: Safe to use?
+        type: branch
+        condition: the run folder is this user's alone
+        onFalseStep: 20
+      - stepNumber: 3
+        description: >-
+          Connect to the endpoint's address, waiting for the connection to open no later than the
+          deadline; a connect not open by then is abandoned (past a few pending connects, a stalled
+          server makes further connects wait as long as it stalls). The deadline is one point in
+          time for the whole connect: this wait and the two reads below share it
+        type: local
+      - stepNumber: 4
+        description: Did anything accept the connection by the deadline?
+        type: branch
+        condition: the connection is open
+        onFalseStep: 19
+      - stepNumber: 5
+        description: >-
+          Send a fresh random nonce (the challenge verb) and read the endpoint's answer, waiting no
+          later than the deadline
+        type: local
+      - stepNumber: 6
+        description: >-
+          Did the endpoint answer by the deadline, before the connection closed? (a timeout is taken
+          as a close)
+        type: branch
+        condition: a challenge was read
+        onFalseStep: 19
+      - stepNumber: 7
+        title: The token is read only after the answer
+        description: >-
+          Only now look for the connection token file: the shared wairon answers a challenge only
+          once its token is written
+        type: call
+        targetComponent: files_adapter
+        targetMethod: statOrNull
+      - stepNumber: 8
+        description: Is the token file there?
+        type: branch
+        condition: the token file exists
+        onFalseStep: 19
+      - stepNumber: 9
+        description: Read the connection token
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 10
+        description: >-
+          Is the endpoint's proof HMAC-SHA256(token, "wairon-shared-server" ‖ relayNonce ‖
+          endpointNonce) (compared in constant time)?
+        type: branch
+        condition: the proof is right
+        onFalseStep: 16
+      - stepNumber: 11
+        description: >-
+          Prove this relay with HMAC-SHA256(token, "wairon-shared-relay" ‖ endpointNonce ‖
+          relayNonce), sent with the hello (the openSession verb); read the admission, the first
+          frame the shared wairon writes after its challenge, waiting no later than the deadline
+        type: local
+      - stepNumber: 12
+        description: >-
+          Was the admission read by the deadline, before the connection closed (a shared wairon
+          ending at that moment closes it; a timeout is taken as a close)?
+        type: branch
+        condition: an admission was read
+        onFalseStep: 19
+      - stepNumber: 13
+        description: Admitted?
+        type: branch
+        condition: the admission is accepted
+        onFalseStep: 15
+      - stepNumber: 14
+        description: Answer admitted, with the admission and the connection
+        type: return
+        outcome: admitted
+      - stepNumber: 15
+        label: refused
+        description: Close the connection; answer refused with the shared wairon's reason
+        type: return
+        outcome: refused
+      - stepNumber: 16
+        label: proofFailed
+        description: >-
+          Close the connection, having sent nothing but the nonce. Did an earlier connect of this
+          session already answer unproven?
+        type: branch
+        condition: afterFailedProof
+        onFalseStep: 18
+      - stepNumber: 17
+        description: 'A proof failing again after a retry: answer impostor'
+        type: return
+        outcome: impostor
+      - stepNumber: 18
+        label: unproven
+        description: >-
+          A first failed proof: the token file may be a crashed shared wairon's, older than the
+          answering one's start, or replaced by a new one between the answer and the read. Answer
+          unproven, for the relay to retry
+        type: return
+        outcome: unproven
+      - stepNumber: 19
+        label: unreachable
+        description: >-
+          Close what is left of the connection; answer unreachable: nothing accepted it, it closed
+          or the deadline passed before the challenge or the admission was read, or the token file
+          is not there
+        type: return
+        outcome: unreachable
+      - stepNumber: 20
+        label: unsafe
+        description: Answer refused, naming the run folder's permissions or owner; nothing was sent
+        type: return
+        outcome: refused
+  - name: pump
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Carry whole frames only, each frame from stdin to the connection and each frame from the
+          connection to stdout, noting in the journal the initialize request and the initialized
+          notification, the initialize's answer, every other request id in flight until its answer,
+          and the `session` entries of each successful sdd_use_practices answer, until stdin closes
+          or the connection drops; the bytes of a client frame not yet complete when it drops go in
+          the journal's pending client bytes, and a server frame not complete is discarded
+        type: local
+      - stepNumber: 2
+        description: Did the session end?
+        type: branch
+        condition: stdin closed
+        onFalseStep: 5
+      - stepNumber: 3
+        description: Close the connection
+        type: local
+      - stepNumber: 4
+        description: Answer ended, with the journal
+        type: return
+        outcome: ended
+      - stepNumber: 5
+        label: dropped
+        description: Answer dropped, with the journal
+        type: return
+        outcome: dropped
+  - name: replay
+    narrative:
+      - stepNumber: 1
+        description: Does the journal hold an initialize (a reconnection)?
+        type: branch
+        condition: the journal holds an initialize request
+        onFalseStep: 8
+      - stepNumber: 2
+        description: >-
+          Send the noted initialize request, then the initialized notification when the client sent
+          one, then the journal's pending client bytes, before any new frame from stdin
+        type: local
+      - stepNumber: 3
+        description: Had the client already had its initialize answer?
+        type: branch
+        condition: the journal says the initialize was answered
+        onFalseStep: 6
+      - stepNumber: 4
+        description: >-
+          Hold back only the server's answer to the replayed initialize and swallow it; every server
+          frame arriving before it (a roots/list request of the server's rescope among them) passes
+          to the client in order
+        type: local
+      - stepNumber: 5
+        description: Done
+        type: return
+        outcome: replayed
+      - stepNumber: 6
+        label: deliver
+        description: >-
+          Let the server's answer through to the client: it is the answer the client is waiting for;
+          every server frame arriving before it passes to the client in order, as it comes
+        type: local
+      - stepNumber: 7
+        description: Done
+        type: return
+        outcome: replayed
+      - stepNumber: 8
+        label: first
+        description: 'A first connection: send nothing'
+        type: return
+        outcome: nothing to replay
+  - name: answerInFlight
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Write a JSON-RPC error to stdout for each id in flight, saying the shared wairon stopped
+          and to call again; the initialize is not among them
+        type: local
+      - stepNumber: 2
+        description: Answer the journal cleared of them
+        type: return
+        outcome: the journal with nothing in flight
+  - name: resumeHere
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Wrap this process's stdio in a transport that first delivers the journal's initialize
+          request, its initialized notification and then its pending client bytes to the server
+          connected to it, before any new frame from stdin, swallowing that server's initialize
+          answer when the client already had one and letting it through when it had not, every other
+          server frame passing to stdout in order; then it carries stdin and stdout as the stdio
+          transport does
+        type: local
+      - stepNumber: 2
+        description: Answer the transport
+        type: return
+        outcome: the primed transport
+  - name: redirectLog
+    narrative:
+      - stepNumber: 1
+        description: List the endpoint's earlier log files in the run folder
+        type: call
+        targetComponent: files_adapter
+        targetMethod: list
+      - stepNumber: 2
+        description: Remove all but the newest three of them
+        type: call
+        targetComponent: files_adapter
+        targetMethod: removeFileIfPresent
+      - stepNumber: 3
+        description: Open a new log file for this start, named by the key and the start time
+        type: call
+        targetComponent: files_adapter
+        targetMethod: openWriteStream
+      - stepNumber: 4
+        description: >-
+          Write everything this process sends to stderr to that file from now on, each line stamped
+          with the time, until it holds 10 MB: then one line says the log was cut, and nothing more
+          is written
+        type: local
+      - stepNumber: 5
+        description: Answer the file's path
+        type: return
+        outcome: the log file
+  - name: writeToken
+    narrative:
+      - stepNumber: 1
+        description: Draw a random token from the platform's cryptographic random source
+        type: local
+      - stepNumber: 2
+        description: >-
+          Write it to the endpoint's token file, replacing any earlier one; a file the write creates
+          is created with mode 0600, readable by this user only
+        type: call
+        targetComponent: files_adapter
+        targetMethod: writeText
+      - stepNumber: 3
+        description: >-
+          On POSIX, set the token file's mode to 0600: a file that already existed keeps its earlier
+          mode through the write, since the create mode applies only to a new file
+        type: call
+        targetComponent: files_adapter
+        targetMethod: chmod
+      - stepNumber: 4
+        description: Answer the token
+        type: return
+        outcome: the token
+  - name: clearEndpoint
+    narrative:
+      - stepNumber: 1
+        description: Read the endpoint's token file, never throwing (an absent file answers nothing)
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 2
+        description: >-
+          Does it still hold the token this process wrote? A later shared wairon's token is never
+          removed
+        type: branch
+        condition: the token file holds this process's token
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Remove the token file
+        type: call
+        targetComponent: files_adapter
+        targetMethod: removeFileIfPresent
+      - stepNumber: 4
+        description: >-
+          Done. Nothing else is removed: on POSIX the socket file went with the closing of this
+          process's own server, never an unlink of the path, and a Windows pipe leaves none
+        type: return
+        outcome: cleared
+  - name: recordStartFailure
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Write the attempt id and the reason to the endpoint's start-failure file, readable by this
+          user only
+        type: call
+        targetComponent: files_adapter
+        targetMethod: writeText
+      - stepNumber: 2
+        description: Done
+        type: return
+        outcome: recorded
+  - name: answerChallenge
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Draw a fresh nonce from the platform's cryptographic random source, and compute the proof
+          HMAC-SHA256(token, "wairon-shared-server" ‖ relayNonce ‖ endpointNonce): the label and the
+          endpoint's own nonce keep it from ever being a relay's proof
+        type: local
+      - stepNumber: 2
+        description: Answer the proof and the nonce
+        type: return
+        outcome: the challenge
+  - name: checkProof
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Compute HMAC-SHA256(token, "wairon-shared-relay" ‖ endpointNonce ‖ relayNonce) over this
+          connection's two nonces and compare it with the proof in constant time (timingSafeEqual; a
+          proof of another length is wrong)
+        type: local
+      - stepNumber: 2
+        description: Answer whether they match
+        type: return
+        outcome: right or wrong
+  - name: readToken
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the endpoint's token file in the run folder; a missing or unreadable file answers
+          none
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 2
+        description: Answer its content trimmed, or none
+        type: return
+        outcome: the token, or none
+  - name: socketIdentity
+    narrative:
+      - stepNumber: 1
+        description: Is this Windows, where a named pipe leaves no file?
+        type: branch
+        condition: the platform is Windows
+        onFalseStep: 3
+      - stepNumber: 2
+        description: Answer none
+        type: return
+        outcome: none
+      - stepNumber: 3
+        label: posix
+        description: Stat the socket path; a missing path answers none
+        type: call
+        targetComponent: files_adapter
+        targetMethod: stat
+      - stepNumber: 4
+        description: Answer its device and inode, or none
+        type: return
+        outcome: the socket's identity, or none
+  - name: clearStaleSocket
+    narrative:
+      - stepNumber: 1
+        description: Is this Windows? A named pipe leaves no file to clear
+        type: branch
+        condition: the platform is Windows
+        onFalseStep: 3
+      - stepNumber: 2
+        description: Nothing to do
+        type: return
+        outcome: nothing cleared
+      - stepNumber: 3
+        label: posix
+        description: Does the socket path exist?
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 4
+        description: Is the path there?
+        type: branch
+        condition: the socket path exists
+        onFalseStep: 9
+      - stepNumber: 5
+        description: >-
+          Connect to the path with Node's net module and close the probe at once, whatever it
+          answers
+        type: local
+      - stepNumber: 6
+        description: >-
+          Did the connect answer ECONNREFUSED? Only that marks a crashed shared wairon's leftover: a
+          path that accepts (a shared wairon up but busy) or answers anything else is left alone, so
+          the bind reports why it failed
+        type: branch
+        condition: the connect answered ECONNREFUSED
+        onFalseStep: 9
+      - stepNumber: 7
+        description: Unlink the stale socket path; a failure is ignored, so the bind reports why it failed
+        type: call
+        targetComponent: files_adapter
+        targetMethod: removeFileIfPresent
+      - stepNumber: 8
+        description: Done
+        type: return
+        outcome: stale socket cleared
+      - stepNumber: 9
+        label: left
+        description: 'Done: the path is left as it is'
+        type: return
+        outcome: nothing cleared
+status: complete
+createdAt: '2026-12-25T19:32:17.654Z'
+updatedAt: '2026-12-26T00:52:01.358Z'

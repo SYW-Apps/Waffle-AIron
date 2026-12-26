@@ -6,6 +6,10 @@ import type { ReachModel } from '../models/reach.js';
 import * as familyValidator from './family-validation.js';
 import * as validationMemo from './validation-memo.js';
 import * as validationRunner from './validation-gate-runner.js';
+import * as codeModelLoader from './lookup/code-model-loader.js';
+import type { ValidationLimits } from './validation-gate-runner.js';
+import type { RootRelease } from '../utils/root-release.js';
+export type { ValidationLimits, RootRelease };
 import type { SddRule } from './rules/index.js';
 import * as specValidator from './spec-validator.js';
 
@@ -334,6 +338,36 @@ export function warm(options?: ValidationOptions): void {
 /** validator_portal.stopBackground — stop the validation thread when it runs. */
 export function stopBackground(): Promise<void> {
   return validationRunner.stop();
+}
+
+/**
+ * validator_portal.releaseRoot — give back the memory the validator holds for
+ * the roots released, never under a root still held: this process's
+ * remembered runs, code models and file digests, and the same inside every
+ * live validation thread (which also releases the workspaces its jobs looked
+ * up only for the release's session). The threads release in the background,
+ * each after the jobs before it; a failure there only keeps memory held.
+ */
+export function releaseRoot(release: RootRelease): void {
+  // Step 1: this process's remembered runs for the roots to release.
+  validationMemo.releaseRemembered(release);
+  // Step 2: this process's code models and file digests under them.
+  codeModelLoader.releaseRoot(release);
+  // Step 3: every live validation thread releases them too.
+  validationRunner.releaseRoot(release).catch(() => undefined);
+  // Step 4: released.
+}
+
+/**
+ * validator_portal.limitValidation — set how this process runs its validation
+ * threads from now on (how many at once, whether one ends when idle, the heap
+ * limit of each); until called, one thread that lives as long as the process,
+ * with Node's default heap.
+ */
+export function limitValidation(limits: ValidationLimits): void {
+  // Step 1: hand the limits to the validation runner.
+  validationRunner.limit(limits);
+  // Step 2: limited.
 }
 
 /**

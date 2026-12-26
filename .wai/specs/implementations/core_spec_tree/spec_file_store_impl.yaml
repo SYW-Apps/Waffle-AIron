@@ -697,6 +697,17 @@ methods:
         type: return
         outcome: rewritten
     symbol: rewriteSpecsInPlace
+  - name: releaseRoot
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Delete every kept parse whose normalized path lies under a root to release and under no
+          kept root from parsedDocuments, taking its weight off the kept total
+        type: local
+      - stepNumber: 2
+        description: Done
+        type: return
+        outcome: released
 lint:
   allow:
     - code: UNDECLARED_DEPENDENCY
@@ -742,4 +753,4 @@ lint:
           prepare*ForWrite plus the kind's schema safeParse
 status: complete
 createdAt: '2026-07-18T22:57:53.471Z'
-updatedAt: '2026-12-23T23:02:42.860Z'
+updatedAt: '2026-12-25T20:45:35.282Z'

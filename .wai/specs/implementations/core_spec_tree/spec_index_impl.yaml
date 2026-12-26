@@ -815,6 +815,28 @@ methods:
         type: return
         outcome: the groups
     symbol: loadGroupSpecs
+  - name: releaseSession
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Remove the closed session's id from each workspace in the workspace registry (the
+          workspaces map of src/core/specs.ts, where workspaceFor notes the scope's session id with
+          each workspace it answers); delete each workspace that was noted with it and is noted with
+          no session any more, and forget the last served binding when it is a released root's. A
+          workspace noted with another session, or looked up outside any session's scope, stays: its
+          root goes in the keep set
+        type: local
+      - stepNumber: 2
+        description: >-
+          Forget the kept parses of the documents read under the released roots, except under a kept
+          root
+        type: call
+        targetComponent: spec_file_store
+        targetMethod: releaseRoot
+      - stepNumber: 3
+        description: 'Answer the release: the session, the roots released and the roots kept'
+        type: return
+        outcome: the release
 status: complete
 createdAt: '2026-07-18T22:57:53.605Z'
-updatedAt: '2026-12-23T20:54:09.997Z'
+updatedAt: '2026-12-25T21:05:24.968Z'

@@ -2,8 +2,10 @@ kind: value-object
 id: file_stat
 name: FileStat
 description: >-
-  What the file system says about a path, as node fs answers it: its size, its times and what kind
-  of entry it is.
+  What the file system says about a path, as node fs answers it: its size, its modification and
+  change times (mtimeMs, ctimeMs), the device and inode that identify the entry (dev, ino), its
+  permission bits and owner (mode, uid), and what kind of entry it is (isFile, isDirectory,
+  isSymbolicLink).
 subsystem: sdd_io
 fields:
   - name: size
@@ -11,10 +13,61 @@ fields:
     description: The size in bytes
     optional: false
   - name: mtimeMs
-    type: int
-    description: When it was last modified, in milliseconds since the epoch
+    type: float
+    description: When it was last modified, in milliseconds since the epoch (fractional, as node gives it)
     optional: false
-methods: []
+  - name: dev
+    type: int
+    description: The device the entry is on
+    optional: false
+  - name: ino
+    type: int
+    description: The entry's inode on that device; with dev, which entry the path holds now
+    optional: false
+  - name: ctimeMs
+    type: float
+    description: When its metadata last changed, in milliseconds since the epoch (fractional, as node gives it)
+    optional: false
+  - name: mode
+    type: int
+    description: Its file type and permission bits
+    optional: false
+  - name: uid
+    type: int
+    description: The user id that owns it
+    optional: false
+methods:
+  - name: isFile
+    signature: 'isFile(): bool'
+    params: []
+    returns: bool
+    description: Whether the entry is a regular file
+  - name: isDirectory
+    signature: 'isDirectory(): bool'
+    params: []
+    returns: bool
+    description: Whether the entry is a folder
+  - name: isSymbolicLink
+    signature: 'isSymbolicLink(): bool'
+    params: []
+    returns: bool
+    description: Whether the entry is a symbolic link (only from lstat; stat follows links)
 sourcePath: src/io/files.ts
+lint:
+  allow:
+    - code: UNREALIZED_TYPE_METHOD
+      reason: >-
+        FileStat is node's fs.Stats under this name (src/io/files.ts:22, `export type FileStat =
+        fs.Stats`): isFile, isDirectory and isSymbolicLink are methods of Node's Stats class, which
+        no project file declares. They are modelled because callers use them on FileStat values
+        (isSymbolicLink at src/commands/aliases.ts:199 and src/migrations/family-files.ts:131).
+      evidence:
+        - src/io/files.ts:22 export type FileStat = fs.Stats
+        - >-
+          src/commands/aliases.ts:199 and src/migrations/family-files.ts:131 call isSymbolicLink on
+          a FileStat
+        - >-
+          isFile and isDirectory are called on FileStat values across src (about 13 and about 17
+          call sites)
 createdAt: '2026-10-31T23:14:28.283Z'
-updatedAt: '2026-10-31T23:14:29.480Z'
+updatedAt: '2026-12-26T01:19:18.094Z'

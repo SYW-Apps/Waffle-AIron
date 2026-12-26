@@ -58,6 +58,21 @@ methods:
         type: list<string>
         optional: true
     effect: write
+  - name: releaseRoot
+    description: >-
+      Give back the code model held for each root to release and the file digests its fingerprints
+      keep under them (never under a kept root); the next reader builds them again. The parsed
+      source files a build reads are already let go once each build's reading is taken, so nothing
+      else is held per root.
+    signature: 'releaseRoot(release: root_release): void'
+    returns: void
+    params:
+      - name: release
+        type: root_release
+        description: The roots to release and the roots to keep
+    guarantees:
+      - idempotent
+    effect: lifecycle
 status: complete
 createdAt: '2026-10-25T19:08:15.196Z'
-updatedAt: '2026-11-10T19:02:52.413Z'
+updatedAt: '2026-12-25T20:43:08.873Z'

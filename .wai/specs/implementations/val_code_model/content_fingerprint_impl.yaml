@@ -101,6 +101,17 @@ methods:
         description: Return the sha256 of the folded lines
         type: return
         outcome: the fingerprint
+  - name: releaseRoot
+    narrative:
+      - stepNumber: 1
+        description: Drop the digests held under the root
+        type: call
+        targetComponent: file_digest_cache
+        targetMethod: releaseRoot
+      - stepNumber: 2
+        description: Done
+        type: return
+        outcome: released
 status: complete
 createdAt: '2026-11-10T19:02:19.228Z'
-updatedAt: '2026-12-25T07:18:20.134Z'
+updatedAt: '2026-12-25T20:23:31.177Z'

@@ -1,0 +1,212 @@
+id: shared_relay_orchestrator_impl
+name: Shared Relay Orchestrator Implementation
+description: >-
+  The relay's workflow; the one place WAIRON_MCP_SHARED is read. src/mcp/shared/relay.ts and the
+  modules it imports (src/mcp/shared/server-adapter.ts, src/mcp/shared/types.ts and the
+  node-built-in mechanics of the io and build adapters), with src/mcp/shared/serve-stdio.ts as their
+  entry, are the relay's own bundle (dist/cli/relay.js): they import nothing of the MCP server, the
+  session supervision, the core or the validator, statically or dynamically (with tsup's cjs output
+  and splitting off, a dynamic import is inlined into the bundle). The relay never builds or serves
+  a session: it answers serve_here with the journal, and its caller serves the session here through
+  the full bundle. A test measures a relay's resident memory and holds it under 60 MB. The journal
+  lives in this one call, handed to each pump and answered back by it.
+contract: ishared_relay_orchestrator
+sourcePath: src/mcp/shared/relay.ts
+settingBindings:
+  sharedMode: WAIRON_MCP_SHARED
+methods:
+  - name: serve
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Stamp the dispatcher this relay was started through, at its start, as one resolved path
+          (process.argv[1] resolved with fs.realpathSync.native on Windows, fs.realpathSync
+          elsewhere; the packaged executable resolved the same way): the build a session served here
+          stands for, and the path the key, the stale-build check and a start use
+        type: call
+        targetComponent: mcp_build_adapter
+        targetMethod: captureBuildStamp
+      - stepNumber: 2
+        description: Is shared mode on?
+        type: branch
+        condition: shared mode is on
+        onFalseStep: 23
+        settings:
+          - sharedMode
+      - stepNumber: 3
+        description: Compute the endpoint of this build and environment
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: endpoint
+      - stepNumber: 4
+        description: >-
+          Start the session's journal from the hello: its session id, no practice entries, nothing
+          in flight; no start tried yet, and no proof failed yet
+        type: local
+      - stepNumber: 5
+        label: reach
+        description: >-
+          Relay the session until it ends or is handed back to the caller. Until the session's first
+          admission, the admission budget runs from the relay's start (step 1): every connect, start
+          and retry fits in what is left of it
+        type: loop
+        condition: the session is being relayed
+        loopKind: while
+        endStep: 20
+        settings:
+          - admissionBudget
+      - stepNumber: 6
+        title: Mutual proof first, then the hello
+        description: >-
+          Reach the endpoint and have the session admitted, the hello carrying the journal's
+          practice entries, telling it whether an earlier connect answered unproven, and passing one
+          deadline for the whole connect: the earliest of now plus the 5 s handshake bound, the end
+          of retryBound since the last start or the first unproven answer, and (before the first
+          admission) the end of the admission budget
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: connect
+        settings:
+          - retryBound
+          - admissionBudget
+      - stepNumber: 7
+        description: What came of it?
+        type: switch
+        'on': the connect outcome
+        cases:
+          - value: admitted
+            step: 8
+          - value: unreachable
+            step: 14
+          - value: unproven
+            step: 19
+          - value: impostor
+            step: 21
+          - value: refused
+            step: 21
+      - stepNumber: 8
+        label: relay
+        description: >-
+          Write on stderr the shared wairon's process id, its log file and the session's binding
+          announcement from the admission; clear the start tried and the failed-proof note, so a
+          later failed proof is a first one again
+        type: local
+      - stepNumber: 9
+        description: >-
+          Initialize the new server as the client believes it stands (nothing to send on a first
+          connection)
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: replay
+      - stepNumber: 10
+        description: Carry the session's frames, keeping the journal
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: pump
+      - stepNumber: 11
+        description: Did the session end?
+        type: branch
+        condition: the relay end is ended
+        onFalseStep: 13
+      - stepNumber: 12
+        description: The AI tool ended the session
+        type: return
+        outcome: relayed
+      - stepNumber: 13
+        label: dropped
+        description: >-
+          The connection dropped mid-session (the shared wairon ended, crashed or ran out of
+          memory): say so on stderr, and answer the requests it left in flight with an error to call
+          again; an unanswered initialize is kept for the replay
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: answerInFlight
+      - stepNumber: 14
+        label: start
+        title: Never start a build that is not this relay's own
+        description: >-
+          Has the build on disk changed since this relay started (a reinstall or a rebuild; run from
+          source, any edit under src/, which the stamp's source fingerprint shows)? A shared wairon
+          started now would compute another key than this relay's, so a changed build serves here at
+          once and never waits on the old key
+        type: call
+        targetComponent: mcp_build_adapter
+        targetMethod: isBuildStale
+      - stepNumber: 15
+        description: Is the build on disk still this relay's own?
+        type: branch
+        condition: the build is not stale
+        onFalseStep: 21
+      - stepNumber: 16
+        description: Has no start been tried since the last admission?
+        type: branch
+        condition: no start was tried since the last admission
+        onFalseStep: 19
+      - stepNumber: 17
+        description: >-
+          Bring up a shared wairon and wait for it, noting that a start was tried; start is passed
+          the 5 s handshake bound, which bounds each of its tries of the endpoint, and before the
+          first admission what is left of the admission budget, which caps its deadline (a spent
+          budget makes it answer that the bound passed at once, and the relay falls back)
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: start
+        settings:
+          - admissionBudget
+      - stepNumber: 18
+        description: Did it come up?
+        type: branch
+        condition: start answered none
+        onTrueStep: 20
+        onFalseStep: 21
+      - stepNumber: 19
+        label: retry
+        description: >-
+          Retry within the bound: a start was tried and came up yet the endpoint is unreachable (a
+          connection closed before its admission), or the endpoint's proof failed once (unproven,
+          noted for the next connect). Is the last start, or the first unproven answer, still within
+          retryBound, cut before the first admission by what is left of the admission budget? When
+          the budget is spent the relay falls back at once
+        type: branch
+        condition: >-
+          the last start came up, or the first unproven answer came, less than retryBound ago, and
+          (before the first admission) the admission budget is not spent
+        onTrueStep: 20
+        onFalseStep: 21
+        settings:
+          - retryBound
+          - admissionBudget
+      - stepNumber: 20
+        label: again
+        description: Reach it again, after a short pause
+        type: local
+      - stepNumber: 21
+        label: fallback
+        description: >-
+          Say once on stderr why the session is served here: the shared wairon could not be started
+          or reached within the bound or the admission budget (with the reason start gave), what
+          listens failed the token proof again after a retry or kept failing it past the bound (so
+          nothing but nonces was sent to it), the session was refused (with the reason), or the
+          build on disk is no longer this relay's own (so no shared wairon is started from it). The
+          relay never answers initialize itself: the server's instructions depend on the project the
+          session binds, so only the server built here answers it, after a load of 0.5–4 s
+        type: local
+      - stepNumber: 22
+        description: >-
+          Hand the session back with its journal and the relay's build stamp: the journal empty when
+          nothing was relayed yet, holding the session's initialization, practice entries and
+          pending client bytes when it was lost mid-way. After a rebuild the caller loads the new
+          build, which serves the session: the guard allows writes and warns that the build changed,
+          and the client keeps its tool list until it reconnects
+        type: return
+        outcome: serve_here
+      - stepNumber: 23
+        label: fresh
+        description: >-
+          Shared mode is off: hand the session back at once with an empty journal and the relay's
+          build stamp, so the caller serves it exactly as today
+        type: return
+        outcome: serve_here
+status: complete
+createdAt: '2026-12-25T19:33:01.644Z'
+updatedAt: '2026-12-26T00:07:10.167Z'

@@ -3,12 +3,13 @@ import * as os from 'os';
 import * as path from 'path';
 import chalk from 'chalk';
 import { logger } from '../utils/logger.js';
-import { assertProjectInitialized, isProjectInitialized } from '../config/paths.js';
+import { assertProjectInitialized } from '../config/paths.js';
 import { loadProjectConfig } from '../core/index.js';
-import { aiDir, getProjectRoot, isOutsideRoot, backupBeside, writeFile, resolveProjectBinding } from '../utils/fs.js';
+import { aiDir, getProjectRoot, isOutsideRoot, backupBeside, writeFile } from '../utils/fs.js';
 import { ProjectNotInitializedError, WaironError } from '../utils/errors.js';
-import { WAIRON_VERSION } from '../config/defaults.js';
-import { effectiveProjectId, pluginTargetTypes } from '../models/project.js';
+import { pluginTargetTypes } from '../models/project.js';
+import type { BuildStamp } from '../mcp/build.js';
+import type { RelayJournal, SharedSessionHello } from '../mcp/shared/types.js';
 
 /** The Gemini/Antigravity home dir. Precedence: override > GEMINI_CONFIG_DIR > ~/.gemini. */
 function geminiGlobalDir(override?: string): string {
@@ -71,65 +72,43 @@ export function validateConfigDir(dir: string, backend: 'claude' | 'gemini'): vo
 // wairon mcp serve
 // ---------------------------------------------------------------------------
 
-/** The binding as every surface announces it: `project <id> at <root>`. */
-function bindingLine(root: string): string {
-  let id: string | null = null;
-  try {
-    const config = loadProjectConfig();
-    if (config) id = effectiveProjectId(config);
-  } catch { /* an unreadable configuration names no id */ }
-  return `project ${id ?? path.basename(root)} at ${root}`;
+/**
+ * cli_mcp_adapter.serveMcpStdio — hand this process's stdio session to the hosting portal's
+ * serveStdio: relayed to the shared wairon in shared mode, else served here. Resolving and
+ * announcing the root moved into the session (mcp_session.open), so a relaying process sets no
+ * process-wide project root. The thin dispatcher reaches serveStdio for exactly `wairon mcp serve`
+ * without loading this module; this is the route of every other spelling of the command.
+ */
+export async function runMcpServe(): Promise<void> {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { startMcpServer } = require('../mcp/shared/serve-stdio.js') as typeof import('../mcp/shared/serve-stdio.js');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  await startMcpServer();
 }
 
 /**
- * The root `mcp serve` attaches to, and HOW it resolved: a pinned
- * WAIRON_PROJECT_DIR holding a .wai, else the binding rule from the cwd (the
- * root every CLI command and `wairon dev` bind), else a cwd holding a .wai of
- * its own (not yet bootstrapped), else the cwd.
+ * cli_mcp_adapter.serveMcpHere — the trampoline the full CLI entry (src/cli/main.ts) re-exports as
+ * serveHere, which the relay's bundle reaches by a run-time require of the full bundle when a session
+ * is served in this process. The MCP server module is required only now, so loading the CLI never
+ * loads it; returns when the hosting portal's serveHere does.
  */
-function serveRoot(cwd: string, envDir: string | undefined): { root: string; how: string } {
-  if (envDir && files.exists(path.join(envDir, '.wai'))) return { root: path.resolve(envDir), how: 'WAIRON_PROJECT_DIR (pinned at install)' };
-  const binding = resolveProjectBinding(cwd);
-  // An ancestor binding is observable here; roots (if the client sends them)
-  // can still correct it post-connect via scopeToClientWorkspace.
-  if (binding?.via === 'here') return { root: binding.root, how: 'cwd' };
-  if (binding?.via === 'ancestor') return { root: binding.root, how: `walked up to ancestor inside the repository — cwd (${cwd}) holds no project` };
-  if (binding) return { root: binding.root, how: `walked up past the repository root to the project that declares it as a member — cwd (${cwd})` };
-  if (files.exists(path.join(cwd, '.wai'))) return { root: cwd, how: 'cwd (its .wai holds no L0 yet)' };
-  return { root: cwd, how: 'cwd (no project binds this folder)' };
+export async function serveMcpHere(hello: SharedSessionHello, journal: RelayJournal, buildStamp: BuildStamp | null): Promise<void> {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { serveHere } = require('../mcp/server.js') as typeof import('../mcp/server.js');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  await serveHere(hello, journal, buildStamp);
 }
 
-export async function runMcpServe(): Promise<void> {
-  // A host (e.g. Antigravity) may launch this server with a cwd that is NOT the
-  // project — especially a globally-registered server shared across projects.
-  // Resolve the project root explicitly so the sdd_* tools operate on the right
-  // .wai/ tree: WAIRON_PROJECT_DIR env > the binding rule from cwd > cwd.
-  const { setProjectRoot, getProjectRoot } = await import('../utils/fs.js');
-  const cwd = path.resolve(process.cwd());
-  const envDir = process.env['WAIRON_PROJECT_DIR'];
-
-  // Resolve the project root and record HOW we got it, so the stderr log makes a
-  // silent mis-attachment (walking up to an ANCESTOR .wai) observable. The walk
-  // is the binding rule every CLI command and `wairon dev` use — never past the
-  // repository root unless an ancestor declares the crossing as a member.
-  const { root: resolved, how } = serveRoot(cwd, envDir);
-  setProjectRoot(resolved);
-
-  const initialized = isProjectInitialized();
-  // Log to stderr (never stdout — stdout is the JSON-RPC channel). Visible in the
-  // host's MCP server logs, so you can confirm which project the server attached to.
-  process.stderr.write(
-    `[wairon mcp] v${WAIRON_VERSION} — ${bindingLine(getProjectRoot())} [via ${how}] ` +
-    `(.wai ${initialized ? 'found' : 'NOT found — sdd_* tools will report no project'})\n`,
-  );
-
-  // Dynamic import so the MCP server module is only loaded when this command
-  // runs (avoids pulling @modelcontextprotocol/sdk into every command).
+/**
+ * cli_mcp_adapter.serveMcpShared — be the shared wairon of this build and environment through the
+ * hosting portal's serveShared, until it ends the process after its idle period. Writes nothing on
+ * stdout: the shared wairon sends its stderr to the log file in the run folder.
+ */
+export async function runMcpShared(): Promise<void> {
   /* eslint-disable @typescript-eslint/no-require-imports */
-  const { startMcpServer } = require('../mcp/server.js') as typeof import('../mcp/server.js');
+  const { serveShared } = require('../mcp/server.js') as typeof import('../mcp/server.js');
   /* eslint-enable @typescript-eslint/no-require-imports */
-
-  await startMcpServer();
+  await serveShared();
 }
 
 // ---------------------------------------------------------------------------

@@ -1,0 +1,85 @@
+id: imcp_session
+name: MCP Session Interface
+description: >-
+  One MCP session's life: open it on its transport in its own scope, follow the client's workspace
+  roots, close it. The session's scope carries its bound root, its session folder and its session
+  id; every reader of one of them reads the scope first, so sessions sharing a process never see
+  each other's. Known limits: the spec lookups and the code model a session's tools build run
+  synchronously on the process's main thread, so while one session builds a cold code model the
+  other sessions of the shared wairon wait; sharing builds each root's model once instead of once
+  per session. The implementer measures a cold lookup on this repository; moving the build to a
+  thread is a follow-up when it passes 2 s. Likewise a write that waits for a tree lock another
+  process holds waits synchronously (Atomics.wait): the tree lock is taken at
+  src/core/spec-files.ts:613-614 with the limits of SPEC_TREE_LOCK_LIMITS (:521, waitMs 30 s), its
+  usual wait is src/utils/file-lock.ts:236-275, and claimLockFolder (src/core/spec-files.ts:627-656)
+  is the unusual case. The two waits can run one after the other, so the worst stall is about 60 s,
+  and while it lasts the whole shared process waits. A relay that reaches the shared wairon during
+  such a wait, when the wait outlasts its handshake bound and its retries, falls back to serving its
+  session in its own process for the whole life of that session. The write handlers stay synchronous
+  under the lock, as mcp_server_impl's step 7 requires; an asynchronous wait for the lock is a
+  follow-up, not part of this change.
+component: mcp_session
+methods:
+  - name: open
+    description: >-
+      Open the session: resolve the root it binds from its hello (a pinned project folder that holds
+      a .wai, else the binding rule from the launch folder — the nearest folder with an L0, never
+      past the repository root unless an ancestor declares the crossing as a member — else a launch
+      folder with a .wai of its own, else the launch folder) and its session folder (the pinned
+      folder when it holds a .wai or a .wairon, else the launch folder), exactly as `wairon mcp
+      serve` resolves them today; take its session id from the hello; and build its server, its
+      session practice store starting from the hello's practice entries. Answers the session's
+      binding announcement (`project <id> at <root>`, how it resolved and whether a .wai was found).
+      Nothing is connected yet: no frame of the server's reaches the transport before connect, so
+      the shared wairon writes the admission first.
+    signature: >-
+      open(hello: shared_session_hello, transport: mcp_transport, buildServer: mcp_server_factory):
+      async string
+    returns: async string
+    params:
+      - name: hello
+        type: shared_session_hello
+        description: The session's launch folder, pinned project folder, session id and practice entries
+      - name: transport
+        type: mcp_transport
+        description: The channel the session's messages travel on
+      - name: buildServer
+        type: mcp_server_factory
+        description: 'How the session''s server is built: the hosting portal''s createMcpServer'
+    effect: lifecycle
+  - name: rescope
+    description: >-
+      Follow the client's workspace: ask the client for its roots, take the first one naming a
+      folder as the session folder, and bind the session to the first root that holds a spec tree,
+      logging the choice on stderr; a client without the roots capability, or with no root holding a
+      tree, keeps the binding it has. Run on open and whenever the client reports its roots changed.
+    signature: 'rescope(): async void'
+    returns: async void
+    params: []
+    effect: lifecycle
+  - name: close
+    description: >-
+      Close the session's server and transport. Never rejects: a failure to close either is caught
+      and ignored, so a caller may close a session fire-and-forget (the supervision closes an older
+      Actor holding the same session id that way). What its tools read stays in the process caches,
+      shared with every other session; the session supervision releases what this session alone
+      looked up once its grace period ran out.
+    signature: 'close(): async void'
+    returns: async void
+    params: []
+    effect: lifecycle
+  - name: connect
+    description: >-
+      Connect the opened session's server to its transport so that every message is handled inside
+      the session's scope, then prefer the client's workspace roots (rescope, whose roots/list
+      request is the server's first frame of its own) and follow them whenever they change. Called
+      only after the admission is written, on the first connection and on every reconnect, and after
+      the primed stdio transport is set up for a resumed session; it then runs until its transport
+      closes.
+    signature: 'connect(): async void'
+    returns: async void
+    params: []
+    effect: lifecycle
+status: complete
+createdAt: '2026-12-25T19:31:32.127Z'
+updatedAt: '2026-12-26T01:55:32.712Z'

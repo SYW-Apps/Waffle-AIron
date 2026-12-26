@@ -76,7 +76,9 @@
       "dist/swagger-ui/*"
     ],
     "scripts": [
-      "dist/core/validation-runner.js"
+      "dist/core/validation-runner.js",
+      "dist/cli/main.js",
+      "dist/cli/relay.js"
     ],
     "outputPath": "bin"
   },

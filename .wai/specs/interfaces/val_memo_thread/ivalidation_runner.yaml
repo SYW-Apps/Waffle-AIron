@@ -7,9 +7,10 @@ component: validation_runner
 methods:
   - name: run
     description: >-
-      Answer the gate for the bound project from the validation thread. Callers asking for the same
-      root, gate and options while a run is in flight share it. Options carrying loaded extensions
-      are refused: they are code and cannot cross to the thread.
+      Answer the gate for the bound project from a validation thread: the one the root keeps to,
+      else a free or new one within the limits' maxThreads, else the one with the fewest jobs
+      waiting. Callers asking for the same root, gate and options while a run is in flight share it.
+      Options carrying loaded extensions are refused: they are code and cannot cross to the thread.
     signature: 'run(gate: ValidationGate, options?: ValidationOptions): async ValidationResult'
     returns: async ValidationResult
     params:
@@ -20,11 +21,37 @@ methods:
         optional: true
     effect: io
   - name: stop
-    description: Stop the validation thread when it runs.
+    description: Stop every validation thread that runs.
     signature: 'stop(): async void'
     returns: async void
     params: []
     effect: lifecycle
+  - name: limit
+    description: >-
+      Set how this process runs its validation threads from now on: how many may run at once,
+      whether one ends when idle and the heap limit of each. Until it is called the limits are
+      today's: one thread, never ended for idleness, Node's default heap. Threads already running
+      keep the limits they were started under; a thread started later takes the new ones. The shared
+      MCP wairon calls it once at start.
+    signature: 'limit(limits: validation_limits): void'
+    returns: void
+    params:
+      - name: limits
+        type: validation_limits
+        description: The limits to run threads under
+    effect: lifecycle
+  - name: releaseRoot
+    description: >-
+      Have every live validation thread give back what it holds for the roots to release (its memo
+      entries, code models and workspaces), never a kept root's, and forget which thread those roots
+      kept to. A thread that is not running holds nothing.
+    signature: 'releaseRoot(release: root_release): async void'
+    returns: async void
+    params:
+      - name: release
+        type: root_release
+        description: The roots to release and the roots to keep
+    effect: lifecycle
 status: complete
 createdAt: '2026-11-11T23:25:54.605Z'
-updatedAt: '2026-11-11T23:25:58.851Z'
+updatedAt: '2026-12-25T20:44:42.758Z'

@@ -1,0 +1,58 @@
+id: shared_relay_orchestrator
+name: Shared Relay Orchestrator
+description: >-
+  Decides how a `wairon mcp serve` session is served, and is the relay's whole policy: through the
+  shared wairon when shared mode is on — reaching it, starting it when nothing listens, relaying the
+  session to it, and when it is lost mid-session (ended, crashed, out of memory) answering the
+  requests it left in flight, starting a new one and replaying the session's initialization to it —
+  or here, by its caller, when shared mode is off, when the build on disk is no longer the relay's
+  own, when what listens fails the token proof, when the shared wairon refuses the session, or when
+  it cannot be started or reached within the bound, saying which once on stderr. A session lost
+  mid-way that cannot be relayed again is handed back with its journal, so the caller serves the
+  rest here, initialized as the client believes it is and seeded with the session's practice
+  entries. The relay keeps the session's journal (its session id, practice entries, initialization
+  and requests in flight) across connections. Shared mode is one setting, read here and nowhere
+  else: on only when WAIRON_MCP_SHARED=1 in this phase. The relay runs from a small bundle of its
+  own (dist/cli/relay.js: this orchestrator, the shared server adapter and the node-built-in
+  mechanics of the adapters they use), which the CLI's thin dispatcher loads for every `wairon mcp
+  serve`; it never builds or serves a session, so it holds nothing of the MCP server, the session
+  supervision or the core. Target: a relay's resident memory under 60 MB, and with shared mode off a
+  session served exactly as today.
+subsystem: sdd_mcp
+componentType: Orchestrator
+owns: []
+dependsOn:
+  - shared_server_adapter
+  - mcp_build_adapter
+settings:
+  - name: sharedMode
+    type: bool
+    default: 'false'
+    description: >-
+      Whether a session is relayed to the one shared wairon of this build and environment
+      (WAIRON_MCP_SHARED=1) or served in its own process; a later release turns the default on, and
+      WAIRON_MCP_SHARED=0 then keeps the old way
+  - name: retryBound
+    type: duration
+    default: 15s
+    check: at least 1s
+    description: >-
+      How long after a start of the shared wairon came up the relay keeps reaching it when the
+      connection closes before the admission (a shared wairon ending at that moment), before it
+      serves the session here; the same length as the shared server adapter's startBound
+  - name: admissionBudget
+    type: duration
+    default: 20s
+    check: at least 1s
+    description: >-
+      How long, from the relay's start, the relay may take to have the session admitted by the
+      shared wairon before it serves the session here: every connect's deadline, a start (its
+      deadline capped by the budget's end) and the retries (retryBound cut by the budget's end) all
+      end by it. The AI tools time out a server's startup (Claude Code and Codex after 30 s by
+      default, the MCP SDK and Gemini after 60 s) and the relay answers initialize only after the
+      admission or the fallback, whose load takes 0.5–4 s, so the first answer stays under about 25
+      s. It bounds the first admission only; a reach after a connection dropped mid-session keeps
+      the start deadline and retryBound uncut
+status: complete
+createdAt: '2026-12-25T19:31:02.569Z'
+updatedAt: '2026-12-25T23:56:47.911Z'

@@ -356,6 +356,22 @@ methods:
     returns: scan_inputs
     params: []
     effect: read
+  - name: releaseSession
+    description: >-
+      Forward to spec_tree_portal.releaseSession: give back the workspaces and kept document parses
+      this validation thread holds only for the closed session (looked up in jobs run in its scope),
+      and answer the roots released and the roots still held
+    signature: 'releaseSession(session: string): root_release'
+    returns: root_release
+    params:
+      - name: session
+        type: string
+        description: The closed session's id
+    guarantees:
+      - idempotent
+    effect: lifecycle
+    previousNames:
+      - ivalidator_core_adapter.releaseRoot
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-24T19:38:48.846Z'
+updatedAt: '2026-12-25T21:05:36.802Z'
