@@ -741,20 +741,22 @@ methods:
           Apply the restatement to the stored spec (spec_restatement.applyTo): the status, the
           candidate with every unexpressed field carried, the parent-derived fields, the narrative
           labels resolved, the notices, and the methods it changes or removes — or the refusal that
-          stops it — and read every method, parameter and field name an interface or a type
-          candidate introduces, reading the L0 and the owning subsystem through the core client
-          adapter's loadSpec for the effective targetLanguage: a name the stored spec does not
-          already hold that breaks the identifier grammar, is reserved in the target language,
-          repeats one in its place, or — a contract or type method, other than a contract method an
-          `alias::name` entry of the contract's `implements` declares (the names step 10 read; only
-          those methods are exempt; the contract's other methods, and a local abstraction's methods,
-          are this project's own and follow the casing) — breaks the project's method casing
-          (naming_rule_config.methodCasingFor over the project's other contract and type method
-          names, the names this restatement writes left out unless those other methods hold no
-          multi-word name, when the names written decide — the names it writes being only the ones
-          the store does not already hold: new names and names it renames to, the same set this step
-          judges; restating an existing contract or type leaves its stored names voting; never the
-          target language)
+          stops it. Settle the effect of a contract method it takes off the source it came from by
+          the one rule (method_signature.effect), its new source, if any, read from the tree's
+          index, and name an effect kept in a notice. And read every method, parameter and field
+          name an interface or a type candidate introduces, reading the L0 and the owning subsystem
+          through the core client adapter's loadSpec for the effective targetLanguage: a name the
+          stored spec does not already hold that breaks the identifier grammar, is reserved in the
+          target language, repeats one in its place, or — a contract or type method, other than a
+          contract method an `alias::name` entry of the contract's `implements` declares (the names
+          step 10 read; only those methods are exempt; the contract's other methods, and a local
+          abstraction's methods, are this project's own and follow the casing) — breaks the
+          project's method casing (naming_rule_config.methodCasingFor over the project's other
+          contract and type method names, the names this restatement writes left out unless those
+          other methods hold no multi-word name, when the names written decide — the names it writes
+          being only the ones the store does not already hold: new names and names it renames to,
+          the same set this step judges; restating an existing contract or type leaves its stored
+          names voting; never the target language)
         type: local
       - stepNumber: 12
         description: Decide whether the restatement may be written at all
@@ -1243,4 +1245,4 @@ lint:
           6-13 (23 steps total)
 status: complete
 createdAt: '2026-09-18T21:13:15.300Z'
-updatedAt: '2026-12-26T16:07:58.783Z'
+updatedAt: '2026-12-26T18:31:20.610Z'

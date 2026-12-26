@@ -643,7 +643,10 @@ methods:
         description: The id of the spec to change
       - name: delta
         type: SpecDelta
-        description: The partial change to merge, shaped like the spec, carrying the delta's own verbs
+        description: >-
+          The partial change to merge, shaped like the spec, carrying the delta's own verbs. One
+          that takes a contract method off the source its effect came from keeps that effect, or
+          names it when it goes (method_signature.effect)
       - name: hooks
         type: SpecWriteHooks
         description: >-
@@ -2172,4 +2175,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-26T18:10:28.298Z'
+updatedAt: '2026-12-26T18:31:16.415Z'

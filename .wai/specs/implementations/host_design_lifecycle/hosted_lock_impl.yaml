@@ -97,11 +97,15 @@ methods:
       - stepNumber: 3
         label: packs
         description: >-
-          Resolve the selected packs as they load now: declared and resolved versions, source and
-          doctrine digest
+          Resolve the packs the project applies as they load now: declared and resolved versions,
+          source and doctrine digest. When the load failed as a whole, the recorded packs stay as
+          they are and the lock goes on to its own gate, which judges the load
         type: call
         targetComponent: host_validator_adapter
         targetMethod: resolvedPacks
+        catches:
+          - error: the packs could not be loaded at all
+            step: 5
       - stepNumber: 4
         description: Record them in the inputs lock's packs section (a no-op when it already says exactly this)
         type: call
@@ -509,4 +513,4 @@ methods:
         error: the failure certify raised
 status: complete
 createdAt: '2026-11-20T00:38:27.765Z'
-updatedAt: '2026-12-25T09:47:30.803Z'
+updatedAt: '2026-12-26T18:32:01.287Z'

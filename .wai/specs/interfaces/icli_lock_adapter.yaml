@@ -62,11 +62,12 @@ methods:
       composition, network, pack selections by name, declared version and scope), and answers "has
       the approved design or the policy it was approved under changed". The wairon release, the
       pins, the resolved packs and the members' approvals are not part of it: none of them ever
-      re-opens an approval. A record written before format 4 is refused by the lock store, and this
-      verdict says so: run `wairon upgrade`. `stale` refuses at every strictness, naming the parts
-      that moved. `unlocked` is the opt-in seam and passes with a notice unless `strict` is asked
-      for. A repository with no spec tree is reported as such rather than crashing or being mistaken
-      for an unapproved one.
+      re-opens an approval, an effect inherited from another project's method aside
+      (interface_spec.designView). A record written before format 4 is refused by the lock store,
+      and this verdict says so: run `wairon upgrade`. `stale` refuses at every strictness, naming
+      the parts that moved. `unlocked` is the opt-in seam and passes with a notice unless `strict`
+      is asked for. A repository with no spec tree is reported as such rather than crashing or being
+      mistaken for an unapproved one.
     signature: 'checkApproval(strict: bool, requireHuman?: bool): ApprovalCheck'
     returns: ApprovalCheck
     params:
@@ -140,11 +141,12 @@ methods:
   - name: refreshInputs
     description: >-
       Refresh what the build owes before a lock approves: pin each owed external (declared but never
-      pinned, or used beyond its pin) from its producer's approved state, and record the selected
-      packs as they resolve now. An up-to-date pin is never advanced: moving a dependency forward
-      stays `wairon externals pin`'s. A refused pin is reported and the lock goes on: inputs never
-      block the approval, lock-check refuses what stays owed. Writes .wai/inputs.lock.yaml and its
-      snapshots only.
+      pinned, or used beyond its pin) from its producer's approved state, and record the packs the
+      project applies as they resolve now, or leave the recorded ones alone when the packs cannot be
+      loaded at all. An up-to-date pin is never advanced: moving a dependency forward stays `wairon
+      externals pin`'s. A refused pin is reported and the lock goes on: inputs never block the
+      approval, lock-check refuses what stays owed. Writes .wai/inputs.lock.yaml and its snapshots
+      only.
     signature: 'refreshInputs(): InputsRefresh'
     returns: InputsRefresh
     params: []
@@ -183,4 +185,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-07-24T18:05:14.406Z'
-updatedAt: '2026-12-25T05:28:01.810Z'
+updatedAt: '2026-12-26T18:32:07.370Z'
