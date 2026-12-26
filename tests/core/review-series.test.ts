@@ -298,6 +298,11 @@ describe('the review series', () => {
       expect(portal.seriesStopped({ rounds: [r(1, 2)] }, 1)).toBe('the series reached its cap of 1 rounds');
       expect(portal.seriesStopped({ rounds: [r(1, 3), r(2, 2), r(3, 2)] }, 5)).toBeUndefined();
       expect(portal.seriesStopped({ rounds: [r(1, 2), r(2, 2), r(3, 2)] }, 5)).toBe('the blocking findings did not fall for two rounds: 2, 2, 2');
+      // A round with none blocking among the last three: the series had converged and found something new.
+      expect(portal.seriesStopped({ rounds: [r(1, 0), r(2, 0), r(3, 1)] }, 5)).toBeUndefined();
+      expect(portal.seriesStopped({ rounds: [r(1, 0), r(2, 1), r(3, 1)] }, 5)).toBeUndefined();
+      expect(portal.seriesStopped({ rounds: [r(1, 1), r(2, 1), r(3, 1)] }, 5)).toBe('the blocking findings did not fall for two rounds: 1, 1, 1');
+      expect(portal.seriesStopped({ rounds: [r(1, 0), r(2, 0), r(3, 1)] }, 3)).toBe('the series reached its cap of 3 rounds');
       expect(portal.seriesNext({ rounds: [] }, false)).toBe('full');
       expect(portal.seriesNext({ rounds: [r(1, 0, 'full')] }, true)).toBe('delta');
       expect(portal.seriesNext({ rounds: [r(1, 0, 'delta')] }, true)).toBe('sweep');

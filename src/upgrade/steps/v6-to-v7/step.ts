@@ -339,15 +339,16 @@ function technologyChanges(changes: UpgradeChange[], reported: string[]): void {
 
 /**
  * The planned changes for the narrative `detail` dial: each implementation
- * declaring it is rewritten without it and each subsystem at designDepth
- * `narratives` moves to `implementations`, both design changes; a
- * rules.designDepth of `narratives` and the methods whose steps become binding
+ * declaring it is rewritten without it, which is no design change (the approved
+ * digest reads only the keys the schema knows, and `detail` is none of them),
+ * and each subsystem at designDepth `narratives` moves to `implementations`,
+ * which is one; a rules.designDepth of `narratives` and the methods whose steps become binding
  * are reported for their authors, never rewritten.
  */
 function detailChanges(changes: UpgradeChange[], reported: string[]): void {
   const retirement = core.retireNarrativeDetail(false);
   for (const id of retirement.rewritten) {
-    changes.push({ spec: id, description: 'detail: the narrative detail dial is retired, so it is removed from this implementation and its methods', design: true });
+    changes.push({ spec: id, description: 'detail: the narrative detail dial is retired, so it is removed from this implementation and its methods', design: false });
   }
   for (const id of retirement.depthsMoved) {
     changes.push({ spec: id, description: 'designDepth: narratives becomes implementations, which now means the same', design: true });

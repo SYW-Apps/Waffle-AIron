@@ -259,7 +259,9 @@ export function seriesNext(series: ReviewSeries, approved: boolean): ReviewRound
 
 /**
  * review_series.stopped: why the series stopped converging, judged on the blocking counts its
- * rounds recorded; none while its latest round recorded none blocking.
+ * rounds recorded; none while its latest round recorded none blocking. "Did not fall" reads the
+ * last three rounds only when each of them recorded blocking findings: a round with none among
+ * them (0, 0, 1) means the series had converged and then found something new. The cap still stops.
  */
 export function seriesStopped(series: ReviewSeries, cap: number): string | undefined {
   const rounds = series.rounds;
@@ -268,7 +270,7 @@ export function seriesStopped(series: ReviewSeries, cap: number): string | undef
   if (rounds.length >= cap) return `the series reached its cap of ${cap} rounds`;
   if (rounds.length >= 3) {
     const [b1, b2, b3] = rounds.slice(-3).map((r) => r.blocking);
-    if (b1 <= b2 && b2 <= b3) return `the blocking findings did not fall for two rounds: ${b1}, ${b2}, ${b3}`;
+    if (b1 > 0 && b1 <= b2 && b2 <= b3) return `the blocking findings did not fall for two rounds: ${b1}, ${b2}, ${b3}`;
   }
   return undefined;
 }
