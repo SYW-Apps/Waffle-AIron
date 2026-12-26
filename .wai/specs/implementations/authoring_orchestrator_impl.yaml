@@ -208,21 +208,9 @@ methods:
           and spec, so a finding named is a new one and never an older one of the same code on the
           same spec (a message naming the copy's folder read as the project's) — an
           IMPLEMENTS_MISMATCH on an implementer, an abstraction left unimplemented, an entry
-          declared on a non-Portal — with findingsChecked set. What the copy cannot judge of a
-          project it does not carry is never one of them: the copy holds this project and its parts,
-          so a member project or an external read live from its own folder is absent there whatever
-          the real tree holds. Two findings say only that, at whatever severity the project gives
-          them, and both are set aside on both sides: an EXTERNAL_CHECK_UNAVAILABLE for such a
-          project, and the EXPORT_INVALID of an L0 export entry whose `from` is the declared alias
-          of one (read off the copy's L0 and configuration). An entry whose source is no such alias
-          stays an error, a git, hosted or staged external's among them, since the scan reads none
-          in the real tree either. The aliases kept for the report's notice, each once: that of
-          every reference or entry so set aside after the delta and not before, and that of every
-          one, before or after the delta, on a spec the write changes and leaves in place — before
-          counts too, since a dependsOn dropped under a remaining call leaves an undeclared call
-          only the real tree shows. Reported, never refusing: an abstraction edit leaves its
-          implementers mismatched until each is restated. A rehearsal that throws names nothing and
-          leaves findingsChecked false
+          declared on a non-Portal — with findingsChecked set. Reported, never refusing: an
+          abstraction edit leaves its implementers mismatched until each is restated. A rehearsal
+          that throws names nothing and leaves findingsChecked false
         type: local
       - stepNumber: 22
         description: >-
@@ -322,10 +310,7 @@ methods:
           not checked, naming sdd_validate_tree), and the tests to revisit. A write that changed
           code linkage (a sourcePath, symbol, exportedVia, injectedParams, router, bindings or
           simPath) carries one notice that the code findings it may bring are not judged here,
-          naming sdd_validate_tree, which judges them: no rehearsal holds the code. In the same way,
-          a rehearsed write that kept aliases of projects the copy does not carry carries one notice
-          naming them: what this project asks of them is not judged in a rehearsal,
-          sdd_validate_tree judges it
+          naming sdd_validate_tree, which judges them: no rehearsal holds the code
         type: return
         outcome: reported
   - name: moveMethods
@@ -404,10 +389,8 @@ methods:
           it did not report before, matched first by its whole message and then counted by code and
           spec, so a finding named is a new one and never an older one of the same code on the same
           spec (a message naming the copy's folder read as the project's) — an undeclared dependency
-          call, an implementation left without its method, a leaked external system. What the copy
-          cannot judge of a project it does not carry is set aside, and the aliases kept for a
-          notice, as a delta's rehearsal does (updateSpecGated), the specs changed being every one
-          the move's edits name. A rehearsal that throws names nothing
+          call, an implementation left without its method, a leaked external system. A rehearsal
+          that throws names nothing
         type: local
       - stepNumber: 13
         description: Did a rule refuse the move on the copy?
@@ -444,9 +427,7 @@ methods:
           a notice that the code findings the move may bring (METHOD_SOURCE_PATH_MISSING,
           UNREALIZED_METHOD) are not judged here, since no rehearsal holds the code: set each moved
           method's sourcePath on the destination implementation (code linkage, no re-lock), then
-          sdd_validate_tree judges them; and, when the rehearsal kept aliases of projects the copy
-          does not carry, one notice naming them: what this project asks of them sdd_validate_tree
-          judges and no rehearsal does; nothing was written
+          sdd_validate_tree judges them; nothing was written
         type: return
         outcome: the planned move
       - stepNumber: 19
@@ -461,10 +442,9 @@ methods:
       - stepNumber: 20
         description: >-
           Return the move's report with the rehearsal's findings: what moved and how many references
-          followed it; when methods moved, it carries the same notices the dry run does: their code
-          findings are not judged here and sdd_validate_tree judges them once each moved method's
-          sourcePath is set on the destination implementation, and the aliases of the projects whose
-          references the rehearsal did not judge
+          followed it; when methods moved, it carries the same notice the dry run does, that their
+          code findings are not judged here and sdd_validate_tree judges them once each moved
+          method's sourcePath is set on the destination implementation
         type: return
         outcome: the move's report
   - name: moveSpec
@@ -596,10 +576,7 @@ methods:
           The findings the move brings: each error and warning the copy reports after the move that
           it did not report before, matched first by its whole message and then counted by code and
           spec, so a finding named is a new one and never an older one of the same code on the same
-          spec (a message naming the copy's folder read as the project's). What the copy cannot
-          judge of a project it does not carry is set aside, and the aliases added to the notices,
-          once, as a delta's rehearsal does (updateSpecGated), the specs changed being every one the
-          move moves or rewrites
+          spec (a message naming the copy's folder read as the project's)
         type: local
       - stepNumber: 20
         description: >-
@@ -624,8 +601,7 @@ methods:
         description: >-
           Return the rehearsal's report, marked dryRun — the specs it moves and rewrites, the files
           and references, the findings the result will have (warnings only: an error refused it
-          above), the gate's notices and the one naming the projects whose references no rehearsal
-          judges; nothing was written
+          above) and the gate's notices; nothing was written
         type: return
         outcome: the planned move
       - stepNumber: 24
@@ -638,9 +614,7 @@ methods:
         targetComponent: authoring_core_adapter
         targetMethod: moveSpec
       - stepNumber: 25
-        description: >-
-          Return the move's report with the gate's notices, the rehearsal's findings and its notice
-          of the projects whose references it did not judge
+        description: Return the move's report with the gate's notices and the rehearsal's findings
         type: return
         outcome: SpecMove
   - name: writeSpec
@@ -867,11 +841,8 @@ methods:
           and spec, so a finding named is a new one and never an older one of the same code on the
           same spec (a message naming the copy's folder read as the project's) — an
           IMPLEMENTS_MISMATCH on an implementer, an abstraction left unimplemented, an entry
-          declared on a non-Portal — with findingsChecked set. What the copy cannot judge of a
-          project it does not carry is set aside, and the aliases kept for the receipt's notice, as
-          a delta's rehearsal does (updateSpecGated), the specs changed being the one written and
-          every implementation it cascades into. Reported, never refusing. A rehearsal that throws
-          names nothing and leaves findingsChecked false
+          declared on a non-Portal — with findingsChecked set. Reported, never refusing. A rehearsal
+          that throws names nothing and leaves findingsChecked false
         type: local
       - stepNumber: 27
         description: >-
@@ -914,8 +885,7 @@ methods:
       - stepNumber: 31
         description: >-
           Answer the receipt the write would give, marked dryRun — the implementation entries it
-          would cascade and the findings it would bring, checked, with the notice naming the
-          projects whose references no rehearsal judges — with nothing written
+          would cascade and the findings it would bring, checked — with nothing written
         type: return
         outcome: dry run
       - stepNumber: 32
@@ -938,12 +908,10 @@ methods:
         description: >-
           Return the write receipt: the kind, id and name written, whether a spec already held the
           id, the status written, the notices — the gate's warnings, the application's re-authoring
-          notices, the store's placement notices and, when the rehearsal kept aliases of projects
-          the copy does not carry, the one naming them, since what this project asks of them
-          sdd_validate_tree judges and no rehearsal does — the respellings applied, the entries
-          cascaded, the callers to review of a changed signature, the findings the write brings with
-          whether they were checked (a write not rehearsed says its findings were not checked,
-          naming sdd_validate_tree), and the tests to revisit
+          notices and the store's placement notices — the respellings applied, the entries cascaded,
+          the callers to review of a changed signature, the findings the write brings with whether
+          they were checked (a write not rehearsed says its findings were not checked, naming
+          sdd_validate_tree), and the tests to revisit
         type: return
         outcome: written
   - name: deleteSpec
@@ -1099,11 +1067,7 @@ methods:
           counted by code and spec, so a finding named is a new one and never an older one of the
           same code on the same spec (a message naming the copy's folder read as the project's) — an
           abstraction left with one implementer (ABSTRACTION_SINGLE_IMPLEMENTER), a caller left
-          without its callee. What the copy cannot judge of a project it does not carry is set
-          aside, and the aliases kept for a notice, as a delta's rehearsal does (updateSpecGated),
-          the specs changed being the owners that release an entry, and a bare name that a `use`
-          import now supplies being a reference the deletion brings. A rehearsal that throws names
-          nothing
+          without its callee. A rehearsal that throws names nothing
         type: local
       - stepNumber: 23
         label: plan
@@ -1115,8 +1079,8 @@ methods:
         label: dry-run
         description: >-
           Answer with the plan: every spec that would go, every reference that would be left, every
-          public name it publishes, the tests to revisit, the findings the result will have and the
-          notice naming the projects whose references no rehearsal judges — nothing removed
+          public name it publishes, the tests to revisit and the findings the result will have —
+          nothing removed
         type: return
         outcome: dry run
       - stepNumber: 25
@@ -1166,8 +1130,7 @@ methods:
           Return the deletion: the kind and id, that it was removed, every spec it took, the owns
           entries it released from their owners, the references a forced deletion left dangling, the
           public names it published, the tests to revisit (and whether tests were searched at all: a
-          project with no test roots searches none), the findings the rehearsal named and its notice
-          of the projects whose references it did not judge
+          project with no test roots searches none) and the findings the rehearsal named
         type: return
         outcome: deleted
 lint:
@@ -1216,4 +1179,4 @@ lint:
           narrative
 status: complete
 createdAt: '2026-09-18T21:13:15.300Z'
-updatedAt: '2026-12-26T13:33:36.378Z'
+updatedAt: '2026-12-22T23:09:46.668Z'

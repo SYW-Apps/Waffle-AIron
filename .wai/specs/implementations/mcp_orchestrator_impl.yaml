@@ -1221,9 +1221,8 @@ methods:
       - stepNumber: 4
         description: >-
           Answer with the deletion and its breaks: every spec removed (or, on a dry run, that would
-          be), the references left, the published names, the consumers it breaks, the tests to
-          revisit, the findings the deletion brings and its notices — the last two printed in the
-          text answer as well, as the other rehearsing tools print theirs
+          be), the references left, the published names, the consumers it breaks, and the tests to
+          revisit
         type: return
         outcome: answered
     symbol: sdd_delete_spec
@@ -1647,4 +1646,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-26T13:33:53.974Z'
+updatedAt: '2026-12-25T09:52:57.399Z'
