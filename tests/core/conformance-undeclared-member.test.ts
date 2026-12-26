@@ -32,6 +32,8 @@ interface Shop {
   callerType?: 'Orchestrator' | 'Portal';
   /** A third component whose code is planned in the store's file. */
   plannedInStoreFile?: boolean;
+  /** The class or object `record` is named to sit in (its exportedVia). */
+  via?: string;
 }
 
 const RUNTIME = { invokedBy: { kind: 'runtime', caller: 'The composition root of the shop calls it at start and on every tick.' } };
@@ -63,6 +65,7 @@ function shop(s: Shop): FixtureTree {
         id: 'download_counter_impl', contract: 'idownload_counter', sourcePath: caller,
         methods: [{
           name: 'record',
+          ...(s.via ? { exportedVia: s.via } : {}),
           narrative: [
             ...(s.steps ?? [['catalog_store', 'addDownloads']]).map(([targetComponent, targetMethod], i) => (
               { stepNumber: i + 1, type: 'call', description: 'Call it.', targetComponent, targetMethod })),
@@ -258,15 +261,6 @@ describe('code that makes the claimed call is never reported, whatever undeclare
         takes: BOTH, body: ['this.catalog.addDownloads(id); const batch = new Batch(this.store); batch.flush(id);'],
       })),
     },
-    'two helper classes writing one shape, one on the registry and one on the store': {
-      files: files(SAME_NAME, counter({
-        head: [
-          'class Live {', '  constructor(private readonly catalog: CatalogRegistry) {}', '  flush(id: string): void {', '    this.catalog.addDownloads(id);', '  }', '}',
-          'class Batch {', '  constructor(private readonly catalog: CatalogStore) {}', '  flush(id: string): void {', '    this.catalog.addDownloads(id);', '  }', '}',
-        ],
-        takes: 'private readonly live: Live, private readonly batch: Batch', body: ['this.live.flush(id);', 'this.batch.flush(id);'],
-      })),
-    },
     'one helper method calling both, on one line': {
       files: files(SAME_NAME, counter({
         head: ['class Pair {', '  constructor(private readonly live: CatalogRegistry, private readonly catalog: CatalogStore) {}', '  flush(id: string): void { this.live.addDownloads(id); this.catalog.addDownloads(id); }', '}'],
@@ -411,6 +405,135 @@ describe('the accepted limits: read as unowned code, never accused', () => {
   };
   for (const [layout, s] of Object.entries(accepted)) {
     it(layout, () => {
+      const issues = judge(s);
+      expect(issues, said(issues)).toEqual([]);
+    });
+  }
+});
+
+describe('same-named functions of one file: a call any of them makes counts, except beside a method\'s own settled body', () => {
+  /** A class whose `fn` calls addDownloads on a field of the given type: one shape, whatever the class. */
+  const holder = (name: string, fn: string, type: string): string[] =>
+    [`class ${name} {`, `  constructor(private readonly catalog: ${type}) {}`, `  ${fn}(id: string): void {`, '    this.catalog.addDownloads(id);', '  }', '}'];
+  const ON_STORE = 'CatalogStore';
+  const ON_REGISTRY = 'CatalogRegistry';
+  const WITH_BATCH = `${REGISTRY}, private readonly batch: Batch`;
+  const VIA = 'DownloadCounter';
+  const caller = (o: Parameters<typeof counter>[0], below: string[] = []): Record<string, string> =>
+    files(SAME_NAME, counter(o) + (below.length ? lines(...below) : ''));
+  /** `record` as a module function, beside whatever else the file holds. */
+  const asFunction = (call: string, beside: string[]): Record<string, string> => files(SAME_NAME, lines(
+    IMPORT_STORE, IMPORT_REGISTRY, 'declare const store: CatalogStore;', 'declare const registry: CatalogRegistry;', ...beside,
+    `export function record(id: string): void { ${call} }`,
+  ));
+
+  const LIVE = holder('Live', 'flush', ON_REGISTRY);
+  const FLUSH = holder('Batch', 'flush', ON_STORE);
+  const NAMESAKE = holder('Batch', 'record', ON_STORE);
+  const OWN = ['this.catalog.addDownloads(id);'];
+  const PUSH = ['  push(id: string): void { this.batch.record(id); }'];
+
+  const made: Record<string, Shop> = {
+    'helpers of two classes, the one on the store written first': {
+      files: caller({ head: [...FLUSH, ...LIVE], takes: 'private readonly live: Live, private readonly batch: Batch', body: ['this.live.flush(id);', 'this.batch.flush(id);'] }),
+    },
+    'the same two, the one on the store written last': {
+      files: caller({ head: [...LIVE, ...FLUSH], takes: 'private readonly live: Live, private readonly batch: Batch', body: ['this.live.flush(id);', 'this.batch.flush(id);'] }),
+    },
+    'the one on the store alone called, the other written after it': {
+      files: caller({ head: [...FLUSH, ...LIVE], takes: 'private readonly batch: Batch', body: ['this.batch.flush(id);'] }),
+    },
+    'a helper of another name in the shape of the own body': {
+      via: VIA, files: caller({ head: FLUSH, takes: WITH_BATCH, body: [...OWN, 'this.batch.flush(id);'] }),
+    },
+    'a helper class\'s method of the own body\'s name, called by it': {
+      via: VIA, files: caller({ head: NAMESAKE, takes: WITH_BATCH, body: [...OWN, 'this.batch.record(id);'] }),
+    },
+    'the same, where nothing says which body the method is': {
+      files: caller({ head: NAMESAKE, takes: WITH_BATCH, body: [...OWN, 'this.batch.record(id);'] }),
+    },
+    'the same, reached through another method of the class': {
+      via: VIA, files: caller({ head: NAMESAKE, takes: WITH_BATCH, body: [...OWN, 'this.push(id);'], members: PUSH }),
+    },
+    'the same, reached through a module function': {
+      via: VIA, files: caller({ head: [...NAMESAKE, 'declare const batch: Batch;', 'function flush(id: string): void { batch.record(id); }'], takes: REGISTRY, body: [...OWN, 'flush(id);'] }),
+    },
+    'a module function of the own body\'s name, called bare': {
+      via: VIA, files: caller({ head: ['declare const catalog: CatalogStore;', 'function record(id: string): void { catalog.addDownloads(id); }'], takes: REGISTRY, body: [...OWN, 'record(id);'] }),
+    },
+    'the method of the base class it overrides': {
+      via: VIA, files: files(SAME_NAME, lines(
+        IMPORT_STORE, IMPORT_REGISTRY,
+        'class Base {', '  constructor(protected readonly catalog: CatalogStore) {}', '  record(id: string): void { this.catalog.addDownloads(id); }', '}',
+        'export class DownloadCounter extends Base {', '  constructor(store: CatalogStore, private readonly live: CatalogRegistry) { super(store); }',
+        '  override record(id: string): void {', '    this.live.addDownloads(id);', '    super.record(id);', '  }', '}',
+      )),
+    },
+    'the own body itself, another class\'s method of its name on the registry': {
+      via: VIA, files: caller({ head: holder('Preview', 'record', ON_REGISTRY), takes: 'private readonly catalog: CatalogStore', body: OWN }),
+    },
+    'a module function itself, a class\'s method of its name on the registry': {
+      files: asFunction('store.addDownloads(id);', holder('Preview', 'record', ON_REGISTRY)),
+    },
+  };
+  for (const [layout, s] of Object.entries(made)) {
+    it(`silent: ${layout}`, () => {
+      const issues = judge(s);
+      expect(issues, said(issues)).toEqual([]);
+    });
+  }
+
+  it('unjudged, never accused: one of two same-named helpers calls through a receiver typed any', () => {
+    const issues = judge({ files: caller({ head: [...holder('Batch', 'flush', 'any'), ...LIVE], takes: 'private readonly live: Live, private readonly batch: Batch', body: ['this.live.flush(id);', 'this.batch.flush(id);'] }) });
+    expect(issues.map((i) => i.code), said(issues)).toEqual(['CALL_ORIGIN_UNRESOLVED']);
+  });
+
+  const missed: Record<string, Shop> = {
+    'the own body, a class above whose method of its name makes the call and is never called': {
+      via: VIA, files: caller({ head: NAMESAKE, takes: REGISTRY, body: OWN }),
+    },
+    'the own body, such a class below': {
+      via: VIA, files: caller({ takes: REGISTRY, body: OWN }, NAMESAKE),
+    },
+    'the own body and the namesake it calls, both on the registry': {
+      via: VIA, files: caller({ head: holder('Batch', 'record', ON_REGISTRY), takes: WITH_BATCH, body: [...OWN, 'this.batch.record(id);'] }),
+    },
+    'a module function, a class whose method of its name makes the call and is never called': {
+      files: asFunction('registry.addDownloads(id);', holder('Preview', 'record', ON_STORE)),
+    },
+    'two same-named helpers, both on the registry': {
+      files: caller({ head: [...holder('Batch', 'flush', ON_REGISTRY), ...LIVE], takes: 'private readonly live: Live, private readonly batch: Batch', body: ['this.live.flush(id);', 'this.batch.flush(id);'] }),
+    },
+  };
+  for (const [layout, s] of Object.entries(missed)) {
+    it(`reported: ${layout}`, () => {
+      const issues = judge(s);
+      expect(issues.map((i) => i.code), said(issues)).toEqual(['CALL_STEP_UNREALIZED']);
+      expect(issues[0].message).toContain('`CatalogRegistry.addDownloads` of catalog_registry');
+    });
+  }
+
+  // What reading by name hides, in either order of the two classes.
+  const RECURSE = [...OWN, "if (id !== '') this.record('');"];
+  const hidden: Record<string, Shop> = {
+    'the called helper is on the registry, its namesake on the store never called (written first)': {
+      files: caller({ head: [...FLUSH, ...LIVE], takes: 'private readonly live: Live', body: ['this.live.flush(id);'] }),
+    },
+    'the same (written last)': {
+      files: caller({ head: [...LIVE, ...FLUSH], takes: 'private readonly live: Live', body: ['this.live.flush(id);'] }),
+    },
+    'the own body is on the registry, and nothing says which of two bodies the method is': {
+      files: caller({ head: NAMESAKE, takes: REGISTRY, body: OWN }),
+    },
+    'the own body calls itself, which is read by name as its namesake above is': {
+      via: VIA, files: caller({ head: NAMESAKE, takes: REGISTRY, body: RECURSE }),
+    },
+    'the own body calls itself, the namesake below': {
+      via: VIA, files: caller({ takes: REGISTRY, body: RECURSE }, NAMESAKE),
+    },
+  };
+  for (const [layout, s] of Object.entries(hidden)) {
+    it(`an accepted limit: ${layout}`, () => {
       const issues = judge(s);
       expect(issues, said(issues)).toEqual([]);
     });

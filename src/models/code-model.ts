@@ -184,8 +184,10 @@ export interface CallSiteFact {
    * The 1-based line the invoked name starts on: the property name of a member
    * call, so each call of a chain written over several lines has its own line,
    * and the identifier of a bare one. Of a shape written more than once in one
-   * body, the line of its first writing. Recorded at exact grade; the pattern
-   * and generic grades leave it out rather than guess.
+   * body, the line of its first writing; where the same-named bodies of one
+   * file are read as one (a helper read by its name), the line in the last of
+   * them that writes it. Recorded at exact grade; the pattern and generic
+   * grades leave it out rather than guess.
    */
   line?: number;
   /**
