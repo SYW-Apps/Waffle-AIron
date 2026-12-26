@@ -164,7 +164,9 @@ methods:
       publish ONLY the project's own .wai/ pathspec there, so a member's lock reaches the remote
       without sweeping its parent's or siblings' trees (its stage store lives outside the tree and
       is never published). The owed build inputs are refreshed first (refreshInputs), exactly as the
-      local lock does, and never block the approval. The approval identity is CAPTURED before
+      local lock does, and never block the approval, a pin that changes an effect a contract
+      inherits from its producer's method aside (interface_spec.designView): it moves the identity,
+      so a lock made for the earlier one is refused. The approval identity is CAPTURED before
       validation and confirmed unchanged before the record is written (refused otherwise, no record
       written); when `expected` is given the captured identity must equal it, so a lock never
       certifies a design other than the one approved; the lock gates on the design half of the
@@ -198,4 +200,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-11-20T00:38:27.764Z'
-updatedAt: '2026-12-26T18:32:10.206Z'
+updatedAt: '2026-12-26T18:57:57.982Z'

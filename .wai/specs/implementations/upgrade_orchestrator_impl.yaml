@@ -146,8 +146,8 @@ methods:
       - stepNumber: 16
         description: >-
           Run its plan with the root's copy bound, handing over that root's own live path, never the
-          family top's; a tree it refuses (wairon 5 forms, or a configuration wairon 7 cannot read)
-          ends the region
+          family top's; a tree it refuses (wairon 5 forms, a configuration wairon 7 cannot read, or
+          packs whose load failed as a whole) ends the region
         type: call
         targetComponent: v6_to_v7_tree_step
         targetMethod: plan
@@ -358,4 +358,4 @@ lint:
           the answer at 31
 status: draft
 createdAt: '2026-10-18T14:14:37.637Z'
-updatedAt: '2026-12-26T16:50:25.384Z'
+updatedAt: '2026-12-26T18:58:12.655Z'

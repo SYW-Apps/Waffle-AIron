@@ -80,8 +80,11 @@ methods:
   - name: loadSpec
     description: >-
       One stored spec of the named kind, or null — the spec a restatement is applied to, the parent
-      it cannot be written without, or the spec a delete is about to remove. Forwarded to the core
-      portal.
+      it cannot be written without, the spec a delete is about to remove, or the contract a write
+      left, read back. It is the spec as the loader reads it: a contract's method that takes its
+      signature from a source carries what the source gives it, its effect in force included,
+      wherever the source is (this project, a member, an external read live or from its pin).
+      Forwarded to the core portal.
     signature: >-
       loadSpec(kind: WritableSpecKind, id: string): (SystemSpec | SubsystemSpec | ComponentSpec |
       InterfaceSpec | ImplementationSpec | TypeSpec)?
@@ -255,4 +258,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-09-18T21:41:49.125Z'
-updatedAt: '2026-12-26T16:07:23.825Z'
+updatedAt: '2026-12-26T18:57:47.798Z'

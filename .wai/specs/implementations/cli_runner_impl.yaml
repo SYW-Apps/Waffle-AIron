@@ -1219,10 +1219,14 @@ methods:
         label: capture
         description: >-
           CAPTURE the approval identity (own design and policy) before anything is judged or
-          written: the identity the record will certify (the build inputs are no part of it, so
-          refreshing them below never moves it). The lock adapter re-confirms it immediately before
-          writing, so a lock never certifies a design that moved while it ran (the validation and
-          the confirmation prompt included)
+          written: the identity the record will certify. The build inputs are no part of it, so
+          refreshing them below never moves it, with one exception: pinning a producer whose
+          method's effect a contract inherits (interface_spec.designView) moves it when that effect
+          differs from the one in force until then. The lock adapter re-confirms the identity
+          immediately before writing, so a lock never certifies a design that moved while it ran
+          (the validation, the confirmation prompt and that exception included): it then refuses,
+          what the refresh pinned stays recorded, and a second run captures the identity as it now
+          stands
         type: call
         targetComponent: cli_validator_adapter
         targetMethod: computeApprovalId
@@ -1256,9 +1260,10 @@ methods:
           the inputs being recorded: pin each external never pinned or used beyond its pin, from its
           producer's approved state, and record the selected packs as they resolve. An up-to-date
           pin is never advanced, and a refused pin does not stop the lock: inputs are never part of
-          the approval. What it writes (.wai/inputs.lock.yaml and its snapshots) is a resolution
-          result, as a build's lockfile is, and stays written whatever the lock then decides: a
-          refused or cancelled lock says so, naming it
+          the approval, an effect a contract inherits from a producer's method aside (the exception
+          the capture above names). What it writes (.wai/inputs.lock.yaml and its snapshots) is a
+          resolution result, as a build's lockfile is, and stays written whatever the lock then
+          decides: a refused or cancelled lock says so, naming it
         type: call
         targetComponent: cli_lock_adapter
         targetMethod: refreshInputs
@@ -5783,4 +5788,4 @@ lint:
           generated files, skills, lock, packs, baselines, plugins, MCP)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-26T18:10:21.493Z'
+updatedAt: '2026-12-26T18:57:50.920Z'

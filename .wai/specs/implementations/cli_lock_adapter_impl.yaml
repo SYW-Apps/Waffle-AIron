@@ -432,7 +432,10 @@ methods:
           that moved by name from the own entry's partsMoved (the rule tuning, `composition`, the
           network declaration after `wairon network declare`, the pack selections); and the remedy:
           re-run the lock and commit the updated record. Never a pin, a member or the wairon
-          release: none of them is part of the approval
+          release: none of them is part of the approval, an effect a contract inherits from another
+          project's method aside (interface_spec.designView): a changed one, at a re-pin or read
+          live, moves the design part while no own spec file moved, and is named as the design
+          itself
         type: return
         outcome: stale
       - stepNumber: 23
@@ -827,4 +830,4 @@ lint:
           src/commands/upgrade.ts:13 and used at upgrade.ts:234, plus lock.ts:193/247/289/302.
 status: complete
 createdAt: '2026-07-24T18:05:34.695Z'
-updatedAt: '2026-12-26T18:31:59.327Z'
+updatedAt: '2026-12-26T18:58:01.763Z'

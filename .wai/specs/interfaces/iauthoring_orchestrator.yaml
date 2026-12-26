@@ -13,6 +13,19 @@ description: >-
   false error, dry and real; the same write made from the project that holds the part is judged
   right. Each of these runs is marked a rehearsal (validation_options.rehearsal), so its result is
   remembered nowhere once the copy is discarded.
+
+
+  One rule names the effects a write of a contract moves, in updateSpecGated and writeSpec alike, a
+  dry run and a real write alike. The answer compares, for every method the contract held before the
+  write and still holds, the effect in force before it with the one after it, both as the loader
+  resolves them, and names in a notice each one that differs while the write gives that method no
+  `effect`: the method, the effect before, the effect after, and that stating `effect` keeps it.
+  Where no effect is in force it says so in words, never as `none`, which is an effect. So a method
+  left without a source, on a signature type, on another source, on one that does not resolve or on
+  one in another project, and an effect the write unsets, are all this one comparison. The contract
+  after the write is read back where the write was made: from the rehearsal copy in a dry run, from
+  the tree in a real write. A dry run whose rehearsal failed says that the effects were not
+  compared.
 component: authoring_orchestrator
 methods:
   - name: updateSpecGated
@@ -128,11 +141,7 @@ methods:
     params:
       - name: restatement
         type: SpecRestatement
-        description: >-
-          The spec as stated, with the fields its caller's input can express. One that takes a
-          contract method off the source its effect came from and states no effect keeps that
-          effect, named in the receipt's notices (method_signature.effect); it has no way to unset
-          one, which is an update's to do
+        description: The spec as stated, with the fields its caller's input can express
   - name: deleteSpec
     description: >-
       Delete one spec of the named kind together with everything it contains, and report what went.
@@ -236,4 +245,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-09-18T21:12:15.156Z'
-updatedAt: '2026-12-26T18:31:18.601Z'
+updatedAt: '2026-12-26T18:57:08.761Z'

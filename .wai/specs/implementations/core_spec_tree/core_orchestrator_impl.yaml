@@ -1653,11 +1653,7 @@ methods:
           Finish what the merge alone cannot say. Resolve the narratives' symbolic label references
           against the merged numbering, a label supplied by the delta replacing the stored number it
           twins; an unresolved reference aborts the whole update, because a dropped reference would
-          silently become a dangling numeric jump. And settle the effect of a contract method the
-          delta takes off the source it came from by the one rule (method_signature.effect), its new
-          source, if any, read from the tree: an effect kept becomes the method's own stated one, so
-          the comparison below names it as added, and one the delta unsets is named there as
-          removed, never as a path the write did not act on
+          silently become a dangling numeric jump
         type: local
       - stepNumber: 16
         description: >-
@@ -5380,4 +5376,4 @@ lint:
         - 27 steps counted 2026-12-22 after the type read joined the casing voters (step 7)
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-26T18:31:14.068Z'
+updatedAt: '2026-12-26T18:57:02.161Z'
