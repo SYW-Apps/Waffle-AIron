@@ -1120,18 +1120,12 @@ function owedBy(record: LockRecord): string | undefined {
   return undefined;
 }
 
-/** The names of the packs a configuration selects: each `extensions.packs` entry's name, or a path reference's file stem. */
-function selectedPackNames(config: ProjectConfig | null): string[] {
-  return [...new Set((config?.extensions?.packs ?? []).map((entry) =>
-    (typeof entry === 'string' ? entry.split(/[\\/]/).pop()!.replace(/\.(ya?ml|cjs|js)$/i, '') : entry.name)))];
-}
-
 /**
  * ifamily_validator.inputs — with one project's root bound: what its build
  * inputs owe beside its approval, from its own committed files, so the answer
  * is location-independent. A hosted or git external (or referenced member) the
  * inputs lock holds no entry for is `unpinned`; a use of a pinned one its pin
- * does not record is `unrecorded`; a selected pack that cannot load, has no
+ * does not record is `unrecorded`; a configured pack entry that loaded no pack, or whose pack has no
  * entry in the inputs lock, or whose doctrine digest differs from the recorded
  * one is `pack`; and, under composition.requireApprovedMembers, each direct
  * member project whose state is not approved is `member`. A path external is
@@ -1152,23 +1146,22 @@ export function projectInputs(members: ProjectApproval[]): InputDebt[] {
       sentence: `external "${alias}" is used beyond its pin: ${uses.join(', ')} — re-pin it with \`wairon externals pin ${alias}\``,
     });
   }
-  // Steps 3-6: the project's configuration, and the packs its selections name as loaded.
+  // Steps 3-6: the project's configuration, and the pack each of its entries loaded.
   const config = configOrNull();
-  const selected = selectedPackNames(config);
-  if (selected.length > 0) {
-    let loaded: LoadedExtensions | null = null;
-    try {
-      loaded = loadProjectExtensions();
-    } catch { /* every selection then reads as one that cannot load */ }
-    const digests = loaded ? packContents(loaded) : {};
+  if ((config?.extensions?.packs ?? []).length > 0) {
+    const loaded = loadProjectExtensions();
+    const digests = packContents(loaded);
     const recorded = lockedPacks();
-    for (const name of selected) {
-      const digest = ownGet(digests, name);
+    // One debt per pack name, however many entries give the pack.
+    const judged = new Set<string>();
+    for (const { entry: written, pack, failure } of loaded.entries) {
+      // The loaded pack's own name; an entry that loaded none is named as written.
+      const name = pack?.name ?? (typeof written === 'string' ? written : written.name);
+      if (judged.has(name)) continue;
+      judged.add(name);
+      const digest = pack ? ownGet(digests, name) : undefined;
       if (digest === undefined) {
-        const why = loaded
-          ? [...(loaded.selectionFailures ?? []).filter((f) => f.name === name && f.severity === 'error').map((f) => f.message), ...loaded.errors.filter((e) => e.includes(name))]
-          : [];
-        debts.push({ kind: 'pack', subject: name, sentence: `pack "${name}" cannot load: ${why.length > 0 ? why.join('; ') : 'it did not resolve'}` });
+        debts.push({ kind: 'pack', subject: name, sentence: `pack "${name}" cannot load: ${failure ?? 'it did not resolve'}` });
         continue;
       }
       const entry = ownGet(recorded, name);
@@ -1515,7 +1508,7 @@ export function checkPolicies(family: ProjectFamily): ValidationIssue[] {
   return out;
 }
 
-/** The member's entry for a required pack: a selection of that name, else a legacy path reference whose committed manifest carries it. */
+/** The member's entry for a required pack: the one that loaded the pack of that name, else a selection by that name that loaded none. */
 interface AdoptedEntry {
   entry: PackSelection | string;
   /** The committed version: the selection's pin, or the legacy manifest's declared version. */
@@ -1525,15 +1518,17 @@ interface AdoptedEntry {
 }
 
 /** Step 4 of adoption: the member's entry for the pack, read from its committed configuration and manifests. */
-function entryFor(config: ProjectConfig, loaded: LoadedExtensions, pack: string): AdoptedEntry | null {
-  const entries = config.extensions?.packs ?? [];
-  const selection = entries.find((e): e is PackSelection => typeof e !== 'string' && e.name === pack);
-  if (selection) return { entry: selection, ...(selection.version ? { version: selection.version } : {}), label: selection.version ? `${selection.name}@${selection.version}` : selection.name };
-  for (const ref of entries.filter((e): e is string => typeof e === 'string')) {
-    const committed = loaded.packs.find((p) => p.scope === 'project' && p.ref === ref && p.name === pack);
-    if (committed) return { entry: ref, ...(committed.version ? { version: committed.version } : {}), label: `${ref} (${committed.name}${committed.version ? `@${committed.version}` : ', unversioned'})` };
+function entryFor(loaded: LoadedExtensions, pack: string): AdoptedEntry | null {
+  // The later of two entries that give one pack, which the loader's merge lets win.
+  const gave = [...loaded.entries].reverse().find((e) => e.pack?.name === pack)
+    ?? loaded.entries.find((e) => !e.pack && typeof e.entry !== 'string' && e.entry.name === pack);
+  if (!gave) return null;
+  const { entry, pack: committed } = gave;
+  if (typeof entry !== 'string') {
+    // A selection's committed version is its pin, never the version that loaded.
+    return { entry, ...(entry.version ? { version: entry.version } : {}), label: entry.version ? `${entry.name}@${entry.version}` : entry.name };
   }
-  return null;
+  return { entry, ...(committed?.version ? { version: committed.version } : {}), label: `${entry} (${pack}${committed?.version ? `@${committed.version}` : ', unversioned'})` };
 }
 
 /**
@@ -1548,7 +1543,7 @@ export function judgeAdoption(requiring: string, member: string, requirements: P
   // Step 1: the member's own configuration.
   const config = configOrNull();
   if (!config) return [];
-  // Step 2: its packs, for the committed manifests its legacy references name.
+  // Step 2: its packs, for which pack each of its entries gives.
   const loaded = loadProjectExtensions();
   const out: ValidationIssue[] = [];
   const who = `The member ${named(member)}`;
@@ -1556,7 +1551,7 @@ export function judgeAdoption(requiring: string, member: string, requirements: P
   for (const requirement of requirements) {
     const wanted = `${requirementText(requirement)}, required by ${requiredBy(requiring)}`;
     // Step 4: the member's entry for the pack.
-    const adopted = entryFor(config, loaded, requirement.pack);
+    const adopted = entryFor(loaded, requirement.pack);
     // Steps 5-7: not selected at all.
     if (!adopted) {
       out.push(policyIssue('POLICY_NOT_ADOPTED', `${who} does not select the pack ${wanted}. Select it in the member's own configuration (\`wairon pack use ${requirement.pack}@<version> --pin\` at its root).`, member));

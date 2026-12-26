@@ -1383,14 +1383,12 @@ function packSelectionsOf(config: NonNullable<ReturnType<typeof loadProjectConfi
  * recorded pack). Writes nothing.
  */
 export function resolvedPacks(): Record<string, LockedPack> {
-  // Step 1: the project's own pack selections.
-  const config = loadProjectConfig();
-  const selected = (config?.extensions?.packs ?? []).map((entry) => (typeof entry === 'object' ? entry : undefined));
-  // Step 2: the packs those selections name, as loaded.
+  // Steps 1-2: the packs as loaded, each configured entry with the pack it gave.
   const extensions = loadProjectExtensions();
   // Step 3: each loaded pack's doctrine digest.
   const digests = packContents(extensions);
-  // Step 4: one LockedPack per selection that loaded.
+  // Step 4: one LockedPack per pack that loaded, by the pack's own name; a
+  // later entry that gives the same pack stands for it.
   const out: Record<string, LockedPack> = {};
   const root = getProjectRoot();
   for (const pack of extensions.packs) {
@@ -1398,7 +1396,9 @@ export function resolvedPacks(): Record<string, LockedPack> {
     if (pack.scope === 'builtin') continue;
     const digest = digests[pack.name];
     if (digest === undefined) continue;
-    const selection = selected.find((s) => s?.name === pack.name);
+    // Read against the entry the loader recorded the pack for, never a selection of the pack's name.
+    const entry = extensions.entries.find((e) => e.pack === pack)?.entry;
+    const selection = typeof entry === 'object' ? entry : undefined;
     // The bundled path relative to the project root: the record is committed,
     // and an absolute path (or one inside an upgrade's rehearsal copy) would
     // differ per checkout. A bundle ref is absolute, a path ref as written.
