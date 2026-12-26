@@ -16,7 +16,10 @@ fields:
     optional: false
   - name: label
     type: string
-    description: 'How a changelog names the baseline: the last approval with its commit, or the ref asked for.'
+    description: >-
+      How a changelog names the baseline: the last approval with its commit, the upgrade of the last
+      approval with its commit when the lock record there carries `upgraded` (no approval was made
+      at that commit), or the ref asked for.
     optional: false
   - name: committedAt
     type: datetime
@@ -27,4 +30,4 @@ fields:
 methods: []
 sourcePath: src/core/external-producers.ts
 createdAt: '2026-10-07T10:52:48.831Z'
-updatedAt: '2026-11-20T00:07:15.705Z'
+updatedAt: '2026-12-26T12:14:12.646Z'

@@ -91,9 +91,12 @@ methods:
     description: >-
       The bound project's tree as it stood at a revision, materialized read-only in the fetch cache:
       the named ref (a branch, tag or commit), else the commit that last recorded its approval (the
-      last commit to change .wai/lock.json). Throws naming why when the project is in no git work
-      tree, the ref names no commit, or no approval was ever committed. No network: the repository
-      is the local one.
+      last commit to change .wai/lock.json). After `wairon upgrade`, and until the next lock, that
+      commit is the upgrade's and the baseline is the upgraded tree: this major cannot read an older
+      major's tree as a baseline, so what changed between the approval and the upgrade is not
+      compared. The label then names the upgrade of the last approval, never the approval. Throws
+      naming why when the project is in no git work tree, the ref names no commit, or no approval
+      was ever committed. No network: the repository is the local one.
     signature: 'approvedRevision(against?: string): approved_revision'
     returns: approved_revision
     params:
@@ -111,9 +114,11 @@ methods:
       `externals`) is not a member: it is read live as a node of the scan and judged for validity
       only, so it never appears here and never has a revision. The bound project's lock records no
       member, so the member's own `.wai/lock.json` history is the only source. With `asOf`, the
-      member's last approval committed at or before that moment. A member in no git work tree, or
-      whose approval no commit holds, comes back with no revision. Never on a hosted request
-      (answers none). No network.
+      member's last approval committed at or before that moment. As for approvedRevision, after an
+      upgrade of the member and until its next lock the commit found is the upgrade's: the revision
+      is the upgraded tree, since this major cannot read an older major's as a baseline, and its
+      label says so. A member in no git work tree, or whose approval no commit holds, comes back
+      with no revision. Never on a hosted request (answers none). No network.
     signature: 'memberRevisions(asOf?: datetime): list<member_revision>'
     returns: list<member_revision>
     params:
@@ -231,4 +236,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-09-26T17:43:52.033Z'
-updatedAt: '2026-12-19T21:55:14.156Z'
+updatedAt: '2026-12-26T12:14:08.394Z'

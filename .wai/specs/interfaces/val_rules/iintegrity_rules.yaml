@@ -743,12 +743,15 @@ methods:
       (no structured params) has no params to compare: its params are left uncompared and reported
       as a notice (IMPLEMENTS_PARAMS_UNCOMPARED) that names the prose-only side and suggests
       sdd_derive_params, while its returns are still compared and a returns mismatch is still
-      IMPLEMENTS_MISMATCH. The deadline policy is part of the shape: an implementer's method whose
-      deadline policy differs from its abstraction's (an absent deadline read as none, on either
-      side) is IMPLEMENTS_MISMATCH, naming both policies; the limit is not compared, and an
-      implementer that takes its signature from the abstraction with signatureFrom still states its
-      own deadline, since signatureFrom never carries one. A method's scopes are part of the shape
-      too: an implementer restating a method must carry the same scopes as its abstraction's
+      IMPLEMENTS_MISMATCH. A method whose signature source, on either side, signature-sources leaves
+      unjudged (it reaches a project this run could not read) has neither params nor returns here:
+      neither is compared and nothing is reported for them, while its deadline policy and scopes,
+      which no source carries, still are. The deadline policy is part of the shape: an implementer's
+      method whose deadline policy differs from its abstraction's (an absent deadline read as none,
+      on either side) is IMPLEMENTS_MISMATCH, naming both policies; the limit is not compared, and
+      an implementer that takes its signature from the abstraction with signatureFrom still states
+      its own deadline, since signatureFrom never carries one. A method's scopes are part of the
+      shape too: an implementer restating a method must carry the same scopes as its abstraction's
       (compared as sets of names, order and repeats ignored, an absent list read as empty on either
       side; an extension point's read from its pinned or live contract entry), else
       IMPLEMENTS_MISMATCH naming the scopes each side states — so an abstract Portal's verb scopes
@@ -1287,4 +1290,4 @@ methods:
           holds, or one of its enum's values
 status: complete
 createdAt: '2026-09-14T06:05:51.190Z'
-updatedAt: '2026-12-26T11:40:36.502Z'
+updatedAt: '2026-12-26T12:16:11.085Z'

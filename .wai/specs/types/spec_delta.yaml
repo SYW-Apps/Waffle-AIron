@@ -7,7 +7,8 @@ description: >-
   also deletes) on a narrative step or an identified array element; `unset`, the fields to remove
   from the element it sits in, honoured at every level — at the top level and on a method it also
   names a leftover key, one the stored file holds and the schema does not know, which the write then
-  removes and reports as a change; `captureJumps` on an inserted step, which takes over the jumps
+  removes and reports as a change (deeper, on a step, a param or an endpoint, an `unset` of such a
+  key is named as not acted on); `captureJumps` on an inserted step, which takes over the jumps
   aimed at its number; and the `*Label` twin of every jump field (`onFalseLabel`, `toLabel`, …),
   resolved against step labels after the merge, where a label REPLACES the stored number it twins
   rather than contradicting it. `[]` clears the array it names. A TOP-LEVEL key that is neither a
@@ -45,4 +46,4 @@ lint:
           src/core/specs.ts:9737-9740 `export function updateSpec(kind: WritableSpecKind, id:
           string, delta: Record<string, any>, ...)`: the delta is an open Record, no named shape.
 createdAt: '2026-09-18T21:41:16.851Z'
-updatedAt: '2026-12-26T11:41:20.565Z'
+updatedAt: '2026-12-26T12:15:11.799Z'

@@ -1581,34 +1581,41 @@ methods:
           or a class realizing the port the call was typed by), or a (file, name) in
           targetForwards(target), since the checker resolves past a re-export to the module that
           wrote the function — whatever the receiver's spelling: a type-only or `export *` barrel, a
-          port declared in a shared module, a dependency bag typed inline. A landing every path to
-          which passes an undeclared member of another component's class (step 2) does not realize
-          it: the function called that other component, and what the member goes on to call is that
-          component's call, not this claim's. And a call landing in one of the target's own files
-          realizes it: continue with the next claim
+          port declared in a shared module, a dependency bag typed inline. Two landings do not
+          count, since the function called another component there. One is a landing every path to
+          which passes an undeclared member of another component's class (step 2): what that member
+          goes on to call is that component's call, not this claim's. The other is a landing on such
+          a member itself, where the classes of both components share one of target.files (the
+          calling file aside) and the member carries a name in target.accepted, so the file and the
+          name match and only the class tells the two apart: its class holds every modelled method
+          another component has a body for in that file, that component's contract does not declare
+          the member, and the file holds a body under a name in target.accepted outside that class,
+          in no class that does the same. Where the names do not settle it, the landing counts. With
+          a landing that does not count and none that does, the claim is unrealized before the shape
+          tier is asked, which reads a file and never a class. Otherwise a call landing in one of
+          the target's own files realizes it: continue with the next claim
         type: branch
         condition: >-
           the claim is unrealized: target.files is empty and matching is empty, or target.files is
-          non-empty, no call of forwardReach lands on the target except through an undeclared member
-          of another component's class, and reached meets none of target.files
+          non-empty, no landing of forwardReach on the target counts, and either one that does not
+          count is among them or reached meets none of target.files
         onFalseStep: 8
       - stepNumber: 14
         label: appendMissed
         description: >-
           Append to missed: the claim's stepNumber when it has one, its target (component.method),
-          the accepted names and the miss — first of all, when forwardReach lands on the target but
-          only through an undeclared member of another component's class (step 2), that member with
-          its component: the checker followed the call, so it is never unresolved and never planned;
-          otherwise absent when matching is empty, unresolved when landed is empty, carrying the
-          distinct SHAPES the matching sites were written in, which is what an unresolved answer is
-          about, else elsewhere carrying the files it did land in. A claim the type checker did not
-          land on its target keeps this answer: the checker's landing on a declaration says what a
-          receiver is TYPED as (a type literal, an interface no class realizes), never where the
-          call went instead, so it accuses nothing. An unresolved miss whose target component has no
-          code yet — code.holdsAny over every file its implementations name is false, the normal
-          state after the first component of a service is implemented from its brief through a port
-          to a collaborator still planned — is appended to plannedClaims instead: planned, not
-          unresolved
+          the accepted names and the miss — first of all, when step 13 found only landings that do
+          not count, the undeclared member the call passed or landed on, with its component: the
+          checker followed the call, so it is never unresolved and never planned; otherwise absent
+          when matching is empty, unresolved when landed is empty, carrying the distinct SHAPES the
+          matching sites were written in, which is what an unresolved answer is about, else
+          elsewhere carrying the files it did land in. A claim the type checker did not land on its
+          target keeps this answer: the checker's landing on a declaration says what a receiver is
+          TYPED as (a type literal, an interface no class realizes), never where the call went
+          instead, so it accuses nothing. An unresolved miss whose target component has no code yet
+          — code.holdsAny over every file its implementations name is false, the normal state after
+          the first component of a service is implemented from its brief through a port to a
+          collaborator still planned — is appended to plannedClaims instead: planned, not unresolved
         type: local
       - stepNumber: 15
         label: unrealizedReport
@@ -1616,14 +1623,14 @@ methods:
           When missed holds an entry whose miss is NOT unresolved, report CALL_STEP_UNREALIZED
           (warning; spec impl.id; draft context the entry's draftContext), one finding per method
           listing each such claim with its target, the names looked for and the files it landed in
-          instead — or, for a claim reached only through an undeclared member of another component's
-          class, the member the code calls instead, saying that its component's contract does not
-          declare it (`CatalogRegistry.addDownloads` of catalog_registry, whose contract does not
-          declare it) — plus the function fnSymbol and file: callees are closed over the named
-          helpers the function calls and resolved through this file's import bindings, order and
-          arguments unchecked. A claim reads as "step 3" or as "declared call" and is carried as a
-          unit the same way — stepNumber:target for a step, target alone for a declaration, which is
-          the `calls` entry verbatim. Only what RESOLVED may accuse, so an unresolved miss is never
+          instead — or, for a claim whose only landings do not count (step 13), the member the code
+          calls instead, saying that its component's contract does not declare it
+          (`CatalogRegistry.addDownloads` of catalog_registry, whose contract does not declare it) —
+          plus the function fnSymbol and file: callees are closed over the named helpers the
+          function calls and resolved through this file's import bindings, order and arguments
+          unchecked. A claim reads as "step 3" or as "declared call" and is carried as a unit the
+          same way — stepNumber:target for a step, target alone for a declaration, which is the
+          `calls` entry verbatim. Only what RESOLVED may accuse, so an unresolved miss is never
           counted here
         type: local
       - stepNumber: 16
@@ -3242,4 +3249,4 @@ lint:
           RuleContext, so released with it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-26T11:36:59.203Z'
+updatedAt: '2026-12-26T12:16:46.284Z'

@@ -1680,12 +1680,14 @@ methods:
           through the schema, so they would otherwise be lost without a word. One of those keys the
           delta itself names in an `unset`, at the top level or on a method, is what the author
           asked for instead: report it as a change, removed, with the value the file held, and leave
-          it out of strippedKeys; an `unset` of a key neither the file nor the schema has is still
-          named as not acted on. A list whose elements stayed the same but changed place is reported
-          as reordered, before and after naming both orders; a list of plain values (a requirement
-          written as text or as its description alike) is compared value by value, so a mixed edit
-          reads as the values added and removed, never as the whole list set; and an unset that puts
-          a defaulted list back at its default counts as the removal it is
+          it out of strippedKeys. An `unset` of a key neither the file nor the schema has is still
+          named as not acted on, and so is one of such a key deeper than a method (on a step, a
+          param or an endpoint), which stays in strippedKeys. A list whose elements stayed the same
+          but changed place is reported as reordered, before and after naming both orders; a list of
+          plain values (a requirement written as text or as its description alike) is compared value
+          by value, so a mixed edit reads as the values added and removed, never as the whole list
+          set; and an unset that puts a defaulted list back at its default counts as the removal it
+          is
         type: local
       - stepNumber: 17
         description: >-
@@ -1701,12 +1703,13 @@ methods:
         type: local
       - stepNumber: 18
         description: >-
-          Decide whether there is anything to write. A key only the file holds that an `unset`
-          removes is enough: writing the spec through its schema is what takes it out of the file
+          Decide whether there is anything to write. A key only the file holds that an `unset` at
+          the top level or on a method removes is enough: writing the spec through its schema is
+          what takes it out of the file
         type: branch
         condition: >-
-          the merged spec matches what is stored, and no `unset` names a key only the stored file
-          holds
+          the merged spec matches what is stored, and no `unset` at the top level or on a method
+          names a key only the stored file holds
         onFalseStep: 20
       - stepNumber: 19
         description: >-
@@ -5316,4 +5319,4 @@ lint:
         - 27 steps counted 2026-12-22 after the type read joined the casing voters (step 7)
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-26T11:41:03.637Z'
+updatedAt: '2026-12-26T12:15:07.786Z'

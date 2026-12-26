@@ -612,20 +612,24 @@ methods:
       merged numbering, a label in the delta replacing the stored number it twins. An `unset` also
       removes a leftover key: one the stored FILE holds and the level's schema does not know (an
       implementation's retired `detail`), at the top level or on a method. It is answered as a
-      change and is enough on its own to make the write; it moves no approval, since the approved
-      digest reads only the keys the schema knows. An `unset` of a key neither the file nor the
-      schema has is named as not acted on. Names every path the delta carried that the write did not
-      act on — one the level's schema drops at a depth the permissive delta cannot refuse, or one
-      whose value the stored spec already held; a prose signature written on a method that has
-      params is named as derived instead — the signature text is derived from params and returns, so
-      the note shows the derived text and says to change those, never that the schema does not keep
-      the value. A respelling that drops an integer or float width (u32 → int) is reported as such
-      beside it: the width belongs in the position's description. Compares the result with what is
-      stored and writes NOTHING when they match. A dry run runs the whole write, the caller's
-      judgement and the staging through the writer schema and write reach included, so it is refused
-      exactly when the write would be, and answers with the report it would have produced without
-      persisting it. The caller's hooks, when given, judge the merged spec at the last point before
-      anything reaches disk.
+      change and is enough on its own to make the write. On an implementation, a type, a component,
+      a subsystem or a contract it moves no approval, since their approved digest reads only the
+      keys the schema knows; on the L0 and on a group the digest covers the stored file as it
+      stands, so removing a key there re-opens the approval. An `unset` of a key neither the file
+      nor the schema has is named as not acted on, and so is one of a leftover key deeper than a
+      method (on a step, a param or an endpoint): it makes no write, and a write the rest of the
+      delta makes drops that key and names it in strippedKeys like any other. Names every path the
+      delta carried that the write did not act on — one the level's schema drops at a depth the
+      permissive delta cannot refuse, or one whose value the stored spec already held; a prose
+      signature written on a method that has params is named as derived instead — the signature text
+      is derived from params and returns, so the note shows the derived text and says to change
+      those, never that the schema does not keep the value. A respelling that drops an integer or
+      float width (u32 → int) is reported as such beside it: the width belongs in the position's
+      description. Compares the result with what is stored and writes NOTHING when they match. A dry
+      run runs the whole write, the caller's judgement and the staging through the writer schema and
+      write reach included, so it is refused exactly when the write would be, and answers with the
+      report it would have produced without persisting it. The caller's hooks, when given, judge the
+      merged spec at the last point before anything reaches disk.
     signature: >-
       updateSpec(kind: WritableSpecKind, id: string, delta: SpecDelta, hooks?: SpecWriteHooks,
       dryRun?: bool): SpecChangeReport
@@ -2124,4 +2128,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-26T11:41:16.018Z'
+updatedAt: '2026-12-26T12:15:02.398Z'

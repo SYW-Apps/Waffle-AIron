@@ -50,8 +50,9 @@ fields:
     description: >-
       Every path the delta named that the write did not act on, each with why: a key the level's
       schema drops (a nested typo the permissive delta cannot refuse), an `unset` of a key neither
-      the stored file nor the schema has, or a value the stored spec already held. Named rather than
-      stripped, because a key silently dropped is how a typo reads as a completed edit.
+      the stored file nor the schema has, or of a leftover key deeper than a method, or a value the
+      stored spec already held. Named rather than stripped, because a key silently dropped is how a
+      typo reads as a completed edit.
     optional: false
   - name: testsToRevisit
     type: list<TestsToRevisit>
@@ -149,4 +150,4 @@ fields:
 methods: []
 sourcePath: src/core/specs.ts
 createdAt: '2026-09-18T21:11:43.565Z'
-updatedAt: '2026-12-26T11:40:45.750Z'
+updatedAt: '2026-12-26T12:15:13.408Z'
