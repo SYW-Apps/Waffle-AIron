@@ -124,7 +124,7 @@ function onValidationThread(): boolean {
 }
 
 /** A duration literal (500ms, 30s, 5m, 2h) in milliseconds; null for none. Throws on any other spelling. */
-export function durationMs(literal: string | null): number | null {
+function durationMs(literal: string | null): number | null {
   if (literal === null) return null;
   const match = /^(\d+(?:\.\d+)?)(ms|s|m|h)$/.exec(literal);
   if (!match) throw new RangeError(`not a duration literal: ${literal} (a number and a unit of ms, s, m or h: 500ms, 30s, 5m, 2h)`);
@@ -194,6 +194,11 @@ export class ValidationThread {
    * holds nothing and is not started for it.
    */
   releaseRoot(release: RootRelease): Promise<void> {
+    // On the thread itself: steps 3-5 run here.
+    if (onValidationThread()) {
+      releaseOnThread(release);
+      return Promise.resolve();
+    }
     // Step 1: does the worker thread run?
     const w = this.worker;
     // Step 7: no thread runs — nothing is held, and none is started for it.
@@ -340,7 +345,7 @@ export function releaseOnThread(release: RootRelease): void {
   const roots = [...new Set([...own.roots, ...release.roots].map((r) => path.resolve(r)))].filter((r) => !keep.has(r));
   const drop: RootRelease = { roots, keep: [...keep], session: release.session };
   // Step 4: its remembered runs for the roots to drop.
-  validationMemo.releaseRoot(drop);
+  validationMemo.releaseRemembered(drop);
   // Step 5: its code models and file digests under them.
   codeModelLoader.releaseRoot(drop);
 }

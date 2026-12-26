@@ -47,7 +47,7 @@ describe('validator release by root', () => {
     codeModelCache.put(other, model('other'));
     const release: RootRelease = { roots: [root], keep: [member, other], session: 's' };
     codeModelLoader.releaseRoot(release);
-    memo.releaseRoot(release);
+    memo.releaseRemembered(release);
     // The released root's code model, digests and remembered runs (every options key) are gone.
     expect(codeModelCache.get(root)).toBeNull();
     expect(fingerprint.get(path.join(root, 'src', 'a.ts'))).toBeUndefined();
@@ -59,7 +59,7 @@ describe('validator release by root', () => {
     expect(memo.get(member, 'owner', 't', 'c')).toBeDefined();
     expect(codeModelCache.get(other)?.fingerprint).toBe('other');
     // Idempotent.
-    expect(() => { codeModelLoader.releaseRoot(release); memo.releaseRoot(release); }).not.toThrow();
+    expect(() => { codeModelLoader.releaseRoot(release); memo.releaseRemembered(release); }).not.toThrow();
   });
 
   it('a released root never takes a sibling folder that shares its name as a prefix', () => {

@@ -85,11 +85,12 @@ function releaseHeldRuns(release: RootRelease): void {
 }
 
 /**
- * validation_memo.releaseRoot — give back the remembered runs this process (or
+ * validation_memo.releaseRoot (releaseRemembered: the file realizes validation_memo_cache too,
+ * whose own releaseRoot is releaseHeldRuns) — give back the remembered runs this process (or
  * this validation thread) holds for each root to release; the shared result
  * file on disk stays, so a later run may still answer from it.
  */
-export function releaseRoot(release: RootRelease): void {
+export function releaseRemembered(release: RootRelease): void {
   // Step 1: drop the root's remembered runs.
   releaseHeldRuns(release);
   // Step 2: done.

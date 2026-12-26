@@ -8,7 +8,8 @@
 // ---------------------------------------------------------------------------
 import * as path from 'path';
 import { getProjectRoot } from '../utils/fs.js';
-import { ValidationThread, durationMs } from './validation-runner.js';
+import { ValidationThread } from './validation-runner.js';
+import { isDurationLiteral } from '../models/specs.js';
 import type { ValidationGate } from './validation-runner.js';
 import type { RootRelease } from '../utils/root-release.js';
 import type { ValidationOptions, ValidationResult } from './validation.js';
@@ -30,7 +31,7 @@ export interface ValidationLimits {
 const DEFAULT_LIMITS: ValidationLimits = { maxThreads: 1, idlePeriod: null, heapLimitMb: null };
 
 /** The limits threads started from now on run under. */
-let limits: ValidationLimits = DEFAULT_LIMITS;
+let heldLimits: ValidationLimits = DEFAULT_LIMITS;
 /** The live validation threads, oldest first. */
 let threads: ValidationThread[] = [];
 /** Which thread each project root keeps to. */
@@ -66,7 +67,7 @@ export async function run(gate: ValidationGate, options?: ValidationOptions): Pr
   let settled = false;
   held = (async (): Promise<ValidationResult> => {
     try {
-      return await thread.runOnThread({ root, gate, ...(options ? { options } : {}) }, limits);
+      return await thread.runOnThread({ root, gate, ...(options ? { options } : {}) }, heldLimits);
     } finally {
       settled = true;
       if (inFlight.get(key) === held) inFlight.delete(key);
@@ -87,7 +88,7 @@ export async function run(gate: ValidationGate, options?: ValidationOptions): Pr
 function pick(root: string): ValidationThread {
   const own = keepsTo.get(root);
   const free = threads.find((t) => t !== own && t.waitingRoots().length === 0);
-  const room = threads.length < limits.maxThreads;
+  const room = threads.length < heldLimits.maxThreads;
   const ownBusyElsewhere = own !== undefined && own.waitingRoots().some((r) => r !== root);
   const chosen = own && !(ownBusyElsewhere && (free || room))
     ? own
@@ -129,13 +130,15 @@ export async function stop(): Promise<void> {
  * from now on. Threads already running keep the limits they were started
  * under; a thread started later takes the new ones.
  */
-export function limit(next: ValidationLimits): void {
-  if (!Number.isInteger(next.maxThreads) || next.maxThreads < 1 || next.maxThreads > 2) {
-    throw new RangeError(`maxThreads is 1 or 2, not ${next.maxThreads}`);
+export function limit(limits: ValidationLimits): void {
+  if (!Number.isInteger(limits.maxThreads) || limits.maxThreads < 1 || limits.maxThreads > 2) {
+    throw new RangeError(`maxThreads is 1 or 2, not ${limits.maxThreads}`);
   }
-  durationMs(next.idlePeriod);
+  if (limits.idlePeriod !== null && !isDurationLiteral(limits.idlePeriod)) {
+    throw new RangeError(`idlePeriod is a duration literal (500ms, 30s, 5m, 2h), not ${limits.idlePeriod}`);
+  }
   // Step 1: hold the limits for the threads started from now on.
-  limits = { ...next };
+  heldLimits = { ...limits };
   // Step 2: limited.
 }
 

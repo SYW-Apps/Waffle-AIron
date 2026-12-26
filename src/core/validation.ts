@@ -350,7 +350,7 @@ export function stopBackground(): Promise<void> {
  */
 export function releaseRoot(release: RootRelease): void {
   // Step 1: this process's remembered runs for the roots to release.
-  validationMemo.releaseRoot(release);
+  validationMemo.releaseRemembered(release);
   // Step 2: this process's code models and file digests under them.
   codeModelLoader.releaseRoot(release);
   // Step 3: every live validation thread releases them too.
