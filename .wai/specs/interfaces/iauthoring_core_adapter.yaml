@@ -215,8 +215,8 @@ methods:
         optional: true
   - name: rehearsalCopy
     description: >-
-      Forward to spec_store_portal.rehearsalCopy: a private copy of the bound project's tree to
-      rehearse a move on
+      Forward to spec_store_portal.rehearsalCopy: a private copy of the bound project's tree, with
+      every other project its scan reads live, to rehearse a write on
     signature: 'rehearsalCopy(): string'
     returns: string
     params: []
@@ -242,4 +242,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-09-18T21:41:49.125Z'
-updatedAt: '2026-12-13T13:38:41.305Z'
+updatedAt: '2026-12-26T14:02:35.938Z'

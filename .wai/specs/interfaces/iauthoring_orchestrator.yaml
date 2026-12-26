@@ -3,7 +3,11 @@ name: Authoring Orchestrator Interface
 description: >-
   The gated write workflows behind the authoring portal. A write that violates an intrinsic rule
   throws with the rule codes and nothing reaches disk; a write that changes nothing writes nothing
-  and reports that it did not.
+  and reports that it did not. A write rehearsed on a private copy is judged there, before and
+  after, under the project's own rules and project type, handed to the gate as `wairon validate`
+  hands them: no write is refused, and no finding named, for a rule the project turned off. Each of
+  these runs is marked a rehearsal (validation_options.rehearsal), so its result is remembered
+  nowhere once the copy is discarded.
 component: authoring_orchestrator
 methods:
   - name: updateSpecGated
@@ -219,4 +223,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-09-18T21:12:15.156Z'
-updatedAt: '2026-12-08T18:02:57.824Z'
+updatedAt: '2026-12-26T14:09:19.191Z'

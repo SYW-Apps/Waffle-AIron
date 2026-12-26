@@ -3791,39 +3791,57 @@ methods:
     sourcePath: src/core/provision.ts
     narrative:
       - stepNumber: 1
-        description: Read the project graph, to find the parts whose .wai folders the copy carries
+        description: >-
+          Read the project roots the scan read live, bound root first, each with its local parts:
+          the projects and parts the copy carries. One with no place relative to the bound root
+          (another drive) is reached by an absolute path alone and is not carried
         type: call
         targetComponent: spec_loader
-        targetMethod: graph
+        targetMethod: listProjectRoots
       - stepNumber: 2
         description: Make the temporary folder that holds the copy
         type: call
         targetComponent: files_adapter
         targetMethod: makeTempDir
       - stepNumber: 3
-        description: Create each folder the copy lands in
+        description: >-
+          Create the folder the bound project lands in: as far below the temporary folder as the
+          highest folder carried lies above the bound root, each folder between under its real name,
+          so a source written back to this project (a parent's member, a sibling's external) finds
+          the copy
         type: call
         targetComponent: files_adapter
         targetMethod: ensureDir
       - stepNumber: 4
-        description: Ask whether a part's or a spec folder's own .wai exists to be carried
+        description: >-
+          Ask whether each folder to carry exists: a project's or a part's .wai, the specs folder it
+          configures outside it, the bound project's catalogue folder outside .wai
         type: call
         targetComponent: files_adapter
         targetMethod: exists
       - stepNumber: 5
         description: >-
-          Make a temporary folder and copy the bound project's .wai into it — the specs, the
-          configuration, the lock record and pins, the rules — leaving out what no judgement reads
-          and a copy must never carry: the generated outputs, the derived context, an unfinished
-          transaction and the write lock; a specs folder configured outside .wai, and the folder of
-          each local part the project declares (contained, or a sibling beside it, with the same
-          leaves left out of its own .wai), are copied to the same place relative to the copy, so a
-          write rehearsed into or out of a part's subsystem reads the part as the real tree does; a
-          part read from a git checkout is never copied
+          Copy each folder to its place relative to the bound root, following a link and copying
+          what it points at, never the link: each .wai without what no judgement reads and a copy
+          must never carry (the generated outputs, the derived context, an unfinished transaction
+          and the write lock), and each folder a configuration names outside it. Left out are a link
+          inside a specs folder, which the spec scan does not follow, and a link whose real target
+          contains the link or is a folder already being copied on the way to it, so the copy ends.
+          A part read from a git checkout is never copied. A specs folder the bound project or a
+          part names by an absolute path has no such place: it is copied to a folder of its own
+          inside that root's .wai in the copy
         type: call
         targetComponent: files_adapter
         targetMethod: copy
       - stepNumber: 6
+        description: >-
+          Where the bound project or a part names its specs folder by an absolute path, write that
+          root's configuration in the copy so it names the copied folder: read as stored, it would
+          lead a rehearsed write to the real specs
+        type: call
+        targetComponent: files_adapter
+        targetMethod: writeText
+      - stepNumber: 7
         description: Answer the copy's root
         type: return
         outcome: string
@@ -3831,7 +3849,9 @@ methods:
     sourcePath: src/core/provision.ts
     narrative:
       - stepNumber: 1
-        description: Remove the copy's folder and everything in it
+        description: >-
+          Remove the temporary folder the copy lies in, found above the given root by the name
+          rehearsalCopy gives it, however deep the root lies, and everything in it
         type: call
         targetComponent: files_adapter
         targetMethod: remove
@@ -5319,4 +5339,4 @@ lint:
         - 27 steps counted 2026-12-22 after the type read joined the casing voters (step 7)
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-26T12:15:07.786Z'
+updatedAt: '2026-12-26T14:09:25.621Z'

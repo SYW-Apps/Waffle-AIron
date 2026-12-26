@@ -13,12 +13,15 @@ fields:
   - name: rules
     type: RulesConfig
     description: >-
-      The rule severities and thresholds to judge with. Omitted, the project's own configuration is
-      read.
+      The rule severities and thresholds to judge with. Omitted, the defaults apply: the project's
+      own `rules` are not read, so a caller that judges a project as it configured itself hands them
+      here, as `wairon validate` does.
     optional: true
   - name: projectType
     type: string
-    description: The project type whose doctrine applies; defaults to backend.
+    description: >-
+      The project type whose doctrine applies. Omitted, `backend`: the project's own is not read
+      either, the caller hands it.
     optional: true
   - name: scopeSubsystem
     type: string
@@ -69,6 +72,14 @@ fields:
       there — and never judges a member's specs. The CLI's --no-recursive and the MCP tools'
       `recursive: false` are 0 at the edge.
     optional: true
+  - name: rehearsal
+    type: bool
+    description: >-
+      The bound root is a private copy that a rehearsed write discards after the run, so the result
+      is remembered neither in memory nor on disk: no later run has that root. It changes nothing in
+      the verdict. Handed by the authoring workflows' rehearsals beside the project's rules and
+      project type.
+    optional: true
 methods:
   - name: selectsFamily
     signature: 'selectsFamily(declaresMembers: boolean, declaresExternals: boolean): boolean'
@@ -87,4 +98,4 @@ methods:
     sourcePath: src/models/validation-options.ts
 sourcePath: src/core/validation.ts
 createdAt: '2026-09-20T14:26:35.723Z'
-updatedAt: '2026-12-17T22:05:59.345Z'
+updatedAt: '2026-12-26T14:08:38.559Z'

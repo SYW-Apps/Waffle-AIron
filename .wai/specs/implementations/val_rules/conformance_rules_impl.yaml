@@ -1553,24 +1553,25 @@ methods:
           site the type checker followed to another component. The calls a site stands for are the
           resolved calls, references aside, with its file (the one the site was read in), its name
           and its line — both facts take the line where the invoked name starts
-          (call_site_fact.line, resolved_call_fact.line) — and, since a site keeps the line of its
-          shape's first writing alone, every other resolved call of that name in the same body (the
-          same enclosing function and container). The site is left out only when a resolved call has
-          its file, name and line, and every call it stands for lands on nothing but undeclared
-          members of another component's class (the class test of step 2, any stereotype, in a file
-          that component alone realizes). With no such resolved call, or with one that lands
-          elsewhere or nowhere, the site stays: in doubt a call counts. reached = the union of
-          code.possibleOriginsOf(site, file) over matching — every file each matching call CAN have
-          been written in, a this.<field>.<method>() receiver followed through the field's declared
-          type, a receiver CHAIN (this.<field>.<property>.<method>(), <name>.<property>.<method>())
-          followed link by link through each link's declared type, a new Class(...).<method>()
-          receiver through the module its class name came from, a plain <name>.<method>() receiver
-          through the type the file annotates that name with, a fn(...).<method>() receiver through
-          the type fn returns, and a this.<method>() receiver through the class whose own method it
-          sits in. landed = the union of code.originOf(site, file) over the same sites — the files a
-          call PROVABLY lands in, empty where a pure model cannot say, and the only tier a finding
-          may name a landing from: widening what a call reached can accept a claim, it must never
-          accuse one
+          (call_site_fact.line, resolved_call_fact.line) — and, since a site keeps one line alone,
+          every other resolved call of that name in a function of the same name, whatever class or
+          object holds it: a same-file helper is read by its name, so a shape written again in one
+          body, or in the same-named methods of two classes, is one site. The site is left out only
+          when a resolved call has its file, name and line, and every call it stands for lands on
+          nothing but undeclared members of another component's class (the class test of step 2, any
+          stereotype, in a file that component alone realizes). With no such resolved call, or with
+          one that lands elsewhere or nowhere, the site stays: in doubt a call counts. reached = the
+          union of code.possibleOriginsOf(site, file) over matching — every file each matching call
+          CAN have been written in, a this.<field>.<method>() receiver followed through the field's
+          declared type, a receiver CHAIN (this.<field>.<property>.<method>(),
+          <name>.<property>.<method>()) followed link by link through each link's declared type, a
+          new Class(...).<method>() receiver through the module its class name came from, a plain
+          <name>.<method>() receiver through the type the file annotates that name with, a
+          fn(...).<method>() receiver through the type fn returns, and a this.<method>() receiver
+          through the class whose own method it sits in. landed = the union of code.originOf(site,
+          file) over the same sites — the files a call PROVABLY lands in, empty where a pure model
+          cannot say, and the only tier a finding may name a landing from: widening what a call
+          reached can accept a claim, it must never accuse one
         type: local
       - stepNumber: 13
         description: >-
@@ -3258,4 +3259,4 @@ lint:
           RuleContext, so released with it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-26T13:11:43.958Z'
+updatedAt: '2026-12-26T14:02:42.515Z'

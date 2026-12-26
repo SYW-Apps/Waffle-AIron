@@ -196,7 +196,9 @@ methods:
         endStep: 26
       - stepNumber: 25
         description: >-
-          Validate its rehearsal copy, bound as its root, with the running major's rules: the tree
+          Validate its rehearsal copy, bound as its root, with the running major's rules at the
+          severities and project type the copy's own configuration sets, as `wairon validate` will
+          judge it after the upgrade, marked a rehearsal (validation_options.rehearsal): the tree
           exactly as the commit would leave it, stamps included
         type: call
         targetComponent: upgrade_core_adapter
@@ -331,4 +333,4 @@ lint:
           between the stamps and the diff at 27; the answer at 29
 status: draft
 createdAt: '2026-10-18T14:14:37.637Z'
-updatedAt: '2026-12-24T19:17:30.259Z'
+updatedAt: '2026-12-26T14:10:15.613Z'

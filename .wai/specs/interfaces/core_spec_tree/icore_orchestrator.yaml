@@ -1570,25 +1570,55 @@ methods:
         optional: true
   - name: rehearsalCopy
     description: >-
-      A private copy of the bound project's tree in a temporary folder — its .wai (the specs, the
-      configuration, the lock record and pins, the rules; never the generated outputs, the context,
-      a transaction or the write lock) a specs folder configured outside it, and the folder of each
-      local part it declares (a contained one, or a sibling beside it), copied to the same place
-      relative to the copy so the part's declared source still finds it — a part read from a git
-      checkout is not copied, since nothing writes to it — for a write to be rehearsed on, its
-      result judged, and the copy discarded. Answers the copy's root.
+      A private copy, in a temporary folder, for a write to be rehearsed on, its result judged, and
+      the copy discarded. It carries every project the scan reads live
+      (spec_loader.listProjectRoots): the bound project, each member read where it lies, each path
+      external (a sibling, or a parent and its members), and each one's local parts. Of each it
+      holds the .wai (the specs, the configuration, the lock record and pins, the rules; never the
+      generated outputs, the context, a transaction or the write lock) and the specs folder it
+      configures outside it, and of the bound project its catalogue folder outside .wai too. Each
+      lies at its place relative to the bound project's root, the folders between them under their
+      real names, so every source declared by a relative path resolves inside the copy, one that
+      leads back to this project included.
+
+
+      What the scan does not follow is judged as in the real tree: a git, hosted or staged source
+      through its pin, which the copy holds, and a part read from a git checkout from that checkout.
+      A project declared by an absolute path, on another drive or not, needs no copy: the copy's
+      source names the same folder, which is read and never written, since every write refuses
+      another project's spec.
+
+
+      Everything is copied and nothing linked: a link is followed and what it points at copied, and
+      a specs folder the bound project or a part configures by an absolute path is copied too, the
+      copy's configuration naming that copy. So neither a rehearsed write nor discarding the copy
+      reaches a real file of any project. Two kinds of link are left out of the copy, with what only
+      they reach. One met inside a specs folder: the spec scan follows none there, so its content is
+      no part of the tree (a specs folder that is itself a link is followed, as the scan follows
+      it). And one that leads to a folder it lies in, however far above it, or to a folder already
+      being copied on the way to it: following it would never end.
+
+
+      Two limits. A project declared by an absolute path that itself uses this project reads the
+      stored tree, never the rehearsed one. An extension pack the configuration names by a relative
+      path outside .wai, or as a module, is not carried, so its rules judge the copy neither before
+      nor after the write. The cost: a rehearsal reads and copies every project the scan reads.
+      Answers the bound project's root in the copy.
     signature: 'rehearsalCopy(): string'
     returns: string
     params: []
     effect: write
   - name: discardRehearsal
-    description: Remove a copy rehearsalCopy made, whatever the rehearsal did in it. Nothing else is touched.
+    description: >-
+      Remove a copy rehearsalCopy made, whatever the rehearsal did in it: the whole temporary folder
+      that holds it, the other projects' copies included, however deep the bound project's root lies
+      in it. Nothing else is touched.
     signature: 'discardRehearsal(directory: string): void'
     returns: void
     params:
       - name: directory
         type: string
-        description: The copy's root, as rehearsalCopy answered it
+        description: The bound project's root in the copy, as rehearsalCopy answered it
     effect: write
   - name: renameGroup
     description: >-
@@ -2128,4 +2158,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-26T12:15:02.398Z'
+updatedAt: '2026-12-26T14:09:23.903Z'

@@ -20,7 +20,13 @@ fields:
     type: CopyFilter
     description: Which paths to copy
     optional: true
+  - name: dereference
+    type: bool
+    description: >-
+      Copy what a link points at, never the link itself. A link that leads back to a folder being
+      copied makes the copy throw, unless the filter leaves it out
+    optional: true
 methods: []
 sourcePath: src/io/files.ts
 createdAt: '2026-10-31T23:14:31.725Z'
-updatedAt: '2026-10-31T23:14:32.818Z'
+updatedAt: '2026-12-26T14:09:19.682Z'

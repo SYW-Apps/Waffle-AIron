@@ -98,7 +98,10 @@ methods:
     params:
       - name: options
         type: ValidationOptions
-        description: What this run may vary; omitted, the project's own configuration
+        description: >-
+          What this run varies: a rehearsal hands the project's rules and project type, and marks
+          the run a rehearsal. Omitted, the default severities and project type apply, not the
+          project's own
         optional: true
     effect: read
   - name: listRules
@@ -118,4 +121,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-09-18T21:11:59.866Z'
-updatedAt: '2026-12-13T13:49:03.312Z'
+updatedAt: '2026-12-26T14:09:16.839Z'
