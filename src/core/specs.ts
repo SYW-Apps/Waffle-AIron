@@ -4635,10 +4635,15 @@ export class SpecWorkspace {
     }
   }
 
-  /** The file store's delete, pruning up to the specs folder the file lives in (its part's, for a part's file). */
-  private removeHome(file: string, kind: SpecDocumentKind): boolean {
+  /**
+   * The file store's delete, pruning up to the specs folder the file lives in
+   * (its part's, for a part's file). A dry run is refused exactly as the
+   * deletion would be, answers whether the document is there and removes nothing.
+   */
+  private removeHome(file: string, kind: SpecDocumentKind, dryRun?: boolean): boolean {
     this.assertHomeWritable(file);
     this.assertHomeInReach(file, kind, null);
+    if (dryRun) return pathExists(file);
     const part = this.partHolding(file)?.part;
     return removeSpecFile(file, part?.directory ? specPathsAt(part.directory).specsDir() : this.paths.specsDir());
   }
@@ -5720,10 +5725,10 @@ export class SpecWorkspace {
     dropScannedIndexes();
   }
 
-  deleteSubsystemSpec(id: string): boolean {
+  deleteSubsystemSpec(id: string, dryRun?: boolean): boolean {
     const p = this.getSubsystemPath(id);
-    if (!this.removeHome(p, 'subsystem')) return false;
-    dropScannedIndexes();
+    if (!this.removeHome(p, 'subsystem', dryRun)) return false;
+    if (!dryRun) dropScannedIndexes();
     return true;
   }
 
@@ -5805,10 +5810,10 @@ export class SpecWorkspace {
     return notices;
   }
 
-  deleteComponentSpec(id: string): boolean {
+  deleteComponentSpec(id: string, dryRun?: boolean): boolean {
     const p = this.getComponentPath(id);
-    if (!this.removeHome(p, 'component')) return false;
-    dropScannedIndexes();
+    if (!this.removeHome(p, 'component', dryRun)) return false;
+    if (!dryRun) dropScannedIndexes();
     return true;
   }
 
@@ -5993,10 +5998,10 @@ export class SpecWorkspace {
     return notices;
   }
 
-  deleteInterfaceSpec(id: string): boolean {
+  deleteInterfaceSpec(id: string, dryRun?: boolean): boolean {
     const p = this.getInterfacePath(id);
-    if (!this.removeHome(p, 'interface')) return false;
-    dropScannedIndexes();
+    if (!this.removeHome(p, 'interface', dryRun)) return false;
+    if (!dryRun) dropScannedIndexes();
     return true;
   }
 
@@ -6063,10 +6068,10 @@ export class SpecWorkspace {
     return notices;
   }
 
-  deleteImplementationSpec(id: string): boolean {
+  deleteImplementationSpec(id: string, dryRun?: boolean): boolean {
     const p = this.getImplementationPath(id);
-    if (!this.removeHome(p, 'implementation')) return false;
-    dropScannedIndexes();
+    if (!this.removeHome(p, 'implementation', dryRun)) return false;
+    if (!dryRun) dropScannedIndexes();
     return true;
   }
 
@@ -6184,11 +6189,11 @@ export class SpecWorkspace {
     return notices;
   }
 
-  deleteTypeSpec(id: string): boolean {
+  deleteTypeSpec(id: string, dryRun?: boolean): boolean {
     const spec = this.loadTypeSpec(id);
     const p = this.getTypePath(id, spec?.subsystem, spec?.group);
-    if (!this.removeHome(p, 'type')) return false;
-    dropScannedIndexes();
+    if (!this.removeHome(p, 'type', dryRun)) return false;
+    if (!dryRun) dropScannedIndexes();
     return true;
   }
 
@@ -6228,10 +6233,10 @@ export class SpecWorkspace {
     dropScannedIndexes();
   }
 
-  deleteGroupSpec(id: string): boolean {
+  deleteGroupSpec(id: string, dryRun?: boolean): boolean {
     const p = this.getGroupPath(id);
-    if (!this.removeHome(p, 'group')) return false;
-    dropScannedIndexes();
+    if (!this.removeHome(p, 'group', dryRun)) return false;
+    if (!dryRun) dropScannedIndexes();
     return true;
   }
 
@@ -6550,16 +6555,16 @@ export class SpecWorkspace {
   }
 
   /** Delete one spec document of the named kind; false when none was stored. The L0 cannot be deleted. */
-  delete(kind: WritableSpecKind, id: string): boolean {
+  delete(kind: WritableSpecKind, id: string, dryRun?: boolean): boolean {
     switch (kind) {
       case 'system':
         throw new Error('The L0 system spec cannot be deleted: it is the root every other spec hangs from.');
-      case 'subsystem':      return this.deleteSubsystemSpec(id);
-      case 'component':      return this.deleteComponentSpec(id);
-      case 'interface':      return this.deleteInterfaceSpec(id);
-      case 'implementation': return this.deleteImplementationSpec(id);
-      case 'type':           return this.deleteTypeSpec(id);
-      case 'group':          return this.deleteGroupSpec(id);
+      case 'subsystem':      return this.deleteSubsystemSpec(id, dryRun);
+      case 'component':      return this.deleteComponentSpec(id, dryRun);
+      case 'interface':      return this.deleteInterfaceSpec(id, dryRun);
+      case 'implementation': return this.deleteImplementationSpec(id, dryRun);
+      case 'type':           return this.deleteTypeSpec(id, dryRun);
+      case 'group':          return this.deleteGroupSpec(id, dryRun);
     }
   }
 
@@ -10452,9 +10457,9 @@ export function saveSpec(kind: WritableSpecKind, spec: StoredSpec): string[] {
  * spec_loader.deleteSpec / icore_orchestrator.deleteSpec — delete one spec
  * document of the named kind; false when none was stored. The L0 is refused.
  */
-export function deleteSpec(kind: WritableSpecKind, id: string): boolean {
+export function deleteSpec(kind: WritableSpecKind, id: string, dryRun?: boolean): boolean {
   const workspace: SpecWorkspace = current();
-  return workspace.delete(kind, id);
+  return workspace.delete(kind, id, dryRun);
 }
 
 /**

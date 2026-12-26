@@ -1725,7 +1725,8 @@ export function deleteSpec(kind: WritableSpecKind, id: string, dryRun?: boolean,
   }
   // Steps 4-6: a qualified id keeps the single-document delete: its subtree is not this project's to plan.
   if (kind !== 'type' && id.includes('::')) {
-    const deleted = dryRun ? loadSpec(kind, id) !== null : coreDeleteSpec(kind, id);
+    // A dry run is refused by the core as the deletion would be.
+    const deleted = coreDeleteSpec(kind, id, dryRun);
     if (!deleted && loadSpec(kind, id) === null) throw new Error(crossProjectWriteRefusal([{ kind, id }], 'sdd_delete_spec', undefined, true) ?? missingRefusal(kind, id, scanAllSpecs({ memberDepth: 0 }), undefined));
     return { kind, id, deleted: deleted && !dryRun, dryRun: dryRun === true, removed: [{ kind, id }], references: [], testsToRevisit: [], published: [], findingsChecked: false };
   }
@@ -1749,7 +1750,7 @@ export function deleteSpec(kind: WritableSpecKind, id: string, dryRun?: boolean,
   const released = allReferences.filter(isRelease);
   const references = allReferences.filter((r) => !isRelease(r));
   /** Drop each released entry from its owner (a no-op for an owner that no longer lists it). */
-  const dropReleased = (): void => {
+  const dropReleased = (dry?: boolean): void => {
     const byOwner = new Map<string, Set<string>>();
     for (const r of released) {
       if (!byOwner.has(r.id)) byOwner.set(r.id, new Set());
@@ -1759,10 +1760,15 @@ export function deleteSpec(kind: WritableSpecKind, id: string, dryRun?: boolean,
       const stored = loadSpec('component', owner) as ComponentSpec | null;
       // A plain-value list in a delta appends and keeps: each released entry is removed by name.
       const dropped = (stored?.owns ?? []).filter((m) => members.has(m));
-      if (stored && dropped.length > 0) updateSpec('component', owner, { owns: dropped.map((value) => ({ value, action: 'delete' })) });
+      if (stored && dropped.length > 0) updateSpec('component', owner, { owns: dropped.map((value) => ({ value, action: 'delete' })) }, undefined, dry);
     }
   };
   const releasedField = released.length > 0 ? { released } : {};
+  // Steps 11-12: what the core refuses (a part read from git, a hosted request's
+  // reach) is refused here, for a dry run as for the deletion, before anything is
+  // rehearsed or removed.
+  for (const ref of removed) coreDeleteSpec(ref.kind as WritableSpecKind, ref.id, true);
+  dropReleased(true);
   // Step 14: every public name a consumer reaches what goes through, read before anything goes.
   const published = publishedUsesOf(removed, []);
   // Steps 15-17: the tests the removed methods encode, found while their realizations still exist.
