@@ -17,6 +17,12 @@ import type { Readable, Writable } from 'stream';
 import type { Transport, TransportSendOptions } from '@modelcontextprotocol/sdk/shared/transport.js';
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
 
+/**
+ * mcp_transport — the channel one MCP session's messages travel on: the protocol library's Transport,
+ * which FramedTransport and the library's own stdio transport both implement.
+ */
+export type McpTransport = Transport;
+
 /** What a resumed session's transport delivers before any new frame of its input. */
 export interface TransportPrime {
   /** Whole frames (without their newline) delivered to the server first, in order. */

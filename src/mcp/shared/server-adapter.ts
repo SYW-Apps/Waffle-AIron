@@ -18,10 +18,10 @@ import * as path from 'path';
 import * as files from '../../io/files.js';
 import * as processes from '../../io/process.js';
 import { captureBuildStamp, type BuildStamp } from '../build.js';
-import { FramedTransport } from './transport.js';
+import { FramedTransport, type McpTransport } from './transport.js';
 import type {
-  McpTransport, RelayEnd, RelayJournal, SharedAdmission, SharedChallenge, SharedConnection,
-  SharedConnectResult, SharedEndpoint, SharedSessionHello,
+  RelayEnd, RelayJournal, SharedAdmission, SharedChallenge, SharedConnection,
+  SharedConnectResult, SharedEndpoint, SharedSessionHello, SocketIdentity,
 } from './types.js';
 
 // -- The key ----------------------------------------------------------------
@@ -765,6 +765,54 @@ export function clearEndpoint(endpoint: SharedEndpoint, token: string): void {
     try { files.removeFileIfPresent(tokenFile(endpoint)); } catch { /* gone already */ }
   }
   // Step 4: the socket goes with the closing of this process's own server.
+}
+
+/** shared_server_adapter.readToken — the connection token the endpoint's token file holds now, trimmed; null when none. */
+export function readToken(endpoint: SharedEndpoint): string | null {
+  // Step 1: a missing or unreadable file answers none.
+  const text = readOrNull(tokenFile(endpoint));
+  // Step 2.
+  return text === null ? null : text.trim();
+}
+
+/** shared_server_adapter.socketIdentity — the device and inode the POSIX socket path holds now; null on Windows or when missing. */
+export function socketIdentity(endpoint: SharedEndpoint): SocketIdentity | null {
+  // Steps 1-2: a named pipe leaves no file.
+  if (process.platform === 'win32') return null;
+  // Step 3: a missing path answers none.
+  let s: files.FileStat;
+  try { s = files.stat(endpoint.address); } catch { return null; }
+  // Step 4.
+  return { dev: s.dev, ino: s.ino };
+}
+
+/**
+ * shared_server_adapter.clearStaleSocket — before the bind, unlink the POSIX socket path only when a
+ * connect to it answers ECONNREFUSED (a crashed shared wairon's leftover). Never throws.
+ */
+export async function clearStaleSocket(endpoint: SharedEndpoint): Promise<void> {
+  // Steps 1-2: a named pipe leaves no file to clear.
+  if (process.platform === 'win32') return;
+  // Steps 3-4, 9: a path that is not there is left as it is.
+  if (!isThere(endpoint.address)) return;
+  // Steps 5-6, 9: only a refused connect marks a leftover; anything else is left alone.
+  if (!(await refusesConnect(endpoint.address))) return;
+  // Steps 7-8: a failed unlink is ignored, so the bind reports why it failed.
+  try { files.removeFileIfPresent(endpoint.address); } catch { /* the bind then says why */ }
+}
+
+/** Whether a path exists; one that cannot be looked at counts as absent. */
+function isThere(file: string): boolean {
+  try { return files.exists(file); } catch { return false; }
+}
+
+/** Connect to a socket path and close the probe at once: whether the connect answered ECONNREFUSED. */
+function refusesConnect(address: string): Promise<boolean> {
+  return new Promise<boolean>((resolve) => {
+    const probe = net.connect(address);
+    probe.once('connect', () => { probe.destroy(); resolve(false); });
+    probe.once('error', (e: NodeJS.ErrnoException) => { probe.destroy(); resolve(e.code === 'ECONNREFUSED'); });
+  });
 }
 
 /** shared_server_adapter.recordStartFailure — write why this shared wairon could not bind, under its start attempt. */

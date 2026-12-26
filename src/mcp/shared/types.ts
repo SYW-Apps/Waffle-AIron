@@ -6,7 +6,6 @@
 // ---------------------------------------------------------------------------
 
 import type * as net from 'net';
-import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { BuildStamp } from '../build.js';
 
@@ -108,8 +107,13 @@ export interface RelayResult {
   buildStamp: BuildStamp | null;
 }
 
-/** mcp_transport — the channel one MCP session's messages travel on (the protocol library's Transport). */
-export type McpTransport = Transport;
+/** socket_identity — which socket file a POSIX socket path holds now: its device and inode. */
+export interface SocketIdentity {
+  /** The device the socket file is on. */
+  dev: number;
+  /** The socket file's inode on that device. */
+  ino: number;
+}
 
 /** What a session's server is built with (the mcp_server_options fields a session sets). */
 export interface SessionServerOptions {

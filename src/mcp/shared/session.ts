@@ -14,15 +14,15 @@ import * as path from 'path';
 import { fileURLToPath } from 'url';
 import { RootsListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { files } from '../../io/index.js';
+import * as files from '../../io/files.js';
 import { getProjectRoot, runWithProjectRoot, resolveProjectBinding } from '../../utils/fs.js';
 import { isProjectInitialized } from '../../config/paths.js';
 import { WAIRON_VERSION } from '../../config/defaults.js';
-import { loadProjectConfig } from '../../core/index.js';
+import { loadProjectConfig } from '../adapters/core.js';
 import { effectiveProjectId } from '../../models/project.js';
 import { holdsTree } from '../server.js';
-import { ScopedTransport } from './transport.js';
-import type { McpServerFactory, McpTransport, SharedSessionHello } from './types.js';
+import { ScopedTransport, type McpTransport } from './transport.js';
+import type { McpServerFactory, SharedSessionHello } from './types.js';
 
 /** The binding as every surface announces it: `project <id> at <root>` (read inside the session's scope). */
 function bindingLine(root: string): string {

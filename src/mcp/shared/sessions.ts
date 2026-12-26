@@ -11,15 +11,13 @@
 // ---------------------------------------------------------------------------
 
 import * as net from 'net';
-import * as path from 'path';
 import * as v8 from 'v8';
-import { files } from '../../io/index.js';
 import { releaseSession } from '../adapters/core.js';
 import { limitValidation, releaseRoot } from '../adapters/validator.js';
 import * as server from './server-adapter.js';
 import { McpSession } from './session.js';
-import type { FramedTransport } from './transport.js';
-import type { McpServerFactory, McpTransport, RelayJournal, SharedAdmission, SharedChallenge, SharedEndpoint, SharedSessionHello } from './types.js';
+import type { FramedTransport, McpTransport } from './transport.js';
+import type { McpServerFactory, RelayJournal, SharedAdmission, SharedChallenge, SharedEndpoint, SharedSessionHello, SocketIdentity } from './types.js';
 
 /** A duration setting read from the environment ("10m", "2s", "500ms"), at least 1 s; the default when unset or invalid. */
 function durationSetting(name: string, fallbackMs: number): number {
@@ -49,7 +47,7 @@ interface SharedState {
   token: string | null;
   logFile: string;
   listener: net.Server;
-  inode: { dev: number; ino: number } | null;
+  inode: SocketIdentity | null;
   /** Set once the socket path holds another process's socket: no new connection is admitted. */
   displaced: boolean;
   buildServer: McpServerFactory;
@@ -87,7 +85,7 @@ export class McpSessionSupervisor {
     // Step 8: listen on the endpoint.
     const listener = net.createServer((socket) => this.onConnection(socket, this));
     this.shared = { ep, token: null, logFile, listener, inode: null, displaced: false, buildServer };
-    await this.clearStaleSocket(ep);
+    await server.clearStaleSocket(ep);
     const bound = await new Promise<NodeJS.ErrnoException | null>((resolve) => {
       listener.once('error', (e: NodeJS.ErrnoException) => resolve(e));
       listener.listen(ep.address, () => resolve(null));
@@ -105,7 +103,7 @@ export class McpSessionSupervisor {
       process.exit(1);
     }
     listener.on('error', (e) => process.stderr.write(`[wairon mcp] listener error: ${e.message}\n`));
-    this.shared.inode = this.socketInode(ep);
+    this.shared.inode = server.socketIdentity(ep);
     // Step 10: the token, only now that this process holds the endpoint.
     this.shared.token = server.writeToken(ep);
     this.onExit();
@@ -123,7 +121,7 @@ export class McpSessionSupervisor {
       throw new Error('the socket path holds another shared wairon');
     }
     // A token file another start overwrote is written again, so the relays read the token of the process at the path.
-    if (shared.token === null || this.tokenOnDisk(shared.ep) !== shared.token) shared.token = server.writeToken(shared.ep);
+    if (shared.token === null || server.readToken(shared.ep) !== shared.token) shared.token = server.writeToken(shared.ep);
     // Steps 2-3.
     return server.answerChallenge(shared.token, nonce);
   }
@@ -242,11 +240,6 @@ export class McpSessionSupervisor {
     await held.actor.connect();
   }
 
-  /** The token the endpoint's token file holds now, or null when it is absent. */
-  private tokenOnDisk(ep: SharedEndpoint): string | null {
-    try { return files.readText(path.join(ep.runFolder, `${ep.key}.token`)).trim(); } catch { return null; }
-  }
-
   private requireShared(): SharedState {
     if (!this.shared) throw new Error('this process is not the shared wairon');
     return this.shared;
@@ -259,27 +252,10 @@ export class McpSessionSupervisor {
     this.idleTimer.unref();
   }
 
-  /** POSIX: a socket path a connect answers with ECONNREFUSED is a crashed shared wairon's leftover, unlinked before the bind. */
-  private async clearStaleSocket(ep: SharedEndpoint): Promise<void> {
-    if (process.platform === 'win32' || !files.exists(ep.address)) return;
-    const refused = await new Promise<boolean>((resolve) => {
-      const probe = net.connect(ep.address);
-      probe.once('connect', () => { probe.destroy(); resolve(false); });
-      probe.once('error', (e: NodeJS.ErrnoException) => { probe.destroy(); resolve(e.code === 'ECONNREFUSED'); });
-    });
-    if (refused) { try { files.removeFileIfPresent(ep.address); } catch { /* the bind then says why */ } }
-  }
-
-  /** The inode of the socket this process bound (POSIX), or null on Windows. */
-  private socketInode(ep: SharedEndpoint): { dev: number; ino: number } | null {
-    if (process.platform === 'win32') return null;
-    try { const s = files.stat(ep.address); return { dev: s.dev, ino: s.ino }; } catch { return null; }
-  }
-
   /** Whether the socket path still holds the inode this process bound (always true for a Windows pipe). */
   private ownsSocket(shared: SharedState): boolean {
     if (process.platform === 'win32' || shared.inode === null) return true;
-    const now = this.socketInode(shared.ep);
+    const now = server.socketIdentity(shared.ep);
     return now !== null && now.dev === shared.inode.dev && now.ino === shared.inode.ino;
   }
 
