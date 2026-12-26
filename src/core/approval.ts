@@ -501,7 +501,9 @@ export function diffAgainstApproval(root: string = getProjectRoot()): ApprovalDi
   // Steps 4-9: the comparison, the lock commit and the pairing.
   const diff = diffAgainstSpecs(approved, root);
   const { commit } = lockCommitIn(root);
-  if (!commit || diff.changed.length === 0) return diff;
+  // While the record carries `upgraded`, the lock commit may hold specs the upgrade itself
+  // rewrote, so a file unchanged since it proves nothing about the approval.
+  if (!commit || diff.changed.length === 0 || record?.upgraded) return diff;
   // Steps 10-12: a changed spec whose file is the lock commit's copy was not edited; only this build's reading moved it.
   const files = new Map(ownSpecFiles(root).map((f) => [f.key, f]));
   for (const rel of diff.changed) {

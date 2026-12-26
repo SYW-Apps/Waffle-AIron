@@ -468,7 +468,9 @@ const DESIGN_PART = 'design';
  * record's or is in `unchanged`, no own spec exists that the record does not
  * name, and every policy part of `parts` equals the one computed or is in
  * `policyUnchanged` (the digest-drift allowance: a newer build reading a key
- * an older one ignored never un-releases a version). A key or part that only
+ * an older one ignored never un-releases a version). A record carrying
+ * `upgraded` is given no allowance: its caller hands `unchanged` and
+ * `policyUnchanged` over empty, so every digest is compared. A key or part that only
  * the allowance holds (its digest was computed and differs, its bytes or parsed
  * fields did not change) is named in `allowed`; each one that fails is named in
  * `problems`. Carries releaseKey(inputs) and the record's ratification. Pure.
