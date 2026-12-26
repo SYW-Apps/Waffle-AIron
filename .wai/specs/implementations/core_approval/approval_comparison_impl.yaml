@@ -88,10 +88,14 @@ methods:
         type: local
       - stepNumber: 5
         label: lockCommit
-        description: Find the lock commit, whose copies stand for the approved specs in the steps below
+        description: >-
+          Find the commit that last wrote the approval: the last commit of the work tree holding the
+          root that changed .wai/lock.json. None when git is missing, the root is in no work tree,
+          the lock was never committed, or the commit found is where a shallow clone's history is
+          cut
         type: call
-        targetComponent: lock_store
-        targetMethod: approvalCommit
+        targetComponent: git_source_adapter
+        targetMethod: lastCommitOf
       - stepNumber: 6
         description: With a lock commit, its copies can be read; without one, say why
         type: branch
@@ -125,35 +129,25 @@ methods:
         targetMethod: fileAt
       - stepNumber: 10
         description: >-
-          Only the commit of this very approval, holding the files as they were approved, can prove
-          a spec unedited since. A record on disk not committed yet is another approval than the
-          commit's, and where the upgrade was squashed into the approval's commit its files are the
-          upgraded ones: then nothing is claimed as unedited
-        type: branch
-        condition: >-
-          a lock commit was found, the lockedAt it answers is the record's, and the record there
-          carries no `upgraded` stamp
-        onFalseStep: 14
-      - stepNumber: 11
-        description: For each changed spec, tell a spec no one edited from one that moved
+          For each changed spec, when a lock commit was found, tell a spec no one edited from one
+          that moved
         type: loop
         loopKind: forEach
         over: the changed specs
-        endStep: 13
-      - stepNumber: 12
+        endStep: 12
+      - stepNumber: 11
         description: Read the spec's file as the lock commit holds it, at the path the file has now
         type: call
         targetComponent: git_source_adapter
         targetMethod: fileAt
-      - stepNumber: 13
+      - stepNumber: 12
         label: reread
         description: >-
           A committed copy byte for byte the file now was not edited since the approval: its digest
           moved because this build reads keys the approving build ignored, so record it in
           rereadOnly (it stays changed)
         type: local
-      - stepNumber: 14
-        label: answer
+      - stepNumber: 13
         description: >-
           Answer with the lists: added, changed, removed, unchanged, moved, movedAndChanged and
           rereadOnly, with the historyGap
@@ -250,7 +244,7 @@ methods:
           reviewer tells a tool move from a design move; it still counts, as a re-lock is owed. When
           historyGap is set and specs are both added and removed, one more line says some may be one
           spec moved and changed that cannot be paired here, and why: for shallow, that the
-          checkout's history is cut before the commit the approval came in with and fetching the
+          checkout's history is cut before the commit that wrote .wai/lock.json and fetching the
           full history (`fetch-depth: 0` on a CI checkout) pairs them; for absent, that no commit of
           .wai/lock.json is in this checkout. Report drift when the specs moved or the root's own
           entry is drifted. When no own spec moved but the entry is drifted, "no spec has changed
@@ -276,10 +270,12 @@ methods:
           the same digest (in path order, each used once) as a move
         type: local
       - stepNumber: 2
-        description: Find the lock commit, as diffAgainstApproval does
+        description: >-
+          Find the commit that last wrote .wai/lock.json, as diffAgainstApproval does; none at a
+          shallow cut
         type: call
-        targetComponent: lock_store
-        targetMethod: approvalCommit
+        targetComponent: git_source_adapter
+        targetMethod: lastCommitOf
       - stepNumber: 3
         description: Without a lock commit, say why
         type: branch
@@ -324,11 +320,14 @@ methods:
       - stepNumber: 2
         label: lockCommit
         description: >-
-          Find the lock commit, to read an approved view this checkout did not keep; with none, only
-          kept views answer
+          Find the commit that last wrote the approval: the last commit of the work tree holding the
+          root that changed .wai/lock.json. None when the root is in no work tree, git is missing,
+          the lock was never committed or the commit found is where a shallow clone's history is cut
+          (then the copy there is the tree as cloned, never the approved one): then only kept views
+          answer
         type: call
-        targetComponent: lock_store
-        targetMethod: approvalCommit
+        targetComponent: git_source_adapter
+        targetMethod: lastCommitOf
       - stepNumber: 3
         description: For each spec whose digest now differs from the approved one
         type: loop
@@ -455,4 +454,4 @@ lint:
           bounds it.
 status: complete
 createdAt: '2026-09-20T15:19:32.451Z'
-updatedAt: '2026-12-26T11:44:53.454Z'
+updatedAt: '2026-12-18T10:37:55.183Z'

@@ -436,12 +436,10 @@ methods:
         toStep: 8
       - stepNumber: 7
         label: last-approval
-        description: >-
-          The commit that brought in the last approval committed. An upgrade that only restamped the
-          record since is not it, so the baseline is the tree as it was approved
+        description: The last commit that changed the project's .wai/lock.json — the last committed approval
         type: call
-        targetComponent: lock_store
-        targetMethod: approvalCommit
+        targetComponent: git_source_adapter
+        targetMethod: lastCommitOf
       - stepNumber: 8
         label: found
         description: A ref naming nothing, or no approval ever committed, is refused
@@ -520,13 +518,12 @@ methods:
         targetMethod: repositoryRoot
       - stepNumber: 7
         description: >-
-          The commit that brought in the member's own last committed approval, its record committed
-          at or before asOf when given: the approval as of then, never a later commit that only
-          restamped the record. The bound project's lock records no member, so nothing else names
-          one
+          The last commit of the member's own `.wai/lock.json`, committed at or before asOf when
+          given: the member's own last committed approval as of then. The bound project's lock
+          records no member, so nothing else names one
         type: call
-        targetComponent: lock_store
-        targetMethod: approvalCommit
+        targetComponent: git_source_adapter
+        targetMethod: lastCommitOf
       - stepNumber: 8
         description: >-
           Materialize the member's tree at that commit, read-only, in the fetch cache; skipped when
@@ -891,4 +888,4 @@ methods:
         outcome: StagedSource
 status: complete
 createdAt: '2026-09-26T17:44:00.485Z'
-updatedAt: '2026-12-26T11:43:57.530Z'
+updatedAt: '2026-12-19T22:00:52.716Z'
