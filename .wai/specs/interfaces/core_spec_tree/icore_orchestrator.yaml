@@ -2019,15 +2019,20 @@ methods:
       none of them; and a design depth of `narratives`, a subsystem's designDepth or the
       project-wide rules.designDepth in project.yaml, becomes `implementations`, which now means the
       same but is what the approval covers (the subsystem's spec, or the project's rules), so that
-      one change re-opens the approval for one re-lock. The old values are read from the stored
-      files, since the loader no longer knows them (until this runs, it reports each `detail` key as
-      an unknown key whose hint names `wairon doctor --fix`). Narrative steps are never rewritten
-      and never deleted: each method with written steps that was not binding before — neither the
-      method nor its implementation stated full or calls-only, so its steps bound only the
-      collaborators they named — is listed, because its steps are now the whole list of what it
+      one change re-opens the approval for one re-lock. The project-wide depth is moved first and
+      needs no readable configuration, since `narratives` there is what makes the configuration
+      unreadable: a caller runs this before it first reads the configuration. A configuration still
+      refused for another reason once that value is moved ends an applied run there, with the value
+      moved, no spec written and that refusal left to the caller's own read. The old values are read
+      from the stored files, since the loader no longer knows them (until this runs, it reports each
+      `detail` key as an unknown key whose hint names `wairon doctor --fix`). Narrative steps are
+      never rewritten and never deleted: each method with written steps that was not binding before
+      — neither the method nor its implementation stated full or calls-only, so its steps bound only
+      the collaborators they named — is listed, because its steps are now the whole list of what it
       calls and its author decides whether they are, or deletes them to leave the method open.
-      Idempotent: after an applied run no stored spec file holds the key and no design depth, a
-      subsystem's or the project's, is `narratives`. Without apply nothing is written.
+      Idempotent: after an applied run over a configuration that reads no stored spec file holds the
+      key and no design depth, a subsystem's or the project's, is `narratives`. Without apply
+      nothing is written.
     signature: 'retireNarrativeDetail(apply: bool): detail_retirement'
     returns: detail_retirement
     params:
@@ -2167,4 +2172,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-26T16:48:30.060Z'
+updatedAt: '2026-12-26T17:29:11.839Z'

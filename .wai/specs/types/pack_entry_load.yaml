@@ -1,0 +1,29 @@
+kind: value-object
+id: pack_entry_load
+name: PackEntryLoad
+description: >-
+  What one entry of extensions.packs loaded, as the pack loader recorded it while loading: the entry
+  as the configuration writes it, and the pack it gave or why it gave none. The one answer to "which
+  pack did this entry load": a pack answers to the name its own manifest gives, which neither a
+  selection's name, a path's file name nor a module's name has to equal, so no reader matches them
+  by name again.
+status: design
+fields:
+  - name: entry
+    type: PackSelection | PackPath
+    description: The configured entry as written
+    optional: false
+  - name: pack
+    type: PackProvenance
+    description: The pack it loaded, the same record loaded_extensions.packs holds; absent when it loaded none
+    optional: true
+  - name: failure
+    type: string
+    description: >-
+      Why it loaded none, in the words the load error or the selection failure reports; absent when
+      it loaded one
+    optional: true
+methods: []
+sourcePath: src/core/extensions.ts
+createdAt: '2026-12-26T17:31:15.238Z'
+updatedAt: '2026-12-26T17:31:15.399Z'

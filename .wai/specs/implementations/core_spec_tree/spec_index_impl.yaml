@@ -30,11 +30,14 @@ methods:
       - stepNumber: 1
         description: >-
           Walk the specs tree for subsystem documents (the workspace scan is recursive across flat
-          and per-subsystem layouts). A workspace serves its cached scan while the tree's file
-          signature (paths, mtimes, sizes) is unchanged, re-checking the signature at most once per
-          short TTL — and ALWAYS on the first read after the bound project root switches to this
-          workspace, so a tree changed outside the process (an editor save, a git pull) is never
-          served stale to a caller that just bound it
+          and per-subsystem layouts). A workspace keeps its scan with the reading of older
+          configurations bound when it was made, or with none: under another one it always scans
+          again, whatever the TTL and the signature say, since the same files then read differently.
+          Under the same one it serves its cached scan while the tree's file signature (paths,
+          mtimes, sizes) is unchanged, re-checking the signature at most once per short TTL — and
+          ALWAYS on the first read after the bound project root switches to this workspace, so a
+          tree changed outside the process (an editor save, a git pull) is never served stale to a
+          caller that just bound it
         type: call
         targetComponent: spec_file_store
         targetMethod: listTree
@@ -279,11 +282,14 @@ methods:
       - stepNumber: 1
         label: scan
         description: >-
-          Serve the workspace scan while the tree's file signature holds: the file store signs every
+          Serve the workspace scan while it was made under the reading of older configurations bound
+          now (or both have none) and the tree's file signature holds: the file store signs every
           walked spec directory's documents and each root's .wai/project.yaml (a document the scan
           read signed as it stood then), compared at most once per short TTL. Otherwise phase one
           walks the bound root's spec directories (listed through the file store, step 3), and each
-          member's the same way when the walk reaches it
+          member's the same way when the walk reaches it, and the scan is kept with that reading.
+          The project graph, the loader issues, the signature facts and the type-spelling facts are
+          the scan's own and go with it
         type: call
         targetComponent: spec_file_store
         targetMethod: treeSignature
@@ -729,7 +735,9 @@ methods:
   - name: signatureFacts
     narrative:
       - stepNumber: 1
-        description: Serve the workspace scan, rescanning when the tree's file signature no longer holds
+        description: >-
+          Serve the workspace scan, rescanning when it no longer stands for this read (another
+          reading of older configurations bound, or the tree's file signature moved)
         type: call
         targetComponent: spec_index
         targetMethod: listProjectRoots
@@ -740,7 +748,9 @@ methods:
   - name: typeSpellingFacts
     narrative:
       - stepNumber: 1
-        description: Serve the workspace scan, rescanning when the tree's file signature no longer holds
+        description: >-
+          Serve the workspace scan, rescanning when it no longer stands for this read (another
+          reading of older configurations bound, or the tree's file signature moved)
         type: call
         targetComponent: spec_index
         targetMethod: listProjectRoots
@@ -819,4 +829,4 @@ methods:
     symbol: loadGroupSpecs
 status: complete
 createdAt: '2026-07-18T22:57:53.605Z'
-updatedAt: '2026-12-26T16:48:45.433Z'
+updatedAt: '2026-12-26T17:25:00.311Z'

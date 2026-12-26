@@ -35,7 +35,9 @@ methods:
       Read a resolved target's pack manifest, deserializing it into an ExtensionPack: parse a YAML
       pack file, or require a JS pack module and use its export (programmatic rules included).
       Propagates a read/require/parse failure to the caller, which records it as an
-      EXTENSION_LOAD_ERROR.
+      EXTENSION_LOAD_ERROR. A manifest its schema refuses is propagated as each refused field's path
+      in the manifest and the reason, on one line (`profiles.<id>.rules.designDepth: <reason>`), so
+      the pack's author knows what to change; never the schema's raw issue list.
     signature: 'readManifest(target: string, resolveFrom: string): ExtensionPack'
     returns: ExtensionPack
     params:
@@ -91,4 +93,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-07-14T18:59:04.313Z'
-updatedAt: '2026-12-10T21:40:39.812Z'
+updatedAt: '2026-12-26T17:31:43.871Z'

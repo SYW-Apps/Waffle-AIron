@@ -3,12 +3,14 @@ name: Upgrade Core Adapter Contract
 description: >-
   What the upgrade asks of sdd_core and sdd_validator, each at the root the caller bound: a
   project's rehearsal copy, or its live root. Every method forwards, under a reading of the wairon 6
-  configuration bound for the call: a rules.designDepth of `narratives`, the one value wairon 6
-  accepted and wairon 7's schema refuses, reads as `implementations`, which now means the same. So
-  an older root's configuration, its family's members and its packs are read, not taken for absent,
-  before the step has moved the value, and an approval is compared with the policy the upgraded tree
-  will have. The reading itself writes nothing; a configuration change the step writes under it is
-  saved in the form it read.
+  configuration bound for the call: a rules.designDepth of `narratives`, the one value of a
+  project's configuration that wairon 6 accepted and wairon 7's schema refuses, reads as
+  `implementations`, which now means the same. So an older root's configuration, its family's
+  members and its packs are read, not taken for absent, before the step has moved the value, and an
+  approval is compared with the policy the upgraded tree will have. The reading covers the project's
+  own configuration only: a pack whose profile still says `narratives` is refused under it as
+  anywhere else, since it is the pack author's to change. The reading itself writes nothing; a
+  configuration change the step writes under it is saved in the form it read.
 component: upgrade_core_adapter
 methods:
   - name: findLegacySpecFiles
@@ -141,4 +143,4 @@ methods:
     effect: read
 status: draft
 createdAt: '2026-10-18T13:06:25.595Z'
-updatedAt: '2026-12-26T16:49:10.870Z'
+updatedAt: '2026-12-26T17:37:17.276Z'

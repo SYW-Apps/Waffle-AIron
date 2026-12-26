@@ -14,8 +14,9 @@ methods:
       a caller bound for its run (a field of the root binding in src/utils/fs.ts, absent unless the
       upgrade set it; a nested root binding keeps it), and parses it against the ProjectConfig
       schema, applying its defaults; returns null when the file is absent. A document that fails the
-      schema raises the validation error with the project root and the offending fields, never a
-      partially defaulted configuration.
+      schema raises the validation error with the project root and each refused field as `<dotted
+      path>: <reason>`, joined with `; `, never the schema's issue list and never a partially
+      defaulted configuration.
     calls:
       - project_config_fs_adapter.documentExists
       - project_config_fs_adapter.readDocument
@@ -465,12 +466,18 @@ methods:
     intent: >-
       Reads the raw document through the fs adapter and walks the dotted path without parsing
       against the schema. When the file or the path is absent, or the value there is not `from`,
-      answers false. Otherwise a dry run answers true; else the document with that one value set to
-      `to` goes to the fs adapter's writeDocument, and true is answered.
+      answers false. Otherwise a dry run answers true. Else it reads the file's text, finds the
+      value's own characters by the position the YAML parser gives that node (a block or a flow
+      mapping alike, which the line walk of rewriteScalars refuses), and replaces only those
+      characters with `to` in the quoting the value had. A value written over several lines is
+      refused. The edited text is parsed again and must equal the document with that one value
+      changed, else the call is refused naming the project root, the path and the value to write; it
+      is written back through the fs adapter's writeText, and true is answered.
     calls:
       - project_config_fs_adapter.documentExists
       - project_config_fs_adapter.readDocument
-      - project_config_fs_adapter.writeDocument
+      - project_config_fs_adapter.readText
+      - project_config_fs_adapter.writeText
 status: complete
 createdAt: '2026-09-13T11:19:15.916Z'
-updatedAt: '2026-12-26T16:48:16.589Z'
+updatedAt: '2026-12-26T17:37:18.660Z'

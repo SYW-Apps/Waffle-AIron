@@ -123,8 +123,10 @@ methods:
       names a signatureFrom is read as authored: its signatureFrom stays, and the params, returns
       and signature text its source supplies are left out — they are the source's design, digested
       where the source is, so a producer read live never moves this contract's approval through
-      them. Its effect stays: an effect the method states is its own design. Its implements is read
-      in one canonical form, so a re-save that writes the same entries differently never moves the
+      them. Its effect stays: an effect the method states is its own design, and over a loaded
+      contract so does the one in force from its source, without the mark that says it was inherited
+      (method_signature.effectInherited), which is no design. Its implements is read in one
+      canonical form, so a re-save that writes the same entries differently never moves the
       approval: a one-entry list reads as that entry's plain string and an empty list as absent,
       which is the form an approval recorded over a string survives a save in. Pure: over the spec's
       own fields, and a stored (raw) file reads as readily as a loaded spec.
@@ -142,4 +144,4 @@ methods:
     symbol: interfaceWithoutLinkage
 sourcePath: src/models/specs.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-12-12T01:34:10.443Z'
+updatedAt: '2026-12-26T17:34:14.391Z'

@@ -83,32 +83,35 @@ methods:
         targetMethod: readRecord
       - stepNumber: 7
         description: >-
+          Load the packs as they load now at the project's live root (the rehearsal copy holds .wai
+          alone, so a pack outside it, or an installed module, would not load there), for two uses.
+          Each configured entry that loaded no pack is reported for its author, whether or not there
+          is a record: the pack, with the loader's own reason, which names a refused field and the
+          value to write; the pack is its author's to change and no upgrade rewrites one. And a
+          comparison re-takes wairon 6's packs part from them: the loaded packs (wairon's own
+          shipped packs left out) by name, version and scope with the doctrine they contributed,
+          folded as wairon 6 folded it (a later pack's profile winning whole, a language table
+          merged entry by entry under its lower-cased name), in wairon 6's projection
+        type: call
+        targetComponent: upgrade_core_adapter
+        targetMethod: loadProjectExtensions
+      - stepNumber: 8
+        description: >-
           Is there a record whose approval can be compared: a design reading of the specs and the
           gate parts beside it?
         type: branch
         condition: a record exists, its specsReading is `design` and it carries gateParts
         onFalseStep: 16
-      - stepNumber: 8
+      - stepNumber: 9
         description: Capture one design digest per own spec of the tree now
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: captureApprovedSpecs
-      - stepNumber: 9
+      - stepNumber: 10
         description: Compute the approval identity now, with its parts
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: computeApprovalId
-      - stepNumber: 10
-        description: >-
-          Load the packs as they load now at the project's live root (the rehearsal copy holds .wai
-          alone, so a pack outside it, or an installed module, would not load there), to re-take
-          wairon 6's packs part from them: the loaded packs (wairon's own shipped packs left out) by
-          name, version and scope with the doctrine they contributed, folded as wairon 6 folded it
-          (a later pack's profile winning whole, a language table merged entry by entry under its
-          lower-cased name), in wairon 6's projection
-        type: call
-        targetComponent: upgrade_core_adapter
-        targetMethod: loadProjectExtensions
       - stepNumber: 11
         description: >-
           Is the approval unchanged: every own spec's design digest equal to the record's (no spec
@@ -140,10 +143,11 @@ methods:
           false}), so it reads stale; report what moved in words a reviewer can check: each own spec
           added, changed or removed by its key, each part that differs by what it covers (the rules
           part: the project's rule configuration; composition: its composition settings; network:
-          its declared network), and for the packs that the pack selection could not be proven
-          unchanged, since one wairon 6 digest cannot tell a pack selected, dropped or re-versioned
-          from a refreshed content (or that the record holds no packs part, or the packs cannot
-          load); and that one `wairon lock` re-approves it
+          its declared network), and for the packs why the pack selection could not be proven
+          unchanged: an entry loads no pack in wairon 7 (each named, with nothing more to compare),
+          the record holds no packs part, or one wairon 6 digest cannot tell a pack selected,
+          dropped or re-versioned from a refreshed content; and that one `wairon lock` re-approves
+          it
         type: local
       - stepNumber: 15
         description: Go on with the inputs
@@ -280,7 +284,8 @@ methods:
       - stepNumber: 5
         description: >-
           Load the packs as they load now at the live root the plan names, to re-take wairon 6's
-          packs part as plan did
+          packs part as plan did; an entry that loads no pack leaves the approval uncarried, as plan
+          said
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: loadProjectExtensions
@@ -466,4 +471,4 @@ lint:
           25 it had)
 status: complete
 createdAt: '2026-11-20T01:25:12.264Z'
-updatedAt: '2026-12-26T16:50:04.578Z'
+updatedAt: '2026-12-26T17:37:14.214Z'

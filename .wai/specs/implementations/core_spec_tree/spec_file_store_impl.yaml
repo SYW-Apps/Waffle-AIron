@@ -328,10 +328,11 @@ methods:
         description: >-
           Turn each method into its stored form (method_signature.storedForm()): a method naming a
           signatureFrom keeps the source and drops the params, returns and signature the loader
-          resolved into it; a method with params stores the text they derive, from its canonical
-          types (the save step writes every type position canonical); a prose method is written as
-          it is. So a rename, a move or a lock that re-saves a loaded contract never writes a
-          source's params back, and no stored text can disagree with its params
+          resolved into it, and the effect when the loader took that from the source; a method with
+          params stores the text they derive, from its canonical types (the save step writes every
+          type position canonical); a prose method is written as it is. So a rename, a move or a
+          lock that re-saves a loaded contract never writes a source's params or effect back, and no
+          stored text can disagree with its params
         type: local
       - stepNumber: 2
         description: >-
@@ -760,4 +761,4 @@ lint:
           prepare*ForWrite plus the kind's schema safeParse
 status: complete
 createdAt: '2026-07-18T22:57:53.471Z'
-updatedAt: '2026-12-26T16:07:12.298Z'
+updatedAt: '2026-12-26T17:34:16.075Z'

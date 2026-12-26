@@ -19,11 +19,12 @@ fields:
   - name: standing
     type: bool
     description: >-
-      Whether every spec document, folder and file the scan read is still as it read them: the
-      index's cache-hit test (the tree's file signature against the one taken as each document was
-      read), run now. False before a scan
+      Whether the scan still stands for a read made now: made under the reading of older
+      configurations bound now, and every spec document, folder and file it read still as it read
+      them: the index's cache-hit test (the tree's file signature against the one taken as each
+      document was read), run now. False before a scan
     optional: false
 methods: []
 sourcePath: src/core/specs.ts
 createdAt: '2026-12-24T19:38:33.126Z'
-updatedAt: '2026-12-24T22:17:18.480Z'
+updatedAt: '2026-12-26T17:25:34.525Z'

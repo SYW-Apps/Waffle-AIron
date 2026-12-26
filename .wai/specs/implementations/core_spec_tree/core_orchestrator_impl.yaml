@@ -2064,7 +2064,8 @@ methods:
       - stepNumber: 1
         description: >-
           Read the bound root's workspace index at the requested recursion depth: the cached one
-          while the tree's file signature is unchanged, else a fresh scan
+          while it was made under the reading of older configurations bound now and the tree's file
+          signature is unchanged, else a fresh scan
         type: local
       - stepNumber: 2
         description: Return the index
@@ -4904,30 +4905,58 @@ methods:
     sourcePath: src/core/narrative-repair.ts
     narrative:
       - stepNumber: 1
+        description: >-
+          First, since nothing else of the project reads until its configuration does: move the
+          project-wide rules.designDepth from `narratives` to `implementations`, read and written on
+          the document itself, because the schema no longer accepts the old value: a dry run without
+          apply. What it answers, whether the document held `narratives`, is the retirement's word
+          on the rules
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: replaceValue
+      - stepNumber: 2
+        description: With apply and the value moved, ask whether the configuration reads now
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: load
+      - stepNumber: 3
+        description: >-
+          A project whose configuration is refused for another reason too has its specs left alone:
+          what governs them is unknown
+        type: branch
+        condition: apply, and the configuration is still refused
+        onFalseStep: 5
+      - stepNumber: 4
+        description: >-
+          Answer the retirement with the rules depth moved and nothing else; the caller's own read
+          of the configuration names what is left to correct
+        type: return
+        outcome: the detail retirement
+      - stepNumber: 5
         description: Load every implementation spec in the bound tree, for its id and its methods' narratives
         type: call
         targetComponent: spec_loader
         targetMethod: loadImplementationSpecs
-      - stepNumber: 2
+      - stepNumber: 6
         label: impls
         description: Walk each implementation of the bound project's own tree
         type: loop
         loopKind: forEach
         over: each loaded implementation of this project
-        endStep: 7
-      - stepNumber: 3
+        endStep: 11
+      - stepNumber: 7
         description: Resolve its stored file
         type: call
         targetComponent: spec_loader
         targetMethod: implementationPath
-      - stepNumber: 4
+      - stepNumber: 8
         description: >-
           Read the file's raw text: the loader no longer reads `detail`, so only the stored text
           says where it was
         type: call
         targetComponent: files_adapter
         targetMethod: readText
-      - stepNumber: 5
+      - stepNumber: 9
         description: >-
           Parse it as YAML and read `detail` on the implementation and on each method. When the file
           holds it anywhere, record the implementation as rewritten. Record as now binding each
@@ -4935,12 +4964,12 @@ methods:
           method's nor the implementation's stored detail is full or calls-only — its steps used to
           bind only the collaborators they named, and are now the whole list
         type: local
-      - stepNumber: 6
+      - stepNumber: 10
         description: Only a file that held the key is written, and only when the caller asked for the write
         type: branch
         condition: apply, and the file held `detail` anywhere
-        onFalseStep: 2
-      - stepNumber: 7
+        onFalseStep: 6
+      - stepNumber: 11
         label: save
         description: >-
           Re-save the implementation through the ordinary writer, which writes only what the schema
@@ -4948,16 +4977,7 @@ methods:
         type: call
         targetComponent: spec_loader
         targetMethod: saveImplementationSpec
-      - stepNumber: 8
-        description: >-
-          Move the project-wide rules.designDepth from `narratives` to `implementations`, read and
-          written on the document itself, since the schema no longer accepts the old value: a dry
-          run without apply. What it answers, whether the document held `narratives`, is the
-          retirement's word on the rules
-        type: call
-        targetComponent: project_config_repository
-        targetMethod: replaceValue
-      - stepNumber: 9
+      - stepNumber: 12
         description: >-
           List the bound project's own subsystems: the ones the loader reads, plus each stored
           subsystem file it refuses (a stored `narratives` depth is no longer a value it accepts),
@@ -4966,44 +4986,44 @@ methods:
         type: call
         targetComponent: spec_loader
         targetMethod: loadSubsystemSpecs
-      - stepNumber: 10
+      - stepNumber: 13
         label: subsystems
         description: Walk each subsystem of the bound project's own tree
         type: loop
         loopKind: forEach
         over: each subsystem id of this project
-        endStep: 14
-      - stepNumber: 11
+        endStep: 17
+      - stepNumber: 14
         description: Resolve the subsystem's stored file
         type: call
         targetComponent: spec_loader
         targetMethod: subsystemPath
-      - stepNumber: 12
+      - stepNumber: 15
         description: Read its raw text, since the loader no longer accepts a `narratives` depth
         type: call
         targetComponent: files_adapter
         targetMethod: readText
-      - stepNumber: 13
+      - stepNumber: 16
         description: >-
           A subsystem whose stored designDepth is `narratives` is recorded as moved; only it is
           written, and only when the caller asked for the write
         type: branch
         condition: the stored designDepth is `narratives`, and apply
-        onFalseStep: 10
-      - stepNumber: 14
+        onFalseStep: 13
+      - stepNumber: 17
         label: saveSubsystem
         description: Re-save the subsystem with designDepth `implementations`
         type: call
         targetComponent: spec_loader
         targetMethod: saveSpec
-      - stepNumber: 15
+      - stepNumber: 18
         description: >-
           When anything was written, the project's configuration included, drop the loader's cache,
           so the next read in this process sees the rewritten files
         type: call
         targetComponent: spec_loader
         targetMethod: invalidateCache
-      - stepNumber: 16
+      - stepNumber: 19
         description: >-
           Answer the retirement: applied, the implementations rewritten, the methods now binding,
           the subsystems moved and whether the rules depth moved
@@ -5327,8 +5347,9 @@ methods:
       - stepNumber: 1
         description: >-
           Read the bound root workspace's last scan: the spec folders it walked, its configuration
-          and input files, and whether its file signature and its input files' signature still equal
-          those it took as it read them
+          and input files, and whether it still stands: made under the reading of older
+          configurations bound now, with its file signature and its input files' signature still
+          equal to those it took as it read them
         type: local
       - stepNumber: 2
         description: Return them
@@ -5355,4 +5376,4 @@ lint:
         - 27 steps counted 2026-12-22 after the type read joined the casing voters (step 7)
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-26T16:48:25.861Z'
+updatedAt: '2026-12-26T17:28:29.960Z'

@@ -217,24 +217,34 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
+          For each member with no usable id, at its own root: a configuration that cannot be read is
+          why it has none, and its refusal is then what the finding gives
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: loadProjectConfig
+      - stepNumber: 2
+        description: >-
           Report the graph's member problems: each member-absent problem as MEMBER_NOT_FOUND (naming
           the declaring project, the alias and the path); each id-collision as PROJECT_ID_COLLISION
           (pointing at consumption: one member, several consumers); each defaulted member as
           PROJECT_ID_DEFAULTED, naming the name slug it answers to now and its alias as the id to
-          declare (doctor --fix writes it); each member with no id as PROJECT_ID_AMBIGUOUS. A
-          member-refused problem is ignored here: its real reporter is the loader issue
-          (PROJECTPATH_ESCAPE, CIRCULAR_SUBPROJECT_REFERENCE) or the member-declarations rule
+          declare (doctor --fix writes it); each member with no id as PROJECT_ID_AMBIGUOUS, told to
+          declare one, except a member whose configuration cannot be read, whose finding gives the
+          refusal its own configuration read raises, field and value included, and says that its own
+          rules and packs did not judge it, since declaring an id would not help. A member-refused
+          problem is ignored here: its real reporter is the loader issue (PROJECTPATH_ESCAPE,
+          CIRCULAR_SUBPROJECT_REFERENCE) or the member-declarations rule
           (MEMBER_DECLARATION_INVALID, or MEMBER_KIND_MISMATCH for a hosted source asserted `as:
           part`); the problem exists so the promotion gate can refuse the family as members
           unreadable
         type: local
-      - stepNumber: 2
+      - stepNumber: 3
         description: >-
           Find the loops of the selection with project_family.dependencyCycles and report each as
           PROJECT_DEPENDENCY_CYCLE on each project in it, with the references that make each edge,
           cheapest first
         type: local
-      - stepNumber: 3
+      - stepNumber: 4
         description: >-
           Read each project's resolved L0 export table; for every entry at audience project that
           re-exports a name from another project of the family, look for a reference of another
@@ -243,14 +253,14 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: resolveProjectExports
-      - stepNumber: 4
+      - stepNumber: 5
         description: >-
           Compute the approval state of every member of the selection, each at its own root — the
           same answer the lock records and status prints
         type: call
         targetComponent: family_validator
         targetMethod: approvals
-      - stepNumber: 5
+      - stepNumber: 6
         description: >-
           Report each present PROJECT member whose state is never as MEMBER_UNAPPROVED — or, when
           its entry says approvable is false (nothing below its L0 to approve), as
@@ -264,7 +274,7 @@ methods:
           never a pass. Parts get none of these: a part has no lock of its own, its approval is the
           declaring project's. The root's own lock is not a family finding
         type: local
-      - stepNumber: 6
+      - stepNumber: 7
         description: >-
           Resolve each finding's severity with the root's sddRuleSeverity override, else the code
           default, and return them
@@ -345,9 +355,11 @@ methods:
         targetMethod: loadProjectConfig
       - stepNumber: 2
         description: >-
-          Load the member's packs, for the committed manifests its legacy path references name
-          (their pack name and declared version). A selection's loaded version is never read: it
-          depends on the machine's store
+          Load the member's packs, for which pack each of its entries gives and, for a legacy path
+          reference, the version its committed manifest declares. Only a committed file can give a
+          pack of another name than its entry's: the store installs a pack under its own name, so
+          which entry gives the required pack is the same on every machine. A selection's loaded
+          version is never read: it depends on the machine's store
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadProjectExtensions
@@ -359,8 +371,8 @@ methods:
         endStep: 21
       - stepNumber: 4
         description: >-
-          Find the member's entry for the required pack: a selection of that name, else a legacy
-          path reference whose committed manifest carries it
+          Find the member's entry for the required pack in the loaded result's entries: the one
+          whose loaded pack carries that name, else a selection by that name that loaded none
         type: local
       - stepNumber: 5
         description: Does the member select it at all?
@@ -1168,16 +1180,16 @@ methods:
         description: >-
           Build the debts, in this order: each unpinned alias (`external "<alias>" is not pinned —
           run \`wairon externals pin <alias>\``); each alias with unrecorded uses, the uses as
-          detail (`external "<alias>" is used beyond its pin: <uses> — re-pin it`); each selected
-          pack that did not load (`pack "<name>" cannot load: <why>`), that has no lock entry, or
-          whose digest differs from the recorded one (`pack "<name>" changed since it was recorded —
-          run \`wairon pack sync\``); and, when requireApprovedMembers is set, each direct member in
-          `members` whose state is not approved (`member "<alias>" is <drifted|never approved> —
-          lock it at its own root`). A configured entry is matched to the pack it loaded, never to a
-          name guessed from its file: a selection by the name it gives, a path or a module by the
-          loaded pack's `ref`, which is the entry as written. <name> is then the loaded pack's own
-          name, under which the inputs lock records it and packContents digests it; only an entry
-          that loaded nothing is named as written, with the load failure reported for it
+          detail (`external "<alias>" is used beyond its pin: <uses> — re-pin it`); each configured
+          pack entry, read from the loaded result's entries, that loaded no pack (`pack "<name>"
+          cannot load: <why>`), whose pack has no lock entry, or whose pack's digest differs from
+          the recorded one (`pack "<name>" changed since it was recorded — run \`wairon pack
+          sync\``); and, when requireApprovedMembers is set, each direct member in `members` whose
+          state is not approved (`member "<alias>" is <drifted|never approved> — lock it at its own
+          root`). <name> is the loaded pack's own name, under which the inputs lock records it and
+          packContents digests it, one debt per name when two entries give one pack; an entry that
+          loaded none is named as written (a selection by its name), with the failure the loader
+          recorded for it
         type: local
       - stepNumber: 8
         description: Answer the debts; empty when the inputs hold
@@ -1186,4 +1198,4 @@ methods:
     symbol: projectInputs
 status: complete
 createdAt: '2026-09-28T06:06:31.589Z'
-updatedAt: '2026-12-26T16:50:38.781Z'
+updatedAt: '2026-12-26T17:38:31.507Z'

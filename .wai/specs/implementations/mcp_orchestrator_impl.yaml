@@ -668,7 +668,10 @@ methods:
           shown, how many are omitted, and the warning that a write REPLACES the method list, so
           re-authoring from this answer would remove every method left out. Answer with the STORED
           spec and the derived markers beside it, so nothing derived can be mistaken for something
-          stored and written back; the text rendering folds them in, as it always has
+          stored and written back: for each method that takes its signature from a source, the
+          resolvedSignatures entry holds the params, returns and text in force, and the effect in
+          force when it has one, which the stored form shows only when the method states it. The
+          text rendering folds them in, as it always has
         type: return
         outcome: SpecReadResult
     symbol: sdd_get_spec
@@ -1646,4 +1649,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-25T09:52:57.399Z'
+updatedAt: '2026-12-26T17:34:19.943Z'

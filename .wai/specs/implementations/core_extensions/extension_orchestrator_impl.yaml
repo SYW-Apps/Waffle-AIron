@@ -180,8 +180,8 @@ methods:
       - stepNumber: 4
         label: entry_done
         description: >-
-          Skip legacy path refs; for a selection, record its name and resolve it against the bundle
-          then the store, collecting the gate's own failure message when it does not resolve.
+          Skip legacy path refs; for a selection, resolve it against the bundle then the store,
+          collecting the gate's own failure message when it does not resolve.
         type: local
       - stepNumber: 5
         description: Enumerate what is installed in the store.
@@ -210,10 +210,20 @@ methods:
         type: local
       - stepNumber: 10
         description: >-
-          Everything installed that neither a selection nor an opt-in applies is reported as
-          installed-but-unapplied — the migration set when the project never declared a position.
-        type: local
+          Load for that configuration, to read from the result's entries which pack each configured
+          entry loaded: a selection, a path or a module may give a pack of another name.
+        type: call
+        targetComponent: extension_orchestrator
+        targetMethod: loadFor
       - stepNumber: 11
+        description: >-
+          Everything installed whose name no applied pack carries is reported as
+          installed-but-unapplied — the migration set when the project never declared a position.
+          Applied are the packs the configured entries loaded, by their own names, and the
+          machine-wide ones collected above; a selection that loaded none counts under the name it
+          gives, since it is already reported as unresolved.
+        type: local
+      - stepNumber: 12
         description: >-
           Return the diagnosis. Every failure degrades to an empty diagnosis instead of throwing: a
           health check must never itself break.
@@ -223,12 +233,13 @@ methods:
       Reads the project configuration through the project config repository and, for every by-name
       selection, resolves it the way loading does — collecting the same message the gate would
       report for anything unresolvable. Enumerates the store, determines which packs actually apply
-      (selections plus, when the project opted in, the machine-wide set), and reports the remainder
-      as installed-but-unapplied. Separately asks the repository whether extensions.useGlobalPacks
-      is set explicitly (declaresGlobalPacks), which the parsed configuration cannot express because
-      it defaults the field — only an undeclared field marks a project that never decided and may
-      therefore have depended on machine-wide doctrine. Swallows every failure into an empty
-      diagnosis: a health check must never itself break.
+      (the pack each configured entry loaded, as the loader recorded it, plus, when the project
+      opted in, the machine-wide set), and reports the remainder as installed-but-unapplied.
+      Separately asks the repository whether extensions.useGlobalPacks is set explicitly
+      (declaresGlobalPacks), which the parsed configuration cannot express because it defaults the
+      field — only an undeclared field marks a project that never decided and may therefore have
+      depended on machine-wide doctrine. Swallows every failure into an empty diagnosis: a health
+      check must never itself break.
   - name: defaultPackSelections
     narrative:
       - stepNumber: 1
@@ -451,9 +462,11 @@ methods:
           Read each target's raw manifest, then parse/validate it against the pack schema and merge
           it (project packs win on collision, except over a built-in pack's name, which is reserved)
           into the accumulated result; at the candidate entry's position a supplied manifest is
-          merged instead of a read one. A failed pack is recorded as an EXTENSION_LOAD_ERROR, and so
-          is a manifest skill that still names `extends` (the error names practice `fills` as its
-          replacement).
+          merged instead of a read one. A failed pack is recorded as an EXTENSION_LOAD_ERROR naming
+          the entry and the reason the pack source gave, and so is a manifest skill that still names
+          `extends` (the error names practice `fills` as its replacement). For each configured
+          entry, record under `entries`, in declared order, the pack it loaded, or why it loaded
+          none: this failure, or the selection failure of the first step.
         type: call
         targetComponent: pack_source_adapter
         targetMethod: readManifest
@@ -537,4 +550,4 @@ methods:
         outcome: the install entry of a pack already declaring the name, or null
 status: complete
 createdAt: '2026-07-14T19:01:00.434Z'
-updatedAt: '2026-12-10T21:40:51.308Z'
+updatedAt: '2026-12-26T17:31:41.360Z'

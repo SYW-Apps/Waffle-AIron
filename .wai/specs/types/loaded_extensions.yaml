@@ -88,7 +88,15 @@ fields:
       Each loaded pack's own contribution, keyed by pack name, kept beside the merged lists so a
       pack's content can be digested on its own.
     optional: false
+  - name: entries
+    type: list<PackEntryLoad>
+    description: >-
+      Every entry of the configuration's extensions.packs in declared order, a selection, a path or
+      a module alike, with the pack it loaded or why it loaded none. A built-in or a machine-wide
+      pack is loaded for no entry and is not here. Every reader that needs the pack of a configured
+      entry, or the entry of a loaded pack, reads it here.
+    optional: false
 methods: []
 sourcePath: src/core/extensions.ts
 createdAt: '2026-07-14T18:57:07.906Z'
-updatedAt: '2026-12-02T17:36:51.807Z'
+updatedAt: '2026-12-26T17:31:17.134Z'

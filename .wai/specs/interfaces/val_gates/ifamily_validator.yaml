@@ -91,17 +91,19 @@ methods:
       references into it as unavailable). Two members resolving to one project id are
       PROJECT_ID_COLLISION (error, pointing at consumption: one member, several consumers). A member
       that declares no id is PROJECT_ID_DEFAULTED (notice), naming its alias as the id to declare; a
-      member with no usable id is PROJECT_ID_AMBIGUOUS (warning). Projects of the selection that
-      depend on each other in a loop are PROJECT_DEPENDENCY_CYCLE (warning), reported once per loop
-      on each project in it with the references that close each edge. A family-only (audience
-      project) L0 re-export of another family project's name that no project of the family reaches
-      through the re-exporting project is EXPORT_UNREACHED (notice). A present member whose approval
-      state (approvals) is never is MEMBER_UNAPPROVED, and one that is drifted is MEMBER_DRIFTED —
-      its own lock no longer matches its own design and policy — both warnings: `--ci` at the parent
-      fails until the member is locked at its own root or its severity is lowered; the parent's own
-      approval never moves with them, and a parent that wants its build to refuse sets
-      composition.requireApprovedMembers (a member input debt). A never-approved member whose own
-      tree holds nothing below its L0 (ProjectApproval.approvable is false) is
+      member with no usable id is PROJECT_ID_AMBIGUOUS (warning), and when the reason is that its
+      configuration cannot be read, the finding gives the store's own refusal, each refused field
+      with what to write, and says that the member's own rules and packs did not judge it. Projects
+      of the selection that depend on each other in a loop are PROJECT_DEPENDENCY_CYCLE (warning),
+      reported once per loop on each project in it with the references that close each edge. A
+      family-only (audience project) L0 re-export of another family project's name that no project
+      of the family reaches through the re-exporting project is EXPORT_UNREACHED (notice). A present
+      member whose approval state (approvals) is never is MEMBER_UNAPPROVED, and one that is drifted
+      is MEMBER_DRIFTED — its own lock no longer matches its own design and policy — both warnings:
+      `--ci` at the parent fails until the member is locked at its own root or its severity is
+      lowered; the parent's own approval never moves with them, and a parent that wants its build to
+      refuse sets composition.requireApprovedMembers (a member input debt). A never-approved member
+      whose own tree holds nothing below its L0 (ProjectApproval.approvable is false) is
       MEMBER_NOTHING_APPROVABLE (notice) instead of MEMBER_UNAPPROVED: the lock MEMBER_UNAPPROVED
       prescribes refuses for such a member. Each finding's severity is the root's
       rules.sddRuleSeverity override, else the default.
@@ -173,15 +175,16 @@ methods:
       With one member's root bound: judge its adoption of the requirements one requiring project
       places on it, from the member's committed files only — never from the version the machine
       happens to resolve — so the verdict is location-independent. POLICY_NOT_ADOPTED (error) when:
-      the member has no entry for the pack (a selection by that name, or a legacy path reference
-      whose committed manifest carries it); the entry is a selection with no version pin (reason:
-      "unpinned — a family cannot judge a floating selection; pin a version"); the pinned version —
-      or, for a legacy path reference, its committed manifest's declared version — is outside the
-      range (an unversioned manifest is admitted by `*` only); or the requirement names a profile
-      and the member's projectType is another. The message names the requirement (pack, range,
-      profile, requiring project) and the member's entry. An adopted requirement's settings are then
-      compared by `deviations` (POLICY_DEVIATION). Answered at the default severities, stamped with
-      the member's key; checkPolicies applies the requiring project's overrides.
+      the member has no entry for the pack (the configured entry, a selection or a legacy path
+      reference, that loaded the pack of that name, or a selection by that name that loaded none);
+      the entry is a selection with no version pin (reason: "unpinned — a family cannot judge a
+      floating selection; pin a version"); the pinned version — or, for a legacy path reference, its
+      committed manifest's declared version — is outside the range (an unversioned manifest is
+      admitted by `*` only); or the requirement names a profile and the member's projectType is
+      another. The message names the requirement (pack, range, profile, requiring project) and the
+      member's entry. An adopted requirement's settings are then compared by `deviations`
+      (POLICY_DEVIATION). Answered at the default severities, stamped with the member's key;
+      checkPolicies applies the requiring project's overrides.
     signature: >-
       adoption(requiring: string, member: string, requirements: list<PackRequirement>):
       list<ValidationIssue>
@@ -473,15 +476,15 @@ methods:
       An external or referenced project member with a hosted or git source that holds no pin (never
       pinned, or its lock entry's snapshot file missing or unreadable) is `unpinned`, its sentence
       naming the problem; a use of a pinned one its pin does not record is `unrecorded`, naming each
-      use; a selected pack that cannot load, has no entry in the inputs lock, or whose doctrine
-      digest (approval_identity.packContents) differs from the one recorded is `pack`, named by the
-      loaded pack's own name, as the inputs lock names it, whatever its file or module is called,
-      and by the entry as written when nothing loaded; and, when the project sets
-      composition.requireApprovedMembers, each direct member project in `members` whose state is not
-      approved is `member`. A path external (`../x`) is read live and never owes a pin. Each debt
-      carries the one sentence a verdict quotes, with the command that clears it (`wairon externals
-      pin <alias>`, `wairon pack sync`, the member's own `wairon lock`). Empty when the inputs hold.
-      Writes nothing.
+      use; a configured pack entry that loaded no pack, or whose pack has no entry in the inputs
+      lock or a doctrine digest (approval_identity.packContents) differing from the one recorded, is
+      `pack`, named by the loaded pack's own name, as the inputs lock names it, whatever the
+      selection, file or module is called, and by the entry as written when it loaded none; and,
+      when the project sets composition.requireApprovedMembers, each direct member project in
+      `members` whose state is not approved is `member`. A path external (`../x`) is read live and
+      never owes a pin. Each debt carries the one sentence a verdict quotes, with the command that
+      clears it (`wairon externals pin <alias>`, `wairon pack sync`, the member's own `wairon
+      lock`). Empty when the inputs hold. Writes nothing.
     signature: 'inputs(members: list<ProjectApproval>): list<InputDebt>'
     returns: list<InputDebt>
     params:
@@ -493,4 +496,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-09-28T06:06:08.804Z'
-updatedAt: '2026-12-26T16:50:32.263Z'
+updatedAt: '2026-12-26T17:31:53.499Z'
