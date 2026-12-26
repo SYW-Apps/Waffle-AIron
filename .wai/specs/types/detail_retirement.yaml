@@ -35,11 +35,11 @@ fields:
   - name: rulesDepthNarratives
     type: bool
     description: >-
-      True when project.yaml's rules.designDepth still says `narratives`. Reported, never written
-      here: project.yaml is the project's own configuration, so its author sets `implementations`
-      (sdd_update_rules, or the human's edit)
+      True when project.yaml's rules.designDepth was `narratives` and became `implementations` (for
+      a plan, would become it). The project's rules are part of the policy its approval covers, so
+      it re-opens the project's approval and the human re-locks
     optional: false
 methods: []
 sourcePath: src/core/narrative-repair.ts
 createdAt: '2026-12-07T07:11:42.347Z'
-updatedAt: '2026-12-26T11:41:19.272Z'
+updatedAt: '2026-12-26T16:48:31.819Z'

@@ -337,10 +337,12 @@ methods:
   - name: delete
     description: >-
       Delete one spec document of the named kind through the typed delete of that kind; false when
-      none existed. A kind of system is refused: the L0 cannot be deleted. Inside a hosted request a
-      spec of a subsystem the request may not change is refused before anything is removed
-      (SubsystemWriteDenied), as save refuses it.
-    signature: 'delete(kind: WritableSpecKind, id: string): bool'
+      none existed. A kind of system is refused: the L0 cannot be deleted. A spec whose home lies in
+      a part fetched from git is refused before anything is removed (PartReadOnly), and so, inside a
+      hosted request, is a spec of a subsystem the request may not change (SubsystemWriteDenied),
+      both as save refuses them. A dry run is refused exactly as the deletion would be, answers
+      whether the document is there and removes nothing.
+    signature: 'delete(kind: WritableSpecKind, id: string, dryRun?: bool): bool'
     returns: bool
     params:
       - name: kind
@@ -349,6 +351,10 @@ methods:
       - name: id
         type: string
         description: The spec id (namespaced if needed)
+      - name: dryRun
+        type: bool
+        description: Refuse as the deletion would be, answer whether the document is there and remove nothing
+        optional: true
     effect: write
     previousNames:
       - ispec_registry.delete
@@ -490,4 +496,4 @@ methods:
       - ispec_registry.rewriteInPlace
 status: complete
 createdAt: '2026-07-18T22:57:53.287Z'
-updatedAt: '2026-12-23T21:49:32.421Z'
+updatedAt: '2026-12-26T16:06:39.134Z'

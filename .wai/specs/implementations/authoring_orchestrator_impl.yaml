@@ -1029,26 +1029,42 @@ methods:
         type: local
       - stepNumber: 11
         description: >-
+          Ask the core to delete each spec of the set as a dry run at the project's real root, so
+          what the core refuses (a spec in a part read from git, read-only here, or one a hosted
+          request may not change) is refused here, for a dry run as for the deletion, before
+          anything is rehearsed or removed
+        type: call
+        targetComponent: authoring_core_adapter
+        targetMethod: deleteSpec
+      - stepNumber: 12
+        description: >-
+          Ask the same for each released `owns` entry: drop it from its owner as a dry run, refused
+          here if the core would refuse it
+        type: call
+        targetComponent: authoring_core_adapter
+        targetMethod: updateSpec
+      - stepNumber: 13
+        description: >-
           Read, before anything goes, every public name a consumer reaches what goes through: the
           deletion's published list, from which the door names the consumers it breaks
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: publishedUsesOf
-      - stepNumber: 12
+      - stepNumber: 14
         description: Decide whether the deletion takes away any method
         type: branch
         condition: >-
           a removed contract, implementation or type held methods and the project declares test
           roots
-        onFalseStep: 15
-      - stepNumber: 13
+        onFalseStep: 17
+      - stepNumber: 15
         description: >-
           Place each removed method in the file realizing it, read now, while those implementations
           still exist
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: loadImplementationSpecs
-      - stepNumber: 14
+      - stepNumber: 16
         description: >-
           Find the tests that encode the removed methods, each searched by every name
           naming_rule_config.methodCodeNames gives it in its realizing file's language (the symbol
@@ -1060,53 +1076,53 @@ methods:
         type: call
         targetComponent: authoring_validator_adapter
         targetMethod: findTestsReferencing
-      - stepNumber: 15
+      - stepNumber: 17
         description: >-
           Load the packs governing the bound project, at its real root: both judgements of the copy
           are handed them, beside the rules and the project type, and none is loaded from the copy
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: loadProjectExtensions
-      - stepNumber: 16
+      - stepNumber: 18
         description: >-
           Read the active rule set at that root too, to set aside the findings that judge code — a
           copy holds the design alone
         type: call
         targetComponent: authoring_validator_adapter
         targetMethod: listRules
-      - stepNumber: 17
+      - stepNumber: 19
         description: >-
           Rehearse the deletion, as a move rehearses its own: a private copy of the bound tree to
           delete on
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: rehearsalCopy
-      - stepNumber: 18
+      - stepNumber: 20
         description: 'Judge the copy as it stands: the owner''s gate, its design errors, warnings and notices'
         type: call
         targetComponent: authoring_validator_adapter
         targetMethod: validateProject
-      - stepNumber: 19
+      - stepNumber: 21
         description: Delete every spec of the set on the copy, innermost first
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: deleteSpec
-      - stepNumber: 20
+      - stepNumber: 22
         description: On the copy, drop each released `owns` entry from its owner, as the deletion will
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: updateSpec
-      - stepNumber: 21
+      - stepNumber: 23
         description: Judge the copy as the deletion leaves it, the same way
         type: call
         targetComponent: authoring_validator_adapter
         targetMethod: validateProject
-      - stepNumber: 22
+      - stepNumber: 24
         description: Discard the copy, whatever the rehearsal did
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: discardRehearsal
-      - stepNumber: 23
+      - stepNumber: 25
         description: >-
           The findings the deletion brings: each error, warning and notice the copy reports after
           the deletion that it did not report before, matched first by its whole message and then
@@ -1116,13 +1132,13 @@ methods:
           without its callee — with findingsChecked set. A rehearsal that fails, a copy that could
           not be made included, names nothing and leaves findingsChecked false: the deletion goes on
         type: local
-      - stepNumber: 24
+      - stepNumber: 26
         label: plan
         description: Decide whether the caller asked only for the plan
         type: branch
         condition: the caller asked for a dry run
-        onFalseStep: 26
-      - stepNumber: 25
+        onFalseStep: 28
+      - stepNumber: 27
         label: dry-run
         description: >-
           Answer with the plan: every spec that would go, every reference that would be left, every
@@ -1130,12 +1146,12 @@ methods:
           whether they were checked — nothing removed
         type: return
         outcome: dry run
-      - stepNumber: 26
+      - stepNumber: 28
         description: Decide whether the deletion would leave references dangling
         type: branch
         condition: a spec outside the set still references it and the caller did not force the deletion
-        onFalseStep: 28
-      - stepNumber: 27
+        onFalseStep: 30
+      - stepNumber: 29
         label: referenced
         description: >-
           Refuse before anything is removed, naming each reference with the spec that holds it and
@@ -1143,14 +1159,14 @@ methods:
           them for validate to report
         type: throw
         error: 'referenced: other specs still reference what the deletion removes'
-      - stepNumber: 28
+      - stepNumber: 30
         label: remove
         description: For each spec of the set, innermost first, so a container goes after its content
         type: loop
         loopKind: forEach
         over: the specs the deletion takes
-        endStep: 29
-      - stepNumber: 29
+        endStep: 31
+      - stepNumber: 31
         label: delete-one
         description: >-
           Delete the spec document through the core client adapter, which prunes the folders it
@@ -1158,7 +1174,7 @@ methods:
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: deleteSpec
-      - stepNumber: 30
+      - stepNumber: 32
         label: release
         description: >-
           For each released `owns` entry, drop it from its owner through the core client adapter,
@@ -1166,13 +1182,13 @@ methods:
         type: loop
         loopKind: forEach
         over: the released owns entries
-        endStep: 31
-      - stepNumber: 31
+        endStep: 33
+      - stepNumber: 33
         description: Remove the entry from the owner's owns list
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: updateSpec
-      - stepNumber: 32
+      - stepNumber: 34
         description: >-
           Return the deletion: the kind and id, that it was removed, every spec it took, the owns
           entries it released from their owners, the references a forced deletion left dangling, the
@@ -1193,9 +1209,9 @@ lint:
         behind a call the tools make with different writes.
       evidence:
         - >-
-          deleteSpec narrative: 32 steps (17 calls, 5 branches, 3 throws, 2 loops); rehearsal region
-          is steps 15-23: packs (15), rule set (16), copy (17), judge (18), delete on copy (19),
-          drop owns on copy (20), judge (21), discard (22), compare findings (23)
+          deleteSpec narrative: 34 steps (19 calls, 5 branches, 3 throws, 2 loops); rehearsal region
+          is steps 17-25: packs (17), rule set (18), copy (19), judge (20), delete on copy (21),
+          drop owns on copy (22), judge (23), discard (24), compare findings (25)
     - code: EXCESSIVE_NARRATIVE_STEPS
       at: writeSpec
       reason: >-
@@ -1227,4 +1243,4 @@ lint:
           6-13 (23 steps total)
 status: complete
 createdAt: '2026-09-18T21:13:15.300Z'
-updatedAt: '2026-12-26T15:42:16.140Z'
+updatedAt: '2026-12-26T16:07:58.783Z'

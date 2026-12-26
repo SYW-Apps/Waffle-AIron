@@ -6,7 +6,10 @@ description: >-
   or externally owned subsystem that stops at its contracts — shallowest first. It gates the
   completeness expectations below it; it never says how deep a design owes to go, which is read from
   what is written (a method's steps exist or they do not). The project sets it in rules.designDepth
-  (default implementations); a subsystem may override it.
+  (default implementations); a subsystem may override it, and a pack's profile may set it for the
+  projects it governs. `narratives`, a depth wairon 6 had, is no value of it: wherever it is
+  written, a project's configuration, a subsystem or a pack's profile, the refusal says in one
+  sentence that `narratives` is retired and to write `implementations`, which now means the same.
 fields: []
 methods: []
 sourcePath: src/models/project.ts
@@ -20,4 +23,4 @@ values:
       Every contract has an implementation (L4), each method designed as far as its author took it:
       the default
 createdAt: '2026-10-04T23:13:24.106Z'
-updatedAt: '2026-12-07T07:05:53.235Z'
+updatedAt: '2026-12-26T17:29:20.894Z'

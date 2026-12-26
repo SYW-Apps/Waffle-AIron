@@ -21,15 +21,16 @@ description: >-
   which of them count is decided by the reference resolver's pins, the one rule every reader takes.
   It records per root what the graph, the export tables and the writer need (key, alias table, L0,
   configuration, tables, spec keys, authored references). The scan is a cache the index keeps fresh
-  itself: every spec write drops it, a cached scan is re-verified against the tree's file signature
-  (which covers each root's .wai/project.yaml too) at most once per short TTL, and a root switch
-  re-verifies it on the first read regardless of the TTL, so no caller has to invalidate it to read
-  a tree as it is now. The index reads only the current major's forms. The forms wairon 5 wrote (a
-  legacy L1 mount, the deprecated reference forms, the retired reach forms and stereotypes, the
-  older lock formats, a .wairon folder) are never read: a spec holding one is refused as a load
-  error that names the form and what replaces it. A member declared with the wairon-5 long-form
-  `path` is a declaration problem instead, reported as MEMBER_DECLARATION_INVALID with `wairon
-  upgrade` as the fix.
+  itself: every spec write drops it, a scan is kept with the reading of older configurations a
+  caller bound when it was made, or with none, and is never served under another, a cached scan is
+  re-verified against the tree's file signature (which covers each root's .wai/project.yaml too) at
+  most once per short TTL, and a root switch re-verifies it on the first read regardless of the TTL,
+  so no caller has to invalidate it to read a tree as it is now. The index reads only the current
+  major's forms. The forms wairon 5 wrote (a legacy L1 mount, the deprecated reference forms, the
+  retired reach forms and stereotypes, the older lock formats, a .wairon folder) are never read: a
+  spec holding one is refused as a load error that names the form and what replaces it. A member
+  declared with the wairon-5 long-form `path` is a declaration problem instead, reported as
+  MEMBER_DECLARATION_INVALID with `wairon upgrade` as the fix.
 subsystem: sdd_core
 group: core_spec_tree
 componentType: Index
@@ -43,4 +44,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-18T22:57:53.159Z'
-updatedAt: '2026-12-23T18:01:30.173Z'
+updatedAt: '2026-12-26T17:24:56.450Z'

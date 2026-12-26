@@ -961,11 +961,13 @@ methods:
         targetMethod: packContents
       - stepNumber: 4
         description: >-
-          Assemble one LockedPack per selection that loaded: declared = the selection's version as
-          written, resolved = the loaded manifest's version, source = the selection's recorded
-          source, else the bundled path relative to the project root (the record is committed, so it
-          reads the same in every checkout) or `installed`, digest = its doctrine digest. A
-          selection that did not load is left out
+          Assemble one LockedPack per selection that loaded, read against the entry the loader
+          recorded the pack for (loaded_extensions.entries), never against a selection of the pack's
+          name; of two entries that give one pack, the later one, which the loader's merge lets win:
+          declared = that selection's version as written, resolved = the loaded manifest's version,
+          source = that selection's recorded source, else the bundled path relative to the project
+          root (the record is committed, so it reads the same in every checkout) or `installed`,
+          digest = its doctrine digest. A selection that did not load is left out
         type: local
       - stepNumber: 5
         description: Answer the packs by name
@@ -1037,4 +1039,4 @@ lint:
           (49)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-24T19:20:18.006Z'
+updatedAt: '2026-12-26T18:09:52.627Z'

@@ -340,15 +340,20 @@ methods:
       the tree was written by, unfinished family-migration transactions, spec conformance by its
       owner's gate, generated guides and skills, the lock, MCP registration). With --fix it first
       resolves every unfinished family-migration transaction under the root, then — on a tree the
-      running major wrote — applies the repairs it can: regenerating stale guides, context and
-      skills, repairing foreign narrative-step fields, stored signatures and type spellings, moving
-      the component allows of UNUSED_METHOD that wairon 6.0.0 left behind onto the contract methods
-      that fire (each keeping its reason), and registering the MCP server, for the project and each
-      member below it. A tree another major wrote is not repaired: `wairon upgrade` moves it. A
-      repair that would write OUTSIDE the project root — a machine-wide MCP configuration such as
-      Antigravity's global mcp_config.json, the legacy global plugin — is listed in its own plan and
-      written only once confirmed (--yes with --global for a non-interactive run), each replaced
-      file backed up beside itself.
+      running major wrote — applies the repairs it can: retiring the narrative detail and the
+      `narratives` design depth before it reads the configuration that value makes unreadable,
+      regenerating stale guides, context and skills, repairing foreign narrative-step fields, stored
+      signatures and type spellings, moving the component allows of UNUSED_METHOD that wairon 6.0.0
+      left behind onto the contract methods that fire (each keeping its reason), and registering the
+      MCP server, for the project and each member below it. A tree another major wrote is not
+      repaired: `wairon upgrade` moves it, and a member another major wrote is named with that
+      command. The health check names a retired value the same way and writes nothing: a
+      configuration it cannot read is reported with the fields to change, the checks that need it
+      are left out, and the report still ends with its summary. A repair that would write OUTSIDE
+      the project root — a machine-wide MCP configuration such as Antigravity's global
+      mcp_config.json, the legacy global plugin — is listed in its own plan and written only once
+      confirmed (--yes with --global for a non-interactive run), each replaced file backed up beside
+      itself.
     signature: 'runDoctor(options?: DoctorOptions): async void'
     returns: async void
     params:
@@ -1304,4 +1309,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-25T07:49:32.904Z'
+updatedAt: '2026-12-26T17:37:28.457Z'
