@@ -60,7 +60,10 @@ function v6PacksPart(loaded: LoadedExtensions): string {
   const languages: Record<string, { unsupportedFlow: Record<string, string> }> = {};
   const guarantees = new Set<string>();
   const rules: { name: string; codes: string[] }[] = [];
-  for (const pack of installed) {
+  // A pack two entries give is listed twice below, and its doctrine folded
+  // once, at the later entry's place (its contribution holds both loads).
+  const folded = installed.filter((p, i) => !installed.slice(i + 1).some((q) => q.name === p.name));
+  for (const pack of folded) {
     const contribution = loaded.contributions[pack.name];
     if (!contribution) continue;
     // As wairon 6 merged them: a later pack's profile wins whole; a language
@@ -89,17 +92,43 @@ function v6PacksPart(loaded: LoadedExtensions): string {
   return crypto.createHash('sha256').update(canonicalize(projection)).digest('hex');
 }
 
+/** The packs as they load now at the project's live root: the rehearsal copy holds .wai alone. */
+function packsAt(live: string): LoadedExtensions {
+  return runWithProjectRoot(live, () => core.loadProjectExtensions());
+}
+
+/** A pack that does not load, as the step names it: its written name (or ref) and the loader's own reason. */
+interface UnloadedPack {
+  name: string;
+  why: string;
+}
+
+/**
+ * Each pack that does not load: a configured entry that gave none, then each
+ * other load failure the loader recorded (a machine-wide pack the project
+ * applies). A pack that loads but repeats a practice id has not failed.
+ */
+function unloadedPacks(loaded: LoadedExtensions): UnloadedPack[] {
+  const configured = loaded.entries.flatMap((e) => (e.failure === undefined ? [] : [{
+    name: typeof e.entry === 'string' ? e.entry : e.entry.name,
+    why: e.failure,
+  }]));
+  const reported = new Set(configured.map((u) => u.why));
+  const others = loaded.errors
+    .filter((error) => error.includes(' failed to load: ') && !reported.has(error))
+    .map((why) => ({ name: /^Extension pack "([^"]+)"/.exec(why)?.[1] ?? 'the packs', why }));
+  return [...configured, ...others];
+}
+
 /** Why the pack selection a v6 record approved is not proven unchanged, or null when its packs part proves it. */
-function packsUnproven(record: V6LockRecord): string | null {
+function packsUnproven(record: V6LockRecord, loaded: LoadedExtensions): string | null {
+  const unloaded = unloadedPacks(loaded);
+  if (unloaded.length > 0) {
+    return `the pack selection: a pack does not load in wairon 7 (${unloaded.map((u) => `"${u.name}"`).join(', ')}), so it cannot be proven unchanged`;
+  }
   const recorded = (record.gateParts ?? {}).packs;
   if (recorded === undefined) return 'the pack selection: the record holds no packs part to prove it by';
-  let now: string;
-  try {
-    now = v6PacksPart(core.loadProjectExtensions());
-  } catch (e) {
-    return `the pack selection: the packs cannot be loaded to prove it (${e instanceof Error ? e.message : String(e)})`;
-  }
-  if (now === recorded) return null;
+  if (v6PacksPart(loaded) === recorded) return null;
   return 'the pack selection could not be proven unchanged: wairon 6 recorded the loaded packs and their content in one digest, and the packs as they load now do not give it, so a pack selected, dropped or re-versioned since the approval cannot be told from a refreshed content (wairon 7 approves the selection and records the content as a build input)';
 }
 
@@ -166,7 +195,7 @@ function comparable(record: V6LockRecord): boolean {
 }
 
 /** The comparison of a record with the tree as it stands at the bound root. */
-function compare(record: V6LockRecord): Verdict {
+function compare(record: V6LockRecord, loaded: LoadedExtensions): Verdict {
   // Step 6 (plan) / the branch of write: nothing to compare without a design reading and gate parts.
   if (!comparable(record)) {
     return { carried: false, compared: ['specs', ...SHARED_PARTS, 'packs'], moved: ['its approval predates what wairon 6 recorded to prove it, so it cannot be compared'] };
@@ -180,7 +209,7 @@ function compare(record: V6LockRecord): Verdict {
   const moved = specsMoved(record.specs ?? {}, captured);
   const differing = SHARED_PARTS.filter((p) => (record.gateParts ?? {})[p] !== now[p]);
   // Steps 9-10: the pack selection, proven only by wairon 6's packs part re-taken from the packs as they load now.
-  const packs = packsUnproven(record);
+  const packs = packsUnproven(record, loaded);
   const compared = [...(moved.length > 0 ? ['specs'] : []), ...differing, ...(packs !== null ? ['packs'] : [])];
   if (moved.length === 0 && differing.length === 0 && packs === null) {
     return { carried: true, now: { algorithm: identity.algorithm, digest: identity.digest, parts: now }, compared: ['specs', ...SHARED_PARTS, 'packs'], moved: [] };
@@ -272,10 +301,10 @@ function decide(pins: InputsLock): PinDecisions {
 }
 
 /** The inputs lock the v6 pins and the packs make: the hosted and git entries and a part's parent kept, the path producers dropped. */
-function inputsOf(pins: InputsLock | null, dropped: { alias: string }[]): InputsLock {
+function inputsOf(pins: InputsLock | null, dropped: { alias: string }[], live: string): InputsLock {
   const gone = new Set(dropped.map((d) => d.alias));
   const externals = Object.fromEntries(Object.entries(pins?.externals ?? {}).filter(([alias]) => !gone.has(alias)));
-  return { externals, ...(pins?.parent ? { parent: pins.parent } : {}), packs: core.resolvedPacks() };
+  return { externals, ...(pins?.parent ? { parent: pins.parent } : {}), packs: runWithProjectRoot(live, () => core.resolvedPacks()) };
 }
 
 /** Whether the inputs lock this plan makes holds anything to write. */
@@ -284,9 +313,9 @@ function holdsEntries(lock: InputsLock): boolean {
 }
 
 /** The planned changes for the record and what is reported for an author. */
-function recordChanges(record: V6LockRecord | null, changes: UpgradeChange[], reported: string[]): void {
+function recordChanges(record: V6LockRecord | null, loaded: LoadedExtensions, changes: UpgradeChange[], reported: string[]): void {
   if (!rewritable(record)) return;
-  const verdict = compare(record);
+  const verdict = compare(record, loaded);
   const from = record.format ?? 1;
   if (verdict.carried) {
     changes.push({ description: `${LOCK_CHANGE}: format ${from} becomes 4, the approval carried (every spec's design digest, the rules, composition and network, and the pack selection proven unchanged; who approved it, and when, are kept)`, design: false });
@@ -297,9 +326,9 @@ function recordChanges(record: V6LockRecord | null, changes: UpgradeChange[], re
 }
 
 /** The planned changes for the inputs: the pins converted, each dropped pin with its snapshot, the packs recorded. */
-function inputChanges(pins: InputsLock | null, changes: UpgradeChange[], reported: string[]): void {
+function inputChanges(pins: InputsLock | null, live: string, changes: UpgradeChange[], reported: string[]): void {
   const decided = decide(pins ?? { externals: {}, packs: {} });
-  const lock = inputsOf(pins, decided.dropped);
+  const lock = inputsOf(pins, decided.dropped, live);
   if (pins !== null) changes.push({ description: INPUTS_CHANGE, design: false });
   else if (holdsEntries(lock)) changes.push({ description: 'record the packs in .wai/inputs.lock.yaml', design: false });
   const given = new Map(decided.restated.map((r) => [r.alias, r.source]));
@@ -314,6 +343,13 @@ function inputChanges(pins: InputsLock | null, changes: UpgradeChange[], reporte
   }
   for (const k of decided.kept) {
     reported.push(`${k.alias}: an external with no source that the family could not resolve to a project folder (${k.why}), so its pin and declaration are kept. Give it a source with \`sdd_update_external\` (\`source\`) or \`wairon externals use --source\`.`);
+  }
+}
+
+/** Each pack that does not load in wairon 7, named for its author, whether or not there is a record to compare. */
+function packReports(loaded: LoadedExtensions, reported: string[]): void {
+  for (const u of unloadedPacks(loaded)) {
+    reported.push(`packs: "${u.name}" does not load in wairon 7: ${u.why} The pack is its author's to change; no upgrade rewrites one.`);
   }
 }
 
@@ -398,8 +434,13 @@ function practiceChanges(changes: UpgradeChange[]): void {
   changes.push({ description: PRACTICE_CHANGE, design: false });
 }
 
-/** iv6_to_v7_tree_step.plan — what moving the project at the bound root from v6 to v7 rewrites, without writing anything. */
-export function plan(root: string): StepPlan {
+/**
+ * iv6_to_v7_tree_step.plan — what moving the project at the bound root from v6
+ * to v7 rewrites, without writing anything. The packs are read at the project's
+ * live root, both to prove the selection and to record it; everything else is
+ * read at the bound root. The plan names the live root as its project.
+ */
+export function plan(root: string, live: string = root): StepPlan {
   return runWithProjectRoot(root, () => {
     const changes: UpgradeChange[] = [];
     const reported: string[] = [];
@@ -409,10 +450,13 @@ export function plan(root: string): StepPlan {
     if (legacy.length > 0 || issues.some((i) => /wairon 5 form/.test(i.message))) {
       throw new StepRefused('this tree was written by wairon 5, which this release no longer reads: upgrade it with wairon 6 first (`npx @wairon/cli@6 upgrade`), then run `wairon upgrade` again');
     }
-    // Steps 5-14: the lock record.
-    recordChanges(files.readRecord(root), changes, reported);
-    // Steps 15-18: the inputs.
-    inputChanges(files.readExternalsLock(root), changes, reported);
+    // Step 7: the packs as they load at the live root, each that does not load named.
+    const loaded = packsAt(live);
+    packReports(loaded, reported);
+    // Steps 6-15: the lock record.
+    recordChanges(files.readRecord(root), loaded, changes, reported);
+    // Steps 17-20: the inputs.
+    inputChanges(files.readExternalsLock(root), live, changes, reported);
     // Step 20: the technologies retirement, planned.
     technologyChanges(changes, reported);
     // Step 21: the narrative detail retirement, planned.
@@ -422,24 +466,24 @@ export function plan(root: string): StepPlan {
     // Step 24: the default practice, selected as visible configuration.
     practiceChanges(changes);
     // Step 25.
-    return { step: { ...STEP }, project: root, changes, reported };
+    return { step: { ...STEP }, project: live, changes, reported };
   });
 }
 
-/** Write the format-4 record onto the bound root (steps 1-6 of write). */
-function writeRecord(root: string): void {
+/** Write the format-4 record onto the bound root (steps 1-6 of write), the packs read at the live root. */
+function writeRecord(root: string, live: string): void {
   // Step 1: the record as wairon 6 wrote it.
   const record = files.readRecord(root);
   // Step 2: none to rewrite when there is no record (or it is format 4 already).
   if (!rewritable(record)) return;
   // Steps 3-5: the comparison, and the record assembled as plan decided.
-  const next = rewritten(record, compare(record));
+  const next = rewritten(record, compare(record, packsAt(live)));
   // Step 6.
   core.writeLockRecord(next);
 }
 
 /** Write the inputs lock and remove the v6 pins file and the dropped snapshots (steps 7-14 of write). */
-function writeInputs(root: string): void {
+function writeInputs(root: string, live: string): void {
   // Steps 7-9.
   const pins = files.readExternalsLock(root);
   const decided = decide(pins ?? { externals: {}, packs: {} });
@@ -452,7 +496,7 @@ function writeInputs(root: string): void {
     core.declareExternal(r.alias, { ...declaration, source: r.source });
   }
   // Steps 14-15.
-  files.writeInputsLock(root, inputsOf(pins, dropped));
+  files.writeInputsLock(root, inputsOf(pins, dropped, live));
   // Steps 16-18: the v6 pins file and each dropped snapshot go.
   const gone = pins === null ? [] : ['.wai/externals.lock.yaml', ...dropped.map((d) => d.snapshot)];
   for (const file of gone) files.removeFile(root, file);
@@ -461,8 +505,8 @@ function writeInputs(root: string): void {
 /** iv6_to_v7_tree_step.write — write a step plan onto the bound root (a rehearsal copy, never a live tree). */
 export function write(plan: StepPlan): void {
   const root = getProjectRoot();
-  writeRecord(root);
-  writeInputs(root);
+  writeRecord(root, plan.project);
+  writeInputs(root, plan.project);
   // Step 18: the technologies retired after the lock files, so the approval comparison read the tree as wairon 6 left it.
   core.retireTechnologies(true);
   // Step 19: the narrative detail dial retired after the lock files, for the same reason.
