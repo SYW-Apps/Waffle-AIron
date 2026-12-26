@@ -964,6 +964,26 @@ export function isLocalEntry(
 }
 
 /**
+ * Whether a method's signature source (`signatureFrom`) reaches a project this
+ * run could not read: signature-sources' step unread-producer, which leaves the
+ * source unjudged, and the reason implements-contracts and
+ * implements-consistency compare nothing it would have carried. The run's own
+ * resolution decides, asked for the contract that stores the method as the scan
+ * recorded the reference: at `signatureFrom` with the source up to its method,
+ * or at `type` with the whole of one that names no method. A source inside this
+ * project has none recorded, and is never unread.
+ */
+export function signatureSourceUnread(ctx: RuleContext, interfaceId: string, source: string | undefined): boolean {
+  if (source === undefined) return false;
+  const dot = source.lastIndexOf('.');
+  const namesMethod = dot > 0 && dot < source.length - 1;
+  const outcome = (namesMethod
+    ? ctx.resolveCrossProject(interfaceId, 'signatureFrom', source.slice(0, dot))
+    : ctx.resolveCrossProject(interfaceId, 'type', source))?.outcome;
+  return outcome === 'unavailable' || outcome === 'unpinned';
+}
+
+/**
  * The two chain queries of rule_context, read from the contracts' `implements`
  * entries on first ask and kept. A path stops at a component already visited,
  * so a cyclic design answers instead of looping.
