@@ -34,9 +34,9 @@ methods:
   - name: prove
     description: >-
       Answer a relay's nonce with this shared wairon's proof of the token and a nonce of its own.
-      The proof is answered only once the token is written: a nonce arriving between the bind and
-      the write waits for it, so a relay reading the token after this answer reads this process's
-      token.
+      The token is written synchronously right after the bind, before any connection is served, so a
+      challenge never waits for it and a relay reading the token after this answer reads this
+      process's token; a token file another start overwrote is written again first.
     signature: 'prove(nonce: string): shared_challenge'
     returns: shared_challenge
     params:
@@ -177,6 +177,22 @@ methods:
         type: string
         description: The opened session's id
     effect: lifecycle
+  - name: drainAndClose
+    description: >-
+      The client of the one session this process serves here went away (its stdin ended): when a
+      session is live under the id, take it out of the live sessions at once, so the close its own
+      transport raises afterwards is ignored, drain it within the bound and then close its Actor.
+      Resolves at once when no session is live under the id (none was opened yet). Never rejects.
+    signature: 'drainAndClose(sessionId: string, bound: duration): async void'
+    returns: async void
+    params:
+      - name: sessionId
+        type: string
+        description: The session id its hello carried
+      - name: bound
+        type: duration
+        description: 'The longest wait for its requests in flight: the runAsync timeout (10 minutes)'
+    effect: lifecycle
 status: complete
 createdAt: '2026-12-25T19:31:40.294Z'
-updatedAt: '2026-12-25T21:51:00.618Z'
+updatedAt: '2026-12-26T01:38:27.255Z'

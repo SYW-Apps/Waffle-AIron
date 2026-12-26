@@ -133,8 +133,9 @@ methods:
       - stepNumber: 1
         description: >-
           Wrap the transport so that every message it delivers is handled inside the session's scope
-          (runWithProjectRoot with the bound root, the session folder and the session id), and
-          connect the server to it
+          (runWithProjectRoot with the bound root, the session folder and the session id), counting
+          each request in flight from its delivery to its answer (what drain waits on), and connect
+          the server to it
         type: local
       - stepNumber: 2
         description: Prefer the client's workspace over the launch folder
@@ -152,6 +153,23 @@ methods:
         description: The session runs until its transport closes
         type: return
         outcome: connected
+  - name: drain
+    narrative:
+      - stepNumber: 1
+        description: 'Accept no new request from now on: a request delivered after this is not handled'
+        type: local
+      - stepNumber: 2
+        description: Is any request still in flight?
+        type: branch
+        condition: the in-flight count is above zero
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Wait until the in-flight count reaches zero or the bound passes, whichever comes first
+        type: local
+      - stepNumber: 4
+        description: Drained
+        type: return
+        outcome: drained
 status: complete
 createdAt: '2026-12-25T19:32:32.336Z'
-updatedAt: '2026-12-25T21:35:39.082Z'
+updatedAt: '2026-12-26T01:38:30.279Z'

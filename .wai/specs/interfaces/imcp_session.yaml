@@ -80,6 +80,22 @@ methods:
     returns: async void
     params: []
     effect: lifecycle
+  - name: drain
+    description: >-
+      The session's client went away (its stdin ended): accept no new request from now on, and
+      resolve once every request already in flight has answered, or once the bound passed. The
+      in-flight count is this session's own live state: each request is counted from its delivery to
+      its answer. This matters most for a tool that runs an async CLI child (sdd_lock's `wairon
+      lock`), which must not be cut between writing lock.json and refreshing outputs. Writes under
+      the tree lock run synchronously and cannot interleave with this, so they need no wait. Never
+      rejects.
+    signature: 'drain(bound: duration): async void'
+    returns: async void
+    params:
+      - name: bound
+        type: duration
+        description: 'The longest wait for the requests in flight: the runAsync timeout (10 minutes)'
+    effect: lifecycle
 status: complete
 createdAt: '2026-12-25T19:31:32.127Z'
-updatedAt: '2026-12-26T00:51:46.998Z'
+updatedAt: '2026-12-26T01:38:24.119Z'

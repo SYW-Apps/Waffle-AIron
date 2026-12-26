@@ -450,6 +450,38 @@ methods:
         description: Done
         type: return
         outcome: connected
+  - name: drainAndClose
+    narrative:
+      - stepNumber: 1
+        description: Is a session live under the id?
+        type: branch
+        condition: a session is live under the id
+        onFalseStep: 6
+      - stepNumber: 2
+        description: >-
+          Take it out of the live sessions at once, synchronously, so the close its own transport
+          raises afterwards (a resumed session's primed transport closes itself on stdin's end) is
+          ignored by close step 1
+        type: local
+      - stepNumber: 3
+        description: 'Drain it: no new request, and its requests in flight answered, within the bound'
+        type: call
+        targetComponent: mcp_session
+        targetMethod: drain
+      - stepNumber: 4
+        description: Close its Actor
+        type: call
+        targetComponent: mcp_session
+        targetMethod: close
+      - stepNumber: 5
+        description: Done
+        type: return
+        outcome: closed
+      - stepNumber: 6
+        label: none
+        description: 'No session to close: none was opened yet'
+        type: return
+        outcome: nothing to close
 status: complete
 createdAt: '2026-12-25T19:32:50.344Z'
-updatedAt: '2026-12-26T01:31:53.441Z'
+updatedAt: '2026-12-26T01:38:34.025Z'

@@ -158,11 +158,26 @@ methods:
   - name: serveHere
     narrative:
       - stepNumber: 1
+        title: Stdin hooked before anything opens
+        description: >-
+          Hook this process's stdin first, before any open, connect or resume (connect may wait up
+          to 60 s on rescope's roots/list, and an end during that wait must not be lost): on its
+          'end' or 'close' — or at once, when stdin.readableEnded or stdin.destroyed already holds
+          at registration — drain and close the session served here through the supervision with the
+          hello's session id, bounded by the runAsync timeout (10 minutes), then end the process
+          with exit code 0. The same hook on both branches; nothing is waited on when no session was
+          opened yet. No idle wait: a process serving here holds exactly one session, the protocol
+          library's stdio transport never closes on stdin's end by itself, and idle validation
+          threads end with the process
+        type: register
+        targetComponent: mcp_session_supervisor
+        targetMethod: drainAndClose
+      - stepNumber: 2
         description: Does the journal hold the initialization of a session that lost the shared wairon?
         type: branch
         condition: the journal holds an initialize request
         onFalseStep: 5
-      - stepNumber: 2
+      - stepNumber: 3
         description: >-
           Build the session supervision, handing it shared_endpoint_portal's router as serveShared
           does (no listener runs here, so it goes unused), and resume the rest of the session on the
@@ -172,18 +187,10 @@ methods:
         type: call
         targetComponent: mcp_session_supervisor
         targetMethod: resume
-      - stepNumber: 3
-        description: >-
-          Hook this process's stdin: on its 'end' or 'close' (the AI tool closed the server's
-          stdin), close the resumed session through the supervision with its session id and the
-          primed stdio transport, then end the process with exit code 0. No idle wait: a process
-          serving here holds exactly one session, and the SDK's stdio transport never closes on
-          stdin's end by itself
-        type: register
-        targetComponent: mcp_session_supervisor
-        targetMethod: close
       - stepNumber: 4
-        description: The session runs until stdin ends; then the process ends (exit 0)
+        description: >-
+          The session runs until stdin ends; the hook of step 1 then drains it, closes it and ends
+          the process (exit 0)
         type: return
         outcome: serving
       - stepNumber: 5
@@ -208,16 +215,8 @@ methods:
         targetMethod: connect
       - stepNumber: 8
         description: >-
-          Hook this process's stdin: on its 'end' or 'close' (the AI tool closed the server's
-          stdin), close the session through the supervision with its session id and the stdio
-          transport, then end the process with exit code 0. No idle wait: a process serving here
-          holds exactly one session, and the SDK's stdio transport never closes on stdin's end by
-          itself
-        type: register
-        targetComponent: mcp_session_supervisor
-        targetMethod: close
-      - stepNumber: 9
-        description: The session runs until stdin ends; then the process ends (exit 0)
+          The session runs until stdin ends; the hook of step 1 then drains it, closes it and ends
+          the process (exit 0)
         type: return
         outcome: serving
 lint:
@@ -244,4 +243,4 @@ lint:
           which is defined at :2167 and installs the resources handlers on the server it is handed.
 status: complete
 createdAt: '2026-10-06T19:01:08.253Z'
-updatedAt: '2026-12-26T01:31:24.892Z'
+updatedAt: '2026-12-26T01:39:29.249Z'

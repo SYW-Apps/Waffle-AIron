@@ -86,15 +86,16 @@ methods:
       connect it exactly as serveStdio did before the shared wairon; with a journal holding the
       initialization of a session that lost the shared wairon, resume it on the primed stdio
       transport, seeded with the journal's practice entries. Either way its server is built by
-      createMcpServer standing for the build the relay stamped at its own start, and once this
-      process's stdin ends or closes, the session is closed through the session supervision and the
-      process ends with exit code 0, without waiting for an idle period: a process serving here
-      holds exactly one session, and the protocol library's stdio transport does not close on
-      stdin's end by itself. After a rebuild the session is served by the new build this process
-      just loaded: the freshness guard finds the running and on-disk fingerprints equal, so writes
-      are allowed (the new server knows every schema the new build has) and it warns that the build
-      changed; the client keeps the tool list it read at initialize until it reconnects, which is
-      safe.
+      createMcpServer standing for the build the relay stamped at its own start. Before anything
+      opens, this process's stdin is hooked: once it ends or closes, the session takes no new
+      request, its requests in flight are answered (bounded by the runAsync timeout, 10 minutes), it
+      is closed, and the process ends with exit code 0, without waiting for an idle period: a
+      process serving here holds exactly one session, and the protocol library's stdio transport
+      does not close on stdin's end by itself. After a rebuild the session is served by the new
+      build this process just loaded: the freshness guard finds the running and on-disk fingerprints
+      equal, so writes are allowed (the new server knows every schema the new build has) and it
+      warns that the build changed; the client keeps the tool list it read at initialize until it
+      reconnects, which is safe.
     signature: >-
       serveHere(hello: shared_session_hello, journal: relay_journal, buildStamp: build_stamp?):
       async void
@@ -116,4 +117,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-10-06T19:01:08.252Z'
-updatedAt: '2026-12-26T01:31:41.579Z'
+updatedAt: '2026-12-26T01:39:33.886Z'
