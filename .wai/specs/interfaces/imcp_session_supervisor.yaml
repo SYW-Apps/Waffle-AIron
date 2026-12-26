@@ -1,8 +1,9 @@
 id: imcp_session_supervisor
 name: MCP Session Supervisor Interface
 description: >-
-  Opens, admits and closes this process's MCP sessions, and runs the shared wairon's lifetime and
-  memory.
+  Opens, admits and closes this process's MCP sessions, runs the shared wairon's lifetime and
+  memory, and ends a process that serves its one session here once stdin has ended and its CLI child
+  runs have settled (exitWhenSettled).
 component: mcp_session_supervisor
 methods:
   - name: serveShared
@@ -207,4 +208,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-12-25T19:31:40.294Z'
-updatedAt: '2026-12-26T03:12:14.528Z'
+updatedAt: '2026-12-26T03:15:35.707Z'
