@@ -454,19 +454,20 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Wait for the CLI child runs in flight to settle, within the bound: the only work a stdin
-          end can cut, since every spec write runs synchronously under the tree lock and no
-          synchronous handler is mid-run when the stdin event fires
+          Wait for the CLI child runs in flight to settle, within the bound, and keep its answer:
+          true when any run was in flight at the call. These runs are the only work a stdin end can
+          cut, since every spec write runs synchronously under the tree lock and no synchronous
+          handler is mid-run when the stdin event fires
         type: call
         targetComponent: process_adapter
         targetMethod: settled
       - stepNumber: 2
         description: >-
-          Check again until a check finds no run in flight: a tool call delivered but not yet
-          dispatched when the hook fired starts its handler a few microtasks later, and may start a
-          child run
+          Check again while the last answer was true: a tool call delivered but not yet dispatched
+          when the hook fired starts its handler a few microtasks later, and may start a child run.
+          The whole loop stays within the one bound
         type: loop
-        condition: the last check found a run in flight and the bound has not passed
+        condition: the last settled answer was true and the bound has not passed
         loopKind: doWhile
         endStep: 4
       - stepNumber: 3
@@ -474,8 +475,8 @@ methods:
         type: local
       - stepNumber: 4
         description: >-
-          Ask again, within what is left of the same bound; it answers at once when no run is in
-          flight
+          Ask again, with what is left of the same bound, and keep its answer; it answers false at
+          once when no run is in flight
         type: call
         targetComponent: process_adapter
         targetMethod: settled
@@ -495,4 +496,4 @@ methods:
         outcome: exited
 status: complete
 createdAt: '2026-12-25T19:32:50.344Z'
-updatedAt: '2026-12-26T02:13:59.484Z'
+updatedAt: '2026-12-26T02:21:56.980Z'

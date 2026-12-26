@@ -137,11 +137,13 @@ methods:
   - name: settled
     description: >-
       Answer once no runAsync run is in flight, or once the bound passed, whichever comes first; at
-      once when none is in flight. Each runAsync run counts from the spawn of its child to the
-      child's exit, whatever its outcome. The count is this adapter's own live handles (the children
-      it started and has not seen exit), not domain state. Never rejects.
-    signature: 'settled(bound: duration): async void'
-    returns: async void
+      once when none is in flight. Answers true when one or more runs were in flight at the call, so
+      the call waited for them (or for the bound); false when none was in flight. Each runAsync run
+      counts from the spawn of its child to the child's exit, whatever its outcome. The count is
+      this adapter's own live handles (the children it started and has not seen exit), not domain
+      state. Never rejects.
+    signature: 'settled(bound: duration): async bool'
+    returns: async bool
     params:
       - name: bound
         type: duration
@@ -149,4 +151,4 @@ methods:
     effect: read
 status: draft
 createdAt: '2026-10-31T23:15:22.584Z'
-updatedAt: '2026-12-26T01:55:57.231Z'
+updatedAt: '2026-12-26T02:21:30.777Z'
