@@ -257,6 +257,12 @@ export interface ValidationOptions {
    * with that candidate's rules, projectType and loaded extensions.
    */
   packSelections?: PackSelection[];
+  /**
+   * The bound root is a private copy discarded after the run (a rehearsed
+   * write's, a family migration's, the upgrade plan's), so the result is
+   * remembered neither in memory nor on disk. Changes nothing in the verdict.
+   */
+  rehearsal?: boolean;
 }
 
 /**
