@@ -462,22 +462,24 @@ function notAdmitted(outcome: SharedConnectResult['outcome'], reason: string, so
 
 /**
  * shared_server_adapter.connect — reach the endpoint and have the session admitted, before any of
- * the session's frames is sent: the mutual proof first, then the hello.
+ * the session's frames is sent: the mutual proof first, then the hello. One deadline (a point in
+ * time, epoch ms) bounds the connect, the challenge read and the admission read together.
  */
 export async function connect(
-  ep: SharedEndpoint, hello: SharedSessionHello, afterFailedProof: boolean, handshakeBound: number,
+  ep: SharedEndpoint, hello: SharedSessionHello, afterFailedProof: boolean, deadline: number,
 ): Promise<SharedConnectResult> {
+  const left = (): number => Math.max(1, deadline - Date.now());
   // Steps 1-2, 20: a run folder that is not this user's alone is refused, nothing sent.
   if (!runFolderSafe(ep)) return notAdmitted('refused', unsafeRunFolder(ep), null);
-  // Steps 3-4: connect, waiting at most the handshake bound.
-  const socket = await openSocket(ep.address, handshakeBound);
+  // Steps 3-4: connect, waiting at most until the deadline.
+  const socket = await openSocket(ep.address, left());
   if (socket === null) return notAdmitted('unreachable', 'nothing accepted the connection within the bound', null);
   const hs: Handshake = { socket, buffered: Buffer.alloc(0), closed: false };
   socket.on('error', () => { hs.closed = true; });
   // Steps 5-6: the challenge verb, and the endpoint's answer.
   const relayNonce = crypto.randomBytes(32).toString('hex');
   socket.write(`${JSON.stringify({ verb: 'challenge', nonce: relayNonce })}\n`);
-  const challenge = objectOf(await readLine(hs, handshakeBound));
+  const challenge = objectOf(await readLine(hs, left()));
   if (challenge === null || typeof challenge['proof'] !== 'string' || typeof challenge['nonce'] !== 'string') {
     return notAdmitted('unreachable', 'the connection closed before the challenge was answered', socket);
   }
@@ -494,7 +496,7 @@ export async function connect(
   // Steps 11-12: this relay's proof with the hello (the openSession verb); the admission.
   const proof = hmac(token, `wairon-shared-relay${endpointNonce}${relayNonce}`);
   socket.write(`${JSON.stringify({ verb: 'openSession', proof, hello })}\n`);
-  const admission = objectOf(await readLine(hs, handshakeBound)) as SharedAdmission | null;
+  const admission = objectOf(await readLine(hs, left())) as SharedAdmission | null;
   if (admission === null || typeof admission.accepted !== 'boolean') {
     return notAdmitted('unreachable', 'the connection closed before the admission was read', socket);
   }

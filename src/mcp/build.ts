@@ -121,10 +121,17 @@ function packageFolderOf(file: string): string | null {
   }
 }
 
-/** The sha256 over the sorted (relative path, mtimeMs, size) list of every file under the package's src/. */
+/**
+ * The sha256 over the sorted (relative path, mtimeMs, size) list of every file under the package's
+ * src/, and of its package.json and package-lock.json when present (so an npm install changes it).
+ */
 function sourceFingerprintAt(packageFolder: string): SourceFingerprint {
   const src = path.join(packageFolder, 'src');
   const rows: string[] = [];
+  for (const manifest of ['package.json', 'package-lock.json']) {
+    const s = files.statOrNull(path.join(packageFolder, manifest));
+    if (s) rows.push(`../${manifest}\u0000${s.mtimeMs}\u0000${s.size}`);
+  }
   const walk = (dir: string, rel: string): void => {
     let entries: files.DirEntry[];
     try { entries = files.listEntries(dir); } catch { return; }

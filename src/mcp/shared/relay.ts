@@ -67,9 +67,9 @@ export async function serve(hello: SharedSessionHello): Promise<RelayResult> {
   // Step 5: relay the session until it ends or is handed back.
   for (;;) {
     if (budgetLeft() <= 0) return fallback('the shared wairon did not admit the session within the 20 s admission budget');
-    // Step 6: mutual proof first, then the hello.
-    const bound = Math.max(1, Math.min(HANDSHAKE_BOUND_MS, retryLeft(), budgetLeft()));
-    const reached = await server.connect(ep, { ...hello, practices: journal.practices }, afterFailedProof, bound);
+    // Step 6: mutual proof first, then the hello, all three waits within one deadline.
+    const deadline = Date.now() + Math.max(1, Math.min(HANDSHAKE_BOUND_MS, retryLeft(), budgetLeft()));
+    const reached = await server.connect(ep, { ...hello, practices: journal.practices }, afterFailedProof, deadline);
     // Step 7.
     if (reached.outcome === 'impostor' || reached.outcome === 'refused') return fallback(reached.reason ?? reached.outcome);
     if (reached.outcome === 'admitted' && reached.connection) {
