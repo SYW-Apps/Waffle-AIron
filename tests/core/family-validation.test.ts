@@ -299,6 +299,26 @@ describe('family codes — fire and control', () => {
     // The member's own gate reports its own id too; the family check is the one naming it as a member.
     const ambiguous = family(familyAt(f.top), 'PROJECT_ID_AMBIGUOUS').filter((i) => i.message.startsWith('The member'));
     expect(ambiguous.map((i) => [i.project, i.severity])).toEqual([['ledger', 'warning']]);
+    expect(ambiguous[0].message).toMatch(/declare one in its \.wai\/project\.yaml/);
+  });
+
+  it('PROJECT_ID_AMBIGUOUS (member) gives the refusal of a configuration that cannot be read, never "declare an id"', () => {
+    const f = contractFamily();
+    const said = (): string => {
+      const found = family(familyAt(f.top), 'PROJECT_ID_AMBIGUOUS').filter((i) => i.message.startsWith('The member'));
+      expect(found.map((i) => [i.project, i.severity])).toEqual([['ledger', 'warning']]);
+      return found[0].message;
+    };
+    f.setConfig(f.ledger, ['id: ledger', 'name: Ledger', 'rules:', '  designDepth: narratives']);
+    const refused = said();
+    expect(refused).toMatch(/rules\.designDepth: `narratives` is retired: write `implementations`/);
+    expect(refused).toMatch(/its own rules and packs did not judge it/);
+    expect(refused).not.toMatch(/declare one|"code":|project root:/);
+    // One that does not even parse is told the same way, with the parser's reason.
+    f.setConfig(f.ledger, ['id: ledger', 'name: Ledger', 'rules: {', '  designDepth: [']);
+    const broken = said();
+    expect(broken).toMatch(/does not parse/);
+    expect(broken).not.toMatch(/declare one/);
   });
 
   it('a family code is tuned by the owning project\'s sddRuleSeverity', () => {

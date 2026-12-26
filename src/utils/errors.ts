@@ -54,6 +54,12 @@ export class InvalidProjectConfigError extends WaironError {
   }
 }
 
+/** Why a configuration could not be read, for a line that already names whose it is: each refused field, or the failure's own words. */
+export function configRefusalText(failure: unknown): string {
+  if (failure instanceof InvalidProjectConfigError) return refusedFieldsText(failure.fields);
+  return failure instanceof Error ? failure.message : String(failure);
+}
+
 /**
  * Thrown when a lock record EXISTS but cannot be read as one: it does not
  * parse, it is empty, it is JSON that is not a lock record, or it names a

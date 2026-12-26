@@ -11,7 +11,7 @@ import type { LockRecord } from '../../../core/index.js';
 import { WAIRON_VERSION } from '../../../config/defaults.js';
 import { canonicalize, compareOrdinal } from '../../../utils/canonical-json.js';
 import type { LoadedExtensions } from '../../../core/extensions.js';
-import { InvalidProjectConfigError, WaironError, refusedFieldsText } from '../../../utils/errors.js';
+import { WaironError, configRefusalText } from '../../../utils/errors.js';
 import { StepRefused } from '../../types.js';
 import type { StepPlan, UpgradeChange, UpgradeStep } from '../../types.js';
 
@@ -413,9 +413,7 @@ function configurationRefusal(root: string, live: string): string | null {
     core.loadProjectConfig();
     return null;
   } catch (e) {
-    const why = e instanceof InvalidProjectConfigError
-      ? refusedFieldsText(e.fields)
-      : (e instanceof Error ? e.message : String(e)).split(root).join(live);
+    const why = configRefusalText(e).split(root).join(live);
     return `wairon 7 cannot read its .wai/project.yaml — ${why}. Correct it there, then run \`wairon upgrade\` again (wairon 6 ignored a key it did not know, so one written by hand under a name wairon 7 now reads, such as \`stages\`, \`history\` or \`catalogue\`, can hold anything)`;
   }
 }

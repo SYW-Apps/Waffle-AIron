@@ -8,7 +8,7 @@ import { logger } from '../utils/logger.js';
 import { recodedCodes } from './rules.js';
 import { WAIRON_VERSION } from '../config/defaults.js';
 import { AI_PATHS, aiPathsAt } from '../config/paths.js';
-import { InvalidProjectConfigError, LockRecordUnreadableError, ProjectNotInitializedError, refusedFieldsText, type RefusedField } from '../utils/errors.js';
+import { InvalidProjectConfigError, LockRecordUnreadableError, ProjectNotInitializedError, configRefusalText, refusedFieldsText, type RefusedField } from '../utils/errors.js';
 import {
   loadProjectConfig,
   projectConfigExists,
@@ -90,8 +90,7 @@ function readConfiguration(): ConfigReading {
     if (!config) throw new ProjectNotInitializedError();
     return { config, refused: [], reason: '' };
   } catch (e) {
-    if (e instanceof InvalidProjectConfigError) return { config: null, refused: e.fields, reason: refusedFieldsText(e.fields) };
-    return { config: null, refused: [], reason: e instanceof Error ? e.message : String(e) };
+    return { config: null, refused: e instanceof InvalidProjectConfigError ? e.fields : [], reason: configRefusalText(e) };
   }
 }
 

@@ -49,6 +49,7 @@ import type { ReachFinding, ReachModel } from '../models/reach.js';
 import { compose as composeReach } from './rules/reach-model-projector.js';
 import { judge as judgeNetwork, familyCodes } from './rules/network-arbiter.js';
 import { ownGet } from '../utils/own.js';
+import { configRefusalText } from '../utils/errors.js';
 // stage_gate: the version each staged external's producer holds at its stage, resolved offline before the comparison.
 import { StageGate } from '../validator/stages.js';
 import { releaseKeyId, type ProducerStageVersion } from '../models/stages.js';
@@ -854,7 +855,27 @@ export function adviseNetwork(options: ValidationOptions, already?: ValidationIs
 
 // ---- the family checks -----------------------------------------------------
 
-/** Step 1: the graph's member and identity problems. */
+/** Step 1: why a member's configuration cannot be read at its own root, the refusal that read raises; null when it reads. */
+function configurationRefusal(member: ProjectNode): string | null {
+  try {
+    runWithProjectRoot(member.directory, () => loadProjectConfig());
+    return null;
+  } catch (e) {
+    return configRefusalText(e);
+  }
+}
+
+/** A member with no usable id: told to declare one, unless its configuration cannot be read, which declaring an id would not mend. */
+function noIdMessage(family: ProjectFamily, project: string, detail: string): string {
+  const member = family.nodes.find((n) => n.namespace === project);
+  const refusal = member ? configurationRefusal(member) : null;
+  if (member && refusal !== null) {
+    return `The member "${member.mountAlias ?? member.namespace}" has no id because its .wai/project.yaml cannot be read: ${refusal}. Correct it there; until it reads, its own rules and packs did not judge it.`;
+  }
+  return `${detail[0].toUpperCase()}${detail.slice(1)}. A project id is lower-case letters, digits, "-", "_" and ".", starting and ending with a letter or a digit — declare one in its .wai/project.yaml.`;
+}
+
+/** Step 2: the graph's member and identity problems. */
 function problemFindings(family: ProjectFamily, config: ProjectConfig | null): (ValidationIssue | null)[] {
   const out: (ValidationIssue | null)[] = [];
   for (const problem of family.problems) {
@@ -872,9 +893,7 @@ function problemFindings(family: ProjectFamily, config: ProjectConfig | null): (
         `The member project keyed "${project}" declares no id in its .wai/project.yaml: ${problem.detail}. Declare \`id: ${problem.id}\` there — its alias, the name the family already knows it by (\`wairon upgrade\` writes it).`,
         project));
     } else if (problem.kind === 'no-id') {
-      out.push(finding(config, 'PROJECT_ID_AMBIGUOUS',
-        `${problem.detail[0].toUpperCase()}${problem.detail.slice(1)}. A project id is lower-case letters, digits, "-", "_" and ".", starting and ending with a letter or a digit — declare one in its .wai/project.yaml.`,
-        project));
+      out.push(finding(config, 'PROJECT_ID_AMBIGUOUS', noIdMessage(family, project, problem.detail), project));
     }
     // A member-refused problem is ignored here: its real reporter is the loader issue
     // (PROJECTPATH_ESCAPE, CIRCULAR_SUBPROJECT_REFERENCE) or the member-declarations rule
@@ -884,7 +903,7 @@ function problemFindings(family: ProjectFamily, config: ProjectConfig | null): (
   return out;
 }
 
-/** Step 2: each loop of the selection, on each project in it, with the references that close each edge. */
+/** Step 3: each loop of the selection, on each project in it, with the references that close each edge. */
 function cycleFindings(family: ProjectFamily, config: ProjectConfig | null): (ValidationIssue | null)[] {
   const out: (ValidationIssue | null)[] = [];
   for (const loop of dependencyCycles(family)) {
@@ -908,7 +927,7 @@ function cycleFindings(family: ProjectFamily, config: ProjectConfig | null): (Va
   return out;
 }
 
-/** Step 4: a present member's approval state as a family finding; null when it is approved. */
+/** Step 6: a present member's approval state as a family finding; null when it is approved. */
 function approvalFinding(entry: ProjectApproval, config: ProjectConfig | null): ValidationIssue | null {
   if (entry.state === 'never' && entry.approvable === false) {
     return finding(config, 'MEMBER_NOTHING_APPROVABLE',
@@ -946,10 +965,10 @@ function approvalFinding(entry: ProjectApproval, config: ProjectConfig | null): 
  */
 export function checkMembers(family: ProjectFamily): ValidationIssue[] {
   const config = configOrNull();
-  // Steps 1-2: the graph's problems and its loops.
+  // Steps 1-3: the graph's problems and its loops.
   const out = [...problemFindings(family, config), ...cycleFindings(family, config)];
-  // Step 3: every member's approval state, each at its own root — the same
-  // answer the lock records and status prints.
+  // Step 6: the present members, whose approval states are read below, each at
+  // its own root — the same answer the lock records and status prints.
   const present = new Set(family.nodes.filter((n) => n.namespace !== '').map((n) => n.namespace));
   // Stage 8: each referenced project member — present when its root opens; one
   // that cannot be opened is unavailable once, never a pass.
@@ -962,13 +981,13 @@ export function checkMembers(family: ProjectFamily): ValidationIssue[] {
       `The referenced member ${named(ref.key)} could not be opened: ${ref.problem}. Its own gate and its composition did not run — this is never a pass.`,
       ref.parent));
   }
-  // Step 3b: each family-only re-export from another project nobody reaches.
+  // Step 4: each family-only re-export from another project nobody reaches.
   out.push(...unreachedReexports(family, config));
-  // Step 4: each present project member. The root's own lock is not a family finding.
+  // Steps 5-6: each present project member. The root's own lock is not a family finding.
   for (const entry of projectApprovals()) {
     if (present.has(entry.key) && entry.as !== 'part') out.push(approvalFinding(entry, config));
   }
-  // Step 8: resolved and returned.
+  // Step 7: resolved and returned.
   return out.filter((f): f is ValidationIssue => f !== null);
 }
 
@@ -980,7 +999,7 @@ function aliasTargets(node: ProjectNode): Map<string, string> {
 }
 
 /**
- * Step 3b of checkMembers: an L0 entry at audience `project` — visible inside
+ * Step 4 of checkMembers: an L0 entry at audience `project` — visible inside
  * the family only, so the family run sees every reader it can have — that
  * re-exports a name from another project of the family, and that no other
  * project of the family reaches through an alias of the re-exporting project:
