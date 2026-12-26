@@ -9,13 +9,15 @@
 import * as crypto from 'crypto';
 import * as path from 'path';
 import { serve } from './relay.js';
-import type { RelayJournal, SharedSessionHello } from './types.js';
-import type { BuildStamp } from '../build.js';
+import type { SharedSessionHello } from './types.js';
+import type * as hostingPortal from '../server.js';
 
-/** The full bundle's run-time entry the relay reaches when a session is served here. */
-interface FullBundle {
-  serveHere(hello: SharedSessionHello, journal: RelayJournal, buildStamp: BuildStamp | null): Promise<void>;
-}
+/**
+ * The full bundle's run-time entry the relay reaches when a session is served here: the hosting
+ * portal's serveHere, which src/cli/main.ts exports under that name. A type-only import: the relay's
+ * bundle holds none of the MCP server.
+ */
+type FullBundle = Pick<typeof hostingPortal, 'serveHere'>;
 
 /** The full CLI bundle: dist/cli/main.js beside the built relay, src/cli/main.ts run from source. */
 function loadFullBundle(): FullBundle {
