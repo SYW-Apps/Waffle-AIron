@@ -11,6 +11,7 @@ import type { LockRecord } from '../../../core/index.js';
 import { WAIRON_VERSION } from '../../../config/defaults.js';
 import { canonicalize, compareOrdinal } from '../../../utils/canonical-json.js';
 import type { LoadedExtensions } from '../../../core/extensions.js';
+import { InvalidProjectConfigError, WaironError, refusedFieldsText } from '../../../utils/errors.js';
 import { StepRefused } from '../../types.js';
 import type { StepPlan, UpgradeChange, UpgradeStep } from '../../types.js';
 
@@ -340,10 +341,11 @@ function technologyChanges(changes: UpgradeChange[], reported: string[]): void {
 /**
  * The planned changes for the narrative `detail` dial: each implementation
  * declaring it is rewritten without it, which is no design change (the approved
- * digest reads only the keys the schema knows, and `detail` is none of them),
- * and each subsystem at designDepth `narratives` moves to `implementations`,
- * which is one; a rules.designDepth of `narratives` and the methods whose steps become binding
- * are reported for their authors, never rewritten.
+ * digest reads only the keys the schema knows, and `detail` is none of them);
+ * each subsystem at designDepth `narratives`, and a rules.designDepth of
+ * `narratives` in project.yaml, moves to `implementations`, which is one: the
+ * approval covers the project's rules too. The methods whose steps become
+ * binding are reported for their authors, never rewritten.
  */
 function detailChanges(changes: UpgradeChange[], reported: string[]): void {
   const retirement = core.retireNarrativeDetail(false);
@@ -354,7 +356,7 @@ function detailChanges(changes: UpgradeChange[], reported: string[]): void {
     changes.push({ spec: id, description: 'designDepth: narratives becomes implementations, which now means the same', design: true });
   }
   if (retirement.rulesDepthNarratives) {
-    reported.push('rules.designDepth: project.yaml still says `narratives`: set `implementations` with `sdd_update_rules` or by editing it, which this upgrade never writes.');
+    changes.push({ description: 'project.yaml: rules.designDepth: narratives becomes implementations, which now means the same', design: true });
   }
   for (const method of retirement.nowBinding) {
     reported.push(`${method}: its written steps are now binding, the whole list of what it calls: confirm they are, or delete them to leave the method open.`);
@@ -398,16 +400,42 @@ function practiceChanges(changes: UpgradeChange[]): void {
   changes.push({ description: PRACTICE_CHANGE, design: false });
 }
 
-/** iv6_to_v7_tree_step.plan — what moving the project at the bound root from v6 to v7 rewrites, without writing anything. */
-export function plan(root: string): StepPlan {
+/** Why a tree still holding a wairon 5 form is refused, and what upgrades it. */
+const V5_REFUSAL = 'this tree was written by wairon 5, which this release no longer reads: upgrade it with wairon 6 first (`npx @wairon/cli@6 upgrade`), then run `wairon upgrade` again';
+
+/**
+ * Why the bound root's configuration, which everything below is judged by,
+ * cannot be read in wairon 7: each field it refuses with what it takes, or the
+ * file's own fault when it is no YAML, its live root named. Null when it reads.
+ */
+function configurationRefusal(root: string, live: string): string | null {
+  try {
+    core.loadProjectConfig();
+    return null;
+  } catch (e) {
+    const why = e instanceof InvalidProjectConfigError
+      ? refusedFieldsText(e.fields)
+      : (e instanceof Error ? e.message : String(e)).split(root).join(live);
+    return `wairon 7 cannot read its .wai/project.yaml — ${why}. Correct it there, then run \`wairon upgrade\` again (wairon 6 ignored a key it did not know, so one written by hand under a name wairon 7 now reads, such as \`stages\`, \`history\` or \`catalogue\`, can hold anything)`;
+  }
+}
+
+/**
+ * iv6_to_v7_tree_step.plan — what moving the project at the bound root from v6
+ * to v7 rewrites, without writing anything. The packs are read at the project's
+ * live root, both to prove the selection and to record it; everything else is
+ * read at the bound root. The plan names the live root as its project.
+ */
+export function plan(root: string, live: string): StepPlan {
   return runWithProjectRoot(root, () => {
     const changes: UpgradeChange[] = [];
     const reported: string[] = [];
-    // Steps 1-4: a tree still holding a wairon 5 form is refused.
+    // Steps 1-5: a tree still holding a wairon 5 form is refused, and one whose configuration wairon 7 cannot read.
     const legacy = core.findLegacySpecFiles();
     const issues = core.getLoaderIssues();
-    if (legacy.length > 0 || issues.some((i) => /wairon 5 form/.test(i.message))) {
-      throw new StepRefused('this tree was written by wairon 5, which this release no longer reads: upgrade it with wairon 6 first (`npx @wairon/cli@6 upgrade`), then run `wairon upgrade` again');
+    const refusal = legacy.length > 0 || issues.some((i) => /wairon 5 form/.test(i.message)) ? V5_REFUSAL : configurationRefusal(root, live);
+    if (refusal !== null) {
+      throw new StepRefused(refusal);
     }
     // Steps 5-14: the lock record.
     recordChanges(files.readRecord(root), changes, reported);
@@ -415,14 +443,14 @@ export function plan(root: string): StepPlan {
     inputChanges(files.readExternalsLock(root), changes, reported);
     // Step 20: the technologies retirement, planned.
     technologyChanges(changes, reported);
-    // Step 21: the narrative detail retirement, planned.
+    // Step 22: the retirement of the narrative detail and of the `narratives` design depth, planned.
     detailChanges(changes, reported);
-    // Step 22: the fold of each write-path Registry into its Store, planned.
+    // Step 23: the fold of each write-path Registry into its Store, planned.
     registryChanges(changes, reported);
-    // Step 24: the default practice, selected as visible configuration.
+    // Steps 24-25: the default practice, selected as visible configuration.
     practiceChanges(changes);
-    // Step 25.
-    return { step: { ...STEP }, project: root, changes, reported };
+    // Step 26: the live root names the project.
+    return { step: { ...STEP }, project: live, changes, reported };
   });
 }
 
@@ -465,13 +493,23 @@ export function write(plan: StepPlan): void {
   writeInputs(root);
   // Step 18: the technologies retired after the lock files, so the approval comparison read the tree as wairon 6 left it.
   core.retireTechnologies(true);
-  // Step 19: the narrative detail dial retired after the lock files, for the same reason.
-  core.retireNarrativeDetail(true);
-  // Step 20: the write-path Registries folded into their Stores, for the same reason.
+  // Step 20: the narrative detail dial and the `narratives` design depth, project.yaml's included, for the same reason.
+  retireDetail(root, plan.project);
+  // Step 21: the write-path Registries folded into their Stores, for the same reason.
   core.foldWriteRegistries(true);
-  // Step 21: the default practice, when plan selected it.
+  // Step 22: the default practice, when plan selected it.
   if (plan.changes.some((c) => c.description === PRACTICE_CHANGE)) core.reviseProject({ usePractices: [DEFAULT_PRACTICE] }, false);
-  // Step 22.
+  // Step 23.
+}
+
+/** Write the detail retirement; a depth it cannot move alone (reached through an alias, say) refuses the step, naming the live root. */
+function retireDetail(root: string, live: string): void {
+  try {
+    core.retireNarrativeDetail(true);
+  } catch (e) {
+    if (!(e instanceof WaironError)) throw e;
+    throw new StepRefused(e.message.split(root).join(live));
+  }
 }
 
 /** iv6_to_v7_tree_step.whatChanged — the short, user-facing account of what moving to v7 changes for a project. */

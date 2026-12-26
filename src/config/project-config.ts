@@ -6,7 +6,7 @@ import { configDocumentAsRead, getProjectRoot } from '../utils/fs.js';
 import { WAIRON_MAJOR } from './defaults.js';
 import { parseYaml, readYamlFile, writeYamlFile } from '../utils/yaml.js';
 import { readFileOrNull, writeFile } from '../utils/fs.js';
-import { ProjectNotInitializedError, WaironError } from '../utils/errors.js';
+import { InvalidProjectConfigError, ProjectNotInitializedError, WaironError, refusedFieldsText, type RefusedField } from '../utils/errors.js';
 import { rekeyAnchor, type CarriedRekey, type IdentityRename } from '../models/identity-rename.js';
 import {
   ProjectConfigSchema,
@@ -854,28 +854,9 @@ function withoutDefaultsAt(typed: Record<string, unknown>, stated: unknown, read
   return out;
 }
 
-/** One field of a configuration the schema refused: its dotted path, and what it takes. */
-export interface RefusedField {
-  path: string;
-  reason: string;
-}
-
 /** The fields a schema refusal names, one entry per issue; the document itself is named where no field is. */
 function refusedFieldsOf(error: z.ZodError): RefusedField[] {
   return error.issues.map((issue) => ({ path: issue.path.length > 0 ? issue.path.map(String).join('.') : 'the document', reason: issue.message }));
-}
-
-/** Refused fields as one line, `<path>: <reason>` each: never the schema's own issue list. */
-function refusedFieldsText(fields: RefusedField[]): string {
-  return fields.map((f) => `${f.path}: ${f.reason}`).join('; ');
-}
-
-/** A .wai/project.yaml its schema refuses: the project root and each refused field, in the message and by itself. */
-export class InvalidProjectConfigError extends WaironError {
-  constructor(readonly fields: RefusedField[], readonly root: string) {
-    super(`Invalid .wai/project.yaml: ${refusedFieldsText(fields)}\n(project root: ${root})`);
-    this.name = 'InvalidProjectConfigError';
-  }
 }
 
 function parseConfig(document: ProjectConfigDocument | null, root: string): ProjectConfig {

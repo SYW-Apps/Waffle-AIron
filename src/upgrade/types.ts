@@ -56,7 +56,7 @@ export interface UpgradeChange {
 /** step_plan — one step's plan for one project of the family. */
 export interface StepPlan {
   step: UpgradeStep;
-  /** The project root, absolute. */
+  /** The project root, absolute (its live root, not the rehearsal's). */
   project: string;
   changes: UpgradeChange[];
   /** What it will not rewrite because only an author can decide it, each with the decision to make. */
