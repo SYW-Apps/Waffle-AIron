@@ -4,13 +4,17 @@ name: McpTransport
 description: >-
   The channel one MCP session's JSON-RPC messages travel on, which a server connects to: this
   process's stdio, one connection to the shared endpoint, or this process's stdio primed with a lost
-  session's replayed frames. An opaque handle — its concrete interface is the MCP protocol
-  library's, an implementation choice, so no contract depends on its members.
+  session's replayed frames. Its concrete realization is FramedTransport in
+  src/mcp/shared/transport.ts: the newline-framed JSON-RPC transport (one message per line, as the
+  MCP stdio transport frames it) the relay and the session share, beside ScopedTransport, which
+  delivers every message of a session's transport inside that session's scope. An opaque handle —
+  its interface is the MCP protocol library's, an implementation choice, so no contract depends on
+  its members.
 status: complete
 subsystem: sdd_mcp
 fields: []
 methods: []
-sourcePath: src/mcp/shared/types.ts
+sourcePath: src/mcp/shared/transport.ts
 symbol: McpTransport
 lint:
   allow:
@@ -34,4 +38,4 @@ lint:
           imcp_session_supervisor.admit and .open, and ishared_server_adapter.resumeHere only pass
           it on or answer it.
 createdAt: '2026-12-25T19:30:35.733Z'
-updatedAt: '2026-12-25T19:40:00.404Z'
+updatedAt: '2026-12-26T00:51:51.544Z'

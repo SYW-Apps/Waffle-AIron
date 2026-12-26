@@ -59,7 +59,9 @@ methods:
     effect: lifecycle
   - name: close
     description: >-
-      Close the session's server and transport. What its tools read stays in the process caches,
+      Close the session's server and transport. Never rejects: a failure to close either is caught
+      and ignored, so a caller may close a session fire-and-forget (the supervision closes an older
+      Actor holding the same session id that way). What its tools read stays in the process caches,
       shared with every other session; the session supervision releases what this session alone
       looked up once its grace period ran out.
     signature: 'close(): async void'
@@ -80,4 +82,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-12-25T19:31:32.127Z'
-updatedAt: '2026-12-25T23:17:39.843Z'
+updatedAt: '2026-12-26T00:51:46.998Z'

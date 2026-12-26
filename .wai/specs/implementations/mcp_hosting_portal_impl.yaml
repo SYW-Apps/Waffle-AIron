@@ -8,34 +8,35 @@ description: >-
   over createMcpServer that closes over the build stamp it was given (in serveHere the relay's start
   stamp, in serveShared the shared process's own). serveStdio lives in
   src/mcp/shared/serve-stdio.ts, the entry of the relay's bundle. This changes the build layout.
-  src/cli/index.ts becomes the thin dispatcher and the full CLI program moves to src/cli/main.ts
-  (planned), which runs nothing when it is loaded and exports its CLI run entry and serveHere.
-  tsup.config.ts (planned change) builds three entries where there was one CLI entry: the dispatcher
-  (src/cli/index.ts to dist/cli/index.js, the file package.json's bin already names), the full
-  bundle (src/cli/main.ts to dist/cli/main.js) and the relay bundle (src/mcp/shared/serve-stdio.ts
-  to dist/cli/relay.js, planned: the relay orchestrator and the node-built-in mechanics of the
-  shared server, io and build adapters, and nothing of the session supervision, the MCP server or
-  the core, statically or dynamically, since tsup's cjs output with splitting off inlines a dynamic
-  import). The dispatcher first runs cleanStaleBinary (src/commands/update.ts), as today's index.ts
-  does, before either path, importing nothing else of the CLI. It never reads WAIRON_MCP_SHARED: it
-  takes the relay path only for exactly `wairon mcp serve` with no further argument; anything else
-  (`--help`, a global flag such as --silent or --verbose, every other command, `wairon mcp shared`
-  among them) loads the full bundle and runs the full CLI as today. The relay reaches the full
-  bundle only at run time, by a require of its path resolved in the dispatcher's folder, which the
-  bundler leaves unresolved; with shared mode off that is at once, so the session is served exactly
-  as today. Run from source (npm run dev, and the test and script files that run src/cli/index.ts
-  through tsx, `mcp serve` included), the dispatcher and the relay resolve their entries the same
-  way with the extension they were loaded with: src/cli/main.ts and src/mcp/shared/serve-stdio.ts
-  under tsx, dist/cli/main.js and dist/cli/relay.js built; so npm run dev and the tests run
-  unchanged with shared mode off and on, and a test shows that `mcp serve` from source with shared
-  mode off behaves as today. package.json's pkg configuration (planned change) lists
-  dist/cli/relay.js and dist/cli/main.js as scripts beside the validation runner, so the packaged
-  executable holds both where the run-time require resolves them; the implementer verifies the
-  require on the packaged binary. The build identity both sides stamp is the dispatcher
-  (dist/cli/index.js, src/cli/index.ts from source; the executable in a packaged build), never the
-  relay or the full bundle. The dispatch takes the same route the modelled chain
-  (cli_portal.mcpServe, cli_runner.runMcpServe, cli_mcp_adapter.serveMcpStdio) takes, whose links
-  only forward.
+  src/cli/index.ts is the thin dispatcher and the full CLI program is src/cli/main.ts, which runs
+  nothing when it is loaded and exports its CLI run entry (runCli) and, re-exported from
+  src/commands/mcp.ts, the serveHere trampoline (cli_mcp_adapter.serveMcpHere) that loads this file
+  only when it is called. tsup.config.ts (planned change) builds three entries where there was one
+  CLI entry: the dispatcher (src/cli/index.ts to dist/cli/index.js, the file package.json's bin
+  already names), the full bundle (src/cli/main.ts to dist/cli/main.js) and the relay bundle
+  (src/mcp/shared/serve-stdio.ts to dist/cli/relay.js, planned: the relay orchestrator and the
+  node-built-in mechanics of the shared server, io and build adapters, and nothing of the session
+  supervision, the MCP server or the core, statically or dynamically, since tsup's cjs output with
+  splitting off inlines a dynamic import). The dispatcher first runs cleanStaleBinary
+  (src/commands/update.ts), as today's index.ts does, before either path, importing nothing else of
+  the CLI. It never reads WAIRON_MCP_SHARED: it takes the relay path only for exactly `wairon mcp
+  serve` with no further argument; anything else (`--help`, a global flag such as --silent or
+  --verbose, every other command, `wairon mcp shared` among them) loads the full bundle and runs the
+  full CLI as today. The relay reaches the full bundle only at run time, by a require of its path
+  resolved in the dispatcher's folder, which the bundler leaves unresolved; with shared mode off
+  that is at once, so the session is served exactly as today. Run from source (npm run dev, and the
+  test and script files that run src/cli/index.ts through tsx, `mcp serve` included), the dispatcher
+  and the relay resolve their entries the same way with the extension they were loaded with:
+  src/cli/main.ts and src/mcp/shared/serve-stdio.ts under tsx, dist/cli/main.js and
+  dist/cli/relay.js built; so npm run dev and the tests run unchanged with shared mode off and on,
+  and a test shows that `mcp serve` from source with shared mode off behaves as today.
+  package.json's pkg configuration (planned change) lists dist/cli/relay.js and dist/cli/main.js as
+  scripts beside the validation runner, so the packaged executable holds both where the run-time
+  require resolves them; the implementer verifies the require on the packaged binary. The build
+  identity both sides stamp is the dispatcher (dist/cli/index.js, src/cli/index.ts from source; the
+  executable in a packaged build), never the relay or the full bundle. The dispatch takes the same
+  route the modelled chain (cli_portal.mcpServe, cli_runner.runMcpServe,
+  cli_mcp_adapter.serveMcpStdio) takes, whose links only forward.
 contract: imcp_hosting_portal
 sourcePath: src/mcp/server.ts
 methods:
@@ -127,8 +128,9 @@ methods:
         description: >-
           Load the full bundle at run time (a require of main resolved in the dispatcher's folder,
           with the extension the dispatcher was loaded with) and serve the session here through its
-          serveHere entry, with the hello carrying the journal's practice entries, the journal and
-          the build stamp the relay answered
+          serveHere trampoline (cli_mcp_adapter.serveMcpHere, which loads the MCP server module only
+          then and hands the session to serveHere), with the hello carrying the journal's practice
+          entries, the journal and the build stamp the relay answered
         type: call
         targetComponent: mcp_hosting_portal
         targetMethod: serveHere
@@ -222,4 +224,4 @@ lint:
           which is defined at :2167 and installs the resources handlers on the server it is handed.
 status: complete
 createdAt: '2026-10-06T19:01:08.253Z'
-updatedAt: '2026-12-26T00:34:13.775Z'
+updatedAt: '2026-12-26T00:52:46.274Z'

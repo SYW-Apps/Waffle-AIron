@@ -262,8 +262,18 @@ methods:
     calls:
       - mcp_hosting_portal.serveShared
     symbol: runMcpShared
+  - name: serveMcpHere
+    narrative: []
+    intent: >-
+      The trampoline in src/commands/mcp.ts that the full CLI entry (src/cli/main.ts) re-exports as
+      serveHere, so the relay's bundle reaches it by one run-time require of the full bundle.
+      Require the MCP server module only now (a require inside the function, so loading the CLI
+      never loads MCP server code) and hand the hello, the journal and the build stamp to the
+      hosting portal's serveHere; return when it does.
+    calls:
+      - mcp_hosting_portal.serveHere
 lint:
   allow: []
 status: complete
 createdAt: '2026-08-12T18:43:49.494Z'
-updatedAt: '2026-12-26T00:18:13.840Z'
+updatedAt: '2026-12-26T00:52:08.223Z'

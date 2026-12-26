@@ -103,11 +103,11 @@ methods:
       - stepNumber: 12
         description: >-
           Issue the connection token now that this process holds the endpoint, and keep it for the
-          proofs: a challenge that arrived before it was written is answered only once it is, so a
-          relay reads the token file only after this process wrote it. A process that lost a race
-          past the advisory start lock may still write its token last; the process that serves the
-          path rewrites its own token on the next challenge (prove step 5), so such a token is
-          repaired before any proof is checked against it
+          proofs. A challenge never waits for it: one that arrives before it is kept writes one
+          itself (prove step 5), so a token file is always written before any challenge is answered.
+          A process that lost a race past the advisory start lock may still write its token last;
+          the process that serves the path rewrites its own token on the next challenge (prove step
+          5), so such a token is repaired before any proof is checked against it
         type: call
         targetComponent: shared_server_adapter
         targetMethod: writeToken
@@ -149,7 +149,9 @@ methods:
   - name: prove
     narrative:
       - stepNumber: 1
-        description: Wait until the token is written, when the bind has only just happened
+        description: >-
+          Take the token this process keeps. A challenge never waits for a token: when none is kept
+          yet (the bind has only just happened), step 5 writes one before the proof
         type: local
       - stepNumber: 2
         description: Read the identity the socket path holds now (none on Windows)
@@ -439,4 +441,4 @@ methods:
         outcome: connected
 status: complete
 createdAt: '2026-12-25T19:32:50.344Z'
-updatedAt: '2026-12-26T00:41:02.209Z'
+updatedAt: '2026-12-26T00:52:04.237Z'

@@ -102,6 +102,37 @@ methods:
     signature: 'serveMcpShared(): async void'
     returns: async void
     params: []
+  - name: serveMcpHere
+    description: >-
+      Serve one relayed session in this process: the trampoline the relay's bundle reaches, by a
+      run-time require of the full bundle, when the session is served here (shared mode off, or the
+      shared wairon cannot be reached). Loads the MCP server module only now, so the CLI's own entry
+      never reaches MCP server code, and hands the session to the hosting portal's serveHere.
+      Returns when the session's transport closes.
+    signature: >-
+      serveMcpHere(hello: shared_session_hello, journal: relay_journal, buildStamp: build_stamp?):
+      async void
+    returns: async void
+    params:
+      - name: hello
+        type: shared_session_hello
+        description: The session's hello
+      - name: journal
+        type: relay_journal
+        description: >-
+          The journal the relay answered: empty, or holding a lost session's initialization and
+          practice entries
+      - name: buildStamp
+        type: build_stamp?
+        description: The build stamp the relay took at its own start
+    effect: lifecycle
+    invokedBy:
+      kind: runtime
+      caller: >-
+        The relay's bundle (mcp_hosting_portal.serveStdio, src/mcp/shared/serve-stdio.ts), by a
+        run-time require of the full bundle (src/cli/main.ts, dist/cli/main.js built), which
+        re-exports this trampoline as serveHere: a require of a path the bundler leaves unresolved,
+        not a modelled call
 status: complete
 createdAt: '2026-08-12T18:42:15.287Z'
-updatedAt: '2026-12-25T19:38:36.894Z'
+updatedAt: '2026-12-26T00:51:43.755Z'

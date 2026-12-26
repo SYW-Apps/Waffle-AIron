@@ -552,14 +552,16 @@ methods:
         description: Draw a random token from the platform's cryptographic random source
         type: local
       - stepNumber: 2
-        description: Write it to the endpoint's token file, replacing any earlier one
+        description: >-
+          Write it to the endpoint's token file, replacing any earlier one; a file the write creates
+          is created with mode 0600, readable by this user only
         type: call
         targetComponent: files_adapter
         targetMethod: writeText
       - stepNumber: 3
         description: >-
-          On POSIX, set the token file's mode to 0600, readable by this user only: a replaced file
-          would otherwise keep its earlier mode
+          On POSIX, set the token file's mode to 0600: a file that already existed keeps its earlier
+          mode through the write, since the create mode applies only to a new file
         type: call
         targetComponent: files_adapter
         targetMethod: chmod
@@ -714,4 +716,4 @@ methods:
         outcome: nothing cleared
 status: complete
 createdAt: '2026-12-25T19:32:17.654Z'
-updatedAt: '2026-12-26T00:39:47.268Z'
+updatedAt: '2026-12-26T00:52:01.358Z'
