@@ -194,6 +194,7 @@ From `wairon upgrade` until a lock records a new approval, status calls no chang
 - **Validation pages its findings, and survives more.**
   - **Paging:** `sdd_validate_tree` answers 25 findings per page (errors first) with the whole run's `valid`, `totals` and `byCode`. It takes `codes`, `severity` and `spec` filters, `limit` (1 to 500), `cursor` and `all`.
   - **Remembered runs:** the cache covers every source file the code model reads, and is keyed by the build that ran it.
+  - **Disk use:** a dry run leaves no saved result behind, and saved results of a project nobody validated for 30 days are removed from the user cache folder.
   - **Replaced executable:** when wairon is replaced under a running MCP server, validation falls back to the server's own thread, and the server shows its STALE SERVER banner and refuses spec writes until reconnected.
   - Saves re-read only the files that changed.
 
@@ -204,6 +205,8 @@ From `wairon upgrade` until a lock records a new approval, status calls no chang
 
 - **Authoring tools report what a write brings.**
   - A dry run rehearses the whole design validate on a copy and lists the findings the write would bring. Every write result says whether its findings were checked (`findingsChecked`), and lists warnings apart from notices.
+  - The copy holds every project the real check reads: members, siblings and a parent, on another drive too. It is judged with your project's own rules, project type and packs, so a dry run names what `wairon validate` will name. Nothing in it is linked, so a dry run never writes to a real file.
+  - Moving a component, a type or a method is refused when it could not be rehearsed. Every other write goes on and says that its findings were not checked, a deletion included.
   - A write that changes a method's parameters or returns lists the calling specs and code sites to review.
   - `sdd_update_spec` names prose references to steps it renumbered.
   - `sdd_update_spec` can `unset` a retired key that only the spec file still holds, such as `detail`. Removing `detail` asks for no new approval.
