@@ -17,7 +17,6 @@ import { files } from '../../io/index.js';
 import { releaseSession } from '../adapters/core.js';
 import { limitValidation, releaseRoot } from '../adapters/validator.js';
 import * as server from './server-adapter.js';
-import { handleConnection } from './listener.js';
 import { McpSession } from './session.js';
 import type { FramedTransport } from './transport.js';
 import type { McpServerFactory, McpTransport, RelayJournal, SharedAdmission, SharedChallenge, SharedEndpoint, SharedSessionHello } from './types.js';
@@ -34,6 +33,12 @@ function durationSetting(name: string, fallbackMs: number): number {
 const idlePeriodMs = (): number => durationSetting('WAIRON_SHARED_IDLE', 10 * 60_000);
 /** releaseGrace: how long the shared wairon keeps what a closed session opened (WAIRON_SHARED_RELEASE_GRACE). */
 const releaseGraceMs = (): number => durationSetting('WAIRON_SHARED_RELEASE_GRACE', 2 * 60_000);
+
+/**
+ * What the shared endpoint's listener runs on each connection: the shared endpoint portal's router,
+ * handed to the supervision by whoever builds it, so this module never imports the Portal that calls it.
+ */
+export type ConnectionHandler = (socket: net.Socket, sessions: McpSessionSupervisor) => void;
 
 /** One live session: its Actor and the transport it holds now. */
 interface LiveSession { actor: McpSession; transport: McpTransport }
@@ -58,6 +63,9 @@ export class McpSessionSupervisor {
   private shared: SharedState | null = null;
   private admitted = 0;
 
+  /** onConnection: the shared endpoint portal's router, run on each connection the listener accepts. */
+  constructor(private readonly onConnection: ConnectionHandler) {}
+
   /** mcp_session_supervisor.serveShared — be the shared wairon until it has had no session for the idle period. */
   async serveShared(buildServer: McpServerFactory): Promise<void> {
     // Step 1: the same endpoint the relay that started this process computed.
@@ -77,7 +85,7 @@ export class McpSessionSupervisor {
     // Step 7: two threads, so one long gate never holds every session.
     limitValidation({ maxThreads: 2, idlePeriod: '5m', heapLimitMb: Math.min(4096, Math.max(2048, Math.floor(heapMb / 2))) });
     // Step 8: listen on the endpoint.
-    const listener = net.createServer((socket) => handleConnection(socket, this));
+    const listener = net.createServer((socket) => this.onConnection(socket, this));
     this.shared = { ep, token: null, logFile, listener, inode: null, displaced: false, buildServer };
     await this.clearStaleSocket(ep);
     const bound = await new Promise<NodeJS.ErrnoException | null>((resolve) => {
@@ -291,6 +299,3 @@ export class McpSessionSupervisor {
     process.once('SIGHUP', end);
   }
 }
-
-/** This process's session supervision. */
-export const sessions = new McpSessionSupervisor();

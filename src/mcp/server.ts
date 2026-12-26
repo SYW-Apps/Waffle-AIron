@@ -124,7 +124,8 @@ import { advertiseHostedTools } from './hosting-portal.js';
 import { AWAIT_REVIEW_DEFAULT_SECONDS, awaitReview, reviewDesign, lockDesign, listPublishedResources, readPublishedResource, findingLine, ledgerLine, roundReads } from './orchestrator.js';
 import { of as validationPageOf, checkRequest as validationPageCheck, ValidationPageRefusal } from './validation-page.js';
 import { SKILL_RESOURCE_MIME, currentSessionId, structured, errText, errMessage, currentApprovalId, type ToolExtra } from './server-shared.js';
-import { sessions } from './shared/sessions.js';
+import { McpSessionSupervisor } from './shared/sessions.js';
+import { handleConnection } from './shared/listener.js';
 import type { McpServerFactory, RelayJournal, SharedSessionHello } from './shared/types.js';
 import type { PackCandidate, PackImpact } from '../models/pack-impact.js';
 import type { MemberCreation, OriginReport, ReviewReport, SeriesState } from '../core/index.js';
@@ -5183,6 +5184,8 @@ export function holdsTree(dir: string): boolean {
  */
 export async function serveHere(hello: SharedSessionHello, journal: RelayJournal, buildStamp: BuildStamp | null): Promise<void> {
   const buildServer: McpServerFactory = (options) => createMcpServer({ ...options, buildStamp });
+  // This process's one session supervision (a process serves here once).
+  const sessions = new McpSessionSupervisor(handleConnection);
   // Steps 1-3: a session that lost the shared wairon is resumed here.
   if (journal.initializeRequest !== null) {
     await sessions.resume(hello, journal, buildServer);
@@ -5201,6 +5204,8 @@ export async function serveHere(hello: SharedSessionHello, journal: RelayJournal
  * own build.
  */
 export async function serveShared(): Promise<void> {
+  // This process's one session supervision, its listener running the shared endpoint portal's router.
+  const sessions = new McpSessionSupervisor(handleConnection);
   // Steps 1-2.
   await sessions.serveShared((options) => createMcpServer({ ...options, buildStamp: SERVER_BUILD_STAMP }));
 }

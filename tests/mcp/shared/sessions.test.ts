@@ -31,6 +31,7 @@ vi.mock('../../../src/mcp/shared/server-adapter.js', async (original) => ({
 }));
 
 const { McpSessionSupervisor } = await import('../../../src/mcp/shared/sessions.js');
+const { handleConnection } = await import('../../../src/mcp/shared/listener.js');
 const adapter = await import('../../../src/mcp/shared/server-adapter.js');
 
 const savedEnv = { ...process.env };
@@ -65,7 +66,7 @@ const tinyServer = (): McpServer => new McpServer({ name: 'stand-in', version: '
 
 /** A started shared wairon of a fresh supervisor, its servers stand-ins. */
 async function sharedWairon(): Promise<{ supervisor: InstanceType<typeof McpSessionSupervisor>; built: unknown[] }> {
-  const supervisor = new McpSessionSupervisor();
+  const supervisor = new McpSessionSupervisor(handleConnection);
   const built: unknown[] = [];
   await supervisor.serveShared((options) => { built.push(options); return tinyServer(); });
   return { supervisor, built };
